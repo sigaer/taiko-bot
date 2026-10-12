@@ -16,17 +16,7 @@ def _invalid():
     return ViewerClientError("中心历史响应无效，请稍后重试。", status_code=503)
 
 
-def snapshot_name_time(name):
-    stem = Path(name).stem
-    for expression, format_text in ((r"data_(\d{8}_\d{6}_\d{6})(?:_.+)?", "%Y%m%d_%H%M%S_%f"),
-                                    (r"data_(\d{4}-\d{2}-\d{2}_\d{2}_\d{2}_\d{2})(?:_.+)?", "%Y-%m-%d_%H_%M_%S")):
-        match = re.fullmatch(expression, stem)
-        if match:
-            try:
-                return datetime.datetime.strptime(match[1], format_text)
-            except ValueError:
-                pass
-    return None
+from taiko_application.snapshot_history import snapshot_name_time
 
 
 def validate_raw_snapshot(item):

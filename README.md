@@ -1,3 +1,18 @@
+> 本分支是 **0.3.0.dev0 / SOURCE_EXTRACTION_PARTIAL** 本地迁出候选，未发布。
+> `taiko_application` / `taiko_store` 由本仓库拥有，并通过
+> `packages/application-infrastructure` 构建独立的应用基础设施 wheel。
+> 中心计算固定 Core 0.1.1，客户端固定 0.1.2；不能在一个环境同时安装两个 profile。
+> 分布式 B30 单卡与历史文件名解析委托共同实现；完整 Native 命令尚未迁出，不能启用中心模式。
+>
+> 普通 Developer Token 不提供私有 Git 下载权。候选安装需要维护者提供并核验的固定 Core、Contract、
+> application-infrastructure 与完整第三方 wheelhouse；本轮完整客户端依赖解析超时，不能声称完整安装已验收。
+> 已通过的安装范围仅为独立基础设施、共享渲染及客户端私有读取 SDK 的定向验证。
+> 不允许用旧本地私有缓存、userid-only 授权或旧 QQ 复制路径绕过未完成的后端条件。
+>
+> 迁出的登录 helper 必须传入外部配置路径；Flask blueprint 必须由宿主提供明确授权回调，默认不注册任何路由。
+> `host_metadata.py` 提供太鼓菜单与进程标签数据；通用宿主通过自己的外部配置注入，不能继续依赖 Sakura 源码路径。
+> 相关配对删除和完整路径处置见 Viewer 隔离分支 `docs/taiko-application-extraction/`。
+
 # taiko-bot
 
 `taiko-bot` 是一个面向《太鼓达人》查询与同步场景的 NoneBot 项目，支持 OneBot V11，并依赖 `viewer.sakura-bot.cn` 提供公共数据、资源包和中心代理接口。

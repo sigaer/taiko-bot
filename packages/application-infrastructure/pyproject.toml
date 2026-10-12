@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taiko-application-infrastructure"
+version = "0.1.0.dev0"
+description = "Unreleased extracted Taiko Source and shared rendering infrastructure"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["sakura-taiko-contract==0.1.0", "Pillow>=10.4.0"]
+
+[project.optional-dependencies]
+center = ["sakura-taiko-core[hiroba]==0.1.1"]
+client = ["sakura-taiko-core[hiroba]==0.1.2"]
+upload = ["Flask>=3.0"]
+
+[tool.setuptools]
+packages = ["taiko_application", "taiko_application.rendering", "taiko_store"]
+package-dir = {taiko_application = "../../taiko_application", "taiko_application.rendering" = "../../taiko_application/rendering", taiko_store = "../../taiko_store"}
+
+[tool.setuptools.package-data]
+taiko_application = ["LICENSE.Sakura-MIT"]
