@@ -34,7 +34,7 @@ if not sys.flags.isolated:
 workspace=Path(tempfile.mkdtemp(prefix='taiko-installed-control-',dir='/var/tmp'))
 os.chdir(workspace)
 for key in list(os.environ):
-    if key.startswith(('TAIKO_', 'PYTHONPATH', 'PYTHONHOME', 'PYTHON_MEMORY_RUNTIME_ROOT')):
+    if key.startswith(('TAIKO_', 'PYTHONPATH', 'PYTHONHOME', 'PYTHON_MEMORY_RUNTIME_ROOT')) or key.upper().endswith('_PROXY'):
         os.environ.pop(key,None)
 for key in ('TAIKO_BOT_ROOT','TAIKO_RUNTIME_ROOT','TAIKO_CENTER_ROOT'):
     os.environ[key]=str(workspace)
@@ -258,7 +258,7 @@ class ControlCase(unittest.TestCase):
 
     def test_actual_installed_cli_main_envelope_and_failclosed_missing_config(self):
         cfg=self.root/'signer.json'
-        cfg.write_text(json.dumps(dict(clientId='synthetic-operator',keyHex=self.secret,ownerId='293',audience='taiko-token',url='https://invalid.example/api/token')))
+        cfg.write_text(json.dumps(dict(clientId='synthetic-operator',keyHex=self.secret,ownerId='293',audience='taiko-token',url='https://127.0.0.1:1/api/token')))
         cfg.chmod(0o600)
         envelope=self.root/'envelope.json';token=upstream()
         command=[sys.executable,'-I','-m','taiko_bot.cli.credential_control','--config',str(cfg),'--envelope-output',str(envelope)]
