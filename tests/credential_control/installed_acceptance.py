@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import sys
 import tempfile
 import threading
@@ -113,7 +114,7 @@ class ControlCase(unittest.TestCase):
             self.assertFalse(thread.is_alive())
         if self.previous is None:os.environ.pop('TAIKO_CREDENTIAL_CONTROL_CONFIG', None)
         else:os.environ['TAIKO_CREDENTIAL_CONTROL_CONFIG'] = self.previous
-                shutil.rmtree(self.root)
+        shutil.rmtree(self.root)
 
     def start(self, audience):
         owner = self
