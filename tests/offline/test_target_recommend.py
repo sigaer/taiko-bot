@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -60,15 +61,28 @@ from taiko_bot.offline.target_recommend import (
 )
 
 
+@pytest.fixture(autouse=True)
+def isolated_authority(monkeypatch, tmp_path):
+    monkeypatch.setenv('TAIKO_CATALOG_ROOT', str(tmp_path / 'catalog'))
+
+
 def _write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _write_cn_catalog(path: Path, rows: list[dict]) -> None:
-    """These fixtures model charts confirmed in both CN catalog sources."""
+    """Explicit synthetic official snapshot; preserve all numerical test oracles."""
+    from taiko_bot.catalog.builder import build
+    from taiko_bot.catalog.storage import install, activate
     _write_json(path, rows)
-    _write_json(path.with_name("song_data_raw.json"), rows)
+    official = {row['id']: {**row, **{f'level_{d}': int(row.get(f'level_{d}')) if str(row.get(f'level_{d}', '')).isdigit() else 0 for d in range(1, 6)}} for row in rows}
+    authority = {'manifest': {'complete': True, 'source': 'synthetic-official-fixture', 'fetchedAt': '2026-11-24T00:00:00Z'}, 'sourceRevision': 'synthetic-target-fixture', 'byId': official}
+    keys = {(sid, d) for sid, row in official.items() for d in (4, 5) if row[f'level_{d}'] > 0}
+    snapshot = build(authority, rows, model_keys={'ordinary': keys, 'target': keys})
+    root = path.parent / 'catalog'
+    install(root, snapshot); activate(root, snapshot['catalogRevision'])
+    os.environ['TAIKO_CATALOG_ROOT'] = str(root)
 
 
 def _scoreline_row(song_id: int, *, level: int = 4) -> dict:

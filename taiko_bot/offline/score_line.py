@@ -48,27 +48,18 @@ ALL_LEVELS_STREAM_PATH = BASE / "songs" / "taiko_goku_all_levels_stream.json"
 UNIFIED_PATH = BASE / "songs" / "taiko_goku_onis.json"
 
 
-def _source_paths() -> List[Path]:
-    return [SCORE_PATH, SONG_DATA_PATH, ALL_LEVELS_STREAM_PATH]
-
-
-
-
-def _scoreline_source_mtime_ns() -> int:
-    return max(path.stat().st_mtime_ns for path in _source_paths())
-
-
-def _ensure_scoreline_dataset_current() -> int:
-    source_mtime_ns = _scoreline_source_mtime_ns()
-    if not UNIFIED_PATH.exists() or UNIFIED_PATH.stat().st_mtime_ns < source_mtime_ns:
-        rebuild_scoreline_dataset(UNIFIED_PATH)
-    return UNIFIED_PATH.stat().st_mtime_ns
+def _ensure_scoreline_dataset_current():
+    from taiko_bot.catalog.reader import capture
+    from taiko_bot.public_catalog_cache import revision
+    view=capture()
+    return view.revision, revision(SCORE_PATH), revision(ALL_LEVELS_STREAM_PATH)
 
 
 def rebuild_scoreline_dataset(output_path: Path | None=None) -> Tuple[int, int]:
     output_path = output_path or UNIFIED_PATH
     score_rows = json.loads(SCORE_PATH.read_text(encoding='utf-8'))
-    song_rows = json.loads(SONG_DATA_PATH.read_text(encoding='utf-8'))
+    from taiko_bot.catalog.reader import project_song_rows
+    song_rows = project_song_rows()
     stream_rows = json.loads(ALL_LEVELS_STREAM_PATH.read_text(encoding='utf-8'))
     if not isinstance(stream_rows, list):
         raise ValueError(f'全难度流式分数线数据不是列表: {ALL_LEVELS_STREAM_PATH}')
@@ -80,16 +71,21 @@ def rebuild_scoreline_dataset(output_path: Path | None=None) -> Tuple[int, int]:
 
 
 @lru_cache(maxsize=4)
-def _load_scoreline_data(dataset_mtime_ns: int) -> List[Dict[str, Any]]:
-    # mtime is only used as the cache key so long-running processes reload on file changes.
-    _ = dataset_mtime_ns
-    return json.loads(UNIFIED_PATH.read_text(encoding="utf-8"))
+def _load_scoreline_data(inputs):
+    from taiko_bot.catalog.reader import capture,project_song_rows
+    if capture().revision != inputs[0]:raise ValueError('Catalog changed during model preparation')
+    merged,_=domain_scoreline_dataset.build_scoreline_dataset(
+        json.loads(SCORE_PATH.read_text(encoding='utf-8')),project_song_rows(),
+        json.loads(ALL_LEVELS_STREAM_PATH.read_text(encoding='utf-8')))
+    return merged
 
 
 def load_scoreline_data(scoreline_path: str | Path | None = None) -> List[Dict[str, Any]]:
     requested_path = Path(scoreline_path) if scoreline_path is not None else UNIFIED_PATH
     if requested_path == UNIFIED_PATH:
-        return _load_scoreline_data(_ensure_scoreline_dataset_current())
+        from taiko_bot.catalog.reader import catalog_scope
+        with catalog_scope():
+            return _load_scoreline_data(_ensure_scoreline_dataset_current())
     return json.loads(requested_path.read_text(encoding="utf-8"))
 
 

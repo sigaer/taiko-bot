@@ -793,8 +793,8 @@ def generate_score_image(
     user_data = current.get("songs", [])
 
     # --- 载入歌曲数据库（曲名/定数/BPM等）---
-    with open(db_path_obj, "r", encoding="utf-8") as f:
-        db_data = json.load(f)
+    from taiko_bot.catalog.reader import project_song_rows
+    db_data = project_song_rows()
 
     # 聚合该曲成绩
     entries = _collect_entries_for_song(user_data, song_no)

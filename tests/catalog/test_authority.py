@@ -146,3 +146,20 @@ class AuthorityTests(unittest.TestCase):
         self.assertEqual(assess(record,'oni')['features']['basicNoteSequence'],'UNAVAILABLE')
 
 if __name__=='__main__':unittest.main()
+
+
+class ConsumerPortTests(unittest.TestCase):
+    def test_current_ports_ignore_conflicting_or_missing_legacy_files(self):
+        from taiko_bot.public_catalog_cache import revision,load_public_json
+        from taiko_bot.runtime.player.client.b30_support.song_visibility import load_song_index as b30_index
+        from taiko_bot.runtime.player.client.display_support.song_visibility import load_song_index as display_index
+        with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as directory:
+            root=Path(directory);snapshot=fixture()
+            install(root/'catalog',snapshot);activate(root/'catalog',snapshot['catalogRevision'])
+            with patch.dict(os.environ,{'TAIKO_CATALOG_ROOT':str(root/'catalog')}):
+                path=root/'songs/song_data.json'
+                self.assertEqual(revision(path)[1],snapshot['catalogRevision'])
+                self.assertEqual(len(load_public_json(path)),1)
+                self.assertEqual(set(b30_index()),{1});self.assertEqual(set(display_index()),{1})
+                path.parent.mkdir();path.write_text('[{"id":99,"shelf_status":0}]')
+                self.assertEqual(set(b30_index()),{1});self.assertEqual(set(display_index()),{1})

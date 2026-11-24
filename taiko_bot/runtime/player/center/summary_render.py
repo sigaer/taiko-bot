@@ -121,6 +121,9 @@ BEST10_TEXT_BOX = (90, 3780, 414, 4920)
 
 
 def load_json(path: Path) -> Any:
+    if Path(path).name == "song_data.json":
+        from taiko_bot.catalog.reader import project_song_rows
+        return project_song_rows()
     with path.open("r", encoding="utf-8") as f:
         return json.load(f)
 

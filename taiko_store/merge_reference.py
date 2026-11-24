@@ -1,4 +1,4 @@
-"""Host-owned public combo reference; retains legacy lazy process cache."""
+"""Public combo metadata from one revision of Catalog Authority."""
 import json
 from pathlib import Path
 import os
@@ -6,16 +6,20 @@ from typing import Dict, Optional
 from taiko_application.merged_bind import SongKey, _safe_int
 
 SONG_DATA_PATH = Path(os.getenv("TAIKO_CENTER_ROOT", "/home/sigaer/taiko")) / "songs" / "song_data.json"
-_SONG_COMBO_MAP_CACHE: Optional[Dict[SongKey, int]] = None
+from functools import lru_cache
 
 def _load_song_combo_map() -> Dict[SongKey, int]:
-    global _SONG_COMBO_MAP_CACHE
-    if _SONG_COMBO_MAP_CACHE is not None:
-        return _SONG_COMBO_MAP_CACHE
+    from taiko_bot.catalog.reader import capture
+    try: view = capture()
+    except ValueError: return {}
+    return _combo_map(view.revision, view.policy_version)
 
+@lru_cache(maxsize=3)
+def _combo_map(revision, policy_version):
     combo_map: Dict[SongKey, int] = {}
     try:
-        rows = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
+        from taiko_bot.catalog.reader import project_song_rows
+        rows = project_song_rows()
     except Exception:
         rows = []
     if isinstance(rows, list):
@@ -36,5 +40,4 @@ def _load_song_combo_map() -> Dict[SongKey, int]:
                 if combo > 0:
                     combo_map[(song_no, 4)] = combo
 
-    _SONG_COMBO_MAP_CACHE = combo_map
     return combo_map

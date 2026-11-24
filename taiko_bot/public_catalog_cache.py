@@ -9,6 +9,10 @@ from sakura_taiko_core.rating.v1 import build_const_table
 
 def revision(path):
     path = Path(path).resolve()
+    if path.name == "song_data.json":
+        from .catalog.reader import capture
+        view=capture()
+        return (str(path),view.revision,view.policy_version)
     st = path.stat()
     # Hash only during the short window where filesystem timestamps may alias.
     digest = hashlib.sha256(path.read_bytes()).digest() if time.time_ns()-st.st_ctime_ns < 1_000_000_000 else None
