@@ -30,4 +30,6 @@ def load_cn_available_chart_keys(song_data_path=str(_ROOT / 'songs/song_data.jso
     merged=_load_song_data(path) or []
     raw_path=Path(raw_song_data_path) if raw_song_data_path is not None else path.with_name("song_data_raw.json")
     raw=_load_song_data(raw_path) if raw_path.exists() else None
+    if raw is None:
+        raise ValueError("CN catalog authority unavailable")
     return domain_availability.cn_available_chart_keys(merged, raw)

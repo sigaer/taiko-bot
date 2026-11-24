@@ -2,6 +2,8 @@ from __future__ import annotations
 
 
 from . import catalog as _domain
+from taiko_bot.offline.chart_availability import load_cn_available_chart_keys
+from sakura_taiko_core.recommendation.catalog_inputs import candidate_charts
 
 from sakura_taiko_core.recommendation import client as _target, client_selection as _selection
 
@@ -62,7 +64,9 @@ def compute_target_recommendations_from_userdata(userdata, target_key, *, star_f
             user_profile={}, best_map={}, song_maps=({}, {}), rating_lookup=({}, {}, []),
             scoreline_rows=[], groups_by_id={}, groups_by_title={})
     _, by_id, by_title = _domain.identity_inputs()
+    available = load_cn_available_chart_keys(SONG_DATA_PATH)
+    charts = candidate_charts(_load_scoreline_rows(), cn_available_keys=available, on_shelf_ids=None, groups_by_id=by_id, groups_by_title=by_title)
     return _selection.select_target_recommendations(userdata, target_key, star_filter=star_filter,
         user_profile=_build_user_profile(records), best_map=_build_best_entry_map(records),
-        song_maps=_build_song_maps(), rating_lookup=_load_rating_lookup(), scoreline_rows=_load_scoreline_rows(),
+        song_maps=_build_song_maps(), rating_lookup=_load_rating_lookup(), scoreline_rows=charts,
         groups_by_id=by_id, groups_by_title=by_title)
