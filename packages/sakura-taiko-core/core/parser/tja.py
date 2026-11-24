@@ -104,7 +104,8 @@ def _find_global_bpm(lines: Sequence[str]) -> float:
     for raw in lines:
         s = _strip_comment(raw).strip()
         if s.upper().startswith("BPM:"):
-            return _parse_float(s.split(":", 1)[1], 120.0)
+            bpm = _parse_float(s.split(":", 1)[1], 120.0)
+            return bpm if bpm > 0 else 120.0
     return 120.0
 
 def _split_courses(lines: Sequence[str]) -> List[_CourseBlock]:

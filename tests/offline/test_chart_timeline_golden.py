@@ -21,6 +21,8 @@ def test_inline_comment_preserves_structure(body):
     ("50\n#BPMCHANGE 240\n008000,", .75),
     ("50\n#DELAY 1\n008000,", 2),
     ("50\n#DELAY .25\n008000,", 1.25),
+    ("50\n#DELAY +.25\n008000,", 1.25),
+    ("50\n#DELAY 0.25\n008000,", 1.25),
     ("50\n#DELAY -.25\n008000,", .75),
     ("50\n#DELAY 1e999\n008000,", 1),
     ("#MEASURE 3/4\n50008000,", .75),
@@ -35,6 +37,26 @@ def test_core_events_are_chart_relative(offset):
     result = parse_tja_roll_metadata(tja("50008000,", f"OFFSET:{offset}"))["oni"]
     assert result["rolls"][0]["start"] == 0
     assert result["rolls"][0]["end"] == 1
+
+
+@pytest.mark.parametrize("bpm", ["0", "-1", "1e999"])
+def test_invalid_initial_bpm_uses_positive_default(bpm):
+    result = parse_tja_roll_metadata(tja("5008,").replace("BPM:120", f"BPM:{bpm}"))["oni"]
+    assert result["roll_times"] == [1.5]
+
+
+@pytest.mark.parametrize("empty_bar", [False, True])
+def test_invalid_bpmchange_preserves_last_valid_tempo(empty_bar):
+    body = "5008,\n#BPMCHANGE -1\n" + (",\n" if empty_bar else "") + "5008,"
+    result = parse_tja_roll_metadata(tja(body))["oni"]
+    assert result["roll_times"] == [1.5, 1.5]
+    assert result["rolls"][1]["start"] == (4 if empty_bar else 2)
+
+
+def test_structural_metadata_retains_url():
+    meta, sections = parse_tja_multi(tja("10001000, // notes", "WAVE:https://example.test/song.ogg"))
+    assert meta["wave"] == "https://example.test/song.ogg"
+    assert estimate_section_note_count(sections[0]) == 2
 
 
 @pytest.mark.parametrize("marker", ["7", "9"])
