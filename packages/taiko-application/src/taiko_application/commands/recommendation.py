@@ -3,6 +3,7 @@ import re
 from typing import Any, Callable
 from dataclasses import dataclass
 from .models import CommandContext, CommandResult
+from ..recommendation_dimensions import normalize_recommendation_basis
 
 
 @dataclass(frozen=True)
@@ -100,7 +101,7 @@ def prepare_recommendation(context: CommandContext, ports):
             limit = 50
     except Exception:
         limit = 20
-    return RecommendationRequest(basis=dim_key, dimension=dim_in, limit=limit)
+    return RecommendationRequest(basis=normalize_recommendation_basis(dim_key), dimension=dim_in, limit=limit)
 
 
 def execute_recommendation(context, ports=None):

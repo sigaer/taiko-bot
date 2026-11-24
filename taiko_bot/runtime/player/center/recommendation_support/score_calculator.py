@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.recommendation_dimensions import recommendation_core_key
 from .paths import ROOT as _ROOT
 
 
@@ -114,6 +115,7 @@ def generate_recommend_image(
     )
 
 def recommend_songs(all_stats, songs_cfg, const_table, best_key="rating", limit=20):
+    best_key = recommendation_core_key(best_key)
     default_ids, _ = identity_inputs()
     available = load_cn_available_chart_keys()
     if not available:

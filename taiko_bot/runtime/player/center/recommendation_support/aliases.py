@@ -1,4 +1,5 @@
 DIM_MAP = {
+    "big_song": "big_song",
     "rating": "rating",
     "综合": "rating",
     "总合": "rating",

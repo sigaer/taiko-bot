@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.recommendation_dimensions import recommendation_core_key
 
 
 from . import catalog as _domain
@@ -366,6 +367,7 @@ def generate_recommend_image(
     return buf
 
 def recommend_songs(all_stats, songs_cfg, const_table, best_key="rating", limit=20):
+    best_key = recommendation_core_key(best_key)
     _, pair_ids = _domain.rating_identity_inputs()
     on_shelf = load_on_shelf_song_ids()
     if not on_shelf:
