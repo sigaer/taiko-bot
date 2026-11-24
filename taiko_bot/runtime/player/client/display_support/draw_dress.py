@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import json
@@ -218,13 +219,9 @@ def _get_font_by_path(path: Path, size_px: int) -> ImageFont.ImageFont:
             pass
     return _get_font(size_px)
 
-@lru_cache(maxsize=1)
 def _load_song_title_map() -> Dict[int, str]:
     title_map: Dict[int, str] = {}
-    if not SONG_DATA_PATH.exists():
-        return title_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = project_song_rows()
     if not isinstance(data, list):
         return title_map
     for row in data:

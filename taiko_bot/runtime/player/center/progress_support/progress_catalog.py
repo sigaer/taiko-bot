@@ -26,16 +26,13 @@ RATING_PATH = BASE / "songs" / "rating_structured_with_ids.json"
 
 STATIC_PROGRESS_PATH = BASE / "songs" / "song_difficulty.json"
 
-@lru_cache(maxsize=1)
 def load_song_index() -> Dict[int, Dict[str, Any]]:
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        songs = json.load(f)
-    return {int(song["id"]): song for song in songs if song.get("id") is not None}
+    from taiko_bot.catalog.reader import song_index
+    return song_index()
 
-@lru_cache(maxsize=1)
 def load_active_song_ids():
-    return {song_id for song_id, song in load_song_index().items()
-            if is_progress_song_available(song)}
+    from taiko_bot.catalog.reader import capture
+    return capture().song_ids()
 
 @lru_cache(maxsize=1)
 def _load_rating_entries() -> List[Dict[str, Any]]:

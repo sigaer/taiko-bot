@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 import os
 from pathlib import Path
 _CENTER_ROOT = Path(os.getenv("TAIKO_CENTER_ROOT", "/home/sigaer/taiko"))
@@ -306,6 +307,7 @@ qq_official_unsupported_gate._sakura_platforms = ('qq',)
 qq_official_unsupported_gate._sakura_contexts = ('group',)
 
 @qq_official_unsupported_gate.handle()
+@with_catalog
 async def qq_official_unsupported_gate_handle(event: MessageEvent):
     await send_text_reply(
         qq_official_unsupported_gate,
@@ -322,6 +324,7 @@ qq_official_ping = on_regex(
 )
 
 @qq_official_ping.handle()
+@with_catalog
 async def qq_official_ping_handle(event: MessageEvent):
     await _finish_text_reply(qq_official_ping, event, "pong")
 
@@ -383,6 +386,7 @@ anti_sb = on_message(
 )
 
 @anti_sb.handle()
+@with_catalog
 async def _(event: MessageEvent):
     msg = event.get_message()
     logger.info("incoming_markdown_message raw={}", str(msg).strip())

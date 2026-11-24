@@ -1,4 +1,5 @@
 """The six public song entries owned by Taiko; no host plugin imports."""
+from taiko_bot.catalog.reader import with_catalog
 import re
 from typing import List
 from nonebot import on_regex
@@ -63,6 +64,7 @@ DIFF_BY_ID_REGEX = re.compile(
 note_count = on_regex(r"^太鼓查物量\s?(\d+)\s*", rule=taiko_rule)
 
 @note_count.handle()
+@with_catalog
 async def note_count_handle(event: MessageEvent, match=RegexMatched()):
     number = match.group(1)
     nc_data = provider.note_counts()
@@ -83,6 +85,7 @@ alias_query = on_regex(
 )
 
 @alias_query.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent):
     if _is_external_bot_mentioned(event):
         return
@@ -195,6 +198,7 @@ song_pos_by_id = on_regex(
 )
 
 @song_where.handle()
+@with_catalog
 async def song_where_handle(matcher: Matcher, event: MessageEvent):
     if _is_external_bot_mentioned(event):
         return
@@ -208,6 +212,7 @@ async def song_where_handle(matcher: Matcher, event: MessageEvent):
     await _finish_song_position_by_name(matcher, event, raw_q)
 
 @song_position_phrase.handle()
+@with_catalog
 async def song_position_phrase_handle(matcher: Matcher, event: MessageEvent):
     if _is_external_bot_mentioned(event):
         return
@@ -221,6 +226,7 @@ async def song_position_phrase_handle(matcher: Matcher, event: MessageEvent):
     await _finish_song_position_by_name(matcher, event, raw_q)
 
 @song_pos_by_id.handle()
+@with_catalog
 async def song_pos_by_id_handle(matcher: Matcher, event: MessageEvent):
     if _is_external_bot_mentioned(event):
         return
@@ -239,6 +245,7 @@ diff_by_id = on_regex(
 )
 
 @diff_by_id.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent):
     msg = extract_plain_text(event)
     m = DIFF_BY_ID_REGEX.match(msg)

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 
 from ...public.provider import query_with_mode as _query_music_with_mode
 
@@ -141,6 +142,7 @@ qq_official_unsupported_gate = on_message(
 )
 
 @qq_official_unsupported_gate.handle()
+@with_catalog
 async def qq_official_unsupported_gate_handle(event: MessageEvent):
     await send_text_reply(
         qq_official_unsupported_gate,
@@ -157,12 +159,14 @@ qq_official_ping = on_regex(
 )
 
 @qq_official_ping.handle()
+@with_catalog
 async def qq_official_ping_handle(event: MessageEvent):
     await _finish_text_reply(qq_official_ping, event, "pong")
 
 anti_sb = on_regex(r"^@菌菌.*", priority=10, rule=taiko_rule, block=True)
 
 @anti_sb.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent):
     msg = event.get_message()
 
@@ -184,6 +188,7 @@ async def _(matcher: Matcher, event: MessageEvent):
 anti = on_regex(r".*", priority=1000, rule=taiko_rule, block=True)
 
 @anti.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent):
     msg = event.get_message()
 

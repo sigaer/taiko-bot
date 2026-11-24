@@ -41,14 +41,10 @@ def _load_revision(path, revision):
 
 
 def load_identity_map(catalog_path):
-    path = Path(catalog_path)
-    try:
-        stat = path.stat()
-    except FileNotFoundError:
-        return {}
-    import hashlib, time
-    digest = hashlib.sha256(path.read_bytes()).digest() if time.time_ns()-stat.st_ctime_ns < 1_000_000_000 else None
-    return _load_revision(str(path.resolve()), (stat.st_mtime_ns, stat.st_size, stat.st_ino, stat.st_ctime_ns, digest))
+    from taiko_bot.catalog.reader import capture,CatalogUnavailable
+    try:aliases=capture().data['aliases']
+    except CatalogUnavailable:return {}  # Unresolved historical IDs remain intact.
+    return {int(old):current for old,current in aliases.items() if int(old)!=current}
 
 
 def canonical_song_id(value, aliases):

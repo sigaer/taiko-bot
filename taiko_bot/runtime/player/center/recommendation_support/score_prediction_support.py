@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.availability import load_recommendation_chart_keys
 from .paths import ROOT as _ROOT
 
 
@@ -34,6 +35,9 @@ RATING_PATH = BASE / "songs" / "rating_structured_with_ids.json"
 SONG_DATA_PATH = BASE / "songs" / "song_data.json"
 
 def load_json(path: str | Path) -> Any:
+    if Path(path).name == 'song_data.json':
+        from taiko_bot.catalog.reader import project_song_rows
+        return project_song_rows()
     with Path(path).open("r", encoding="utf-8") as f:
         return json.load(f)
 
@@ -91,7 +95,7 @@ def load_candidate_charts(scoreline_path: str | Path=SCORELINE_PATH, song_data_p
     from .score_line import load_scoreline_data
     from .duplicate_versions import _group_cache
     _, by_id, by_title = _group_cache(song_data_path)
-    return domain_catalog_inputs.candidate_charts(load_scoreline_data(scoreline_path), cn_available_keys=load_cn_available_chart_keys(song_data_path), on_shelf_ids=load_on_shelf_song_ids(song_data_path), groups_by_id=by_id, groups_by_title=by_title)
+    return domain_catalog_inputs.candidate_charts(load_scoreline_data(scoreline_path), cn_available_keys=load_recommendation_chart_keys(song_data_path, profile='target'), on_shelf_ids=load_on_shelf_song_ids(song_data_path), groups_by_id=by_id, groups_by_title=by_title)
 
 def _chart_resolver(scoreline_path, song_data_path):
     """Load one catalog view; Core owns its lookup and identity policy."""

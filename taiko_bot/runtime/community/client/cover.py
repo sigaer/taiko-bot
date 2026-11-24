@@ -1,4 +1,6 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
+from taiko_bot.catalog.reader import project_song_rows
 from ..concurrency import serialized
 
 from ...public.provider import query_with_mode as _query_music_with_mode
@@ -56,6 +58,7 @@ def _upload_cover_to_oss(cover_path: Path) -> Tuple[bool, str]:
 cover_cmd = on_regex(r"^cover\s*(\d+)", flags=re.IGNORECASE, rule=taiko_rule)
 
 @cover_cmd.handle()
+@with_catalog
 async def handle_cover(bot: Bot, event: Event, reg_group=RegexGroup()):
     """
     指令为：cover + 数字 + 图片
@@ -72,8 +75,7 @@ async def handle_cover(bot: Bot, event: Event, reg_group=RegexGroup()):
     song_id_str = str(int(reg_group[0]))
     async with serialized(("cover", song_id_str)):
         save_path = COVER_DIR / f"{song_id_str}.png"
-        with open(SONG_DATA_PATH, "r", encoding="utf-8") as catalog:
-            db_data = json.load(catalog)
+        db_data = project_song_rows()
         id_list = [song["id"] for song in db_data]
         if int(song_id_str) not in id_list:
             await cover_cmd.finish("歌曲ID不存在，请确认后再上传封面。")

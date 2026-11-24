@@ -1,4 +1,5 @@
 """B30 commands owned by the player runtime; all score inputs are captured."""
+from taiko_bot.catalog.reader import with_catalog
 import re
 from functools import partial
 from importlib import import_module
@@ -93,6 +94,7 @@ def build_ports(private=None, *, provider=None):
         render_b30_image=summary_image)
 
 @taikob.handle()
+@with_catalog
 async def taikob_handle(matcher: Matcher, event: Event):
     platform = entry.helpers.get_platform_kind(event=event)
     with RequestTrace(platform=platform, profile=PROFILE).scope() as trace:

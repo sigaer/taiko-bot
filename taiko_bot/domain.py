@@ -1,7 +1,7 @@
 """Version guard and host value inputs for the Taiko Domain client."""
 from importlib.metadata import version
 
-CORE_VERSION = '0.1.2'
+CORE_VERSION = '0.1.4rc1'
 CONTRACT_VERSION = '0.1.0'
 
 def assert_domain_versions():

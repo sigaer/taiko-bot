@@ -83,9 +83,9 @@ def query_charts_by_const(context: ConstantQueryContext):
         except (TypeError, ValueError):
             continue
         song = song_index.get(song_id)
-        if not include_shelf_status and (
-            not is_song_on_shelf((song or {}).get("shelf_status"))
-        ):
+        authority=(song or {}).get('catalog')
+        available = level in authority.get('cnCurrentPlayable',[]) if authority is not None else is_song_on_shelf((song or {}).get('shelf_status'))
+        if not include_shelf_status and not available:
             continue
         title_cn, title_jp = _pick_title(song, chart)
         star_field = LEVEL_STAR_FIELD.get(level, "level_4")

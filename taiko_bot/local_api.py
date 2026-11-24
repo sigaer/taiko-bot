@@ -44,11 +44,16 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     async def health(request: Request) -> Dict[str, Any]:
+        from taiko_bot.catalog.reader import capture, CatalogUnavailable,consumer_versions
+        try: catalog_report=capture().report()
+        except CatalogUnavailable: catalog_report={'state':'unavailable','catalogRevision':None,'policyVersion':None}
         base_url = str(request.base_url).rstrip("/")
         root_path = str(request.scope.get("root_path") or "").rstrip("/")
         asset_summary = get_asset_sync_summary(settings)
         return {
             "ok": True,
+            "catalog": catalog_report,
+            "catalogConsumers": consumer_versions(),
             "baseUrl": f"{base_url}{root_path}" if root_path else base_url,
             "coreReady": bool(asset_summary.get("coreReady")),
             "installedResources": asset_summary.get("installedResources") or [],

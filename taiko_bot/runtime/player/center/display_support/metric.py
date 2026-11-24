@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import re, json
@@ -31,8 +32,7 @@ SONG_METRIC_QUERY_PATTERN = (
 
 def load_song_data():
     """读取 song_data.json（dict 列表）"""
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    return project_song_rows()
 
 def _to_int(value: Any, default: int = 0) -> int:
     try:
@@ -71,6 +71,7 @@ def _build_song_title_map() -> Dict[int, Dict[str, Any]]:
             "title_cn": title_cn,
             "stars": stars,
             "shelf_status": shelf_status,
+            "catalog": item.get("catalog"),
         }
     return title_map
 
@@ -122,7 +123,7 @@ def _collect_song_metric_matches(
 
         song_meta = title_map.get(song_no, {})
         # 过滤已下架歌曲（shelf_status=1 表示已下架）
-        if isinstance(song_meta, dict) and song_meta.get("shelf_status") == 1:
+        if level not in song_meta.get('catalog',{}).get('cnCurrentPlayable',[]):
             continue
         stars = song_meta.get("stars") if isinstance(song_meta, dict) else {}
         star = "-"

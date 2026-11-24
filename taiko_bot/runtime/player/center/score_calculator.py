@@ -17,7 +17,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Any, Literal, Tuple
 
 from .duplicate_versions import build_duplicate_song_groups, duplicate_identity_key
 
-PAIR_ID_GROUPS = build_duplicate_song_groups()
+
 
 def load_rating_config(json_path: str | Path) -> dict:
     """
@@ -56,4 +56,4 @@ def _compute_results_from_userdata_records(userdata_records, cfg, const_table, *
     default_ids, _ = identity_inputs()
     return domain_calculation._compute_results_from_userdata_records(
         userdata_records, cfg, const_table, collapse_duplicate_versions=collapse_duplicate_versions,
-        duplicate_groups=PAIR_ID_GROUPS, default_ids=default_ids)
+        duplicate_groups=build_duplicate_song_groups(), default_ids=default_ids)

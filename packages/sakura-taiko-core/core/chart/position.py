@@ -25,6 +25,7 @@ def _to_int(value: Any, default: int=0) -> int:
         return default
 
 def _is_on_shelf(item: Dict[str, Any]) -> bool:
+    if 'catalog' in item:return item['catalog'].get('cnRelease')=='LISTED'
     status = item.get('shelf_status', 0)
     if status is None or status == '':
         return True

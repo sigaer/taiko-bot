@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 import os
 from pathlib import Path
 _CENTER_ROOT = Path(os.getenv("TAIKO_CENTER_ROOT", "/home/sigaer/taiko"))
@@ -36,5 +37,6 @@ annual_2025_report = on_regex(
 )
 
 @annual_2025_report.handle()
+@with_catalog
 async def annual_2025_report_handle(matcher: Matcher, event: MessageEvent):
     await handle_annual_report(matcher, event)

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import copy
@@ -303,13 +304,9 @@ def _get_font_by_path(path: Path, size_px: int) -> ImageFont.ImageFont:
             pass
     return _get_font(size_px)
 
-@lru_cache(maxsize=1)
 def _load_song_title_map() -> Dict[int, str]:
     title_map: Dict[int, str] = {}
-    if not SONG_DATA_PATH.exists():
-        return title_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = project_song_rows()
     if not isinstance(data, list):
         return title_map
     for row in data:
@@ -323,13 +320,9 @@ def _load_song_title_map() -> Dict[int, str]:
         title_map[song_id] = str(title)
     return title_map
 
-@lru_cache(maxsize=1)
 def _load_song_display_map() -> Dict[int, Dict[str, Any]]:
     song_map: Dict[int, Dict[str, Any]] = {}
-    if not SONG_DATA_PATH.exists():
-        return song_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = project_song_rows()
     if not isinstance(data, list):
         return song_map
     for row in data:
@@ -352,7 +345,8 @@ def _load_song_display_map() -> Dict[int, Dict[str, Any]]:
         song_map[song_id] = {
             "title": str(title),
             "levels": levels,
-            "shelf_status": _safe_int(row.get("shelf_status", 0), 0),
+            "shelf_status": row.get("shelf_status"),
+            "catalog": row.get("catalog"),
         }
     return song_map
 
@@ -375,11 +369,12 @@ def _build_song_map(
         out[key] = dict(song)
     return out
 
-def _is_current_playable_song(song_no: int) -> bool:
+def _is_current_playable_song(song_no: int, difficulty=None) -> bool:
     song_meta = _load_song_display_map().get(song_no) or {}
     if not song_meta:
         return False
-    return _safe_int(song_meta.get("shelf_status", 0), 0) == 0
+    from taiko_bot.catalog.reader import row_policy
+    return row_policy(song_meta,'cn_current_playable',difficulty)
 
 def _build_my_don_song_map(
     songs: Iterable[Dict[str, Any]],
@@ -387,7 +382,7 @@ def _build_my_don_song_map(
     return {
         key: song
         for key, song in _build_song_map(songs).items()
-        if _is_current_playable_song(key[0])
+        if _is_current_playable_song(key[0],key[1])
     }
 
 def _to_int(value: Any, default: int = 0) -> int:

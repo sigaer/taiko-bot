@@ -1,4 +1,6 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
+from taiko_bot.catalog.availability import load_recommendation_chart_keys
 from taiko_application.recommendation_dimensions import recommendation_core_key
 from .paths import ROOT as _ROOT
 
@@ -31,7 +33,7 @@ from .duplicate_versions import build_duplicate_song_groups
 if os.environ.get("TAIKO_COMPUTE_ONLY") != "1":
     from .recommend_image import render_recommend_image_bytes
 
-PAIR_ID_GROUPS = build_duplicate_song_groups()
+
 
 def load_rating_config(json_path: str | Path) -> dict:
     """
@@ -70,7 +72,7 @@ def _compute_results_from_userdata_records(userdata_records, cfg, const_table, *
     default_ids, _ = identity_inputs()
     return domain_calculation._compute_results_from_userdata_records(
         userdata_records, cfg, const_table, collapse_duplicate_versions=collapse_duplicate_versions,
-        duplicate_groups=PAIR_ID_GROUPS, default_ids=default_ids)
+        duplicate_groups=build_duplicate_song_groups(), default_ids=default_ids)
 
 def build_all_stats_from_records(records, json_path="./songs/rating_structured_with_ids.json", *, collapse_duplicate_versions=True):
     cfg = load_rating_config(json_path)
@@ -114,10 +116,11 @@ def generate_recommend_image(
         font_path=font_path,
     )
 
+@with_catalog
 def recommend_songs(all_stats, songs_cfg, const_table, best_key="rating", limit=20):
     best_key = recommendation_core_key(best_key)
     default_ids, _ = identity_inputs()
-    available = load_cn_available_chart_keys()
+    available = load_recommendation_chart_keys()
     if not available:
         return []
     return domain_candidates.recommend_songs(all_stats, songs_cfg, const_table, best_key, limit,

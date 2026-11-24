@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import io
@@ -326,11 +327,8 @@ def _render_notice(text: str) -> bytes:
     base.convert("RGB").save(buf, format="PNG", compress_level=6)
     return buf.getvalue()
 
-@lru_cache(maxsize=1)
 def _load_song_note_map() -> Dict[Tuple[int, int], int]:
-    payload = json.loads(
-        (BASE / "songs" / "song_data.json").read_text(encoding="utf-8")
-    )
+    payload = project_song_rows()
     mapping: Dict[Tuple[int, int], int] = {}
     for song in payload:
         sid = _safe_int(song.get("id"), -1)

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 from .paths import ROOT as _ROOT
 
 
@@ -26,7 +27,7 @@ from taiko_application.score import ScorePresentationContext, RecommendationRend
 
 def _load_song_star_map() -> Dict[Tuple[int, int], str]:
     try:
-        payload = json.loads(PATH_SONG_DATA.read_text(encoding="utf-8"))
+        payload = project_song_rows()
     except Exception:
         return {}
     if not isinstance(payload, list):

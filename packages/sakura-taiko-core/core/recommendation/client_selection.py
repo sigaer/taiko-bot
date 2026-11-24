@@ -29,7 +29,8 @@ def build_song_maps(song_rows) -> Tuple[Dict[int, Dict[str, Any]], Dict[Tuple[in
         if not isinstance(row, dict):
             continue
         song_id = _safe_int(row.get('id'), -1)
-        if song_id < 0 or row.get('shelf_status') in (1, '1', '已下架'):
+        current = row['catalog'].get('cnRelease')=='LISTED' if 'catalog' in row else row.get('shelf_status') not in (1,'1','已下架')
+        if song_id < 0 or not current:
             continue
         by_id[song_id] = row
         for level in (4, 5):
@@ -101,7 +102,8 @@ def select_target_recommendations(userdata, target_key, *, star_filter: str | No
             continue
         default_id = default_song_id_for_query(song_id, title=str(chart.get('title_cn') or chart.get('title_jp') or chart.get('title') or ''), groups_by_id=groups_by_id, groups_by_title=groups_by_title)
         song_meta = song_rows_by_id.get(default_id or song_id)
-        if song_meta is not None and song_meta.get('shelf_status') in (1, '1', '已下架'):
+        current = level in song_meta['catalog'].get('cnCurrentPlayable',[]) if song_meta is not None and 'catalog' in song_meta else song_meta is None or song_meta.get('shelf_status') not in (1,'1','已下架')
+        if not current:
             continue
         star_value = star_map.get((default_id or song_id, level)) or star_map.get((song_id, level)) or '-'
         if star_filter and star_value != star_filter:

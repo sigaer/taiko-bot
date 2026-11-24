@@ -1,4 +1,5 @@
 """Progress entry for the existing player plugin, using captured private inputs."""
+from taiko_bot.catalog.reader import with_catalog
 import re
 from functools import partial
 from importlib import import_module
@@ -74,6 +75,7 @@ def build_ports(current, history, render, dani, catalog, failure=None):
 
 
 @matcher.handle()
+@with_catalog
 async def progress_handle(matcher: Matcher, event: Event):
     prepared_command = prepare_progress(CommandContext(match=extract_match(event)), None)
     if isinstance(prepared_command, CommandResult):

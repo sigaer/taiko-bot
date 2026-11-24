@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 from .. import entry
 from .. import query_access
 from taiko_application.private_input import thaw
@@ -603,6 +604,7 @@ city_arcade_query = on_regex(
 quick_actions_panel.append_handler(query_access.quick_actions_panel_handle)
 
 @song_rank.handle()
+@with_catalog
 async def song_rank_handle(event: MessageEvent):
     plain_text = extract_plain_text(event)
     m = re.match(SONG_RANK_COMMAND_PATTERN, plain_text)
@@ -681,6 +683,7 @@ async def song_rank_handle(event: MessageEvent):
         await _finish_image_reply(song_rank, event, img_jpg)
 
 @summary.handle()
+@with_catalog
 async def summary_handle(event: MessageEvent, matcher: Matcher):
     try:
         provider, private, summary = await query_access.prepare(matcher, event, summary=True)
@@ -706,6 +709,7 @@ async def summary_handle(event: MessageEvent, matcher: Matcher):
 twso.append_handler(query_access.twso_handle)
 
 @city_arcade_query.handle()
+@with_catalog
 async def city_arcade_query_handle(bot: Bot, event: MessageEvent):
     if _is_external_bot_mentioned(event):
         return

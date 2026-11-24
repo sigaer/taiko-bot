@@ -42,9 +42,10 @@ def adapter(relative, overrides=None):
     """Execute the actual host boundary with synthetic providers (no import-time IO)."""
     tree = ast.parse((ROOT / relative).read_text())
     function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'recommend_songs')
+    function.decorator_list = []  # Scope tested separately; this bridge isolates the host body.
     namespace = dict(recommendation_core_key=recommendation_core_key, domain_candidates=candidates,
                      _candidates=candidates, identity_inputs=lambda: ({}, {}),
-                     load_cn_available_chart_keys=lambda *args: {(i,4) for i in range(1,31)},
+                     load_recommendation_chart_keys=lambda *args: {(i,4) for i in range(1,31)},
                      load_on_shelf_song_ids=lambda: set(range(1,31)),
                      get_settings=lambda: types.SimpleNamespace(root_dir=Path('/unused')),
                      _domain=types.SimpleNamespace(rating_identity_inputs=lambda: ({},{}), visibility_inputs=lambda **kwargs: set(range(1,31))))
@@ -72,7 +73,7 @@ class DimensionContract(unittest.TestCase):
 
     def test_actual_host_boundaries(self):
         profiles=['taiko_bot/offline/score_calculator.py','taiko_bot/runtime/player/center/recommendation_support/score_calculator.py']
-        if not INSTALLED: profiles.append('taiko_bot/runtime/player/client/recommendation_support/score_calculator.py')
+        profiles.append('taiko_bot/runtime/player/client/recommendation_support/score_calculator.py')
         for path in profiles:
             for basis in (*ORDINARY_BASES,'daigouryoku'):
                 with self.subTest(path=path,basis=basis):

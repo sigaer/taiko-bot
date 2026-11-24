@@ -9,13 +9,13 @@ class CatalogAvailability(unittest.TestCase):
     def ordinary(self, config=None, **kwargs):
         return candidates.recommend_songs([stats(i) for i in range(1,21)], config or {str(i):chart(i) for i in range(1,26)}, [(10,10)], **kwargs)
 
-    def test_raw_and_merged_positive_intersection(self):
-        merged=[dict(id=1,shelf_status=0,level_4=9,level_5=10),dict(id=2,shelf_status=1,level_4=8),dict(id=3,shelf_status=2,level_4=9),dict(id=4,shelf_status=False,level_4=9)]
-        raw=[dict(id=1,shelf_status='0',level_4='9',level_5=0),dict(id=2,shelf_status=0,level_4=8),dict(id=3,shelf_status=0,level_4=9),dict(id=4,shelf_status=0,level_4=9)]
-        self.assertEqual(availability.cn_available_chart_keys(merged,raw),{(1,4)})
-        self.assertEqual(availability.cn_available_chart_keys(merged,None),set())
-        self.assertEqual(availability.cn_available_chart_keys(merged,[]),set())
-        self.assertEqual(availability.on_shelf_song_ids(merged),{1})
+    def test_official_projection_overrides_metadata_without_raw_fallback(self):
+        rows=[dict(id=1,shelf_status=1,level_4=0,catalog={'cnRelease':'LISTED','cnCurrentPlayable':[4]}),
+              dict(id=2,shelf_status=0,level_4=10,catalog={'cnRelease':'NOT_IN_CURRENT_CATALOG','cnCurrentPlayable':[]}),
+              dict(id=3,shelf_status=0,level_4=9)]
+        self.assertEqual(availability.cn_available_chart_keys(rows,[]),{(1,4)})
+        self.assertEqual(availability.cn_available_chart_keys(rows,None),{(1,4)})
+        self.assertEqual(availability.on_shelf_song_ids(rows),{1})
 
     def test_level_missing_zero_boolean_nonfinite(self):
         for value in [None,'',' ','-',0,'0',-1,False,True,'nan','inf',float('nan'),{},[]]:
@@ -61,19 +61,22 @@ class CatalogAvailability(unittest.TestCase):
         result=candidate_charts(rows,cn_available_keys={(21,4),(31,4),(22,4),(21,5)},on_shelf_ids={21,31,22},**kwargs)
         self.assertEqual([(r['id'],r['level']) for r in result],[(21,4),(22,4),(21,5)])
 
-    def test_loader_fails_closed_for_missing_corrupt_or_invalid_raw(self):
-        for relative in ['taiko_bot/offline/chart_availability.py','taiko_bot/runtime/player/center/recommendation_support/chart_availability.py']:
-            with tempfile.TemporaryDirectory() as directory:
-                root=Path(directory); merged=root/'song_data.json';raw=root/'song_data_raw.json'
-                merged.write_text(json.dumps([dict(id=21,shelf_status=0,level_4=9,level_5=10)]))
-                tree=ast.parse((ROOT/relative).read_text())
-                functions=[node for node in tree.body if isinstance(node,ast.FunctionDef)]
-                ns=dict(Path=Path,Any=object,Optional=__import__('typing').Optional,json=json,domain_availability=availability,_runtime_root=lambda:root,_ROOT=root)
-                exec(compile(ast.Module(body=functions,type_ignores=[]),relative,'exec'),ns)
-                load=ns['load_cn_available_chart_keys']
-                for content in [None,'{broken','{}']:
-                    if content is None: raw.unlink(missing_ok=True)
-                    else: raw.write_text(content)
-                    with self.assertRaisesRegex(ValueError,'authority unavailable'): load(merged)
-                raw.write_text('[]');self.assertEqual(load(merged),set())
-                raw.write_text(json.dumps([dict(id=21,shelf_status=0,level_4=9,level_5=0)]));self.assertEqual(load(merged),{(21,4)})
+    def test_loader_fails_closed_without_snapshot_and_ignores_raw_metadata(self):
+        import os
+        from unittest.mock import patch
+        from taiko_bot.catalog.availability import load_cn_available_chart_keys
+        from taiko_bot.catalog.builder import build
+        from taiko_bot.catalog.storage import install,activate
+        from taiko_bot.catalog.reader import _load
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ,{'TAIKO_CATALOG_ROOT':str(Path(directory)/'catalog')}):
+            root=Path(directory); merged=root/'songs/song_data.json';merged.parent.mkdir()
+            merged.write_text('[{"id":21,"shelf_status":0,"level_4":10}]')
+            with self.assertRaisesRegex(ValueError,'authority unavailable'): load_cn_available_chart_keys(merged)
+            authority={'manifest':{'complete':True,'source':'https://wl-taiko.wahlap.net/api/user/all/songs','fetchedAt':'2026-11-24T00:00:00Z'},'sourceRevision':'fixture',
+                'byId':{21:dict(id=21,**{f'level_{d}':9 if d==4 else 0 for d in range(1,6)})}}
+            snapshot=build(authority,[dict(id=21,shelf_status=0,level_4=9,level_5=10)])
+            install(root/'catalog',snapshot);activate(root/'catalog',snapshot['catalogRevision'])
+            for content in ['{broken','{}','[]']:
+                (merged.parent/'song_data_raw.json').write_text(content)
+                self.assertEqual(load_cn_available_chart_keys(merged),{(21,4)})
+            _load.cache_clear()

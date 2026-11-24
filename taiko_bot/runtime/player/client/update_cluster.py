@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 from . import lifecycle_host as host
 from ..lifecycle_authority import lifecycle_boundary, delivery_for
 
@@ -22,6 +23,7 @@ developer_userdata = on_regex(
 
 @update.handle()
 @lifecycle_boundary("update", host)
+@with_catalog
 async def update_handle(event: MessageEvent):
     if _is_external_bot_mentioned(event) or _is_update_command_targeting_other_account(
         event
@@ -84,6 +86,7 @@ async def update_handle(event: MessageEvent):
     await _finish_text_reply(update, event, success_message, quick_actions=True)
 
 @update_typo.handle()
+@with_catalog
 async def update_typo_handle(event: MessageEvent):
     if _is_external_bot_mentioned(event) or _is_update_command_targeting_other_account(
         event
@@ -100,6 +103,7 @@ async def update_typo_handle(event: MessageEvent):
 
 @public_score_token.handle()
 @lifecycle_boundary("public_score_token", host)
+@with_catalog
 async def public_score_token_handle(event: MessageEvent):
     public_score_token = delivery_for(globals()["public_score_token"])
     if not _is_private_message_event(event):
@@ -148,6 +152,7 @@ async def public_score_token_handle(event: MessageEvent):
     )
 
 @developer_userdata.handle()
+@with_catalog
 async def developer_userdata_handle(event: MessageEvent, bot: Bot):
     plain_text = extract_plain_text(event).strip()
     command_match = re.match(

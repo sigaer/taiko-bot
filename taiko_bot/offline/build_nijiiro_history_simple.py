@@ -113,7 +113,8 @@ def fetch_html(url: str, *, retries: int = 4, sleep_seconds: float = 1.0) -> str
 
 
 def _is_available_song(song: Dict[str, Any]) -> bool:
-    return safe_int(song.get("shelf_status"), 0) == 0
+    from taiko_bot.catalog.availability import is_current_song_id
+    return is_current_song_id(song.get('id'))
 
 
 def build_song_index(paths: List[Path], *, available_only: bool = False) -> Dict[str, Dict[str, Any]]:

@@ -1,4 +1,5 @@
 """Fanmade search entry shared by OneBot and official QQ, center and client."""
+from taiko_bot.catalog.reader import with_catalog
 import re
 
 from nonebot import logger, on_regex
@@ -19,6 +20,7 @@ fanmade_search = on_regex(
 
 
 @fanmade_search.handle()
+@with_catalog
 async def fanmade_handle(matcher: Matcher, event: Event):
     t = transport()
     if not t.is_qq_official_event(event) and any(

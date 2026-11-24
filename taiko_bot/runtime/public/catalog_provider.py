@@ -5,11 +5,9 @@ from taiko_application.query import ConstantQueryContext, PaginationContext
 from taiko_application.query import constant
 from .config import root, profile
 
-@lru_cache(maxsize=1)
 def _load_song_index():
-    with (root()/'songs/song_data.json').open(encoding='utf-8') as handle:
-        songs = json.load(handle)
-    return {int(s['id']):s for s in songs if s.get('id') is not None}
+    from taiko_bot.catalog.reader import song_index
+    return song_index()
 
 @lru_cache(maxsize=1)
 def _load_rating_entries():

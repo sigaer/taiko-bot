@@ -13,8 +13,8 @@ SONG_DATA_PATH = root() / "songs/song_data.json"
 
 
 def load_song_data(*, include_hidden: bool = False):
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as handle:
-        payload = json.load(handle)
+    from taiko_bot.catalog.reader import project_song_rows
+    payload = project_song_rows()
     if include_hidden or not isinstance(payload, list):
         return payload
     return [item for item in payload if isinstance(item, dict) and is_song_publicly_visible(item)]

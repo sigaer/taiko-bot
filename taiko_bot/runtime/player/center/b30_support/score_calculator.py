@@ -30,7 +30,7 @@ if os.environ.get("TAIKO_COMPUTE_ONLY") != "1":
 
 from .duplicate_versions import build_duplicate_song_groups, duplicate_identity_key
 
-PAIR_ID_GROUPS = build_duplicate_song_groups()
+
 
 PAIR_ID_MAP = {
     song_id: idx for idx, pair in enumerate(PAIR_ID_GROUPS) for song_id in pair

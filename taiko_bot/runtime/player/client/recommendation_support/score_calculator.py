@@ -1,4 +1,7 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
+from taiko_bot.catalog.reader import project_song_rows
+from taiko_bot.catalog.availability import load_recommendation_chart_keys
 from taiko_application.recommendation_dimensions import recommendation_core_key
 
 
@@ -43,11 +46,11 @@ NEGATIVE_COLOR = "#C62828"  # 淡红（负向）
 NEUTRAL_COLOR = "#000000"  # 黑色
 
 def build_duplicate_song_groups(song_data_path=get_settings().root_dir / "songs/song_data.json"):
-    try: rows = json.loads(Path(song_data_path).read_text(encoding="utf-8"))
+    try: rows = project_song_rows()
     except Exception: rows = []
     return _client_groups.build_rating_duplicate_groups(rows)
 
-PAIR_ID_GROUPS = build_duplicate_song_groups()
+
 
 PAIR_ID_MAP = {
     song_id: idx for idx, pair in enumerate(PAIR_ID_GROUPS) for song_id in pair
@@ -77,26 +80,8 @@ def load_json(file_path: str | Path) -> list:
 def load_on_shelf_song_ids(
     song_data_path: str | Path = get_settings().root_dir / "songs" / "song_data.json",
 ) -> set[int]:
-    on_shelf_ids: set[int] = set()
-    try:
-        song_data = load_json(song_data_path)
-    except Exception:
-        return on_shelf_ids
-
-    if not isinstance(song_data, list):
-        return on_shelf_ids
-
-    for item in song_data:
-        if not isinstance(item, dict):
-            continue
-        try:
-            song_id = int(item.get("id"))
-        except Exception:
-            continue
-        if not is_song_publicly_visible(item):
-            continue
-        on_shelf_ids.add(song_id)
-    return on_shelf_ids
+    from taiko_bot.catalog.availability import load_on_shelf_song_ids as load
+    return load(song_data_path)
 
 build_const_table = _v1.build_const_table
 
@@ -367,11 +352,12 @@ def generate_recommend_image(
     plt.close(fig)
     return buf
 
+@with_catalog
 def recommend_songs(all_stats, songs_cfg, const_table, best_key="rating", limit=20):
     best_key = recommendation_core_key(best_key)
     _, pair_ids = _domain.rating_identity_inputs()
     on_shelf = load_on_shelf_song_ids()
-    available = load_cn_available_chart_keys(get_settings().root_dir / "songs/song_data.json")
+    available = load_recommendation_chart_keys(get_settings().root_dir / "songs/song_data.json")
     if not on_shelf or not available:
         return []
     return _candidates.recommend_songs(all_stats, songs_cfg, const_table, best_key, limit,

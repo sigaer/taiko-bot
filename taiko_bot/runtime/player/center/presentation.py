@@ -1,3 +1,4 @@
+from taiko_bot.catalog.reader import project_song_rows
 from io import BytesIO
 
 import json
@@ -209,7 +210,7 @@ def _load_note_count_map() -> Dict[Tuple[int, int], int]:
     song_data_path = ROOT_DIR / "songs" / "song_data.json"
     if song_data_path.exists():
         try:
-            song_rows = json.loads(song_data_path.read_text(encoding="utf-8"))
+            song_rows = project_song_rows()
         except Exception:
             song_rows = []
         for song in song_rows:

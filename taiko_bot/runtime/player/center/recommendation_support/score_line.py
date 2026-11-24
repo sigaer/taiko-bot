@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 from .paths import ROOT as _ROOT
 
 
@@ -37,7 +38,7 @@ def _ensure_scoreline_dataset_current() -> int:
 def rebuild_scoreline_dataset(output_path: Path | None=None) -> Tuple[int, int]:
     output_path = output_path or UNIFIED_PATH
     score_rows = json.loads(SCORE_PATH.read_text(encoding='utf-8'))
-    song_rows = json.loads(SONG_DATA_PATH.read_text(encoding='utf-8'))
+    song_rows = project_song_rows()
     stream_rows = json.loads(ALL_LEVELS_STREAM_PATH.read_text(encoding='utf-8'))
     if not isinstance(stream_rows, list):
         raise ValueError(f'全难度流式分数线数据不是列表: {ALL_LEVELS_STREAM_PATH}')

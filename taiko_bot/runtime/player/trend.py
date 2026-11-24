@@ -1,4 +1,5 @@
 """History commands: captured private inputs, host-owned archive writes."""
+from taiko_bot.catalog.reader import with_catalog
 import re
 from importlib import import_module
 from nonebot import on_message, on_regex
@@ -132,10 +133,12 @@ async def handle(matcher, event, play):
 
 
 @trend.handle()
+@with_catalog
 async def trend_handle(matcher: Matcher, event: Event):
     await handle(matcher, event, False)
 
 
 @playtrend.handle()
+@with_catalog
 async def playtrend_handle(matcher: Matcher, event: Event):
     await handle(matcher, event, True)

@@ -1,4 +1,5 @@
 """Public catalog entries; simulated score remains host-owned due to refresh IO."""
+from taiko_bot.catalog.reader import with_catalog
 from typing import List, Set
 from nonebot import on_regex
 from nonebot.adapters import Event as MessageEvent
@@ -17,6 +18,7 @@ async def _finish_text_reply(matcher, event, text):
     await reply(matcher, event, text)
 
 @const_query.handle()
+@with_catalog
 async def const_query_handle(event: MessageEvent, match=RegexMatched()):
     if profile() == 'client':
         ok, error = provider.alias_assets_ready()
@@ -34,6 +36,7 @@ async def const_query_handle(event: MessageEvent, match=RegexMatched()):
         await reply(const_query, event, result.payload)
 
 @patterns.handle()
+@with_catalog
 async def music_info_handle(event: MessageEvent):
     level_map = {
         "松": "ard",

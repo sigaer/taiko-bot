@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 from sakura_taiko_core.score import scoreline as _scoreline, client_scoreline as _client_scoreline
 
@@ -56,25 +57,28 @@ def rebuild_scoreline_dataset(output_path=UNIFIED_PATH):
     merged, matched = _client_scoreline.build_scoreline_dataset(
         json.loads(SCORE_PATH.read_text(encoding="utf-8")),
         json.loads(ROLL_PATH.read_text(encoding="utf-8")),
-        json.loads(SONG_DATA_PATH.read_text(encoding="utf-8")))
+        project_song_rows())
     output_path.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    _load_scoreline_data.cache_clear()
+    _scoreline_inputs.cache_clear()
     return len(merged), matched
 
 
-@lru_cache(maxsize=1)
 def _load_scoreline_data() -> List[Dict[str, Any]]:
-    source_mtime = max(
-        SCORE_PATH.stat().st_mtime,
-        ROLL_PATH.stat().st_mtime,
-        SONG_DATA_PATH.stat().st_mtime,
-    )
-    if not UNIFIED_PATH.exists() or UNIFIED_PATH.stat().st_mtime < source_mtime:
-        rebuild_scoreline_dataset()
-    return json.loads(UNIFIED_PATH.read_text(encoding="utf-8"))
+    from taiko_bot.catalog.reader import capture,catalog_scope
+    from taiko_bot.public_catalog_cache import revision
+    with catalog_scope():
+        return _scoreline_inputs(capture().revision,revision(SCORE_PATH),revision(ROLL_PATH))
+
+@lru_cache(maxsize=3)
+def _scoreline_inputs(catalog_revision,score_revision,roll_revision):
+    from taiko_bot.catalog.reader import capture,project_song_rows
+    if capture().revision != catalog_revision:raise ValueError('Catalog changed during model preparation')
+    merged,_ = _client_scoreline.build_scoreline_dataset(
+        json.loads(SCORE_PATH.read_text(encoding='utf-8')),
+        json.loads(ROLL_PATH.read_text(encoding='utf-8')),project_song_rows())
+    return merged
 
 
-@lru_cache(maxsize=1)
 def _build_chart_index():
     return _client_scoreline.build_chart_index(_load_scoreline_data())
 
@@ -157,25 +161,8 @@ def format_scoreline_message(
 JSON_PATH = UNIFIED_PATH
 
 
-@lru_cache(maxsize=1)
-def _load_score_json() -> Dict[str, Any]:
-    """
-    读取并缓存统一后的 taiko_goku_onis.json。
-    期望结构：列表，每项至少包含 id / level / initial_points。
-    """
-
-    source_mtime = max(
-        SCORE_PATH.stat().st_mtime,
-        ROLL_PATH.stat().st_mtime,
-        SONG_DATA_PATH.stat().st_mtime,
-    )
-    if not JSON_PATH.exists() or JSON_PATH.stat().st_mtime < source_mtime:
-        rebuild_scoreline_dataset(JSON_PATH)
-    if not JSON_PATH.exists():
-        raise FileNotFoundError(f"未找到分值配置文件: {JSON_PATH}")
-    with JSON_PATH.open("r", encoding="utf-8") as f:
-        data = json.load(f)
-    return data
+def _load_score_json():
+    return _load_scoreline_data()
 
 def _get_initial_points(song_id: int, level: int) -> int:
     """

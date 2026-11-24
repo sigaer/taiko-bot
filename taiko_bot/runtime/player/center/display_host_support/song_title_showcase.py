@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import html
@@ -471,7 +472,6 @@ def _extract_all_perfect_song_names(condition_text: str) -> Tuple[str, ...]:
         cleaned.append(song)
     return _unique_keep_order(cleaned)
 
-@lru_cache(maxsize=1)
 def _load_song_lookup() -> Tuple[
     Dict[str, Tuple[int, ...]],
     Dict[Tuple[int, int], float],
@@ -484,7 +484,7 @@ def _load_song_lookup() -> Tuple[
     level_by_song_level: Dict[Tuple[int, int], float] = {}
 
     if SONG_DATA_PATH.exists():
-        payload = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
+        payload = project_song_rows()
         if isinstance(payload, list):
             for row in payload:
                 if not isinstance(row, dict):

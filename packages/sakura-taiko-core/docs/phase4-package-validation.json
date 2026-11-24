@@ -1,0 +1,40 @@
+{
+  "phase": 4,
+  "packageVersion": "0.1.2",
+  "gate": "CORE_PACKAGE_PASS",
+  "tests": 29,
+  "failures": 0,
+  "errors": 0,
+  "wheelHashes": {
+    "sakura_taiko_contract-0.1.0-py3-none-any.whl": "61c63fda6949c6c8c4f84dd63b170482cc127dcf957facad056663bcf6f240d7",
+    "sakura_taiko_core-0.1.2-py3-none-any.whl": "f34c1d0a3e58f5a7ce232ca50741e3235260eb8dabaedd95b41d84e7d0d0d47f"
+  },
+  "installationIsolated": true,
+  "productionConsumersChanged": false,
+  "goldenCases": {
+    "ratingV1Aggregation": 252,
+    "ratingV2Formula": 168,
+    "ratingV2Aggregation": 144,
+    "recommendationCandidates": 126,
+    "recommendationTargets": 60,
+    "rollTargetTolerance": 96,
+    "tja": 7
+  },
+  "dependencyBoundary": "PASS",
+  "inputs": "synthetic; no production userdata or DB access",
+  "wheelCodeMatchesSource": true,
+  "runtimeModules": 52,
+  "clientServiceCases": {
+    "visibility": 8,
+    "visibilityIds": 10,
+    "ratingCases": 2,
+    "recommendations": 7,
+    "hirobaCases": 7,
+    "scorelineRequests": 7,
+    "scorelineQueries": 5,
+    "progressCases": 8,
+    "positionCases": 8,
+    "targetCases": 18,
+    "csvRows": 6
+  }
+}

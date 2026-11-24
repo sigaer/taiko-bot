@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 import json
 import re
@@ -106,7 +107,7 @@ def _normalize_title_query(value: object) -> str:
 
 def _load_song_id_title_map() -> dict[int, str]:
     try:
-        payload = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
+        payload = project_song_rows()
     except Exception:
         return {}
     result: dict[int, str] = {}

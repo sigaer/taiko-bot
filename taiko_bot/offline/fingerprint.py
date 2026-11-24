@@ -61,8 +61,11 @@ def growth_revision(data_root):
     if identity == compatibility['artifactIdentity']:
         digest = NativeContinuation(compatibility['checkpoint'])
     else:
-        digest = hashlib.sha256(('taiko-growth-revision-v2\0'+identity+'\0').encode())
-    for label in ('songs/rating_structured_with_ids.json', 'songs/song_data.json', 'songs/song_alias.json'):
+        from taiko_bot.catalog.reader import capture
+        view=capture()
+        digest = hashlib.sha256(('taiko-growth-revision-v3\0'+identity+'\0'+view.revision+'\0'+view.policy_version+'\0').encode())
+    labels=('songs/rating_structured_with_ids.json','songs/song_data.json','songs/song_alias.json') if identity==compatibility['artifactIdentity'] else ('songs/rating_structured_with_ids.json',)
+    for label in labels:
         digest.update(label.encode()); digest.update(b'\0')
         with (Path(data_root)/label).open('rb') as source:
             while chunk := source.read(65536):

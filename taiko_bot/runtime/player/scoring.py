@@ -1,4 +1,5 @@
 """Owned public score commands and center-only authorized player estimate."""
+from taiko_bot.catalog.reader import with_catalog
 from importlib import import_module
 from nonebot import on_regex
 from nonebot.adapters import Event
@@ -15,6 +16,7 @@ if entry.profile() == 'center':
     score_estimate_cmd = on_regex(r"^/?估分.*$", priority=5, rule=entry.feature_on('taiko'), block=True)
 
     @score_estimate_cmd.handle()
+    @with_catalog
     async def handle_estimate(matcher: Matcher, event: Event):
         actor = entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event))
         principal, _ = entry.helpers._resolve_requested_identity_key(event)

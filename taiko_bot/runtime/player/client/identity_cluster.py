@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 from . import lifecycle_host as host
 from ..lifecycle_authority import lifecycle_boundary, delivery_for
 
@@ -44,6 +45,7 @@ unshow_bind = on_fullmatch("不给看", rule=taiko_rule)
 
 @qq_migration_code.handle()
 @lifecycle_boundary("qq_migration_code", host)
+@with_catalog
 async def qq_migration_code_handle(event: MessageEvent):
     if not _is_private_message_event(event):
         await _finish_text_reply(qq_migration_code,event,"请私聊旧 bot 申请迁移验证码。")
@@ -63,6 +65,7 @@ async def qq_migration_code_handle(event: MessageEvent):
 
 @bind_qq.handle()
 @lifecycle_boundary("bind_qq", host)
+@with_catalog
 async def bind_qq_handle(event: MessageEvent, match=RegexMatched()):
     if not _is_private_message_event(event):
         await _finish_text_reply(bind_qq,event,"请私聊 bot 完成 QQ 绑定迁移。")
@@ -79,12 +82,14 @@ async def bind_qq_handle(event: MessageEvent, match=RegexMatched()):
     await _finish_text_reply(bind_qq,event,reply,quick_actions=success)
 
 @bind_qq_prompt.handle()
+@with_catalog
 async def bind_qq_prompt_handle(event: MessageEvent):
     await _finish_text_reply(bind_qq_prompt,event,
         "请用原 QQ 私聊旧 bot 发送“迁移验证码”，再私聊这里发送“绑定QQ QQ号 验证码”。")
 
 @bind.handle()
 @lifecycle_boundary("bind", host)
+@with_catalog
 async def bind_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     taiko_id = _normalize_bind_input(match.group(1) or "")
@@ -207,6 +212,7 @@ async def bind_handle(event: MessageEvent, match=RegexMatched()):
 
 @bind_confirm.handle()
 @lifecycle_boundary("bind_confirm", host)
+@with_catalog
 async def bind_confirm_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     plain_text = extract_plain_text(event)
@@ -258,6 +264,7 @@ async def bind_confirm_handle(event: MessageEvent):
 
 @bind_switch.handle()
 @lifecycle_boundary("bind_switch", host)
+@with_catalog
 async def bind_switch_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     try:
@@ -276,6 +283,7 @@ async def bind_switch_handle(event: MessageEvent, match=RegexMatched()):
 
 @bind_hiroba.handle()
 @lifecycle_boundary("bind_hiroba", host)
+@with_catalog
 async def bind_hiroba_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     email = str(match.group(1) or "").strip()
@@ -330,6 +338,7 @@ async def bind_hiroba_handle(event: MessageEvent, match=RegexMatched()):
 
 @hiroba_update.handle()
 @lifecycle_boundary("hiroba_update", host)
+@with_catalog
 async def hiroba_update_handle(event: MessageEvent):
     plain_text = extract_plain_text(event)
     show_all_match = re.fullmatch(
@@ -385,6 +394,7 @@ async def hiroba_update_handle(event: MessageEvent):
 
 @bind_remove.handle()
 @lifecycle_boundary("bind_remove", host)
+@with_catalog
 async def bind_remove_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     plain_text = extract_plain_text(event).strip()
@@ -403,6 +413,7 @@ async def bind_remove_handle(event: MessageEvent):
 
 @bind_remove_confirm.handle()
 @lifecycle_boundary("bind_remove_confirm", host)
+@with_catalog
 async def bind_remove_confirm_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     session = _get_bind_delete_confirm_session(identity_key)
@@ -428,6 +439,7 @@ async def bind_remove_confirm_handle(event: MessageEvent):
 
 @show_bind.handle()
 @lifecycle_boundary("show_bind", host)
+@with_catalog
 async def show_bind_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     entry = _get_current_bind_entry(identity_key)
@@ -460,6 +472,7 @@ async def show_bind_handle(event: MessageEvent):
 
 @unshow_bind.handle()
 @lifecycle_boundary("unshow_bind", host)
+@with_catalog
 async def unshow_bind_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     entry = _get_current_bind_entry(identity_key)

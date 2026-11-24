@@ -1,4 +1,5 @@
 """Taiko-owned player matchers in the host's existing NoneBot driver."""
+from taiko_bot.catalog.reader import with_catalog
 import os
 import re
 from pathlib import Path
@@ -62,6 +63,7 @@ async def deliver(matcher, event, result, *, rating_v2=False):
 
 
 @music_info.handle()
+@with_catalog
 async def music_info_handle(matcher: Matcher, event: Event):
     actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
     principal, _ = helpers._resolve_requested_identity_key(event)

@@ -66,3 +66,12 @@ class RecommendationContext:
     rows: Iterable[dict] = ()
     basis: str = "rating"
     target_result: TargetRecommendationView | None = None
+    catalog_revision: str | None = None
+    policy_version: str | None = None
+
+    def __post_init__(self):
+        if bool(self.catalog_revision) != bool(self.policy_version):
+            raise ValueError('Incomplete catalog version pair')
+
+    def catalog_report(self):
+        return {'catalogRevision':self.catalog_revision,'policyVersion':self.policy_version} if self.catalog_revision else {}

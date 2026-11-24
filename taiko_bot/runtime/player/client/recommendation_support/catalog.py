@@ -12,20 +12,16 @@ DuplicateSongGroup = _identity.DuplicateSongGroup
 normalize_song_id = _visibility.normalize_song_id
 
 def _load_song_data_mtime(path_str: str) -> Tuple[int, List[Dict[str, Any]]]:
-    path = Path(path_str)
-    stat = path.stat()
-    import hashlib, time
-    digest = hashlib.sha256(path.read_bytes()).digest() if time.time_ns()-stat.st_ctime_ns < 1_000_000_000 else None
-    return _load_song_data_revision(path_str, stat.st_mtime_ns, stat.st_size, (stat.st_ino, stat.st_ctime_ns), digest)
+    from taiko_bot.catalog.reader import capture
+    view=capture()
+    return view.revision, view.data['songs']
 
 
 @lru_cache(maxsize=4)
 def _load_song_data_revision(path_str, mtime_ns, size=None, identity=None, digest=None):
-    path = Path(path_str)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, list):
-        return mtime_ns, []
-    return mtime_ns, payload
+    from taiko_bot.catalog.reader import capture
+    view=capture()
+    return view.revision,view.data['songs']
 
 @lru_cache(maxsize=4)
 def _build_group_cache(path_str, mtime_ns):
@@ -39,16 +35,13 @@ def _group_cache(
     Dict[int, DuplicateSongGroup],
     Dict[str, DuplicateSongGroup],
 ]:
-    path = Path(song_data_path)
-    from taiko_bot.public_catalog_cache import revision
-    return _build_group_cache(str(path), revision(path)[1:])
+    from taiko_bot.catalog.reader import capture
+    view=capture()
+    return _build_group_cache(str(song_data_path),view.revision)
 
 def load_song_index() -> Dict[int, Dict[str, Any]]:
-    path = Path(SONG_DATA_PATH)
-    if not path.exists():
-        return {}
-    from taiko_bot.public_catalog_cache import revision
-    return _load_song_index_revision(str(path), revision(path)[1:])
+    from taiko_bot.catalog.reader import song_index
+    return song_index()
 
 
 @lru_cache(maxsize=4)
@@ -82,11 +75,9 @@ def visibility_inputs(records=(), songs=None):
 
 
 def rating_identity_inputs():
-    """Capture the current client pair namespace without retaining import-time IDs."""
-    # Preserve load_song_index's last-ID-wins normalization before grouping.
-    path = Path(SONG_DATA_PATH)
-    from taiko_bot.public_catalog_cache import revision
-    return _rating_identity_revision(str(path), revision(path)[1:])
+    from taiko_bot.catalog.reader import capture
+    view=capture()
+    return _rating_identity_revision(str(SONG_DATA_PATH),view.revision)
 
 @lru_cache(maxsize=4)
 def _rating_identity_revision(path, version):

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 
 from .lifecycle_host import (BIND_DELETE_CONFIRM_TIMEOUT_SECONDS, Dict, MANUAL_DELETE_CONFIRM_SESSIONS, MANUAL_SCORE_DELETE_CONFIRM_SESSIONS, ManualAccountApiError, MessageEvent, RegexMatched, _finish_text_reply, _format_current_bind_summary_safe, _manual_command_tokens, _manual_diff_level, _normalize_identity_key, _parse_manual_score_lookup, _resolve_manual_slot_taiko_id, _resolve_manual_song, call_manual_account_api, extract_plain_text, get_identity_key, on_fullmatch, on_regex, taiko_rule, time)
 from . import lifecycle_host as host
@@ -35,6 +36,7 @@ manual_score_delete_confirm = on_fullmatch("确认删除成绩", rule=taiko_rule
 
 @manual_create.handle()
 @manual_boundary("manual_create", host)
+@with_catalog
 async def manual_create_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     nickname = str((match.group(1) if match else "") or "").strip() or "我的手动成绩"
@@ -52,6 +54,7 @@ async def manual_create_handle(event: MessageEvent, match=RegexMatched()):
 
 @manual_rename.handle()
 @manual_boundary("manual_rename", host)
+@with_catalog
 async def manual_rename_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     try:
@@ -68,6 +71,7 @@ async def manual_rename_handle(event: MessageEvent, match=RegexMatched()):
 
 @manual_claim_code.handle()
 @manual_boundary("manual_claim_code", host)
+@with_catalog
 async def manual_claim_code_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     try:
@@ -88,6 +92,7 @@ async def manual_claim_code_handle(event: MessageEvent, match=RegexMatched()):
 
 @manual_claim.handle()
 @manual_boundary("manual_claim", host)
+@with_catalog
 async def manual_claim_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     code = str(match.group(1) or "").strip()
@@ -104,6 +109,7 @@ async def manual_claim_handle(event: MessageEvent, match=RegexMatched()):
 
 @manual_detach.handle()
 @manual_boundary("manual_detach", host)
+@with_catalog
 async def manual_detach_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     try:
@@ -122,6 +128,7 @@ async def manual_detach_handle(event: MessageEvent, match=RegexMatched()):
 
 @manual_delete.handle()
 @manual_boundary("manual_delete", host)
+@with_catalog
 async def manual_delete_handle(event: MessageEvent, match=RegexMatched()):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     try:
@@ -143,6 +150,7 @@ async def manual_delete_handle(event: MessageEvent, match=RegexMatched()):
 
 @manual_delete_confirm.handle()
 @manual_boundary("manual_delete_confirm", host)
+@with_catalog
 async def manual_delete_confirm_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     session = MANUAL_DELETE_CONFIRM_SESSIONS.get(identity_key)
@@ -170,6 +178,7 @@ async def manual_delete_confirm_handle(event: MessageEvent):
 
 @manual_score_upsert.handle()
 @manual_boundary("manual_score_upsert", host)
+@with_catalog
 async def manual_score_upsert_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     text = extract_plain_text(event).strip()
@@ -225,6 +234,7 @@ async def manual_score_upsert_handle(event: MessageEvent):
 
 @manual_score_get.handle()
 @manual_boundary("manual_score_get", host)
+@with_catalog
 async def manual_score_get_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     try:
@@ -255,6 +265,7 @@ async def manual_score_get_handle(event: MessageEvent):
 
 @manual_score_delete.handle()
 @manual_boundary("manual_score_delete", host)
+@with_catalog
 async def manual_score_delete_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     try:
@@ -279,6 +290,7 @@ async def manual_score_delete_handle(event: MessageEvent):
 
 @manual_score_delete_confirm.handle()
 @manual_boundary("manual_score_delete_confirm", host)
+@with_catalog
 async def manual_score_delete_confirm_handle(event: MessageEvent):
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     session = MANUAL_SCORE_DELETE_CONFIRM_SESSIONS.get(identity_key)

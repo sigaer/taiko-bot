@@ -63,8 +63,8 @@ def is_double_chart(song_meta: Optional[Dict[str, Any]]) -> bool:
 
 
 def is_on_shelf(song_meta: Optional[Dict[str, Any]]) -> bool:
-    entry = song_meta or {}
-    return entry.get("shelf_status") not in OFF_SHELF_STATUS
+    from taiko_bot.catalog.reader import row_policy
+    return row_policy(song_meta, 'historical_score')
 
 
 def is_eligible_chart(song_meta: Optional[Dict[str, Any]]) -> bool:

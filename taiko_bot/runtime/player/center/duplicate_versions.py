@@ -26,17 +26,16 @@ SONG_DATA_PATH = BASE / "songs" / "song_data.json"
 
 
 def _load_song_data_mtime(path_str: str) -> Tuple[int, List[Dict[str, Any]]]:
-    path = Path(path_str)
-    return _load_song_data_revision(path_str, path.stat().st_mtime_ns)
+    from taiko_bot.catalog.reader import capture
+    view=capture()
+    return view.revision, view.data['songs']
 
 
 @lru_cache(maxsize=4)
 def _load_song_data_revision(path_str, mtime_ns):
-    path = Path(path_str)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, list):
-        return mtime_ns, []
-    return mtime_ns, payload
+    from taiko_bot.catalog.reader import capture
+    view=capture()
+    return view.revision,view.data['songs']
 
 
 @lru_cache(maxsize=4)
@@ -48,9 +47,9 @@ def _build_group_cache(path_str, mtime_ns):
 def _group_cache(
     song_data_path: str | Path = SONG_DATA_PATH,
 ) -> Tuple[Dict[str, DuplicateSongGroup], Dict[int, DuplicateSongGroup], Dict[str, DuplicateSongGroup]]:
-    path = Path(song_data_path)
-    mtime_ns, _ = _load_song_data_mtime(str(path))
-    return _build_group_cache(str(path), mtime_ns)
+    from taiko_bot.catalog.reader import capture
+    view=capture()
+    return _build_group_cache(str(song_data_path),view.revision)
 
 
 def build_duplicate_song_groups(

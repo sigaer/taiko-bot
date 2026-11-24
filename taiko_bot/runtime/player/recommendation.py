@@ -1,4 +1,5 @@
 """Recommendation entry in the existing player plugin, for both host profiles."""
+from taiko_bot.catalog.reader import with_catalog
 import re
 from importlib import import_module
 from types import SimpleNamespace
@@ -78,6 +79,7 @@ def prepare_result(request, private, provider):
 
 
 @taikorec.handle()
+@with_catalog
 async def taikorec_handle(matcher: Matcher, event: Event):
     actor = entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event))
     principal, _ = entry.helpers._resolve_requested_identity_key(event)

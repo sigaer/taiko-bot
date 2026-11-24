@@ -2457,11 +2457,18 @@ def update_taiko_music(interactive=True):
         "Referer": "https://servicewechat.com/wxeafab0667490cd23/21/page-frame.html",
         "Authorization": authorization,
     }
-    response = requests.post(url, json=data, headers=headers, timeout=30)
-    response.raise_for_status()
-    song_data = response.json()["data"]["list"]
-    if not isinstance(song_data, list) or not song_data or any(not isinstance(s, dict) or not s.get("id") for s in song_data):
-        raise ValueError("华立曲库响应无效，保留原有国行上架状态")
+    from taiko_bot.catalog.wahlap import fetch
+    from taiko_bot.catalog.storage import mark_failed
+    try:
+        with requests.Session() as session:
+            session.headers.update(headers)
+            authority, _pages = fetch(session)
+        from taiko_bot.catalog.provenance import archive_pages
+        archive_pages(_pages,ROOT_DIR/'storage/catalog-source-evidence')
+        song_data = authority['rows']
+    except Exception:
+        mark_failed(ROOT_DIR/'catalog','OFFICIAL_FETCH_INCOMPLETE')
+        raise
     old_data = json.load(open(SONG_DATA_PATH, "r", encoding="utf-8"))
     from taiko_bot.catalog_identity import identity_map, canonical_song_id
     legacy_ids = identity_map(old_data)
@@ -2548,6 +2555,9 @@ def update_taiko_music(interactive=True):
     except Exception:
         logger.exception("谱面资源包更新失败，保留重试标记继续更新")
     refresh_title_relations()
+    from taiko_bot.catalog.refresh import refresh
+    catalog_manifest=refresh(ROOT_DIR,authority)
+    logger.info('Catalog Authority ready: revision=%s policy=%s',catalog_manifest['catalogRevision'],catalog_manifest['policyVersion'])
     clear_song_title_showcase_caches()
     logger.info("称号展示缓存已清理")
 

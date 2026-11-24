@@ -1,0 +1,144 @@
+{
+  "profileHtml": "<div id=\"mydon_area\"><div>Fixture Title</div><div><div>Fixture Player</div></div><div class=\"detail\"><p>太鼓番：111111111111</p><p>国・地域：Fixture Region</p></div></div>",
+  "detailHtml": "<div class=\"songNameTitleScore\">Synthetic Song</div><div class=\"scoreDetailStatus\"><img class=\"crown\" src=\"crown_button_played_3_640.png\"><img class=\"best_score_icon\" src=\"badge_rainbow.png\"></div><div class=\"high_score\">1,000,000</div><div class=\"ranking\">1</div><div class=\"good_cnt\">100</div><div class=\"ok_cnt\">0</div><div class=\"ng_cnt\">0</div><div class=\"combo_cnt\">100</div><div class=\"pound_cnt\">30</div><div class=\"stage_cnt\">3</div><div class=\"clear_cnt\">3</div><div class=\"full_combo_cnt\">2</div><div class=\"dondaful_combo_cnt\">1</div>",
+  "listHtml": "<li class=\"contentBox songLisrAreanamco\"><div class=\"songNameArea\"><span class=\"songName\">Synthetic Song</span></div><div class=\"buttonArea levelSelect\"><ul class=\"buttonList\"><li><a href=\"score_detail.php?song_no=2&level=5\"><img class=\"crown oni_uranamco\" src=\"image/sp/640/crown_button_played_3_640.png\"></a></li></ul></div></li>",
+  "achievementHtml": "<div class=\"total_score\"><span class=\"silver_crown_coun\">3</span><span class=\"gold_crown_count\">2</span><span class=\"dondaful_crown_count\">1</span></div>",
+  "capturedAt": "2026-10-10 12:00:00",
+  "profile": {
+    "taiko_no": "111111111111",
+    "nickname": "Fixture Player",
+    "title": "Fixture Title",
+    "region": "Fixture Region"
+  },
+  "detail": {
+    "song_no": "2",
+    "level": 5,
+    "title": "Synthetic Song",
+    "crown": "dondaful",
+    "badge": null,
+    "score": 1000000,
+    "ranking": 1,
+    "good": 100,
+    "ok": 0,
+    "bad": 0,
+    "max_combo": 100,
+    "roll": 30,
+    "stage_cnt": 3,
+    "clear_cnt": 3,
+    "full_combo_cnt": 2,
+    "dondaful_combo_cnt": 1
+  },
+  "achievement": {
+    "count_level": 1,
+    "ary_crown_count": [
+      3,
+      2,
+      1
+    ],
+    "ary_score_rank_count": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "refs": {
+    "2": {
+      "song_no": "2",
+      "title": "Synthetic Song",
+      "levels": [
+        5
+      ],
+      "crowns": {
+        "5": "dondaful"
+      }
+    }
+  },
+  "record": {
+    "song_no": 2,
+    "level": 5,
+    "high_score": 1000000,
+    "best_score_rank": 0,
+    "good_cnt": 100,
+    "ok_cnt": 0,
+    "ng_cnt": 0,
+    "pound_cnt": 30,
+    "combo_cnt": 100,
+    "option_flg": [
+      1,
+      0,
+      0,
+      "00"
+    ],
+    "stage_cnt": 3,
+    "clear_cnt": 3,
+    "full_combo_cnt": 2,
+    "dondaful_combo_cnt": 1,
+    "highscore_datetime": "2026-10-10 12:00:00",
+    "highscore_mode": 0,
+    "update_datetime": "2026-10-10 12:00:00",
+    "_hiroba_crown": "dondaful",
+    "_hiroba_badge": null
+  },
+  "userdata": {
+    "profile": {
+      "mydon_name": "Fixture Player",
+      "userid": "111111111111",
+      "gameCostume": {
+        "mydon_name": "Fixture Player",
+        "title": "Fixture Title",
+        "titleplate_id": 0
+      },
+      "_source": "hiroba"
+    },
+    "songs": [
+      {
+        "song_no": 2,
+        "level": 5,
+        "high_score": 1000000,
+        "best_score_rank": 0,
+        "good_cnt": 100,
+        "ok_cnt": 0,
+        "ng_cnt": 0,
+        "pound_cnt": 30,
+        "combo_cnt": 100,
+        "option_flg": [
+          1,
+          0,
+          0,
+          "00"
+        ],
+        "stage_cnt": 3,
+        "clear_cnt": 3,
+        "full_combo_cnt": 2,
+        "dondaful_combo_cnt": 1,
+        "highscore_datetime": "2026-10-10 12:00:00",
+        "highscore_mode": 0,
+        "update_datetime": "2026-10-10 12:00:00",
+        "_hiroba_crown": "dondaful",
+        "_hiroba_badge": null
+      }
+    ],
+    "achievement": {
+      "count_level": 1,
+      "ary_crown_count": [
+        1,
+        1,
+        1
+      ],
+      "ary_score_rank_count": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "dojo": {}
+  }
+}

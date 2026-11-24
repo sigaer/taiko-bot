@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import re, json
@@ -34,8 +35,7 @@ SONG_METRIC_QUERY_PATTERN = (
 
 def load_song_data(*, include_hidden: bool = False):
     """读取 song_data.json（dict 列表）"""
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
-        payload = json.load(f)
+    payload = project_song_rows()
     if include_hidden or not isinstance(payload, list):
         return payload
     return [

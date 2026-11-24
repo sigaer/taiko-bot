@@ -284,6 +284,15 @@ def sync_public_datasets(settings: Settings | None = None) -> Dict[str, Any]:
     downloaded: list[str] = []
     client = httpx.Client(timeout=120.0, trust_env=False)
     try:
+        from .catalog.distribution import sync_catalog
+        from .catalog.reader import capture
+        catalog_root=cfg.root_dir/'catalog'
+        try:
+            sync_catalog(client,manifest.get('catalog'),catalog_root)
+        except Exception as error:
+            try: capture(catalog_root)
+            except ValueError: raise PublicDataSyncError('Catalog Authority unavailable; no verified last-good snapshot') from error
+            logger.warning('Catalog refresh incomplete; retaining last-good snapshot')
         for dataset_name, default_filename in PUBLIC_DATA_FILES.items():
             spec = datasets.get(dataset_name)
             if not isinstance(spec, dict):

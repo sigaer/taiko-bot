@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import json
@@ -31,10 +32,8 @@ def _resolve_font_path() -> str | None:
             return path
     return None
 
-@lru_cache(maxsize=1)
 def _load_song_name_map() -> Dict[int, str]:
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = project_song_rows()
     name_map: Dict[int, str] = {}
     if not isinstance(data, list):
         return name_map

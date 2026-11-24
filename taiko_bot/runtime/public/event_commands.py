@@ -1,4 +1,5 @@
 """Public event entry codes, shared by center and client profiles."""
+from taiko_bot.catalog.reader import with_catalog
 from importlib.resources import files
 
 from nonebot import on_regex
@@ -20,6 +21,7 @@ aoharu = on_regex(
 
 
 @aoharu.handle()
+@with_catalog
 async def aoharu_handle(matcher: Matcher, event: Event):
     image = files(__package__).joinpath("images/aoharu_no_tatsujin.jpg").read_bytes()
     await reply(matcher, event, AOHARU_CAPTION, image)

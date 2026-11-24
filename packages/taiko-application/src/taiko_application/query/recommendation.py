@@ -34,6 +34,7 @@ def project_player_rating(context: RecommendationContext):
     )
     dimensions = compute_dim_topN_means(results, RATING_TOP_N) if results else {}
     return {
+        **context.catalog_report(),
         "model": MODEL,
         "aggregation": RATING_AGGREGATION,
         "topN": RATING_TOP_N,
@@ -69,7 +70,7 @@ def project_ordinary_recommendations(context: RecommendationContext):
                 "inStrictRange": bool(row.get("is_in_strict_range", False)),
             }
         )
-    return {"model": MODEL, "basis": basis, "items": items}
+    return {**context.catalog_report(), "model": MODEL, "basis": basis, "items": items}
 
 
 def project_target_recommendations(context: RecommendationContext):
@@ -101,6 +102,7 @@ def project_target_recommendations(context: RecommendationContext):
             }
         )
     return {
+        **context.catalog_report(),
         "model": MODEL,
         "target": result.target_key,
         "candidateCount": int(result.candidate_count),

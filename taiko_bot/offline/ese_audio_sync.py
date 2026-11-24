@@ -814,7 +814,8 @@ def _build_unique_song_title_map(
     for song in song_data:
         if not isinstance(song, dict):
             continue
-        if on_shelf_only and song.get("shelf_status") not in (0, "未下架"):
+        from taiko_bot.catalog.availability import is_current_song_id
+        if on_shelf_only and not is_current_song_id(song.get('id')):
             continue
         for title in _iter_song_match_titles(song):
             key = title_transform(title) if title_transform else title
@@ -836,12 +837,8 @@ def _iter_on_shelf_songs(song_data, include_other=False):
     for song in song_data:
         if not isinstance(song, dict):
             continue
-        status = song.get("shelf_status")
-        if status in (0, "未下架"):
-            yield song
-        # Status 1 also includes international songs not yet in the mainland
-        # catalog. Their detail pages and downloadable packs still need audio.
-        elif include_other and status in (1, 2):
+        from taiko_bot.catalog.availability import is_current_song_id
+        if include_other or is_current_song_id(song.get('id')):
             yield song
 
 

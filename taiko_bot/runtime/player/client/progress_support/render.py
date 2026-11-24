@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import json
@@ -36,13 +37,11 @@ PROGRESS_BG_PATH = BASE / "assets" / "templates" / "progress_bg.png"
 
 DEFAULT_PROGRESS_FONT_PATH = str(BASE / "assets" / "fonts" / "DDFont.ttf")
 
-@lru_cache(maxsize=1)
 def _load_song_data() -> List[Dict[str, Any]]:
     if not PATH_SONG_DATA.exists():
         return []
     try:
-        with open(PATH_SONG_DATA, "r", encoding="utf-8") as f:
-            payload = json.load(f)
+        payload = project_song_rows()
     except Exception:
         return []
     return payload if isinstance(payload, list) else []

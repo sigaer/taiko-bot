@@ -1,4 +1,5 @@
 """Personal displays consume authorized values; SQL stays in the Host."""
+from taiko_bot.catalog.reader import with_catalog
 import re
 from importlib import import_module
 from nonebot import on_fullmatch, on_message, on_regex
@@ -111,6 +112,7 @@ async def handle(matcher,event,kind="my_don"):
 
 
 @my_don.handle()
+@with_catalog
 async def my_don_handle(matcher: Matcher,event: Event):
     await handle(matcher,event)
 
@@ -135,10 +137,12 @@ tcloud._sakura_patterns = (re.compile(r'^(?:tcloud|太鼓词云|词云)\s*$', re
 
 
 @song_metric_query.handle()
+@with_catalog
 async def song_metric_query_handle(matcher: Matcher,event: Event):
     await handle(matcher,event,'song_metric_query')
 
 
 @tcloud.handle()
+@with_catalog
 async def tcloud_handle(matcher: Matcher,event: Event):
     await handle(matcher,event,'tcloud')

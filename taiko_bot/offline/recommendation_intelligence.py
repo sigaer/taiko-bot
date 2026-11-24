@@ -1,6 +1,11 @@
 from __future__ import annotations
 
 from taiko_application.query import RecommendationContext
+from taiko_bot.catalog.reader import capture,with_catalog
+
+def _catalog_context(**kwargs):
+    view=capture()
+    return RecommendationContext(catalog_revision=view.revision,policy_version=view.policy_version,**kwargs)
 from taiko_application.query import recommendation as application_recommendation
 
 import argparse
@@ -31,6 +36,7 @@ from taiko_application.query.recommendation import (
 )
 
 
+@with_catalog
 def build_player_rating_intelligence(
     user_id: int | str,
     *,
@@ -41,7 +47,7 @@ def build_player_rating_intelligence(
         int(user_id), json_path=json_path, collapse_duplicate_versions=False
     )
     return application_recommendation.project_player_rating(
-        RecommendationContext(rating_results=results)
+        _catalog_context(rating_results=results)
     )
 
 
@@ -49,10 +55,11 @@ def project_ordinary_recommendations(
     rows: Iterable[Dict[str, Any]], *, basis: str
 ) -> Dict[str, Any]:
     return application_recommendation.project_ordinary_recommendations(
-        RecommendationContext(rows=rows, basis=basis)
+        _catalog_context(rows=rows, basis=basis)
     )
 
 
+@with_catalog
 def build_ordinary_recommendation_intelligence(
     user_id: int | str,
     *,
@@ -73,10 +80,11 @@ def project_target_recommendations(
     result: TargetRecommendationResult,
 ) -> Dict[str, Any]:
     return application_recommendation.project_target_recommendations(
-        RecommendationContext(target_result=result)
+        _catalog_context(target_result=result)
     )
 
 
+@with_catalog
 def build_target_recommendation_intelligence(
     user_id: int | str,
     *,

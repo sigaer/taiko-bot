@@ -9,12 +9,10 @@ from sakura_taiko_core.chart import progress_catalog as domain_progress
 BASE = Path(str(_runtime_root()))
 SONG_DATA_PATH = BASE / "songs/song_data.json"
 
-@lru_cache(maxsize=1)
 def load_song_index() -> Dict[int, Dict[str, Any]]:
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        songs = json.load(f)
-    return {int(song["id"]): song for song in songs if song.get("id") is not None}
+    from taiko_bot.catalog.reader import song_index
+    return song_index()
 
-@lru_cache(maxsize=1)
 def load_active_song_ids():
-    return domain_progress.active_song_ids_from_index(load_song_index())
+    from taiko_bot.catalog.reader import capture
+    return capture().song_ids()

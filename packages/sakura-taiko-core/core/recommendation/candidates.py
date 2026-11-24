@@ -173,7 +173,9 @@ def recommend_songs(all_stats: List[SongStats], songs_cfg: dict, const_table: Li
                 continue
         if on_shelf_song_ids is not None and song_id not in on_shelf_song_ids:
             continue
-        if lvl not in (4, 5) or (visible_song_ids is not None and song_id not in visible_song_ids):
+        # Regional/course eligibility belongs to the supplied Authority mask.
+        # Unrestricted pure-Core calls retain the historical all-course profile.
+        if lvl not in (1, 2, 3, 4, 5) or (visible_song_ids is not None and song_id not in visible_song_ids):
             continue
         title = _get_title_like_existing(song_info, lvl)
         identity_key = _get_recommend_identity_key(song_id, lvl, default_ids=default_ids, identity_namespace=identity_namespace)

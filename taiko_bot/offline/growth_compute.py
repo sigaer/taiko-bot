@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import capture,with_catalog
 
 import argparse
 import importlib.util
@@ -51,6 +52,7 @@ def _priority(dimensions: dict[str, float], sample_count: int, data_mode: str):
     tied = [key for key, value in valid if abs(value - minimum) <= 1e-6]
     return valid[0][0], tied, sufficiency, "lowest-valid-dimension"
 
+@with_catalog
 def compute_growth(user_id: int, *, data_mode: str = "FULL_HISTORY", limit: int = 3) -> dict[str, Any]:
     analysis_started_at = time.perf_counter()
     all_stats, songs_cfg, const_table = score.build_all_stats_for_user(user_id, collapse_duplicate_versions=False)
@@ -74,7 +76,7 @@ def compute_growth(user_id: int, *, data_mode: str = "FULL_HISTORY", limit: int 
         fallback_duration_ms = (time.perf_counter() - fallback_started_at) * 1000
         used_fallback = True
         recommendation_basis = "rating"
-    return {"playerState": {"overallRating": overall, "dimensions": [{"key": key, "value": dimensions[key]} for key, _ in DIMENSIONS], "priorityDimension": priority, "tiedDimensions": tied, "dataSufficiency": sufficiency, "basis": basis, "sampleCount": len(rated_stats)}, "todayPlan": {"basis": recommendation_basis, "mode": "general-fallback" if used_fallback else "dimension", "usedFallback": used_fallback, "items": _project(recommendations[:limit])}, "timing": {"startupImportMs": round((IMPORT_COMPLETE_AT - PROCESS_STARTED_AT) * 1000, 2), "analysisBuildMs": round(analysis_duration_ms, 2), "stateAggregationMs": round(aggregation_duration_ms, 2), "rankingMs": round(ranking_duration_ms, 2), "fallbackRankingMs": round(fallback_duration_ms, 2)}}
+    return {**capture().report(),"playerState": {"overallRating": overall, "dimensions": [{"key": key, "value": dimensions[key]} for key, _ in DIMENSIONS], "priorityDimension": priority, "tiedDimensions": tied, "dataSufficiency": sufficiency, "basis": basis, "sampleCount": len(rated_stats)}, "todayPlan": {"basis": recommendation_basis, "mode": "general-fallback" if used_fallback else "dimension", "usedFallback": used_fallback, "items": _project(recommendations[:limit])}, "timing": {"startupImportMs": round((IMPORT_COMPLETE_AT - PROCESS_STARTED_AT) * 1000, 2), "analysisBuildMs": round(analysis_duration_ms, 2), "stateAggregationMs": round(aggregation_duration_ms, 2), "rankingMs": round(ranking_duration_ms, 2), "fallbackRankingMs": round(fallback_duration_ms, 2)}}
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Lightweight Viewer Growth compute bridge")

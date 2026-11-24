@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taiko-bot"
-version = "0.26.4rc1"
+version = "0.27.0rc1"
 description = "Open-source Taiko no Tatsujin NoneBot service"
 readme = "README.md"
 requires-python = ">=3.11, <4.0"
 license = "GPL-2.0-only"
 dependencies = [
     "python-memory-runtime==1.1.0",
-    "taiko-application==0.9.3rc1",
+    "taiko-application==0.10.0rc1",
     "sakura-taiko-contract==0.1.0",
     "nonebot-plugin-apscheduler>=0.5.0",
     "beautifulsoup4>=4.12.0",
@@ -59,8 +59,8 @@ taiko-qq-migration = "taiko_bot.cli.qq_migration_cli:main"
 taiko-sync-hiroba = "taiko_bot.cli.sync_hiroba:main"
 
 [project.optional-dependencies]
-center = ["sakura-taiko-core[hiroba]==0.1.3rc1", "PyMySQL>=1.1.0", "nonebot-plugin-groupmate-taiko==0.1.0", "sakura-command-routing==0.1.4"]
-client = ["sakura-taiko-core[hiroba]==0.1.2"]
+center = ["sakura-taiko-core[hiroba]==0.1.4rc1", "PyMySQL>=1.1.0", "nonebot-plugin-groupmate-taiko==0.1.0", "sakura-command-routing==0.1.4"]
+client = ["sakura-taiko-core[hiroba]==0.1.4rc1"]
 
 [tool.nonebot]
 adapters = [

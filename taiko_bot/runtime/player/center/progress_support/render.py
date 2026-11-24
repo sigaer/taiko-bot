@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import json
@@ -33,8 +34,7 @@ PROGRESS_BG_PATH = BASE / "assets" / "templates" / "progress_bg.png"
 
 DEFAULT_PROGRESS_FONT_PATH = str(BASE / "assets" / "fonts" / "DDFont.ttf")
 
-with open(PATH_SONG_DATA, "r", encoding="utf-8") as f:
-    _song_data = json.load(f)
+_song_data = project_song_rows()
 
 _active_song_ids = load_active_song_ids()
 

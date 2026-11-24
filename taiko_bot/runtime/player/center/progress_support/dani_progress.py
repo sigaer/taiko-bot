@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 
 import json
@@ -103,9 +104,7 @@ def _assets():
 
 def _load_inputs(grade, userdata):
     # The existing catalog acquisition and any upstream cache refresh stay in Sakura.
-    song_catalog = json.loads(
-        (BASE / "songs" / "song_data.json").read_text(encoding="utf-8")
-    )
+    song_catalog = project_song_rows()
     roll_catalog = []
     if _parser_service().requires_roll_catalog(grade):
         from ..recommendation_support.score_line import load_scoreline_data

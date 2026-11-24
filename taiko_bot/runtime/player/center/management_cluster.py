@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 from .. import entry
 from .nickname_host import prepare_nickname
 from ...public.config import root
@@ -179,6 +180,7 @@ custom_title_add = on_regex(
 tset_alias = on_regex(r"^tset\b.*", priority=10, rule=taiko_rule, block=True)
 
 @tsearch_switch.handle()
+@with_catalog
 async def tsearch_switch_handle(matcher: Matcher, event: MessageEvent):
     msg_text = extract_plain_text(event).strip().lower()
     m = re.match('^(?:tsearch\\s*(?P<state>on|off)|(?P<switch>开启|关闭)(?:tsearch|太鼓搜歌|太鼓查歌|太鼓是什么歌)功能)$', msg_text)
@@ -199,6 +201,7 @@ async def tsearch_switch_handle(matcher: Matcher, event: MessageEvent):
         await matcher.finish(f'太鼓搜歌功能已是{state_text}状态（本群）')
 
 @song_title_query.handle()
+@with_catalog
 async def song_title_query_handle(matcher: Matcher, event: MessageEvent):
     original_matcher = matcher
     try:
@@ -234,6 +237,7 @@ async def song_title_query_handle(matcher: Matcher, event: MessageEvent):
         await entry.helpers._finish_text_reply(original_matcher, event, "查不到呢，可能不给看哦~")
 
 @custom_title_add.handle()
+@with_catalog
 async def custom_title_add_handle(matcher: Matcher, event: MessageEvent):
     parsed = parse_custom_title_command(extract_plain_text(event))
     if parsed is None:
@@ -273,6 +277,7 @@ async def custom_title_add_handle(matcher: Matcher, event: MessageEvent):
     await matcher.finish(f'已添加自定义称号：{record.title_name}\n获得条件：{achievement}《{song_title}》{difficulty}谱\n称号固定显示为{style}样式，不会随更高成绩自动升级。')
 
 @tset_alias.handle()
+@with_catalog
 async def tset_alias_handle(matcher: Matcher, event: MessageEvent):
     msg_text = extract_plain_text(event)
     m = re.match('^tset\\s*(.+?)\\s*to\\s*(.+)$', msg_text, flags=re.IGNORECASE)

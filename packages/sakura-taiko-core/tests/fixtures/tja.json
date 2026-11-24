@@ -1,0 +1,480 @@
+[
+  {
+    "name": "basic",
+    "text": "BPM:120\nCOURSE:Oni\nBALLOON:5\n#START\n5008,\n7008,\n#END",
+    "options": {},
+    "expected": {
+      "oni": {
+        "roll_times": [
+          1.5
+        ],
+        "rolls": [
+          {
+            "type": "5",
+            "duration": 1.5,
+            "start": 0.0,
+            "end": 1.5
+          }
+        ],
+        "balloons": [
+          5
+        ],
+        "balloon_events": [
+          {
+            "type": "7",
+            "required_hits": 5,
+            "duration": 1.5,
+            "start": 2.0,
+            "end": 3.5,
+            "required_rate": 3.333333,
+            "capacities": {
+              "30rps": 45,
+              "35rps": 52,
+              "40rps": 60,
+              "60rps": 90
+            },
+            "machine_max_rate": 60.0,
+            "capacity_at_max_rate": 90,
+            "theoretical_breakable": true,
+            "unbreakable": false,
+            "internal_markers": []
+          }
+        ],
+        "summary": {
+          "roll_count": 1,
+          "roll_total_time": 1.5,
+          "balloon_count": 1,
+          "balloon_total_required_hits": 5,
+          "balloon_unknown_required_count": 0,
+          "unbreakable_balloon_count": 0,
+          "has_unbreakable_balloon": false
+        },
+        "warnings": []
+      }
+    }
+  },
+  {
+    "name": "command-inside-measure",
+    "text": "BPM:120\nCOURSE:3\n#START\n50\n#BPMCHANGE 240\n08,\n#END",
+    "options": {},
+    "expected": {
+      "oni": {
+        "roll_times": [
+          1.25
+        ],
+        "rolls": [
+          {
+            "type": "5",
+            "duration": 1.25,
+            "start": 0.0,
+            "end": 1.25
+          }
+        ],
+        "balloons": [],
+        "balloon_events": [],
+        "summary": {
+          "roll_count": 1,
+          "roll_total_time": 1.25,
+          "balloon_count": 0,
+          "balloon_total_required_hits": 0,
+          "balloon_unknown_required_count": 0,
+          "unbreakable_balloon_count": 0,
+          "has_unbreakable_balloon": false
+        },
+        "warnings": []
+      }
+    }
+  },
+  {
+    "name": "missing-balloon",
+    "text": "BPM:120\nCOURSE:Edit\n#START\n7008,\n#END",
+    "options": {},
+    "expected": {
+      "ura": {
+        "roll_times": [],
+        "rolls": [],
+        "balloons": [],
+        "balloon_events": [
+          {
+            "type": "7",
+            "required_hits": null,
+            "duration": 1.5,
+            "start": 0.0,
+            "end": 1.5,
+            "required_rate": null,
+            "capacities": {
+              "30rps": 45,
+              "35rps": 52,
+              "40rps": 60,
+              "60rps": 90
+            },
+            "machine_max_rate": 60.0,
+            "capacity_at_max_rate": 90,
+            "theoretical_breakable": null,
+            "unbreakable": null,
+            "internal_markers": []
+          }
+        ],
+        "summary": {
+          "roll_count": 0,
+          "roll_total_time": 0,
+          "balloon_count": 1,
+          "balloon_total_required_hits": 0,
+          "balloon_unknown_required_count": 1,
+          "unbreakable_balloon_count": 0,
+          "has_unbreakable_balloon": false
+        },
+        "warnings": [],
+        "balloon_warning": "BALLOON has 0 values but chart contains 1 balloon markers (7/9) in source order"
+      }
+    }
+  },
+  {
+    "name": "branch-master",
+    "text": "BPM:120\nCOURSE:Oni\nBALLOON:5,10,15\n#START\n#BRANCHSTART p,50,80\n#N\n5008,\n#E\n7008,\n#M\n70000008,\n#BRANCHEND\n#END",
+    "options": {},
+    "expected": {
+      "oni": {
+        "roll_times": [],
+        "rolls": [],
+        "balloons": [
+          10
+        ],
+        "balloon_events": [
+          {
+            "type": "7",
+            "required_hits": 10,
+            "duration": 1.75,
+            "start": 0.0,
+            "end": 1.75,
+            "required_rate": 5.714286,
+            "capacities": {
+              "30rps": 52,
+              "35rps": 61,
+              "40rps": 70,
+              "60rps": 105
+            },
+            "machine_max_rate": 60.0,
+            "capacity_at_max_rate": 105,
+            "theoretical_breakable": true,
+            "unbreakable": false,
+            "internal_markers": []
+          }
+        ],
+        "summary": {
+          "roll_count": 0,
+          "roll_total_time": 0,
+          "balloon_count": 1,
+          "balloon_total_required_hits": 10,
+          "balloon_unknown_required_count": 0,
+          "unbreakable_balloon_count": 0,
+          "has_unbreakable_balloon": false
+        },
+        "balloons_all": [
+          5,
+          10,
+          15
+        ],
+        "selected_branch": "M",
+        "branches": {
+          "N": {
+            "roll_times": [
+              1.5
+            ],
+            "rolls": [
+              {
+                "type": "5",
+                "duration": 1.5,
+                "start": 0.0,
+                "end": 1.5
+              }
+            ],
+            "balloons": [],
+            "balloon_events": [],
+            "summary": {
+              "roll_count": 1,
+              "roll_total_time": 1.5,
+              "balloon_count": 0,
+              "balloon_total_required_hits": 0,
+              "balloon_unknown_required_count": 0,
+              "unbreakable_balloon_count": 0,
+              "has_unbreakable_balloon": false
+            },
+            "warnings": []
+          },
+          "E": {
+            "roll_times": [],
+            "rolls": [],
+            "balloons": [
+              5
+            ],
+            "balloon_events": [
+              {
+                "type": "7",
+                "required_hits": 5,
+                "duration": 1.5,
+                "start": 0.0,
+                "end": 1.5,
+                "required_rate": 3.333333,
+                "capacities": {
+                  "30rps": 45,
+                  "35rps": 52,
+                  "40rps": 60,
+                  "60rps": 90
+                },
+                "machine_max_rate": 60.0,
+                "capacity_at_max_rate": 90,
+                "theoretical_breakable": true,
+                "unbreakable": false,
+                "internal_markers": []
+              }
+            ],
+            "summary": {
+              "roll_count": 0,
+              "roll_total_time": 0,
+              "balloon_count": 1,
+              "balloon_total_required_hits": 5,
+              "balloon_unknown_required_count": 0,
+              "unbreakable_balloon_count": 0,
+              "has_unbreakable_balloon": false
+            },
+            "warnings": []
+          },
+          "M": {
+            "roll_times": [],
+            "rolls": [],
+            "balloons": [
+              10
+            ],
+            "balloon_events": [
+              {
+                "type": "7",
+                "required_hits": 10,
+                "duration": 1.75,
+                "start": 0.0,
+                "end": 1.75,
+                "required_rate": 5.714286,
+                "capacities": {
+                  "30rps": 52,
+                  "35rps": 61,
+                  "40rps": 70,
+                  "60rps": 105
+                },
+                "machine_max_rate": 60.0,
+                "capacity_at_max_rate": 105,
+                "theoretical_breakable": true,
+                "unbreakable": false,
+                "internal_markers": []
+              }
+            ],
+            "summary": {
+              "roll_count": 0,
+              "roll_total_time": 0,
+              "balloon_count": 1,
+              "balloon_total_required_hits": 10,
+              "balloon_unknown_required_count": 0,
+              "unbreakable_balloon_count": 0,
+              "has_unbreakable_balloon": false
+            },
+            "warnings": []
+          }
+        },
+        "warnings": [],
+        "balloon_warning": "BALLOON has 3 values but chart contains 2 balloon markers (7/9) in source order"
+      }
+    }
+  },
+  {
+    "name": "branch-normal",
+    "text": "BPM:120\nCOURSE:Oni\n#START\n#BRANCHSTART p,50,80\n#N\n5008,\n#E\n50000008,\n#M\n500000000008,\n#BRANCHEND\n#END",
+    "options": {
+      "branch": "N"
+    },
+    "expected": {
+      "oni": {
+        "roll_times": [
+          1.5
+        ],
+        "rolls": [
+          {
+            "type": "5",
+            "duration": 1.5,
+            "start": 0.0,
+            "end": 1.5
+          }
+        ],
+        "balloons": [],
+        "balloon_events": [],
+        "summary": {
+          "roll_count": 1,
+          "roll_total_time": 1.5,
+          "balloon_count": 0,
+          "balloon_total_required_hits": 0,
+          "balloon_unknown_required_count": 0,
+          "unbreakable_balloon_count": 0,
+          "has_unbreakable_balloon": false
+        },
+        "balloons_all": [],
+        "selected_branch": "N",
+        "branches": {
+          "N": {
+            "roll_times": [
+              1.5
+            ],
+            "rolls": [
+              {
+                "type": "5",
+                "duration": 1.5,
+                "start": 0.0,
+                "end": 1.5
+              }
+            ],
+            "balloons": [],
+            "balloon_events": [],
+            "summary": {
+              "roll_count": 1,
+              "roll_total_time": 1.5,
+              "balloon_count": 0,
+              "balloon_total_required_hits": 0,
+              "balloon_unknown_required_count": 0,
+              "unbreakable_balloon_count": 0,
+              "has_unbreakable_balloon": false
+            },
+            "warnings": []
+          },
+          "E": {
+            "roll_times": [
+              1.75
+            ],
+            "rolls": [
+              {
+                "type": "5",
+                "duration": 1.75,
+                "start": 0.0,
+                "end": 1.75
+              }
+            ],
+            "balloons": [],
+            "balloon_events": [],
+            "summary": {
+              "roll_count": 1,
+              "roll_total_time": 1.75,
+              "balloon_count": 0,
+              "balloon_total_required_hits": 0,
+              "balloon_unknown_required_count": 0,
+              "unbreakable_balloon_count": 0,
+              "has_unbreakable_balloon": false
+            },
+            "warnings": []
+          },
+          "M": {
+            "roll_times": [
+              1.833333
+            ],
+            "rolls": [
+              {
+                "type": "5",
+                "duration": 1.833333,
+                "start": 0.0,
+                "end": 1.833333
+              }
+            ],
+            "balloons": [],
+            "balloon_events": [],
+            "summary": {
+              "roll_count": 1,
+              "roll_total_time": 1.833333,
+              "balloon_count": 0,
+              "balloon_total_required_hits": 0,
+              "balloon_unknown_required_count": 0,
+              "unbreakable_balloon_count": 0,
+              "has_unbreakable_balloon": false
+            },
+            "warnings": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "single-before-double",
+    "text": "BPM:120\nCOURSE:Oni\nSTYLE:SINGLE\n#START\n5008,\n#END\nSTYLE:DOUBLE\n#START P1\n50000008,\n#END",
+    "options": {},
+    "expected": {
+      "oni": {
+        "roll_times": [
+          1.5
+        ],
+        "rolls": [
+          {
+            "type": "5",
+            "duration": 1.5,
+            "start": 0.0,
+            "end": 1.5
+          }
+        ],
+        "balloons": [],
+        "balloon_events": [],
+        "summary": {
+          "roll_count": 1,
+          "roll_total_time": 1.5,
+          "balloon_count": 0,
+          "balloon_total_required_hits": 0,
+          "balloon_unknown_required_count": 0,
+          "unbreakable_balloon_count": 0,
+          "has_unbreakable_balloon": false
+        },
+        "warnings": []
+      }
+    }
+  },
+  {
+    "name": "capacity",
+    "text": "BPM:120\nCOURSE:Easy\nBALLOON:10\n#START\n7008,\n#END",
+    "options": {
+      "capacity_rates": [
+        5,
+        20
+      ],
+      "machine_max_rate": 20
+    },
+    "expected": {
+      "easy": {
+        "roll_times": [],
+        "rolls": [],
+        "balloons": [
+          10
+        ],
+        "balloon_events": [
+          {
+            "type": "7",
+            "required_hits": 10,
+            "duration": 1.5,
+            "start": 0.0,
+            "end": 1.5,
+            "required_rate": 6.666667,
+            "capacities": {
+              "5rps": 7,
+              "20rps": 30
+            },
+            "machine_max_rate": 20.0,
+            "capacity_at_max_rate": 30,
+            "theoretical_breakable": true,
+            "unbreakable": false,
+            "internal_markers": []
+          }
+        ],
+        "summary": {
+          "roll_count": 0,
+          "roll_total_time": 0,
+          "balloon_count": 1,
+          "balloon_total_required_hits": 10,
+          "balloon_unknown_required_count": 0,
+          "unbreakable_balloon_count": 0,
+          "has_unbreakable_balloon": false
+        },
+        "warnings": []
+      }
+    }
+  }
+]

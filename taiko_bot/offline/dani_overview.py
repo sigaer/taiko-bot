@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 
 import io
 import json
@@ -76,9 +77,8 @@ COPY_BY_LANG: Dict[str, Dict[str, str]] = {
 }
 
 
-@lru_cache(maxsize=1)
 def _load_song_index() -> Dict[int, Dict[str, Any]]:
-    payload = json.loads((BASE / "songs" / "song_data.json").read_text(encoding="utf-8"))
+    payload = project_song_rows()
     return {
         int(song["id"]): song
         for song in payload
@@ -89,7 +89,8 @@ def _load_song_index() -> Dict[int, Dict[str, Any]]:
 def _is_song_available(song_info: Optional[Dict[str, Any]]) -> bool:
     if not song_info:
         return False
-    return song_info.get("shelf_status") not in (1, "1", "已下架")
+    from taiko_bot.catalog.reader import row_policy
+    return row_policy(song_info,'cn_current_playable')
 
 
 def _copy(lang: str, key: str) -> str:

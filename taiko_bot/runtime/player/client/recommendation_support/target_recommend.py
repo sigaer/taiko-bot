@@ -1,4 +1,6 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
+from taiko_bot.catalog.availability import load_recommendation_chart_keys
 
 
 from . import catalog as _domain
@@ -33,9 +35,8 @@ parse_target_recommendation_request = _target.parse_target_recommendation_reques
 
 _userdata_records = _selection._userdata_records
 
-@lru_cache(maxsize=1)
 def _load_song_rows() -> List[Dict[str, Any]]:
-    payload = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
+    payload = project_song_rows()
     return payload if isinstance(payload, list) else []
 
 def _build_song_maps():
@@ -64,7 +65,7 @@ def compute_target_recommendations_from_userdata(userdata, target_key, *, star_f
             user_profile={}, best_map={}, song_maps=({}, {}), rating_lookup=({}, {}, []),
             scoreline_rows=[], groups_by_id={}, groups_by_title={})
     _, by_id, by_title = _domain.identity_inputs()
-    available = load_cn_available_chart_keys(SONG_DATA_PATH)
+    available = load_recommendation_chart_keys(SONG_DATA_PATH, profile='target')
     charts = candidate_charts(_load_scoreline_rows(), cn_available_keys=available, on_shelf_ids=None, groups_by_id=by_id, groups_by_title=by_title)
     return _selection.select_target_recommendations(userdata, target_key, star_filter=star_filter,
         user_profile=_build_user_profile(records), best_map=_build_best_entry_map(records),

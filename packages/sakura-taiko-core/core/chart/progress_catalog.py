@@ -8,6 +8,13 @@ from typing import Any, Dict, Iterable, List, Mapping, MutableMapping, Optional,
 LEVEL_STAR_FIELD = {1: 'level_1', 2: 'level_2', 3: 'level_3', 4: 'level_4', 5: 'level_5'}
 STAR_PROGRESS_LEVELS = (4, 5)
 
+def _chart_allowed(song_id,level,catalog):
+    authority=(catalog.song_index.get(song_id) or {}).get('catalog')
+    if authority is None:return True  # Frozen pre-Authority fixture profile.
+    try:level=int(level)
+    except (TypeError,ValueError):return False
+    return level in authority.get('cnCurrentPlayable',[])
+
 @dataclass(frozen=True)
 class ProgressChartItem:
     song_id: int
@@ -37,6 +44,9 @@ def is_song_on_shelf(status: Any) -> bool:
 def active_song_ids_from_index(song_index) -> Set[int]:
     active: Set[int] = set()
     for song_id, song in song_index.items():
+        if 'catalog' in song:
+            if song['catalog'].get('cnRelease') == 'LISTED': active.add(song_id)
+            continue
         if not is_song_on_shelf(song.get('shelf_status')):
             continue
         active.add(song_id)
@@ -77,7 +87,7 @@ def available_pass_progress_keys(*, catalog) -> Set[str]:
             if not isinstance(raw_id, int):
                 continue
             song_id = raw_id - 100000 if raw_id >= 100000 else raw_id
-            if song_id in active_song_ids:
+            if song_id in active_song_ids and _chart_allowed(song_id,5 if raw_id>=100000 else 4,catalog):
                 keys.add(key)
                 break
     return keys
@@ -93,7 +103,7 @@ def query_progress_items_by_pass_const(progress_key: str, *, catalog) -> List[Pr
         is_ura = raw_id >= 100000
         song_id = raw_id - 100000 if is_ura else raw_id
         level = 5 if is_ura else 4
-        if song_id not in active_song_ids:
+        if song_id not in active_song_ids or not _chart_allowed(song_id,level,catalog):
             continue
         key = (song_id, level)
         if key in dedup:
@@ -109,7 +119,7 @@ def available_const_progress_keys(*, catalog) -> Set[str]:
             song_id = int(chart.get('id'))
         except (TypeError, ValueError):
             continue
-        if song_id not in active_song_ids:
+        if song_id not in active_song_ids or not _chart_allowed(song_id,chart.get('level'),catalog):
             continue
         const_value = _to_float(chart.get('score'))
         if const_value is None:
@@ -130,7 +140,7 @@ def query_progress_items_by_const(const_value: float, *, catalog) -> List[Progre
             level = int(chart.get('level'))
         except (TypeError, ValueError):
             continue
-        if song_id not in active_song_ids:
+        if song_id not in active_song_ids or not _chart_allowed(song_id,level,catalog):
             continue
         key = (song_id, level)
         if key in dedup:
@@ -143,7 +153,7 @@ def load_star_progress_chart_keys(*, catalog) -> Set[tuple[int, int]]:
     song_index = catalog.song_index
     if catalog.profile == 'progress-client-20261010':
         return {(song_id, level) for song_id in catalog.active_song_ids
-                if song_index.get(song_id) for level in STAR_PROGRESS_LEVELS}
+                if song_index.get(song_id) for level in STAR_PROGRESS_LEVELS if _chart_allowed(song_id,level,catalog)}
     if catalog.profile != 'progress-center-20261010':
         raise ValueError('unknown progress profile')
     keys: Set[tuple[int, int]] = set()

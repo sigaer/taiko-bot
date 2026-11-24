@@ -119,7 +119,8 @@ def audit_song_data(
     proposed_songs: List[Dict[str, Any]] = []
 
     for song in song_data:
-        if not isinstance(song, dict) or (not include_shelf_down and song.get("shelf_status") != 0):
+        from taiko_bot.catalog.availability import is_current_song_id
+        if not isinstance(song, dict) or (not include_shelf_down and not is_current_song_id(song.get('id'))):
             continue
         song_id = int(song.get("id") or 0)
         row: Dict[str, Any] = {

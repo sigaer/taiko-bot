@@ -22,24 +22,17 @@ RATING_PATH = BASE / "songs" / "rating_structured_with_ids.json"
 
 STATIC_PROGRESS_PATH = BASE / "songs" / "song_difficulty.json"
 
-@lru_cache(maxsize=1)
 def load_song_index() -> Dict[int, Dict[str, Any]]:
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        songs = json.load(f)
-    return {int(song["id"]): song for song in songs if song.get("id") is not None}
+    from taiko_bot.catalog.reader import song_index
+    return song_index()
 
 def is_song_on_shelf(song: Dict[str, Any]) -> bool:
     """与 score_calculator / 曲库其它模块保持一致的对外可见判定。"""
     return is_song_publicly_visible(song) and is_progress_song_available(song)
 
-@lru_cache(maxsize=1)
 def load_active_song_ids() -> Set[int]:
-    active: Set[int] = set()
-    for song_id, song in load_song_index().items():
-        if not is_song_on_shelf(song):
-            continue
-        active.add(song_id)
-    return active
+    from taiko_bot.catalog.reader import capture
+    return capture().song_ids()
 
 @lru_cache(maxsize=1)
 def _load_rating_entries() -> List[Dict[str, Any]]:

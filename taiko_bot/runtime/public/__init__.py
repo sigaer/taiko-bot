@@ -1,4 +1,5 @@
 """Taiko-owned public song matcher; host generic feature switches stay host-owned."""
+from taiko_bot.catalog.reader import with_catalog
 import re
 from nonebot import on_regex, require
 from nonebot.adapters import Event
@@ -40,6 +41,7 @@ what_song = on_regex(PATTERN.pattern, priority=10, block=True,
 
 
 @what_song.handle()
+@with_catalog
 async def handle(matcher: Matcher, event: Event):
     t = transport()
     if not t.is_qq_official_event(event):

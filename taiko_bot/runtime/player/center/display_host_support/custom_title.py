@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import project_song_rows
 import re
 import threading
 from ..admin_audit import ensure_admin_action_log_table
@@ -141,7 +142,7 @@ def list_custom_titles(*, connection_factory=None) -> List[CustomTitleRecord]:
 
 def _load_song_title_map() -> Dict[int, str]:
     try:
-        payload = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
+        payload = project_song_rows()
     except Exception:
         return {}
     result: Dict[int, str] = {}

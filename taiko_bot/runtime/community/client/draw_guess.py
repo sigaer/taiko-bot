@@ -1,4 +1,6 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
+from taiko_bot.catalog.reader import project_song_rows
 from ..concurrency import serialized
 from ..reporting import submit_report
 from ...player.client.messages import get_identity_key, is_qq_official_event
@@ -136,8 +138,7 @@ def extract_plain_text(event: MessageEvent) -> str:
 
 def load_song_data(*, include_hidden: bool = False):
     """读取 song_data.json（dict 列表）"""
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
-        payload = json.load(f)
+    payload = project_song_rows()
     if include_hidden or not isinstance(payload, list):
         return payload
     return [
@@ -919,6 +920,7 @@ draw_guess_switch = on_regex(
 )
 
 @draw_guess_switch.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
     async with serialized(("draw", _draw_guess_group_session_key(event) or _draw_guess_user_session_key(event))):
         group_id = getattr(event, "group_id", None)
@@ -956,6 +958,7 @@ draw_guess_make_router = on_message(
 )
 
 @draw_guess_make_start.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
     async with serialized(("draw", _draw_guess_group_session_key(event) or _draw_guess_user_session_key(event))):
         session_key = _draw_guess_user_session_key(event)
@@ -986,6 +989,7 @@ async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
         await matcher.finish(text, reply_message=True)
 
 @draw_guess_make_router.handle()
+@with_catalog
 async def _(matcher: Matcher, bot: Bot, event: MessageEvent):
     async with serialized(("draw", _draw_guess_group_session_key(event) or _draw_guess_user_session_key(event))):
         session_key = _draw_guess_user_session_key(event)
@@ -1092,6 +1096,7 @@ draw_guess_answer = on_regex(
 )
 
 @draw_guess_start.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent):
     async with serialized(("draw", _draw_guess_group_session_key(event) or _draw_guess_user_session_key(event))):
         group_key = _draw_guess_group_session_key(event)
@@ -1129,6 +1134,7 @@ async def _(matcher: Matcher, event: MessageEvent):
             prefix_text=f"已发送图片，请输入“猜+歌名”，例如猜测图片中歌曲为百花缭乱，则输入“猜百花缭乱”，目前有{DRAW_GUESS_MAX_TRIES}次机会")
 
 @draw_guess_answer.handle()
+@with_catalog
 async def _(matcher: Matcher, bot: Bot, event: MessageEvent, groups=RegexGroup()):
     async with serialized(("draw", _draw_guess_group_session_key(event) or _draw_guess_user_session_key(event))):
         group_key = _draw_guess_group_session_key(event)
@@ -1280,6 +1286,7 @@ draw_guess_rank = on_regex(
 draw_guess_manual_exit = on_fullmatch("0", priority=10, rule=taiko_rule, block=False)
 
 @draw_guess_like.handle()
+@with_catalog
 async def _(matcher: Matcher, groups=RegexGroup()):
     record_id = _as_int(groups[0] if groups else 0, 0)
     record = await _update_draw_guess_record_counters(record_id, like_delta=1)
@@ -1291,6 +1298,7 @@ async def _(matcher: Matcher, groups=RegexGroup()):
     )
 
 @draw_guess_report.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
     record_id = _as_int(groups[0] if groups else 0, 0)
     result = await submit_report(
@@ -1304,6 +1312,7 @@ async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
     await matcher.finish(result.message(record_id), reply_message=True)
 
 @draw_guess_view.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
     record_id = _as_int(groups[0] if groups else 0, 0)
     record = await _get_draw_guess_record(record_id)
@@ -1331,6 +1340,7 @@ async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
     await _finish_image_reply(matcher, event, file_to_bytesio(image_path), prefix_text=detail)
 
 @draw_guess_mine.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent):
     user_id = event.get_user_id()
     records = await _list_draw_guess_records_by_uploader(user_id)
@@ -1359,6 +1369,7 @@ async def _(matcher: Matcher, event: MessageEvent):
     await _finish_image_reply(matcher, event, img_buf)
 
 @draw_guess_rank.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent):
     msg_text = extract_plain_text(event).strip()
     m = re.match(r"^(?:你画我猜排行|太鼓你画我猜排行)\s*(.*)$", msg_text)
@@ -1420,6 +1431,7 @@ async def _(matcher: Matcher, event: MessageEvent):
     await matcher.finish("\n".join(lines), reply_message=True)
 
 @draw_guess_manual_exit.handle()
+@with_catalog
 async def _(matcher: Matcher, event: MessageEvent):
     async with serialized(("draw", _draw_guess_group_session_key(event) or _draw_guess_user_session_key(event))):
         exited = False

@@ -1,4 +1,5 @@
 import json
+from taiko_bot.catalog.reader import project_song_rows
 from fuzzywuzzy import fuzz
 from sakura_taiko_core.chart import identity
 from taiko_application.query import SongQueryContext
@@ -51,7 +52,8 @@ def aliases(song_id):
         from .client_provider import is_song_id_publicly_visible
         if not is_song_id_publicly_visible(song_id):
             return '', []
-    payload = json.loads((root()/'songs/song_alias.json').read_text(encoding='utf-8'))
+    from taiko_bot.catalog.reader import capture
+    payload = capture().data['searchAliases']
     if profile() == 'client':
         for entry in payload:
             if str(entry.get('id')) == str(song_id):
@@ -60,7 +62,7 @@ def aliases(song_id):
     from taiko_application.query import query_aliases
     by_id, by_title = {}, {}
     if isinstance(payload, list):
-        songs = json.loads((root()/'songs/song_data.json').read_text(encoding='utf-8'))
+        songs = project_song_rows()
         _, by_id, by_title = identity.build_group_maps(songs)
     title, values, _ = query_aliases(SongQueryContext(songs=(), aliases=payload,
         groups_by_id=by_id, groups_by_title=by_title, similarity=lambda a,b:0,
@@ -72,14 +74,14 @@ def position(song_id):
     if profile() == 'center':
         from taiko_bot.song_positions import INDEX_NAME, find_position, load_index
         payload = load_index(root() / 'songs' / INDEX_NAME)
-        rows = json.loads((root() / 'songs/song_data.json').read_text(encoding='utf-8'))
+        rows = project_song_rows()
         row = next((row for row in rows if row.get('id') == int(song_id)), None)
         if row is None:
             return None
         title = row.get('song_name') or row.get('song_name_jp') or f'ID{song_id}'
         return find_position(payload, int(song_id), title)
     from sakura_taiko_core.chart import position as core
-    rows = json.loads((root()/'songs/song_data.json').read_text(encoding='utf-8'))
+    rows = project_song_rows()
     options = {'profile': 'position-client-20261010'} if profile() == 'client' else {}
     catalog = core.build_song_catalog(rows, **options)
     return core.get_song_position_by_id(song_id, catalog=catalog, **options)

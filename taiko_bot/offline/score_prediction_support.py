@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.availability import load_recommendation_chart_keys
 from taiko_bot.offline.paths import root as _runtime_root
 
 from sakura_taiko_core.recommendation import catalog_inputs as domain_catalog_inputs
@@ -57,6 +58,9 @@ SONG_DATA_PATH = BASE / "songs" / "song_data.json"
 
 
 def load_json(path: str | Path) -> Any:
+    if Path(path).name == 'song_data.json':
+        from taiko_bot.catalog.reader import project_song_rows
+        return project_song_rows()
     with Path(path).open("r", encoding="utf-8") as f:
         return json.load(f)
 
@@ -126,7 +130,7 @@ def load_candidate_charts(scoreline_path: str | Path=SCORELINE_PATH, song_data_p
     from .score_line import load_scoreline_data
     from taiko_bot.runtime.player.center.duplicate_versions import _group_cache
     _, by_id, by_title = _group_cache(song_data_path)
-    return domain_catalog_inputs.candidate_charts(load_scoreline_data(scoreline_path), cn_available_keys=load_cn_available_chart_keys(song_data_path), on_shelf_ids=load_on_shelf_song_ids(song_data_path), groups_by_id=by_id, groups_by_title=by_title)
+    return domain_catalog_inputs.candidate_charts(load_scoreline_data(scoreline_path), cn_available_keys=load_recommendation_chart_keys(song_data_path, profile='target'), on_shelf_ids=load_on_shelf_song_ids(song_data_path), groups_by_id=by_id, groups_by_title=by_title)
 
 
 def resolve_scoreline_chart(song_id: Optional[int], level: int, fallback_title: str='', *, scoreline_path: str | Path=SCORELINE_PATH, song_data_path: str | Path=SONG_DATA_PATH) -> Optional[Dict[str, Any]]:

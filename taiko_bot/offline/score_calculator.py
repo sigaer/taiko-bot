@@ -1,4 +1,6 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
+from taiko_bot.catalog.availability import load_recommendation_chart_keys
 from taiko_application.recommendation_dimensions import recommendation_core_key
 from taiko_bot.offline.paths import root as _runtime_root
 
@@ -59,25 +61,9 @@ UNPLAYED_BG = "#E8F3FF"  # 非常浅的蓝色，不影响可读性
 POSITIVE_COLOR = "#2E7D32"  # 淡绿（正向）
 NEGATIVE_COLOR = "#C62828"  # 淡红（负向）
 NEUTRAL_COLOR = "#000000"  # 黑色
-MANUAL_PAIR_ID_GROUPS = [
-    (399, 400),
-    (433, 1265),
-    (939, 1263),
-    (450, 1257),
-    (1146, 1264),
-    (750, 1260),
-    (141, 1258),
-    (191, 1266),
-    (527, 1261),
-    (323, 1262),
-    (137, 1259),
-]
 
 
-PAIR_ID_GROUPS = build_duplicate_song_groups()
-PAIR_ID_MAP = {
-    song_id: idx for idx, pair in enumerate(PAIR_ID_GROUPS) for song_id in pair
-}
+
 
 
 # ---------- 数据加载 ----------
@@ -410,10 +396,11 @@ def collapse_stats_for_recommendation(stats):
     return domain_candidates.collapse_stats_for_recommendation(stats, default_ids=default_ids)
 
 
+@with_catalog
 def recommend_songs(all_stats, songs_cfg, const_table, best_key="rating", limit=20):
     best_key = recommendation_core_key(best_key)
     default_ids, _ = identity_inputs()
-    available = load_cn_available_chart_keys()
+    available = load_recommendation_chart_keys()
     if not available:
         return []
     return domain_candidates.recommend_songs(all_stats, songs_cfg, const_table, best_key, limit,

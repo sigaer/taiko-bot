@@ -133,7 +133,7 @@ def _retain_unresolved(result, previous, songs):
 def rebuild_pattern_index(
     song_data, *, tja_root: Path, song_tja_mapping=None,
     output_path: Path = DEFAULT_OUTPUT_PATH,
-    report_path: Path = DEFAULT_REPORT_PATH, allow_partial: bool = False,
+    report_path: Path = DEFAULT_REPORT_PATH, allow_partial: bool = True,
 ):
     """Refresh derived public data; unresolved songs may retain last-good entries.
 
@@ -147,7 +147,8 @@ def rebuild_pattern_index(
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if not tja_root.is_dir():
             raise FileNotFoundError(tja_root)
-        online_songs = [song for song in song_data if song.get("shelf_status") == 0]
+        from taiko_bot.catalog.availability import is_current_song_id
+        online_songs = [song for song in song_data if is_current_song_id(song.get('id'))]
         if not online_songs or len({int(song["id"]) for song in online_songs}) != len(online_songs):
             raise ValueError("Empty or duplicate online song catalog")
         mapping = {}
@@ -178,7 +179,7 @@ def rebuild_pattern_index(
             else:
                 selected_records.append((song, records))
         previous_ids = {int(song["id"]) for song in previous["song_meta"].values()} if previous else set()
-        retained = [song for song in failed_songs if int(song["id"]) in previous_ids] if allow_partial else []
+        retained = [song for song in failed_songs if int(song["id"]) in previous_ids]
         retained_ids = {int(song["id"]) for song in retained}
         report = {
             "tja_root": str(tja_root), "online_song_count": len(online_songs),
@@ -188,7 +189,7 @@ def rebuild_pattern_index(
             "unresolved": unresolved,
         }
         _write_json_atomic(report_path, report)
-        if not selected_records or (unresolved and not allow_partial):
+        if not selected_records and not retained:
             raise ValueError(f"Pattern index not published: {len(unresolved)} unresolved songs; see {report_path}")
         result = build_filtered_index(selected_records + [(song, []) for song in retained])
         if retained:

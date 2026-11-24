@@ -76,6 +76,8 @@ def entry_age_days(entry: Optional[Dict[str, Any]], *, today: date) -> Optional[
     if not isinstance(entry, dict):
         return None
     raw_value = entry.get('update_datetime') or entry.get('highscore_datetime')
+    from ..score.time import is_manual_import_timestamp
+    if is_manual_import_timestamp(raw_value):return None
     if raw_value is None:
         return None
     text = str(raw_value).strip()

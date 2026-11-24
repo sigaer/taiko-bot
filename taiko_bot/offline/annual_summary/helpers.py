@@ -56,6 +56,9 @@ def format_dan_grade(value: Any) -> Optional[str]:
 
 
 def load_json(path: str | Path) -> Any:
+    if Path(path).name == 'song_data.json':
+        from taiko_bot.catalog.reader import project_song_rows
+        return project_song_rows()
     with Path(path).open("r", encoding="utf-8") as file:
         payload = json.load(file)
     return canonical_score_payload(payload)

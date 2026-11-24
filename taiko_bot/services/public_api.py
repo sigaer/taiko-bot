@@ -31,8 +31,9 @@ MAX_PUBLIC_SCORE_BODY_BYTES = 16 * 1024
 
 
 def load_song_data() -> Any:
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    from copy import deepcopy
+    from taiko_bot.catalog.reader import project_song_rows
+    return deepcopy(project_song_rows())
 
 
 def load_alias_data() -> Any:

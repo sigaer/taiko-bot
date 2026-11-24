@@ -21,6 +21,9 @@ def _json(key):
 
 
 def load_public_json(path):
+    if Path(path).name in ('song_data.json','song_data_with_roll.json'):
+        from .catalog.reader import project_song_rows
+        return project_song_rows()
     return _json(revision(path))
 
 
@@ -54,7 +57,8 @@ def _song_index(key):
 
 
 def song_index(path):
-    return _song_index(revision(path))
+    from .catalog.reader import song_index as authority_index
+    return authority_index()
 
 
 @lru_cache(maxsize=4)
@@ -65,7 +69,16 @@ def _client_groups(key):
 
 
 def client_rating_groups(path):
-    return _client_groups(revision(path))
+    from .catalog.reader import capture
+    view=capture()
+    return _authority_client_groups(view.revision,view.policy_version)
+
+@lru_cache(maxsize=3)
+def _authority_client_groups(revision,policy_version):
+    from .catalog.reader import project_song_rows
+    from sakura_taiko_core.chart.client_groups import build_rating_duplicate_groups
+    groups=build_rating_duplicate_groups(project_song_rows())
+    return groups,{sid:i for i,group in enumerate(groups) for sid in group}
 
 
 def clear():

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.catalog.reader import with_catalog
 from .. import entry
 from ...public.config import root
 from ..management_access import queryMusic, rejected_fuzzy, load_song_data
@@ -78,6 +79,7 @@ tsearch_switch = on_regex(
 tset_alias = on_regex(r"^tset\b.*", priority=10, rule=taiko_rule, block=True)
 
 @tsearch_switch.handle()
+@with_catalog
 async def tsearch_switch_handle(matcher: Matcher, event: MessageEvent):
     msg_text = extract_plain_text(event).strip().lower()
     m = re.match('^tsearch\\s*(?P<state>on|off)$', msg_text)
@@ -98,6 +100,7 @@ async def tsearch_switch_handle(matcher: Matcher, event: MessageEvent):
         await matcher.finish(f'tsearch 已是{state_text}状态（本群）')
 
 @tset_alias.handle()
+@with_catalog
 async def tset_alias_handle(matcher: Matcher, event: MessageEvent):
     msg_text = extract_plain_text(event)
     m = re.match('^tset\\s*(.+?)\\s*to\\s*(.+)$', msg_text, flags=re.IGNORECASE)

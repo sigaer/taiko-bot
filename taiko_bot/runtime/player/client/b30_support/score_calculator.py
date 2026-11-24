@@ -40,7 +40,7 @@ def build_duplicate_song_groups(song_data_path=get_settings().root_dir / "songs/
     try: return client_rating_groups(song_data_path)[0]
     except (OSError, ValueError): return _client_groups.build_rating_duplicate_groups([])
 
-PAIR_ID_GROUPS = build_duplicate_song_groups()
+
 
 PAIR_ID_MAP = {
     song_id: idx for idx, pair in enumerate(PAIR_ID_GROUPS) for song_id in pair
