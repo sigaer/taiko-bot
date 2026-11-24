@@ -97,7 +97,8 @@ def parse_tja_multi(text: str) -> Tuple[Dict[str, str], List[ChartSection]]:
         acc = ''
         acc_measure = current_measure
     for raw in lines:
-        t = raw.strip()
+        # TJA comments may follow notes or commands on the same source line.
+        t = raw.split('//', 1)[0].strip()
         if not t:
             continue
         if ':' in t and (not t.startswith('#')):

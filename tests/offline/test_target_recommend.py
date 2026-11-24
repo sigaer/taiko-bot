@@ -65,6 +65,12 @@ def _write_json(path: Path, payload) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _write_cn_catalog(path: Path, rows: list[dict]) -> None:
+    """These fixtures model charts confirmed in both CN catalog sources."""
+    _write_json(path, rows)
+    _write_json(path.with_name("song_data_raw.json"), rows)
+
+
 def _scoreline_row(song_id: int, *, level: int = 4) -> dict:
     goku_score = 1000000 + song_id * 10
     return {
@@ -156,7 +162,7 @@ def _fixture_paths(tmp_path: Path, count: int = 24) -> tuple[Path, Path, Path, P
     _write_json(userdata_dir / "114514data.json", _userdata(song_ids))
     _write_json(scoreline_path, [_scoreline_row(song_id) for song_id in song_ids])
     _write_json(rating_path, _rating_payload(song_ids))
-    _write_json(song_data_path, _song_data(song_ids))
+    _write_cn_catalog(song_data_path, _song_data(song_ids))
     return userdata_dir, scoreline_path, rating_path, song_data_path
 
 
@@ -748,7 +754,7 @@ def test_same_title_same_face_is_excluded_when_already_played(tmp_path: Path) ->
     song_rows = _song_data(range(1, 7))
     song_rows[0]["song_name"] = "同名歌曲"
     song_rows[5]["song_name"] = "同名歌曲"
-    _write_json(song_data_path, song_rows)
+    _write_cn_catalog(song_data_path, song_rows)
 
     path = userdata_dir / "114514data.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -820,7 +826,7 @@ def test_same_title_other_face_remains_candidate_when_only_ura_played(
     song_rows[0]["level_5"] = 9
     song_rows[0]["max_combo"] = ["-", "-", "-", "-", 500]
     song_rows[5]["song_name"] = "同名歌曲"
-    _write_json(song_data_path, song_rows)
+    _write_cn_catalog(song_data_path, song_rows)
 
     rating_payload = _rating_payload(range(1, 7))
     rating_payload["songs"]["song-1-ura"] = {
@@ -912,7 +918,7 @@ def test_missing_exact_rating_uses_same_title_level_feature(tmp_path: Path) -> N
 
     song_rows = _song_data(range(1, 22))
     song_rows[20]["level_5"] = 10
-    _write_json(song_data_path, song_rows)
+    _write_cn_catalog(song_data_path, song_rows)
 
     userdata_path = userdata_dir / "114514data.json"
     userdata = json.loads(userdata_path.read_text(encoding="utf-8"))
@@ -1332,7 +1338,7 @@ def test_filters_double_charts_and_cn_unavailable_difficulties(tmp_path: Path) -
     song_rows[1]["max_combo"] = ["-", "-", "-", 500, 640]
     song_rows[2]["id"] = 1003
     song_rows[2]["shelf_status"] = 1
-    _write_json(song_data_path, song_rows)
+    _write_cn_catalog(song_data_path, song_rows)
 
     result = compute_target_recommendations_for_user(
         "114514",
@@ -1355,7 +1361,7 @@ def test_target_recommendation_supports_star_filter(tmp_path: Path) -> None:
     song_rows[0]["level_4"] = 9
     song_rows[1]["level_4"] = 9
     song_rows[2]["level_4"] = 10
-    _write_json(song_data_path, song_rows)
+    _write_cn_catalog(song_data_path, song_rows)
 
     result = compute_target_recommendations_for_user(
         "114514",
