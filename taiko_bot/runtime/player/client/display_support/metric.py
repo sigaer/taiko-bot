@@ -65,7 +65,7 @@ def _build_song_title_map() -> Dict[int, Dict[str, Any]]:
             item.get("song_name_jp") or item.get("song_name") or f"ID{song_id}"
         )
         title_cn = str(item.get("song_name") or "").strip()
-        shelf_status = 0 if is_song_publicly_visible(item) else 1
+        shelf_status = item.get("shelf_status")
         stars: Dict[int, str] = {}
         for lv in (1, 2, 3, 4, 5):
             star_raw = item.get(f"level_{lv}")
@@ -80,6 +80,7 @@ def _build_song_title_map() -> Dict[int, Dict[str, Any]]:
             "title_cn": title_cn,
             "stars": stars,
             "shelf_status": shelf_status,
+            "catalog": item.get("catalog"),
         }
     return title_map
 
@@ -132,6 +133,8 @@ def _collect_song_metric_matches(
             continue
 
         song_meta = title_map.get(song_no, {})
+        if level not in song_meta.get('catalog',{}).get('cnCurrentPlayable',[]):
+            continue
         stars = song_meta.get("stars") if isinstance(song_meta, dict) else {}
         star = "-"
         if isinstance(stars, dict):

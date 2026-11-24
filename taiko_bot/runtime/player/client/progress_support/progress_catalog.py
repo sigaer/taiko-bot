@@ -34,10 +34,9 @@ def load_active_song_ids() -> Set[int]:
     from taiko_bot.catalog.reader import capture
     return capture().song_ids()
 
-@lru_cache(maxsize=1)
 def _load_rating_entries() -> List[Dict[str, Any]]:
-    with open(RATING_PATH, "r", encoding="utf-8") as f:
-        payload = json.load(f)
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(RATING_PATH)
     songs = payload.get("songs") or {}
     if isinstance(songs, dict):
         return list(songs.values())
@@ -45,10 +44,9 @@ def _load_rating_entries() -> List[Dict[str, Any]]:
         return songs
     return []
 
-@lru_cache(maxsize=1)
 def _load_static_progress_map() -> Dict[str, List[int]]:
-    with open(STATIC_PROGRESS_PATH, "r", encoding="utf-8") as f:
-        payload = json.load(f)
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(STATIC_PROGRESS_PATH)
     if not isinstance(payload, dict):
         return {}
     result: Dict[str, List[int]] = {}
@@ -73,16 +71,13 @@ def _domain_catalog(*, rating=False, static=False):
         static_progress_map=_load_static_progress_map() if static else {}, profile="progress-client-20261010")
 
 
-@lru_cache(maxsize=1)
 def available_pass_progress_keys():
     return _progress.available_pass_progress_keys(catalog=_domain_catalog(static=True))
 
 
-@lru_cache(maxsize=1)
 def available_const_progress_keys():
     return _progress.available_const_progress_keys(catalog=_domain_catalog(rating=True))
 
 
-@lru_cache(maxsize=1)
 def available_star_progress_values():
     return _progress.available_star_progress_values(catalog=_domain_catalog())

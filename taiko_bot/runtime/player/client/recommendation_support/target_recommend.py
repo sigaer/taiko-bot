@@ -42,14 +42,14 @@ def _load_song_rows() -> List[Dict[str, Any]]:
 def _build_song_maps():
     return _selection.build_song_maps(_load_song_rows())
 
-@lru_cache(maxsize=1)
 def _load_scoreline_rows() -> List[Dict[str, Any]]:
-    payload = json.loads(SCORELINE_PATH.read_text(encoding="utf-8"))
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(SCORELINE_PATH)
     return payload if isinstance(payload, list) else []
 
-@lru_cache(maxsize=1)
 def _load_rating_lookup():
-    return _selection.build_rating_lookup(load_rating_config(RATING_PATH))
+    from taiko_bot.public_catalog_cache import load_public_json
+    return _selection.build_rating_lookup(load_public_json(RATING_PATH))
 
 def _build_best_entry_map(records):
     _, by_id, by_title = _domain.identity_inputs()
