@@ -10,7 +10,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont
 from taiko_bot.runtime.player.render_resources import resources, request_resources
 
-from .score_calculator import PAIR_ID_GROUPS, build_const_table, load_rating_config
+from .score_calculator import build_const_table, load_rating_config
 
 from .song_visibility import is_song_id_publicly_visible
 

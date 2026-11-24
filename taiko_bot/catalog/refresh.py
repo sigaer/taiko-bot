@@ -23,7 +23,8 @@ def refresh(root, authority):
             manifest.append({'name':name,'status':'UNAVAILABLE','role':'metadata-only'})
             return fallback
     try:
-        metadata=json.loads((root/'songs/song_data.json').read_bytes())
+        metadata=optional('song_data.json',None)
+        if not isinstance(metadata,list):raise ValueError('METADATA_INVALID')
         rating=optional('rating_structured_with_ids.json',{})
         scoreline=optional('taiko_goku_onis.json',[]);aliases=optional('song_alias.json',[])
         # Coverage is an independently produced, hash-bound sidecar. A broken

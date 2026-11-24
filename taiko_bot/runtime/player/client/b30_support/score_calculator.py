@@ -42,9 +42,6 @@ def build_duplicate_song_groups(song_data_path=get_settings().root_dir / "songs/
 
 
 
-PAIR_ID_MAP = {
-    song_id: idx for idx, pair in enumerate(PAIR_ID_GROUPS) for song_id in pair
-}
 
 TREND_DIM_COLUMNS = ["大歌力", "体力", "高速处理", "精度力", "节奏处理", "复合处理"]
 

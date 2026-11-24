@@ -52,9 +52,6 @@ def build_duplicate_song_groups(song_data_path=get_settings().root_dir / "songs/
 
 
 
-PAIR_ID_MAP = {
-    song_id: idx for idx, pair in enumerate(PAIR_ID_GROUPS) for song_id in pair
-}
 
 RatingResult = _models.RatingResult
 
