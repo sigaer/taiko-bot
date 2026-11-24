@@ -9,9 +9,10 @@ from .storage import install,activate,mark_failed
 
 def refresh(root, authority):
     root=Path(root);directory=root/'catalog'
-    try:
-        previous=capture(directory).data
-    except CatalogUnavailable:previous=None
+    from .storage import previous_snapshot
+    try:previous=previous_snapshot(directory)
+    except (OSError,ValueError,KeyError):
+        mark_failed(directory,'PREVIOUS_SNAPSHOT_INVALID');raise
     manifest=[]
     def optional(name, fallback):
         path=root/'songs'/name

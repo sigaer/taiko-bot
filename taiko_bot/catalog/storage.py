@@ -60,3 +60,14 @@ def mark_failed(root, reason):
     """A failure changes health only; the last good activation stays intact."""
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     _atomic(root/'fetch-status.json',canonical_bytes({'state':'stale','complete':False,'reason':reason}))
+
+
+def previous_snapshot(root):
+    """Only an absent first activation permits a new identity universe."""
+    from .reader import read_revision,CatalogUnavailable
+    path=Path(root)/'active.json'
+    try:pointer=json.loads(path.read_bytes())
+    except FileNotFoundError:return None
+    snapshot,manifest=read_revision(root,pointer['catalogRevision'])
+    if pointer!=manifest:raise CatalogUnavailable('PREVIOUS_ACTIVATION_MISMATCH')
+    return snapshot

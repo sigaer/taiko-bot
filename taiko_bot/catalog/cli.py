@@ -42,7 +42,9 @@ def main():
     args=parser.parse_args()
     pages,_=load(args.pages);authority=validate_pages(pages)
     metadata,meta_manifest=load(args.metadata);rating,rating_manifest=load(args.rating)
-    scoreline,score_manifest=load(args.scoreline);coverage,coverage_manifest=load(args.coverage)
+    scoreline,score_manifest=load(args.scoreline)
+    try:coverage,coverage_manifest=load(args.coverage)
+    except (OSError,ValueError):coverage,coverage_manifest={},{'name':'coverage','status':'UNAVAILABLE','role':'analysis-only'}
     aliases,alias_manifest=load(args.aliases)
     position_reference=None;position_manifest=[]
     if args.position_reference:
@@ -50,7 +52,9 @@ def main():
             position_reference,record=load(args.position_reference);position_manifest.append(record)
         except (OSError,ValueError):position_manifest.append({'name':'position-reference','status':'UNAVAILABLE','role':'reference-order-only'})
     from .provenance import builder_identity
-    snapshot=build(authority,metadata,model_keys=model_inputs(rating,scoreline),coverage=coverage,
+    from .storage import previous_snapshot
+    previous=previous_snapshot(args.output)
+    snapshot=build(authority,metadata,previous=previous,model_keys=model_inputs(rating,scoreline),coverage=coverage,
         builder_identity=builder_identity(),position_reference=position_reference,search_aliases=aliases,source_manifest=[meta_manifest,rating_manifest,score_manifest,coverage_manifest,alias_manifest,*position_manifest])
     manifest=install(args.output,snapshot)
     if args.activate: activate(args.output,manifest['catalogRevision'])

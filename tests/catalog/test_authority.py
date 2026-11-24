@@ -180,3 +180,34 @@ class PositionProjectionTests(unittest.TestCase):
         for bad in [None,{},'{broken']:
             result=project_positions(authority,bad)
             self.assertEqual(result['index']['categories']['南梦宫原创音乐'],{'ordered':[],'pending':[1]})
+
+
+class HistoricalIdentityTests(unittest.TestCase):
+    def test_deleted_metadata_and_dropped_aliases_retain_historical_identity(self):
+        first=fixture(metadata=[{**song(1),'legacy_ids':[41],'ourtaiko_ids':['persistent-one']},song(9)])
+        second=fixture(metadata=[song(1)],previous=first)
+        self.assertEqual(second['aliases']['41'],1)
+        self.assertIn(9,{row['id'] for row in second['songs']})
+        self.assertTrue(second['charts']['9:4']['policies']['historical_score']['eligible'])
+        self.assertFalse(second['charts']['9:4']['policies']['cn_current_playable']['eligible'])
+        self.assertTrue(any(row['namespace']=='ourtaiko' and row['key']=='persistent-one' for row in second['sourceAliases']))
+
+    def test_previous_activation_is_verified_instead_of_reset_on_corruption(self):
+        from taiko_bot.catalog.storage import previous_snapshot
+        with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as directory:
+            root=Path(directory);self.assertIsNone(previous_snapshot(root))
+            first=fixture();install(root,first);activate(root,first['catalogRevision'])
+            self.assertEqual(previous_snapshot(root)['catalogRevision'],first['catalogRevision'])
+            pointer=json.loads((root/'active.json').read_bytes());pointer['sha256']='0'*64
+            (root/'active.json').write_text(json.dumps(pointer))
+            with self.assertRaises(CatalogUnavailable):previous_snapshot(root)
+
+
+class FeatureSchemaTests(unittest.TestCase):
+    def test_unverified_feature_schema_cannot_authorize_analysis(self):
+        good={'rawAvailability':'AVAILABLE','parserStatus':'COMPLETE','parserVersion':'fixture-v1','sourceHash':'a'*64,'features':{'basicNoteSequence':'AVAILABLE'},'diagnostics':[]}
+        self.assertTrue(fixture(coverage={'1:4':good})['charts']['1:4']['policies']['chart_analysis_eligible']['basicNoteSequence']['eligible'])
+        for changes in [{'parserStatus':'UNVERIFIED'},{'parserVersion':None},{'sourceHash':'unverified'},{'diagnostics':'malformed'}]:
+            chart=fixture(coverage={'1:4':{**good,**changes}})['charts']['1:4']
+            self.assertFalse(chart['policies']['chart_analysis_eligible']['basicNoteSequence']['eligible'])
+            self.assertTrue(chart['policies']['cn_current_playable']['eligible'])

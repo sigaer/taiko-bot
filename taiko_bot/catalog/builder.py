@@ -2,6 +2,7 @@
 from __future__ import annotations
 from copy import deepcopy
 import hashlib
+import re
 from .wahlap import canonical_bytes
 from .policies import POLICY_VERSION, FEATURES, evaluate
 from .identity import identities
@@ -19,6 +20,8 @@ def build(authority, metadata, *, model_keys=None, coverage=None, source_manifes
         by_id[sid] = deepcopy(row)
     for sid, row in official.items():
         if sid not in by_id: by_id[sid] = deepcopy(row)
+    from .history import retain_rows,retain_aliases,retain_source_aliases
+    retain_rows(by_id,previous)
     for sid, row in by_id.items():
         aliases[str(sid)] = sid
     for sid, row in by_id.items():
@@ -27,10 +30,12 @@ def build(authority, metadata, *, model_keys=None, coverage=None, source_manifes
             if key in aliases and aliases[key] != sid:
                 conflicts.append({'alias':key,'owners':[aliases[key],sid]})
             else: aliases[key] = sid
+    retain_aliases(by_id,aliases,previous)
     conflicted = {owner for c in conflicts for owner in c['owners']}
     stable_ids,source_aliases=identities(by_id,previous)
     for sid in official:
         source_aliases.append({'namespace':'wahlap','key':str(sid),'songId':stable_ids[sid],'evidence':authority['sourceRevision']})
+    source_aliases=retain_source_aliases(source_aliases,previous,stable_ids)
     charts = {}; songs = []
     for sid in sorted(by_id):
         song = by_id[sid]; source = official.get(sid)
@@ -49,6 +54,8 @@ def build(authority, metadata, *, model_keys=None, coverage=None, source_manifes
                 raw = feature.get('rawAvailability','UNKNOWN')
                 status = feature.get('parserStatus','UNAVAILABLE')
                 diagnostics = feature.get('diagnostics',[])
+                if raw not in ('AVAILABLE','MISSING','UNKNOWN','UNAVAILABLE') or status not in ('COMPLETE','PARTIAL','UNSUPPORTED','INVALID','UNAVAILABLE') or not isinstance(diagnostics,list):raise ValueError('coverage schema')
+                if any(value=='AVAILABLE' for value in vector.values()) and (not re.fullmatch('[0-9a-f]{64}',str(feature.get('sourceHash',''))) or not isinstance(feature.get('parserVersion'),str) or not feature['parserVersion']):raise ValueError('unverified feature provenance')
             except (TypeError, AttributeError, ValueError):
                 feature={}
                 vector = {name:'UNAVAILABLE' for name in FEATURES}; raw='UNKNOWN'; status='INVALID'; diagnostics=['COVERAGE_RECORD_INVALID']

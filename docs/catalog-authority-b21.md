@@ -43,7 +43,7 @@ switches the activation pointer to a verified compatible revision. Source
 evidence and prior revisions are retained; no automatic pruning is introduced.
 
 Core 0.1.4rc2 includes both Center and Client interfaces; Application 0.10.0rc2
-and Bot 0.27.0rc8 pin that same Core. Numerical rating/target formulas are retained.
+and Bot 0.27.0rc9 pin that same Core. Numerical rating/target formulas are retained.
 The vendored development mirror matches the independent Core candidate; real
 acceptance uses installed wheels with isolated Python imports, never that mirror.
 
