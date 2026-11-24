@@ -56,7 +56,8 @@ def build_song_catalog(raw, *, profile='position-center-20261010') -> Tuple[Dict
             continue
         id_index[song_id] = item
         song_type = str(item.get('type') or '-').strip() or '-'
-        if is_song_publicly_visible(item) if profile == 'position-client-20261010' else _is_on_shelf(item):
+        visible = _is_on_shelf(item) if 'catalog' in item or profile == 'position-center-20261010' else is_song_publicly_visible(item)
+        if visible:
             type_buckets.setdefault(song_type, []).append(item)
     type_on_shelf_lists: Dict[str, List[Dict[str, Any]]] = {}
     type_totals: Dict[str, int] = {}
@@ -76,7 +77,7 @@ def get_song_position_by_id(song_id: int, *, catalog, profile='position-center-2
     if profile == 'position-client-20261010' and not is_song_publicly_visible(item):
         return None
     song_type = str(item.get('type') or '-').strip() or '-'
-    on_shelf = True if profile == 'position-client-20261010' else _is_on_shelf(item)
+    on_shelf = _is_on_shelf(item) if 'catalog' in item or profile == 'position-center-20261010' else True
     total_on_shelf = type_totals.get(song_type, 0)
     rank: Optional[int] = None
     if on_shelf:

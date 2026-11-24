@@ -71,20 +71,14 @@ def aliases(song_id):
 
 
 def position(song_id):
-    if profile() == 'center':
-        from taiko_bot.song_positions import INDEX_NAME, find_position, load_index
-        payload = load_index(root() / 'songs' / INDEX_NAME)
-        rows = project_song_rows()
-        row = next((row for row in rows if row.get('id') == int(song_id)), None)
-        if row is None:
-            return None
-        title = row.get('song_name') or row.get('song_name_jp') or f'ID{song_id}'
-        return find_position(payload, int(song_id), title)
-    from sakura_taiko_core.chart import position as core
-    rows = project_song_rows()
-    options = {'profile': 'position-client-20261010'} if profile() == 'client' else {}
-    catalog = core.build_song_catalog(rows, **options)
-    return core.get_song_position_by_id(song_id, catalog=catalog, **options)
+    from taiko_bot.catalog.reader import capture
+    from taiko_bot.song_positions import find_position,PositionIndexUnavailable
+    view=capture();sid=int(song_id)
+    row=next((row for row in view.data['songs'] if row['id']==sid or sid in row.get('legacy_ids',[])),None)
+    if row is None:return None
+    payload=view.data.get('positions',{}).get('index')
+    if payload is None:raise PositionIndexUnavailable('Snapshot position metadata unavailable')
+    return find_position(payload,int(row['id']),row.get('song_name') or row.get('song_name_jp') or f'ID{sid}')
 
 
 def note_counts():

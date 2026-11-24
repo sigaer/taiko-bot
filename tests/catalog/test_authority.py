@@ -165,3 +165,18 @@ class ConsumerPortTests(unittest.TestCase):
                 self.assertEqual(load_alias_data(),snapshot["searchAliases"])
                 path.parent.mkdir();path.write_text('[{"id":99,"shelf_status":0}]')
                 self.assertEqual(set(b30_index()),{1});self.assertEqual(set(display_index()),{1})
+
+
+class PositionProjectionTests(unittest.TestCase):
+    def test_reference_cannot_authorize_membership_and_missing_reference_degrades_order(self):
+        from taiko_bot.catalog.positions import project_positions
+        from taiko_bot.song_positions import GENRES
+        rows=[{**song(1),'type':'南梦宫原创音乐'}]
+        authority=validate_pages(pages(rows))
+        reference={'version':1,'updated_at':'2026-11-20T00:00:00+08:00','categories':{name:{'ordered':[],'pending':[]} for name in GENRES.values()}}
+        reference['categories']['南梦宫原创音乐']['ordered']=[99,1]
+        result=project_positions(authority,reference)
+        self.assertEqual(result['index']['categories']['南梦宫原创音乐'],{'ordered':[1],'pending':[]})
+        for bad in [None,{},'{broken']:
+            result=project_positions(authority,bad)
+            self.assertEqual(result['index']['categories']['南梦宫原创音乐'],{'ordered':[],'pending':[1]})

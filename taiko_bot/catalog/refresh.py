@@ -27,6 +27,7 @@ def refresh(root, authority):
         if not isinstance(metadata,list):raise ValueError('METADATA_INVALID')
         rating=optional('rating_structured_with_ids.json',{})
         scoreline=optional('taiko_goku_onis.json',[]);aliases=optional('song_alias.json',[])
+        position_reference=optional('cn_song_positions.json',None)
         # Coverage is an independently produced, hash-bound sidecar. A broken
         # sidecar never prevents catalog activation; no features are invented.
         coverage=optional('chart_feature_coverage.json',{})
@@ -34,7 +35,7 @@ def refresh(root, authority):
         coverage=validate_coverage(metadata,coverage,root)
         from .provenance import builder_identity
         snapshot=build(authority,metadata,model_keys=model_inputs(rating,scoreline),coverage=coverage,
-            search_aliases=aliases,source_manifest=manifest,previous=previous,builder_identity=builder_identity())
+            position_reference=position_reference,search_aliases=aliases,source_manifest=manifest,previous=previous,builder_identity=builder_identity())
         result=install(directory,snapshot);activate(directory,result['catalogRevision']);return result
     except Exception:
         mark_failed(directory,'BUILDER_INPUT_INVALID');raise

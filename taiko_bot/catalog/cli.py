@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--scoreline',required=True)
     parser.add_argument('--coverage',required=True)
     parser.add_argument('--aliases',required=True)
+    parser.add_argument('--position-reference',help='Optional non-authoritative category order reference')
     parser.add_argument('--output',required=True,help='Owned catalog root; no implicit runtime default')
     parser.add_argument('--activate',action='store_true')
     args=parser.parse_args()
@@ -43,9 +44,14 @@ def main():
     metadata,meta_manifest=load(args.metadata);rating,rating_manifest=load(args.rating)
     scoreline,score_manifest=load(args.scoreline);coverage,coverage_manifest=load(args.coverage)
     aliases,alias_manifest=load(args.aliases)
+    position_reference=None;position_manifest=[]
+    if args.position_reference:
+        try:
+            position_reference,record=load(args.position_reference);position_manifest.append(record)
+        except (OSError,ValueError):position_manifest.append({'name':'position-reference','status':'UNAVAILABLE','role':'reference-order-only'})
     from .provenance import builder_identity
     snapshot=build(authority,metadata,model_keys=model_inputs(rating,scoreline),coverage=coverage,
-        builder_identity=builder_identity(),search_aliases=aliases,source_manifest=[meta_manifest,rating_manifest,score_manifest,coverage_manifest,alias_manifest])
+        builder_identity=builder_identity(),position_reference=position_reference,search_aliases=aliases,source_manifest=[meta_manifest,rating_manifest,score_manifest,coverage_manifest,alias_manifest,*position_manifest])
     manifest=install(args.output,snapshot)
     if args.activate: activate(args.output,manifest['catalogRevision'])
     print(json.dumps(manifest))

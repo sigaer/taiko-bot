@@ -8,7 +8,7 @@ from .identity import identities
 
 SCHEMA_VERSION = 1
 
-def build(authority, metadata, *, model_keys=None, coverage=None, source_manifest=None, search_aliases=None, previous=None, builder_identity=None):
+def build(authority, metadata, *, model_keys=None, coverage=None, source_manifest=None, search_aliases=None, previous=None, builder_identity=None, position_reference=None):
     if authority.get('manifest',{}).get('complete') is not True:
         raise ValueError('COMPLETE_OFFICIAL_AUTHORITY_REQUIRED')
     model_keys = model_keys or {}; coverage = coverage or {}
@@ -86,7 +86,9 @@ def build(authority, metadata, *, model_keys=None, coverage=None, source_manifes
             'metadataLevels':metadata_levels,
             'sourceAlias':{'namespace':'wahlap' if source else song.get('catalog_source','legacy-catalog'),'key':str(sid)}}
         songs.append(song)
-    body = {'schemaVersion':SCHEMA_VERSION,'policyVersion':POLICY_VERSION,
+    from .positions import project_positions
+    positions=project_positions(authority,position_reference)
+    body = {'positions':positions,'schemaVersion':SCHEMA_VERSION,'policyVersion':POLICY_VERSION,
         'builder':builder_identity or {'kind':'synthetic-test'},
         'sourceRevision':authority['sourceRevision'],'songs':songs,'charts':charts,'aliases':aliases,
         'identityConflicts':conflicts,'sourceAliases':source_aliases,'searchAliases':deepcopy(search_aliases or []),

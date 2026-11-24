@@ -8,7 +8,7 @@ from functools import wraps
 from pathlib import Path
 from taiko_bot.runtime.player.center.duplicate_versions import SONG_DATA_PATH, _group_cache
 
-CORE_VERSION = "0.1.4rc1"
+CORE_VERSION = "0.1.4rc2"
 CONTRACT_VERSION = "0.1.0"
 
 def assert_domain_versions():
