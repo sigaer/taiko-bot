@@ -310,7 +310,7 @@ def render_const_query_image(
 
     title_parts = [f"定数 {const_value:g}"]
     if show_shelf_status:
-        title_parts.append("含下架")
+        title_parts.append("含当前未收录")
     title_parts.extend((f"共{total}首", f"第{page}/{pages}页"))
     title_text = " · ".join(title_parts)
     title_row_y = panel_y + 8
@@ -415,7 +415,7 @@ def render_const_query_image(
             )
 
         if show_shelf_status and row.shelf_status == 1:
-            badge = "下架"
+            badge = "未收录"
             bx = panel_x + table_w - 58
             by = row_top + 8
             draw.rounded_rectangle(

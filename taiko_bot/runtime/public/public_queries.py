@@ -55,7 +55,7 @@ def format_position_reply(result: PositionResult) -> str:
     if result.is_on_shelf and result.rank is not None:
         lines.append(f"位序：第 {result.rank} / {result.total_on_shelf}（在架）")
     else:
-        lines.append("状态：已下架（在架曲库中不计位序）")
+        lines.append("状态：当前未收录（国行目录中不计位序）")
         lines.append(f"该分类在架：共 {result.total_on_shelf} 首")
     lines.append(f"排序号 sort：{result.sort}")
     return "\n".join(lines)

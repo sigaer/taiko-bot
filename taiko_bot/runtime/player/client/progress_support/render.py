@@ -64,7 +64,7 @@ def _build_best_entry_map(
 ) -> Dict[Tuple[int, int], Dict[str, Any]]:
     """
     返回 (song_no, level) -> entry（该组合下分数最高的那条记录）。
-    已下架曲目成绩不计入进度统计。
+    当前国行进度资格读取 Catalog Authority；历史成绩数据保留。
     """
     active_song_ids = load_active_song_ids()
     best: Dict[Tuple[int, int], Dict[str, Any]] = {}
@@ -1035,7 +1035,7 @@ def render_pass_progress_image_bytes(
     rows = _build_progress_rows(progress_items, best_map, BASE / "assets")
     if not rows:
         return _render_simple_notice(
-            f"定数 {diff_key} 暂无未下架过关难度曲目。",
+            f"定数 {diff_key} 暂无国行在架过关难度曲目。",
             1060,
             24,
             font_path,
@@ -1102,7 +1102,7 @@ def render_progress_image_bytes(
     rows = _build_progress_rows(progress_items, best_map, BASE / "assets")
     if not rows:
         return _render_simple_notice(
-            f"定数 {diff_key} 暂无未下架曲目。",
+            f"定数 {diff_key} 暂无国行在架曲目。",
             1060,
             24,
             font_path,
@@ -1212,7 +1212,7 @@ def render_progress_image_bytes_by_list(
     rows = _build_progress_rows(items, best_map, assets_base_path)
     if not rows:
         return _render_simple_notice(
-            f"{progress_name}：暂无未下架曲目",
+            f"{progress_name}：暂无国行在架曲目",
             1060,
             24,
             font_path,
@@ -1259,7 +1259,7 @@ def render_star_progress_image_bytes(
     items = query_progress_items_by_star(star_value)
     if not items:
         return _render_simple_notice(
-            f"未找到 {star_value} 星的未下架鬼/里谱。",
+            f"未找到 {star_value} 星的国行在架鬼/里谱。",
             1060,
             24,
             font_path,
@@ -1275,7 +1275,7 @@ def render_star_progress_image_bytes(
     rows = _build_progress_rows(progress_items, best_map, assets_base_path)
     if not rows:
         return _render_simple_notice(
-            f"{star_value} 星：暂无未下架鬼/里谱。",
+            f"{star_value} 星：暂无国行在架鬼/里谱。",
             1060,
             24,
             font_path,
