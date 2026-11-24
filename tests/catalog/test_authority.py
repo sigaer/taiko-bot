@@ -161,5 +161,7 @@ class ConsumerPortTests(unittest.TestCase):
                 self.assertEqual(revision(path)[1],snapshot['catalogRevision'])
                 self.assertEqual(len(load_public_json(path)),1)
                 self.assertEqual(set(b30_index()),{1});self.assertEqual(set(display_index()),{1})
+                from taiko_bot.services.public_api import load_alias_data
+                self.assertEqual(load_alias_data(),snapshot["searchAliases"])
                 path.parent.mkdir();path.write_text('[{"id":99,"shelf_status":0}]')
                 self.assertEqual(set(b30_index()),{1});self.assertEqual(set(display_index()),{1})

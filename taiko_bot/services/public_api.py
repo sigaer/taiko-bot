@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
+from taiko_bot.catalog.reader import with_catalog, capture, source_aliases
+
 from taiko_bot.services.credential_control import ControlError, MAX_BODY, authorized_update, require_bearer
 from taiko_bot.services.title_content import get_official_titles_content
 
@@ -37,8 +39,7 @@ def load_song_data() -> Any:
 
 
 def load_alias_data() -> Any:
-    with ALIAS_DATA_PATH.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    return source_aliases()
 
 
 def normalize_song_id(value: Any) -> Optional[int]:
@@ -119,6 +120,7 @@ class SongDataHandler(BaseHTTPRequestHandler):
         "Bad request version",
     )
 
+    @with_catalog
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         if parsed.path == TITLE_API_PATH:
@@ -370,6 +372,11 @@ class SongDataHandler(BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            if urlparse(self.path).path == API_PATH and status == HTTPStatus.OK:
+                report=capture().report()
+                self.send_header("X-Catalog-Revision",report["catalogRevision"])
+                self.send_header("X-Catalog-Policy-Version",report["policyVersion"])
+                self.send_header("X-Catalog-State",str(report.get("state","stale")))
             if urlparse(self.path).path == TITLE_API_PATH:
                 self.send_header("Cache-Control", "no-store")
             if urlparse(self.path).path == TOKEN_API_PATH:
