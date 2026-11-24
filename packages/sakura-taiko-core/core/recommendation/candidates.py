@@ -168,10 +168,12 @@ def recommend_songs(all_stats: List[SongStats], songs_cfg: dict, const_table: Li
         if song_id is None:
             continue
         lvl = int(song_info.get('level', 0) or 0)
-        if cn_available_chart_keys:
+        if cn_available_chart_keys is not None:
             if (song_id, lvl) not in cn_available_chart_keys:
                 continue
-        elif on_shelf_song_ids and song_id not in on_shelf_song_ids:
+        if on_shelf_song_ids is not None and song_id not in on_shelf_song_ids:
+            continue
+        if lvl not in (4, 5) or (visible_song_ids is not None and song_id not in visible_song_ids):
             continue
         title = _get_title_like_existing(song_info, lvl)
         identity_key = _get_recommend_identity_key(song_id, lvl, default_ids=default_ids, identity_namespace=identity_namespace)
@@ -179,9 +181,8 @@ def recommend_songs(all_stats: List[SongStats], songs_cfg: dict, const_table: Li
             continue
         if identity_key in seen_candidate_keys:
             continue
-        seen_candidate_keys.add(identity_key)
         song_rating_indicator = _get_song_indicator_value(song_info, 'rating', const_table)
-        if song_rating_indicator > best20_rating_median + 0.2:
+        if not math.isfinite(song_rating_indicator) or song_rating_indicator <= 0 or song_rating_indicator > best20_rating_median + 0.2:
             continue
         st = played_map.get(identity_key)
         is_unplayed = st is None
@@ -190,13 +191,10 @@ def recommend_songs(all_stats: List[SongStats], songs_cfg: dict, const_table: Li
         display_title = title
         display_song_id = song_id
         display_level = lvl
-        if not is_unplayed:
-            display_title = str(st.title)
-            display_song_id = int(st.song_id)
-            display_level = int(st.level)
         song_indicator = _get_song_indicator_value(song_info, best_key, const_table)
-        if song_indicator <= 0:
+        if not math.isfinite(song_indicator) or song_indicator <= 0:
             continue
+        seen_candidate_keys.add(identity_key)
         user_score_value = float(getattr(st, best_key))
         total_notes = float(song_info.get('combo', 0) or 0)
         if is_unplayed:

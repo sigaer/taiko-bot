@@ -86,16 +86,16 @@ def candidate_charts(payload, *, cn_available_keys, on_shelf_ids, groups_by_id, 
         level = safe_int(raw.get('level'), -1)
         if song_id < 0 or level not in (4, 5):
             continue
-        if cn_available_keys:
+        if cn_available_keys is not None:
             if (song_id, level) not in cn_available_keys:
                 continue
-        elif on_shelf_ids and song_id not in on_shelf_ids:
+        if on_shelf_ids is not None and song_id not in on_shelf_ids:
             continue
         if _is_double_chart(raw):
             continue
         title_key = chart_title_key(raw) or ''
         key = duplicate_identity_key(song_id, level, groups_by_id=groups_by_id, groups_by_title=groups_by_title)
-        if title_key:
+        if title_key and song_id not in groups_by_id:
             key = duplicate_identity_key_by_title(title_key, level, groups_by_id=groups_by_id, groups_by_title=groups_by_title)
         if key in seen:
             continue

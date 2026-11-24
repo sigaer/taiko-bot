@@ -31,6 +31,7 @@ from taiko_bot.settings import get_settings
 
 
 from .song_visibility import is_song_publicly_visible
+from taiko_bot.offline.chart_availability import load_cn_available_chart_keys
 
 UNPLAYED_BG = "#E8F3FF"  # 非常浅的蓝色，不影响可读性
 
@@ -368,11 +369,12 @@ def generate_recommend_image(
 def recommend_songs(all_stats, songs_cfg, const_table, best_key="rating", limit=20):
     _, pair_ids = _domain.rating_identity_inputs()
     on_shelf = load_on_shelf_song_ids()
-    if not on_shelf:
+    available = load_cn_available_chart_keys(get_settings().root_dir / "songs/song_data.json")
+    if not on_shelf or not available:
         return []
     return _candidates.recommend_songs(all_stats, songs_cfg, const_table, best_key, limit,
         default_ids=pair_ids, visible_song_ids=_domain.visibility_inputs(songs=songs_cfg),
-        on_shelf_song_ids=on_shelf, identity_namespace="pair")
+        on_shelf_song_ids=on_shelf, cn_available_chart_keys=available, identity_namespace="pair")
 
 def compute_recommendations_from_records(
     records: list,
