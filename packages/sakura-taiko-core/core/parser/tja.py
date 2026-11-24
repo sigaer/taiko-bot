@@ -74,11 +74,12 @@ def _strip_comment(line: str) -> str:
     return line[:idx] if idx >= 0 else line
 
 def _parse_float(text: str, default: float) -> float:
-    m = re.search(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", text)
+    m = re.search(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", text)
     if not m:
         return default
     try:
-        return float(m.group(0))
+        value = float(m.group(0))
+        return value if math.isfinite(value) else default
     except ValueError:
         return default
 
@@ -450,11 +451,13 @@ def _extract_chart_events(
                 if not isinstance(comp, _Command):
                     continue
                 if comp.name == "BPMCHANGE":
-                    bpm = _parse_float(comp.arg, bpm)
+                    new_bpm = _parse_float(comp.arg, bpm)
+                    if new_bpm > 0:
+                        bpm = new_bpm
                 elif comp.name == "MEASURE":
                     measure_ratio = _parse_measure_ratio(comp.arg, measure_ratio)
                 elif comp.name == "DELAY":
-                    now += max(0.0, _parse_float(comp.arg, 0.0))
+                    now += _parse_float(comp.arg, 0.0)
             if bpm > 0:
                 now += ratio_for_this_measure * 240.0 / bpm
             continue
@@ -473,8 +476,7 @@ def _extract_chart_events(
                     measure_ratio = parsed
                 elif comp.name == "DELAY":
                     delay = _parse_float(comp.arg, 0.0)
-                    if delay > 0:
-                        now += delay
+                    now += delay
                 continue
 
             for ch in comp.text:

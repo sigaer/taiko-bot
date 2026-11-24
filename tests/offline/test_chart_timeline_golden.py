@@ -20,6 +20,9 @@ def test_inline_comment_preserves_structure(body):
 @pytest.mark.parametrize("body,end", [
     ("50\n#BPMCHANGE 240\n008000,", .75),
     ("50\n#DELAY 1\n008000,", 2),
+    ("50\n#DELAY .25\n008000,", 1.25),
+    ("50\n#DELAY -.25\n008000,", .75),
+    ("50\n#DELAY 1e999\n008000,", 1),
     ("#MEASURE 3/4\n50008000,", .75),
 ])
 def test_core_event_timeline(body, end):
