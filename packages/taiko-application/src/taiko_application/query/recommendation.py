@@ -7,15 +7,8 @@ MODEL = "v1"
 RATING_AGGREGATION = "per-dimension-top20"
 RATING_TOP_N = 20
 RATING_DUPLICATE_HANDLING = "preserve"
-ORDINARY_BASIS = (
-    "rating",
-    "big_song",
-    "stamina",
-    "speed",
-    "accuracy_power",
-    "rhythm",
-    "complex",
-)
+from ..recommendation_dimensions import ORDINARY_BASES as ORDINARY_BASIS
+
 TARGET_KEYS = ("goku", "ziya", "fenya", "jinya", "full_combo", "dondaful")
 DimensionKey = Literal[
     "big_song", "stamina", "speed", "accuracy_power", "rhythm", "complex"
