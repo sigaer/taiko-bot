@@ -330,7 +330,7 @@ def render_const_query_image(
                     )
 
         if show_shelf_status and row.shelf_status == 1:
-            badge = "未收录"
+            badge = "未列"
             bx = panel_x + table_w - 58
             by = row_top + 8
             draw.rounded_rectangle(
