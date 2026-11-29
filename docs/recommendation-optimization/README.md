@@ -1,6 +1,6 @@
 # BOT-R1.1 候选：六维匹配与 Cohort 校准
 
-状态：候选实现与合成对照；**未证明真实推荐效果改善，生产默认仍为 M0**。本批没有部署、Release、Rating 公式或 Viewer 修改，没有读取/改写真实玩家成绩。
+状态：候选实现与合成对照；**未证明真实推荐效果改善，生产默认仍为 M0**。算法批次没有读取真实玩家成绩；后续按 Owner 明确授权新增私有真实谱面评审，见 [评审入口](owner-review.md)。没有改写成绩、部署、Release、Rating 公式或 Viewer 修改。
 
 基于 `candidate/bot-r0-r1-cohort` 的 `67f0e5af6a6c2b4c4ca450f5e0121d9541e1465c`。开始及提交前核对远端 main 仍为 `ed03eb65f177e93abcf964d1fe76f8f50b14b4d2`。新分支 `candidate/bot-r1-algorithm-optimization`。原始 [42 例 M0 Golden](../recommendation-pilot/m0-golden.json) 原字节保留，SHA-256 `9a831ac3fdd3db07a0b2544d658c18c59c2b1aa753d38ff6de31b475f848e730`；Core、旧 `models.py` 和旧实验报告未修改。
 
@@ -80,9 +80,9 @@ Daily 成为本次主动作前重新计算 targetHash、重新通过 score evalu
 
 ## 评价与验收材料
 
-[comparison.json](comparison.json) 为机器指标，[owner-review.json](owner-review.json) 为30个新增完整比较案例（输入/全部模型输出/逐维诊断/精确SHA/待填评价）。覆盖低中高Rating、偏科、过高/过低目标、家族、样本不足、Revision冲突、过期、皇冠独立证据及专项缺失。
+[comparison.json](comparison.json) 为机器指标，[synthetic-boundaries.json](synthetic-boundaries.json) 保留原30个完整自动化边界案例（输入/全部模型输出/逐维诊断/精确SHA）。覆盖低中高Rating、偏科、过高/过低目标、家族、样本不足、Revision冲突、过期、皇冠独立证据及专项缺失。合成歌曲不能评价真实推荐质量，不要求人工审阅。
 
-原185条评价不重新提交审阅；没有原始案例输入/输出的精确关联，故本轮复用评价条数为0，仅用既有21条目标展示、20条理由不清、4条HS反馈选择新增比较侧重。不改原 CSV。新增30例均待 Owner Review，未伪造合理性评价。
+原185条评价不重新提交审阅；没有原始案例输入/输出的精确关联，故本轮复用评价条数为0，仅用既有21条目标展示、20条理由不清、4条HS反馈选择比较侧重。不改原 CSV。另行生成的真实歌曲评审仅保存在本机私有目录，不提交含成绩材料到 Git。
 
 候选覆盖分母为同一次 M0 召回池，不是全曲库。高目标/低目标机器比例明确为合成估计边界代理，另留人工高低目标/合理性字段null。缺独立未来成绩/相关性/接受标签，MAE、Median AE、Precision@K、NDCG@K、实际接受率均null。结构通过和A占比不能证明模型预测改善；未证明改善前继续M0。
 

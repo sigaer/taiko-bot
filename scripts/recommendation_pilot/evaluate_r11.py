@@ -307,32 +307,32 @@ def build_report():
         exposure = {model: priority_exposure(rows) for model, rows in case['outputs'].items()}
         exposure_hash = digest(exposure)
         review_cases.append(dict(case, priorityExposure=exposure, exposureSha256=exposure_hash,
-            review=dict(status='pending', judgments={m: None for m in MODELS},
+            review=dict(status='not-applicable-synthetic', judgments={m: None for m in MODELS},
                         preferredModel=None, issueCategories=[], correction=None, notes=None),
             exactReviewKey=digest(dict(inputSha256=case['inputSha256'], outputSha256=case['outputSha256'],
                                       exposureSha256=exposure_hash))))
-    queue = dict(common, status='pending-owner-review', cases=review_cases)
-    return dict(comparison=report, ownerReview=queue)
+    queue = dict(common, status='automated-boundary-tests', ownerReviewRequired=False, cases=review_cases)
+    return dict(comparison=report, syntheticBoundaries=queue)
 
 
 def write_reports(destination):
     result = build_report()
-    report, queue = result['comparison'], result['ownerReview']
+    report, queue = result['comparison'], result['syntheticBoundaries']
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
-    for name, value in (('comparison.json', report), ('owner-review.json', queue)):
+    for name, value in (('comparison.json', report), ('synthetic-boundaries.json', queue)):
         (destination / name).write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + '\n')
-    (destination / 'owner-review.md').write_text(render_review(queue))
+    (destination / 'synthetic-boundaries.md').write_text(render_review(queue))
     return report
 
 
 def render_review(queue):
     """Readable case-level review; JSON retains all exact evidence and outputs."""
-    lines = ['# BOT-R1.1 新增合成 Owner Review', '',
-             '30 个新增合成比较案例，均待人工评价；不重提原185条已评价记录。每个案例只需给出整体偏好与问题说明。', '',
+    lines = ['# BOT-R1.1 合成算法边界测试', '',
+             '保留原30个合成案例，仅用于自动化算法边界测试，不要求 Owner 人工评价真实推荐质量。', '',
              '各模型使用相同 Core 候选。目标和估计证据是合成情景输入，不表示真实预测效果。M0 维持默认。', '',
              '模型格：排序 · 建议分数（或类型） · 动作评价 · 是否进入 A。每5条为 Bot 实际一页，逐页独立重算 A 门槛；空组允许。', '',
-             'M0 为原结果，没有新增动作评价。Ready-Now 不保证成功。完整输入、分位数、证据和各模型输出见 owner-review.json。', '']
+             'M0 为原结果，没有新增动作评价。Ready-Now 不保证成功。完整输入、分位数、证据和各模型输出见 synthetic-boundaries.json。', '']
     labels = {'ready_now': 'Ready', 'reasonable_stretch': 'Stretch', 'not_actionable': '不可行动'}
     for index, case in enumerate(queue['cases'], 1):
         lines.extend([f"## {index}. {case['caseId']}", '', case['reviewFocus'], '',
@@ -351,7 +351,5 @@ def render_review(queue):
                 readiness = labels.get(result.get('actionability', {}).get('readiness'), 'M0回退' if model != 'M0' else '原结果')
                 cells.append(f"#{rank} · {score if score is not None else result['target_key']} · {readiness}" + (' · A' if canonical in priority[model] else ''))
             lines.append(f"| {row.get('title', canonical)} / {row['level']} | {row['score'] if row['score'] is not None else '未玩'} | {row['target_score'] if row['target_score'] is not None else row['target_key']} | " + ' | '.join(cells) + ' |')
-        lines.extend(['', '评价状态：**pending**', '',
-                      '整体偏好（M0/M1/M2/M3/都不合理）：____', '',
-                      '问题（目标过高/过低、理由不清、重复、类型不合适、其他）及建议：____', ''])
+        lines.extend(['', '用途：自动化边界验证；人工合理性评价不适用。', ''])
     return '\n'.join(lines).rstrip() + '\n'

@@ -9,9 +9,11 @@ class EvaluationR11Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.report = build_report()
-        cls.cases = cls.report['ownerReview']['cases']
+        cls.cases = cls.report['syntheticBoundaries']['cases']
 
     def test_thirty_distinct_complete_cases_and_exact_review_keys(self):
+        self.assertFalse(self.report['syntheticBoundaries']['ownerReviewRequired'])
+        self.assertEqual(self.report['syntheticBoundaries']['status'], 'automated-boundary-tests')
         self.assertEqual(len(self.cases), 30)
         self.assertEqual(len({case['caseId'] for case in self.cases}), 30)
         self.assertEqual(len({case['inputSha256'] for case in self.cases}), 30)
@@ -20,7 +22,7 @@ class EvaluationR11Tests(unittest.TestCase):
             ratings.setdefault(case['ratingLevel'], []).append(case['achievedRating'])
             self.assertEqual(digest(case['input']), case['inputSha256'])
             self.assertEqual(set(case['outputs']), set(MODELS))
-            self.assertEqual(case['review']['status'], 'pending')
+            self.assertEqual(case['review']['status'], 'not-applicable-synthetic')
             self.assertTrue(all(v is None for v in case['review']['judgments'].values()))
             self.assertEqual(case['exposureSha256'], digest(case['priorityExposure']))
             self.assertEqual(case['exactReviewKey'], digest(dict(inputSha256=case['inputSha256'], outputSha256=case['outputSha256'], exposureSha256=case['exposureSha256'])))

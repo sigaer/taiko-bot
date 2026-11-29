@@ -27,7 +27,8 @@
     "High-speed scenario is a pattern-demand stress test, not a verified personal HS preference.",
     "Formal targets remain fixed; optional calibrated steps require separate future evaluation."
   ],
-  "status": "pending-owner-review",
+  "status": "automated-boundary-tests",
+  "ownerReviewRequired": false,
   "cases": [
     {
       "caseId": "r11-low-supported-score",
@@ -3706,7 +3707,7 @@
       },
       "exposureSha256": "fcc5740fe3d927bd794d4718885e9f833788cb1b667743ea5570ca799cded2f7",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -7064,7 +7065,7 @@
       },
       "exposureSha256": "f94cf730c2f6dc90ff52d6144f78287413bded3f4ea524162b423d15d8f32216",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -10757,7 +10758,7 @@
       },
       "exposureSha256": "501d509a4a77f1838a8b1694625002627b3f8744551be00959a03dec5e0da296",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -14448,7 +14449,7 @@
       },
       "exposureSha256": "fcc5740fe3d927bd794d4718885e9f833788cb1b667743ea5570ca799cded2f7",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -18139,7 +18140,7 @@
       },
       "exposureSha256": "6a605db6bccf0a61f6977450d2f64654ff8f3630b3a484034c1c625e7d74cd93",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -20701,7 +20702,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -23263,7 +23264,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -25825,7 +25826,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -29659,7 +29660,7 @@
       },
       "exposureSha256": "194c8da3a780fb90e151ac3831c9aa9f88c8d904e17d3248f9a517990f9c822b",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -32239,7 +32240,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -35930,7 +35931,7 @@
       },
       "exposureSha256": "09722072d0856fdcc89516e5e7fb91a148525d172d6414d6b122ff67ddfda528",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -39288,7 +39289,7 @@
       },
       "exposureSha256": "1a1eeb9e0b4ece8e5eea7588cb0c71580c6583c1030df61ad092e5e00e29a584",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -42981,7 +42982,7 @@
       },
       "exposureSha256": "94979c8e30d156a78600ef379bfa46086d315f9baad08440f5f47cfe7ba1dc19",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -46672,7 +46673,7 @@
       },
       "exposureSha256": "09722072d0856fdcc89516e5e7fb91a148525d172d6414d6b122ff67ddfda528",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -50363,7 +50364,7 @@
       },
       "exposureSha256": "fb954f24cd6f171dfa56a875dc0aca9ab57adafc2308df85bf332ae7ed1e7308",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -52925,7 +52926,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -55487,7 +55488,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -58049,7 +58050,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -61883,7 +61884,7 @@
       },
       "exposureSha256": "b692fa3b159542610bd5bcec426007fb64ddc122fb32a91869a31246fe24b401",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -64463,7 +64464,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -68154,7 +68155,7 @@
       },
       "exposureSha256": "498242aeef3d127e0131c0e3e65eb48e251af60e0adfcaa6e9d5774e7687352d",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -71512,7 +71513,7 @@
       },
       "exposureSha256": "567868b28fcbe67e7a5328fb543006652e31e3351ed523a1379243801beab191",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -75205,7 +75206,7 @@
       },
       "exposureSha256": "94979c8e30d156a78600ef379bfa46086d315f9baad08440f5f47cfe7ba1dc19",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -78896,7 +78897,7 @@
       },
       "exposureSha256": "498242aeef3d127e0131c0e3e65eb48e251af60e0adfcaa6e9d5774e7687352d",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -82587,7 +82588,7 @@
       },
       "exposureSha256": "dd1ff26e124b974b3985848347a8aebb9ec4dbfbc9e234c57c0fb5db40d42bd9",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -85149,7 +85150,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -87711,7 +87712,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -90273,7 +90274,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -94107,7 +94108,7 @@
       },
       "exposureSha256": "b692fa3b159542610bd5bcec426007fb64ddc122fb32a91869a31246fe24b401",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,
@@ -96687,7 +96688,7 @@
       },
       "exposureSha256": "91be9a76c85e996303bdaa9ad565cd112053ff9c8d36c962d31558c959304724",
       "review": {
-        "status": "pending",
+        "status": "not-applicable-synthetic",
         "judgments": {
           "M0": null,
           "M1": null,

@@ -38,7 +38,7 @@ if '--optimization-only' in sys.argv:
     patterns = ('test_baseline.py', 'test_optimization.py', 'test_actionability_r11.py',
                 'test_evaluation_r11.py', 'test_host.py', 'test_feedback_evaluation.py', 'test_agent_handoff.py')
 if '--evaluation-r11-only' in sys.argv:
-    patterns = ('test_evaluation_r11.py',)
+    patterns = ('test_evaluation_r11.py', 'test_real_owner_review.py')
 if '--matching-r11-only' in sys.argv:
     patterns = ('test_optimization.py',)
 if '--r11-only' in sys.argv:
