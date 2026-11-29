@@ -1,0 +1,308 @@
+{
+  "inputCharts": 743,
+  "logicalIdentityMapped": 743,
+  "validDistributions": 743,
+  "quarantinedCharts": 0,
+  "eligiblePoolIntersection": 703,
+  "frozenM0Intersection": 78,
+  "r14VerifiedIntersection": 51,
+  "exactOwnerCases": 25,
+  "models": {
+    "M1": {
+      "participatingCharts": 703,
+      "selectedParticipatingCharts": 69,
+      "targetAssessmentCharts": 386,
+      "selectedTargetAssessmentCharts": 13,
+      "evidenceConsultedCharts": 703,
+      "rankChanged": 4629,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    },
+    "M2": {
+      "participatingCharts": 386,
+      "selectedParticipatingCharts": 13,
+      "targetAssessmentCharts": 386,
+      "selectedTargetAssessmentCharts": 13,
+      "evidenceConsultedCharts": 703,
+      "rankChanged": 0,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    },
+    "M3": {
+      "participatingCharts": 703,
+      "selectedParticipatingCharts": 66,
+      "targetAssessmentCharts": 386,
+      "selectedTargetAssessmentCharts": 13,
+      "evidenceConsultedCharts": 703,
+      "rankChanged": 4602,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    }
+  },
+  "samePoolModels": {
+    "M1": {
+      "participatingCharts": 74,
+      "targetAssessmentCharts": 13
+    },
+    "M2": {
+      "participatingCharts": 13,
+      "targetAssessmentCharts": 13
+    },
+    "M3": {
+      "participatingCharts": 65,
+      "targetAssessmentCharts": 13
+    }
+  },
+  "modes": {
+    "goku": {
+      "baselineCount": 20,
+      "poolCount": 677,
+      "cohortIntersection": 384,
+      "models": {
+        "M1": {
+          "participating": 384,
+          "selected": 11
+        },
+        "M2": {
+          "participating": 384,
+          "selected": 11
+        },
+        "M3": {
+          "participating": 384,
+          "selected": 11
+        }
+      }
+    },
+    "jinya": {
+      "baselineCount": 20,
+      "poolCount": 24,
+      "cohortIntersection": 2,
+      "models": {
+        "M1": {
+          "participating": 2,
+          "selected": 2
+        },
+        "M2": {
+          "participating": 2,
+          "selected": 2
+        },
+        "M3": {
+          "participating": 2,
+          "selected": 2
+        }
+      }
+    },
+    "full_combo": {
+      "baselineCount": 20,
+      "poolCount": 20,
+      "cohortIntersection": 1,
+      "models": {
+        "M1": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 0,
+          "selected": 0
+        }
+      }
+    },
+    "dondaful": {
+      "baselineCount": 20,
+      "poolCount": 20,
+      "cohortIntersection": 3,
+      "models": {
+        "M1": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 0,
+          "selected": 0
+        }
+      }
+    },
+    "six:rating": {
+      "baselineCount": 20,
+      "poolCount": 1205,
+      "cohortIntersection": 684,
+      "models": {
+        "M1": {
+          "participating": 684,
+          "selected": 11
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 684,
+          "selected": 11
+        }
+      }
+    },
+    "six:stamina": {
+      "baselineCount": 20,
+      "poolCount": 1006,
+      "cohortIntersection": 567,
+      "models": {
+        "M1": {
+          "participating": 567,
+          "selected": 11
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 562,
+          "selected": 14
+        }
+      }
+    },
+    "six:speed": {
+      "baselineCount": 20,
+      "poolCount": 1198,
+      "cohortIntersection": 685,
+      "models": {
+        "M1": {
+          "participating": 685,
+          "selected": 14
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 669,
+          "selected": 10
+        }
+      }
+    },
+    "six:rhythm": {
+      "baselineCount": 20,
+      "poolCount": 1100,
+      "cohortIntersection": 639,
+      "models": {
+        "M1": {
+          "participating": 639,
+          "selected": 11
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 630,
+          "selected": 9
+        }
+      }
+    },
+    "six:complex": {
+      "baselineCount": 20,
+      "poolCount": 1022,
+      "cohortIntersection": 589,
+      "models": {
+        "M1": {
+          "participating": 589,
+          "selected": 13
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 589,
+          "selected": 13
+        }
+      }
+    },
+    "six:accuracy_power": {
+      "baselineCount": 20,
+      "poolCount": 790,
+      "cohortIntersection": 428,
+      "models": {
+        "M1": {
+          "participating": 428,
+          "selected": 12
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 428,
+          "selected": 12
+        }
+      }
+    },
+    "six:daigouryoku": {
+      "baselineCount": 20,
+      "poolCount": 1227,
+      "cohortIntersection": 695,
+      "models": {
+        "M1": {
+          "participating": 695,
+          "selected": 11
+        },
+        "M2": {
+          "participating": 0,
+          "selected": 0
+        },
+        "M3": {
+          "participating": 695,
+          "selected": 11
+        }
+      }
+    }
+  },
+  "r14": {
+    "inputCharts": 743,
+    "catalogMapped": 743,
+    "revisionConfirmed": 467,
+    "scoreIdentityConfirmed": 467,
+    "ratingExact": 0,
+    "ratingEstimated": 467,
+    "validScoreDistributions": 467,
+    "Sufficient": 0,
+    "Limited": 467,
+    "Insufficient": 276,
+    "rankingEligible": 467,
+    "targetContextEligible": 467,
+    "models": {
+      "M1": {
+        "participatingCharts": 47,
+        "targetAssessmentCharts": 8,
+        "rankChanged": 4,
+        "targetsChanged": 0,
+        "priorityCount": 0
+      },
+      "M2": {
+        "participatingCharts": 8,
+        "targetAssessmentCharts": 8,
+        "rankChanged": 0,
+        "targetsChanged": 0,
+        "priorityCount": 0
+      },
+      "M3": {
+        "participatingCharts": 47,
+        "targetAssessmentCharts": 8,
+        "rankChanged": 4,
+        "targetsChanged": 0,
+        "priorityCount": 0
+      }
+    },
+    "exactOwnerCases": 25,
+    "reverseEstimatedCases": 0,
+    "scope": "Known-owner development set; observed aggregates and estimated coordinate attribution are separate"
+  },
+  "meaning": "Distinct chart counts across modes; rank changes are mode-row positions, not effectiveness"
+}
