@@ -9,6 +9,24 @@ CHOICES = {'想试试': 'interest', '目标太高': 'target', '目标太低': 't
            '不喜欢歌曲': 'preference', '暂时不想练': 'readiness'}
 
 
+def _refinement_context(row):
+    """Retain typed evidence states, never free-text Owner notes or signal values."""
+    refinement = row.get('refinement')
+    if not isinstance(refinement, dict) or refinement.get('version') != 'bot-r1.2':
+        return {}
+    model = refinement.get('effectiveModel')
+    if model not in ('M0', 'R1.2-A', 'R1.2-B', 'R1.2-C'):
+        return {}
+    statuses = {'unknown', 'supported', 'limited', 'blocked', 'unavailable'}
+    signals = refinement.get('signals', {})
+    stored = {key: {'status': value['status']} for key, value in signals.items()
+              if key in ('reachability', 'trainingValue', 'technicalFit', 'interest', 'progressPotential', 'cohort')
+              and isinstance(value, dict) and value.get('status') in statuses}
+    refs = refinement.get('evidenceRefs', [])
+    return {'effectiveModel': model, 'refinementSignals': stored,
+            'refinementEvidenceRefs': [ref[:256] for ref in refs[:32] if isinstance(ref, str)]}
+
+
 class FeedbackStore:
     def __init__(self, directory):
         directory = Path(directory)
@@ -36,6 +54,9 @@ class FeedbackStore:
                       effectiveModel=model if model == 'M0' or 'cohort' in r else 'M0',
                       snapshotRevision=r.get('cohort', {}).get('snapshotRevision'),
                       cohortModelVersion=r.get('cohort', {}).get('modelVersion')) for r in rows[:20]]
+        if experiment_version == 'bot-r1.2':
+            for item, row in zip(items, rows):
+                item.update(_refinement_context(row))
         with self._connect() as db:
             db.execute('DELETE FROM sessions WHERE expires <= ?', (now,))
             db.execute('DELETE FROM events WHERE created < ?', (now - 90 * 86400,))

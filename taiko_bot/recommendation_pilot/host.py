@@ -29,7 +29,11 @@ def handle(tail, *, actor, principal, current, profile, verify):
             return str(error)
     try:
         optimization = tail.split()[:2] == ['试点', 'R1.1']
-        if optimization:
+        refinement = len(tail.split()) > 1 and tail.split()[1] in ('R1.2', 'R1.2-A', 'R1.2-B', 'R1.2-C')
+        if refinement:
+            from .refinement_bot import parse_refinement_request
+            request = parse_refinement_request(tail)
+        elif optimization:
             from .optimization_bot import parse_optimization_request
             request = parse_optimization_request(tail)
         else:
@@ -70,7 +74,7 @@ def handle(tail, *, actor, principal, current, profile, verify):
     artifact = None
     position = None
     artifact_path = os.getenv('TAIKO_COHORT_ARTIFACT')
-    if request.model != 'M0' and artifact_path:
+    if not refinement and request.model != 'M0' and artifact_path:
         try:
             artifact = load_artifact(Path(artifact_path))
             from sakura_taiko_core.rating.v1 import aggregate_topN_value
@@ -81,7 +85,14 @@ def handle(tail, *, actor, principal, current, profile, verify):
             artifact = None
     if catalog_revision(paths) != before:
         return '曲库正在更新，请稍后重新获取试点推荐。'
-    if optimization:
+    binding_status = None
+    if refinement:
+        from .refinement_bot import prepare_refinement, render_refinement
+        compared, binding_status = prepare_refinement(rows, current=current,
+            catalog_revision=before, request=request, bundle_path=os.getenv('TAIKO_R12_REVIEW_BUNDLE'),
+            as_of=datetime.now(timezone.utc))
+        selected = compared[request.model]
+    elif optimization:
         from .optimization_bot import prepare_comparison, render_optimization
         compared = prepare_comparison(rows, artifact=artifact,
             rating_position=position, catalog_revision=before, as_of=datetime.now(timezone.utc))
@@ -89,11 +100,13 @@ def handle(tail, *, actor, principal, current, profile, verify):
     else:
         selected = run_models(rows, artifact=artifact, rating_position=position,
                               catalog_revision=before)[request.model]
-    if optimization and catalog_revision(paths) != before:
+    if (optimization or refinement) and catalog_revision(paths) != before:
         return '曲库正在更新，请稍后重新获取试点推荐。'
     verify()
     token = store.create(actor, principal, selected, model=request.model, mode=request.mode, revision=before,
-                         experiment_version='bot-r1.1' if optimization else 'bot-r0-r1')
+                         experiment_version='bot-r1.2' if refinement else 'bot-r1.1' if optimization else 'bot-r0-r1')
+    if refinement:
+        return render_refinement(selected, request, token=token, binding_status=binding_status)
     if optimization:
         return render_optimization(selected, request, token=token)
     return render(selected, request, token=token)
