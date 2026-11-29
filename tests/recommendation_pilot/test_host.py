@@ -95,6 +95,20 @@ class HostTests(unittest.TestCase):
         with sqlite3.connect(self.root / 'storage/recommendation-pilot/feedback.sqlite3') as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM sessions').fetchone()[0], 0)
 
+    def test_r16_explicit_namespace_and_feedback_version(self):
+        with patch.dict(os.environ, {'TAIKO_RECOMMENDATION_PILOT': '0'}):
+            self.assertIn('尚未启用', self.call('试点 R1.6 M1 综合'))
+        with patch.dict(os.environ, {'TAIKO_R16_COHORT_BUNDLE': ''}):
+            text = self.call('试点 R1.6 M1 综合')
+        self.assertIn('R16_BUNDLE_UNAVAILABLE', text)
+        self.assertIn('完整回退 M0', text)
+        token = text.split('反馈：推荐歌曲 反馈 ')[1].split()[0]
+        self.assertIn('不会据此修改六维', self.call(f'反馈 {token} 1 想试试'))
+        import sqlite3
+        with sqlite3.connect(self.root / 'storage/recommendation-pilot/feedback.sqlite3') as db:
+            event = json.loads(db.execute('SELECT context FROM events').fetchone()[0])
+        self.assertEqual(event['experimentVersion'], 'bot-r1.6')
+
     def test_catalog_change_discards_result(self):
         def compute(*args, **kwargs):
             self.paths['song_data.json'].write_text('{"changed":true}')
