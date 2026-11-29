@@ -1,0 +1,100 @@
+{
+  "schema": "bot-r1.3-bounded-development-replay/1",
+  "exactReviewCases": 25,
+  "cohortCharts": 743,
+  "cohortEligibleCharts": 0,
+  "readTjaFiles": 28,
+  "alternativeChartBudget": 24,
+  "analyzedAlternativeCharts": 24,
+  "models": {
+    "M0": {
+      "retainedReviewedCases": 25,
+      "replacements": 0
+    },
+    "R1.2": {
+      "retainedReviewedCases": 20,
+      "replacements": 0
+    },
+    "R1.3": {
+      "retainedReviewedCases": 20,
+      "replacements": 0
+    }
+  },
+  "searchedModes": 3,
+  "consideredCandidates": 180,
+  "sixDimensionPools": {
+    "six:stamina": {
+      "candidateCount": 60,
+      "normalizedBands": {
+        "matched": 13,
+        "over-demand": 10,
+        "unknown": 6,
+        "lighter": 29,
+        "bounded-gap": 2
+      },
+      "changedRank": 58,
+      "semantics": "Candidate order comparison, not recommendation quality improvement"
+    },
+    "six:speed": {
+      "candidateCount": 60,
+      "normalizedBands": {
+        "bounded-gap": 11,
+        "over-demand": 26,
+        "matched": 17,
+        "unknown": 3,
+        "lighter": 3
+      },
+      "changedRank": 60,
+      "semantics": "Candidate order comparison, not recommendation quality improvement"
+    },
+    "six:rhythm": {
+      "candidateCount": 60,
+      "normalizedBands": {
+        "matched": 8,
+        "bounded-gap": 13,
+        "over-demand": 15,
+        "lighter": 24
+      },
+      "changedRank": 59,
+      "semantics": "Candidate order comparison, not recommendation quality improvement"
+    }
+  },
+  "rejectionCounts": {
+    "ALREADY_IN_ORIGINAL_OR_DUPLICATE_POOL": 60,
+    "INDEPENDENT_REFERENCE_WORKLOAD_MISSING": 87,
+    "DIFFICULTY_FIT_EVIDENCE_MISSING": 87,
+    "TECHNICAL_PREREQUISITES_UNKNOWN": 87,
+    "TRAINING_DIMENSION_STRUCTURE_UNKNOWN": 71,
+    "NORMALIZED_CAPABILITY_MISMATCH": 26,
+    "NORMALIZED_SIX_DIMENSION_MATCH_UNKNOWN": 6,
+    "ORIGINAL_OR_SELECTED_SONG_FAMILY": 1
+  },
+  "featureCoverage": {
+    "color_runs": {
+      "available": 27,
+      "unknown": 1
+    },
+    "grid_runs": {
+      "available": 26,
+      "unknown": 2
+    },
+    "local_density": {
+      "available": 26,
+      "unknown": 2
+    },
+    "tempo_timeline": {
+      "available": 26,
+      "unknown": 2
+    },
+    "sustained_load": {
+      "available": 26,
+      "unknown": 2
+    }
+  },
+  "evidenceLimits": {
+    "heldoutCases": 0,
+    "generalizationImprovement": null,
+    "readyNowSuccessRate": null,
+    "semantics": "Known-owner development regression; no new interest/exposure model"
+  }
+}

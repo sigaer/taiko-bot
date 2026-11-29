@@ -51,6 +51,14 @@ if '--r12-only' in sys.argv:
 if '--r12-unit-only' in sys.argv:
     patterns = ('test_review_adapter_r12.py', 'test_cohort_evidence_r12.py',
                 'test_training_value_r12.py', 'test_decision_r12.py', 'test_refinement_bot_r12.py')
+if '--r13-only' in sys.argv:
+    patterns = ('test_six_dimension_r13.py', 'test_technical_features_r13.py',
+                'test_training_match_r13.py', 'test_adaptive_discovery_r13.py',
+                'test_adaptive_bot_r13.py', 'test_baseline.py', 'test_refinement_bot_r12.py',
+                'test_decision_r12.py', 'test_host.py', 'test_feedback_evaluation.py')
+if '--r13-unit-only' in sys.argv:
+    patterns = ('test_six_dimension_r13.py', 'test_technical_features_r13.py',
+                'test_training_match_r13.py', 'test_adaptive_discovery_r13.py', 'test_adaptive_bot_r13.py')
 suite = unittest.TestSuite()
 if '--report-only' not in sys.argv:
     for pattern in patterns:
@@ -63,7 +71,7 @@ if result.wasSuccessful() and not violations and {'--optimization-only', '--eval
     if '--write-r11-report' in sys.argv:
         from evaluate_r11 import write_reports
         write_reports(ROOT / 'docs/recommendation-optimization')
-if result.wasSuccessful() and not violations and not {'--bot-only', '--handoff-only', '--optimization-only', '--evaluation-r11-only', '--matching-r11-only', '--r11-only', '--r12-only', '--r12-unit-only'}.intersection(sys.argv):
+if result.wasSuccessful() and not violations and not {'--bot-only', '--handoff-only', '--optimization-only', '--evaluation-r11-only', '--matching-r11-only', '--r11-only', '--r12-only', '--r12-unit-only', '--r13-only', '--r13-unit-only'}.intersection(sys.argv):
     from evaluate import build_report
     report = build_report()
     (Path(os.environ['QA_EVIDENCE_DIR']) / 'comparison.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')

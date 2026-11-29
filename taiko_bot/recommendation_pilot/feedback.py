@@ -57,6 +57,12 @@ class FeedbackStore:
         if experiment_version == 'bot-r1.2':
             for item, row in zip(items, rows):
                 item.update(_refinement_context(row))
+        if experiment_version == 'bot-r1.3':
+            for item, row in zip(items, rows):
+                # Version provenance only; no new interest/feedback learner.
+                item['effectiveModel'] = ('R1.3' if row.get('adaptive', {}).get('version') == 'bot-r1.3'
+                                          else row.get('refinement', {}).get('effectiveModel', 'M0'))
+                item['candidateRole'] = row.get('adaptive', {}).get('role')
         with self._connect() as db:
             db.execute('DELETE FROM sessions WHERE expires <= ?', (now,))
             db.execute('DELETE FROM events WHERE created < ?', (now - 90 * 86400,))

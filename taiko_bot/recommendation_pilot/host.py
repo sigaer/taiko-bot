@@ -30,7 +30,11 @@ def handle(tail, *, actor, principal, current, profile, verify):
     try:
         optimization = tail.split()[:2] == ['试点', 'R1.1']
         refinement = len(tail.split()) > 1 and tail.split()[1] in ('R1.2', 'R1.2-A', 'R1.2-B', 'R1.2-C')
-        if refinement:
+        adaptive = tail.split()[:2] == ['试点', 'R1.3']
+        if adaptive:
+            from .adaptive_bot_r13 import parse_adaptive_request
+            request = parse_adaptive_request(tail)
+        elif refinement:
             from .refinement_bot import parse_refinement_request
             request = parse_refinement_request(tail)
         elif optimization:
@@ -74,7 +78,7 @@ def handle(tail, *, actor, principal, current, profile, verify):
     artifact = None
     position = None
     artifact_path = os.getenv('TAIKO_COHORT_ARTIFACT')
-    if not refinement and request.model != 'M0' and artifact_path:
+    if not refinement and not adaptive and request.model != 'M0' and artifact_path:
         try:
             artifact = load_artifact(Path(artifact_path))
             from sakura_taiko_core.rating.v1 import aggregate_topN_value
@@ -86,7 +90,22 @@ def handle(tail, *, actor, principal, current, profile, verify):
     if catalog_revision(paths) != before:
         return '曲库正在更新，请稍后重新获取试点推荐。'
     binding_status = None
-    if refinement:
+    if adaptive:
+        from .adaptive_bot_r13 import prepare_adaptive, render_adaptive
+        def expanded_pool():
+            if request.mode != '专项' or request.model != 'R1.3':
+                return []
+            expanded = deepcopy(calculator.compute_recommendations_from_records(records,
+                best_key=request.basis, limit=60, json_path=targets.RATING_PATH))
+            for row in expanded:
+                row['score'] = scores.get((row['song_id'], row['level']))
+            return expanded
+        adaptive_result, binding_status = prepare_adaptive(rows,current=current,
+            catalog_revision=before,request=request,bundle_path=os.getenv('TAIKO_R13_DISCOVERY_BUNDLE'),
+            r12_bundle_path=os.getenv('TAIKO_R12_REVIEW_BUNDLE'),candidate_pool=expanded_pool,
+            as_of=datetime.now(timezone.utc))
+        selected = adaptive_result['models'][request.model]
+    elif refinement:
         from .refinement_bot import prepare_refinement, render_refinement
         compared, binding_status = prepare_refinement(rows, current=current,
             catalog_revision=before, request=request, bundle_path=os.getenv('TAIKO_R12_REVIEW_BUNDLE'),
@@ -100,11 +119,13 @@ def handle(tail, *, actor, principal, current, profile, verify):
     else:
         selected = run_models(rows, artifact=artifact, rating_position=position,
                               catalog_revision=before)[request.model]
-    if (optimization or refinement) and catalog_revision(paths) != before:
+    if (optimization or refinement or adaptive) and catalog_revision(paths) != before:
         return '曲库正在更新，请稍后重新获取试点推荐。'
     verify()
     token = store.create(actor, principal, selected, model=request.model, mode=request.mode, revision=before,
-                         experiment_version='bot-r1.2' if refinement else 'bot-r1.1' if optimization else 'bot-r0-r1')
+                         experiment_version='bot-r1.3' if adaptive else 'bot-r1.2' if refinement else 'bot-r1.1' if optimization else 'bot-r0-r1')
+    if adaptive:
+        return render_adaptive(adaptive_result, request, token=token)
     if refinement:
         return render_refinement(selected, request, token=token, binding_status=binding_status)
     if optimization:
