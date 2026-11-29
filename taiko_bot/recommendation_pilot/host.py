@@ -3,6 +3,7 @@ from copy import deepcopy
 from importlib import import_module
 import os
 from pathlib import Path
+from datetime import datetime, timezone
 
 from .bot import parse_request, render
 from .cohort import catalog_revision, load_artifact
@@ -27,7 +28,12 @@ def handle(tail, *, actor, principal, current, profile, verify):
         except ValueError as error:
             return str(error)
     try:
-        request = parse_request(tail)
+        optimization = tail.split()[:2] == ['试点', 'R1.1']
+        if optimization:
+            from .optimization_bot import parse_optimization_request
+            request = parse_optimization_request(tail)
+        else:
+            request = parse_request(tail)
     except ValueError as error:
         return str(error)
     base = 'taiko_bot.runtime.player.center.recommendation_support.'
@@ -75,8 +81,19 @@ def handle(tail, *, actor, principal, current, profile, verify):
             artifact = None
     if catalog_revision(paths) != before:
         return '曲库正在更新，请稍后重新获取试点推荐。'
-    selected = run_models(rows, artifact=artifact, rating_position=position,
-                          catalog_revision=before)[request.model]
+    if optimization:
+        from .optimization_bot import prepare_comparison, render_optimization
+        compared = prepare_comparison(rows, artifact=artifact,
+            rating_position=position, catalog_revision=before, as_of=datetime.now(timezone.utc))
+        selected = compared[request.model]
+    else:
+        selected = run_models(rows, artifact=artifact, rating_position=position,
+                              catalog_revision=before)[request.model]
+    if optimization and catalog_revision(paths) != before:
+        return '曲库正在更新，请稍后重新获取试点推荐。'
     verify()
-    token = store.create(actor, principal, selected, model=request.model, mode=request.mode, revision=before)
+    token = store.create(actor, principal, selected, model=request.model, mode=request.mode, revision=before,
+                         experiment_version='bot-r1.1' if optimization else 'bot-r0-r1')
+    if optimization:
+        return render_optimization(selected, request, token=token)
     return render(selected, request, token=token)

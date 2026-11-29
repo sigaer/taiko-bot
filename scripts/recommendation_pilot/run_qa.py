@@ -34,12 +34,28 @@ sys.addaudithook(guard)
 patterns = ('test_feedback_evaluation.py', 'test_host.py') if '--bot-only' in sys.argv else ('test_*.py',)
 if '--handoff-only' in sys.argv:
     patterns = ('test_agent_handoff.py', 'test_contract.py', 'test_host.py')
+if '--optimization-only' in sys.argv:
+    patterns = ('test_baseline.py', 'test_optimization.py', 'test_actionability_r11.py',
+                'test_evaluation_r11.py', 'test_host.py', 'test_feedback_evaluation.py', 'test_agent_handoff.py')
+if '--evaluation-r11-only' in sys.argv:
+    patterns = ('test_evaluation_r11.py',)
+if '--matching-r11-only' in sys.argv:
+    patterns = ('test_optimization.py',)
+if '--r11-only' in sys.argv:
+    patterns = ('test_optimization.py', 'test_actionability_r11.py', 'test_evaluation_r11.py', 'test_host.py')
 suite = unittest.TestSuite()
 if '--report-only' not in sys.argv:
     for pattern in patterns:
         suite.addTests(unittest.defaultTestLoader.discover(str(ROOT / 'tests/recommendation_pilot'), pattern=pattern))
 result = unittest.TextTestRunner(verbosity=2).run(suite)
-if result.wasSuccessful() and not violations and not {'--bot-only', '--handoff-only'}.intersection(sys.argv):
+if result.wasSuccessful() and not violations and {'--optimization-only', '--evaluation-r11-only', '--r11-only'}.intersection(sys.argv):
+    from evaluate_r11 import build_report
+    report = build_report()
+    (Path(os.environ['QA_EVIDENCE_DIR']) / 'optimization-comparison.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+    if '--write-r11-report' in sys.argv:
+        from evaluate_r11 import write_reports
+        write_reports(ROOT / 'docs/recommendation-optimization')
+if result.wasSuccessful() and not violations and not {'--bot-only', '--handoff-only', '--optimization-only', '--evaluation-r11-only', '--matching-r11-only', '--r11-only'}.intersection(sys.argv):
     from evaluate import build_report
     report = build_report()
     (Path(os.environ['QA_EVIDENCE_DIR']) / 'comparison.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')

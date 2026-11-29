@@ -24,13 +24,15 @@ class FeedbackStore:
     def _connect(self):
         return sqlite3.connect(self.path, timeout=2)
 
-    def create(self, actor, principal, rows, *, model, mode, revision, now=None):
+    def create(self, actor, principal, rows, *, model, mode, revision, now=None, experiment_version='bot-r0-r1'):
         now = time.time() if now is None else now
         token = secrets.token_hex(8)
         # Deliberately exclude player name, user ID, PB and raw records from retained event context.
         items = [dict(songId=r['song_id'], level=r['level'], target=r.get('target_key'),
                       targetScore=r.get('target_score'), practiceTarget=r.get('practice_target_score'),
-                      model=model, mode=mode, catalogRevision=revision,
+                      model=model, mode=mode, catalogRevision=revision, experimentVersion=experiment_version,
+                      targetTiers=r.get('targetTiers'),
+                      suggestedTarget=r.get('suggestedTargetScore'), targetHash=r.get('action', {}).get('targetHash'),
                       effectiveModel=model if model == 'M0' or 'cohort' in r else 'M0',
                       snapshotRevision=r.get('cohort', {}).get('snapshotRevision'),
                       cohortModelVersion=r.get('cohort', {}).get('modelVersion')) for r in rows[:20]]

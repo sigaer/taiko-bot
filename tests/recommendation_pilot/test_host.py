@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from taiko_bot.recommendation_pilot import host
 from taiko_bot.recommendation_pilot.cohort import catalog_revision
-from fixtures import aggregate, model_rows
+from fixtures import aggregate, model_rows, catalog, records
 
 
 class HostTests(unittest.TestCase):
@@ -65,6 +65,27 @@ class HostTests(unittest.TestCase):
             text = self.call('试点 M2 冲分 紫雅')
         self.assertIn('本次使用 M0', text)
         self.assertLess(text.index('Synthetic 21'), text.index('Synthetic 22'))
+
+    def test_r11_namespace_exact_fallback_and_feedback_version(self):
+        from sakura_taiko_core.recommendation.candidates import build_all_stats_from_records
+        self.calculator.build_all_stats_from_records = lambda *a: build_all_stats_from_records(records(), catalog(), default_ids={})
+        self.calculator.identity_inputs = lambda: ({}, {})
+        data = aggregate(); data['catalogRevision'] = catalog_revision(self.paths)
+        artifact = self.root / 'aggregate.json'; artifact.write_text(json.dumps(data))
+        with patch.dict(os.environ, {'TAIKO_COHORT_ARTIFACT': str(artifact)}):
+            text = self.call('试点 R1.1 M3 冲分 紫雅')
+        self.assertIn('本次使用 M0', text)
+        self.assertIn('A 优先尝试：0首', text)
+        self.assertIn('推荐试点 R1.1 M3', text)
+        self.assertLess(text.index('Synthetic 21'), text.index('Synthetic 22'))
+        token = text.split('反馈：推荐歌曲 反馈 ')[1].split()[0]
+        self.call(f'反馈 {token} 1 想试试')
+        import sqlite3
+        with sqlite3.connect(self.root / 'storage/recommendation-pilot/feedback.sqlite3') as db:
+            event = json.loads(db.execute('SELECT context FROM events').fetchone()[0])
+        self.assertEqual(event['experimentVersion'], 'bot-r1.1')
+        self.assertEqual(event['effectiveModel'], 'M0')
+        self.assertNotIn('score', event)
 
     def test_authorization_loss_prevents_session(self):
         def denied(): raise PermissionError('revoked')
