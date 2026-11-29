@@ -1,5 +1,6 @@
 """Recommendation entry in the existing player plugin, for both host profiles."""
 import re
+import sqlite3
 from importlib import import_module
 from types import SimpleNamespace
 
@@ -100,6 +101,24 @@ async def taikorec_handle(matcher: Matcher, event: Event):
     try:
         provider.verify(private)
         delivery = entry.AuthorizedDelivery(matcher, provider, private)
+        text = entry.helpers.extract_plain_text(event)
+        pilot_tail = re.match(rf'^(?:{ALIASES})\s+(试点(?:\s|$).*|反馈(?:\s|$).*)$', text, re.IGNORECASE)
+        if pilot_tail:
+            from taiko_bot.recommendation_pilot.host import handle
+            try:
+                if private.current_failure:
+                    message = '暂无可用成绩，请先更新成绩后再使用试点。'
+                else:
+                    message = handle(pilot_tail.group(1), actor=actor,
+                        principal=private.authorized_target.user_id,
+                        current=thaw(private.current), profile=PROFILE,
+                        verify=lambda: provider.verify(private))
+            except (OSError, ValueError, TypeError, sqlite3.Error) as error:
+                logger.warning('Recommendation pilot failed: {}', type(error).__name__)
+                message = '试点暂不可用，请使用原推荐命令。'
+            provider.verify(private)
+            await entry.helpers._finish_text_reply(delivery, event, message)
+            return
         if PROFILE == 'client':
             from taiko_bot.public_data import ensure_asset_resource_available
             from taiko_bot.settings import get_settings

@@ -1,0 +1,82 @@
+"""Explicit center-host pilot adapter; invoked only after the existing read authorization."""
+from copy import deepcopy
+from importlib import import_module
+import os
+from pathlib import Path
+
+from .bot import parse_request, render
+from .cohort import catalog_revision, load_artifact
+from .feedback import FeedbackStore
+from .models import run_models
+
+
+def handle(tail, *, actor, principal, current, profile, verify):
+    if os.getenv('TAIKO_RECOMMENDATION_PILOT') != '1':
+        return '推荐试点尚未启用；原推荐命令仍可使用。'
+    if profile != 'center':
+        return '本轮试点仅支持中心 Bot；客户端仍使用原推荐。'
+    from taiko_bot.settings import get_settings
+    store = FeedbackStore(get_settings().storage_dir / 'recommendation-pilot')
+    if tail.startswith('反馈'):
+        parts = tail.split()
+        if len(parts) != 4:
+            return '用法：推荐歌曲 反馈 <会话> <序号> <选项>'
+        try:
+            verify()
+            return store.record(actor, principal, parts[1], int(parts[2]), parts[3])
+        except ValueError as error:
+            return str(error)
+    try:
+        request = parse_request(tail)
+    except ValueError as error:
+        return str(error)
+    base = 'taiko_bot.runtime.player.center.recommendation_support.'
+    calculator = import_module(base + 'score_calculator')
+    targets = import_module(base + 'target_recommend')
+    root = targets.BASE
+    paths = {name: root / 'songs' / name for name in (
+        'rating_structured_with_ids.json', 'song_data.json', 'taiko_goku_onis.json')}
+    raw_path = root / 'songs/song_data_raw.json'
+    if raw_path.exists():
+        paths[raw_path.name] = raw_path
+    before = catalog_revision(paths)
+    records = current.get('songs', [])
+    if request.target_key:
+        result = targets.compute_target_recommendations_from_userdata(current, request.target_key)
+        rows = deepcopy(result.rows)
+        for row in rows:
+            row['target_key'] = request.target_key
+    else:
+        rows = calculator.compute_recommendations_from_records(records, best_key=request.basis,
+                                                                limit=20, json_path=targets.RATING_PATH)
+        # PB is display context only, exact chart identity only. M0 candidate algorithm untouched.
+        rows = deepcopy(rows)
+        scores = {}
+        for record in records:
+            try:
+                key = int(record['song_no']), int(record['level'])
+                score = int(record['high_score'])
+            except (KeyError, TypeError, ValueError):
+                continue
+            scores[key] = max(scores.get(key, 0), score)
+        for row in rows:
+            row['score'] = scores.get((row['song_id'], row['level']))
+    artifact = None
+    position = None
+    artifact_path = os.getenv('TAIKO_COHORT_ARTIFACT')
+    if request.model != 'M0' and artifact_path:
+        try:
+            artifact = load_artifact(Path(artifact_path))
+            from sakura_taiko_core.rating.v1 import aggregate_topN_value
+            rating_rows = calculator.compute_all_from_userdata_records(
+                records, targets.RATING_PATH, collapse_duplicate_versions=False)
+            position = aggregate_topN_value(rating_rows, 'AI_rating', 20) if rating_rows else None
+        except (OSError, ValueError, TypeError):
+            artifact = None
+    if catalog_revision(paths) != before:
+        return '曲库正在更新，请稍后重新获取试点推荐。'
+    selected = run_models(rows, artifact=artifact, rating_position=position,
+                          catalog_revision=before)[request.model]
+    verify()
+    token = store.create(actor, principal, selected, model=request.model, mode=request.mode, revision=before)
+    return render(selected, request, token=token)
