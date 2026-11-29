@@ -48,7 +48,7 @@ def build_report(previous_reviews=()):
                                 m3PracticeTargets=sum('practice_target_score' in r for r in outputs['M3'])))
     queue = review_queue(cases, previous_reviews)
     return dict(status='candidate-synthetic-validation-only', baseSha='ed03eb65f177e93abcf964d1fe76f8f50b14b4d2',
-                caseCount=len(cases), actualAgentArtifactAvailable=False, realOwnerReviewsCompleted=0,
+                caseCount=len(cases), realAgentArtifactUsedInThisRun=False, realOwnerReviewsUsedInThisRun=0,
                 realModelEffectiveness='unmeasured', actualAcceptanceRate=None,
                 coverageDenominator='same frozen M0 candidate pool per case; not entire catalog',
                 comparisons=comparisons, ownerReview=queue)

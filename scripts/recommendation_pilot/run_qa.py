@@ -32,12 +32,14 @@ def guard(event, args):
             raise AssertionError('Production data read/write forbidden')
 sys.addaudithook(guard)
 patterns = ('test_feedback_evaluation.py', 'test_host.py') if '--bot-only' in sys.argv else ('test_*.py',)
+if '--handoff-only' in sys.argv:
+    patterns = ('test_agent_handoff.py', 'test_contract.py', 'test_host.py')
 suite = unittest.TestSuite()
 if '--report-only' not in sys.argv:
     for pattern in patterns:
         suite.addTests(unittest.defaultTestLoader.discover(str(ROOT / 'tests/recommendation_pilot'), pattern=pattern))
 result = unittest.TextTestRunner(verbosity=2).run(suite)
-if result.wasSuccessful() and not violations and '--bot-only' not in sys.argv:
+if result.wasSuccessful() and not violations and not {'--bot-only', '--handoff-only'}.intersection(sys.argv):
     from evaluate import build_report
     report = build_report()
     (Path(os.environ['QA_EVIDENCE_DIR']) / 'comparison.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')

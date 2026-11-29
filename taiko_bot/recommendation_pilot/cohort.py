@@ -137,6 +137,22 @@ def load_artifact(path):
         raw = source.read(16 * 1024 * 1024 + 1)
     if len(raw) > 16 * 1024 * 1024:
         raise ValueError('Aggregate file too large')
+    if raw.startswith(b'PK\x03\x04'):
+        from .agent_cohort import load_agent_package
+        import zipfile
+        try:
+            return load_agent_package(raw)
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError):
+            raise ValueError('Invalid or unsupported Agent ZIP') from None
+    data = decode_json(raw)
+    if isinstance(data, dict) and data.get('schemaVersion') == 'r5.1.3/cohort-v1':
+        from .agent_cohort import parse_agent_artifact
+        return parse_agent_artifact(data, sha256=hashlib.sha256(raw).hexdigest())
+    return parse_artifact(data)
+
+
+def decode_json(raw):
+    """Shared strict JSON decoder for aggregate formats; reject duplicate fields everywhere."""
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -144,7 +160,7 @@ def load_artifact(path):
                 raise ValueError('Duplicate JSON field')
             result[key] = value
         return result
-    return parse_artifact(json.loads(raw, object_pairs_hook=unique))
+    return json.loads(raw, object_pairs_hook=unique)
 
 
 def catalog_revision(paths):
