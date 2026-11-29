@@ -31,7 +31,11 @@ def handle(tail, *, actor, principal, current, profile, verify):
         optimization = tail.split()[:2] == ['试点', 'R1.1']
         refinement = len(tail.split()) > 1 and tail.split()[1] in ('R1.2', 'R1.2-A', 'R1.2-B', 'R1.2-C')
         adaptive = tail.split()[:2] == ['试点', 'R1.3']
-        if adaptive:
+        native_cohort = tail.split()[:2] == ['试点', 'R1.4']
+        if native_cohort:
+            from .cohort_bot_r14 import parse_cohort_request
+            request = parse_cohort_request(tail)
+        elif adaptive:
             from .adaptive_bot_r13 import parse_adaptive_request
             request = parse_adaptive_request(tail)
         elif refinement:
@@ -78,7 +82,7 @@ def handle(tail, *, actor, principal, current, profile, verify):
     artifact = None
     position = None
     artifact_path = os.getenv('TAIKO_COHORT_ARTIFACT')
-    if not refinement and not adaptive and request.model != 'M0' and artifact_path:
+    if not refinement and not adaptive and not native_cohort and request.model != 'M0' and artifact_path:
         try:
             artifact = load_artifact(Path(artifact_path))
             from sakura_taiko_core.rating.v1 import aggregate_topN_value
@@ -90,7 +94,13 @@ def handle(tail, *, actor, principal, current, profile, verify):
     if catalog_revision(paths) != before:
         return '曲库正在更新，请稍后重新获取试点推荐。'
     binding_status = None
-    if adaptive:
+    if native_cohort:
+        from .cohort_bot_r14 import prepare_cohort, render_cohort
+        native_result, binding_status, native_references = prepare_cohort(rows,current=current,
+            catalog_revision=before,request=request,bundle_path=os.getenv('TAIKO_R14_COHORT_BUNDLE'),
+            as_of=datetime.now(timezone.utc))
+        selected = native_result['models'][request.model]
+    elif adaptive:
         from .adaptive_bot_r13 import prepare_adaptive, render_adaptive
         def expanded_pool():
             if request.mode != '专项' or request.model != 'R1.3':
@@ -119,11 +129,13 @@ def handle(tail, *, actor, principal, current, profile, verify):
     else:
         selected = run_models(rows, artifact=artifact, rating_position=position,
                               catalog_revision=before)[request.model]
-    if (optimization or refinement or adaptive) and catalog_revision(paths) != before:
+    if (optimization or refinement or adaptive or native_cohort) and catalog_revision(paths) != before:
         return '曲库正在更新，请稍后重新获取试点推荐。'
     verify()
     token = store.create(actor, principal, selected, model=request.model, mode=request.mode, revision=before,
-                         experiment_version='bot-r1.3' if adaptive else 'bot-r1.2' if refinement else 'bot-r1.1' if optimization else 'bot-r0-r1')
+                         experiment_version='bot-r1.4' if native_cohort else 'bot-r1.3' if adaptive else 'bot-r1.2' if refinement else 'bot-r1.1' if optimization else 'bot-r0-r1')
+    if native_cohort:
+        return render_cohort(native_result,request,status=binding_status,references=native_references,token=token)
     if adaptive:
         return render_adaptive(adaptive_result, request, token=token)
     if refinement:
