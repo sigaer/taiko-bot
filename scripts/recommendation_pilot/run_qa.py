@@ -89,6 +89,17 @@ if '--r171-inputs-only' in sys.argv:
     patterns = ('test_catalog_scope_r171.py', 'test_inputs_r171.py')
 if '--r171-render-only' in sys.argv:
     patterns = ('test_render_r171.py',)
+if '--r172-only' in sys.argv:
+    patterns = ('test_local_cohort_r172.py', 'test_local_userdata_r172.py',
+                'test_local_evidence_r172.py', 'test_population_r172.py',
+                'test_render_r172.py',
+                'test_baseline.py', 'test_refinement_r171.py', 'test_actionability_r11.py')
+if '--r172-reader-only' in sys.argv:
+    patterns = ('test_local_userdata_r172.py',)
+if '--r172-math-only' in sys.argv:
+    patterns = ('test_local_cohort_r172.py',)
+if '--r172-evidence-only' in sys.argv:
+    patterns = ('test_local_evidence_r172.py',)
 suite = unittest.TestSuite()
 if '--report-only' not in sys.argv:
     for pattern in patterns:
@@ -101,7 +112,7 @@ if result.wasSuccessful() and not violations and {'--optimization-only', '--eval
     if '--write-r11-report' in sys.argv:
         from evaluate_r11 import write_reports
         write_reports(ROOT / 'docs/recommendation-optimization')
-if result.wasSuccessful() and not violations and not {'--bot-only', '--handoff-only', '--optimization-only', '--evaluation-r11-only', '--matching-r11-only', '--r11-only', '--r12-only', '--r12-unit-only', '--r13-only', '--r13-unit-only', '--r14-only', '--r14-unit-only', '--r15-only', '--r15-unit-only', '--r16-only', '--r16-unit-only', '--r17-only', '--r17-material-only', '--r171-only', '--r171-inputs-only', '--r171-render-only'}.intersection(sys.argv):
+if result.wasSuccessful() and not violations and not {'--bot-only', '--handoff-only', '--optimization-only', '--evaluation-r11-only', '--matching-r11-only', '--r11-only', '--r12-only', '--r12-unit-only', '--r13-only', '--r13-unit-only', '--r14-only', '--r14-unit-only', '--r15-only', '--r15-unit-only', '--r16-only', '--r16-unit-only', '--r17-only', '--r17-material-only', '--r171-only', '--r171-inputs-only', '--r171-render-only', '--r172-only', '--r172-reader-only', '--r172-math-only', '--r172-evidence-only'}.intersection(sys.argv):
     from evaluate import build_report
     report = build_report()
     (Path(os.environ['QA_EVIDENCE_DIR']) / 'comparison.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')

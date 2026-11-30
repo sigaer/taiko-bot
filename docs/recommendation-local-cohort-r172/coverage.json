@@ -1,0 +1,95 @@
+{
+  "localChartDistributions": 5135,
+  "localConditionedDistributions": 4405,
+  "localRankingEligible": 2518,
+  "historicalMissing": 142,
+  "recoveredMissing": 142,
+  "currentCandidateCharts": 1280,
+  "candidateAgentMissing": 577,
+  "candidateMissingRecovered": 576,
+  "actualParticipatingCharts": {
+    "M1": 1266,
+    "M2": 703,
+    "M3": 1253
+  },
+  "actualLocalParticipatingCharts": {
+    "M1": 1266,
+    "M2": 703,
+    "M3": 1253
+  },
+  "accountCount": 1949,
+  "validRatingAccountCount": 1806,
+  "accountChartCount": 1286329,
+  "models": {
+    "M0": {
+      "displayedRows": 219,
+      "priorityActions": 14,
+      "readyNowActions": 13,
+      "rankChanged": 0,
+      "added": 0,
+      "removed": 0,
+      "dailySuggestions": 0,
+      "participatingDistinctCharts": 0,
+      "displayedParticipatingDistinctCharts": 0
+    },
+    "M1": {
+      "displayedRows": 219,
+      "priorityActions": 2,
+      "readyNowActions": 1,
+      "rankChanged": 84,
+      "added": 26,
+      "removed": 26,
+      "dailySuggestions": 0,
+      "participatingDistinctCharts": 1266,
+      "displayedParticipatingDistinctCharts": 159
+    },
+    "M2": {
+      "displayedRows": 219,
+      "priorityActions": 14,
+      "readyNowActions": 13,
+      "rankChanged": 0,
+      "added": 0,
+      "removed": 0,
+      "dailySuggestions": 1,
+      "participatingDistinctCharts": 703,
+      "displayedParticipatingDistinctCharts": 40
+    },
+    "M3": {
+      "displayedRows": 219,
+      "priorityActions": 3,
+      "readyNowActions": 2,
+      "rankChanged": 85,
+      "added": 21,
+      "removed": 21,
+      "dailySuggestions": 1,
+      "participatingDistinctCharts": 1253,
+      "displayedParticipatingDistinctCharts": 159
+    }
+  },
+  "agentOnlyControl": {
+    "M1": {
+      "distinctParticipatingCharts": 703,
+      "dailySuggestionActions": 0
+    },
+    "M2": {
+      "distinctParticipatingCharts": 386,
+      "dailySuggestionActions": 1
+    },
+    "M3": {
+      "distinctParticipatingCharts": 698,
+      "dailySuggestionActions": 0
+    }
+  },
+  "unrecoveredReasonCounts": {
+    "canonical_catalog_binding_unavailable": 1
+  },
+  "unitTests": 71,
+  "qaRecords": [
+    "qa-5428ee496b09",
+    "qa-048ef4b312d1",
+    "qa-ac803d79defb"
+  ],
+  "sameOwnerInputAsR171": true,
+  "sameCatalogAsR171": false,
+  "ownerAcceptance": "Pending"
+}
