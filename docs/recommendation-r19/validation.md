@@ -1,7 +1,8 @@
 # R1.9 candidate validation — 2026-11-30
 
-Status: **Code Validation Passed**; **Prediction Validation Pending**;
-**Real Recommendation Review Pending**; Owner decision unset.
+Status: **Code Validation Passed**; **Prediction Validation Pending**.
+Initial real recommendation review received: **partially accepted; revisions
+required**. No overall Owner Accepted or deployment approval is recorded.
 
 The frozen baseline is `8180b20b15395356a46a1d071cae33b2b5c40f74`.
 This is an offline candidate on the original candidate branch. No deployment,
@@ -79,6 +80,37 @@ a chart with its historical counterpart. Changed rankings and more differentiate
 confidence are not proof of better recommendations. Frozen M0–M3 use 35 IPS and
 historical Full uses 20 IPS; their semantics and training pools differ from R1.9.
 
+## Initial owner review receipt
+
+The owner reviewed the frozen output from candidate
+`1a68dbc762c3bcb70b924fb9ca3599ca75bb624a` on 2026-11-30.
+This receipt changes documentation only; scores, confidence, ranking and algorithms
+remain frozen. Original delivery files and their hashes are preserved.
+
+- Six focused cases: three Medium targets judged high (one clearly, two slightly);
+  one High recommendation retained; two withholding decisions accepted.
+- Thirty final recommendation rows: six named PB challenges judged slightly low;
+  one further named song has a target-type ambiguity because the frozen sheet has
+  a stable target and no PB challenge. Preserve the feedback without assigning it
+  to an absent numerical challenge.
+- The remaining 23 rows are broadly accepted based on the owner's collective
+  statement. These are not 23 new individual attempt outcomes. No labels are
+  assigned to historical or other-model comparison rows.
+
+The owner describes the low targets as simple subdivision/compound patterns with
+few complex transitions and non-high BPM. This is qualitative owner evidence,
+not a newly verified parser measurement. It motivates checking structure-specific
+calibration in both directions, not applying a universal score offset or equating
+High evidence with an accurately positioned challenge target. No replacement
+scores were provided and none have been invented.
+
+The 36 annotated rows, exact feedback and target-type caveat are private in
+`/var/tmp/taiko-bot-r19-20261130/owner-review-20261130/`.
+The revised workbook retains nine columns and all original model values;
+`qa-e9f66ac42a9a` verified these invariants and the unchanged source workbook.
+If these feedback families inform later rule design, they must be treated as
+review/regression data and excluded from independent future final validation.
+
 ## Verification evidence
 
 All computation used the existing serialized memory-isolation QA wrapper.
@@ -108,4 +140,6 @@ raw note sequences and neighbors are not committed to the repository.
 
 Prediction quality remains pending because snapshot calibration and code checks
 do not establish prospective PB target usefulness, repeated-play stability or
-owner acceptance. Delivery stops here pending Owner review.
+owner acceptance. The initial review above establishes partial acceptance and
+remaining revision needs, not prospective prediction validation. No algorithm
+revision or deployment follows automatically from this documentation update.

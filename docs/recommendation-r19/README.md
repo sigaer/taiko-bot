@@ -3,8 +3,10 @@
 This is an offline candidate on `candidate/bot-r1-algorithm-optimization`, based on
 `8180b20b15395356a46a1d071cae33b2b5c40f74`. No production default, original predictor,
 M0/R1.3–R1.8 output, Viewer, DB, Publication, resource catalog or deployment changes.
-Owner review and prediction validation remain pending; passing code checks is not
-algorithm acceptance. The actual owner workbook and detailed results are private.
+Initial owner review has been received: partial acceptance with revisions required.
+Prediction validation and acceptance of the remaining revisions remain pending;
+passing code checks is not algorithm acceptance. The owner workbook and feedback
+are private. See `validation.md` for the aggregate review receipt.
 
 ## Implementation
 
