@@ -104,7 +104,7 @@ suite = unittest.TestSuite()
 if '--r173-only' in sys.argv:
     patterns = ('test_pb_r173.py', 'test_pb_bot_r173.py', 'test_baseline.py', 'test_actionability_r11.py', 'test_host.py')
 if '--r18-only' in sys.argv:
-    patterns = ('test_cross_validation_r18.py', 'test_rhythm_patterns_r18.py',
+    patterns = ('test_v2_prediction_r18.py', 'test_pb_r173.py', 'test_cross_validation_r18.py', 'test_rhythm_patterns_r18.py',
                 'test_personal_rhythm_r18.py', 'test_target_selector_r18.py',
                 'test_pb_bot_r18.py', 'test_host.py', 'test_baseline.py', 'test_actionability_r11.py')
 if '--report-only' not in sys.argv:

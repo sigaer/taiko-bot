@@ -19,7 +19,10 @@ def main():
     bootstrap(args.prior.parent/'inputs',args.report.parent)
     from scripts.recommendation_pilot.evaluate_r18 import digest
     from scripts.recommendation_pilot.render_r18 import write_review
-    from taiko_bot.recommendation_pilot.actionability import evaluate
+    from taiko_bot.recommendation_pilot.actionability_r18 import evaluate
+    from taiko_bot.recommendation_pilot.actionability import evaluate as original_evaluate
+    from taiko_bot.recommendation_pilot.personal_rhythm_r18 import split_family
+    from taiko_bot.recommendation_pilot import v2_prediction_r18
     from taiko_bot.recommendation_pilot.technical_features_r13 import _selected,_timeline
     from taiko_bot.recommendation_pilot.training_value import select_unbranched_section
     from taiko_bot.recommendation_pilot.cross_validation_r18 import compare
@@ -33,6 +36,30 @@ def main():
     cross={r['canonicalChartId']:r for r in report['crossValidation']['rows']}
     assert len(cross)==report['coverage']['crossValidation']['union']
     for c in cross.values():assert compare(c['models']['V1'],c['models']['V2'])==c
+    v2_source=report['source']['v2']
+    assert file_hash(Path(v2_prediction_r18.__file__))==v2_source['implementationSha256']
+    assert file_hash(args.report.parent/'inputs/songs/constants_id_v2.csv')==v2_source['datasetSha256']
+    for c in cross.values():
+        p=c['models']['V2']['modelSpecificEvidence']
+        if p.get('status')!='available':continue
+        provenance=p['provenance'];train=set(provenance['trainingFamilies'])
+        assert p['familyId'] not in train and all(split_family(f)=='train' for f in train)
+        neighbors=provenance['neighborEvidence']
+        assert 6<=len(neighbors)<=24 and len({n['familyId'] for n in neighbors})==len(neighbors)
+        assert all(n['familyId'] in train and n['distance']<=1 for n in neighbors)
+        assert 0<p['stableScoreEstimate']<=p['predictedPB']<=p['scoreCeiling']
+    for row in report['independentHoldout']['rows']:
+        assert split_family(row['familyId'])=='holdout'
+        assert row['residual']==row['actualPB']-row['predictedPB']
+    # Every historical M0–M3 action still has the exact original result after
+    # factoring out the registration argument. No baseline output is rewritten.
+    prior_rows={r['canonicalChartId']:r for r in prior['fullCandidates']}
+    parity=0
+    for items in prior['models'].values():
+        for r in items:
+            a=r['selectedAction'];e=prior_rows[r['canonicalChartId']]['prediction']['evidence']
+            assert original_evaluate(a['action'],e,as_of=datetime.fromisoformat(a['actionability']['asOf']))==a['actionability']
+            parity+=1
     actions=0;now=datetime.fromisoformat(report['generatedAt'])
     for chart,variants in report['fusion']['decisions'].items():
         c=cross[chart]
@@ -55,7 +82,7 @@ def main():
             assert len(rows)<=20 and len({r['familyId'] for r in rows})==len(rows)
             a=[r for r in rows if r['group']=='A']
             assert sum(r['actionability']['readiness']=='ready_now' for r in a)*2>=len(a)
-    for g in report['personalRhythmProfile']['groups'].values():
+    for g in list(report['personalRhythmProfile']['groups'].values())+list(report['v2PersonalRhythmProfile']['groups'].values()):
         train={r['familyId'] for r in g['trainObservations']};test={r['familyId'] for r in g['holdoutObservations']}
         assert not train&test
         for row in g['trainObservations']+g['holdoutObservations']:
@@ -72,6 +99,8 @@ def main():
     assert max(abs(bar['endSeconds']-other['endSeconds']) for bar,other in zip(bars,r['measures']))<1e-6
     report['validation'].update(codeValidation='Code Validation Passed',targetedTests=tests,qaUnit=manifest['runId'],
         validatedExecutableActions=actions,frozenM0M1M2M3Unchanged=True,
+        originalB4FrozenActionParity=parity,v2TrainHoldoutDisjoint=True,
+        v2HoldoutFamilies=report['independentHoldout']['families'],v2SourceAndDatasetBound=True,
         nekoTimelineParity='All 826 hit times and all measure end times match existing R1.3 reader <1us',
         holdoutFamilyDisjoint=True,ownerDecision=None,realSongOwnerReview='Pending')
     args.report.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'),allow_nan=False)+'\n')

@@ -21,18 +21,31 @@ def residual_quality(target, samples):
         thresholdPolicy='at least 5 matched training families; median absolute residual <= 2% ceiling')
 
 
+def family_id(row, comparison):
+    families={m['modelSpecificEvidence']['familyId'] for m in comparison['models'].values()
+              if m['modelSpecificEvidence'].get('familyId')}
+    if len(families)>1:raise ValueError('model_song_family_mismatch')
+    return next(iter(families)) if families else 'song:'+str(row['song_id'])
+
+
 def run_fusion(rows, comparisons, rhythm, samples, *, as_of, limit=20, v2_samples=()):
     if type(limit) is not int or limit<0:raise ValueError('invalid_limit')
     by_chart={r['canonicalChartId']:r for r in comparisons}
     sample_map={r['canonicalChartId']:r for r in samples}
     v2_sample_map={r['canonicalChartId']:r for r in v2_samples}
+    families_by_chart={r['canonicalChartId']:family_id(r,by_chart[r['canonicalChartId']]) for r in rows}
     decisions={};profile_cache={}
     for row in rows:
-        chart=row['canonicalChartId'];family=row['prediction'].get('familyId') or 'song:'+str(row['song_id'])
+        chart=row['canonicalChartId'];family=families_by_chart[chart]
         structure=rhythm.get(chart,dict(status='unknown',groups=[]))
         if structure.get('status')=='available':
-            if family not in profile_cache:profile_cache[family]=build_profile(samples,exclude_family=family)
-            fit=personal_fit(structure,profile_cache[family])
+            if family not in profile_cache:
+                profile_cache[family]={name:build_profile(source,exclude_family=family)
+                    for name,source in (('V1',samples),('V2',v2_samples))}
+            per_model={name:personal_fit(structure,profile) for name,profile in profile_cache[family].items()}
+            statuses=[f['status'] for f in per_model.values()]
+            fit=dict(status='mismatch' if 'mismatch' in statuses else 'compatible' if all(s=='compatible' for s in statuses) else 'unknown',
+                     perModel=per_model,reason='both_model_residual_profiles_required_for_full_fit')
         else:fit=dict(status='unknown',reason='rhythm_unavailable')
         quality=dict(V1=residual_quality(sample_map.get(chart),samples),
             V2=residual_quality(v2_sample_map.get(chart),v2_samples))
@@ -48,7 +61,7 @@ def run_fusion(rows, comparisons, rhythm, samples, *, as_of, limit=20, v2_sample
                 if not action:continue
                 item=dict(canonicalChartId=row['canonicalChartId'],title=row['title'],song_id=row['song_id'],
                     level=row['level'],viewerUrl=row['viewerUrl'],currentPB=row['currentPB'],
-                    familyId=row['prediction'].get('familyId') or 'song:'+str(row['song_id']),
+                    familyId=families_by_chart[row['canonicalChartId']],
                     confidence=d['confidence'],selectedAction=deepcopy(action),action=action['action'],
                     actionability=action['actionability'],targetPosition=d['targets'][kind]['targetPosition'])
                 item['rankKey']=[0 if d['confidence']=='High' else 1,

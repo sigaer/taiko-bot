@@ -1,7 +1,8 @@
 """Evidence-gated score targets. Cohort references never generate scores."""
 from copy import deepcopy
 from .cross_validation_r18 import number
-from .pb_recommendation_r173 import position, supported, target_action
+from .pb_recommendation_r173 import position, supported
+from .actionability_r18 import target_action
 
 VARIANTS = {
     'V1 Only': (('V1',),False,False), 'V2 Only': (('V2',),False,False),

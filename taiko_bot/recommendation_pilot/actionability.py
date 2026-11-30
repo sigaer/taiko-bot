@@ -77,7 +77,8 @@ class _Check:
             self.missing.append(missing)
 
 
-def _score(action, evidence, as_of, check, threshold=None, require_current=True):
+def _score(action, evidence, as_of, check, threshold=None, require_current=True,
+           prediction_contract=(PREDICTION_MODEL, PREDICTION_RULE)):
     """Existing B4 score gate; Rating rows and target neighbors are independent."""
     rating = _mapping(evidence.get("rating"))
     prediction = _mapping(evidence.get("prediction"))
@@ -86,8 +87,8 @@ def _score(action, evidence, as_of, check, threshold=None, require_current=True)
         check.fail("RATING_SAMPLE_INSUFFICIENT", "rating.sampleCount")
     if not rating.get("modelVersion") or rating.get("scoreRevision") != action.get("scoreRevision"):
         check.fail("EVIDENCE_SCOPE_MISMATCH", "rating.provenance")
-    if (prediction.get("modelVersion") != PREDICTION_MODEL
-            or prediction.get("sufficiencyRuleRef") != PREDICTION_RULE
+    if (prediction.get("modelVersion") != prediction_contract[0]
+            or prediction.get("sufficiencyRuleRef") != prediction_contract[1]
             or prediction.get("poolKind") not in ("same_difficulty", "pooled")):
         check.fail("EVALUATOR_UNREGISTERED", "prediction.sufficiencyRuleRef")
     if (prediction.get("scoreRevision") != action.get("scoreRevision")
@@ -270,6 +271,11 @@ def _discovery(action, evidence, as_of, check):
 
 
 def evaluate(action: dict, evidence: dict, *, as_of: datetime) -> dict:
+    return _evaluate(action, evidence, as_of=as_of)
+
+
+def _evaluate(action: dict, evidence: dict, *, as_of: datetime,
+              prediction_contract=(PREDICTION_MODEL, PREDICTION_RULE)) -> dict:
     """Return B4 actionability; missing/unknown evidence never becomes stretch.
 
     Every source is bound by evidence.scope == the seven SCOPE_FIELDS of action.
@@ -322,7 +328,7 @@ def evaluate(action: dict, evidence: dict, *, as_of: datetime) -> dict:
     readiness = "not_actionable"
     if not check.reasons:
         if intent == "score_improvement":
-            readiness = _score(action, evidence, as_of, check)
+            readiness = _score(action, evidence, as_of, check, prediction_contract=prediction_contract)
         elif intent == "crown_completion":
             readiness = _crown(action, evidence, as_of, check)
         elif intent == "dimension_training":
@@ -364,7 +370,7 @@ def evaluate(action: dict, evidence: dict, *, as_of: datetime) -> dict:
         "readiness": readiness, "evidenceRefs": list(dict.fromkeys(refs)),
         "confidence": {"subject": "evidence_sufficiency", "level": confidence,
                        "basisRefs": list(dict.fromkeys(refs)), "sourceReliability":
-                       {"value": reliability, "scale": "0..1", "modelVersion": PREDICTION_MODEL}
+                       {"value": reliability, "scale": "0..1", "modelVersion": prediction_contract[0]}
                        if _number(reliability) and 0 <= reliability <= 1 and not interest and intent in ("score_improvement", "dimension_training", "discovery") else None},
         "missingEvidence": check.missing, "limitations": limitations, "reasonCodes": check.reasons,
     }

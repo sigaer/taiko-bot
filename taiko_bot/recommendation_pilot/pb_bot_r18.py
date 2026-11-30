@@ -4,7 +4,8 @@ from datetime import datetime,timezone
 from hashlib import sha256
 import json
 from pathlib import Path
-from .actionability import evaluate,compose_priority
+from .actionability import compose_priority
+from .actionability_r18 import evaluate
 from .review_adapter_r12 import digest
 
 MODELS={'V1':'V1 Only','V2':'V2 Only','V1V2':'V1 + V2','V1C':'V1 + Cohort',

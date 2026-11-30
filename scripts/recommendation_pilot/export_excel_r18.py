@@ -47,18 +47,20 @@ def export(original,report_path,output):
     for chart,r in report['rhythm'].items():
         s=r.get('summary',{});long=s.get('longestContinuousNotes',{})
         append(ws,[chart,'真实TJA结构',r['status'],long.get('12'),long.get('16'),long.get('24'),s.get('transitions12To24'),s.get('transitions24To12'),s.get('longestMixedNotes'),r.get('groups') if r['status']=='available' else r.get('reason')])
-    for group,r in report['personalRhythmProfile']['groups'].items():append(ws,[group,'匹配对照残差',r['status'],None,None,None,None,None,None,{k:v for k,v in r.items() if k not in ('trainObservations','holdoutObservations')}])
-    ws=sheet('R18留出案例',['Chart ID','歌曲家族','实际PB','预测PB','残差 Actual-Predicted','节奏型'])
+    for group,r in report['personalRhythmProfile']['groups'].items():append(ws,[group,'V1匹配对照残差',r['status'],None,None,None,None,None,None,{k:v for k,v in r.items() if k not in ('trainObservations','holdoutObservations')}])
+    for group,r in report['v2PersonalRhythmProfile']['groups'].items():append(ws,[group,'V2匹配对照残差',r['status'],None,None,None,None,None,None,{k:v for k,v in r.items() if k not in ('trainObservations','holdoutObservations')}])
+    ws=sheet('R18留出案例',['Chart ID','歌曲家族','实际PB','V2预测PB 严格留出','残差 Actual-Predicted','节奏型'])
     for r in report['independentHoldout']['rows']:append(ws,[r[k] for k in ('canonicalChartId','familyId','actualPB','predictedPB','residual','groups')])
     ws=sheet('R18 NEKO局部',['类型','节奏或转换','小节','起始秒','结束秒','音符数','完整结构'])
     neko=report['rhythm'].get('song:1096:course:5',{})
     for s in neko.get('segments',[]):append(ws,['节奏段',s['subdivision'],s['measures'],s['start']['seconds'],s['end']['seconds'],s['noteCount'],s])
     for t in neko.get('transitions',[]):append(ws,['转换',f"{t['fromSubdivision']}→{t['toSubdivision']}",t['at']['measure'],t['start']['seconds'],t['end']['seconds'],None,t])
     for m in neko.get('mixedPatterns',[]):append(ws,['混合',m['subdivisions'],m['measures'],m['start']['seconds'],m['end']['seconds'],m['noteCount'],m])
+    cross={c['canonicalChartId']:c for c in report['crossValidation']['rows']}
     ws=sheet('R18 Owner Review',['歌曲','Chart ID','实际PB','模型预测','群体统计','技术结构证据','Full决策','Owner判断 待填','实际观察或原因 待填','链接'])
     for chart,c in report['ownerReview'].items():
         r=c.get('row') or {};p=r.get('prediction',{});d=(c.get('decisions') or {}).get('Full Model',{})
-        append(ws,[r.get('title'),chart,r.get('currentPB'),{k:p.get(k) for k in ('stableScoreEstimate','predictedPB')},r.get('cohort'),(c.get('rhythm') or {}).get('summary'),d,None,None,r.get('viewerUrl')])
+        append(ws,[r.get('title'),chart,r.get('currentPB'),{m:{k:cross.get(chart,{}).get('models',{}).get(m,{}).get(k) for k in ('stableScoreEstimate','predictedPB')} for m in ('V1','V2')},r.get('cohort'),(c.get('rhythm') or {}).get('summary'),d,None,None,r.get('viewerUrl')])
     for ws in list(wb)[len(old_names):]:
         ws.freeze_panes='A2';ws.auto_filter.ref=ws.dimensions;ws.sheet_view.showGridLines=False
         for c in ws[1]:c.font=Font(bold=True,color='FFFFFF');c.fill=PatternFill('solid',fgColor='185747')

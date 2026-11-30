@@ -1,8 +1,8 @@
 """Bounded private R1.8 replay on frozen R1.7.3 predictions and local Cohort.
 
 No userdata/DB/network access, no population rebuild, no recursive TJA scan.
-Only explicitly mapped selected charts are read. V2 must supply same-input
-independent outputs; an absent implementation is reported, never synthesized.
+Only explicitly mapped selected charts are read. V2 is the independently
+implemented, owner-authorized local PB model, evaluated on fixed holdout families.
 """
 import argparse
 from collections import Counter
@@ -80,7 +80,8 @@ def sample_rows(rows,rhythm,features):
 def main():
     parser=argparse.ArgumentParser()
     for key in ('pb-report','cohort-report','mapping','tja-root','output'):parser.add_argument('--'+key,type=Path,required=True)
-    parser.add_argument('--v2-report',type=Path)
+    parser.add_argument('--v2-dataset',type=Path,required=True)
+    parser.add_argument('--rhythm-cache',type=Path)
     parser.add_argument('--chart-budget',type=int,default=160)
     args=parser.parse_args();out=args.output.resolve();tja_root=args.tja_root.resolve()
     if not 7<=args.chart_budget<=200:raise ValueError('bounded chart budget 7..200 required')
@@ -109,14 +110,10 @@ def main():
     input_revision=digest(dict(player=previous['source']['player']['scoreSha256'],
         public=previous['source']['publicInputs'],cohort=previous['source']['localSnapshotRevision']))
     v1={r['canonicalChartId']:core_output(r,input_revision) for r in rows}
-    v2={};v2source=dict(status='implementation_not_located',
-        inspected=['core/rating/v2.py','core/score/v2.py','runtime/player/center/taikob_v2.py',
-            'core/recommendation/estimator.py','Viewer recommendation-tool.ts'],
-        finding='Existing V2 modules calculate Rating, not independent score recommendations; no V2 score output manufactured.')
-    if args.v2_report:
-        artifact=json.loads(args.v2_report.read_text())
-        if artifact.get('inputRevision')!=input_revision or not artifact.get('implementationSha256'):raise ValueError('V2 provenance or frozen input mismatch')
-        v2=artifact['predictions'];v2source=dict(status='supplied_independent_output',implementationSha256=artifact['implementationSha256'],sha256=file_hash(args.v2_report))
+    from scripts.recommendation_pilot.v2_replay_r18 import predict
+    now=datetime.now(timezone.utc)
+    v2,v2source=predict(rows,previous,args.v2_dataset,args.pb_report.parent/'inputs',out,input_revision,now)
+    print(json.dumps(dict(stage='v2',available=sum(p['status']=='available' for p in v2.values())),ensure_ascii=False),flush=True)
     personal_pbs={r['canonicalChartId']:r['currentPB'] for r in rows}
     for chart in v2:
         personal_pbs.setdefault(chart,prior['latestIntelligence']['scoreIndex'].get(chart,{}).get('pb'))
@@ -138,10 +135,17 @@ def main():
     features={(int(f['id']),int(f['level'])):f for f in config['songs'].values() if f.get('id') and f.get('level')}
     mapping=normalize_song_tja_mapping(json.loads(args.mapping.read_text()))
     analyze_charts.priority=sorted({r['canonicalChartId'] for model in previous['models'].values() for r in model})
-    rhythm,sources,coverage=analyze_charts(rows,features,prior['authority'],mapping,tja_root,budget=args.chart_budget)
+    if args.rhythm_cache:
+        cached=json.loads(args.rhythm_cache.read_text())
+        if (cached['source']['inputRevision']!=input_revision or cached['source']['pbReportSha256']!=hashes[str(args.pb_report)]
+                or cached['source']['tjaMappingSha256']!=hashes[str(args.mapping)]):raise ValueError('rhythm cache input mismatch')
+        rhythm,sources,coverage=cached['rhythm'],cached['source']['tjaSources'],cached['coverage']['rhythm']
+        coverage=dict(coverage,reusedVerifiedArtifactSha256=file_hash(args.rhythm_cache),newTjaExtractions=0)
+        del cached
+    else:
+        rhythm,sources,coverage=analyze_charts(rows,features,prior['authority'],mapping,tja_root,budget=args.chart_budget)
     print(json.dumps(dict(stage='rhythm',coverage=coverage),ensure_ascii=False),flush=True)
     samples=sample_rows(rows,rhythm,features);profile=build_profile(samples)
-    now=datetime.now(timezone.utc)
     v2_rows=[dict(r,prediction=v2[r['canonicalChartId']]) for r in rows if r['canonicalChartId'] in v2]
     v2_samples=sample_rows(v2_rows,rhythm,features)
     fusion=run_fusion(rows,cross['rows'],rhythm,samples,as_of=now,v2_samples=v2_samples)
@@ -160,6 +164,9 @@ def main():
         meanNormalizedAbsoluteResidual=sum(abs(residual(r)) for r in holdout)/len(holdout) if holdout else None,
         rows=[dict(canonicalChartId=r['canonicalChartId'],familyId=r['familyId'],actualPB=r['actualPB'],predictedPB=r['predictedPB'],residual=r['actualPB']-r['predictedPB'],groups=r['rhythm']['groups']) for r in holdout],
         claimedGeneralizationImprovement=False)
+    from taiko_bot.recommendation_pilot.v2_prediction_r18 import holdout_report
+    v2_holdout=holdout_report(v2,rhythm)
+    holdout_summary['limitation']='Frozen V1 leave-target-out residuals; other holdout-family labels were not removed from V1 training'
     comparison={}
     for model,items in previous['models'].items():
         baseline=[r['canonicalChartId'] for r in items]
@@ -171,20 +178,23 @@ def main():
     report=dict(schema='bot-r1.8-comparison/1',generatedAt=now.isoformat(),
         source=dict(inputRevision=input_revision,pbReportSha256=hashes[str(args.pb_report)],cohortReportSha256=hashes[str(args.cohort_report)],
             frozenModelsSha256=original_models,currentFingerprint=previous['source']['currentFingerprint'],
-            publicSourceInputs=previous['source']['publicSourceInputs'],v2=v2source,tjaMappingSha256=hashes[str(args.mapping)],tjaSources=sources),
+            publicSourceInputs=deepcopy(previous['source']['publicSourceInputs']),v2=v2source,tjaMappingSha256=hashes[str(args.mapping)],tjaSources=sources),
         coverage=dict(crossValidation=cross['coverage'],rhythm=coverage),crossValidation=cross,
-        rhythm=rhythm,personalRhythmProfile=profile,v2PersonalRhythmProfile=build_profile(v2_samples),independentHoldout=holdout_summary,
+        rhythm=rhythm,personalRhythmProfile=profile,v2PersonalRhythmProfile=build_profile(v2_samples),independentHoldout=v2_holdout,v1LeaveChartOutResidual=holdout_summary,
         fusion=fusion,baselineModels=previous['models'],baselineComparison=comparison,ownerReview=focus,
         validation=dict(codeValidation='Pending',realSongOwnerReview='Pending',ownerDecision=None,
-            v2Integration='Pending implementation location' if not v2 else 'Supplied output compared',
+            v2Integration='Independent V2 implemented and compared',
             productionDefaultsChanged=False,cohortRebuilt=False,fullCatalogScan=False),
         limitations=['R1.7.4 is absorbed here; no separate implementation or acceptance assumed.',
-            'V2 missing is a blocking evidence gap, not V1/V2 agreement. No alternate predictor was invented.',
+            'V2 implementation authorized by Owner; fixed experimental local-PB policy, no new Rating formula.',
+            'V2 stable is a conservative cross-chart PB proxy, not observed repeat-play stability.',
+            'V2 has strict train-family holdout; frozen V1 is leave-target-out only. No fair split-matched improvement claim.',
             'Frozen PB observations are not future attempts; holdout tests chart residual association only.',
             'Confidence policies and 1% agreement tolerance are experimental; no personal probabilities.',
             'Cohort quantiles are references, not player limits. No quantile supplies a target score.',
             'Rhythm coverage is explicitly bounded; unanalyzed charts and insufficient personal groups remain Unknown.',
             'Owner decisions remain blank until supplied; historical M0–M3 and original workbook are preserved.'])
+    report['source']['publicSourceInputs']['constants_id_v2.csv']={'sha256':v2source['datasetSha256']}
     for p,h in hashes.items():
         if file_hash(Path(p))!=h:raise ValueError('input advanced during replay')
     for chart,entry in sources.items():
@@ -194,7 +204,7 @@ def main():
     from scripts.recommendation_pilot.render_r18 import write_review
     write_review(report,out)
     print(json.dumps(dict(stage='complete',coverage=report['coverage'],confidence=fusion['audit']['Full Model']['confidence'],
-        top20={k:len(v) for k,v in fusion['models']['Full Model'].items()},profile={k:v['status'] for k,v in profile['groups'].items()},holdout=len(holdout)),ensure_ascii=False))
+        top20={k:len(v) for k,v in fusion['models']['Full Model'].items()},profile={k:v['status'] for k,v in profile['groups'].items()},holdout=v2_holdout['count']),ensure_ascii=False))
 
 
 if __name__=='__main__':main()
