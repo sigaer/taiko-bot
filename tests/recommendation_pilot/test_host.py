@@ -52,6 +52,9 @@ class HostTests(unittest.TestCase):
         with patch.dict(os.environ, {'TAIKO_R173_PB_BUNDLE': ''}):
             self.assertIn('PB提升推荐尚无', self.call('试点 R1.7.3 M2 PB'))
         self.assertFalse((self.root / 'storage').exists())
+        with patch.dict(os.environ, {'TAIKO_R18_PB_BUNDLE': ''}):
+            self.assertIn('候选尚无', self.call('试点 R1.8 Full PB'))
+        self.assertFalse((self.root / 'storage').exists())
 
     def test_real_adapter_models_text_feedback_roundtrip(self):
         data = aggregate(); data['catalogRevision'] = catalog_revision(self.paths)

@@ -16,6 +16,14 @@ def handle(tail, *, actor, principal, current, profile, verify):
         return '推荐试点尚未启用；原推荐命令仍可使用。'
     if profile != 'center':
         return '本轮试点仅支持中心 Bot；客户端仍使用原推荐。'
+    if tail.split()[:2] == ['试点', 'R1.8']:
+        from .pb_bot_r18 import handle as handle_r18
+        targets = import_module('taiko_bot.runtime.player.center.recommendation_support.target_recommend')
+        try:
+            return handle_r18(tail, current=current, root=targets.BASE,
+                bundle_path=os.getenv('TAIKO_R18_PB_BUNDLE'), verify=verify)
+        except (OSError, ValueError, TypeError, KeyError):
+            return 'R1.8候选材料不可用或已过期。用法：推荐歌曲 试点 R1.8 Full PB [stable|challenge] [1-4]。'
     if tail.split()[:2] == ['试点', 'R1.7.3']:
         from .pb_bot_r173 import handle as handle_pb
         targets = import_module('taiko_bot.runtime.player.center.recommendation_support.target_recommend')
