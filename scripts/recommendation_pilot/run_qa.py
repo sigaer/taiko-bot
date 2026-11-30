@@ -107,6 +107,12 @@ if '--r18-only' in sys.argv:
     patterns = ('test_v1_prediction_r18.py', 'test_v2_prediction_r18.py', 'test_pb_r173.py', 'test_cross_validation_r18.py', 'test_rhythm_patterns_r18.py',
                 'test_personal_rhythm_r18.py', 'test_target_selector_r18.py',
                 'test_pb_bot_r18.py', 'test_host.py', 'test_baseline.py', 'test_actionability_r11.py')
+if '--r19-only' in sys.argv:
+    patterns = ('test_intelligence_r19.py', 'test_rhythm_patterns_r18.py',
+                'test_v1_prediction_r18.py', 'test_v2_prediction_r18.py',
+                'test_baseline.py', 'test_actionability_r11.py')
+    # Suppress historical report generation using its existing guard.
+    sys.argv.append('--r18-only')
 if '--report-only' not in sys.argv:
     for pattern in patterns:
         suite.addTests(unittest.defaultTestLoader.discover(str(ROOT / 'tests/recommendation_pilot'), pattern=pattern))
