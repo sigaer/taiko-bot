@@ -1,0 +1,50 @@
+{
+  "coverage": {
+    "inputCharts": 743,
+    "availableDistributions": 743,
+    "modeCount": 11,
+    "models": {
+      "M0": {
+        "displayedRows": 220,
+        "distinctDisplayedCharts": 180,
+        "priorityActions": 14,
+        "readyNow": 13,
+        "participatingCharts": 0,
+        "displayedDailySuggestions": 0
+      },
+      "M1": {
+        "displayedRows": 220,
+        "distinctDisplayedCharts": 198,
+        "priorityActions": 3,
+        "readyNow": 2,
+        "participatingCharts": 703,
+        "displayedDailySuggestions": 0
+      },
+      "M2": {
+        "displayedRows": 220,
+        "distinctDisplayedCharts": 180,
+        "priorityActions": 14,
+        "readyNow": 13,
+        "participatingCharts": 386,
+        "displayedDailySuggestions": 1
+      },
+      "M3": {
+        "displayedRows": 220,
+        "distinctDisplayedCharts": 199,
+        "priorityActions": 3,
+        "readyNow": 2,
+        "participatingCharts": 698,
+        "displayedDailySuggestions": 0
+      }
+    }
+  },
+  "snapshotCount": 3,
+  "scoreUpdates": 2,
+  "detailedCaseCount": 10,
+  "status": {
+    "codeValidation": "Code Validation Passed",
+    "validationRecord": "qa-115c04e26860",
+    "ownerReview": "Real Recommendation Review Pending",
+    "ownerDecision": null
+  }
+}
