@@ -23,7 +23,8 @@ def usable(row):
 
 
 def comparable(left,right):
-    if left['familyId']==right['familyId'] or left.get('course')!=right.get('course') or left.get('star')!=right.get('star'): return False
+    # Owner policy: course and official stars do not restrict residual controls.
+    if left['familyId']==right['familyId']: return False
     if abs(left['scoreCeiling']/right['scoreCeiling']-1)>.10:return False
     if (left['neighborCount']>=6)!=(right['neighborCount']>=6):return False
     return all(abs(left['controls'][k]-right['controls'][k])<=.25*max(abs(left['controls'][k]),abs(right['controls'][k]),1)
@@ -35,7 +36,7 @@ def residual(row):
 
 
 def build_profile(rows, *, exclude_family=None, min_families=5):
-    """Controls: same star/course, ceiling ±10%, neighbors tier, major features ±25%.
+    """Controls: unrestricted star/course, ceiling ±10%, neighbor tier, features ±25%.
 
     Median within-family diagnostic avoids duplicate versions creating support.
     Thresholds are explicit uncalibrated review policies. No score correction is
@@ -85,10 +86,10 @@ def build_profile(rows, *, exclude_family=None, min_families=5):
         result[group]=dict(status=status,reason=reason,train=a,holdout=b,
             trainObservations=observed,holdoutObservations=heldout,
             rawTrain=raw_summary(train),rawHoldout=raw_summary(test))
-    return dict(version='bot-r1.8-personal-rhythm/1',groups=result,excludedFamily=exclude_family,
+    return dict(version='bot-r1.8-personal-rhythm/2',groups=result,excludedFamily=exclude_family,
         counts=dict(input=len(rows),usable=len(eligible),train=len(train),holdout=len(test)),
         split='sha256(song-family), 75/25; holdout labels never calibrate train controls',
-        controls=dict(sameCourseAndStar=True,ceilingTolerance=.10,majorFeatureTolerance=.25,
+        controls=dict(sameCourseAndStar=False,ceilingTolerance=.10,majorFeatureTolerance=.25,
             neighborTier=6,minControlFamilies=3,minTrainFamilies=min_families,minHoldoutFamilies=3),
         limitations=['Cross-sectional PB residual association, not a causal weakness or attempt success probability.',
             'Existing base models are frozen; this diagnoses independent chart holdout, not temporal generalization.',

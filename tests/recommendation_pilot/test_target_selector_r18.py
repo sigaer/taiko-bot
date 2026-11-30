@@ -24,6 +24,14 @@ class SelectorTests(unittest.TestCase):
         r,c=inputs();d=decide(r,c)
         self.assertEqual(d['confidence'],'Medium');self.assertEqual(d['targets']['stable']['executableTarget'],950000)
         self.assertIsNone(d['targets']['pb_challenge']['executableTarget']);self.assertIsNone(d['successProbability'])
+    def test_lower_reference_ceiling_blocks_without_clipping_original_v1(self):
+        r,c=inputs();m=c['models']['V1'];m['referenceScoreCeiling']=940000
+        m['modelSpecificEvidence']['referenceScoreCeiling']=940000
+        d=decide(r,c)
+        self.assertIsNone(d['targets']['stable']['executableTarget'])
+        self.assertEqual(d['targets']['stable']['rawTarget'],950000)
+        self.assertEqual(m['scoreCeiling'],1100000)
+        self.assertIn('modeled_ceiling_exceeded_or_unknown',d['targets']['stable']['reasons'])
     def test_high_dual_allows_b4_challenge(self):
         r,c=inputs(True);d=decide(r,c)
         self.assertEqual(d['confidence'],'High');self.assertEqual(d['targets']['pb_challenge']['executableTarget'],960000)

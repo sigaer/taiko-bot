@@ -70,7 +70,7 @@ def sample_rows(rows,rhythm,features):
         bpm=[float(v) for v in re.findall(r'\d+(?:\.\d+)?',str(f.get('bpm','')))]
         samples.append(dict(canonicalChartId=chart,familyId=p.get('familyId') or 'song:'+str(r['song_id']),
             course=r['level'],star=r['star'],actualPB=r['currentPB'],predictedPB=p.get('predictedPB'),
-            scoreCeiling=p.get('scoreCeiling'),neighborCount=p.get('pbNeighborCount'),
+            scoreCeiling=p.get('referenceScoreCeiling',p.get('scoreCeiling')),neighborCount=p.get('pbNeighborCount'),
             targetIdentityExcluded=p.get('status')=='available' and p.get('provenance',{}).get('targetExcludedFromCapacityAndNeighbors') is True,
             rhythm=rhythm.get(chart,dict(status='unknown',groups=[])),
             controls=dict(density=f.get('平均密度'),bpm=max(bpm) if bpm else None,stamina=f.get('体力'),speed=f.get('高速处理'),complex=f.get('复合处理'))))
@@ -80,6 +80,7 @@ def sample_rows(rows,rhythm,features):
 def main():
     parser=argparse.ArgumentParser()
     for key in ('pb-report','cohort-report','mapping','tja-root','output'):parser.add_argument('--'+key,type=Path,required=True)
+    parser.add_argument('--v1-report',type=Path,required=True)
     parser.add_argument('--v2-dataset',type=Path,required=True)
     parser.add_argument('--rhythm-cache',type=Path)
     parser.add_argument('--chart-budget',type=int,default=160)
@@ -109,10 +110,23 @@ def main():
     original_models=digest(previous['models']);rows=deepcopy(previous['fullCandidates'])
     input_revision=digest(dict(player=previous['source']['player']['scoreSha256'],
         public=previous['source']['publicInputs'],cohort=previous['source']['localSnapshotRevision']))
+    v1_artifact=json.loads(args.v1_report.read_text())
+    assert v1_artifact['inputRevision']==input_revision and v1_artifact['rollSpeedIPS']==20
+    assert v1_artifact['source']['pbReportSha256']==hashes[str(args.pb_report)]
+    assert v1_artifact['source']['currentFingerprint']==previous['source']['currentFingerprint']
+    assert set(v1_artifact['predictions'])=={r['canonicalChartId'] for r in rows}
+    from taiko_bot.recommendation_pilot.pb_recommendation_r173 import prepare
+    for r in rows:
+        r['prediction']=deepcopy(v1_artifact['predictions'][r['canonicalChartId']])
+        assert r['prediction']['rollSpeedIPS']==20
+        r.update(prepare(r,prior['selectedEvidence'].get(r['canonicalChartId']),datetime.now(timezone.utc)))
     v1={r['canonicalChartId']:core_output(r,input_revision) for r in rows}
     from scripts.recommendation_pilot.v2_replay_r18 import predict
     now=datetime.now(timezone.utc)
-    v2,v2source=predict(rows,previous,args.v2_dataset,args.pb_report.parent/'inputs',out,input_revision,now)
+    v2,v2source,reference_ceilings=predict(rows,previous,args.v2_dataset,args.pb_report.parent/'inputs',out,input_revision,now)
+    from taiko_bot.recommendation_pilot import scoring_r18
+    for chart,p in v1.items():
+        p.update(referenceScoreCeiling=reference_ceilings.get(chart),referenceRollSpeedIPS=scoring_r18.ROLL_SPEED_IPS)
     print(json.dumps(dict(stage='v2',available=sum(p['status']=='available' for p in v2.values())),ensure_ascii=False),flush=True)
     personal_pbs={r['canonicalChartId']:r['currentPB'] for r in rows}
     for chart in v2:
@@ -145,7 +159,7 @@ def main():
     else:
         rhythm,sources,coverage=analyze_charts(rows,features,prior['authority'],mapping,tja_root,budget=args.chart_budget)
     print(json.dumps(dict(stage='rhythm',coverage=coverage),ensure_ascii=False),flush=True)
-    samples=sample_rows(rows,rhythm,features);profile=build_profile(samples)
+    samples=sample_rows([dict(r,prediction=v1[r['canonicalChartId']]) for r in rows],rhythm,features);profile=build_profile(samples)
     v2_rows=[dict(r,prediction=v2[r['canonicalChartId']]) for r in rows if r['canonicalChartId'] in v2]
     v2_samples=sample_rows(v2_rows,rhythm,features)
     fusion=run_fusion(rows,cross['rows'],rhythm,samples,as_of=now,v2_samples=v2_samples)
@@ -166,7 +180,7 @@ def main():
         claimedGeneralizationImprovement=False)
     from taiko_bot.recommendation_pilot.v2_prediction_r18 import holdout_report
     v2_holdout=holdout_report(v2,rhythm)
-    holdout_summary['limitation']='Frozen V1 leave-target-out residuals; other holdout-family labels were not removed from V1 training'
+    holdout_summary['limitation']='V1 leave-target-out residuals; other holdout-family labels were not removed from V1 training'
     comparison={}
     for model,items in previous['models'].items():
         baseline=[r['canonicalChartId'] for r in items]
@@ -178,7 +192,13 @@ def main():
     report=dict(schema='bot-r1.8-comparison/1',generatedAt=now.isoformat(),
         source=dict(inputRevision=input_revision,pbReportSha256=hashes[str(args.pb_report)],cohortReportSha256=hashes[str(args.cohort_report)],
             frozenModelsSha256=original_models,currentFingerprint=previous['source']['currentFingerprint'],
-            publicSourceInputs=deepcopy(previous['source']['publicSourceInputs']),v2=v2source,tjaMappingSha256=hashes[str(args.mapping)],tjaSources=sources),
+            publicSourceInputs=deepcopy(previous['source']['publicSourceInputs']),
+            v1=dict(artifactSha256=file_hash(args.v1_report),**{k:v for k,v in v1_artifact.items() if k!='predictions'}),v2=v2source,tjaMappingSha256=hashes[str(args.mapping)],tjaSources=sources),
+        scoringReference=dict(version=scoring_r18.VERSION,rollSpeedIPS=scoring_r18.ROLL_SPEED_IPS,
+            implementationSha256=file_hash(Path(scoring_r18.__file__)),
+            formula='max_combo * initial_points + effective_roll_hits(20 IPS) * 100',
+            v1='Core V1 recomputed from the same frozen Publication at fixed 20 IPS; historical M0-M3 unchanged',
+            v2='Predictions, local PB ratios, residual controls and targets use 20 IPS'),
         coverage=dict(crossValidation=cross['coverage'],rhythm=coverage),crossValidation=cross,
         rhythm=rhythm,personalRhythmProfile=profile,v2PersonalRhythmProfile=build_profile(v2_samples),independentHoldout=v2_holdout,v1LeaveChartOutResidual=holdout_summary,
         fusion=fusion,baselineModels=previous['models'],baselineComparison=comparison,ownerReview=focus,
@@ -188,7 +208,8 @@ def main():
         limitations=['R1.7.4 is absorbed here; no separate implementation or acceptance assumed.',
             'V2 implementation authorized by Owner; fixed experimental local-PB policy, no new Rating formula.',
             'V2 stable is a conservative cross-chart PB proxy, not observed repeat-play stability.',
-            'V2 has strict train-family holdout; frozen V1 is leave-target-out only. No fair split-matched improvement claim.',
+            'All R1.8 V1/V2 predictions and ceilings use 20 IPS; M0-M3 remain historical outputs.',
+            'V2 has strict train-family holdout; V1 is leave-target-out only. No fair split-matched improvement claim.',
             'Frozen PB observations are not future attempts; holdout tests chart residual association only.',
             'Confidence policies and 1% agreement tolerance are experimental; no personal probabilities.',
             'Cohort quantiles are references, not player limits. No quantile supplies a target score.',

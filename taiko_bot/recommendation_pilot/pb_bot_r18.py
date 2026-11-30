@@ -22,6 +22,8 @@ def parse(tail):
 
 def bound_rows(report, *, current, variant, kind, as_of):
     fingerprint=digest(current)
+    if report.get('scoringReference',{}).get('rollSpeedIPS')!=20:
+        raise ValueError('R1.8材料必须按20次/秒重算')
     if report.get('schema')!='bot-r1.8-comparison/1' or report.get('source',{}).get('currentFingerprint')!=fingerprint:
         raise ValueError('R1.8材料与当前成绩不一致')
     comparisons={r['canonicalChartId']:r for r in report['crossValidation']['rows']}
@@ -32,6 +34,9 @@ def bound_rows(report, *, current, variant, kind, as_of):
         if decision['confidence']=='Low' or kind=='pb_challenge' and decision['confidence']!='High':continue
         if target['executableTarget']!=row['selectedAction']['targetScore']:raise ValueError('target binding mismatch')
         p=comparisons[chart]['models'][target['sourceModel']]['modelSpecificEvidence'];e=p.get('evidence') or {}
+        if p.get('referenceRollSpeedIPS')!=20:raise ValueError('R1.8预测连打参数不一致')
+        reference=p.get('referenceScoreCeiling',p.get('scoreCeiling'))
+        if type(reference) is not int or target['executableTarget']>reference:continue
         if e.get('scope',{}).get('profile')!=fingerprint or row['action']!=row['selectedAction']['action']:
             raise ValueError('R1.8预测或动作绑定不一致')
         row['actionability']=evaluate(row['action'],e,as_of=as_of)

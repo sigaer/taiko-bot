@@ -14,8 +14,10 @@ def write_review(report,out):
         comparison.append('|'+name+'|'+'|'.join(str(v) for v in (counts.get('High',0),counts.get('Medium',0),counts.get('Low',0),
             audit['executable']['stable'],audit['executable']['pb_challenge'],len(m['stable']),len(m['pb_challenge'])))+'|')
     comparison += ['', '候选覆盖：'+str(report['coverage']['crossValidation']),
+        '当前计分参考：'+str(report.get('scoringReference',{})),
+        '个人残差匹配规则：'+str(report['personalRhythmProfile']['controls']),
         'V2 独立歌曲族留出：'+str({k:v for k,v in report['independentHoldout'].items() if k!='rows'}),
-        'V1 仅为冻结 leave-target-out 对照，训练集合与 V2 不同；不据此声称泛化改善。']
+        'V1 是按20秒速重算的 leave-target-out 对照，训练集合与 V2 不同；不据此声称泛化改善。']
     comparison+=['','|冻结基线|Full目标类型|新增|移出|保留换位|','|---|---|---:|---:|---:|']
     for model,kinds in report['baselineComparison'].items():
         for kind,d in kinds.items():comparison.append(f"|{model} + PB|{kind}|{len(d['added'])}|{len(d['removed'])}|{d['retainedRankChanged']}|")

@@ -12,6 +12,7 @@ from math import ceil, isfinite
 from .actionability import SCOPE_FIELDS
 from .actionability_r18 import V2_MODEL, V2_RULE
 from .personal_rhythm_r18 import split_family
+from .scoring_r18 import ROLL_SPEED_IPS
 
 FEATURES = ('sub_constant_1', 'main_constant', 'sub_constant_2', 'stamina',
             'handspeed', 'burst', 'complex', 'rhythm', 'total_notes', 'rollFraction')
@@ -68,7 +69,8 @@ class V2PBSession:
             personalPB=target['pb'], familyId=family, status='unavailable', evidence=None,
             scoreCeiling=ceiling, stableScoreEstimate=None, predictedPB=None,
             stableNeighborCount=0, pbNeighborCount=0, reliability=0,
-            scoreCeilingMeaning='Shared scoring mechanics at 35 roll hits/sec; not a physical maximum',
+            scoreCeilingMeaning=f'Shared scoring mechanics at {ROLL_SPEED_IPS} roll hits/sec; not a physical maximum',
+            referenceScoreCeiling=ceiling,referenceRollSpeedIPS=ROLL_SPEED_IPS,
             estimateSemantics=dict(stableScoreEstimate='personal-stable-score', predictedPB='personal-pb-score'),
             stableInterpretation='Conservative Q25 cross-chart PB ratio proxy; repeat-play stability unobserved',
             pbInterpretation='Q50 cross-chart PB ratio estimate; no future-attempt probability',
@@ -99,10 +101,11 @@ class V2PBSession:
         pb = min(ceiling, int(quantile(ratios, .5)*ceiling)//100*100)
         spread = quantile(ratios, .75)-quantile(ratios, .25)
         reliability = .8 if len(neighbors) >= 12 and neighbors[-1][0] <= .5 and spread <= .05 else .6
-        source_hash = digest(dict(v2=target['v2'], scoring=target['metadata'], dataset=self.dataset_revision))
+        source_hash = digest(dict(v2=target['v2'], scoring=target['metadata'], dataset=self.dataset_revision,
+                                 rollSpeedIPS=ROLL_SPEED_IPS))
         binding = {k:scope.get(k) for k in SCOPE_FIELDS}
         binding.update(canonicalChartId=chart, sourceHash=source_hash)
-        provenance = dict(sourceHash=source_hash, datasetSha256=self.dataset_revision,
+        provenance = dict(sourceHash=source_hash, datasetSha256=self.dataset_revision,rollSpeedIPS=ROLL_SPEED_IPS,
             targetExcludedFromCapacityAndNeighbors=True, currentPBUsedOnlyForDescription=True,
             notSuccessProbability=True, trainingFamilies=sorted(unique),
             split='r18-fixed-split: sha256 family mod4; train only',

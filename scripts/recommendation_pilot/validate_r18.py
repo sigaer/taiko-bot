@@ -11,7 +11,7 @@ sys.path.insert(0,str(ROOT));sys.dont_write_bytecode=True
 
 def main():
     parser=argparse.ArgumentParser()
-    for name in ('report','prior','qa','tja-root'):parser.add_argument('--'+name,type=Path,required=True)
+    for name in ('report','prior','qa','tja-root','v1-report'):parser.add_argument('--'+name,type=Path,required=True)
     args=parser.parse_args()
     from scripts.recommendation_pilot.evaluate_r172 import install_readonly_guard,file_hash
     install_readonly_guard(args.report.parent)
@@ -23,6 +23,7 @@ def main():
     from taiko_bot.recommendation_pilot.actionability import evaluate as original_evaluate
     from taiko_bot.recommendation_pilot.personal_rhythm_r18 import split_family
     from taiko_bot.recommendation_pilot import v2_prediction_r18
+    from taiko_bot.recommendation_pilot import scoring_r18
     from taiko_bot.recommendation_pilot.technical_features_r13 import _selected,_timeline
     from taiko_bot.recommendation_pilot.training_value import select_unbranched_section
     from taiko_bot.recommendation_pilot.cross_validation_r18 import compare
@@ -37,10 +38,15 @@ def main():
     assert len(cross)==report['coverage']['crossValidation']['union']
     for c in cross.values():assert compare(c['models']['V1'],c['models']['V2'])==c
     v2_source=report['source']['v2']
+    assert report['scoringReference']['rollSpeedIPS']==scoring_r18.ROLL_SPEED_IPS==20
+    assert file_hash(Path(scoring_r18.__file__))==report['scoringReference']['implementationSha256']
+    assert all(report[k]['controls']['sameCourseAndStar'] is False for k in ('personalRhythmProfile','v2PersonalRhythmProfile'))
     assert file_hash(Path(v2_prediction_r18.__file__))==v2_source['implementationSha256']
     assert file_hash(args.report.parent/'inputs/songs/constants_id_v2.csv')==v2_source['datasetSha256']
     for c in cross.values():
         p=c['models']['V2']['modelSpecificEvidence']
+        assert all(m['referenceRollSpeedIPS']==20 for m in c['models'].values())
+        assert c['models']['V1']['referenceScoreCeiling']==p.get('referenceScoreCeiling')
         if p.get('status')!='available':continue
         provenance=p['provenance'];train=set(provenance['trainingFamilies'])
         assert p['familyId'] not in train and all(split_family(f)=='train' for f in train)
@@ -54,6 +60,19 @@ def main():
     # Every historical M0–M3 action still has the exact original result after
     # factoring out the registration argument. No baseline output is rewritten.
     prior_rows={r['canonicalChartId']:r for r in prior['fullCandidates']}
+    v1_artifact=json.loads(args.v1_report.read_text())
+    assert file_hash(args.v1_report)==report['source']['v1']['artifactSha256']
+    assert v1_artifact['rollSpeedIPS']==20 and v1_artifact['hostParity']
+    assert file_hash(ROOT/'scripts/recommendation_pilot/predict_v1_r18.py')==v1_artifact['source']['implementationSha256']
+    assert file_hash(ROOT/'packages/sakura-taiko-core/core/recommendation/estimator.py')==v1_artifact['source']['coreSha256']
+    from taiko_bot.runtime.player.center.recommendation_support.score_estimator import _chart_resolver
+    resources=args.prior.parent/'inputs/songs'
+    resolve=_chart_resolver(resources/'taiko_goku_onis.json',resources/'song_data.json')
+    for chart,c in cross.items():
+        row=prior_rows[chart];original=v1_artifact['predictions'][chart];v1=c['models']['V1']['modelSpecificEvidence']
+        assert all(v1.get(k)==original.get(k) for k in ('stableScoreEstimate','predictedPB','scoreCeiling','evidence'))
+        reference=scoring_r18.score_ceiling(resolve(row['song_id'],row['level'],row['title']))
+        assert all(m['referenceScoreCeiling']==reference for m in c['models'].values())
     parity=0
     for items in prior['models'].values():
         for r in items:
@@ -71,7 +90,7 @@ def main():
                 if t['executableTarget'] is None:continue
                 model=c['models'][t['sourceModel']];target=t['executableTarget'];a=t['action'];p=model['modelSpecificEvidence']
                 assert target==model['stableScoreEstimate' if kind=='stable' else 'predictedPB']
-                assert c['personalPB']<target<=model['scoreCeiling'] and not t['reasons']
+                assert c['personalPB']<target<=min(model['scoreCeiling'],model['referenceScoreCeiling']) and not t['reasons']
                 assert evaluate(a['action'],p['evidence'],as_of=now)==a['actionability']
                 assert a['actionability']['readiness'] in ('ready_now','reasonable_stretch')
                 if t['crossesQ25ToQ75']:
@@ -100,6 +119,8 @@ def main():
     report['validation'].update(codeValidation='Code Validation Passed',targetedTests=tests,qaUnit=manifest['runId'],
         validatedExecutableActions=actions,frozenM0M1M2M3Unchanged=True,
         originalB4FrozenActionParity=parity,v2TrainHoldoutDisjoint=True,
+        residualMatchingCourseStarUnrestricted=True,referenceRollSpeedIPS=20,
+        allV1V2PredictionsRecomputedAt20IPS=True,referenceCeilingsRecomputed=True,
         v2HoldoutFamilies=report['independentHoldout']['families'],v2SourceAndDatasetBound=True,
         nekoTimelineParity='All 826 hit times and all measure end times match existing R1.3 reader <1us',
         holdoutFamilyDisjoint=True,ownerDecision=None,realSongOwnerReview='Pending')

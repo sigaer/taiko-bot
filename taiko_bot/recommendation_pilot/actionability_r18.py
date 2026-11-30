@@ -21,6 +21,8 @@ def target_action(row, target, kind, as_of):
     if (prediction.get('status') != 'available' or not evidence
             or type(target) is not int or target <= row['currentPB']):
         return None
+    reference=prediction.get('referenceScoreCeiling',prediction.get('scoreCeiling'))
+    if type(reference) is not int or target>reference:return None
     action = dict(evidence['scope'], intent='score_improvement', subtype='score_target',
                   horizon='near_term', target_score=target)
     action['targetHash'] = target_hash(action)

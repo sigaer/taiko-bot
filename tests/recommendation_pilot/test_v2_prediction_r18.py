@@ -30,6 +30,18 @@ def prediction(session, chart):
 
 
 class V2Tests(unittest.TestCase):
+    def test_twenty_ips_reference_preserves_frozen_core(self):
+        from taiko_bot.recommendation_pilot.scoring_r18 import score_ceiling
+        from sakura_taiko_core.recommendation.estimator import _score_ceiling_35ips,ROLL_SPEED_CAP
+        chart=dict(max_combo=1000,initial_points=1000,roll_total_seconds=2,balloon_hits=10)
+        self.assertEqual(score_ceiling(chart),1005000)
+        self.assertEqual(_score_ceiling_35ips(chart),1008000)
+        self.assertEqual(ROLL_SPEED_CAP,35)
+        special=dict(id=311,level=4,max_combo=1000,initial_points=1000,balloon_hits=444)
+        self.assertEqual(score_ceiling(special),1001000)
+        self.assertIsNone(score_ceiling(None))
+        self.assertIsNone(score_ceiling({'max_combo':1000}))
+
     def test_no_target_or_holdout_label_leakage(self):
         rows,args=fixture();target=rows[0]['canonicalChartId']
         p=prediction(V2PBSession(rows,**args),target)
@@ -89,7 +101,7 @@ class V2Tests(unittest.TestCase):
         r=prepare(r,None,NOW)
         fusion=run_fusion([r],cross['rows'],{},[],as_of=NOW)
         self.assertEqual(len(fusion['models']['V2 Only']['stable']),1)
-        report=dict(schema='bot-r1.8-comparison/1',source={'currentFingerprint':digest(current)},crossValidation=cross,fusion=fusion)
+        report=dict(schema='bot-r1.8-comparison/1',scoringReference={'rollSpeedIPS':20},source={'currentFingerprint':digest(current)},crossValidation=cross,fusion=fusion)
         self.assertEqual(len(bound_rows(report,current=current,variant='V2 Only',kind='stable',as_of=NOW)),1)
         holdout=holdout_report(predictions,{})
         self.assertGreater(holdout['count'],0)

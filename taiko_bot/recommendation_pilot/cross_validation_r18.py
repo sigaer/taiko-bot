@@ -32,6 +32,8 @@ def normalize(chart, current_pb, prediction, *, model, input_revision):
     return dict(model=model,canonicalChartId=chart,personalPB=current_pb,inputRevision=input_revision,
         status='available' if available else 'unavailable',candidateCovered=p.get('candidateCovered',p.get('status')=='available'),
         reasonCodes=sorted(set(reasons)),**values,estimateSemantics=p.get('estimateSemantics',{}),
+        referenceScoreCeiling=p.get('referenceScoreCeiling',p.get('scoreCeiling')),
+        referenceRollSpeedIPS=p.get('referenceRollSpeedIPS'),
         scoreCeilingMeaning=p.get('scoreCeilingMeaning'),modelSpecificEvidence=p,
         independentAlgorithm=p.get('independentAlgorithm'),notSuccessProbability=True)
 
@@ -47,7 +49,8 @@ def compare(v1, v2, *, agreement_fraction=.01):
         raise ValueError('comparison_scope_mismatch')
     valid=[v['status']=='available' for v in (v1,v2)]
     diffs={};reasons=[]
-    ceilings=[v['scoreCeiling'] for v in (v1,v2) if number(v['scoreCeiling']) and v['scoreCeiling']>0]
+    ceilings=[v.get('referenceScoreCeiling',v['scoreCeiling']) for v in (v1,v2)]
+    ceilings=[v for v in ceilings if number(v) and v>0]
     threshold=min(ceilings)*agreement_fraction if len(ceilings)==2 else None
     if all(valid):
         for key in ('stableScoreEstimate','predictedPB'):

@@ -56,7 +56,10 @@ def select_targets(row, comparison, *, variant, rhythm, fit, quality, as_of):
         if kind=='pb_challenge' and confidence!='High':blocked.append('challenge_requires_high_confidence')
         if target is None:blocked.append('model_estimate_missing')
         elif type(row.get('currentPB')) is not int or target<=row['currentPB']:blocked.append('no_positive_gain')
-        ceilings=[m['scoreCeiling'] for m in models if type(m.get('scoreCeiling')) is int]
+        ceilings=[min(m['scoreCeiling'],m.get('referenceScoreCeiling',m['scoreCeiling'])) for m in models
+                  if type(m.get('scoreCeiling')) is int and type(m.get('referenceScoreCeiling',m['scoreCeiling'])) is int]
+        if any(m.get('referenceScoreCeiling',m.get('scoreCeiling')) is None for m in models):
+            blocked.append('reference_ceiling_unknown')
         if target is not None and (not ceilings or target>min(ceilings)):blocked.append('modeled_ceiling_exceeded_or_unknown')
         leap=(use_cohort and reference and type(row.get('currentPB')) is int and row['currentPB']<cohort['q25']
             and target is not None and target>cohort['q75'])
