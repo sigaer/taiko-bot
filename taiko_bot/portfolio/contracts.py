@@ -45,7 +45,7 @@ class ChartContext:
     title: str
     course: int
     stars: int
-    current_pb: int
+    current_pb: int | None
     record: Mapping  # exact latest Publication row
     evidence: Mapping  # row, decision, prediction, rhythm, personal_rhythm, feature
     cohort: CohortEvidence = field(default_factory=CohortEvidence)
@@ -61,7 +61,7 @@ class PlayerSnapshot:
     fingerprint: str
     catalog_revision: str
     as_of: str
-    charts: tuple[ChartContext, ...]  # CN-playable, unambiguous played charts
+    charts: tuple[ChartContext, ...]  # CN-playable played charts and the eligible legacy specialist shortlist
     context: Mapping  # module-specific precomputed inputs from this same snapshot
 
     def __post_init__(self):

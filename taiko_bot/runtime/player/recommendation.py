@@ -102,6 +102,16 @@ async def taikorec_handle(matcher: Matcher, event: Event):
         provider.verify(private)
         delivery = entry.AuthorizedDelivery(matcher, provider, private)
         text = entry.helpers.extract_plain_text(event)
+        from taiko_bot.portfolio.bot import configured_request, handle as portfolio_reply
+        portfolio = configured_request(text, ALIASES, PROFILE)
+        if portfolio is not None:
+            request, location = portfolio
+            targets = import_module('.center.recommendation_support.target_recommend', __package__)
+            message = portfolio_reply(request, private, thaw(private.current), targets.BASE/'songs',
+                                      lambda: provider.verify(private), location)
+            provider.verify(private)
+            await entry.helpers._finish_text_reply(delivery, event, message)
+            return
         pilot_tail = re.match(rf'^(?:{ALIASES})\s+(试点(?:\s|$).*|反馈(?:\s|$).*)$', text, re.IGNORECASE)
         if pilot_tail:
             from taiko_bot.recommendation_pilot.host import handle

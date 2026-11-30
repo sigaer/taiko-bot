@@ -105,6 +105,12 @@ def _rank(snapshot, profile, *, use_rhythm):
     families = set()
     # Reserve three distinct songs for weaknesses, then let all supported
     # dimensions compete. Reuse legacy suggestions where the evidence fits.
+    # Cover distinct identified axes when a supported exercise exists for each.
+    for dim in profile['weak']:
+        option = next((item for item in options if item.dimension == dim and item.chart.family not in families), None)
+        if option and len(selected) < 3:
+            selected.append(option)
+            families.add(option.chart.family)
     for weak_only, limit in ((True, 3), (False, 6)):
         for item in options:
             if len(selected) >= limit:
@@ -187,6 +193,9 @@ def generate(snapshot):
                       sixFeatures=[_description(i) for i in six], rhythmFeatures=[_description(i) for i in full],
                       legacyToSix=_diff(baseline, six_ids), sixToRhythm=_diff(six_ids, full_ids),
                       legacyToRhythm=_diff(baseline, full_ids))
+    legacy_union = list(dict.fromkeys(cid for ranked in profile['legacy'].values() for cid in ranked))
+    comparison.update(fullLegacyToSix=_diff(legacy_union, six_ids),
+                      fullLegacyToRhythm=_diff(legacy_union, full_ids))
     weak_count = sum(bool(a.weak_dimensions) for a in actions)
     return ModuleResult('specialist', tuple(actions), dict(
         weakDimensions=profile['weak'], weakCount=weak_count, weakShortfall=max(0, 3-weak_count),

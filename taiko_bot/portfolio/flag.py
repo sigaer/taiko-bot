@@ -1,7 +1,7 @@
 """Next observed score badge, using Core's scoreline, target owner and rank gate."""
 from collections import Counter
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 
@@ -178,6 +178,8 @@ def generate(snapshot):
             f'{RANK_DISPLAY[rank - 1]}，当前 {chart.current_pb} 分', f'取得{badge}',
             f'距下一档{badge}差 {threshold - chart.current_pb} 分', EvidenceBundle('高' if ready else '中', summary,
                 dict(observedRank=rank - 1, targetRank=rank, scoreline=threshold,
+                     b4ValidUntil=(datetime.fromisoformat(chart.evidence['prediction']['V1']['evidence']['prediction']['featureCutoff'])
+                                   + timedelta(days=30)).isoformat(),
                      evaluator='core-score-target-reach', rollSpeedIPS=ROLL_SPEED_IPS), b4),
             RecommendationLifecycle('best_score_rank', rank), target=threshold)
         results.append(((not ready, -row['evaluator_index'], -row['band_index'], chart.chart_id), action))

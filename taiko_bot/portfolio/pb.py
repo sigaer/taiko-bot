@@ -1,5 +1,5 @@
 """Stable PB from the full played pool and frozen R1.9.1 decision ledger."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from taiko_bot.recommendation_pilot.actionability import evaluate, target_hash
 from taiko_bot.recommendation_pilot.ranking_r19 import rank
@@ -51,6 +51,8 @@ def _recommend(chart, ranked, stable, challenge):
               actionability=stable['actionability'])
     details = dict(models=model_values, cohort=cohort, cohortSource=chart.evidence['row']['cohort'].get('source'),
                    rhythm=d['personalRhythm']['status'], scoreCeiling=chart.evidence['row']['scoreCeiling'],
+                   b4ValidUntil=(datetime.fromisoformat(chart.evidence['prediction']['V1']['evidence']['prediction']['featureCutoff'])
+                                 + timedelta(days=30)).isoformat(),
                    referenceRollIPS=20, stableSource=ranked['sourceModel'],
                    challengeB4=challenge['actionability'] if challenge else None)
     return RecommendationAction('pb', chart.chart_id, 'stable_pb', f'当前 PB {chart.current_pb:,}',
@@ -90,5 +92,5 @@ def generate(snapshot):
     for item in ranked:
         chart, stable, challenge = eligible[item['canonicalChartId']]
         candidates.append(_recommend(chart, item, stable, challenge))
-    return ModuleResult('pb', tuple(candidates), dict(playedCharts=len(snapshot.charts),
+    return ModuleResult('pb', tuple(candidates), dict(playedCharts=sum(c.current_pb is not None for c in snapshot.charts),
         stableSupported=len(eligible), rankedFamilies=len(candidates), challenge_only=challenge_only))

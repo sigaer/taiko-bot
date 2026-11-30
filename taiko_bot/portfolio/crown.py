@@ -131,7 +131,8 @@ def generate(snapshot):
             reason = f'现有{goal}评估结合个人能力和谱面要求，成绩记录中的差距为{row["gap"]}。'
             summary = '皇冠状态及判定记录支持练习'
             confidence = '中'
-        evidence = EvidenceBundle(confidence, summary, dict(core=plain(row), readiness=readiness), b4)
+        evidence = EvidenceBundle(confidence, summary, dict(core=plain(row), readiness=readiness,
+                b4ValidUntil=snapshot.as_of if b4 else None), b4)
         action = RecommendationAction('crown', chart.chart_id, kind, status, goal, reason, evidence,
                                       RecommendationLifecycle(FIELDS[kind], 1))
         rank = ({'ready_now': 0, 'reasonable_stretch': 1}.get(readiness, 2),
