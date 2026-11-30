@@ -16,6 +16,14 @@ def handle(tail, *, actor, principal, current, profile, verify):
         return '推荐试点尚未启用；原推荐命令仍可使用。'
     if profile != 'center':
         return '本轮试点仅支持中心 Bot；客户端仍使用原推荐。'
+    if tail.split()[:2] == ['试点', 'R1.7.3']:
+        from .pb_bot_r173 import handle as handle_pb
+        targets = import_module('taiko_bot.runtime.player.center.recommendation_support.target_recommend')
+        try:
+            return handle_pb(tail, current=current, root=targets.BASE,
+                bundle_path=os.getenv('TAIKO_R173_PB_BUNDLE'), verify=verify)
+        except (OSError, ValueError, TypeError, KeyError):
+            return 'PB试点材料不可用或已过期。用法：推荐歌曲 试点 R1.7.3 M0|M1|M2|M3 PB [1-4页]；原推荐仍可使用。'
     from taiko_bot.settings import get_settings
     store = FeedbackStore(get_settings().storage_dir / 'recommendation-pilot')
     if tail.startswith('反馈'):

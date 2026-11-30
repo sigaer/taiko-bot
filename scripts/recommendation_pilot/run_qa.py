@@ -101,6 +101,8 @@ if '--r172-math-only' in sys.argv:
 if '--r172-evidence-only' in sys.argv:
     patterns = ('test_local_evidence_r172.py',)
 suite = unittest.TestSuite()
+if '--r173-only' in sys.argv:
+    patterns = ('test_pb_r173.py', 'test_pb_bot_r173.py', 'test_baseline.py', 'test_actionability_r11.py', 'test_host.py')
 if '--report-only' not in sys.argv:
     for pattern in patterns:
         suite.addTests(unittest.defaultTestLoader.discover(str(ROOT / 'tests/recommendation_pilot'), pattern=pattern))
@@ -112,7 +114,7 @@ if result.wasSuccessful() and not violations and {'--optimization-only', '--eval
     if '--write-r11-report' in sys.argv:
         from evaluate_r11 import write_reports
         write_reports(ROOT / 'docs/recommendation-optimization')
-if result.wasSuccessful() and not violations and not {'--bot-only', '--handoff-only', '--optimization-only', '--evaluation-r11-only', '--matching-r11-only', '--r11-only', '--r12-only', '--r12-unit-only', '--r13-only', '--r13-unit-only', '--r14-only', '--r14-unit-only', '--r15-only', '--r15-unit-only', '--r16-only', '--r16-unit-only', '--r17-only', '--r17-material-only', '--r171-only', '--r171-inputs-only', '--r171-render-only', '--r172-only', '--r172-reader-only', '--r172-math-only', '--r172-evidence-only'}.intersection(sys.argv):
+if result.wasSuccessful() and not violations and not {'--r173-only', '--bot-only', '--handoff-only', '--optimization-only', '--evaluation-r11-only', '--matching-r11-only', '--r11-only', '--r12-only', '--r12-unit-only', '--r13-only', '--r13-unit-only', '--r14-only', '--r14-unit-only', '--r15-only', '--r15-unit-only', '--r16-only', '--r16-unit-only', '--r17-only', '--r17-material-only', '--r171-only', '--r171-inputs-only', '--r171-render-only', '--r172-only', '--r172-reader-only', '--r172-math-only', '--r172-evidence-only'}.intersection(sys.argv):
     from evaluate import build_report
     report = build_report()
     (Path(os.environ['QA_EVIDENCE_DIR']) / 'comparison.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
