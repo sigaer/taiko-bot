@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.dan_grades import with_dan_promotion
 from . import lifecycle_host as host
 from ..lifecycle_authority import lifecycle_boundary, delivery_for
 
@@ -62,7 +63,7 @@ async def update_handle(event: MessageEvent):
     if not update_result.get('ok'):
         await _finish_text_reply(update,event,str(update_result.get('message') or '更新失败，怎么回事呢？'))
         return
-    success_message = '更新成功！'
+    success_message = with_dan_promotion("更新成功！", update_result)
     success_message += ('\n已展示全部变更。' if show_all_changes else '\n默认每项最多展示5个；查看全部请使用“taikoupdate all”或“更新广场 全部”。')
     image = update_result.get('image')
     if image is not None:

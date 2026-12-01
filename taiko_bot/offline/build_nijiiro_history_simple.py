@@ -252,6 +252,19 @@ def difficulty_to_level(title: str, difficulty_text: str) -> str:
 
 
 def parse_song_table_rows(table: Any, region: str) -> List[Dict[str, Any]]:
+    # Some years insert BPM before the maximum combo column. Bind to the
+    # header instead of assuming column 3 is always the chart's note count.
+    header_rows = expand_table_rows(table.find("thead") or table)
+    note_column = None
+    for header in header_rows:
+        for column, text in enumerate(header):
+            if "最大コンボ数" in re.sub(r"\s+", "", text):
+                note_column = column
+                break
+        if note_column is not None:
+            break
+    if note_column is None:
+        raise ValueError("song table is missing the maximum combo header")
     body_rows = expand_table_rows(table.find("tbody") or table)
     grouped: Dict[int, List[List[str]]] = defaultdict(list)
     for row in body_rows:
@@ -280,12 +293,17 @@ def parse_song_table_rows(table: Any, region: str) -> List[Dict[str, Any]]:
 
     songs: List[Dict[str, Any]] = []
     for order, row in enumerate(chosen_rows, start=1):
+        if note_column >= len(row):
+            raise ValueError("song table row is missing its maximum combo cell")
+        note_count = safe_int(re.sub(r"[^\d]", "", row[note_column]), 0)
+        if note_count <= 0:
+            raise ValueError("song table has an invalid maximum combo count")
         songs.append(
             {
                 "order": order,
                 "title": clean_text(row[1]),
                 "difficulty": clean_text(row[2]),
-                "noteCount": safe_int(re.sub(r"[^\d]", "", row[3]), 0),
+                "noteCount": note_count,
             }
         )
     return songs

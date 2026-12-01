@@ -61,7 +61,7 @@ def synthetic_wahlap(update, identity, payload):
     def get(url, **kwargs):
         assert kwargs.get("timeout") == (5, 30)
         assert url.endswith("/" + identity)
-        return response({"data": payload.get("achievement", {})} if "/achievement/" in url else {"data": []})
+        return response({"data": payload.get("achievement", {})} if "/achievement/" in url else {"data": payload.get("dojo", [])})
     update.requests = types.SimpleNamespace(post=post, get=get)
 
 
