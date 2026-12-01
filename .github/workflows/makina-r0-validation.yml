@@ -38,6 +38,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: makina-r0.1.1-simulation
-          path: \${{ runner.temp }}/makina-reports/
+          path: ${{ runner.temp }}/makina-reports/
           if-no-files-found: error
           retention-days: 14
