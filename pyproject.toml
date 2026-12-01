@@ -81,3 +81,4 @@ py-modules = ["bot", "bot_core", "bot_gateway", "bot_pool_metrics", "taiko_data_
 [tool.setuptools.package-data]
 "taiko_bot.runtime.public" = ["images/*.jpg"]
 "taiko_bot.offline" = ["growth-compatibility.dat", "schemas/*.json", "annual_summary/data/*.json"]
+"taiko_bot.makina" = ["rules.v1.json"]

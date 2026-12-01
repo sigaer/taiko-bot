@@ -6,11 +6,13 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 from uuid import uuid4
 
 from .batch_selection import select, select_display, shortfalls
 from .contracts import QUOTAS
 
+_ENV_MAKINA = object()
 _METADATA = ('catalogRevision', 'cohortRevision', 'coreVersion', 'modelVersions', 'scoringAssumption')
 
 
@@ -49,12 +51,13 @@ def _record(db, event):
 
 
 class BatchStore:
-    def __init__(self, root, player_id):
+    def __init__(self, root, player_id, *, makina_root=_ENV_MAKINA):
         self.player_id = str(player_id)
         if not self.player_id:
             raise ValueError('missing player identity')
         encoded = urlsafe_b64encode(self.player_id.encode()).decode().rstrip('=')
         self.path = Path(root) / ('player-' + encoded + '.sqlite3')
+        self.makina_root = os.getenv('TAIKO_MAKINA_STATE') if makina_root is _ENV_MAKINA else makina_root
 
     @classmethod
     def enrolled(cls, root):
@@ -246,7 +249,11 @@ class BatchStore:
                 result = self._view(db, row, material, state)
             if verify:
                 verify()
-            return result
+            captured_sequence = row['sequence'] if same else sequence
+        if self.makina_root:
+            from .makina_display import record_displays
+            record_displays(self.makina_root, self.player_id, result, captured_sequence)
+        return result
 
     def _current_display_batch(self, snapshot_id, fingerprint, eligible, *, sequence=None):
         """Read just the current, still-offered display actions without recording a delivery."""
@@ -270,6 +277,89 @@ class BatchStore:
                         catalogRevision=material['catalogRevision'], cohortRevision=material['cohortRevision'],
                         displayActions=[by_id[k] for k in state['displayIds']
                                         if by_id[k]['chart_id'] in eligible and k not in state['invalidated']])
+
+    def makina_display(self, grant):
+        """Read only persisted display fields. This query cannot reselect or write."""
+        from taiko_bot.makina.native import NativeGrant
+
+        if not isinstance(grant, NativeGrant):
+            raise PermissionError("missing native Makina grant")
+        grant.verify(self.player_id)
+        if not self.makina_root or not self.exists():
+            return ()
+        with self._transaction(read=True) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='batches' AND type='table'").fetchone():
+                return ()
+            row = db.execute("""
+                SELECT id, snapshot, sequence, fingerprint,
+                       json_extract(material,'$.catalogRevision') AS revision,
+                       json_extract(state,'$.displayIds') AS ids,
+                       (json_type(state,'$.assignedIds')='array'
+                        AND json_type(state,'$.invalidated')='array'
+                        AND NOT EXISTS (
+                            SELECT 1 FROM json_each(state,'$.displayIds') AS shown
+                            WHERE NOT EXISTS (SELECT 1 FROM json_each(state,'$.assignedIds') AS assigned
+                                              WHERE assigned.value=shown.value)
+                               OR EXISTS (SELECT 1 FROM json_each(state,'$.invalidated') AS removed
+                                          WHERE removed.value=shown.value)
+                        )) AS assigned
+                FROM batches ORDER BY rowid DESC LIMIT 1
+            """).fetchone()
+            expected = (grant.publication_id, grant.sequence, grant.fingerprint, grant.catalog_revision)
+            if (row is None or not row['assigned']
+                    or tuple(row[k] for k in ('snapshot', 'sequence', 'fingerprint', 'revision')) != expected):
+                return ()
+            ids = json.loads(row['ids']) if row['ids'] is not None else None
+            if (not isinstance(ids, list) or not all(isinstance(k, str) for k in ids)
+                    or len(set(ids)) != len(ids)):
+                return ()
+            from taiko_bot.makina.display_receipts import read_display
+            scope = dict(batchId=row['id'], publicationId=row['snapshot'], sequence=row['sequence'],
+                         fingerprint=row['fingerprint'], catalogRevision=row['revision'])
+            cards = [read_display(self.makina_root, self.player_id, scope, key) for key in ids]
+            if any(card is None for card in cards):
+                return ()
+            actions = tuple(c for c in cards if c['chartId'] in grant.eligible)
+        grant.verify(self.player_id)
+        return actions
+
+    def makina_action_status(self, grant, action):
+        """Check original assignment even when the owner has since rotated or changed batches."""
+        from taiko_bot.makina.native import NativeGrant
+
+        if not isinstance(grant, NativeGrant):
+            raise PermissionError("missing native Makina grant")
+        grant.verify(self.player_id)
+        try:
+            mode = self.path.lstat().st_mode
+        except FileNotFoundError:
+            return 'missing'
+        if not stat.S_ISREG(mode):
+            raise ValueError('invalid player batch path')
+        # OS/driver/read failures propagate, rolling back a settlement. Clear
+        # absence of the original scoped assignment is a system invalidation.
+        with self._transaction(read=True) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='batches' AND type='table'").fetchone():
+                return 'missing'
+            row = db.execute("""
+                SELECT EXISTS (SELECT 1 FROM json_each(state,'$.invalidated') WHERE value=?)
+                FROM batches
+                WHERE id=? AND snapshot=? AND sequence=? AND fingerprint=?
+                  AND json_extract(material,'$.catalogRevision')=?
+                  AND json_type(state,'$.assignedIds')='array'
+                  AND json_type(state,'$.invalidated')='array'
+                  AND json_type(state,'$.displayIds')='array'
+                  AND EXISTS (SELECT 1 FROM json_each(state,'$.assignedIds') WHERE value=?)
+            """, (action['actionId'], action['batchId'], action['publicationId'], action['sequence'],
+                  action['fingerprint'], action['catalogRevision'], action['actionId'])).fetchone()
+        grant.verify(self.player_id)
+        if row is None:
+            return 'missing'
+        from taiko_bot.makina.display_receipts import read_display
+        original = read_display(self.makina_root, self.player_id, action, action['actionId'])
+        if original != action:
+            return 'missing'
+        return 'revoked' if row[0] else 'available'
 
     def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None):
         """Collapsed Viewer projection for a caller with a verified visibility grant."""

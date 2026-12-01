@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo
 from .crown import FIELDS as CROWN_FIELDS, _count, is_completed
 from .outcome_metrics import metrics
 
-__all__ = ['observe', 'carry_counter_epochs', 'settle', 'metrics']
+__all__ = ['observe', 'carry_counter_epochs', 'source_interval_delta', 'goal_state',
+           'source_time', 'settle', 'metrics']
 
 SCORE_FIELDS = ('high_score', 'best_score_rank', 'good_cnt', 'ok_cnt', 'ng_cnt',
                 'pound_cnt', 'combo_cnt', 'stage_cnt', *CROWN_FIELDS.values())
@@ -14,7 +15,7 @@ CUMULATIVE = ('high_score', 'best_score_rank', 'stage_cnt', *CROWN_FIELDS.values
 GAME_ZONE = ZoneInfo('Asia/Shanghai')
 
 
-def _clock(value):
+def source_time(value):
     if not isinstance(value, str):
         return None
     try:
@@ -24,7 +25,15 @@ def _clock(value):
     return timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=GAME_ZONE)
 
 
-def observe(current, chart_ids):
+def row_chart_id(row):
+    if not isinstance(row, Mapping):
+        return None
+    song = _count(row, 'song_no') if 'song_no' in row else _count(row, 'song_id')
+    level = _count(row, 'level')
+    return f'song:{song}:course:{level}' if song and level else None
+
+
+def observe(current, chart_ids, *, require_unique=False):
     """Project only requested chart keys; absence and conflicting duplicates stay unknown."""
     meta = current.get('_meta') or {}
     account = str(meta.get('source_account') or meta.get('sourceAccount') or '')
@@ -36,19 +45,18 @@ def observe(current, chart_ids):
     observations = {cid: dict(provenance, state='missing', record={}, lastPlayAt=None)
                     for cid in chart_ids}
     for row in current.get('songs') or ():
-        if not isinstance(row, Mapping):
-            continue
-        song = _count(row, 'song_no') if 'song_no' in row else _count(row, 'song_id')
-        level = _count(row, 'level')
-        chart = observations.get(f'song:{song}:course:{level}')
+        chart = observations.get(row_chart_id(row))
         if chart is None or chart['state'] == 'ambiguous':
             continue
         record = {key: _count(row, key) for key in SCORE_FIELDS}
         last = row.get('update_datetime')
-        if chart['state'] == 'present' and (chart['record'], chart['lastPlayAt']) != (record, last):
+        if chart['state'] == 'present' and (require_unique or
+                (chart['record'], chart['lastPlayAt']) != (record, last)):
             chart.update(state='ambiguous', record={}, lastPlayAt=None)
         else:
             chart.update(state='present', record=record, lastPlayAt=last)
+            if require_unique and provenance['source'] == 'hiroba':
+                chart['sourceCrown'] = row.get('_hiroba_crown')
     return observations
 
 
@@ -73,7 +81,7 @@ def carry_counter_epochs(previous, observations):
     return observations
 
 
-def _source_delta(old, new, player):
+def source_interval_delta(old, new, player):
     if (new['source'] not in ('wahlap', 'hiroba') or new['sourceAccount'] != str(player)
             or new['topology'] or not _same_lineage(old, new)):
         return None
@@ -98,9 +106,9 @@ def _source_delta(old, new, player):
 
 
 def _attempt_window(old, new, player, delivery, as_of):
-    delta = _source_delta(old, new, player)
+    delta = source_interval_delta(old, new, player)
     result = dict(sourceIntervalAttempts=delta, postDeliveryAttempts=None, attempted=None)
-    sent, end, now = _clock(delivery), _clock(new.get('syncedAt')), _clock(as_of)
+    sent, end, now = source_time(delivery), source_time(new.get('syncedAt')), source_time(as_of)
     if sent is None or end is None or now is None or not sent < end <= now:
         return result
     if delta == 0:
@@ -110,11 +118,11 @@ def _attempt_window(old, new, player, delivery, as_of):
     # Wahlap supplies the chart's last update. A multi-play counter interval
     # can straddle delivery. One bounded last play proves attendance, not when
     # each play occurred. Hiroba sets this field to scraper capture time.
-    last = _clock(new.get('lastPlayAt'))
+    last = source_time(new.get('lastPlayAt'))
     if last is None or last > end or not _same_lineage(old, new):
         return result
     if delta is not None and delta > 0:
-        start = _clock(old.get('syncedAt'))
+        start = source_time(old.get('syncedAt'))
         if start is None or not start < last <= end:
             return result
         if last < sent:
@@ -130,7 +138,7 @@ def _attempt_window(old, new, player, delivery, as_of):
     return result
 
 
-def _goal_state(action, record):
+def goal_state(action, record):
     rule = action.get('lifecycle') or {}
     if action['module'] == 'crown' and action['kind'] in CROWN_FIELDS:
         if is_completed(action['kind'], record):
@@ -185,9 +193,9 @@ def settle(batch, before, after, source_id, timestamp):
             record('AttemptRecorded', dict(decision, evidence='chart-counter', source=new['source']))
         if improved:
             record('ScoreImproved', dict(previousPB=a, currentPB=b))
-        was_met, is_met = _goal_state(action, left), _goal_state(action, right)
+        was_met, is_met = goal_state(action, left), goal_state(action, right)
         achieved = (comparable and was_met is False and is_met is True
-                    and _goal_state(action, floor) is not True)
+                    and goal_state(action, floor) is not True)
         changed = comparable and left != right
         newly_observed = _same_lineage(old, new) and old['state'] == 'missing' and new['state'] == 'present'
         progress = _partial_progress(action, left, right, improved) if comparable and was_met is False else None

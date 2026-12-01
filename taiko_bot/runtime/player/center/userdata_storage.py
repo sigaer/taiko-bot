@@ -103,6 +103,7 @@ def save_userdata(
     *,
     source: Optional[str] = None,
     publication_store: Optional[PublicationStore] = None,
+    on_commit=None,
 ) -> None:
     user_id = str(user_id).strip()
     if not user_id:
@@ -115,7 +116,7 @@ def save_userdata(
         if publication_store.identity != user_id:
             raise PublicationError("Acquisition source does not match its lease")
         publication_store.collect()
-        _save_userdata_locked(publication_store, user_id, userdata, source=source)
+        _save_userdata_locked(publication_store, user_id, userdata, source=source, on_commit=on_commit)
         return
 
     store = PublicationStore(os.getenv("TAIKO_USERDATA_DIR") or TAIKO_SONG_DIR, user_id)
@@ -123,7 +124,7 @@ def save_userdata(
         # Collect before the mutation; maintenance failure cannot misreport an
         # already committed score sync as an unsuccessful acquisition.
         store.collect()
-        _save_userdata_locked(store, user_id, userdata, source=source)
+        _save_userdata_locked(store, user_id, userdata, source=source, on_commit=on_commit)
 
 def _history_filename(observed_at, existing_names):
     existing_names = set(existing_names)
@@ -136,7 +137,7 @@ def _history_filename(observed_at, existing_names):
         candidate += timedelta(microseconds=1)
 
 
-def _save_userdata_locked(store, user_id, userdata, *, source=None):
+def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=None):
     reader = store.reader()
 
     now = datetime.now()
@@ -285,10 +286,22 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None):
         }
 
     delta_snapshot["_meta"]["content_sha256"] = _content_hash(delta_snapshot)
-    store.commit({
+    committed = store.commit({
         "current": payload.encode("utf-8"),
         "history/" + history_name: json.dumps(delta_snapshot, ensure_ascii=False, indent=4).encode("utf-8"),
     })
+
+    def notify(manifest):
+        try:
+            on_commit(manifest, song_list)
+        except Exception:
+            # An optional consumer must not change the result of a successful
+            # authoritative score write. Its missing receipt is an unknown.
+            import logging
+            logging.getLogger(__name__).exception("Optional score observation receipt unavailable")
+
+    if on_commit is not None:
+        notify(committed)
 
     # Persist the daily value at snapshot creation, before future model changes.
     # A chart failure must not turn a successfully saved score sync into a retry.
@@ -298,3 +311,15 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None):
     except Exception:
         import logging
         logging.getLogger(__name__).exception("Daily ability capture failed")
+
+    if on_commit is not None:
+        # A daily-ability update may advance the commit without changing the
+        # current score object. Bind that receipt explicitly under the same EX.
+        try:
+            latest = store.view()
+            if (latest and latest['commitId'] != committed['commitId']
+                    and latest['files']['current'] == committed['files']['current']):
+                notify(latest)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Optional daily score observation receipt unavailable")

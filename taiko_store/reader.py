@@ -26,6 +26,18 @@ class ScoreReadView:
         return None if self.manifest is None else {
             "sequence": self.manifest["sequence"], "commitId": self.manifest["commitId"]}
 
+    def parent(self, *, max_metadata_bytes):
+        """Open only the immediate verified ancestor of this live managed view."""
+        self._check()
+        parent_id = (self.manifest or {}).get("previousCommitId")
+        if not parent_id:
+            return None
+        parent = self.store._read_json(self.store.commits / (parent_id + ".json"), limit=max_metadata_bytes)
+        self.store._validate_manifest(parent)
+        if parent["commitId"] != parent_id or parent["sequence"] + 1 != self.manifest["sequence"]:
+            raise PublicationError("Invalid parent publication")
+        return ScoreReadView(self.store, parent, self.token)
+
     def _legacy_bytes(self, key):
         path = self.store._projection_path(key)
         if key.startswith("history/"):
