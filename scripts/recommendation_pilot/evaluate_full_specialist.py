@@ -90,7 +90,7 @@ def run(args):
     old_actions=FrozenModule('specialist',archive).generate(snapshot).candidates
     old={(g.chart_id,g.kind.removeprefix('train_')):g for g in old_actions}
     plug=SpecialistSelection(selected,rows,charts,weak,old)
-    bundle,accuracy,_=compose_reviewed(snapshot,archive,latest,specialist_plugin=plug,round_number=6)
+    bundle,accuracy,_=compose_reviewed(snapshot,archive,latest,specialist_plugin=plug,round_number=7)
     check([(c['chart_id'],g['kind'].removeprefix('train_')) for c,g in module_rows(bundle,'specialist')]==selected,
           'composed specialty differs from evaluated selection')
     pages=previews(bundle)

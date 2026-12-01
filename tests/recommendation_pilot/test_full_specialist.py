@@ -130,6 +130,36 @@ class IndexedSpecialistTests(unittest.TestCase):
         ranks['stamina'].reverse()
         self.assertIn(('1','stamina'),select(ranks,[AXIS,'burst','speed'],charts,axes))
 
+    def test_precision_coverage_bands_preserve_tiers_and_indirect_candidates(self):
+        from taiko_bot.portfolio.precision_fit import rank_key, rank_full_precision
+
+        def candidate(cid, whole, quarter, last_four, *, other_load=.8, stage='巩固'):
+            timing = dict(whole={'stable': whole}, patternStability=.90,
+                          quarters=[{'stable': min(whole, quarter)}]*4,
+                          lastQuarter={'stable': quarter}, lastFourBars={'stable': last_four})
+            row = dict(timeline=timing, stage=stage, load=.9, otherLoads={'speed': other_load})
+            return rank_key((cid, row), miss_rate=0)
+
+        keys = [
+            candidate('indirect-leader', .969, .98, .98),
+            candidate('direct-uneven-tail', .9686, 1, .83),
+            candidate('direct-steady-tail', .968, .91, .92),
+            # Close to the previous entry, outside the band anchored at .969.
+            candidate('next-band', .9679, 1, 1),
+            # Exact ties between indirect charts still have a reproducible order.
+            candidate('indirect-b', .96, .92, .92),
+            candidate('indirect-a', .96, .92, .92),
+            # Same whole coverage, distinct original fit tiers.
+            candidate('challenge', .969, 1, 1, stage='挑战'),
+            candidate('secondary', .969, 1, 1, other_load=.95),
+        ]
+        observed = {'direct-uneven-tail', 'direct-steady-tail', 'next-band', 'challenge', 'secondary'}
+        expected = ['direct-steady-tail', 'direct-uneven-tail', 'indirect-leader', 'next-band',
+                    'indirect-a', 'indirect-b', 'challenge', 'secondary']
+        for order in (keys, reversed(keys)):
+            self.assertEqual(rank_full_precision(order, observed), expected)
+        self.assertEqual(rank_full_precision([], {}), [])
+
     def test_precision_mixed_colours_need_independent_pressure(self):
         from taiko_bot.portfolio.specialist_v2_fit import precision_mix_coverage
         def coverage(broad,repeat,rapid):

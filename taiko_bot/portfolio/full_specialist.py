@@ -1,7 +1,7 @@
 """Specialist replay over the catalog index; only personal evidence is player scoped."""
 from collections import Counter
 from .contracts import EvidenceBundle, ModuleResult, RecommendationAction
-from .precision_fit import rank_key, structure_issues
+from .precision_fit import rank_full_precision, rank_key, structure_issues
 from .specialist_similar import judgements, references
 from .specialist_v2 import LABELS
 from .specialist_v2_fit import PHYSICAL, PRACTICE_FLOOR, fit
@@ -74,7 +74,10 @@ def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
                     eligible.append((key,cid))
             row['reasons']=list(dict.fromkeys(reasons))
             evaluations.setdefault(cid,{})[axis]=row
-        ranks[axis]=[cid for _,cid in sorted(eligible)]
+        if axis=='accuracy_power':
+            ranks[axis]=rank_full_precision((key for key,_ in eligible),observed)
+        else:
+            ranks[axis]=[cid for _,cid in sorted(eligible)]
         for rank,cid in enumerate(ranks[axis],1):
             evaluations[cid][axis]['rank']=rank
     from .specialist_structural_fit import extend_without_constants

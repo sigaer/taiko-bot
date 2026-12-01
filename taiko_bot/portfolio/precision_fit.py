@@ -1,6 +1,10 @@
 """Whole-chart precision practice on a frozen native V2 profile and complete judgement evidence."""
 import gzip
 import json
+from itertools import groupby
+from math import inf, nextafter
+from operator import attrgetter
+from typing import NamedTuple
 from .crown import _count
 from .specialist_v2_fit import PHYSICAL,fit
 from .precision_timeline import analyze
@@ -89,14 +93,52 @@ def evaluate(chart,profile,rating,structure,timeline,history):
                 timeline=timeline)
 
 
+# Coverage is stored as a fraction of active playing time (0.001 = 0.1 percentage points).
+PRECISION_COVERAGE_BAND = 0.001
+
+
+class PrecisionRankKey(NamedTuple):
+    secondary_demand: bool
+    challenge: bool
+    negative_whole_stability: float
+    negative_pattern_stability: float
+    negative_weakest_quarter: float
+    negative_closing_stability: float
+    max_other_load: float
+    miss_rate: float
+    load_distance: float
+    chart_id: str
+
+
 def rank_key(item, *, miss_rate=None):
-    cid,row=item
-    m=row['timeline']
+    cid, row = item
+    timeline = row['timeline']
     if miss_rate is None:
-        miss_rate=row['judgements']['ng']/m['notes']
-    # Compare independently interpretable criteria after admission, with no summed score.
-    # A primary precision demand with controllable technique is preferable to a
-    # secondary demand. Use the existing personal progression bands after that.
-    return (row['load']<max(row['otherLoads'].values()),row['stage']=='挑战',-m['whole']['stable'],-m['patternStability'],-min(q['stable'] for q in m['quarters']),
-            -min(m['lastQuarter']['stable'],m['lastFourBars']['stable']),max(row['otherLoads'].values()),
-            miss_rate,abs(row['load']-.96),cid)
+        miss_rate = row['judgements']['ng'] / timeline['notes']
+    other_load = max(row['otherLoads'].values())
+    return PrecisionRankKey(
+        row['load'] < other_load, row['stage'] == '挑战', -timeline['whole']['stable'],
+        -timeline['patternStability'], -min(q['stable'] for q in timeline['quarters']),
+        -min(timeline['lastQuarter']['stable'], timeline['lastFourBars']['stable']),
+        other_load, miss_rate, abs(row['load'] - .96), cid,
+    )
+
+
+def rank_full_precision(keys, observed):
+    """Within a coverage band prefer verified judgements, then the weaker closing window."""
+    bands = []
+    for _, tier in groupby(sorted(keys), key=attrgetter('secondary_demand', 'challenge')):
+        band = []
+        for candidate in tier:
+            if not band or candidate.negative_whole_stability > band_end:
+                band = []
+                bands.append(band)
+                # Anchor to the leader to avoid chaining. Include an exact-width gap
+                # even if floating-point subtraction rounded the boundary down.
+                band_end = nextafter(candidate.negative_whole_stability + PRECISION_COVERAGE_BAND, inf)
+            band.append(candidate)
+
+    def within_band(candidate):
+        return (candidate.chart_id not in observed, candidate.negative_closing_stability, candidate)
+
+    return [candidate.chart_id for band in bands for candidate in sorted(band, key=within_band)]
