@@ -60,6 +60,7 @@ def examples():
                 burst=dict(count=8,sourceHash='e'*64)))
         else:
             action.update(kind='full_combo',target=None,lifecycle=dict(field='full_combo_cnt',threshold=1))
+            raw['core'] = dict(kind='full_combo',gap='1 不可',index=.84)
             action['evidence']['b4'] = {}
         action['reason'] = {
             'pb': '稳定估计高于当前 PB，冻结的稳定目标比当前成绩高 10,000 分。',

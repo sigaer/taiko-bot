@@ -70,7 +70,8 @@
   "summary": "Core 根据本谱成绩记录评估皇冠目标。",
   "evidenceDetails": {
     "kind": "full_combo",
-    "gap": 3
+    "gap": "1 不可",
+    "index": 0.84
   },
   "lifecycle": {
     "field": "full_combo_cnt",

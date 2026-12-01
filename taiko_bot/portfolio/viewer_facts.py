@@ -147,12 +147,18 @@ def _specialist(action, raw):
 def project_facts(action, record):
     raw = action['evidence'].get('details') or {}
     module = action['module']
+    scope = (action['evidence'].get('b4') or {}).get('action') or {}
+    if 'canonicalChartId' in scope and scope['canonicalChartId'] != action.get('chart_id'):
+        raise ValueError('action evidence belongs to another chart')
+    if module in ('pb', 'flag') and 'target_score' in scope and scope['target_score'] != action['target']:
+        raise ValueError('action evidence belongs to another target')
     absent = {}
     if module == 'pb':
         values, absent = _pb(action, raw, record)
     elif module == 'flag':
         fit = raw.get('flagChallengeFit') or {}
-        scope = (action['evidence'].get('b4') or {}).get('action') or {}
+        if 'scoreline' in raw and raw['scoreline'] != action['target']:
+            raise ValueError('scoreline differs from frozen goal')
         values = dict(scorelineRevision=scope.get('sourceHash'), peakLoad=fit.get('peakLoad'),
                       localLoad=fit.get('localLoad'), completedBadges=fit.get('completedCount'))
     elif module == 'specialist':

@@ -28,6 +28,13 @@ class FrozenFacts(unittest.TestCase):
         self.assertIsNone(self.facts()['stableEstimate']['value'])
         self.assertIsNone(self.facts()['pbEstimate']['value'])
 
+    def test_b4_proof_must_match_action_chart_and_target(self):
+        self.action.update(chart_id='song:1:course:4')
+        for scope in (dict(canonicalChartId='song:2:course:4'), dict(target_score=98)):
+            self.action['evidence']['b4'] = dict(action=scope)
+            with self.assertRaises(ValueError):
+                self.facts()
+
     def test_cohort_gate_and_closed_payload(self):
         cohort = self.raw['cohort']
         cohort['accounts'] = ['private']
