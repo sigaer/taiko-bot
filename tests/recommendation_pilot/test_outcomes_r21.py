@@ -52,6 +52,13 @@ class OutcomeTelemetry(unittest.TestCase):
         self.assertEqual(result['completedActions'], 0)
         self.assertEqual(result['pbImprovements'], 0)
 
+    def test_stale_last_play_cannot_place_a_positive_counter_delta_before_delivery(self):
+        new = snapshot(8, 805, sync='17:00:00', last='09:00:00')
+        result = metrics(ledger(snapshot(),new,action()))
+        self.assertEqual(result['sourceIntervalAttempts'],1)
+        self.assertIsNone(result['exactAttemptCount'])
+        self.assertEqual(result['attemptUnknownActions'],1)
+
     def test_prior_activity_and_no_new_observation(self):
         new = snapshot(8, 805, sync='17:00:00', last='10:30:00')
         events = ledger(snapshot(), new, action())

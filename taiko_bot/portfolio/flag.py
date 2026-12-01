@@ -62,7 +62,7 @@ def _profile(records, songs_dir, today):
     """Index released metadata once. Only played chart identities enter the profile."""
     from taiko_bot.runtime.player.center.recommendation_support import score_prediction_support as support
     from taiko_bot.runtime.player.center.recommendation_support.taiko_domain_adapter import identity_inputs
-    from scripts.recommendation_pilot.predict_v1_r18 import offline_roll_policy
+    from .scoring_policy import offline_roll_policy
 
     songs = Path(songs_dir)
     catalog = songs / 'song_data.json'

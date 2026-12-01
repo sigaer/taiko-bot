@@ -1,4 +1,5 @@
 """Recommendation entry in the existing player plugin, for both host profiles."""
+import os
 import re
 import sqlite3
 from importlib import import_module
@@ -15,6 +16,11 @@ from taiko_application.private_input import thaw
 from . import entry
 
 PROFILE = entry.profile()
+UNIFIED = None
+if PROFILE == 'center' and os.getenv('TAIKO_R21_STATE'):
+    from . import unified_recommendation
+    UNIFIED = unified_recommendation.install()
+
 ALIASES = 'taikorec|推荐歌曲|歌曲推荐' if PROFILE == 'center' else 'taikorec|推荐歌曲'
 taikorec = on_regex(rf'^(?:{ALIASES}).*$', flags=re.IGNORECASE,
                     rule=entry.feature_on('taiko'))
@@ -103,7 +109,12 @@ async def taikorec_handle(matcher: Matcher, event: Event):
         delivery = entry.AuthorizedDelivery(matcher, provider, private)
         text = entry.helpers.extract_plain_text(event)
         from taiko_bot.portfolio.bot import configured_request, handle as portfolio_reply
-        portfolio = configured_request(text, ALIASES, PROFILE)
+        if UNIFIED is not None:
+            request = unified_recommendation.parse_request(text, ALIASES)
+            if request is not None:
+                await unified_recommendation.handle(request, private, provider, matcher, event, UNIFIED)
+                return
+        portfolio = configured_request(text, ALIASES, PROFILE) if UNIFIED is None else None
         if portfolio is not None:
             request, location = portfolio
             targets = import_module('.center.recommendation_support.target_recommend', __package__)

@@ -42,6 +42,7 @@ def run(args):
     output.mkdir(parents=True, mode=0o700, exist_ok=False)
     bootstrap(args.core_inputs, output)
     install_readonly_guard(output)
+    from sakura_taiko_core import __version__ as score_core_version
     from taiko_bot.portfolio import flag, flag_fit, pb
     from taiko_bot.portfolio.catalog_structure import algorithm_revision, read_index
     from taiko_bot.portfolio.specialist_p2_profile import _v2_profile
@@ -110,7 +111,7 @@ def run(args):
     material = dict(principal=meta['playerId'], publication=snapshot.publication, publication_view=digest(meta['publication']),
                     fingerprint=snapshot.fingerprint, catalog_revision=snapshot.catalog_revision,
                     cohort_revision=sources['local_revision'], agent_revision=sources['agent_revision'],
-                    generatedAt=snapshot.as_of, candidatePool=candidates)
+                    generatedAt=snapshot.as_of, scoreCoreVersion=score_core_version, candidatePool=candidates)
     comparison = dict(old=old, new=new, pool=plain(adjusted.diagnostics['challengeFit']),
                       playerRatingV2=v2['ratingV2'], unchangedThresholds=len(calibrated), acceptance='PENDING')
     for name,value in [('material', material), ('comparison', comparison)]:

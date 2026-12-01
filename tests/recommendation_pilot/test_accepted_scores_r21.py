@@ -36,6 +36,21 @@ def fixture():
 
 
 class AcceptedScoresTest(unittest.TestCase):
+    def test_archive_must_match_owner_receipt_bytes(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from taiko_bot.portfolio.inputs import accepted_portfolio
+        with TemporaryDirectory() as tmp:
+            archive = Path(tmp) / 'portfolio.json'
+            archive.write_bytes(b'{"cards":[]}')
+            descriptor = dict(acceptedPortfolio=str(archive),
+                              acceptedPortfolioSHA256=sha256(archive.read_bytes()).hexdigest())
+            self.assertEqual(accepted_portfolio(descriptor), {'cards': []})
+            archive.write_bytes(b'{"cards":[1]}')
+            with self.assertRaisesRegex(ValueError, 'Owner receipt'):
+                accepted_portfolio(descriptor)
+
     def test_numeric_pair_uses_new_bound_evidence(self):
         snap,archive,new = fixture()
         kept, = protect(snap,'7',archive,[new])

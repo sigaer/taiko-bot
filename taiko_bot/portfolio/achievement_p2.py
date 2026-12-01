@@ -143,7 +143,7 @@ def _choose(pools, families):
     return selected
 
 
-def generate(snapshot):
+def generate(snapshot, *, reserves=False):
     material = snapshot.context.get('achievement_p2', {})
     matches = all(material.get(k)==getattr(snapshot,k) for k in ('publication','fingerprint','catalog_revision'))
     rows = material.get('rows', {}) if matches else {}
@@ -209,6 +209,12 @@ def generate(snapshot):
               '仅一种目标通过资格检查。' if len(admitted_types)==1 else
               '不同目标的合格曲目属于同一歌曲家族。' if len(selected_types)==1 else
               '各目标先独立准入排序，再按不同歌曲家族和合格池深度组合。')
-    return ModuleResult('crown',tuple(selected),dict(pools=counts, evaluations=evaluations,
+    candidates = list(selected)
+    if reserves:
+        used = {families[a.chart_id] for a in selected}
+        remaining = {k: [a for a in actions if families[a.chart_id] not in used]
+                     for k, actions in ordered.items()}
+        candidates.extend(_choose(remaining, families))
+    return ModuleResult('crown',tuple(candidates),dict(pools=counts, evaluations=evaluations,
         accepted_pool=former, accepted_reserves=[r for r in former if r['eligible'] and not r['selected']],
         composition_reason=reason, shortfall=QUOTAS['crown']-len(selected)))

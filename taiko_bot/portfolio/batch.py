@@ -83,10 +83,18 @@ class BatchStore:
     def _transaction(self, *, create=False, read=False):
         if create:
             self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-            fd = os.open(self.path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-            os.close(fd)
+            # Opening and closing an already-open SQLite file in another thread
+            # can release this process's POSIX database locks.
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+            except FileExistsError:
+                pass
+            else:
+                os.close(fd)
+        if self.path.is_symlink():
+            raise ValueError('invalid player batch path')
         mode = 'ro' if read else 'rw'
-        db = sqlite3.connect(self.path.absolute().as_uri() + '?mode=' + mode, uri=True, timeout=60)
+        db = sqlite3.connect(self.path.absolute().as_uri() + '?mode=' + mode, uri=True, timeout=900)
         db.row_factory = sqlite3.Row
         try:
             db.execute('BEGIN' if read else 'BEGIN IMMEDIATE')
@@ -123,7 +131,7 @@ class BatchStore:
                     rotationState=state, displayedHistory=[dict(actionId=e['actionId'], timestamp=e['timestamp'])
                                                            for e in deliveries])
 
-    def _settle(self, db, row, current, source_id, timestamp):
+    def _settle(self, db, row, current, source_id, timestamp, sequence):
         from .outcomes import observe, settle
 
         material, state = json.loads(row['material']), json.loads(row['state'])
@@ -133,7 +141,9 @@ class BatchStore:
                      for e in self._deliveries(db, row['id']) if e['actionId'] not in excluded]
         if delivered:
             batch = dict(playerId=self.player_id, batchId=row['id'], playerSnapshotId=row['snapshot'],
-                         deliveredActions=delivered)
+                         deliveredActions=delivered,
+                         missingPublications=max(0,sequence-row['sequence']-1)
+                         if sequence is not None and row['sequence'] is not None else 0)
             after = observe(current, {a['chart_id'] for a in delivered})
             for event in settle(batch, json.loads(row['baseline']), after, source_id, timestamp):
                 _record(db, event)
@@ -214,7 +224,7 @@ class BatchStore:
                     raise ValueError('superseded publication')
             if row is None or not same or operation == 'refresh':
                 if row is not None:
-                    self._settle(db, row, current, snapshot_id, timestamp)
+                    self._settle(db, row, current, snapshot_id, timestamp, sequence)
                 prior = json.loads(row['baseline']) if row is not None else {}
                 result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior)
             else:
@@ -230,8 +240,23 @@ class BatchStore:
                 verify()
             return result
 
-    def deliver(self, batch_id, action_ids):
+    def current_page_data(self, snapshot_id, fingerprint, eligible):
+        """Read the active material for a visible player without registering a delivery."""
+        if not self.exists():
+            return None
+        with self._transaction(read=True) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='batches'").fetchone():
+                return None
+            row = _latest(db)
+            if row is None or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint):
+                return None
+            view = self._view(db, row, json.loads(row['material']), json.loads(row['state']))
+            active = [a for a in view['activeActions'] if a['chart_id'] in eligible]
+            return dict(activeActions=active, shortfalls=shortfalls(active))
+
+    def deliver(self, batch_id, action_ids, *, timestamp=None):
         """Record a sent page once per action and batch, including a late transport receipt."""
+        timestamp = timestamp or _time()
         with self._transaction() as db:
             row = _by_id(db, batch_id)
             state = json.loads(row['state'])
@@ -242,7 +267,6 @@ class BatchStore:
             latest = _latest(db)
             invalidated = set(state['invalidated'])
             delivered = {e['actionId'] for e in self._deliveries(db, batch_id)}
-            timestamp = _time()
             pending = ids - delivered
             for a in json.loads(row['material'])['candidatePool']:
                 if a['actionId'] not in pending:

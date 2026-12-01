@@ -1,4 +1,6 @@
 from __future__ import annotations
+from contextlib import contextmanager
+from contextvars import ContextVar
 from .paths import ROOT as _ROOT
 
 
@@ -28,7 +30,22 @@ def _source_paths() -> List[Path]:
 def _scoreline_source_mtime_ns() -> int:
     return max(path.stat().st_mtime_ns for path in _source_paths())
 
+# Snapshot consumers must read the published dataset without rebuilding catalog files.
+_read_published = ContextVar('read_published_scoreline', default=False)
+
+
+@contextmanager
+def published_scorelines():
+    token = _read_published.set(True)
+    try:
+        yield
+    finally:
+        _read_published.reset(token)
+
+
 def _ensure_scoreline_dataset_current() -> int:
+    if _read_published.get():
+        return UNIFIED_PATH.stat().st_mtime_ns
     source_mtime_ns = _scoreline_source_mtime_ns()
     if not UNIFIED_PATH.exists() or UNIFIED_PATH.stat().st_mtime_ns < source_mtime_ns:
         rebuild_scoreline_dataset(UNIFIED_PATH)

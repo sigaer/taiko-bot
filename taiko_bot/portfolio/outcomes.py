@@ -114,11 +114,13 @@ def _attempt_window(old, new, player, delivery, as_of):
     if last is None or last > end or not _same_lineage(old, new):
         return result
     if delta is not None and delta > 0:
+        start = _clock(old.get('syncedAt'))
+        if start is None or not start < last <= end:
+            return result
         if last < sent:
             return dict(result, postDeliveryAttempts=0, attempted=False)
         if last > sent:
-            start = _clock(old.get('syncedAt'))
-            if delta == 1 or (start is not None and sent <= start < end):
+            if delta == 1 or sent <= start:
                 return dict(result, postDeliveryAttempts=delta, attempted=True)
             return dict(result, attempted=True)
     if (old['state'] == 'missing' and new['state'] == 'present' and last > sent
@@ -169,8 +171,11 @@ def settle(batch, before, after, source_id, timestamp):
         floor = old.get('counterFloor', {})
         improved = comparable and a is not None and b is not None and b > max(a, floor.get('high_score', a))
         decision = _attempt_window(old, new, batch['playerId'], action.get('deliveredAt'), timestamp)
-        if source_id == batch.get('playerSnapshotId'):
+        missing = batch.get('missingPublications', 0)
+        if source_id == batch.get('playerSnapshotId') or missing:
             decision = dict(sourceIntervalAttempts=None, postDeliveryAttempts=None, attempted=None)
+        if missing:
+            decision['missingPublications'] = missing
         binding = dict(playerId=batch['playerId'], batchId=batch['batchId'], actionId=action['actionId'],
                        chartId=cid, module=action['module'], sourceId=source_id, timestamp=timestamp)
         def record(event_type, payload):

@@ -185,6 +185,11 @@ class TinfoHostProvider:
                     from .trend_history import capture
                     history = capture(self, view, store, trend_command)
                 publication = view.publication
+                self.recommendation_publication = publication
+                self.recommendation_observed_at = (view.manifest.get('fileMtimes', {}).get('current')
+                                                   if publication else None)
+                if publication and failure is None and self.recommendation_observed_at is None:
+                    self.recommendation_observed_at = view.file_times('current')['mtime']
                 provenance = Provenance(
                     "native-publication" if publication else "native-legacy",
                     _digest(publication) if publication else sha256(raw).hexdigest(),

@@ -98,7 +98,8 @@ def prepare(args, current, meta):
         write(stage/'rhythm.json', dict(catalogRevision=scope[-1], charts=rhythm))
         write(stage/'catalog.json', dict(structureIndex=str(args.index), rhythm=str(inputs/'rhythm.json')))
         write(stage/('player-'+digest(args.player)+'.json'), dict(playerId=args.player,
-              acceptedPortfolio=str(args.owner), cohort=str(inputs/'cohort.json'), scoreSeed=str(inputs/'seed.json'),
+              acceptedPortfolio=str(args.owner), acceptedPortfolioSHA256=receipt['scope']['portfolioSHA256'],
+              cohort=str(inputs/'cohort.json'), scoreSeed=str(inputs/'seed.json'),
               reviewedFamilies=sorted(reviewed), history=history))
         stage.rename(inputs)
     print(json.dumps(dict(prepared=True, publicationSequence=meta['publication']['sequence'],
@@ -112,9 +113,9 @@ def replay(args, current, meta, verify):
     from taiko_bot.portfolio.service import query
     from taiko_bot.portfolio.acceptance import digest
     from taiko_bot.portfolio.batch_selection import readiness
-    from taiko_bot.portfolio.inputs import player_inputs
+    from taiko_bot.portfolio.inputs import accepted_portfolio, player_inputs
     descriptor = player_inputs(args.state, args.player)
-    accepted = read(Path(descriptor['acceptedPortfolio']))
+    accepted = accepted_portfolio(descriptor)
     def request(operation='query'):
         return query(args.state, args.player, meta['publication'], current, args.songs,
                      meta['fileTimes']['mtime'], operation=operation, verify=verify)

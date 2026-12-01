@@ -1,0 +1,71 @@
+"""Private, read-only recommendation inputs and current CN shelf."""
+from functools import lru_cache
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from .acceptance import digest
+from .bot import PUBLIC_FILES, catalog_stamp
+
+
+def read(path):
+    with Path(path).open(encoding='utf-8') as stream:
+        return json.load(stream)
+
+
+def stamp(path):
+    info = path.stat()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+@lru_cache(maxsize=2)
+def _revision(songs, stamps):
+    return catalog_stamp(songs)
+
+
+def revision(songs):
+    return _revision(songs, tuple(stamp(songs/name) for name in PUBLIC_FILES))
+
+
+@lru_cache(maxsize=2)
+def _shelf(songs, stamps):
+    from .cn_shelf import offered_stars
+    merged, raw = (read(songs/name) for name in PUBLIC_FILES[:2])
+    return frozenset(offered_stars(merged, raw))
+
+
+def shelf(songs):
+    return _shelf(songs, tuple(stamp(songs/name) for name in PUBLIC_FILES[:2]))
+
+
+def player_inputs(root, player):
+    path = root/'inputs'/('player-'+digest(player)+'.json')
+    if not path.exists():
+        return {}
+    descriptor = read(path)
+    if descriptor['playerId'] != player:
+        raise ValueError('incorrect player input binding')
+    return descriptor
+
+
+def accepted_portfolio(descriptor):
+    """Read exactly the bytes bound by the final Owner receipt at input preparation."""
+    path = descriptor.get('acceptedPortfolio')
+    if not path:
+        return None
+    raw = Path(path).read_bytes()
+    if sha256(raw).hexdigest() != descriptor.get('acceptedPortfolioSHA256'):
+        raise ValueError('accepted portfolio differs from the Owner receipt')
+    return json.loads(raw)
+
+
+def action_row(chart, action):
+    from .contracts import plain
+    result = plain(action)
+    result.update(title=chart.title, course=chart.course, stars=chart.stars, family=chart.family)
+    result['actionId'] = action_id(result)
+    return result
+
+
+def action_id(row):
+    return digest([row[key] for key in ('module','chart_id','kind','goal','lifecycle','target','challenge')])
