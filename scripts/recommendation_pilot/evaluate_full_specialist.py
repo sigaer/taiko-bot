@@ -26,6 +26,7 @@ def run(args):
     from taiko_bot.portfolio.contracts import ChartContext,PlayerSnapshot
     from taiko_bot.portfolio.full_specialist import evaluate_pool,select,SpecialistSelection
     from taiko_bot.portfolio.phase2_composer import FrozenModule,module_rows
+    from taiko_bot.portfolio.specialist_complex import BREAKTHROUGH, CONSOLIDATION, preferred_mode
     from taiko_bot.portfolio.specialist_p2_profile import _v2_profile
     from taiko_bot.runtime.player.center.recommendation_support.taiko_domain_adapter import identity_inputs
 
@@ -76,7 +77,8 @@ def run(args):
             charts[cid]=ChartContext(cid,str(group),row['title'],row['course'],row['stars'],_integer(record.get('high_score')),
                             record,{'rhythm':{'sourceHash':row.get('sourceHash')}})
         return charts
-    axes,ratings,pools,_=_v2_profile(current,args.catalog/'constants_id_v2.csv',list(contexts(False).values()),defaults,set())
+    axes,ratings,pools,_=_v2_profile(current,args.catalog/'constants_id_v2.csv',list(contexts(False).values()),defaults,set(),
+                                    include_reached_complex=True)
     for axis,profile in axes.items():
         check(all(previous['diagnosis'][axis][key]==profile[key] for key in ('coverage','capacity','relativeDeficit','top20')),
               'old and new native player profiles differ')
@@ -90,7 +92,7 @@ def run(args):
     old_actions=FrozenModule('specialist',archive).generate(snapshot).candidates
     old={(g.chart_id,g.kind.removeprefix('train_')):g for g in old_actions}
     plug=SpecialistSelection(selected,rows,charts,weak,old)
-    bundle,accuracy,_=compose_reviewed(snapshot,archive,latest,specialist_plugin=plug,round_number=7)
+    bundle,accuracy,_=compose_reviewed(snapshot,archive,latest,specialist_plugin=plug,round_number=8)
     check([(c['chart_id'],g['kind'].removeprefix('train_')) for c,g in module_rows(bundle,'specialist')]==selected,
           'composed specialty differs from evaluated selection')
     pages=previews(bundle)
@@ -127,12 +129,15 @@ def run(args):
     accounting={cid:dict(title=e['title'],course=e['course'],stars=e['stars'],notes=e['notes'],structure=e.get('error','available'),
                          native=cid in ratings,recorded=bool(charts[cid].record),ambiguous=cid in ambiguous)
                 for cid,e in index.items()}
+    complex_tracks = {mode: [cid for cid in ranks['complex'] if rows[cid]['complex']['trainingMode']==mode]
+                      for mode in (BREAKTHROUGH, CONSOLIDATION)}
     anchor()
     args.output.mkdir(mode=0o700,parents=True,exist_ok=False)
     for name,value in [('portfolio',bundle),('bot-pages',pages),('comparison',dict(
             catalog=header['catalogRevision'],publication=previous['publication'],counts=counts,accuracy=accuracy,
             structural=Counter(r.get('error','available') for r in index.values()),structureOnlyPrecision=structural_only,
             similarHoldout=holdout,nativeCharts=len(ratings),
+            complexTracks=complex_tracks,complexPreferredMode=preferred_mode(axes['complex']),
             chartCount=len(index),weak=weak,selected=selected,previous=list(old),byAxis=ranks,
             evaluations=rows,charts=accounting))]:
         with (args.output/(name+'.json')).open('x') as out:

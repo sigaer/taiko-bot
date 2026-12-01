@@ -2,6 +2,7 @@
 from collections import Counter
 from .contracts import EvidenceBundle, ModuleResult, RecommendationAction
 from .precision_fit import rank_full_precision, rank_key, structure_issues
+from .specialist_complex import rank_complex
 from .specialist_similar import judgements, references
 from .specialist_v2 import LABELS
 from .specialist_v2_fit import PHYSICAL, PRACTICE_FLOOR, fit
@@ -46,7 +47,7 @@ def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
                     transfer=f"个人在 {len(peers['peers'])} 张相似谱中有 {peers['supporters']} 张实绩支持这项练习。"
                 prior=history.get(cid,[])
                 base=fit(chart,axis,model,entry['stimulus'],entry['burst'],prior,precision_transfer=transfer,
-                         precision_timing=entry['timing'] if axis=='accuracy_power' else None)
+                         precision_timing=entry['timing'] if axis=='accuracy_power' else None, include_reached_complex=True)
                 if axis in PHYSICAL and status=='direct' and competing_bottlenecks(model,axis):
                     reasons.append('本谱目标维度实绩离训练需求较远，同时其他技术维度已超出个人能力且实绩不足')
                 reasons.extend(base['reasons'])
@@ -82,6 +83,8 @@ def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
             evaluations[cid][axis]['rank']=rank
     from .specialist_structural_fit import extend_without_constants
     extra=extend_without_constants(charts,index,ratings,observed,ambiguous,history,evaluations,ranks)
+    if 'complex' in ranks:
+        ranks['complex'] = rank_complex(ranks['complex'],evaluations,ratings,index,observed,axes['complex'])
     return evaluations,ranks,extra
 
 
@@ -131,7 +134,7 @@ class SpecialistSelection:
             chart=self.charts[cid]
             old=self.prior.get((cid,axis))
             source=chart.evidence['rhythm']['sourceHash']
-            if (old and row['source']=='direct' and old.evidence.details['sourceHash']==source and
+            if (old and 'trainingMode' not in row and row['source']=='direct' and old.evidence.details['sourceHash']==source and
                     old.evidence.details['fit']['load']==row.get('load') and bool(old.weak_dimensions)==(axis in self.weak)):
                 actions.append(old)
                 continue
@@ -143,7 +146,7 @@ class SpecialistSelection:
             else:
                 summary+=f"，原生需求为个人能力的 {row['load']:.0%}"
             actions.append(RecommendationAction('specialist',cid,'train_'+axis,status,
-                '练习'+LABELS[axis]+' · '+row['stage'],row['evidence'],
+                '练习'+LABELS[axis]+' · '+row.get('trainingMode',row['stage']),row['evidence'],
                 EvidenceBundle('中' if same_chart and row.get('demandSource')!='similar' else '有限',summary,
                                dict(model='full-catalog-v2',dimension=axis,sourceHash=source,fit=row)),
                 weak_dimensions=(axis,) if axis in self.weak else ()))

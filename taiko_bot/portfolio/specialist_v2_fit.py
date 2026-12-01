@@ -17,7 +17,8 @@ def precision_mix_coverage(broad, whole):
     return dict(broad=broad,rapid=rapid,nonrecurring=nonrecurring,upper=upper)
 
 
-def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer=None, precision_timing=None):
+def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer=None, precision_timing=None,
+        include_reached_complex=False):
     past=[r for r in histories if r['kind']=='train_'+axis]
     reasons=[]
     result=dict(eligible=False,reasons=reasons,previous=past[-1]['status'] if past else None)
@@ -32,7 +33,8 @@ def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer
     target=rating['demand'][axis]
     if not .80<=load<=1.065:
         reasons.append('V2 专项需求超出本轮练习区间')
-    if chart.record and (actual is None or actual>=target):
+    rehearsal_allowed = include_reached_complex and axis=='complex'
+    if chart.record and (actual is None or (actual>=target and not rehearsal_allowed)):
         reasons.append('当前单谱表现缺少可核验的专项提升空间')
     if actual is not None and axis in ('speed','burst') and actual<PRACTICE_FLOOR*target:
         reasons.append('近期可用实绩与该谱速度练习需求差距过大')

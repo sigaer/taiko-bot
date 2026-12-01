@@ -160,6 +160,46 @@ class IndexedSpecialistTests(unittest.TestCase):
             self.assertEqual(rank_full_precision(order, observed), expected)
         self.assertEqual(rank_full_precision([], {}), [])
 
+    def test_complex_tracks_use_verified_results_and_repeated_sections(self):
+        from taiko_bot.portfolio.specialist_complex import BREAKTHROUGH, CONSOLIDATION
+        from taiko_bot.portfolio.specialist_v2_fit import fit
+
+        ids = ['below', 'equal', 'above', 'bottleneck', 'incomplete', 'unsupported', 'blocked']
+        charts, index, models = {}, {}, {}
+        ratings = [8, 10, 11, 12, 12, 12, 12]
+        section_lengths = [(20, 10), (40, 4), (25, 16), (40, 35), (30, 20), (30, 20), (30, 20)]
+        for cid, actual, durations in zip(ids, ratings, section_lengths):
+            counts = dict(good_cnt=90, ok_cnt=9, ng_cnt=1 if cid!='incomplete' else 0)
+            chart = ChartContext(cid,cid,cid,4,9,None,counts,{'rhythm':{'sourceHash':cid}})
+            charts[cid] = chart
+            dims = {a:dict(supported=False,coverage=0) for a in ('stamina','speed','rhythm')}
+            sections = [dict(startSeconds=start,endSeconds=start+length,startMeasure=bar,endMeasure=bar+2)
+                        for start,length,bar in zip((0,60),durations,(1,12))]
+            dims['complex'] = dict(supported=cid!='unsupported',coverage=.66,description='混色段',
+                                   metrics={'longestSections':sections})
+            stim = dict(chart_id=cid,source_hash=cid,status='available',dimensions=dims)
+            index[cid] = dict(timing={},stimulus=stim,burst={},notes=100)
+            loads = {a:.90 for a in (*PHYSICAL,AXIS)}
+            if cid=='bottleneck':
+                loads['speed'] = 1.05
+            models[cid] = dict(totalNotes=100,actual={a:actual for a in loads},
+                               demand={a:10 for a in loads},ratios=loads)
+        history = {'blocked':[dict(kind='train_complex',status='REJECT')]}
+        def replay(deficit, pool=ids):
+            axes = {'complex':dict(coverage=40,relativeDeficit=deficit)}
+            return evaluate_pool(charts,index,models,{'complex':pool},axes,history,set())[:2]
+        rows, ranks = replay(-.03)
+        self.assertEqual(ranks['complex'], ['above','equal','bottleneck','below'])
+        self.assertEqual(rows['above']['complex']['trainingMode'], CONSOLIDATION)
+        self.assertEqual(rows['above']['complex']['secondLongestSeconds'], 16)
+        self.assertEqual(rows['below']['complex']['trainingMode'], BREAKTHROUGH)
+        self.assertEqual(rows['below']['complex']['modeRank'], 1)
+        self.assertEqual(replay(.03)[1]['complex'], ['below','above','equal','bottleneck'])
+        self.assertEqual(replay(-.03,['below'])[1]['complex'], ['below'])
+        self.assertEqual(replay(.03,['equal'])[1]['complex'], ['equal'])
+        self.assertTrue(all(rows[c]['complex']['reasons'] for c in ids[-3:]))
+        self.assertFalse(fit(charts['above'],'complex',models['above'],index['above']['stimulus'],{},[])['eligible'])
+
     def test_precision_mixed_colours_need_independent_pressure(self):
         from taiko_bot.portfolio.specialist_v2_fit import precision_mix_coverage
         def coverage(broad,repeat,rapid):

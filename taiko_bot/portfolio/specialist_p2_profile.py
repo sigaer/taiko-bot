@@ -57,7 +57,7 @@ def diagnose(v1_axes, v2_axes):
     return result
 
 
-def _v2_profile(current, v2_csv, charts, defaults, recent):
+def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_complex=False):
     from sakura_taiko_core.parser.v2_dataset import parse_v2_dataset_csv
     from sakura_taiko_core.rating import v2
     from sakura_taiko_core.score.v2 import compute_all_v2_from_userdata_records
@@ -120,7 +120,8 @@ def _v2_profile(current, v2_csv, charts, defaults, recent):
     ranked={}
     for dim in axes:
         ids = [cid for cid, row in rows.items() if .78 <= row['ratios'][dim] <= 1.10
-               and (not row['played'] or row['actual'] and row['demand'][dim] > row['actual'][dim])]
+               and (not row['played'] or row['actual'] and (row['demand'][dim] > row['actual'][dim]
+                    or (include_reached_complex and dim=='complex')))]
         ranked[dim]=sorted(ids,key=lambda cid:(abs(1-rows[cid]['ratios'][dim]),cid))
     return center_gaps(axes,official,{d:p[0] for d,p in V2_AXES.items()}),rows,ranked,dict(
         revision=dataset.revision, official=official, nativeProfile=PROFILE, nativeResultCount=len(stats),
