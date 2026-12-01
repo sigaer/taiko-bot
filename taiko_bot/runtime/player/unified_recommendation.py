@@ -16,7 +16,7 @@ from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
 from taiko_bot.portfolio.inputs import shelf
 from taiko_bot.portfolio.monitor import PublicationMonitor
-from taiko_bot.portfolio.presentation import parse_request, render, visible_actions
+from taiko_bot.portfolio.presentation import parse_request, project, render_image
 from taiko_bot.portfolio.publications import catch_up
 from taiko_bot.portfolio.service import query
 from . import entry
@@ -48,11 +48,11 @@ def _verify_publication(private, publication):
             raise entry.TinfoUnavailable()
 
 
-async def _send(matcher, event, private, message, receipt=None):
-    transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
+async def _send_sheet(transport, event, image, receipt):
     try:
-        await entry.helpers._finish_text_reply(transport, event, message, quick_actions=False)
+        await entry.helpers._finish_image_reply(transport, event, image, markdown_image_name='recommendation')
     except FinishedException:
+        # NoneBot raises this after a successful matcher.finish().
         if receipt:
             await asyncio.to_thread(receipt, timestamp=datetime.now(timezone.utc).isoformat())
         raise
@@ -60,16 +60,20 @@ async def _send(matcher, event, private, message, receipt=None):
         await asyncio.to_thread(receipt, timestamp=datetime.now(timezone.utc).isoformat())
 
 
-async def handle(request, private, provider, matcher, event, monitor):
-    operation, page = request
+async def handle(operation, private, provider, matcher, event, monitor):
     target = private.authorized_target
     owner = target.actor == target.principal
     player = target.user_id
     publication = provider.recommendation_publication
+
+    def send_text(message):
+        transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
+        return entry.helpers._finish_text_reply(transport, event, message, quick_actions=False)
+
     if private.current_failure or not publication or provider.recommendation_observed_at is None:
-        return await _send(matcher, event, private, '当前账号尚无可用于组合推荐的成绩版本。')
+        return await send_text('当前账号尚无可用于组合推荐的成绩版本。')
     if not owner and operation != 'query':
-        return await _send(matcher, event, private, '换批和刷新请由该玩家本人操作。')
+        return await send_text('换批和刷新请由该玩家本人操作。')
 
     root, userdata, songs = locations()
     batches = BatchStore(root, player)
@@ -79,24 +83,26 @@ async def handle(request, private, provider, matcher, event, monitor):
         current = thaw(private.current)
         if not owner:
             verify()
-            return batches.current_page_data(publication['commitId'], digest(current), shelf(songs))
+            return batches.current_display(publication['commitId'], digest(current), shelf(songs))
         catch_up(root, userdata, songs, player, through=publication['sequence'])
         return query(root, player, publication, current, songs, provider.recommendation_observed_at,
                      operation=operation, verify=verify)
 
-    receipt = None
     try:
         batch = await asyncio.to_thread(load)
         if owner:
             monitor.enroll(player)
-        if batch is None:
-            message = '该玩家还没有可查看的当前推荐。'
-        else:
-            message = render(batch, page)
+        if batch is not None:
+            sheet = project(batch)
+            image = await asyncio.to_thread(render_image, sheet)
             verify()
-            if owner:
-                receipt = partial(batches.deliver, batch['batchId'], visible_actions(batch, page))
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, PublicationError, subprocess.SubprocessError) as error:
         logger.warning('Recommendation batch unavailable: {}', type(error).__name__)
-        message = '当前成绩的推荐材料暂不可用，请稍后重新查询。'
-    await _send(matcher, event, private, message, receipt)
+        return await send_text('当前成绩的推荐材料暂不可用，请稍后重新查询。')
+
+    if batch is None:
+        return await send_text('该玩家还没有可查看的当前推荐。')
+
+    receipt = partial(batches.deliver, batch['batchId'], sheet.action_ids) if owner else None
+    transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
+    await _send_sheet(transport, event, image, receipt)

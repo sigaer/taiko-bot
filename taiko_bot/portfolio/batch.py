@@ -240,7 +240,7 @@ class BatchStore:
                 verify()
             return result
 
-    def current_page_data(self, snapshot_id, fingerprint, eligible):
+    def current_display(self, snapshot_id, fingerprint, eligible):
         """Read the active material for a visible player without registering a delivery."""
         if not self.exists():
             return None
@@ -255,7 +255,7 @@ class BatchStore:
             return dict(activeActions=active, shortfalls=shortfalls(active))
 
     def deliver(self, batch_id, action_ids, *, timestamp=None):
-        """Record a sent page once per action and batch, including a late transport receipt."""
+        """Record the delivered actions once per batch, including a late transport receipt."""
         timestamp = timestamp or _time()
         with self._transaction() as db:
             row = _by_id(db, batch_id)

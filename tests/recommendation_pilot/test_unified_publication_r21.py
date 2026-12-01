@@ -36,7 +36,7 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
         with patch('taiko_bot.portfolio.service.calculate',return_value=material()) as build:
             pub = self.publish(900000)
             batch = query(self.root,'7',pub,score(900000),self.songs,100)
-            val = self.store.current_page_data(pub['commitId'],digest(score(900000)),{'song:1:course:4'})
+            val = self.store.current_display(pub['commitId'],digest(score(900000)),{'song:1:course:4'})
             self.assertEqual(len(val['activeActions']),4)
             self.assertEqual(self.store.events(),[])
             self.store.deliver(batch['batchId'],['pb-1'])
@@ -47,7 +47,7 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.store.cursor(),(last['sequence'],last['commitId']))
             self.assertEqual(build.call_count,3)
             self.assertEqual(sum(e['eventType']=='GoalAchieved' for e in self.store.events()),1)
-            self.assertIsNone(self.store.current_page_data(pub['commitId'],digest(score(900000)),set()))
+            self.assertIsNone(self.store.current_display(pub['commitId'],digest(score(900000)),set()))
             with self.native.shared(), self.assertRaises(PublicationError):
                 _pending(self.native,(last['sequence']-1,'a'*32))
 
