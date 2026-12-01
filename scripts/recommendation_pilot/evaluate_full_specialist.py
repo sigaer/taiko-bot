@@ -86,12 +86,11 @@ def run(args):
     rows,ranks,structural_retrieval=evaluate_pool(charts,index,ratings,pools,axes,history,ambiguous)
     snapshot=PlayerSnapshot(archive['publication'],archive['fingerprint'],archive['catalog_revision'],
                             datetime.now(timezone.utc).isoformat(),list(charts.values()),{})
+    selected=select(ranks,weak,charts,axes)
     old_actions=FrozenModule('specialist',archive).generate(snapshot).candidates
     old={(g.chart_id,g.kind.removeprefix('train_')):g for g in old_actions}
-    open_selection=select(ranks,weak,charts,axes)
-    selected=select(ranks,weak,charts,axes,accepted_opportunities=old)
     plug=SpecialistSelection(selected,rows,charts,weak,old)
-    bundle,accuracy,_=compose_reviewed(snapshot,archive,latest,specialist_plugin=plug,round_number=5)
+    bundle,accuracy,_=compose_reviewed(snapshot,archive,latest,specialist_plugin=plug,round_number=6)
     check([(c['chart_id'],g['kind'].removeprefix('train_')) for c,g in module_rows(bundle,'specialist')]==selected,
           'composed specialty differs from evaluated selection')
     pages=previews(bundle)
@@ -134,7 +133,7 @@ def run(args):
             catalog=header['catalogRevision'],publication=previous['publication'],counts=counts,accuracy=accuracy,
             structural=Counter(r.get('error','available') for r in index.values()),structureOnlyPrecision=structural_only,
             similarHoldout=holdout,nativeCharts=len(ratings),
-            chartCount=len(index),weak=weak,selected=selected,withoutRetention=open_selection,previous=list(old),byAxis=ranks,
+            chartCount=len(index),weak=weak,selected=selected,previous=list(old),byAxis=ranks,
             evaluations=rows,charts=accounting))]:
         with (args.output/(name+'.json')).open('x') as out:
             json.dump(value,out,ensure_ascii=False,allow_nan=False,separators=(',',':'))

@@ -1,6 +1,7 @@
 """Conservative retrieval for structure-backed exercises without a native chart constant."""
 from collections import defaultdict
 from statistics import median
+from .specialist_v2_fit import PRACTICE_FLOOR
 from .specialist_similar import structure_distance,judgements
 
 AXES=('stamina','speed','burst','rhythm','complex')
@@ -77,7 +78,7 @@ def extend_without_constants(charts,index,ratings,observed,ambiguous,history,row
                 peer_fit=rows.get(peer,{}).get(axis,{})
                 counts=observed[peer]
                 peers.append(dict(id=peer,title=charts[peer].title,distance=round(worst,4),
-                    supports=bool(peer_fit.get('rank') and model['actual'][axis]>=.82*model['demand'][axis]),
+                    supports=bool(peer_fit.get('rank') and model['actual'][axis]>=PRACTICE_FLOOR*model['demand'][axis]),
                     load=model['ratios'][axis],ngRate=counts['ng']/index[peer]['notes'],okRate=counts['ok']/index[peer]['notes']))
                 if len(peers)==5:
                     break

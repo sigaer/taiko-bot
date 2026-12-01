@@ -2,7 +2,7 @@
 from statistics import median
 
 from .crown import _count
-from .specialist_v2_fit import PHYSICAL
+from .specialist_v2_fit import PHYSICAL, PRACTICE_FLOOR
 
 
 def judgements(chart, notes):
@@ -62,7 +62,7 @@ def references(cid,axis,charts,structures,ratings,observed):
         if axis=='accuracy_power':
             supports=counts['ok']>=4 and counts['ok']>=8*counts['ng'] and counts['ng']/notes<=.005
         else:
-            supports=model['actual'][axis]>=.82*model['demand'][axis]
+            supports=model['actual'][axis]>=PRACTICE_FLOOR*model['demand'][axis]
         peers.append(dict(id=other,title=charts[other].title,distance=round(worst,4),supports=supports,
                           okRate=counts['ok']/notes,ngRate=counts['ng']/notes))
         if len(peers)==5:

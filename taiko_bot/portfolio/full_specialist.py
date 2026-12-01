@@ -4,7 +4,7 @@ from .contracts import EvidenceBundle, ModuleResult, RecommendationAction
 from .precision_fit import rank_key, structure_issues
 from .specialist_similar import judgements, references
 from .specialist_v2 import LABELS
-from .specialist_v2_fit import PHYSICAL, fit
+from .specialist_v2_fit import PHYSICAL, PRACTICE_FLOOR, fit
 
 
 def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
@@ -45,12 +45,17 @@ def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
                         reasons.append('独立相似谱数量或实绩支持不足')
                     transfer=f"个人在 {len(peers['peers'])} 张相似谱中有 {peers['supporters']} 张实绩支持这项练习。"
                 prior=history.get(cid,[])
-                base=fit(chart,axis,model,entry['stimulus'],entry['burst'],prior,precision_transfer=transfer)
+                base=fit(chart,axis,model,entry['stimulus'],entry['burst'],prior,precision_transfer=transfer,
+                         precision_timing=entry['timing'] if axis=='accuracy_power' else None)
+                if axis in PHYSICAL and status=='direct' and competing_bottlenecks(model,axis):
+                    reasons.append('本谱目标维度实绩离训练需求较远，同时其他技术维度已超出个人能力且实绩不足')
                 reasons.extend(base['reasons'])
                 if any(h['kind']=='train_'+axis and h['status']=='REJECT' for h in prior):
                     reasons.append('保留相同谱面与训练方向的历史拒绝')
                 row.update(stage=base.get('stage'),load=base.get('load'),evidence=base.get('evidence'))
                 if axis=='accuracy_power':
+                    if 'precisionMix' in base:
+                        row['precisionMix']=base['precisionMix']
                     if axes[axis]['relativeDeficit']<.01 or axes[axis]['coverage']<20:
                         reasons.append('当前精度弱项证据不足')
                     m=entry['timing']
@@ -77,7 +82,16 @@ def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
     return evaluations,ranks,extra
 
 
-def select(ranks,weak,charts,axes,*,accepted_opportunities=()):
+def competing_bottlenecks(model,axis):
+    actual=model['actual']
+    demand=model['demand']
+    if actual[axis]>=PRACTICE_FLOOR*demand[axis]:
+        return []
+    return [other for other in PHYSICAL if other!=axis and model['ratios'][other]>1
+            and actual[other]<PRACTICE_FLOOR*demand[other]]
+
+
+def select(ranks,weak,charts,axes):
     """Cover diagnosed weaknesses first, then the least represented supported dimensions."""
     selected=[]
     used=set()
@@ -92,11 +106,6 @@ def select(ranks,weak,charts,axes,*,accepted_opportunities=()):
         take(axis,ranks.get(axis,[]))
     while len(selected)<3 and any(take(axis,ranks.get(axis,[])) for axis in weak):
         pass
-    # Keep the accepted portfolio's development opportunities when they still
-    # pass. Weakness slots are freshly won on their full per-dimension lists.
-    for cid,axis in accepted_opportunities:
-        if len(selected)<6 and axis not in weak and cid in ranks.get(axis,()):
-            take(axis,[cid])
     while len(selected)<6:
         counts=Counter(axis for _,axis in selected)
         if not any(take(axis,ranks[axis]) for axis in sorted(ranks,key=lambda d:(counts[d],-axes[d]['relativeDeficit'],d))):

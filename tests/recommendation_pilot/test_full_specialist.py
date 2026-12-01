@@ -82,6 +82,11 @@ class IndexedSpecialistTests(unittest.TestCase):
         self.assertEqual(action.status,'本谱暂无实绩')
         self.assertIn('相似谱',action.reason)
         self.assertFalse(charts[cid].record)
+        # A foreign timing or note total must never exempt a mixed pattern.
+        for field,value in [('sourceHash','other'),('notes',999)]:
+            timing=index[cid]['timing']
+            with patch.dict(timing,{field:value}):
+                self.assertFalse(evaluate_pool(charts,index,ratings,pools,axes,{},set())[1][AXIS])
         blocked={cid:[dict(kind='train_accuracy_power',status='REJECT')]}
         self.assertFalse(evaluate_pool(charts,index,ratings,pools,axes,blocked,set())[1][AXIS])
         for peer in list(observed)[:5]:
@@ -119,6 +124,30 @@ class IndexedSpecialistTests(unittest.TestCase):
         self.assertEqual(len(selected),6)
         self.assertEqual(len({charts[c].family for c,_ in selected}),6)
         self.assertEqual([axis for _,axis in selected[:3]],[AXIS,'burst','speed'])
-        retained=select(ranks,[AXIS,'burst','speed'],charts,axes,accepted_opportunities=[('1','stamina')])
-        self.assertIn(('1','stamina'),retained)
-        self.assertNotIn(('0','stamina'),retained)
+        self.assertIn(('0','stamina'),selected)
+        self.assertNotIn(('1','stamina'),selected)
+        # Changing a candidate's own dimension rank changes the chosen chart.
+        ranks['stamina'].reverse()
+        self.assertIn(('1','stamina'),select(ranks,[AXIS,'burst','speed'],charts,axes))
+
+    def test_precision_mixed_colours_need_independent_pressure(self):
+        from taiko_bot.portfolio.specialist_v2_fit import precision_mix_coverage
+        def coverage(broad,repeat,rapid):
+            return precision_mix_coverage(broad,{'repeat':repeat,'competing':{'complex':rapid}})['upper']
+        self.assertAlmostEqual(coverage(.70,.98,.03),.05)
+        self.assertAlmostEqual(coverage(.70,.40,.03),.63)
+        self.assertAlmostEqual(coverage(.70,.98,.48),.50)
+        self.assertAlmostEqual(coverage(0,.98,.48),.48)
+        self.assertAlmostEqual(coverage(.12,.40,.03),.12)
+
+    def test_competing_bottleneck_requires_two_independent_performance_gaps(self):
+        from taiko_bot.portfolio.full_specialist import competing_bottlenecks
+        model=dict(actual={a:8.5 for a in PHYSICAL},demand={a:10 for a in PHYSICAL},ratios={a:.95 for a in PHYSICAL})
+        model['actual']['complex']=4
+        self.assertFalse(competing_bottlenecks(model,'complex'))
+        model['ratios']['speed']=1.06
+        self.assertFalse(competing_bottlenecks(model,'complex'))
+        model['actual']['speed']=6
+        self.assertEqual(competing_bottlenecks(model,'complex'),['speed'])
+        model['actual']['complex']=9
+        self.assertFalse(competing_bottlenecks(model,'complex'))

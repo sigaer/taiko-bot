@@ -4,7 +4,20 @@ from .crown import _count
 PHYSICAL = ('stamina','speed','burst','rhythm','complex')
 
 
-def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer=None):
+PRACTICE_FLOOR = .82
+
+
+def precision_mix_coverage(broad, whole):
+    # The union of rapid mixed playing and non-recurring timing/colour patterns
+    # is bounded by the sum of their shares. They may overlap. Broad mixed
+    # coverage alone includes predictable, non-rapid patterns.
+    rapid=whole['competing']['complex']
+    nonrecurring=1-whole['repeat']
+    upper=max(rapid,min(broad,rapid+nonrecurring))
+    return dict(broad=broad,rapid=rapid,nonrecurring=nonrecurring,upper=upper)
+
+
+def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer=None, precision_timing=None):
     past=[r for r in histories if r['kind']=='train_'+axis]
     reasons=[]
     result=dict(eligible=False,reasons=reasons,previous=past[-1]['status'] if past else None)
@@ -21,7 +34,7 @@ def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer
         reasons.append('V2 专项需求超出本轮练习区间')
     if chart.record and (actual is None or actual>=target):
         reasons.append('当前单谱表现缺少可核验的专项提升空间')
-    if actual is not None and axis in ('speed','burst') and actual<.82*target:
+    if actual is not None and axis in ('speed','burst') and actual<PRACTICE_FLOOR*target:
         reasons.append('近期可用实绩与该谱速度练习需求差距过大')
     if any(v>1.12 for k,v in loads.items() if k!=axis):
         reasons.append('其他维度负荷超出当前练习能力')
@@ -52,7 +65,17 @@ def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer
             competing=[loads[d] for d in PHYSICAL]
             if max(competing)>1.02 or sum(v>=.93 for v in competing)>=2:
                 reasons.append('多个技术维度接近能力上限，适合综合推分')
-            coverage=[v['coverage'] for v in dims.values() if v['supported']]
+            coverage=[v['coverage'] for d,v in dims.items() if d!='complex' and v['supported']]
+            broad=dims['complex']['coverage'] if dims['complex']['supported'] else 0
+            if precision_timing is None:
+                coverage.append(broad)
+            elif (precision_timing.get('sourceHash')!=structure['source_hash']
+                  or precision_timing.get('notes')!=rating['totalNotes']):
+                reasons.append('精度时序未与本谱来源和音符数匹配')
+            else:
+                mix=precision_mix_coverage(broad,precision_timing['whole'])
+                result['precisionMix']=mix
+                coverage.append(mix['upper'])
             if sum(v>=.35 for v in coverage)>=2 or max(coverage,default=0)>.65:
                 reasons.append('技术段覆盖过重，无法独立练精度')
     elif axis=='burst':
