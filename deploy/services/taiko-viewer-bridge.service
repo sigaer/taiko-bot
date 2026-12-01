@@ -6,7 +6,7 @@ After=network.target
 Type=simple
 EnvironmentFile=/etc/taiko-portfolio/bridge.env
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/taiko-bot/current/bin/python -I -m uvicorn taiko_bot.services.viewer_bridge:create_center_app --factory --host 127.0.0.1 --port 37565 --no-proxy-headers --no-access-log --ssl-certfile /etc/taiko-portfolio/bridge.crt --ssl-keyfile /etc/taiko-portfolio/bridge.key
+ExecStart=/opt/taiko-bot/releases/0.28.0/bin/python -I -m uvicorn taiko_bot.services.viewer_bridge:create_center_app --factory --host 127.0.0.1 --port 37565 --no-proxy-headers --no-access-log --ssl-certfile /etc/taiko-portfolio/bridge.crt --ssl-keyfile /etc/taiko-portfolio/bridge.key
 Restart=on-failure
 UMask=0077
 NoNewPrivileges=true
