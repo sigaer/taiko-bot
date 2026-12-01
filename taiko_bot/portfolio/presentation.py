@@ -62,7 +62,7 @@ def _lines(action):
     challenge = action.get('challenge')
     if challenge is not None:
         gap += f' · 可选挑战 {challenge:,}'
-    return (f'PB {current:,} → 稳定 {target:,}', gap)
+    return (f'{current:,} → 稳定 {target:,}', gap)
 
 
 def project(batch):

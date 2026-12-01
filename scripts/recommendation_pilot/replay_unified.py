@@ -135,7 +135,7 @@ def historical_slates(source, batch_id, meta, fingerprint, songs):
     return material, expected
 
 
-def image_result(batch, path, store):
+def image_result(batch, path, store, assets):
     from PIL import Image
     from hashlib import sha256
     from taiko_bot.portfolio.presentation import project, render_image
@@ -149,7 +149,7 @@ def image_result(batch, path, store):
         for card in section.cards:
             check(not any(term in ' '.join(card.lines) for term in ('Cohort','ESS','V1','V2','置信','残差','evidence')),
                   'technical details in public goal text')
-    png = render_image(sheet)
+    png = render_image(sheet, assets=assets)
     with path.open('xb') as output:
         output.write(png)
     with Image.open(path) as image:
@@ -198,8 +198,9 @@ def replay(args, current, meta, verify):
     with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
         report = Path(tmp)/'report'
         report.mkdir(mode=0o700)
+        assets = args.center / 'assets'
         first = request()
-        first_stats = image_result(first, report/'首批.png', store)
+        first_stats = image_result(first, report/'首批.png', store, assets)
         from hashlib import sha256
         from taiko_bot.portfolio.presentation import project, render_image
         def verify_repeat(batch, stats):
@@ -207,14 +208,14 @@ def replay(args, current, meta, verify):
             check(same['batchId'] == batch['batchId'] and same['displayActions'] == batch['displayActions'],
                   'same snapshot changed selection or goals')
             sheet = project(same)
-            check(sha256(render_image(sheet)).hexdigest() == stats['image']['sha256'], 'same snapshot changed PNG')
+            check(sha256(render_image(sheet, assets=assets)).hexdigest() == stats['image']['sha256'], 'same snapshot changed PNG')
             prior = store.events(batch['batchId'])
             store.deliver(batch['batchId'], sheet.action_ids)
             check(store.events(batch['batchId']) == prior, 'repeat delivery added events')
 
         verify_repeat(first, first_stats)
         rotated = request('rotate')
-        rotate_stats = image_result(rotated, report/'换一批.png', store)
+        rotate_stats = image_result(rotated, report/'换一批.png', store, assets)
         verify_repeat(rotated, rotate_stats)
         check(first['batchId'] == rotated['batchId'] and first['candidatePool'] == rotated['candidatePool']
               and first['activeActions'] == rotated['activeActions'], 'rotation changed frozen batch')

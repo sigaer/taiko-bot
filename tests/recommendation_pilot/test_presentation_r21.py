@@ -71,11 +71,15 @@ class PresentationTests(unittest.TestCase):
                 x, y = positions[card.title]
                 self.assertEqual(x > image.width / 2, i % 2 == 1)
                 self.assertEqual(y >= positions['专项'][1], i >= 2)
-        for label in ('PB 900,000 → 稳定 910,000', '差 10,000 · 可选挑战 920,000', '粉雅 → 紫雅',
+        for label in ('刷分', '900,000 → 稳定 910,000', '差 10,000 · 可选挑战 920,000', '粉雅 → 紫雅',
                       '分数线 910,000 · 差 10,000', '复合 · 进阶', '已通关 → 全连 FC'):
             self.assertIn(label, positions)
         self.assertEqual(sum('可选挑战' in c.args[2] for c in draw.call_args_list), 1)
-        self.assertNotIn('当前 PB', ' '.join(positions))
+        for label in ('16 首', '4 首', 'PB', '候选不足'):
+            self.assertNotIn(label, ' '.join(positions))
+        heading, = (c for c in draw.call_args_list if c.args[2] == '推荐歌曲')
+        self.assertAlmostEqual(heading.args[1][0] + sheet_image._width('推荐歌曲', heading.args[3]) / 2,
+                               image.width / 2)
 
     def test_long_titles_remain_in_public_data_and_fit_the_panel(self):
         title = 'LongSongName' * 13 + '★特別版'
@@ -87,7 +91,7 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(sheet.sections[1].cards[0].title, title)
         self.assertTrue(any(c.args[2].endswith('…') for c in draw.call_args_list))
         self.assertEqual(sheet.action_ids, (item['actionId'],))
-        self.assertTrue(any(c.args[2] == '0 首 · 缺 4' for c in draw.call_args_list))
+        self.assertTrue(any(c.args[2] == '候选不足' for c in draw.call_args_list))
 
 
 if __name__ == '__main__':
