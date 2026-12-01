@@ -105,7 +105,7 @@ def build_charts(current, authority, legacy, baseline, rhythms, features, agent_
     return charts
 
 
-def prepare(args, baseline, now):
+def prepare(args, baseline, now, *, replay_songs=None):
     from taiko_store.publication import PublicationStore
     from taiko_bot.portfolio import flag, specialist, crown
     from scripts.recommendation_pilot.predict_v1_r18 import offline_roll_policy
@@ -114,13 +114,14 @@ def prepare(args, baseline, now):
     check_file(args.prepared, baseline['source']['inputSHA256'])
     check_file(args.predictions, baseline['source']['hashes'][str(args.predictions)])
     prediction_source = load(args.predictions)['source']
-    for source in (args.r173, args.r172, args.center/'songs/constants_id_v2.csv'):
+    songs = replay_songs or args.center/'songs'
+    check_file(songs/'constants_id_v2.csv', prediction_source['hashes'][str(args.center/'songs/constants_id_v2.csv')])
+    for source in (args.r173, args.r172):
         check_file(source, prediction_source['hashes'][str(source)])
     anchor = load(args.r173)['source']
     authority, agents, legacy, intelligence, source, titles = scoped_authority(load(args.r172))
     check(anchor['priorReportSha256']==prediction_source['hashes'][str(args.r172)] and
           anchor['localSnapshotRevision']==source['localSnapshotRevision'], 'Cohort provenance mismatch')
-    songs = args.center/'songs'
     for name, row in anchor['publicInputs'].items():
         check_file(args.core_inputs/'songs'/name, row['sha256'])
     for name, row in anchor['publicSourceInputs'].items():
