@@ -107,69 +107,131 @@ def prepare(args, current, meta):
                           historicalCharts=len(history), reviewedFamilies=len(reviewed)), ensure_ascii=False))
 
 
+def historical_slates(source, batch_id, meta, fingerprint, songs):
+    """Read exactly one frozen batch and the two action sets confirmed in its ledger."""
+    from contextlib import closing
+    import sqlite3
+    from taiko_bot.portfolio.inputs import revision
+    path = source.path.absolute().as_uri() + '?mode=ro'
+    with closing(sqlite3.connect(path, uri=True)) as db:
+        db.execute('BEGIN')
+        row = db.execute('SELECT snapshot, sequence, fingerprint, material FROM batches WHERE id=?',
+                         (batch_id,)).fetchone()
+        check(row and row[:3] == (meta['publication']['commitId'],meta['publication']['sequence'],fingerprint),
+              'historical batch belongs to another Publication')
+        material = json.loads(row[3])
+        check(material['catalogRevision'] == revision(songs), 'frozen batch catalog differs')
+        expected = [set(), set()]
+        rotation = 0
+        for kind, body in db.execute('SELECT type,body FROM events WHERE batch=? ORDER BY rowid', (batch_id,)):
+            event = json.loads(body)
+            check(event['playerId'] == source.player_id and event['batchId'] == batch_id, 'unbound event')
+            if kind == 'RecommendationBatchRotated':
+                rotation = event['payload']['rotation']
+                check(rotation == 1, 'source contains more than one rotation')
+            if kind == 'RecommendationDelivered':
+                expected[rotation].add(event['actionId'])
+    check(all(expected) and not expected[0] & expected[1], 'source lacks two distinct delivered batches')
+    return material, expected
+
+
+def image_result(batch, path, store):
+    from PIL import Image
+    from hashlib import sha256
+    from taiko_bot.portfolio.presentation import project, render_image
+    from taiko_bot.portfolio.batch_selection import readiness
+    actions = batch['activeActions']
+    sheet = project(batch)
+    check(len(sheet.action_ids) == len(actions) and set(sheet.action_ids) == {a['actionId'] for a in actions},
+          'sheet exposure coverage mismatch')
+    check(len(sheet.cards) == len({a['chart_id'] for a in actions}), 'same-chart card grouping differs')
+    for card in sheet.cards:
+        for goal in card.goals:
+            visible = ' '.join((goal.status, goal.goal, goal.progress))
+            check(not any(term in visible for term in ('Cohort','ESS','V1','V2','置信','残差','evidence')),
+                  'technical details in public goal text')
+    png = render_image(sheet)
+    with path.open('xb') as output:
+        output.write(png)
+    with Image.open(path) as image:
+        check(image.format == 'PNG' and image.width > 0 and image.height > 0, 'invalid image')
+        size = image.size
+        image.load()
+    # In offline QA the local transport acknowledges receipt after fully decoding the PNG.
+    store.deliver(batch['batchId'], sheet.action_ids)
+    bands = Counter(a['evidence']['details']['flagChallengeFit']['band'] for a in actions if a['module']=='flag')
+    b4 = {m: dict(Counter(readiness(a) for a in actions if a['module']==m and readiness(a)))
+          for m in ('pb', 'flag', 'specialist', 'crown')}
+    for row in b4.values():
+        check(2*row.get('ready_now', 0) >= sum(row.values()), 'insufficient ready-now coverage')
+    return dict(actions=len(actions), cards=len({a['chart_id'] for a in actions}),
+                modules=Counter(a['module'] for a in actions), shortfalls=batch['shortfalls'], bands=bands, b4=b4,
+                image=dict(name=path.name, pixels=size, bytes=len(png), sha256=sha256(png).hexdigest(),
+                           confirmedActions=len(sheet.action_ids)))
+
+
 def replay(args, current, meta, verify):
     from taiko_bot.portfolio.batch import BatchStore
-    from taiko_bot.portfolio.presentation import PAGE_SIZE, render, visible_actions
     from taiko_bot.portfolio.service import query
     from taiko_bot.portfolio.acceptance import digest
-    from taiko_bot.portfolio.batch_selection import readiness
-    from taiko_bot.portfolio.inputs import accepted_portfolio, player_inputs
-    descriptor = player_inputs(args.state, args.player)
-    accepted = accepted_portfolio(descriptor)
-    def request(operation='query'):
-        return query(args.state, args.player, meta['publication'], current, args.songs,
-                     meta['fileTimes']['mtime'], operation=operation, verify=verify)
-    def pages(batch):
-        actions = batch['activeActions']
-        cards = len({a['chart_id'] for a in actions})
-        preview, delivered = [], []
-        for page in range(1, max(1, (cards + PAGE_SIZE-1)//PAGE_SIZE) + 1):
-            preview.append(render(batch, page))
-            ids = visible_actions(batch, page)
-            delivered.extend(ids)
-            BatchStore(args.state, args.player).deliver(batch['batchId'], ids)
-        check(len(delivered) == len(actions) and set(delivered) == {a['actionId'] for a in actions},
-              'page exposure coverage mismatch')
-        bands = Counter(a['evidence']['details']['flagChallengeFit']['band'] for a in actions if a['module']=='flag')
-        b4 = {m: dict(Counter(readiness(a) for a in actions if a['module']==m and readiness(a)))
-              for m in ('pb', 'flag', 'specialist', 'crown')}
-        for row in b4.values():
-            check(2*row.get('ready_now', 0) >= sum(row.values()), 'insufficient ready-now coverage')
-        return preview, dict(actions=len(actions), cards=cards, modules=Counter(a['module'] for a in actions),
-                             shortfalls=batch['shortfalls'], bands=bands, b4=b4)
-    first = request()
-    first_pages, first_stats = pages(first)
-    same = request()
-    check(same['batchId'] == first['batchId'] and same['activeActions'] == first['activeActions'], 'query drift')
-    rotated = request('rotate')
-    rotate_pages, rotate_stats = pages(rotated)
-    check(first['batchId'] == rotated['batchId'] and first['candidatePool'] == rotated['candidatePool'],
-          'rotation changed frozen pool')
-    check(not {a['chart_id'] for a in first['activeActions']} & {a['chart_id'] for a in rotated['activeActions']},
-          'rotation repeated an active chart')
-    original = {a['actionId']:a for a in first['candidatePool']}
-    check(all(a == original[a['actionId']] for a in rotated['activeActions']), 'rotated target changed')
-    accepted_by_module = {module: [g for c in accepted['cards'] for g in c['goals'] if g['module']==module]
-                          for module in ('pb','flag','specialist','crown')}
-    def signature(action):
-        return tuple(action[k] for k in ('chart_id','kind','target','challenge','goal'))
-    retained = {m: len({signature(a) for a in first['activeActions'] if a['module']==m} &
-                       {signature(a) for a in rows}) for m,rows in accepted_by_module.items()}
-    for preview in first_pages + rotate_pages:
-        check(not any(term in preview for term in ('Cohort','ESS','V1','V2','置信','残差','reason','evidence')),
-              'internal evidence in public preview')
-    verify()
-    args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    write(args.output/'bot-pages.json', {'推荐歌曲': first_pages, '推荐歌曲 换一批':rotate_pages})
-    (args.output/'Bot实际输出.md').write_text('\n\n'.join(
-        f'## {cmd}\n\n' + '\n\n'.join(f"```text\n{text}\n```" for text in page_list)
-        for cmd,page_list in [('推荐歌曲',first_pages),('推荐歌曲 换一批',rotate_pages)]), encoding='utf-8')
-    result = dict(qa=os.environ['QA_RUN_ID'], player=args.player, snapshot=meta['publication'],
-                  playerFingerprint=digest(current), catalogRevision=first['catalogRevision'],
-                  cohortRevision=first['cohortRevision'], batchId=first['batchId'],
-                  frozenPool=Counter(a['module'] for a in first['candidatePool']), initial=first_stats,
-                  rotated=rotate_stats, retainedAcceptedActions=retained, ownerVerdict='PENDING')
-    write(args.output/'回放摘要.json', result)
+    from taiko_bot.portfolio.inputs import accepted_portfolio, player_inputs, shelf
+    check(not args.output.exists(), 'a new output directory is required')
+    store = BatchStore(args.state, args.player)
+    check(not store.exists(), 'a fresh player replay state is required')
+    accepted = accepted_portfolio(player_inputs(args.frozen_state or args.state, args.player))
+    fingerprint = digest(current)
+    expected = None
+    if args.frozen_state:
+        check(args.frozen_batch, '--frozen-batch must bind the archived material')
+        source = BatchStore(args.frozen_state, args.player)
+        material, expected = historical_slates(source, args.frozen_batch, meta, fingerprint, args.songs)
+        eligible = shelf(args.songs)
+        def request(operation='query'):
+            return store.query(meta['publication']['commitId'], fingerprint, current, lambda: material,
+                               operation=operation, sequence=meta['publication']['sequence'],
+                               eligible=eligible, verify=verify)
+    else:
+        def request(operation='query'):
+            return query(args.state, args.player, meta['publication'], current, args.songs,
+                         meta['fileTimes']['mtime'], operation=operation, verify=verify)
+    args.output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
+        report = Path(tmp)/'report'
+        report.mkdir(mode=0o700)
+        first = request()
+        first_stats = image_result(first, report/'首批.png', store)
+        same = request()
+        check(same['batchId'] == first['batchId'] and same['activeActions'] == first['activeActions'], 'query drift')
+        rotated = request('rotate')
+        rotate_stats = image_result(rotated, report/'换一批.png', store)
+        check(first['batchId'] == rotated['batchId'] and first['candidatePool'] == rotated['candidatePool'],
+              'rotation changed frozen pool')
+        check(not {a['chart_id'] for a in first['activeActions']} & {a['chart_id'] for a in rotated['activeActions']},
+              'rotation repeated an active chart')
+        active_sets = [{a['actionId'] for a in batch['activeActions']} for batch in (first, rotated)]
+        if expected is not None:
+            original = {a['actionId']: a for a in material['candidatePool']}
+            check(expected == active_sets and all(a == original[a['actionId']] for batch in (first, rotated)
+                                                 for a in batch['activeActions']),
+                  'historically delivered charts or goals changed')
+        deliveries = [e for e in store.events(first['batchId']) if e['eventType'] == 'RecommendationDelivered']
+        check(len(deliveries) == sum(map(len, active_sets)) and
+              {e['actionId'] for e in deliveries} == active_sets[0] | active_sets[1], 'ledger coverage mismatch')
+        def signature(action):
+            return tuple(action[k] for k in ('chart_id','kind','target','challenge','goal'))
+        retained = {m: len({signature(a) for a in first['activeActions'] if a['module']==m} &
+                           {signature(a) for c in accepted['cards'] for a in c['goals'] if a['module']==m})
+                    for m in ('pb','flag','specialist','crown')}
+        verify()
+        result = dict(qa=os.environ['QA_RUN_ID'], player=args.player, snapshot=meta['publication'],
+                      playerFingerprint=fingerprint, catalogRevision=first['catalogRevision'],
+                      cohortRevision=first['cohortRevision'], batchId=first['batchId'],
+                      frozenPool=Counter(a['module'] for a in first['candidatePool']), initial=first_stats,
+                      rotated=rotate_stats, retainedAcceptedActions=retained, ownerVerdict='PENDING')
+        if expected is not None:
+            result.update(sourceBatchId=args.frozen_batch, historicalActionMatches=[len(ids) for ids in expected])
+        write(report/'回放摘要.json', result)
+        report.rename(args.output)
     print(json.dumps(result, ensure_ascii=False))
 
 
@@ -181,6 +243,8 @@ def main():
     for name in ('index','seed','owner','receipt','r173','local-cohort','intelligence','baseline',
                  'prepared','predictions','specialist','precision'):
         parser.add_argument('--'+name, type=Path)
+    parser.add_argument('--frozen-state', type=Path, help='read-only historical batch directory for image replay')
+    parser.add_argument('--frozen-batch', help='historical batch ID from its QA receipt')
     args = parser.parse_args()
     check(os.environ.get('QA_RUN_ID'), 'run under the installed memory QA wrapper')
     os.umask(0o077)
