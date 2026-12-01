@@ -86,7 +86,7 @@ class PublicationStore:
 
     def __init__(self, root, identity, *, max_file_bytes=64 * 1024**2,
                  max_history_files=50_000, max_history_bytes=2 * 1024**3,
-                 lock_timeout=30, fault=None):
+                 lock_timeout=30, fault=None, read_only=False):
         self.root = Path(root).absolute()
         self.identity = _identity(identity)
         self.base = self.root / ".taiko-publications" / self.identity
@@ -97,16 +97,24 @@ class PublicationStore:
         self.max_history_bytes = max_history_bytes
         self.lock_timeout = lock_timeout
         self.fault = fault or (lambda point: None)
+        self.read_only = read_only
         self._mode = None
         self._lease_token = None
         for path in (self.root, self.root / ".taiko-publications", self.base, self.objects, self.commits):
-            _directory(path)
+            if read_only:
+                if not stat.S_ISDIR(path.lstat().st_mode) or path.is_symlink():
+                    raise PublicationError("Storage directory is not a plain directory")
+            else:
+                _directory(path)
 
     @contextmanager
     def _lock(self, mode):
         if self._mode is not None:
             raise PublicationError("Nested publication lock")
-        fd = os.open(self.base / "lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        if self.read_only and mode != "shared":
+            raise PublicationError("Read-only publication cannot acquire a write lease")
+        flags = os.O_RDONLY if self.read_only else os.O_RDWR | os.O_CREAT
+        fd = os.open(self.base / "lock", flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         deadline = time.monotonic() + self.lock_timeout
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
@@ -123,6 +131,8 @@ class PublicationStore:
             self._mode = mode
             self._lease_token = object()
             if mode == "shared" and (self.base / "pending.json").exists():
+                if self.read_only:
+                    raise PublicationError("Read-only publication requires writer recovery")
                 # A dead writer may have left intent. Release the read lease;
                 # obtain exclusive recovery ownership with the same deadline.
                 fcntl.flock(fd, fcntl.LOCK_UN)

@@ -110,6 +110,12 @@ def viewer_card(action):
 @dataclass(frozen=True)
 class ViewerSheet(Sheet):
     batch_id: str
+    source_publication_id: str | None = None
+    source_sequence: int | None = None
+    fingerprint: str | None = None
+    generated_at: str | None = None
+    catalog_revision: str | None = None
+    cohort_revision: str | None = None
 
 
 def _sections(batch, make_card):
@@ -125,4 +131,6 @@ def project_bot(batch):
 
 def project_viewer(batch):
     """The collapsed sheet contains goals. Reasons are fetched only on expansion."""
-    return ViewerSheet(_sections(batch, viewer_card), batch['batchId'])
+    return ViewerSheet(_sections(batch, viewer_card), batch['batchId'],
+                       *(batch.get(key) for key in ('sourcePublicationId', 'sourceSequence', 'fingerprint',
+                                                    'generatedAt', 'catalogRevision', 'cohortRevision')))

@@ -248,7 +248,7 @@ class BatchStore:
                 verify()
             return result
 
-    def _current_display_batch(self, snapshot_id, fingerprint, eligible):
+    def _current_display_batch(self, snapshot_id, fingerprint, eligible, *, sequence=None):
         """Read just the current, still-offered display actions without recording a delivery."""
         if not self.exists():
             return None
@@ -256,21 +256,26 @@ class BatchStore:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='batches'").fetchone():
                 return None
             row = _latest(db)
-            if row is None or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint):
+            if (row is None or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint)
+                    or sequence is not None and row['sequence'] != sequence):
                 return None
-            pool = json.loads(row['material'])['candidatePool']
+            material = json.loads(row['material'])
+            pool = material['candidatePool']
             state = json.loads(row['state'])
             if 'displayIds' not in state:
                 self._choose_display(pool, state)
             by_id = {a['actionId']: a for a in pool}
-            return dict(batchId=row['id'], displayActions=[by_id[k] for k in state['displayIds']
-                                                           if by_id[k]['chart_id'] in eligible])
+            return dict(batchId=row['id'], sourcePublicationId=row['snapshot'], sourceSequence=row['sequence'],
+                        fingerprint=row['fingerprint'], generatedAt=material['generatedAt'],
+                        catalogRevision=material['catalogRevision'], cohortRevision=material['cohortRevision'],
+                        displayActions=[by_id[k] for k in state['displayIds']
+                                        if by_id[k]['chart_id'] in eligible and k not in state['invalidated']])
 
-    def current_display(self, snapshot_id, fingerprint, eligible):
+    def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None):
         """Collapsed Viewer projection for a caller with a verified visibility grant."""
         from .presentation import project_viewer
 
-        batch = self._current_display_batch(snapshot_id, fingerprint, eligible)
+        batch = self._current_display_batch(snapshot_id, fingerprint, eligible, sequence=sequence)
         return project_viewer(batch) if batch is not None else None
 
     def current_bot_display(self, snapshot_id, fingerprint, eligible):
@@ -306,20 +311,37 @@ class BatchStore:
         """Expand one visible card with the host's current recommendation read grant."""
         from taiko_application.private_input import thaw
         from .acceptance import digest
-        from .viewer_detail import project_detail
 
         provider.verify(prepared)
         publication = provider.recommendation_publication
         if (prepared.authorized_target.user_id != self.player_id or prepared.current_failure or
                 not publication or prepared.provenance.current_view != digest(publication)):
             raise PermissionError('recommendation read grant does not match this view')
-        batch = self._current_display_batch(publication['commitId'], digest(thaw(prepared.current)), eligible)
+        detail = self._visible_detail(batch_id, action_id, publication['commitId'],
+                                      digest(thaw(prepared.current)), eligible)
+        provider.verify(prepared)
+        return detail
+
+    def viewer_detail(self, batch_id, action_id, *, grant, eligible):
+        """Service-authenticated read; grants are issued only under a native read lease."""
+        from .viewer_read import ViewerReadGrant
+
+        if not isinstance(grant, ViewerReadGrant):
+            raise PermissionError('missing Viewer read grant')
+        grant.verify(self.player_id)
+        detail = self._visible_detail(batch_id, action_id, grant.publication_id, grant.fingerprint,
+                                      eligible, sequence=grant.sequence)
+        grant.verify(self.player_id)
+        return detail
+
+    def _visible_detail(self, batch_id, action_id, publication_id, fingerprint, eligible, *, sequence=None):
+        from .viewer_detail import project_detail
+
+        batch = self._current_display_batch(publication_id, fingerprint, eligible, sequence=sequence)
         if batch is not None and batch['batchId'] == batch_id:
             for action in batch['displayActions']:
                 if action['actionId'] == action_id:
-                    detail = project_detail(action)
-                    provider.verify(prepared)
-                    return detail
+                    return project_detail(action)
         raise KeyError('unknown visible batch action')
 
     def events(self, batch_id=None):
