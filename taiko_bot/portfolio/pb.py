@@ -55,6 +55,12 @@ def _recommend(chart, ranked, stable, challenge):
                                  + timedelta(days=30)).isoformat(),
                    referenceRollIPS=20, stableSource=ranked['sourceModel'],
                    challengeB4=challenge['actionability'] if challenge else None)
+    # Bind the selected model only when this very target came from the decision.
+    # An owner-retained goal may have been revalidated without a new model selection.
+    decision = (d.get('targets') or {}).get('pb_challenge') or {}
+    if (challenge and ranked['sourceModel'] in model_values
+            and decision.get('executableTarget') == challenge['targetScore']):
+        details['challengeModel'] = decision.get('sourceModel')
     return RecommendationAction('pb', chart.chart_id, 'stable_pb', f'当前 PB {chart.current_pb:,}',
         f"稳定达到 {stable['targetScore']:,} 分", reason, EvidenceBundle(confidence, summary, details, b4),
         RecommendationLifecycle('high_score', stable['targetScore']), target=stable['targetScore'],

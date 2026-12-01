@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 2,
+  "batchId": "dddddddddddddddddddddddddddddddd",
+  "sourcePublicationId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fingerprint": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+  "evidenceRevision": {
+    "format": 1,
+    "catalogRevision": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "cohortRevision": "cohort-example-v1"
+  },
+  "modelVersion": "R2.0-full-catalog-complex",
+  "facts": {
+    "weakMatch": {
+      "source": "training",
+      "status": "available",
+      "value": true
+    },
+    "noteCount": {
+      "source": "tja_parser",
+      "status": "available",
+      "value": 570
+    },
+    "tempoChanges": {
+      "source": "tja_parser",
+      "status": "available",
+      "value": 1
+    },
+    "denseSections": {
+      "source": "tja_parser",
+      "status": "missing",
+      "value": null
+    },
+    "stableCoverage": {
+      "source": "timing_model",
+      "status": "missing",
+      "value": null
+    },
+    "shortBursts": {
+      "source": "tja_parser",
+      "status": "available",
+      "value": 8
+    },
+    "mixedCoverage": {
+      "source": "tja_parser",
+      "status": "available",
+      "value": 0.42
+    },
+    "loadBasis": {
+      "source": "v2_model",
+      "status": "available",
+      "value": "direct"
+    },
+    "prerequisite": {
+      "source": "training",
+      "status": "missing",
+      "value": null
+    }
+  },
+  "card": {
+    "actionId": "e05fc2698595b24039003f492ed9b9064ec5e44a6e4fb812fd0d908dae604a0f",
+    "chartId": "song:9:course:4",
+    "title": "示例歌曲 09",
+    "difficulty": "鬼",
+    "stars": 9,
+    "lines": [
+      "复合 · 突破"
+    ],
+    "module": "specialist",
+    "kind": "train_complex",
+    "status": "当前 PB 900,000",
+    "goal": "练习复合 · 突破",
+    "currentScore": 900000,
+    "target": null,
+    "scoreGap": null,
+    "challenge": null,
+    "trainingStage": "突破"
+  },
+  "reason": "复合是当前弱项，混色区段占有效演奏时长的 42%。",
+  "confidence": "medium",
+  "summary": "训练建议来自 V2 需求与个人能力的比较。",
+  "evidenceDetails": {
+    "readiness": "ready_now",
+    "dimension": "complex",
+    "stage": "进阶",
+    "trainingMode": "突破",
+    "load": 0.98,
+    "demand": 8.2,
+    "actual": 8.0
+  },
+  "lifecycle": {},
+  "weakDimensions": [
+    "complex"
+  ]
+}

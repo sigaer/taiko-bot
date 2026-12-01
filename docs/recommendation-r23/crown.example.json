@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "batchId": "dddddddddddddddddddddddddddddddd",
+  "sourcePublicationId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fingerprint": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+  "evidenceRevision": {
+    "format": 1,
+    "catalogRevision": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "cohortRevision": "cohort-example-v1"
+  },
+  "modelVersion": "R2.0-phase2",
+  "facts": {
+    "attained": {
+      "source": "score_record",
+      "status": "available",
+      "value": "clear"
+    },
+    "nextCrown": {
+      "source": "frozen_goal",
+      "status": "available",
+      "value": "full_combo"
+    },
+    "condition": {
+      "source": "crown_rule",
+      "status": "available",
+      "value": "no_misses"
+    },
+    "bestScore": {
+      "source": "score_record",
+      "status": "available",
+      "value": 900000
+    },
+    "okCount": {
+      "source": "score_record",
+      "status": "available",
+      "value": 4
+    },
+    "missCount": {
+      "source": "score_record",
+      "status": "available",
+      "value": 1
+    },
+    "support": {
+      "source": "crown_evaluator",
+      "status": "available",
+      "value": "core_assessment"
+    }
+  },
+  "card": {
+    "actionId": "67c0cccf5dfdb3e10b58f6ece562d499f69cfef8f65e659aab33a476d6a5a84f",
+    "chartId": "song:13:course:4",
+    "title": "示例歌曲 13",
+    "difficulty": "鬼",
+    "stars": 9,
+    "lines": [
+      "已通关 → 全连 FC"
+    ],
+    "module": "crown",
+    "kind": "full_combo",
+    "status": "已通关",
+    "goal": "全连 FC",
+    "currentScore": 900000,
+    "target": null,
+    "scoreGap": null,
+    "challenge": null,
+    "trainingStage": null
+  },
+  "reason": "已通关，成绩记录中有一次不可，下一项目标是全连。",
+  "confidence": "medium",
+  "summary": "Core 根据本谱成绩记录评估皇冠目标。",
+  "evidenceDetails": {
+    "kind": "full_combo",
+    "gap": 3
+  },
+  "lifecycle": {
+    "field": "full_combo_cnt",
+    "threshold": 1
+  },
+  "weakDimensions": []
+}

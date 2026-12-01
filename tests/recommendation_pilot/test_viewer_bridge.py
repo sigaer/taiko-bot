@@ -76,6 +76,42 @@ class ViewerBridgeTests(unittest.TestCase):
         action = action or self.batch['displayActions'][0]['actionId']
         return f"{MOUNT}/{player}/batches/{batch or self.batch['batchId']}/actions/{action}"
 
+    def test_v2_stays_on_frozen_row_when_cohort_advances(self):
+        from taiko_bot.services.viewer_bridge import ACTION_V2
+        schema = json.loads((ROOT/'docs/recommendation-r23/recommendation-portfolio-action-v2.schema.json').read_text())
+        validate = Draft202012Validator(schema).validate
+        before = tree_hash(self.root)
+        def read_details():
+            values = []
+            for action in self.batch['displayActions']:
+                url = self.action_path(action['actionId'])
+                old = self.get(url).json()
+                response = self.get(url, headers={**AUTH,'Accept':ACTION_V2})
+                self.assertEqual(response.status_code,200)
+                new = response.json()
+                validate(new)
+                self.assertEqual({k:new[k] for k in old if k != 'schemaVersion'},
+                                 {k:v for k,v in old.items() if k != 'schemaVersion'})
+                values.append(new)
+            return values
+        with (patch('taiko_bot.portfolio.generator._cohort', return_value=('later',{})) as live,
+              patch.object(BatchStore, 'deliver', side_effect=AssertionError('delivery')),
+              patch.object(BatchStore, 'query', side_effect=AssertionError('new batch'))):
+            first = read_details()
+            live.return_value = ('newer',{'q50':99})
+            self.assertEqual(first,read_details())
+            live.assert_not_called()
+        self.assertEqual(tree_hash(self.root),before)
+        self.assertEqual(len(first),16)
+
+    def test_v2_rejects_conflicting_persisted_evidence_revision(self):
+        from taiko_bot.services.viewer_bridge import ACTION_V2
+        with sqlite3.connect(self.store.path) as db:
+            db.execute("UPDATE batches SET material=json_set(material,'$.evidenceRevision.cohortRevision','conflict')")
+        response = self.get(self.action_path(),headers={**AUTH,'Accept':ACTION_V2})
+        self.assertEqual(response.status_code,503)
+        self.assertNotIn('facts',response.json())
+
     def test_snapshot_matches_all_sixteen_existing_projection_cards_and_is_read_only(self):
         before = tree_hash(self.root)
         with (patch.object(BatchStore, 'query', side_effect=AssertionError('write query')),

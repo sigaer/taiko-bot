@@ -13,6 +13,7 @@ from taiko_bot.portfolio.viewer_contract import detail, snapshot
 from taiko_bot.portfolio.viewer_read import ViewerReader, ViewerReadError
 
 MOUNT = '/internal/v1/recommendation-portfolios'
+ACTION_V2 = 'application/vnd.taiko.portfolio-action.v2+json'
 TOKEN_ENV = 'TAIKO_VIEWER_BRIDGE_TOKEN'
 
 
@@ -60,7 +61,7 @@ def create_app(reader=None):
             response = _error(ViewerReadError(503, 'READ_UNAVAILABLE', 'Verified recommendation data is unavailable.'))
         response.headers['Cache-Control'] = 'private, no-store'
         response.headers['Pragma'] = 'no-cache'
-        response.headers['Vary'] = 'Authorization'
+        response.headers['Vary'] = 'Authorization, Accept'
         return response
 
     @app.get('/{taiko_id}/current')
@@ -71,6 +72,10 @@ def create_app(reader=None):
     def action(taiko_id: str, batch_id: str, action_id: str, request: Request):
         if not re.fullmatch(r'[a-f0-9]{32}', batch_id) or not re.fullmatch(r'[a-f0-9]{64}', action_id):
             raise ViewerReadError(400, 'INVALID_ID', 'Invalid batch or action identity.')
+        if request.headers.get('accept') == ACTION_V2:
+            value = current_reader().read(taiko_id, lambda: authorize(request), batch_id=batch_id,
+                                          action_id=action_id, evidence=True)
+            return JSONResponse(value, media_type=ACTION_V2)
         return detail(batch_id, current_reader().read(taiko_id, lambda: authorize(request),
                                                     batch_id=batch_id, action_id=action_id))
 

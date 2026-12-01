@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "batchId": "dddddddddddddddddddddddddddddddd",
+  "sourcePublicationId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fingerprint": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+  "evidenceRevision": {
+    "format": 1,
+    "catalogRevision": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "cohortRevision": "cohort-example-v1"
+  },
+  "modelVersion": "flag-fit/1",
+  "facts": {
+    "scorelineRevision": {
+      "source": "official_scoreline",
+      "status": "available",
+      "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "peakLoad": {
+      "source": "flag_fit",
+      "status": "available",
+      "value": 1.01
+    },
+    "localLoad": {
+      "source": "flag_fit",
+      "status": "available",
+      "value": 0.95
+    },
+    "completedBadges": {
+      "source": "flag_fit",
+      "status": "available",
+      "value": 8
+    }
+  },
+  "card": {
+    "actionId": "26135f126f67f8f17ac38471529004c46eca5c2e58209ac8af299cf74e77db50",
+    "chartId": "song:5:course:4",
+    "title": "示例歌曲 05",
+    "difficulty": "鬼",
+    "stars": 9,
+    "lines": [
+      "粉雅 → 紫雅",
+      "分数线 910,000 · 差 10,000"
+    ],
+    "module": "flag",
+    "kind": "flag_ziya",
+    "status": "粉雅，当前 900000 分",
+    "goal": "取得紫雅",
+    "currentScore": 900000,
+    "target": 910000,
+    "scoreGap": 10000,
+    "challenge": null,
+    "trainingStage": null
+  },
+  "reason": "个人成绩距离下一档官方分数线 10,000 分。",
+  "confidence": "medium",
+  "summary": "同档完成记录和局部负荷支持当前难度适配。",
+  "evidenceDetails": {
+    "readiness": "ready_now",
+    "observedRank": 6,
+    "targetRank": 7,
+    "scoreline": 910000,
+    "rollSpeedIPS": 20,
+    "band": "Growth",
+    "overallLoad": 0.92
+  },
+  "lifecycle": {
+    "field": "best_score_rank",
+    "threshold": 7
+  },
+  "weakDimensions": []
+}

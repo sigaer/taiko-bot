@@ -184,6 +184,10 @@ def _generate(root, player, publication, fingerprint, current, songs, observed_a
                 if a.chart_id not in ambiguous and not completed(a,charts[a.chart_id]))
     if revision(songs) != catalog_revision:
         raise ValueError('catalog advanced during calculation')
+    from .viewer_facts import freeze_parser_observation
+    for action in pool:
+        if action['module'] == 'specialist':
+            freeze_parser_observation(action, index[action['chart_id']])
     return dict(candidatePool=_accepted_order(pool,archive,player,snapshot),catalogRevision=catalog_revision,
                 cohortRevision=cohort_revision,coreVersion=core_version,scoringAssumption={'rollSpeedIPS':20},
                 modelVersions={'pb':'R1.9.1','flag':flag_fit.VERSION,'specialist':'R2.0-full-catalog-complex',
