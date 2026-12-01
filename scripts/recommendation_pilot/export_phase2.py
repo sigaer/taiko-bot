@@ -78,7 +78,7 @@ def comparison(book,bundle,tech,ledger):
     style(ws)
 
 
-def acceptance_sheet(book,bundle,history):
+def acceptance_sheet(book,bundle,history, *, inherited_note='沿用第一轮审核'):
     sheet=setup(book,'Owner Acceptance',HEADER,[7,12,8,35,15,30,14,14,18,42])
     ids=[]
     by_id={v['id']:v for v in history['versions'].values()}
@@ -86,8 +86,8 @@ def acceptance_sheet(book,bundle,history):
     for key,head in review_table(bundle):
         r=by_id[key]
         ids.append(key)
-        text_row(sheet,[*head,r['initialStatus'],'沿用第一轮审核' if r['source']=='inherited' else None])
-        if r['source']=='round2':
+        text_row(sheet,[*head,r['initialStatus'],inherited_note if r['source']=='inherited' else None])
+        if r['source']==f"round{bundle.get('reviewRound',2)}":
             editable.append(sheet.max_row)
     book.properties.identifier=digest(ids)
     validation=DataValidation(type='list',formula1='"PENDING,ACCEPT,ADJUST,REJECT"',allow_blank=False)
@@ -103,10 +103,10 @@ def acceptance_sheet(book,bundle,history):
     sheet.protection.sheet=True
 
 
-def preserve_accepted_sheets(original,workbook):
+def preserve_accepted_sheets(original,workbook,indices=(2,3)):
     # openpyxl adds a default A1 selection when reading a split pane without one.
     # Verify everything else before restoring the two original worksheet parts.
-    frozen={f'xl/worksheets/sheet{i}.xml' for i in (2,3)}
+    frozen={f'xl/worksheets/sheet{i}.xml' for i in indices}
     restored=workbook.with_suffix('.tmp')
     with ZipFile(original) as before,ZipFile(workbook) as generated,ZipFile(restored,'w') as after:
         for info in generated.infolist():

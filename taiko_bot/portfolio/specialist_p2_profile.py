@@ -95,6 +95,8 @@ def _v2_profile(current, v2_csv, charts, defaults, recent):
             return {k:getattr(stat,attr) for k,(_,attr) in V2_AXES.items()} if stat else {}
         rows[chart.chart_id]=dict(demand=values(model_at),maximum=values(full),actual=values(actual),
                                   overallDemand=model_at.AI_rating, totalNotes=model.total_notes, played=bool(chart.record),
+                                  constants=dict(speed=model.handspeed,burst=model.burst,stamina=model.stamina,
+                                                 rhythm=model.rhythm,complex=model.complex),
                                   accuracy=actual.accuracy if actual else None)
         if actual and (chart.family,chart.course) not in families:
             families[chart.family,chart.course] = chart.chart_id

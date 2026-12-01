@@ -34,12 +34,37 @@ def review_table(bundle):
             yield identity[module,card['chart_id']], values
 
 
-def read_owner_workbook(bundle, path):
+def matches_review_template(book, template, identifier, review_count):
+    """Some editors strip document identifiers. Verify every non-review cell against the bound original."""
+    from itertools import zip_longest
+    from openpyxl import load_workbook
+    ref=load_workbook(template,read_only=True,data_only=False)
+    try:
+        if ref.properties.identifier!=identifier or book.sheetnames!=ref.sheetnames:
+            return False
+        for sheet in ref:
+            actual=book[sheet.title]
+            for i,(before,after) in enumerate(zip_longest(sheet.values,actual.values,fillvalue=()),1):
+                for j,(old,new) in enumerate(zip_longest(before,after),1):
+                    if sheet.title=='Owner Acceptance' and 2<=i<=review_count+1 and j in (9,10):
+                        continue
+                    if old!=new:
+                        return False
+        return True
+    finally:
+        ref.close()
+
+
+def read_owner_workbook(bundle, path, *, template=None):
     from openpyxl import load_workbook
     book = load_workbook(path,read_only=True,data_only=False)
     expected = list(review_table(bundle))
-    if book.properties.identifier != digest([key for key,_ in expected]):
-        raise ValueError('workbook belongs to a different recommendation revision')
+    identifier=digest([key for key,_ in expected])
+    if book.properties.identifier!=identifier:
+        if (book.properties.identifier is not None or template is None
+                or not matches_review_template(book,template,identifier,len(expected))):
+            book.close()
+            raise ValueError('workbook belongs to a different recommendation revision')
     sheet = book['Owner Acceptance']
     rows = list(sheet.values)
     if rows[0] != tuple(HEADER) or len(rows) != len(expected)+1:
@@ -63,7 +88,7 @@ def read_owner_workbook(bundle, path):
             else:
                 new.append(verdicts[key])
         reviewed=len(new)-new.count('PENDING')
-        result['round2']=dict(newActions=len(new),reviewed=reviewed,accepted=new.count('ACCEPT'),
+        result[f"round{bundle.get('reviewRound',2)}"]=dict(newActions=len(new),reviewed=reviewed,accepted=new.count('ACCEPT'),
                               rate=new.count('ACCEPT')/reviewed if reviewed else None)
     return result
 
@@ -73,11 +98,12 @@ def main():
     parser.add_argument('portfolio',type=Path)
     parser.add_argument('workbook',type=Path)
     parser.add_argument('output',type=Path)
+    parser.add_argument('--template',type=Path,help='original issued workbook if the spreadsheet editor removed its document identifier')
     args=parser.parse_args()
     os.umask(0o077)
     if args.output.resolve().parent != args.portfolio.resolve().parent:
         raise ValueError('store new verdicts alongside the private portfolio')
-    result=read_owner_workbook(json.loads(args.portfolio.read_text()),args.workbook)
+    result=read_owner_workbook(json.loads(args.portfolio.read_text()),args.workbook,template=args.template)
     with args.output.open('x') as stream:
         json.dump(result,stream,ensure_ascii=False,indent=2)
     print(json.dumps(result['accuracy']['groups']))
