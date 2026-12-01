@@ -1,0 +1,67 @@
+{
+  "version": "makina.synthetic-cohorts/1.0.0",
+  "seed": 20261201,
+  "members": 64,
+  "horizons": [12, 26, 52],
+  "categories": ["replay", "discovery", "score_growth", "specialist", "crown", "commission"],
+  "member_activity_range": [0.85, 1.15],
+  "weekly_activity_range": [0.65, 1.35],
+  "additional_slot_probability": 0.77,
+  "unverified_source_probability": 0.01,
+  "hiroba_share_of_verified_weeks": 0.15,
+  "delist_probability_per_issued_chart_week": 0.012,
+  "commission_shared_target_probability": 0.35,
+  "specialist_kinds": ["basic", "progress", "challenge"],
+  "commission_kinds": ["daily", "growth", "stretch"],
+  "crown_slots": 3,
+  "crown_initial_stage_weights": [5, 3, 2, 1],
+  "crown_skip_stage_probability": 0.12,
+  "replay_copies": 10,
+  "profiles": {
+    "newcomer": {
+      "baseline_charts": 14, "unplayed_charts": 320,
+      "available": [0.80, 0.99, 0.66, 0.75, 0.09, 0.78],
+      "complete": [0.40, 0.81, 0.35, 0.50, 0.10, 0.40],
+      "specialist_weights": [8, 2, 1]
+    },
+    "casual": {
+      "baseline_charts": 50, "unplayed_charts": 200,
+      "available": [0.98, 0.91, 0.83, 0.86, 0.58, 0.89],
+      "complete": [0.48, 0.42, 0.22, 0.25, 0.15, 0.28],
+      "specialist_weights": [6, 3, 1]
+    },
+    "regular": {
+      "baseline_charts": 95, "unplayed_charts": 155,
+      "available": [0.99, 0.88, 0.92, 0.95, 0.70, 0.97],
+      "complete": [0.66, 0.55, 0.48, 0.58, 0.34, 0.56],
+      "specialist_weights": [3, 5, 2]
+    },
+    "active": {
+      "baseline_charts": 130, "unplayed_charts": 160,
+      "available": [0.99, 0.88, 0.96, 0.98, 0.70, 0.99],
+      "complete": [0.88, 0.72, 0.78, 0.83, 0.54, 0.80],
+      "specialist_weights": [2, 5, 3]
+    },
+    "advanced": {
+      "baseline_charts": 240, "unplayed_charts": 25,
+      "available": [0.99, 0.19, 0.77, 0.96, 0.24, 0.98],
+      "complete": [0.84, 0.55, 0.60, 0.76, 0.39, 0.74],
+      "specialist_weights": [1, 4, 5]
+    },
+    "veteran": {
+      "baseline_charts": 300, "unplayed_charts": 4,
+      "available": [0.99, 0.07, 0.92, 0.94, 0.19, 0.97],
+      "complete": [0.76, 0.48, 0.70, 0.73, 0.45, 0.70],
+      "specialist_weights": [2, 4, 4]
+    },
+    "returning": {
+      "inherits": "regular", "offline_weeks_inclusive": [9, 16]
+    },
+    "optimizer": {
+      "baseline_charts": 170, "unplayed_charts": 175,
+      "available": [1, 1, 1, 1, 0.96, 1],
+      "complete": [0.99, 0.96, 0.98, 0.99, 0.94, 0.99],
+      "specialist_weights": [2, 4, 4], "exercise_replays": true
+    }
+  }
+}
