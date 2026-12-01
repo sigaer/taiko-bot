@@ -73,7 +73,7 @@ async def handle(operation, private, provider, matcher, event, monitor):
     if private.current_failure or not publication or provider.recommendation_observed_at is None:
         return await send_text('当前账号尚无可用于组合推荐的成绩版本。')
     if not owner and operation != 'query':
-        return await send_text('换批和刷新请由该玩家本人操作。')
+        return await send_text('换批请由该玩家本人操作。')
 
     root, userdata, songs = locations()
     batches = BatchStore(root, player)
@@ -83,26 +83,26 @@ async def handle(operation, private, provider, matcher, event, monitor):
         current = thaw(private.current)
         if not owner:
             verify()
-            return batches.current_display(publication['commitId'], digest(current), shelf(songs))
+            return batches.current_display(publication['commitId'], digest(current), shelf(songs)), None
         catch_up(root, userdata, songs, player, through=publication['sequence'])
-        return query(root, player, publication, current, songs, provider.recommendation_observed_at,
-                     operation=operation, verify=verify)
+        batch = query(root, player, publication, current, songs, provider.recommendation_observed_at,
+                      operation=operation, verify=verify)
+        return project(batch), batch['batchId']
 
     try:
-        batch = await asyncio.to_thread(load)
+        sheet, batch_id = await asyncio.to_thread(load)
         if owner:
             monitor.enroll(player)
-        if batch is not None:
-            sheet = project(batch)
+        if sheet is not None:
             image = await asyncio.to_thread(render_image, sheet)
             verify()
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, PublicationError, subprocess.SubprocessError) as error:
         logger.warning('Recommendation batch unavailable: {}', type(error).__name__)
         return await send_text('当前成绩的推荐材料暂不可用，请稍后重新查询。')
 
-    if batch is None:
+    if sheet is None:
         return await send_text('该玩家还没有可查看的当前推荐。')
 
-    receipt = partial(batches.deliver, batch['batchId'], sheet.action_ids) if owner else None
+    receipt = partial(batches.deliver, batch_id, sheet.action_ids) if batch_id else None
     transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
     await _send_sheet(transport, event, image, receipt)

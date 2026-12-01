@@ -1,7 +1,10 @@
 """Select slots from an already scored, immutable pool."""
 from collections import Counter
+from itertools import groupby, permutations
 
 from .contracts import QUOTAS
+
+DISPLAY_LIMIT = 4
 
 
 def readiness(action):
@@ -9,11 +12,14 @@ def readiness(action):
     return b4['actionability']['readiness'] if b4 else None
 
 
+def _band(action):
+    return (action['evidence'].get('details', {}).get('flagChallengeFit') or {}).get('band')
+
+
 def _balanced(candidates, quota):
     # FLAG challenge is a separate fit classification from B4 readiness.
     def stretch_fit(action):
-        details = action['evidence'].get('details', {})
-        return action['module'] == 'flag' and (details.get('flagChallengeFit') or {}).get('band') == 'Stretch'
+        return action['module'] == 'flag' and _band(action) == 'Stretch'
 
     selected, families = [], set()
     stretch_count = 0
@@ -56,13 +62,8 @@ def _balanced(candidates, quota):
     return [action for action in candidates if action['actionId'] in ids]
 
 
-def select(pool, state):
-    excluded = set(state['invalidated'])
-    by_id = {a['actionId']: a for a in pool}
-    current_charts = {by_id[k]['chart_id'] for k in state['activeIds']}
-    candidates = sorted((a for a in pool if a['actionId'] not in excluded
-                         and a['chart_id'] not in current_charts),
-                        key=lambda a: state['lastSelected'].get(a['chart_id'], -1))
+def select(pool, invalidated):
+    candidates = [a for a in pool if a['actionId'] not in invalidated]
     selected, pairs = [], set()
     for module, quota in QUOTAS.items():
         choices = [a for a in candidates if a['module'] == module and (a['chart_id'], a['kind']) not in pairs]
@@ -75,3 +76,67 @@ def select(pool, state):
 def shortfalls(actions):
     counts = Counter(a['module'] for a in actions)
     return {key: quota - counts[key] for key, quota in QUOTAS.items()}
+
+
+def _flag_order(rows):
+    # Three growth opportunities plus one supported stretch, when available.
+    growth = [a for a in rows if _band(a) == 'Growth']
+    growth.sort(key=lambda a: a['stars'] < 9)
+    stretch = [a for a in rows if _band(a) == 'Stretch']
+    other = [a for a in rows if _band(a) not in ('Growth', 'Stretch')]
+    return growth[:3] + stretch[:1] + growth[3:] + other + stretch[1:]
+
+
+def _display_group(module, rows, previous):
+    selected = _balanced(rows, DISPLAY_LIMIT)
+    if module != 'flag' or not selected or any(a['stars'] > 8 for a in selected):
+        return selected
+    # The full ten may all be easy even though the same frozen reserve has
+    # assessed growth opportunities. Keep quota, readiness and rotation intact.
+    stronger = [a for a in rows if a['family'] not in previous and a['stars'] > 8
+                and _band(a) in ('Growth', 'Stretch')]
+    if stronger:
+        promoted = {a['actionId'] for a in stronger}
+        alternate = _balanced(_flag_order(stronger) + [a for a in rows if a['actionId'] not in promoted],
+                              DISPLAY_LIMIT)
+        if (len(alternate) >= len(selected) and
+                sum(a['family'] in previous for a in alternate) <= sum(a['family'] in previous for a in selected)):
+            return alternate
+    return selected
+
+
+def select_display(pool, state):
+    """Choose distinct songs for this view without modifying the frozen full slate."""
+    preferred = set(state['activeIds'])
+    excluded = set(state['invalidated'])
+    last = state.get('lastShown', {})
+
+    def priority(a):
+        return last.get(a['family'], -1), a['actionId'] not in preferred
+
+    choices = {}
+    for module in QUOTAS:
+        rows = sorted((a for a in pool if a['module'] == module and a['actionId'] not in excluded),
+                      key=priority)
+        if module == 'flag':
+            rows = [a for _, tier in groupby(rows, priority) for a in _flag_order(list(tier))]
+        choices[module] = rows
+
+    # Try another module allocation order only when shared families cost a slot
+    # or force a repeat. There are just four modules (at most 24 orders).
+    previous_ids = set(state.get('displayIds', ()))
+    previous = {a['family'] for a in pool if a['actionId'] in previous_ids}
+    best, best_score = [], (-1, 0)
+    for order in permutations(QUOTAS):
+        used, groups = set(), {}
+        for module in order:
+            rows = [a for a in choices[module] if a['family'] not in used]
+            groups[module] = _display_group(module, rows, previous)
+            used.update(a['family'] for a in groups[module])
+        score = len(used), -len(used & previous)
+        if score > best_score:
+            best = [a for m in QUOTAS for a in groups[m]]
+            best_score = score
+        if score == (DISPLAY_LIMIT * len(QUOTAS), 0):
+            break
+    return best

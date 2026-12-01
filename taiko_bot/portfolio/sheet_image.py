@@ -1,4 +1,4 @@
-"""Render the complete public sheet as a single, vertically scrollable PNG."""
+"""Render four compact module panels on a phone-width, single-frame PNG."""
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -7,12 +7,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 from taiko_bot.runtime.player.center.recommendation_support.font_fallback import draw_text, font_runs
 from taiko_bot.runtime.player.center.recommendation_support.paths import ROOT
+from .batch_selection import DISPLAY_LIMIT
 from .bot import LABELS
 
-WIDTH, SIDE = 768, 28
-INK, MUTED = '#192D39', '#435762'
-PAPER, RULE = '#FFFEFB', '#DBDEDC'
-HEADER = '#233943'
+WIDTH, SIDE, GUTTER, PAD = 800, 14, 12, 12
+PANEL_WIDTH = (WIDTH - 2 * SIDE - GUTTER) // 2
+INK, MUTED = '#172D39', '#415560'
+PAPER, RULE = '#FFFFFF', '#D6DEDF'
 MODULE_COLORS = {
     'pb': ('#9D352D', '#FCE9E4'),
     'flag': ('#715099', '#F1EAF8'),
@@ -37,101 +38,70 @@ def _width(text, font):
     return sum(f.getlength(run) for run, f in font_runs(text, font))
 
 
-def _wrap(text, font, width):
-    """Keep words together where possible and allow long mixed-script titles to wrap."""
-    lines = []
-    while text and _width(text, font) > width:
-        lo, hi = 1, len(text)
-        while lo < hi:
-            mid = (lo + hi + 1) // 2
-            if _width(text[:mid], font) <= width:
-                lo = mid
-            else:
-                hi = mid - 1
-        end = lo
-        if text[end-1].isascii() and text[end].isascii() and not text[end].isspace():
-            space = text.rfind(' ', 0, end)
-            if space > 0:
-                end = space
-        lines.append(text[:end].rstrip())
-        text = text[end:].lstrip()
-    if text:
-        lines.append(text)
-    return lines
+def _title(text, font, width):
+    if _width(text, font) <= width:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if _width(text[:mid].rstrip() + '…', font) <= width:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + '…'
 
 
-def _lines(draw, x, y, lines, font, color, step):
-    for line in lines:
-        draw_text(draw, (x, y), line, font, color)
-        y += step
-    return y
+def _panel(draw, section, x, y, row_height):
+    color, tint = MODULE_COLORS[section.module]
+    right = x + PANEL_WIDTH
+    header = 52
+    bottom = y + header + DISPLAY_LIMIT * row_height
+    draw.rounded_rectangle((x, y, right, bottom), radius=13, fill=PAPER, outline=RULE, width=2)
+    draw.rounded_rectangle((x, y, right, y + header), radius=13, fill=tint)
+    draw.rectangle((x, y + header - 14, right, y + header), fill=tint)
+    draw_text(draw, (x + PAD, y + 3), LABELS[section.module], _font(32, True), color)
+    count = f'{len(section.cards)} 首'
+    if len(section.cards) < DISPLAY_LIMIT:
+        count += f' · 缺 {DISPLAY_LIMIT - len(section.cards)}'
+    draw_text(draw, (right - PAD - _width(count, _font(23)), y + 10), count, _font(23), color)
 
-
-def _panel(height, background):
-    panel = Image.new('RGB', (WIDTH, height), background)
-    return panel, ImageDraw.Draw(panel)
-
-
-def _header(sheet):
-    small, number = _font(25), _font(32, True)
-    shortage = '、'.join(f'{LABELS[m]} 缺 {n} 项' for m, n in sheet.shortfalls.items() if n)
-    warnings = _wrap('候选不足 · ' + shortage, small, WIDTH - 2*SIDE) if shortage else []
-    panel, draw = _panel(172 + 36 * len(warnings), HEADER)
-    draw.rectangle((0, 0, WIDTH, 6), fill='#D85B46')
-    draw_text(draw, (SIDE, 12), '推荐歌曲', _font(45, True), 'white')
-    total = f'{len(sheet.cards)} 张谱面'
-    draw_text(draw, (WIDTH-SIDE-_width(total, small), 39), total, small, '#E2EBE9')
-    gap = (WIDTH-2*SIDE) // 4
-    for i, (module, count) in enumerate(sheet.counts.items()):
-        x = SIDE + i*gap
-        draw.line((x, 91, x+gap-16, 91), fill='#71878D', width=2)
-        label = LABELS[module]
-        draw_text(draw, (x, 111), label, small, '#E2EBE9')
-        draw_text(draw, (x+_width(label, small)+12, 102), str(count), number, 'white')
-    _lines(draw, SIDE, 156, warnings, small, '#FFDCA8', 36)
-    return panel
-
-
-def _card(card):
-    title_font, badge_font, body, detail = _font(32, True), _font(24, True), _font(27), _font(24)
-    badge = f'{card.difficulty} ★{card.stars}'
-    badge_width = int(_width(badge, badge_font)) + 25
-    title_lines = _wrap(card.title, title_font, WIDTH - 2*SIDE - badge_width - 20)
-    title_height = max(1, len(title_lines)) * 43
-    content_x = SIDE + 108
-    text_width = WIDTH - SIDE - content_x
-    entries = [(_wrap(f'{goal.status}  →  {goal.goal}', body, text_width),
-                _wrap(goal.progress, detail, text_width), goal.module) for goal in card.goals]
-    height = 18 + title_height + 6 + sum(len(t)*39 + len(p)*33 + 9 for t, p, _ in entries) + 10
-    panel, draw = _panel(height, PAPER)
-    _lines(draw, SIDE, 15, title_lines, title_font, INK, 43)
-    badge_x = WIDTH - SIDE - badge_width
-    draw.rounded_rectangle((badge_x, 20, WIDTH-SIDE, 56), radius=8, fill='#EDF0EF')
-    draw_text(draw, (badge_x+12, 17), badge, badge_font, MUTED)
-    y = 18 + title_height + 6
-    for lines, progress, module in entries:
-        color, tint = MODULE_COLORS[module]
-        label = LABELS[module]
-        label_width = _width(label, badge_font)
-        draw.rounded_rectangle((SIDE, y+3, content_x-15, y+36), radius=7, fill=tint)
-        draw_text(draw, (SIDE+(content_x-SIDE-15-label_width)/2, y-1), label, badge_font, color)
-        y = _lines(draw, content_x, y-2, lines, body, INK, 39) + 2
-        y = _lines(draw, content_x, y, progress, detail, MUTED, 33) + 9
-    draw.line((SIDE, height-1, WIDTH-SIDE, height-1), fill=RULE, width=2)
-    return panel
+    for index, card in enumerate(section.cards):
+        top = y + header + index * row_height
+        left = x + PAD
+        if index:
+            draw.line((left, top, right - PAD, top), fill=RULE, width=1)
+        badge = f'{card.difficulty}★{card.stars}'
+        badge_width = _width(badge, _font(23))
+        draw_text(draw, (right - PAD - badge_width, top + 8), badge, _font(23), color)
+        title_width = PANEL_WIDTH - 2 * PAD - badge_width - 8
+        title_font = next((_font(n, True) for n in (28, 26, 24)
+                           if _width(card.title, _font(n, True)) <= title_width), _font(24, True))
+        draw_text(draw, (left, top + 3), _title(card.title, title_font, title_width), title_font, INK)
+        for line_index, line in enumerate(card.lines):
+            size = 25
+            while size > 1 and _width(line, _font(size)) > PANEL_WIDTH - 2 * PAD:
+                size -= 1
+            draw_text(draw, (left, top + 42 + line_index * 33), line, _font(size),
+                      MUTED if line_index else INK)
+    return bottom
 
 
 def render_image(sheet):
-    panels = [_header(sheet), *(_card(card) for card in sheet.cards)]
-    footer, draw = _panel(72, '#F1F1EB')
-    draw_text(draw, (SIDE, 18), '「推荐歌曲 换一批」    「推荐歌曲 刷新」', _font(24), INK)
-    panels.append(footer)
-    with Image.new('RGB', (WIDTH, sum(panel.height for panel in panels))) as image:
-        y = 0
-        for panel in panels:
-            image.paste(panel, (0, y))
-            y += panel.height
-            panel.close()
+    row_heights = (113, 81)
+    header = 78
+    height = header + sum(52 + DISPLAY_LIMIT * h for h in row_heights) + GUTTER + 60
+    with Image.new('RGB', (WIDTH, height), '#F2F5F4') as image:
+        draw = ImageDraw.Draw(image)
+        draw_text(draw, (SIDE, 6), '推荐歌曲', _font(43, True), INK)
+        total = f'{len(sheet.action_ids)} 首'
+        draw_text(draw, (WIDTH - SIDE - _width(total, _font(28)), 25), total, _font(28), MUTED)
+        y = header
+        for row, row_height in enumerate(row_heights):
+            for col in range(2):
+                start_x = SIDE + col * (PANEL_WIDTH + GUTTER)
+                bottom = _panel(draw, sheet.sections[row * 2 + col], start_x, y, row_height)
+            y = bottom + GUTTER
+        draw_text(draw, (SIDE, y + 1), '换歌请发送「推荐歌曲 换一批」', _font(25), MUTED)
         with BytesIO() as data:
             image.save(data, format='PNG')
             return data.getvalue()

@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from .batch_selection import select, shortfalls
+from .batch_selection import select, select_display, shortfalls
 from .contracts import QUOTAS
 
 _METADATA = ('catalogRevision', 'cohortRevision', 'coreVersion', 'modelVersions', 'scoringAssumption')
@@ -128,6 +128,7 @@ class BatchStore:
         deliveries = self._deliveries(db, row['id'])
         return dict(material, playerId=self.player_id, batchId=row['id'], playerSnapshotId=row['snapshot'],
                     playerFingerprint=row['fingerprint'], activeActions=actions, shortfalls=shortfalls(actions),
+                    displayActions=[by_id[k] for k in state['displayIds']],
                     rotationState=state, displayedHistory=[dict(actionId=e['actionId'], timestamp=e['timestamp'])
                                                            for e in deliveries])
 
@@ -157,6 +158,7 @@ class BatchStore:
             return False
         state['invalidated'] = sorted(previous | removed)
         state['activeIds'] = [k for k in state['activeIds'] if k not in removed]
+        state['displayIds'] = [k for k in state['displayIds'] if k not in removed]
         delivered = {e['actionId'] for e in self._deliveries(db, row['id'])}
         superseded = removed & delivered
         for action in pool:
@@ -165,21 +167,22 @@ class BatchStore:
                                         dict(reason='chart_delisted', sourcePublication=row['snapshot'])))
         return True
 
+    @staticmethod
+    def _choose_display(pool, state):
+        actions = select_display(pool, state)
+        state['displayIds'] = [a['actionId'] for a in actions]
+        state.setdefault('lastShown', {}).update({a['family']: state['index'] for a in actions})
+        state['assignedIds'] = sorted(set(state['assignedIds']) | set(state['displayIds']))
+        return actions
+
     def _rotate(self, db, row, pool, state, timestamp):
-        by_id = {a['actionId']: a for a in pool}
-        outgoing = [by_id[k] for k in state['activeIds']]
-        actions = select(pool, state)
         state['index'] += 1
-        state['activeIds'] = [a['actionId'] for a in actions]
-        state['lastSelected'].update({a['chart_id']: state['index'] for a in actions})
-        state['assignedIds'] = sorted(set(state['assignedIds']) | set(state['activeIds']))
-        if state['index'] > 0:
-            rotation_id = f"{row['id']}/rotation/{state['index']}"
-            for action in actions or outgoing:
-                payload = dict(rotation=state['index'], sourcePublication=row['snapshot'],
-                               selected=bool(actions))
-                _record(db, self._event(row['id'], action, 'RecommendationBatchRotated',
-                                        rotation_id, timestamp, payload))
+        actions = self._choose_display(pool, state)
+        rotation_id = f"{row['id']}/rotation/{state['index']}"
+        for action in actions:
+            payload = dict(rotation=state['index'], sourcePublication=row['snapshot'], selected=True)
+            _record(db, self._event(row['id'], action, 'RecommendationBatchRotated',
+                                    rotation_id, timestamp, payload))
 
     def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior):
         from .outcomes import carry_counter_epochs, observe
@@ -188,21 +191,22 @@ class BatchStore:
         pool = _pool(result)
         material = {key: result[key] for key in _METADATA}
         material.update(generatedAt=timestamp, candidatePool=pool)
-        state = dict(index=-1, activeIds=[], assignedIds=[], invalidated=[], lastSelected={})
+        state = dict(index=0, assignedIds=[], invalidated=[])
         if eligible is not None:
             state['invalidated'] = [a['actionId'] for a in pool if a['chart_id'] not in eligible]
         chart_ids = prior.keys() | {a['chart_id'] for a in pool}
         baseline = carry_counter_epochs(prior, observe(current, chart_ids))
         batch_id = uuid4().hex
         row = dict(id=batch_id, snapshot=snapshot, fingerprint=fingerprint)
-        self._rotate(db, row, pool, state, timestamp)
+        state['activeIds'] = [a['actionId'] for a in select(pool, set(state['invalidated']))]
+        self._choose_display(pool, state)
         db.execute('INSERT INTO batches VALUES(?,?,?,?,?,?,?)',
                    (batch_id, snapshot, fingerprint, sequence, _json(material), _json(baseline), _json(state)))
         return self._view(db, row, material, state)
 
     def query(self, snapshot_id, fingerprint, current, build, *, operation='query', eligible=None,
               verify=None, sequence=None):
-        """Generate on first use/refresh only. A publication for an untracked account does no I/O."""
+        """Generate on first use or a new Publication only. A publication for an untracked account does no I/O."""
         if operation not in ('query', 'rotate', 'refresh', 'publication'):
             raise ValueError('unknown batch operation')
         if operation == 'publication' and not self.exists():
@@ -222,16 +226,20 @@ class BatchStore:
                 known = db.execute('SELECT 1 FROM batches WHERE snapshot=? LIMIT 1', (snapshot_id,)).fetchone()
                 if known or (sequence is not None and row['sequence'] is not None and sequence <= row['sequence']):
                     raise ValueError('superseded publication')
-            if row is None or not same or operation == 'refresh':
+            if not same:
                 if row is not None:
                     self._settle(db, row, current, snapshot_id, timestamp, sequence)
                 prior = json.loads(row['baseline']) if row is not None else {}
                 result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior)
             else:
                 material, state = json.loads(row['material']), json.loads(row['state'])
-                changed = self._invalidate(db, row, material['candidatePool'], state, eligible, timestamp)
+                pool = material['candidatePool']
+                upgrade = 'displayIds' not in state
+                if upgrade:
+                    self._choose_display(pool, state)
+                changed = self._invalidate(db, row, pool, state, eligible, timestamp) or upgrade
                 if operation == 'rotate':
-                    self._rotate(db, row, material['candidatePool'], state, timestamp)
+                    self._rotate(db, row, pool, state, timestamp)
                     changed = True
                 if changed:
                     db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
@@ -250,9 +258,14 @@ class BatchStore:
             row = _latest(db)
             if row is None or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint):
                 return None
-            view = self._view(db, row, json.loads(row['material']), json.loads(row['state']))
-            active = [a for a in view['activeActions'] if a['chart_id'] in eligible]
-            return dict(activeActions=active, shortfalls=shortfalls(active))
+            from .presentation import project
+            pool = json.loads(row['material'])['candidatePool']
+            state = json.loads(row['state'])
+            if 'displayIds' not in state:
+                self._choose_display(pool, state)
+            by_id = {a['actionId']: a for a in pool}
+            return project(dict(displayActions=[by_id[k] for k in state['displayIds']
+                                                if by_id[k]['chart_id'] in eligible]))
 
     def deliver(self, batch_id, action_ids, *, timestamp=None):
         """Record the delivered actions once per batch, including a late transport receipt."""
@@ -281,7 +294,8 @@ class BatchStore:
         """Internal, authorized caller can request the complete frozen evidence of an assigned action."""
         with self._transaction(read=True) as db:
             row = _by_id(db, batch_id)
-            if action_id in json.loads(row['state'])['assignedIds']:
+            state = json.loads(row['state'])
+            if action_id in state['activeIds'] or action_id in state['assignedIds']:
                 for a in json.loads(row['material'])['candidatePool']:
                     if a['actionId'] == action_id:
                         return a['evidence']

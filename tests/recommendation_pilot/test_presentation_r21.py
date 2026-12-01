@@ -18,22 +18,20 @@ ALIASES = 'taikorec|推荐歌曲|歌曲推荐'
 
 
 def batch():
-    actions = []
-    for m, quota in QUOTAS.items():
-        for i in range(quota):
-            cid = 'shared' if i == 1 else f'{m}-{i}'
-            actions.append(dict(module=m, chart_id=cid, actionId=f'{m}/{i}', title=f'测试谱 {cid}',
-                                course=4, stars=9, currentScore=900000, target=910000,
-                                status='当前 PB 900,000', goal='取得金雅' if m == 'flag' else '练习目标',
-                                reason='V1/V2 分歧', evidence=dict(confidence='ESS', summary='Cohort',
-                                details={'internal': 'Rhythm Residual'})))
-    return dict(activeActions=actions, shortfalls={k: 0 for k in QUOTAS})
+    labels = {'flag': ('粉雅，当前 900000 分', '取得紫雅'),
+              'pb': ('当前 PB 900,000', '稳定达到 910,000 分'),
+              'specialist': ('当前 PB 900,000', '练习复合 · 突破'), 'crown': ('已通关', '全连 FC')}
+    return dict(displayActions=[
+        dict(module=m, chart_id=f'{m}-{i}', actionId=f'{m}/{i}', title=f'测试谱 {m}-{i}',
+             course=4, stars=9, currentScore=900000, target=910000, status=status, goal=goal,
+             reason='private reason', evidence={'private': True})
+        for m, (status, goal) in labels.items() for i in range(4)])
 
 
 class PresentationTests(unittest.TestCase):
     def test_controls_route_only_complete_grammar(self):
         for text, output in [('推荐歌曲', 'query'), ('歌曲推荐', 'query'),
-                             ('TaIkOrEc 换一批', 'rotate'), ('推荐歌曲 刷新', 'refresh')]:
+                             ('TaIkOrEc 换一批', 'rotate'), ('推荐歌曲 刷新', 'query')]:
             self.assertEqual(parse_request(text, ALIASES), output)
         for tail in ('PB', 'FLAG', '专项', '皇冠', '第0页', '第2页', '试点 help', '反馈 ok', '紫雅 9星'):
             self.assertIsNone(parse_request('推荐歌曲 ' + tail, ALIASES))
@@ -49,55 +47,47 @@ class PresentationTests(unittest.TestCase):
                 self.assertEqual(prepare_recommendation(CommandContext(text=text, profile='center'), ports),
                                  RecommendationRequest(basis=DIM_MAP[dim], dimension=dim, limit=12))
 
-    def test_full_sheet_draws_each_chart_and_all_32_actions(self):
+    def test_compact_grid_labels_and_receipt_follow_the_same_cards(self):
         b = batch()
-        b['activeActions'][0]['challenge'] = 920000
+        pb = next(a for a in b['displayActions'] if a['module'] == 'pb')
+        pb['challenge'] = 920000
         sheet = project(b)
-        self.assertEqual(len(sheet.cards), 29)
-        self.assertEqual(sheet.counts, dict(QUOTAS))
-        shared, = [c for c in sheet.cards if c.title == '测试谱 shared']
-        self.assertEqual(len(shared.goals), 4)
-        self.assertCountEqual(sheet.action_ids, [a['actionId'] for a in b['activeActions']])
-        self.assertEqual(len(set(sheet.action_ids)), 32)
+        self.assertEqual([section.module for section in sheet.sections], list(QUOTAS))
+        self.assertCountEqual(sheet.action_ids, [a['actionId'] for a in b['displayActions']])
+        self.assertNotIn('private', repr(sheet))
         with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
             png = render_image(sheet)
         with Image.open(BytesIO(png)) as image:
             self.assertEqual((image.format, image.n_frames), ('PNG', 1))
-            self.assertGreater(image.height, image.width)
+            self.assertLess(image.height, 1.5 * image.width)
             for call in draw.call_args_list:
                 surface, (x, y), text, font, *_ = call.args
                 self.assertGreaterEqual(x, 0)
                 self.assertLessEqual(x + sheet_image._width(text, font), surface._image.width)
                 self.assertLessEqual(surface.textbbox((x, y), text, font=font)[3], surface._image.height)
-        drawn = [call.args[2] for call in draw.call_args_list]
-        self.assertCountEqual([line for line in drawn if line.startswith('测试谱')], [c.title for c in sheet.cards])
-        self.assertIn('还差 10,000 分 · 可选挑战 920,000 分', drawn)
-        self.assertIn('分数线 910,000 分 · 还差 10,000 分', drawn)
-        self.assertNotRegex(' '.join(drawn), r'Cohort|ESS|V1|V2|Rhythm Residual|信心|下一页')
+        positions = {c.args[2]: c.args[1] for c in draw.call_args_list}
+        for i, section in enumerate(sheet.sections):
+            for card in section.cards:
+                x, y = positions[card.title]
+                self.assertEqual(x > image.width / 2, i % 2 == 1)
+                self.assertEqual(y >= positions['专项'][1], i >= 2)
+        for label in ('PB 900,000 → 稳定 910,000', '差 10,000 · 可选挑战 920,000', '粉雅 → 紫雅',
+                      '分数线 910,000 · 差 10,000', '复合 · 进阶', '已通关 → 全连 FC'):
+            self.assertIn(label, positions)
+        self.assertEqual(sum('可选挑战' in c.args[2] for c in draw.call_args_list), 1)
+        self.assertNotIn('当前 PB', ' '.join(positions))
 
-    def test_long_titles_and_multigoal_status_wrap_without_truncation(self):
-        long = 'LongSongName' * 13 + '★特別版'
-        item = batch()['activeActions'][0]
-        item.update(title=long, goal='练习目标' * 30)
-        sheet = project(dict(activeActions=[item], shortfalls=dict(QUOTAS)))
+    def test_long_titles_remain_in_public_data_and_fit_the_panel(self):
+        title = 'LongSongName' * 13 + '★特別版'
+        item = batch()['displayActions'][0]
+        item['title'] = title
+        sheet = project(dict(displayActions=[item]))
         with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
             render_image(sheet)
-        joined = ''.join(call.args[2] for call in draw.call_args_list)
-        self.assertIn(long, joined)
-        self.assertIn(item['goal'], joined)
+        self.assertEqual(sheet.sections[1].cards[0].title, title)
+        self.assertTrue(any(c.args[2].endswith('…') for c in draw.call_args_list))
         self.assertEqual(sheet.action_ids, (item['actionId'],))
-
-    def test_empty_rotation_image_includes_module_shortages(self):
-        sheet = project(dict(activeActions=[], shortfalls=dict(QUOTAS)))
-        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
-            data = render_image(sheet)
-        text = ' '.join(c.args[2] for c in draw.call_args_list)
-        self.assertEqual(sheet.action_ids, ())
-        self.assertIn('0 张谱面', text)
-        self.assertIn('PB 缺 10 项、FLAG 缺 10 项、专项 缺 6 项、皇冠 缺 6 项', text)
-        self.assertNotIn('下一页', text)
-        with Image.open(BytesIO(data)) as image:
-            image.verify()
+        self.assertTrue(any(c.args[2] == '0 首 · 缺 4' for c in draw.call_args_list))
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-"""Private, read-only R2.1 replay for an accepted native score Publication."""
+"""Private, read-only compact-sheet replay for an accepted native score Publication."""
 import argparse
 from collections import Counter
 import json
@@ -140,15 +140,14 @@ def image_result(batch, path, store):
     from hashlib import sha256
     from taiko_bot.portfolio.presentation import project, render_image
     from taiko_bot.portfolio.batch_selection import readiness
-    actions = batch['activeActions']
+    actions = batch['displayActions']
     sheet = project(batch)
-    check(len(sheet.action_ids) == len(actions) and set(sheet.action_ids) == {a['actionId'] for a in actions},
-          'sheet exposure coverage mismatch')
-    check(len(sheet.cards) == len({a['chart_id'] for a in actions}), 'same-chart card grouping differs')
-    for card in sheet.cards:
-        for goal in card.goals:
-            visible = ' '.join((goal.status, goal.goal, goal.progress))
-            check(not any(term in visible for term in ('Cohort','ESS','V1','V2','置信','残差','evidence')),
+    check(sheet.action_ids == tuple(a['actionId'] for a in actions), 'sheet exposure coverage mismatch')
+    check(len(actions) == len({a['family'] for a in actions}), 'duplicate song in display')
+    titles = {section.module: [card.title for card in section.cards] for section in sheet.sections}
+    for section in sheet.sections:
+        for card in section.cards:
+            check(not any(term in ' '.join(card.lines) for term in ('Cohort','ESS','V1','V2','置信','残差','evidence')),
                   'technical details in public goal text')
     png = render_image(sheet)
     with path.open('xb') as output:
@@ -165,7 +164,8 @@ def image_result(batch, path, store):
     for row in b4.values():
         check(2*row.get('ready_now', 0) >= sum(row.values()), 'insufficient ready-now coverage')
     return dict(actions=len(actions), cards=len({a['chart_id'] for a in actions}),
-                modules=Counter(a['module'] for a in actions), shortfalls=batch['shortfalls'], bands=bands, b4=b4,
+                modules=Counter(a['module'] for a in actions), titles=titles, bands=bands, b4=b4,
+                flagStars=dict(Counter(a['stars'] for a in actions if a['module'] == 'flag')),
                 image=dict(name=path.name, pixels=size, bytes=len(png), sha256=sha256(png).hexdigest(),
                            confirmedActions=len(sheet.action_ids)))
 
@@ -200,23 +200,34 @@ def replay(args, current, meta, verify):
         report.mkdir(mode=0o700)
         first = request()
         first_stats = image_result(first, report/'首批.png', store)
-        same = request()
-        check(same['batchId'] == first['batchId'] and same['activeActions'] == first['activeActions'], 'query drift')
+        from hashlib import sha256
+        from taiko_bot.portfolio.presentation import project, render_image
+        def verify_repeat(batch, stats):
+            same = request('refresh')
+            check(same['batchId'] == batch['batchId'] and same['displayActions'] == batch['displayActions'],
+                  'same snapshot changed selection or goals')
+            sheet = project(same)
+            check(sha256(render_image(sheet)).hexdigest() == stats['image']['sha256'], 'same snapshot changed PNG')
+            prior = store.events(batch['batchId'])
+            store.deliver(batch['batchId'], sheet.action_ids)
+            check(store.events(batch['batchId']) == prior, 'repeat delivery added events')
+
+        verify_repeat(first, first_stats)
         rotated = request('rotate')
         rotate_stats = image_result(rotated, report/'换一批.png', store)
-        check(first['batchId'] == rotated['batchId'] and first['candidatePool'] == rotated['candidatePool'],
-              'rotation changed frozen pool')
-        check(not {a['chart_id'] for a in first['activeActions']} & {a['chart_id'] for a in rotated['activeActions']},
-              'rotation repeated an active chart')
-        active_sets = [{a['actionId'] for a in batch['activeActions']} for batch in (first, rotated)]
+        verify_repeat(rotated, rotate_stats)
+        check(first['batchId'] == rotated['batchId'] and first['candidatePool'] == rotated['candidatePool']
+              and first['activeActions'] == rotated['activeActions'], 'rotation changed frozen batch')
+        views = (first['displayActions'], rotated['displayActions'])
+        overlap = {a['family'] for a in views[0]} & {a['family'] for a in views[1]}
+        original = {a['actionId']: a for a in first['candidatePool']}
+        check(all(a == original[a['actionId']] for view in views for a in view), 'frozen goal changed')
         if expected is not None:
-            original = {a['actionId']: a for a in material['candidatePool']}
-            check(expected == active_sets and all(a == original[a['actionId']] for batch in (first, rotated)
-                                                 for a in batch['activeActions']),
-                  'historically delivered charts or goals changed')
+            check(expected[0] == {a['actionId'] for a in first['activeActions']}, 'historical full slate changed')
         deliveries = [e for e in store.events(first['batchId']) if e['eventType'] == 'RecommendationDelivered']
-        check(len(deliveries) == sum(map(len, active_sets)) and
-              {e['actionId'] for e in deliveries} == active_sets[0] | active_sets[1], 'ledger coverage mismatch')
+        shown = {a['actionId'] for view in views for a in view}
+        check(len(deliveries) == len(shown) and {e['actionId'] for e in deliveries} == shown,
+              'ledger coverage mismatch')
         def signature(action):
             return tuple(action[k] for k in ('chart_id','kind','target','challenge','goal'))
         retained = {m: len({signature(a) for a in first['activeActions'] if a['module']==m} &
@@ -226,10 +237,13 @@ def replay(args, current, meta, verify):
         result = dict(qa=os.environ['QA_RUN_ID'], player=args.player, snapshot=meta['publication'],
                       playerFingerprint=fingerprint, catalogRevision=first['catalogRevision'],
                       cohortRevision=first['cohortRevision'], batchId=first['batchId'],
+                      frozenQuota=Counter(a['module'] for a in first['activeActions']),
+                      overlap=len(overlap), uniqueExposures=len(deliveries), repeatExposures=0,
+                      prefixFlagStars=[a['stars'] for a in first['activeActions'] if a['module']=='flag'][:4],
                       frozenPool=Counter(a['module'] for a in first['candidatePool']), initial=first_stats,
                       rotated=rotate_stats, retainedAcceptedActions=retained, ownerVerdict='PENDING')
         if expected is not None:
-            result.update(sourceBatchId=args.frozen_batch, historicalActionMatches=[len(ids) for ids in expected])
+            result.update(sourceBatchId=args.frozen_batch, historicalFullSlateMatches=len(expected[0]))
         write(report/'回放摘要.json', result)
         report.rename(args.output)
     print(json.dumps(result, ensure_ascii=False))

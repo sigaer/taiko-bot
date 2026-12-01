@@ -3,6 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import json
+import sqlite3
+from collections import Counter
 
 from taiko_bot.portfolio.batch import BatchStore
 from taiko_bot.portfolio.contracts import QUOTAS
@@ -12,6 +15,7 @@ def action(module, song, readiness=None):
     cid = f'song:{song}:course:4'
     return dict(module=module, chart_id=cid, actionId=f'{module}-{song}',
                 title=str(song), family=str(song), course=4, stars=9, kind=module + '_goal',
+                currentScore=900000, status='已通关', goal='全连 FC',
                 lifecycle=dict(field='high_score', threshold=950000), target=950000,
                 evidence=dict(details={'private': True}, b4=dict(actionability=dict(readiness=readiness))
                               if readiness else {}))
@@ -20,7 +24,7 @@ def action(module, song, readiness=None):
 def material():
     return dict(catalogRevision='c1', cohortRevision='co1', coreVersion='1', modelVersions={'test': '1'},
                 scoringAssumption={'roll': 20},
-                candidatePool=[action(m, n) for m in QUOTAS for n in range(1, 31)])
+                candidatePool=[action(m, n) for m in QUOTAS for n in range(1, 53)])
 
 
 def score(value):
@@ -56,10 +60,14 @@ class BatchTests(unittest.TestCase):
             self.assertFalse(any(batch['shortfalls'].values()))
             self.assertEqual(len(batch['activeActions']), 32)
             self.assertTrue(all(a in first['candidatePool'] for a in batch['activeActions']))
-            blocks.append({a['chart_id'] for a in batch['activeActions']})
+            self.assertEqual(batch['activeActions'], first['activeActions'])
+            self.assertEqual(Counter(a['module'] for a in batch['displayActions']), dict.fromkeys(QUOTAS, 4))
+            blocks.append({a['family'] for a in batch['displayActions']})
+            self.assertEqual(len(blocks[-1]), 16)
         self.assertFalse(blocks[0] & blocks[1] or blocks[1] & blocks[2] or blocks[0] & blocks[2])
         self.assertEqual(len({e['sourceId'] for e in reopened.events()}), 2)
-        self.assertEqual(reopened.detail(first['batchId'], 'pb-1'), first['activeActions'][0]['evidence'])
+        for action in first['activeActions']:
+            self.assertEqual(reopened.detail(first['batchId'], action['actionId']), action['evidence'])
 
     def test_competing_creations_compute_once(self):
         calls = []
@@ -80,12 +88,14 @@ class BatchTests(unittest.TestCase):
         first = self.store.query('pub1', 'fp1', self.original, lambda: m)
         self.assertEqual(first['shortfalls']['pb'], 8)
         out = self.query(operation='rotate')
-        self.assertEqual(sum(out['shortfalls'].values()), 32)
-        self.assertFalse(out['activeActions'])
+        self.assertEqual(out['activeActions'], first['activeActions'])
+        self.assertEqual(len(out['displayActions']), 2)
+        self.assertEqual({a['actionId'] for a in out['displayActions']} &
+                         {a['actionId'] for a in first['displayActions']}, {'pb-7'})
 
     def test_flag_stretch_cap_survives_rotation(self):
         support = material()
-        support['candidatePool'].extend(action('flag', n) for n in range(31, 41))
+
         flags = [a for a in support['candidatePool'] if a['module'] == 'flag']
         for index, a in enumerate(flags):
             band = 'Stretch' if index % 2 == 0 else 'Growth'
@@ -96,19 +106,39 @@ class BatchTests(unittest.TestCase):
             self.assertLessEqual(sum(a['evidence']['details']['flagChallengeFit']['band'] == 'Stretch'
                                      for a in selected), 2)
             self.assertEqual(len(selected), 10)
+            shown = [a for a in batch['displayActions'] if a['module'] == 'flag']
+            self.assertEqual(len(shown), 4)
+            self.assertLessEqual(sum(a['evidence']['details']['flagChallengeFit']['band'] == 'Stretch'
+                                     for a in shown), 2)
+
+    def test_easy_flag_prefix_can_use_only_admitted_reserves(self):
+        support = material()
+        flags = [action('flag', n, 'ready_now' if n < 10 else 'reasonable_stretch') for n in range(13)]
+        for n, flag in enumerate(flags):
+            flag['stars'] = 8 if n < 10 else 10
+            flag['evidence']['details']['flagChallengeFit'] = {'band': 'Comfort' if n < 10 else 'Stretch'}
+        flags[-1]['evidence']['b4']['actionability']['readiness'] = 'insufficient'
+        support['candidatePool'] = flags
+        batch = self.store.query('pub1', 'fp1', self.original, lambda: support)
+        self.assertEqual([a['stars'] for a in batch['activeActions']], [8] * 10)
+        shown = batch['displayActions']
+        self.assertEqual(Counter(a['stars'] for a in shown), {8: 2, 10: 2})
+        self.assertNotIn(flags[-1], shown)
+        self.assertTrue(all(a in flags for a in shown))
 
     def test_publication_delivery_rotation_and_isolation(self):
         unwatched = BatchStore(self.root, '8')
         self.assertIsNone(unwatched.query('pub2', 'fp2', {}, self.no_build, operation='publication'))
         self.assertFalse(self.root.exists())
         b = self.query(sequence=1)
-        self.store.deliver(b['batchId'], ['pb-1', 'crown-1'])
+        self.assertRaises(ValueError, self.store.deliver, b['batchId'], ['crown-1'])
+        self.store.deliver(b['batchId'], ['pb-1', 'pb-3'])
         self.store.deliver(b['batchId'], ['pb-1'])
         self.query(operation='rotate', sequence=1)
         c = self.store.query('pub2', 'fp2', score(960000), material, operation='publication', sequence=2)
         self.assertNotEqual(c['batchId'], b['batchId'])
         events = self.store.events(b['batchId'])
-        self.assertCountEqual([e['actionId'] for e in events if e['eventType'] == 'GoalAchieved'], ['pb-1', 'crown-1'])
+        self.assertCountEqual([e['actionId'] for e in events if e['eventType'] == 'GoalAchieved'], ['pb-1'])
         self.assertEqual(len([e for e in events if e['eventType'] == 'RecommendationDelivered']), 2)
         self.store.query('pub2', 'fp2', score(960000), self.no_build, operation='publication', sequence=2)
         self.assertEqual(events, self.store.events(b['batchId']))
@@ -129,8 +159,7 @@ class BatchTests(unittest.TestCase):
             m = material()
             m['cohortRevision'] = 'updated'
             return m
-        with self.assertRaisesRegex(AssertionError, 'rebuilt'):
-            self.store.query('pub1', 'fp1', self.original, self.no_build, operation='refresh')
+        self.store.query('pub1', 'fp1', self.original, self.no_build, operation='refresh')
         self.assertEqual([e['eventType'] for e in self.store.events()], ['RecommendationDelivered'])
         calls = []
         def verify():
@@ -141,9 +170,29 @@ class BatchTests(unittest.TestCase):
             self.store.query('pub2', 'fp2', self.original, changed, verify=verify)
         self.assertEqual(self.store.cursor(), (None, 'pub1'))
         c = self.store.query('pub1', 'fp1', self.original, changed, operation='refresh')
-        self.assertNotEqual(b['batchId'], c['batchId'])
-        self.assertEqual(c['cohortRevision'], 'updated')
-        self.assertEqual(self.store.events(b['batchId'])[-1]['eventType'], 'GoalSuperseded')
+        self.assertEqual(b['batchId'], c['batchId'])
+        self.assertEqual(c['cohortRevision'], 'co1')
+        self.assertEqual(c['displayActions'], b['displayActions'])
+        self.assertEqual([e['eventType'] for e in self.store.events()], ['RecommendationDelivered'])
+        next_batch = self.store.query('pub2', 'fp2', self.original, changed)
+        self.assertEqual(next_batch['cohortRevision'], 'updated')
+        self.assertNotEqual(b['batchId'], next_batch['batchId'])
+
+    def test_upgrade_active_r21_batch_preserves_receipts_and_goals(self):
+        old = self.query()
+        state = dict(index=2, activeIds=old['rotationState']['activeIds'], invalidated=[], lastSelected={})
+        state['assignedIds'] = state['activeIds']
+        with sqlite3.connect(self.store.path) as db:
+            db.execute('UPDATE batches SET state=?', (json.dumps(state),))
+        self.store.deliver(old['batchId'], ['pb-9'])
+        eligible = {a['chart_id'] for a in old['candidatePool']}
+        visitor = self.store.current_display('pub1', 'fp1', eligible)
+        upgraded = self.store.query('pub1', 'fp1', self.original, self.no_build)
+        self.assertEqual(upgraded['batchId'], old['batchId'])
+        self.assertEqual(upgraded['activeActions'], old['activeActions'])
+        self.assertEqual(visitor.action_ids, tuple(a['actionId'] for a in upgraded['displayActions']))
+        self.assertEqual(len(visitor.action_ids), 16)
+        self.assertEqual([e['actionId'] for e in self.store.events()], ['pb-9'])
 
     def test_delisted_chart_removed_without_refilling_or_rewriting_goals(self):
         b = self.query()

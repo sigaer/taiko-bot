@@ -19,7 +19,7 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
         base = Path(scratch.name)
         self.root, self.songs = base/'state', base/'songs'
         self.songs.mkdir()
-        catalog = [dict(id=i, shelf_status=0, level_4=9) for i in range(1,31)]
+        catalog = [dict(id=i, shelf_status=0, level_4=9) for i in range(1,53)]
         for name in ('song_data.json','song_data_raw.json'):
             (self.songs/name).write_text(json.dumps(catalog))
         self.native = PublicationStore(base/'userdata','7')
@@ -37,7 +37,7 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
             pub = self.publish(900000)
             batch = query(self.root,'7',pub,score(900000),self.songs,100)
             val = self.store.current_display(pub['commitId'],digest(score(900000)),{'song:1:course:4'})
-            self.assertEqual(len(val['activeActions']),4)
+            self.assertEqual(val.action_ids, ('pb-1',))
             self.assertEqual(self.store.events(),[])
             self.store.deliver(batch['batchId'],['pb-1'])
             self.publish(955000)
@@ -71,7 +71,13 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
         with patch('taiko_bot.portfolio.service.calculate', return_value=material()) as build:
             pub = self.publish(900000)
             batch = query(self.root, '7', pub, score(900000), self.songs, 100)
-            self.store.deliver(batch['batchId'], ['pb-1'])
+            first = [a['actionId'] for a in batch['displayActions']]
+            self.store.deliver(batch['batchId'], first)
+            rotated = query(self.root, '7', pub, score(900000), self.songs, 100, 'rotate')
+            second = [a['actionId'] for a in rotated['displayActions']]
+            self.store.deliver(batch['batchId'], second)
+            displayed = set(first + second)
+            self.assertEqual(len(displayed), 32)
             await watch.start()
             try:
                 await caught_up(self.publish(955000))
@@ -84,4 +90,7 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
             finally:
                 await watch.close()
             self.assertEqual(build.call_count, 3)
-            self.assertEqual(sum(e['eventType'] == 'GoalAchieved' for e in self.store.events()), 1)
+            events = self.store.events(batch['batchId'])
+            self.assertEqual([e['actionId'] for e in events if e['eventType'] == 'GoalAchieved'], ['pb-1'])
+            self.assertCountEqual([e['actionId'] for e in events
+                                   if e['eventType'] in ('GoalAchieved', 'GoalSuperseded')], displayed)

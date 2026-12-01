@@ -1,5 +1,7 @@
 # BOT-R2.1 共享契约
 
+此页记录 R2.1 的历史行为。当前候选分支的展示、换批与刷新口径见 [R2.2 四模块推荐与验收](../recommendation-r22/validation.md)。
+
 基线 fc0d5b4081422145e3411ca74ae05899964f3415。历史回执、R2.0 RecommendationAction 与 Core 继续作为原始依据。候选中心实例显式配置 TAIKO_R21_STATE（私有状态目录）后接管原 matcher 的无参数、换一批、刷新。单维度继续走原处理器。
 
 * 生成器接收当前账号、Publication 与曲库。在创建或刷新时生成材料字典，其中 catalogRevision、cohortRevision、coreVersion、modelVersions、scoringAssumption 标明来源。candidatePool 是有序列表，每项为完整 plain(RecommendationAction) 外加 actionId、title、course、stars、family。actionId 从模块、谱面、kind、生命周期和数值目标确定。候选顺序提供首批和备选，冻结后保留完整 evidence。
