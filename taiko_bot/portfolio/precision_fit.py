@@ -89,12 +89,14 @@ def evaluate(chart,profile,rating,structure,timeline,history):
                 timeline=timeline)
 
 
-def rank_key(item):
+def rank_key(item, *, miss_rate=None):
     cid,row=item
     m=row['timeline']
+    if miss_rate is None:
+        miss_rate=row['judgements']['ng']/m['notes']
     # Compare independently interpretable criteria after admission, with no summed score.
     # A primary precision demand with controllable technique is preferable to a
     # secondary demand. Use the existing personal progression bands after that.
     return (row['load']<max(row['otherLoads'].values()),row['stage']=='挑战',-m['whole']['stable'],-m['patternStability'],-min(q['stable'] for q in m['quarters']),
             -min(m['lastQuarter']['stable'],m['lastFourBars']['stable']),max(row['otherLoads'].values()),
-            row['judgements']['ng']/m['notes'],abs(row['load']-.96),cid)
+            miss_rate,abs(row['load']-.96),cid)

@@ -4,7 +4,7 @@ from .crown import _count
 PHYSICAL = ('stamina','speed','burst','rhythm','complex')
 
 
-def fit(chart, axis, rating, structure, bursts, histories):
+def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer=None):
     past=[r for r in histories if r['kind']=='train_'+axis]
     reasons=[]
     result=dict(eligible=False,reasons=reasons,previous=past[-1]['status'] if past else None)
@@ -38,20 +38,23 @@ def fit(chart, axis, rating, structure, bursts, histories):
         # Precision needs actual timing errors on a controllable chart. A maximum
         # accuracy rating or a high note count is never used as a selection feature.
         counts=[_count(chart.record,k) for k in ('good_cnt','ok_cnt','ng_cnt')]
-        if None in counts or sum(counts)!=rating['totalNotes'] or actual is None:
+        if precision_transfer is not None and not chart.record and actual is None:
+            result['evidence']=precision_transfer
+        elif None in counts or sum(counts)!=rating['totalNotes'] or actual is None:
             reasons.append('精度训练缺少完整实绩判定')
         else:
             _,ok,ng=counts
             total=rating['totalNotes']
             if ok<4 or ok<8*ng or ng/total>.005:
                 reasons.append('实际失误未集中于可改善的可判定')
+            result['evidence']=f"记录为 {ok} 个可、{ng} 个不可；五个技术维度最高负荷为个人能力的 {max(loads[d] for d in PHYSICAL):.0%}。"
+        if 'evidence' in result:
             competing=[loads[d] for d in PHYSICAL]
             if max(competing)>1.02 or sum(v>=.93 for v in competing)>=2:
                 reasons.append('多个技术维度接近能力上限，适合综合推分')
             coverage=[v['coverage'] for v in dims.values() if v['supported']]
             if sum(v>=.35 for v in coverage)>=2 or max(coverage,default=0)>.65:
                 reasons.append('技术段覆盖过重，无法独立练精度')
-            result['evidence']=f"记录为 {ok} 个可、{ng} 个不可；五个技术维度最高负荷为个人能力的 {max(competing):.0%}。"
     elif axis=='burst':
         if not bursts or bursts.get('sourceHash')!=structure['source_hash'] or not bursts['supported']:
             reasons.append('缺少分布在不同小节、带恢复的重复短爆发')

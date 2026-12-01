@@ -1,0 +1,124 @@
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from taiko_bot.portfolio.catalog_structure import build,read_index
+from taiko_bot.portfolio.contracts import ChartContext
+from taiko_bot.portfolio.full_specialist import evaluate_pool, select, SpecialistSelection
+from taiko_bot.portfolio.specialist_similar import references
+from taiko_bot.portfolio.specialist_v2_fit import PHYSICAL
+
+RAW=b'TITLE:Test\nBPM:120\nOFFSET:0\nCOURSE:Oni\nLEVEL:8\n#START\n'+b'11111111,\n'*24+b'#END\n'
+AXIS='accuracy_power'
+
+
+class IndexedSpecialistTests(unittest.TestCase):
+    def entry(self,n=1):
+        return dict(id=f'song:{n}:course:4',song=n,course=4,stars=8,notes=192,title=str(n),path=f'{n}.tja')
+
+    def test_partial_catalog_and_content_addressed_reuse(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'1.tja').write_bytes(RAW)
+            cache=root/'index.gz'
+            charts=[self.entry(),self.entry(2)]
+            first=build(charts,root,cache,'r1',{})
+            self.assertEqual((first['indexed'],first['offered']),(1,2))
+            with patch('taiko_bot.portfolio.catalog_structure.measure',side_effect=AssertionError):
+                second=build(charts,root,cache,'r1',{},previous=cache)
+            self.assertEqual(second['reused'],1)
+            (root/'1.tja').write_bytes(RAW.replace(b'LEVEL:8',b'LEVEL:7'))
+            third=build(charts,root,cache,'r2',{},previous=cache)
+            self.assertEqual((third['indexed'],third['reused']),(0,0))
+            header,rows=read_index(cache)
+            self.assertEqual(header['catalogRevision'],'r2')
+            self.assertIn('mismatch',rows[charts[0]['id']]['error'])
+            self.assertIn('FileNotFound',rows[charts[1]['id']]['error'])
+
+    def test_single_player_section_with_lyrics_and_branches(self):
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp); path=p/'index.gz';cid=self.entry()['id']
+            single=RAW.replace(b'#START',b'STYLE:SINGLE\n#START\n#LYRIC example')
+            (p/'1.tja').write_bytes(single+b'STYLE:DOUBLE\n#START P1\n1111,\n#END\n')
+            build([self.entry()],p,path,'r',{})
+            self.assertIn('timing',read_index(path)[1][cid])
+            branched=RAW.replace(b'#START\n',b'#START\n#BRANCHSTART p,50,80\n#N\n11221122,\n#E\n11221122,\n#M\n11221122,\n#BRANCHEND\n')
+            (p/'1.tja').write_bytes(branched)
+            build([dict(self.entry(),notes=200)],p,path,'r',{})
+            branch=read_index(path)[1][cid]
+            self.assertEqual(branch['error'],'branch_route_unspecified')
+            self.assertEqual(set(branch['routes']),{'N','E','M'})
+
+    def test_unplayed_admission_and_exclusions(self):
+        from taiko_bot.portfolio.catalog_structure import measure
+        from hashlib import sha256
+        chart=self.entry()
+        h=sha256(RAW).hexdigest()
+        measured=measure(chart,RAW,h)
+        # Unique test identities and signatures stand for genuinely different charts.
+        index={}; charts={}; ratings={}; observed={}
+        axes={k:dict(coverage=40,relativeDeficit=.04) for k in (*PHYSICAL,AXIS)}
+        for i in range(7):
+            cid=f'song:{i+1}:course:4'
+            entry=dict(chart,**deepcopy(measured))
+            entry['stimulus']['chart_id']=cid
+            entry['noteSignature']='sig'+str(i)
+            record=dict(good_cnt=180,ok_cnt=12,ng_cnt=0) if i else {}
+            charts[cid]=ChartContext(cid,str(i),'test'+str(i),4,8,None,record,{'rhythm':{'sourceHash':h}})
+            index[cid]=entry
+            levels={k:.84 for k in PHYSICAL};levels[AXIS]=.96
+            ratings[cid]=dict(actual={k:8 for k in levels} if i else {},demand={k:9 for k in levels},ratios=levels,totalNotes=192)
+            if i:
+                observed[cid]=dict(good=180,ok=12,ng=0)
+        cid=next(iter(charts)); pools={k:[cid] if k==AXIS else [] for k in axes}
+        refs=references(cid,AXIS,charts,index,ratings,observed)
+        self.assertTrue(refs['eligible'])
+        rows,ranks,_=evaluate_pool(charts,index,ratings,pools,axes,{},set())
+        self.assertEqual(ranks[AXIS],[cid])
+        action=SpecialistSelection([(cid,AXIS)],rows,charts,[AXIS],{}).generate(None).candidates[0]
+        self.assertEqual(action.status,'本谱暂无实绩')
+        self.assertIn('相似谱',action.reason)
+        self.assertFalse(charts[cid].record)
+        blocked={cid:[dict(kind='train_accuracy_power',status='REJECT')]}
+        self.assertFalse(evaluate_pool(charts,index,ratings,pools,axes,blocked,set())[1][AXIS])
+        for peer in list(observed)[:5]:
+            index[peer]['noteSignature']=index[cid]['noteSignature']
+        self.assertFalse(references(cid,AXIS,charts,index,ratings,observed)['eligible'])
+        self.assertFalse(evaluate_pool(charts,index,ratings,pools,axes,{},set())[1][AXIS])
+
+    def test_structural_fit_uses_measured_peers_without_inventing_a_constant(self):
+        from taiko_bot.portfolio.specialist_structural_fit import extend_without_constants
+        from taiko_bot.portfolio.catalog_structure import measure
+        from hashlib import sha256
+        # Identical statistics for different test families exercise the missing-constant branch.
+        source=RAW.replace(b'11111111',b'1111111111111111')
+        base=dict(self.entry(),notes=384)
+        entry=dict(base,**measure(base,source,sha256(source).hexdigest()))
+        ids=[f'song:{i}:course:4' for i in range(1,5)]
+        charts={k:SimpleNamespace(family=k,title=k,stars=8,record={}) for k in ids}
+        index={k:dict(entry,noteSignature=k) for k in ids}
+        models={k:dict(ratios={'stamina':.94},actual={'stamina':8.9},demand={'stamina':9}) for k in ids[1:]}
+        counts={k:dict(good=370,ok=14,ng=0) for k in models}
+        rows={k:{'stamina':dict(stage='进阶',load=.94,rank=i,source='direct')} for i,k in enumerate(models,1)}
+        ranks={'stamina':list(models)}
+        extend_without_constants(charts,index,models,counts,set(),{},rows,ranks)
+        self.assertIn(ids[0],ranks['stamina'])
+        fit=rows[ids[0]]['stamina']
+        self.assertEqual(fit['demandSource'],'similar')
+        self.assertNotIn('load',fit)
+        self.assertEqual(fit['reference']['supporters'],3)
+
+    def test_axis_selection_does_not_copy_old_six_and_deduplicates(self):
+        axes={k:dict(relativeDeficit=.04 if k==AXIS else .02) for k in (*PHYSICAL,AXIS)}
+        charts={str(i):SimpleNamespace(family=str(i//2)) for i in range(16)}
+        ranks={k:[str(i*2),str(i*2+1)] for i,k in enumerate(axes)}
+        selected=select(ranks,[AXIS,'burst','speed'],charts,axes)
+        self.assertEqual(len(selected),6)
+        self.assertEqual(len({charts[c].family for c,_ in selected}),6)
+        self.assertEqual([axis for _,axis in selected[:3]],[AXIS,'burst','speed'])
+        retained=select(ranks,[AXIS,'burst','speed'],charts,axes,accepted_opportunities=[('1','stamina')])
+        self.assertIn(('1','stamina'),retained)
+        self.assertNotIn(('0','stamina'),retained)
