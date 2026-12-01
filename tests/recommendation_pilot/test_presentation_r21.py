@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from taiko_application.commands import CommandContext
 from taiko_application.commands.recommendation import RecommendationRequest, prepare_recommendation
@@ -59,13 +59,20 @@ class PresentationTests(unittest.TestCase):
             png = render_image(sheet)
         with Image.open(BytesIO(png)) as image:
             self.assertEqual((image.format, image.n_frames), ('PNG', 1))
-            self.assertLess(image.height, 1.5 * image.width)
+            self.assertEqual(image.size, (800, 1056))
             for call in draw.call_args_list:
                 surface, (x, y), text, font, *_ = call.args
                 self.assertGreaterEqual(x, 0)
                 self.assertLessEqual(x + sheet_image._width(text, font), surface._image.width)
                 self.assertLessEqual(surface.textbbox((x, y), text, font=font)[3], surface._image.height)
         positions = {c.args[2]: c.args[1] for c in draw.call_args_list}
+        for module, label in sheet_image.MODULE_LABELS.items():
+            rim, face = (c for c in draw.call_args_list if c.args[2] == label)
+            self.assertEqual(rim.kwargs['stroke_fill'], sheet_image.WHITE)
+            self.assertEqual(face.kwargs['stroke_fill'], sheet_image.BLACK)
+            self.assertGreater(rim.kwargs['stroke_width'], face.kwargs['stroke_width'])
+            self.assertEqual(face.args[4], sheet_image.MODULE_COLORS[module])
+        self.assertEqual(len(set(sheet_image.MODULE_COLORS.values())), 4)
         for i, section in enumerate(sheet.sections):
             for card in section.cards:
                 x, y = positions[card.title]
@@ -89,9 +96,23 @@ class PresentationTests(unittest.TestCase):
         with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
             render_image(sheet)
         self.assertEqual(sheet.sections[1].cards[0].title, title)
-        self.assertTrue(any(c.args[2].endswith('…') for c in draw.call_args_list))
+        clipped, = (c for c in draw.call_args_list if c.args[2].endswith('…'))
+        badge, = (c for c in draw.call_args_list if c.args[2] == '鬼★9')
+        surface, (title_x, _), text, font, _ = clipped.args
+        self.assertEqual(font.size, 22)
+        box = sheet_image.text_bbox(surface, text, font)
+        badge_box = sheet_image.text_bbox(surface, badge.args[2], badge.args[3])
+        self.assertLessEqual(title_x + box[2] + 8, badge.args[1][0] + badge_box[0])
+        self.assertEqual(badge.args[1][0] + badge_box[2], sheet_image.WIDTH - sheet_image.SIDE - sheet_image.PAD)
         self.assertEqual(sheet.action_ids, (item['actionId'],))
         self.assertTrue(any(c.args[2] == '候选不足' for c in draw.call_args_list))
+
+    def test_long_title_that_fits_at_22_is_shown_in_full(self):
+        title = '精度练习 - Special Edition'
+        draw = ImageDraw.Draw(Image.new('RGB', (800, 64)))
+        width = sheet_image.text_bbox(draw, title, sheet_image._font(22, True))[2]
+        shown, font = sheet_image._fit_title(draw, title, width)
+        self.assertEqual((shown, font.size), (title, 22))
 
 
 if __name__ == '__main__':
