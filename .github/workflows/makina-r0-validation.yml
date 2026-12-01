@@ -19,7 +19,7 @@ on:
       - '.github/workflows/makina-r0-validation.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   synthetic-balance:
@@ -34,6 +34,19 @@ jobs:
         run: python -m unittest discover -s tests/makina -v
       - name: Reproduce the 12/26/52-week synthetic economy
         run: python -m scripts.makina.simulate_economy --output-dir "${{ runner.temp }}/makina-reports"
+      - name: Commit reproducible candidate reports
+        if: github.event_name == 'push' && github.ref == 'refs/heads/candidate/makina-r0-r1'
+        run: |
+          cp "${{ runner.temp }}/makina-reports/"* reports/makina/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/makina/r0.1.1-*
+          if git diff --cached --quiet; then
+            echo "Simulation reports are unchanged."
+          else
+            git commit -m "M0.1.1 更新可复现数值模拟报告"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: Upload reproducible report bundle
         uses: actions/upload-artifact@v4
         with:
