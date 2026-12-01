@@ -69,6 +69,12 @@ def prepare(current, rating_path, v2_csv, charts, *, legacy_by_dimension, recent
                                    'notes':'同一玩家、两版 Rating、原谱面与练习区间；对照组关闭结构召回及持续时间、覆盖与多负荷门控。'})
 
 
+def training_reason(row):
+    explanation=row['stimulus']['description'].rstrip('。')
+    loads='、'.join(f"Rating {name.upper()} {entry['ratio']:.0%}" for name,entry in row['demand'].items())
+    return f"{explanation}。对应个人能力的负荷为 {loads}。"
+
+
 def generate(snapshot):
     prepared=snapshot.context['specialist_p2']
     charts={c.chart_id:c for c in snapshot.charts}
@@ -78,13 +84,7 @@ def generate(snapshot):
         row=prepared['evaluations'][cid][dim]
         diag=prepared['diagnosis'][dim]
         label=LABELS[dim]
-        stim=row['stimulus']
-        explanation=stim.get('description','')
-        if dim in TIMED:
-            explanation+=f"，合计 {stim['duration']:.1f} 秒，占有效时段 {stim['coverage']:.0%}"
-        demand=row['demand']
-        loads='、'.join(f"{n.upper()} {r['ratio']:.0%}" for n,r in demand.items())
-        reason=f"{explanation}。对应个人能力的负荷为 {loads}。"
+        reason=training_reason(row)
         summary=('当前相对弱项' if diag['confirmed'] else '独立训练机会')+'，'+row['evidenceStatus']
         goal='练习'+label+' · '+row['progression']
         actions.append(RecommendationAction('specialist',cid,'train_'+dim,

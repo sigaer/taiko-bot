@@ -52,7 +52,20 @@ def read_owner_workbook(bundle, path):
         if row[9]:
             notes[key] = str(row[9])
     book.close()
-    return dict(verdicts=verdicts,notes=notes,accuracy=metrics(review_rows(bundle),verdicts))
+    result=dict(verdicts=verdicts,notes=notes,accuracy=metrics(review_rows(bundle),verdicts))
+    if 'reviewVersions' in bundle:
+        new=[]
+        for revision in bundle['reviewVersions'].values():
+            key=revision['id']
+            if revision['source']=='inherited':
+                if verdicts[key]!=revision['initialStatus']:
+                    raise ValueError('inherited Owner decision cannot be overwritten by this round')
+            else:
+                new.append(verdicts[key])
+        reviewed=len(new)-new.count('PENDING')
+        result['round2']=dict(newActions=len(new),reviewed=reviewed,accepted=new.count('ACCEPT'),
+                              rate=new.count('ACCEPT')/reviewed if reviewed else None)
+    return result
 
 
 def main():

@@ -34,6 +34,9 @@ def valid_evidence(cards, now):
     for card in cards:
         for goal in card['goals']:
             evidence = goal['evidence']
+            deadline = evidence.get('details',{}).get('evidenceValidUntil')
+            if deadline and now > datetime.fromisoformat(deadline):
+                return False
             if evidence.get('b4'):
                 deadline = evidence['details'].get('b4ValidUntil')
                 if not deadline or now > datetime.fromisoformat(deadline):

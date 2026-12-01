@@ -21,6 +21,13 @@ def review_rows(bundle):
             visible = {k: goal[k] for k in ('module','kind','status','goal','reason','target','challenge')}
             visible.update(summary=goal['evidence']['summary'], confidence=goal['evidence']['confidence'])
             key = digest([scope, card['chart_id'], visible])
+            if 'reviewVersions' in bundle:
+                from .review_versions import content, version_for
+                revision=bundle['reviewVersions'][key]
+                if (revision['content'] != digest(content(card,goal))
+                        or revision['id'] not in (key, version_for(key,card,goal))):
+                    raise ValueError('unbound action version')
+                key=revision['id']
             rows.append(dict(id=key, chart_id=card['chart_id'], title=card['title'],
                              course=card['course'], stars=card['stars'], **visible))
     return rows

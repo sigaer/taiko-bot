@@ -82,7 +82,7 @@ def prepare(snapshot, *, records, songs_dir):
                 catalog_revision=snapshot.catalog_revision, rows=rows)
 
 
-def _verified_attempts(snapshot, chart, kind):
+def _verified_attempts(snapshot, chart, kind, *, as_of=None):
     """Re-evaluate original scoped B4 evidence at this snapshot's observation time."""
     source = chart.evidence.get('crown_attempts')
     if not source:
@@ -95,7 +95,7 @@ def _verified_attempts(snapshot, chart, kind):
             or action.get('catalogRevision') != snapshot.catalog_revision):
         return {}
     evidence.setdefault('crown', {})['current'] = {k: is_completed(k, chart.record) for k in FIELDS}
-    evaluation = evaluate(action, evidence, as_of=datetime.fromisoformat(snapshot.as_of))
+    evaluation = evaluate(action, evidence, as_of=as_of or datetime.fromisoformat(snapshot.as_of))
     if evaluation['readiness'] not in ('ready_now', 'reasonable_stretch'):
         return {}
     return dict(familyId=chart.family, song_id=_count(chart.record, 'song_no'),

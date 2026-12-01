@@ -1,10 +1,11 @@
 from dataclasses import replace
+from datetime import timedelta
 import unittest
 
 from taiko_bot.portfolio import achievement_p2 as achievement
 from taiko_bot.portfolio.achievement_p2_inputs import _judgements, eval_core
 from taiko_bot.portfolio.contracts import plain
-from test_portfolio_crown import chart, gauge_evidence, snapshot
+from test_portfolio_crown import NOW, chart, gauge_evidence, snapshot
 
 
 def setup(charts, *, approved=(), excluded=(), index=None):
@@ -29,6 +30,39 @@ def setup(charts, *, approved=(), excluded=(), index=None):
 
 
 class AchievementPhase2Tests(unittest.TestCase):
+    def test_two_attempt_clear_window_requires_consistent_unsatisfied_gauges(self):
+        c=chart(5,(0,0,0))
+        for field,value in [('gauge',None),('gauge',80),('requirementRef','other'),('clearRequirement',79)]:
+            source=gauge_evidence(c.chart_id)
+            source['evidence']['attempts'].pop()
+            source['evidence']['attempts'][1][field]=value
+            current=replace(c,evidence={'crown_attempts':source})
+            with self.subTest(field=field,value=value):
+                self.assertFalse(achievement.generate(setup([current])).candidates)
+
+    def test_completed_gauge_window_from_private_input_remains_bound_and_expires(self):
+        from scripts.recommendation_pilot.phase2_inputs import attach_crown_observations
+        from taiko_bot.portfolio.bot import valid_evidence
+        c=chart(5,(0,0,0))
+        archive=dict(principal='owner',publication='pub',fingerprint='user',catalog_revision='catalog')
+        windows=dict(archive,charts={c.chart_id:gauge_evidence(c.chart_id)})
+        charts=attach_crown_observations([c],windows,archive)
+        with self.assertRaises(ValueError):
+            attach_crown_observations([c],dict(windows,principal='other'),archive)
+        s=setup(charts)
+        now=NOW+timedelta(days=1)
+        s=replace(s,fingerprint='user',as_of=now.isoformat(),context=dict(score_revision='score',
+                  achievement_p2=dict(s.context['achievement_p2'],fingerprint='user')))
+        goal,=achievement.generate(s).candidates
+        self.assertEqual(goal.kind,'clear')
+        self.assertFalse(goal.evidence.b4)
+        self.assertIn('通关线 80',goal.reason)
+        display=[dict(goals=[plain(goal)])]
+        self.assertTrue(valid_evidence(display,now))
+        later=NOW+timedelta(days=31)
+        self.assertFalse(valid_evidence(display,later))
+        self.assertFalse(achievement.generate(replace(s,as_of=later.isoformat())).candidates)
+
     def test_six_approved_df_remain_eligible_and_covered_by_fc(self):
         df=[chart(i,(1,1,0)) for i in range(1,7)]
         fc=chart(11,(1,0,0))
