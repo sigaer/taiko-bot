@@ -33,7 +33,7 @@ jobs:
       - name: Run Makina unit contracts
         run: python -m unittest discover -s tests/makina -v
       - name: Reproduce the 12/26/52-week synthetic economy
-        run: python -m scripts.makina.simulate_economy --output-dir "$RUNNER_TEMP/makina-reports"
+        run: python -m scripts.makina.simulate_economy --output-dir "${{ runner.temp }}/makina-reports"
       - name: Upload reproducible report bundle
         uses: actions/upload-artifact@v4
         with:
