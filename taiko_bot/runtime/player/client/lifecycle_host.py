@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from taiko_bot.dan_grades import with_dan_promotion
+
 from .. import entry
 
 from nonebot.adapters import Event as MessageEvent
@@ -506,6 +508,7 @@ def _execute_taiko_update(
     return {
         "ok": True,
         "message": str(payload.get("message") or "更新成功！"),
+        "danPromotion": payload.get("danPromotion"),
         "image": img_buf,
     }
 
@@ -860,7 +863,7 @@ def _build_bind_auto_update_tip(
             "\n首次绑定后已自动尝试执行一次 taikoupdate，但本次更新未完成，可稍后手动执行。"
         )
     if update_result.get("ok"):
-        return success_text
+        return with_dan_promotion(success_text, update_result)
     logger.warning(
         "首次绑定自动更新失败，qq=%s taiko_id=%s source=%s msg=%s",
         identity_key,

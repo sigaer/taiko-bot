@@ -1,4 +1,6 @@
 from __future__ import annotations
+
+from taiko_bot.dan_grades import with_dan_promotion
 from taiko_bot.runtime.paths import root as _runtime_root
 
 
@@ -1030,7 +1032,7 @@ def _build_bind_auto_update_result(
     if update_result.get("ok"):
         return {
             "ok": True,
-            "message": "首次绑定已自动执行一次 taikoupdate。",
+            "message": with_dan_promotion("首次绑定已自动执行一次 taikoupdate。", update_result),
             "image": update_result.get("image"),
         }
     logger.warning(

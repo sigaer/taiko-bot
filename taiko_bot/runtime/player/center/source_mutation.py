@@ -40,12 +40,16 @@ def run_source_mutation(request, *, connection_factory, userdata_root, cache_roo
                 proof = lambda: require_source_authority(cursor, actor, grant, identity, scope, lock=True)
                 store.authorize = proof
                 proof()
-                from .update_comparison import capture_previous_userdata
-                previous = capture_previous_userdata(store) if request["includeImage"] else None
+                from .update_comparison import capture_previous_userdata, dan_promotion
+                previous = capture_previous_userdata(store) if scope == "wahlap_update" or request["includeImage"] else None
+                promotion = None
                 if scope == "wahlap_update":
                     from taiko_bot.services.sync_dispatch_server import refresh_userdata_from_wahlap, read_local_userdata, write_local_snapshot
                     refresh_userdata_from_wahlap(identity, publication_store=store)
-                    write_local_snapshot(identity, read_local_userdata(identity, publication_store=store).parsed, publication_store=store)
+                    current = read_local_userdata(identity, publication_store=store).parsed
+                    promotion = dan_promotion(previous, current)
+                    write_local_snapshot(identity, current, publication_store=store)
+                    del current
                 else:
                     from .hiroba.credentials import decrypt_password
                     from .hiroba.sync import sync_hiroba_userdata
@@ -102,7 +106,11 @@ def run_source_mutation(request, *, connection_factory, userdata_root, cache_roo
                 proof()
                 store._require_lock(write=True)
                 connection.commit()
-                return {"operationId": request["operationId"], "source": identity, **publication, "imageBytes": image_bytes, "imageHash": image_hash}
+                result = {"operationId": request["operationId"], "source": identity, **publication,
+                          "imageBytes": image_bytes, "imageHash": image_hash}
+                if promotion:
+                    result["danPromotion"] = promotion
+                return result
     except Exception:
         try:
             connection.rollback()
