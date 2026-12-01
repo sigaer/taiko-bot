@@ -80,3 +80,11 @@ def create_app(reader=None):
                                                     batch_id=batch_id, action_id=action_id))
 
     return app
+
+
+
+def create_center_app():
+    """ASGI entry for the dedicated loopback TLS listener, independent of Bot adapters."""
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount(MOUNT, create_app())
+    return app

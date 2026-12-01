@@ -324,7 +324,7 @@ class ViewerBridgeTests(unittest.TestCase):
         schema = json.loads((ROOT/'docs/recommendation-r22/viewer-bridge'/filename).read_text())
         Draft202012Validator(schema, format_checker=FormatChecker()).validate(value)
 
-    def test_bootstrap_mounts_bridge_only_on_actual_center_application(self):
+    def test_bridge_is_only_mounted_on_dedicated_center_listener(self):
         from taiko_bot.bootstrap import create_app as bootstrap
         for profile in ('center', 'client'):
             app = FastAPI()
@@ -341,7 +341,11 @@ class ViewerBridgeTests(unittest.TestCase):
                 self.assertIs(bootstrap(), app)
             with TestClient(app, base_url='https://center.example') as client:
                 response = client.get(self.path, headers=AUTH)
-                self.assertEqual(response.status_code, 503 if profile == 'center' else 404)
+                self.assertEqual(response.status_code, 404)
+
+        from taiko_bot.services.viewer_bridge import create_center_app
+        with TestClient(create_center_app(), base_url='https://127.0.0.1') as client:
+            self.assertEqual(client.get(self.path).status_code, 401)
 
 
 if __name__ == '__main__':
