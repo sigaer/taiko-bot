@@ -19,7 +19,7 @@
 
 | eventType | 何时写入 | 有效信息 |
 |---|---|---|
-| RecommendationDelivered | Bot 成功发送的页首次包含该动作 | 初次曝光、基线与源 Publication |
+| RecommendationDelivered | Bot 成功发送的整张推荐图首次包含该动作。同一批次重复发送时逐动作去重 | 初次曝光、基线与源 Publication |
 | RecommendationBatchRotated | 用户换批，存储新一轮选曲 | 轮换序号、选中状态及源 Publication |
 | AttemptRecorded | 同源单谱累计数有正增量，或首现谱面有可定位在曝光后的真实活动 | sourceIntervalAttempts、postDeliveryAttempts、attempted；聚合事件可携带多次增量 |
 | ScoreImproved | 同一谱面的两个可比、已知 PB 严格增长且高于此前高点 | previousPB、currentPB |
