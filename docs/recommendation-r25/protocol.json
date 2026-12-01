@@ -1,0 +1,25 @@
+{
+  "protocol": "R2.5/1",
+  "baseline": "9bdc502e4ab37190c8d4b48edd3b6eb1851a1670",
+  "campaign": "r25-pilot-v1",
+  "assignment": "sha256(domain + account), modulo 4; 0=validation",
+  "contribution": "one outcome-blind hash-selected action per account across the study",
+  "bands": ["low", "middle", "high"],
+  "growthV1Boundaries": [8, 12],
+  "minIndependentAccountsPerJointCell": 10,
+  "minValidAccountsPerModelBand": 20,
+  "minimumObservationCoverage": 0.75,
+  "residualBinWidth": 1000,
+  "maxAbsolutePredictionOffset": 5000,
+  "fit": "one median shift only if IQR excludes the zero bin; M1 pooled over all three supported bands, M2 same-band; separate stable and challenge",
+  "shadowScope": "predictions only; retain frozen slate, filters, targets, official lines and crown semantics",
+  "randomSeed": 0,
+  "gate": {
+    "readyNowMinimum": 0.5,
+    "diversity": {"pb": 4, "flag": 4, "specialist": 4, "crown": 4},
+    "duplicateChartGoalIncreaseAllowed": 0,
+    "fairness": "each band and PB predictor has >=20 valid accounts, >=75% coverage; paired MAE change upper bound <=0; at least one strict improvement",
+    "willingReachable": "separate empirical lower bound per disclosed A-module band: ACCEPT + TRIED + valid objective target reached, divided by all representative actions; >=0.5",
+    "publication": "manual independent review; synthetic evidence cannot pass production gate"
+  }
+}
