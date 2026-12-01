@@ -44,6 +44,10 @@ class DiagnosisTests(unittest.TestCase):
         cols='id,title,difficulty,totalNotes,sub_constant_1,main_constant,sub_constant_2,stamina,handspeed,burst,complex,rhythm\n'
         charts=[chart(i) for i in range(1,29)]
         records=[dict(c.record) for c in charts[:24]]
+        # 25 retains a Publication row dropped by the V2 scorer, 26..28 are unplayed.
+        records.append(dict(charts[24].record,good_cnt=0,ok_cnt=0,ng_cnt=0))
+        charts[24]=replace(charts[24],record=records[-1])
+        charts[25:]=[replace(c,record={},current_pb=None) for c in charts[25:]]
         with tempfile.TemporaryDirectory() as path:
             csv=Path(path)/'rating.csv'
             csv.write_text(cols+''.join(f'{i},S{i},oni,100,10,11,12,10,11,13,9,10\n' for i in range(1,29)))
@@ -51,6 +55,7 @@ class DiagnosisTests(unittest.TestCase):
         self.assertEqual(len(meta['official']),6)
         self.assertIn('burst',axes)
         self.assertIn(charts[-1].chart_id,pool['speed'])
+        self.assertNotIn(charts[24].chart_id,pool['speed'])
         self.assertFalse(rows[charts[-1].chart_id]['actual'])
         self.assertGreater(rows[charts[0].chart_id]['actual']['speed'],0)
 
@@ -76,6 +81,14 @@ class FitTests(unittest.TestCase):
         obs=observation()
         obs['ratios'].update(speed=1.03,complex=1.01,stamina=1.02)
         self.assertFalse(self.evaluate('accuracy_power',obs)['eligible'])
+
+    def test_missing_rating_observation_cannot_create_headroom(self):
+        first=observation()
+        first['actual']['speed']=first['demand']['speed']
+        second=dict(observation(),actual={})
+        gate=evaluate(chart(),'speed',first,second,structure(),{'v1'},(),use_structure=True)
+        self.assertFalse(gate['eligible'])
+        self.assertIn('当前单谱表现已达到两版参照练习水平',gate['reasons'])
 
     def test_owner_decisions_preserve_scope(self):
         review=[RoundOneAction('specialist','train_speed','REJECT',{})]
