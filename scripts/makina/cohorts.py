@@ -102,11 +102,12 @@ def _probe_replacements(rng, plan, free, rules):
     return retired, 2
 
 
-def _commissions(rng, config, rules, tasks, free):
-    """The simulated display offers either an independent goal or one specific base goal."""
+def _commissions(rng, config, rules, tasks, free, available):
+    """Map each commission to its underlying behavior, not a seventh activity type."""
     kinds = config["commission_kinds"][:rules["categories"]["commission"]["limit"]]
     linked = {}
     shared = [t for t in tasks if t.category in ("score_growth", "specialist", "crown")]
+    independent_behaviors = [name for name in ("score_growth", "specialist", "crown") if name in available]
     for index, kind in enumerate(kinds):
         if index and rng.random() >= config["additional_slot_probability"]:
             continue
@@ -114,13 +115,15 @@ def _commissions(rng, config, rules, tasks, free):
         if shared and (not free or rng.random() < config["commission_shared_target_probability"]):
             base = rng.choice(shared)
             chart = base.chart
+            behavior = base.behavior_category or base.category
             shared = [t for t in shared if t.chart != chart]
-        elif free:
+        elif free and independent_behaviors:
             chart = rng.choice(sorted(free))
             free.remove(chart)
+            behavior = rng.choice(independent_behaviors)
         else:
             break
-        commission = Task("commission", chart, kind)
+        commission = Task("commission", chart, kind, behavior_category=behavior)
         if base:
             linked[commission] = base
         tasks.append(commission)
@@ -137,12 +140,13 @@ def _completion(rng, plan, rates, effort, delisted, linked):
         if task in linked:
             if linked[task] in done:
                 done.add(task)
-        elif rng.random() < rates[task.category] * effort:
+        elif rng.random() < rates[task.behavior_category or task.category] * effort:
             done.add(task)
     return [task for task in plan if task in done]
 
 
-def _replay_projection(rules, week, plan, done, previous, retired, crowns_before, clean, crowns, copies):
+def _replay_projection(rules, week, plan, done, previous, retired, crowns_before, clean, crowns, copies,
+                       invalidated=()):
     # A replay of an old cycle can name the same chart and kind as a current
     # task. Preserve synthetic cycle identity through the eligibility check.
     packets = [(week - 1, task) for task in previous]
@@ -156,7 +160,7 @@ def _replay_projection(rules, week, plan, done, previous, retired, crowns_before
             if pb in issued:
                 packets.append((week, pb))
     projected = done + [task for origin, task in packets if origin == week]
-    shadow = evaluate_week(rules, plan, projected, crowns_before)
+    shadow = evaluate_week(rules, plan, projected, crowns_before, invalidated=invalidated)
     gain = max([0] + [shadow[k] - clean[k] for k in ("raw_earned", "exp", "sand", "bond")])
     if shadow != clean or crowns_before != crowns:
         raise AssertionError(f"Inflated claims changed a synthetic projection at week {week}: {gain}")
@@ -197,19 +201,21 @@ def simulate_player(rules, scenarios, profile: str, member: int):
         plan, free = _base_tasks(rng, scenarios, settings, rules, available, played, unseen, crowns)
         stress = settings.get("exercise_replays", False)
         retired, attempts = _probe_replacements(rng, plan, free, rules) if stress else (set(), 0)
-        linked = _commissions(rng, scenarios, rules, plan, free) if "commission" in available else {}
-        # R0 freezes cap at issue. A subsequent delisting removes evidence,
-        # not the denominator. Sampling once per chart also invalidates its commission.
+        linked = _commissions(rng, scenarios, rules, plan, free, available) if "commission" in available else {}
+        # System-side delisting removes the affected task budget. Player abandonment
+        # is not passed as invalidation and therefore remains in the denominator.
         delisted = {c for c in sorted({t.chart for t in plan})
                     if rng.random() < scenarios["delist_probability_per_issued_chart_week"]}
+        invalidated = {t for t in plan if t.chart in delisted}
         effort = player_effort * rng.uniform(*scenarios["weekly_activity_range"])
         done = _completion(rng, plan, rates, effort, delisted, linked)
         crowns_before = crowns.copy() if stress else None
-        result = evaluate_week(rules, plan, done, crowns)
+        result = evaluate_week(rules, plan, done, crowns, invalidated=invalidated)
         gain = 0
         if stress:
             extra, gain = _replay_projection(rules, week, plan, done, previous_done, retired,
-                                              crowns_before, result, crowns, scenarios["replay_copies"])
+                                              crowns_before, result, crowns, scenarios["replay_copies"],
+                                              invalidated=invalidated)
             attempts += extra
         discovered = {t.chart for t in done if t.category == "discovery"}
         played.update(discovered)

@@ -38,7 +38,7 @@ def main():
     if simulate():
         return 1
     tracked = root / 'reports/makina'
-    files = sorted(path.name for path in tracked.glob('r0.1-*'))
+    files = sorted(path.name for path in tracked.glob('r0.1.1-*'))
     if not files or files != sorted(path.name for path in output.iterdir()):
         raise RuntimeError('Report file list differs from the checked-in candidate')
     for name in files:

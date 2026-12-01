@@ -1,6 +1,6 @@
 {
-  "version": "makina.economy/1.0.0",
-  "normalization_version": "makina.weekly-normalization/1",
+  "version": "makina.economy/1.0.1",
+  "normalization_version": "makina.weekly-normalization/2",
   "normalized_scale": 100,
   "cycle": {
     "timezone": "Asia/Shanghai",
@@ -9,40 +9,169 @@
     "grace_hours": 24
   },
   "categories": {
-    "replay": {"cap": 10, "limit": 5, "rewards": {"play": 2}},
-    "discovery": {"cap": 15, "limit": 3, "rewards": {"first": 5}},
-    "score_growth": {"cap": 15, "limits": {"pb": 3, "flag": 2}, "rewards": {"pb": 3, "flag": 6}},
-    "specialist": {"cap": 16, "limit": 2, "rewards": {"basic": 6, "progress": 7, "challenge": 8}},
-    "crown": {"cap": 20, "cumulative": [0, 3, 8, 14]},
-    "commission": {"cap": 16, "limit": 3, "rewards": {"daily": 4, "growth": 5, "stretch": 7}}
+    "replay": {
+      "cap": 10,
+      "limit": 5,
+      "rewards": {
+        "play": 2
+      }
+    },
+    "discovery": {
+      "cap": 15,
+      "limit": 3,
+      "rewards": {
+        "first": 5
+      }
+    },
+    "score_growth": {
+      "cap": 15,
+      "limits": {
+        "pb": 3,
+        "flag": 2
+      },
+      "rewards": {
+        "pb": 3,
+        "flag": 6
+      }
+    },
+    "specialist": {
+      "cap": 16,
+      "limit": 2,
+      "rewards": {
+        "basic": 6,
+        "progress": 7,
+        "challenge": 8
+      }
+    },
+    "crown": {
+      "cap": 20,
+      "cumulative": [
+        0,
+        3,
+        8,
+        14
+      ]
+    },
+    "commission": {
+      "cap": 16,
+      "limit": 3,
+      "rewards": {
+        "daily": 4,
+        "growth": 5,
+        "stretch": 7
+      }
+    }
   },
-  "variety_by_category_count": [0, 0, 2, 4, 6, 8, 8],
   "quality": {
     "full_min_categories": 4,
     "limited_min_categories": 3,
     "limited_max_tiers": 4
   },
   "tiers": [
-    {"growth": 20, "exp": 10, "sand": 10},
-    {"growth": 40, "exp": 15, "sand": 10},
-    {"growth": 60, "exp": 20, "sand": 15},
-    {"growth": 80, "exp": 25, "sand": 20},
-    {"growth": 100, "exp": 30, "sand": 25}
+    {
+      "growth": 20,
+      "exp": 10,
+      "sand": 10
+    },
+    {
+      "growth": 40,
+      "exp": 15,
+      "sand": 10
+    },
+    {
+      "growth": 60,
+      "exp": 20,
+      "sand": 15
+    },
+    {
+      "growth": 80,
+      "exp": 25,
+      "sand": 20
+    },
+    {
+      "growth": 100,
+      "exp": 30,
+      "sand": 25
+    }
   ],
   "level_cap": 30,
   "exp_base": 80,
   "exp_step": 15,
-  "bond_thresholds": [0, 5, 12, 22, 35, 51, 70, 92, 117, 145],
-  "bond_by_category_count": [0, 0, 1, 2, 3, 4, 5],
-  "replacement": {"free_per_category_week": 1, "allow_reward_upgrade": false},
+  "bond_thresholds": [
+    0,
+    5,
+    12,
+    22,
+    35,
+    51,
+    70,
+    92,
+    117,
+    145
+  ],
+  "replacement": {
+    "free_per_category_week": 1,
+    "allow_reward_upgrade": false
+  },
   "achievement_sand": 0,
   "shop": [
-    {"id": "first_explorer", "name": "初次探索者", "price": 60, "type": "title"},
-    {"id": "rhythm_roamer", "name": "节奏漫游者", "price": 80, "type": "title"},
-    {"id": "steady_scorer", "name": "稳定推分者", "price": 100, "type": "title"},
-    {"id": "specialist_researcher", "name": "专项研究员", "price": 120, "type": "title"},
-    {"id": "crown_chaser", "name": "皇冠追逐者", "price": 160, "type": "title"},
-    {"id": "special_dialogue", "name": "特别互动对话包", "price": 180, "type": "dialogue"},
-    {"id": "growth_memory", "name": "成长回忆扩展", "price": 240, "type": "memory"}
+    {
+      "id": "first_explorer",
+      "name": "初次探索者",
+      "price": 60,
+      "type": "title"
+    },
+    {
+      "id": "rhythm_roamer",
+      "name": "节奏漫游者",
+      "price": 80,
+      "type": "title"
+    },
+    {
+      "id": "steady_scorer",
+      "name": "稳定推分者",
+      "price": 100,
+      "type": "title"
+    },
+    {
+      "id": "specialist_researcher",
+      "name": "专项研究员",
+      "price": 120,
+      "type": "title"
+    },
+    {
+      "id": "crown_chaser",
+      "name": "皇冠追逐者",
+      "price": 160,
+      "type": "title"
+    },
+    {
+      "id": "special_dialogue",
+      "name": "特别互动对话包",
+      "price": 180,
+      "type": "dialogue"
+    },
+    {
+      "id": "growth_memory",
+      "name": "成长回忆扩展",
+      "price": 240,
+      "type": "memory"
+    }
+  ],
+  "variety_by_behavior_count": [
+    0,
+    0,
+    2,
+    4,
+    6,
+    8
+  ],
+  "bond_by_behavior_count": [
+    0,
+    0,
+    1,
+    2,
+    3,
+    4
   ]
 }

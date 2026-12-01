@@ -1,0 +1,43 @@
+name: Makina R0.1.1 validation
+
+on:
+  push:
+    branches: [candidate/makina-r0-r1]
+    paths:
+      - 'config/makina/**'
+      - 'scripts/makina/**'
+      - 'tests/makina/**'
+      - 'reports/makina/**'
+      - '.github/workflows/makina-r0-validation.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'config/makina/**'
+      - 'scripts/makina/**'
+      - 'tests/makina/**'
+      - 'reports/makina/**'
+      - '.github/workflows/makina-r0-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-balance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run Makina unit contracts
+        run: python -m unittest discover -s tests/makina -v
+      - name: Reproduce the 12/26/52-week synthetic economy
+        run: python -m scripts.makina.simulate_economy --output-dir "$RUNNER_TEMP/makina-reports"
+      - name: Upload reproducible report bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: makina-r0.1.1-simulation
+          path: \${{ runner.temp }}/makina-reports/
+          if-no-files-found: error
+          retention-days: 14

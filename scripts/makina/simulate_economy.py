@@ -1,4 +1,4 @@
-"""Generate the reproducible offline Makina R0.1 economic review."""
+"""Generate the reproducible offline Makina R0.1.1 economic review."""
 from __future__ import annotations
 
 import argparse
@@ -78,7 +78,7 @@ def make_report(rules, scenarios, tables, summary, checks):
     timing = {(r['profile'], r['metric'], r['target']): r['week_p50'] for r in tables['timing']}
     economy = {(r['profile'], r['week']): r for r in tables['economy']}
     lines = [
-        '# MY MAKINA R0.1 经济模拟', '',
+        '# MY MAKINA R0.1.1 经济模拟', '',
         f"**数值模拟 Gate {grade}。** 使用规则 `{rules['version']}`、画像 `{scenarios['version']}`、"
         f"固定种子 `{scenarios['seed']}`。每种画像 {members} 名合成成员，"
         f"共 {len(summary)*members} 人、{sum(row['member_weeks'] for row in summary.values()):,} 个成员周。"
@@ -171,8 +171,8 @@ def make_report(rules, scenarios, tables, summary, checks):
               '`python -m scripts.makina.simulate_economy --output-dir <QA输出目录>`。'
               '按相同规则、场景和种子生成的五个文件可以逐字节比较。', '',
               '配置见 [数值规则](../../config/makina/rules.v1.json) 与 [合成画像](../../scripts/makina/scenarios.v1.json)。'
-              '计数及分布见 [每周分布](r0.1-weekly-distribution.csv)、[期末余额](r0.1-economy-12-26-52.csv)、'
-              '[任务质量](r0.1-task-quality.csv) 与 [里程碑](r0.1-milestones.csv)。', '']
+              '计数及分布见 [每周分布](r0.1.1-weekly-distribution.csv)、[期末余额](r0.1.1-economy-12-26-52.csv)、'
+              '[任务质量](r0.1.1-task-quality.csv) 与 [里程碑](r0.1.1-milestones.csv)。', '']
     return '\n'.join(lines)
 
 
@@ -185,13 +185,13 @@ def main():
     checks = review_gate(summary, rules)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name, rows in tables.items():
-        path = args.output_dir / f'r0.1-{CSV_NAMES[name]}.csv'
+        path = args.output_dir / f'r0.1.1-{CSV_NAMES[name]}.csv'
         with path.open('w', encoding='utf-8', newline='') as stream:
             writer = csv.DictWriter(stream, fieldnames=rows[0], lineterminator='\n')
             writer.writeheader()
             writer.writerows(rows)
     report = make_report(rules, scenarios, tables, summary, checks)
-    (args.output_dir / 'r0.1-simulation.md').write_text(report, encoding='utf-8')
+    (args.output_dir / 'r0.1.1-simulation.md').write_text(report, encoding='utf-8')
     for name, value, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'}  {name}  {value}")
     return 0 if all(ok for _, _, ok in checks) else 1

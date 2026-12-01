@@ -42,11 +42,13 @@ class SimulationContracts(unittest.TestCase):
         self.assertTrue(all('discovery' not in row['active_categories'] for row in bounded))
         self.assertTrue(any(row['raw_earned'] > 0 for row in bounded))
 
-    def test_delisted_targets_remain_in_the_frozen_r0_budget(self):
+    def test_system_delisting_adjusts_the_remaining_budget(self):
         path = self.path('active', delist_probability_per_issued_chart_week=1.0)
-        self.assertTrue(any(row['raw_cap'] > 0 for row in path))
+        self.assertTrue(any(sum(row['issued'].values()) > 0 for row in path))
         for row in path:
             self.assertEqual(row['issued'], row['invalid'])
+            self.assertEqual(row['raw_cap'], 0)
+            self.assertEqual(row['valid_categories'], [])
             self.assertEqual((row['raw_earned'], row['bond'], row['exp'], row['sand']), (0, 0, 0, 0))
 
     def test_replay_differential_and_offline_assets(self):

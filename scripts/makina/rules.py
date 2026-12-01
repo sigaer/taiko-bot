@@ -18,10 +18,10 @@ def load_rules() -> dict:
     thresholds = [tier["growth"] for tier in rules["tiers"]]
     if thresholds != sorted(set(thresholds)) or thresholds[-1] != rules["normalized_scale"]:
         raise ValueError("Weekly thresholds must increase through the normalization scale")
-    counts = len(rules["categories"]) + 1
-    for key in ("bond_by_category_count", "variety_by_category_count"):
-        if len(rules[key]) != counts:
-            raise ValueError(f"{key} must cover every possible category count")
+    behavior_categories = [key for key in rules["categories"] if key != "commission"]
+    for key in ("bond_by_behavior_count", "variety_by_behavior_count"):
+        if len(rules[key]) != len(behavior_categories) + 1:
+            raise ValueError(f"{key} must cover every possible behavior category count")
     if rules["achievement_sand"] != 0:
         raise ValueError("A new achievement faucet needs modeled attainment events")
     return rules
@@ -34,10 +34,24 @@ class Task:
     kind: str
     before: int | None = None
     after: int | None = None
+    behavior_category: str | None = None
+
+
+def _behavior_category(task: Task, categories: dict) -> str:
+    if task.category not in categories:
+        raise ValueError(f"unknown reward category: {task.category}")
+    if task.category == "commission":
+        behavior = task.behavior_category
+        if behavior not in categories or behavior == "commission":
+            raise ValueError("commission tasks must name their underlying behavior category")
+        return behavior
+    if task.behavior_category not in (None, task.category):
+        raise ValueError("a base task cannot claim a different behavior category")
+    return task.category
 
 
 def _score_points(config: dict, tasks: list[Task]) -> int:
-    """Value PB → FLAG upgrades once. Keep distinct charts within both quotas."""
+    """Value PB -> FLAG upgrades once. Keep distinct charts within both quotas."""
     pb = {task.chart for task in tasks if task.kind == "pb"}
     flag = {task.chart for task in tasks if task.kind == "flag"}
     limits = config["limits"]
@@ -103,20 +117,37 @@ def _points_by_category(rules: dict, tasks: set[Task], seen: dict[str, int]) -> 
 
 
 def evaluate_week(rules: dict, issued: list[Task], completed: list[Task],
-                  crown_seen: dict[str, int]) -> dict:
-    """Value one final synthetic cycle and carry its crowns into the following week.
+                  crown_seen: dict[str, int], *, invalidated=()) -> dict:
+    """Value one cycle, excluding system-invalidated tasks from its remaining budget.
 
-    Call once per cycle using its starting crown state. Identical/reordered inputs
-    can be replayed against a copy of that starting state for a comparison.
+    Player abandonment is not invalidation: an abandoned task remains in the
+    denominator. Call once per cycle using its starting crown state. Replays
+    should use a copy of that starting state.
     """
     offered = _consistent_targets(rules, issued)
-    caps = _points_by_category(rules, offered, crown_seen.copy())
-    points = _points_by_category(rules, offered.intersection(completed), crown_seen)
-    active = [category for category, value in caps.items() if value > 0]
-    completed_count = sum(value > 0 for value in points.values())
-    variety = rules["variety_by_category_count"]
-    variety_cap = variety[len(active)]
-    variety_points = variety[completed_count]
+    for task in offered:
+        _behavior_category(task, rules["categories"])
+
+    invalid = set(invalidated).intersection(offered)
+    valid = offered - invalid
+    completed_valid = valid.intersection(completed)
+
+    # Preserve issue-time task availability for the quality gate. A target
+    # removed by the system must not downgrade a cycle that was valid when issued.
+    issued_caps = _points_by_category(rules, offered, crown_seen.copy())
+    caps = _points_by_category(rules, valid, crown_seen.copy())
+    points = _points_by_category(rules, completed_valid, crown_seen)
+
+    issued_categories = [category for category, value in issued_caps.items() if value > 0]
+    valid_categories = [category for category, value in caps.items() if value > 0]
+    issued_behaviors = sorted({_behavior_category(task, rules["categories"]) for task in offered})
+    active_behaviors = sorted({_behavior_category(task, rules["categories"]) for task in valid})
+    completed_behaviors = sorted({_behavior_category(task, rules["categories"]) for task in completed_valid})
+    completed_reward_categories = [category for category, value in points.items() if value > 0]
+
+    variety = rules["variety_by_behavior_count"]
+    variety_cap = variety[len(active_behaviors)]
+    variety_points = variety[len(completed_behaviors)]
     raw_cap = sum(caps.values()) + variety_cap
     raw_earned = sum(points.values()) + variety_points
     scale = rules["normalized_scale"]
@@ -124,9 +155,9 @@ def evaluate_week(rules: dict, issued: list[Task], completed: list[Task],
     growth = progress
     tiers = rules["tiers"]
     quality_rule = rules["quality"]
-    if len(active) >= quality_rule["full_min_categories"]:
+    if len(issued_behaviors) >= quality_rule["full_min_categories"]:
         quality = "full"
-    elif len(active) >= quality_rule["limited_min_categories"]:
+    elif len(issued_behaviors) >= quality_rule["limited_min_categories"]:
         quality = "limited"
         tiers = tiers[:quality_rule["limited_max_tiers"]]
         growth = min(progress, tiers[-1]["growth"])
@@ -142,7 +173,12 @@ def evaluate_week(rules: dict, issued: list[Task], completed: list[Task],
         "normalized_growth": growth,
         "normalized_unclamped": progress,
         "cycle_quality": quality,
-        "active_categories": active,
+        "active_categories": issued_categories,
+        "valid_categories": valid_categories,
+        "issued_behavior_categories": issued_behaviors,
+        "active_behavior_categories": active_behaviors,
+        "completed_behavior_categories": completed_behaviors,
+        "completed_reward_categories": completed_reward_categories,
         "category_caps": caps,
         "points": points,
         "variety_cap": variety_cap,
@@ -150,5 +186,5 @@ def evaluate_week(rules: dict, issued: list[Task], completed: list[Task],
         "paid_tiers": len(paid),
         "exp": sum(tier["exp"] for tier in paid),
         "sand": sum(tier["sand"] for tier in paid),
-        "bond": rules["bond_by_category_count"][completed_count],
+        "bond": rules["bond_by_behavior_count"][len(completed_behaviors)],
     }

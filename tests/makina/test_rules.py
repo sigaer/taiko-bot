@@ -10,9 +10,9 @@ class RuleExamples(unittest.TestCase):
     def setUpClass(cls):
         cls.rules = load_rules()
 
-    def week(self, issued, completed=None, seen=None):
+    def week(self, issued, completed=None, seen=None, *, invalidated=()):
         return evaluate_week(self.rules, issued, issued if completed is None else completed,
-                             seen if seen is not None else {})
+                             seen if seen is not None else {}, invalidated=invalidated)
 
     def test_complete_plan_and_incremental_rewards(self):
         tasks = [Task('replay', f'r{i}', 'play') for i in range(5)]
@@ -21,10 +21,11 @@ class RuleExamples(unittest.TestCase):
         tasks += [Task('score_growth', 'pb', 'pb')]
         tasks += [Task('specialist', f't{i}', 'challenge') for i in range(2)]
         tasks += [Task('crown', 'c1', 'milestone', 0, 3), Task('crown', 'c2', 'milestone', 2, 3)]
-        tasks += [Task('commission', name, name) for name in ('daily', 'growth', 'stretch')]
+        tasks += [Task('commission', name, name, behavior_category='score_growth')
+                  for name in ('daily', 'growth', 'stretch')]
         result = self.week(tasks)
         self.assertEqual((result['raw_cap'], result['raw_earned'], result['normalized_growth']), (100, 100, 100))
-        self.assertEqual((result['exp'], result['sand'], result['bond']), (100, 80, 5))
+        self.assertEqual((result['exp'], result['sand'], result['bond']), (100, 80, 4))
         self.assertEqual(result['cycle_quality'], 'full')
         self.assertEqual([row['exp'] for row in self.rules['tiers']], [10, 15, 20, 25, 30])
         self.assertEqual([row['sand'] for row in self.rules['tiers']], [10, 10, 15, 20, 25])
@@ -90,6 +91,7 @@ class RuleExamples(unittest.TestCase):
         costs = [rules['exp_base'] + rules['exp_step'] * n for n in range(rules['level_cap'] - 1)]
         self.assertEqual((sum(costs[:9]), sum(costs)), (1260, 8410))
         self.assertEqual(rules['bond_thresholds'], [0, 5, 12, 22, 35, 51, 70, 92, 117, 145])
+        self.assertEqual(rules['bond_by_behavior_count'], [0, 0, 1, 2, 3, 4])
         self.assertEqual([item['price'] for item in rules['shop']], [60, 80, 100, 120, 160, 180, 240])
 
     def test_overlapping_crown_evidence_and_unobserved_gap(self):
@@ -99,6 +101,66 @@ class RuleExamples(unittest.TestCase):
         self.assertEqual(self.week([crown(0, 1), crown(2, 3)])['raw_earned'], 9)
         self.assertEqual(self.week([crown(0, 1), crown(1, 2), crown(0, 3)])['raw_earned'], 14)
         self.assertEqual(self.week([crown(0, 2), crown(2, 1)])['raw_earned'], 0)
+
+    def test_commission_does_not_create_a_duplicate_behavior_category(self):
+        tasks = [
+            Task('replay', 'r', 'play'),
+            Task('discovery', 'd', 'first'),
+            Task('score_growth', 's', 'pb'),
+            Task('specialist', 't', 'basic'),
+            Task('commission', 's', 'daily', behavior_category='score_growth'),
+        ]
+        result = self.week(tasks)
+        self.assertEqual(result['active_behavior_categories'],
+                         ['discovery', 'replay', 'score_growth', 'specialist'])
+        self.assertEqual(result['variety_cap'], 6)
+        self.assertEqual(result['variety_points'], 6)
+        self.assertEqual(result['bond'], 3)
+
+    def test_independent_commission_maps_to_its_source_behavior(self):
+        tasks = [
+            Task('replay', 'r', 'play'),
+            Task('discovery', 'd', 'first'),
+            Task('score_growth', 's', 'pb'),
+            Task('crown', 'c', 'milestone', 0, 1),
+            Task('commission', 't', 'daily', behavior_category='specialist'),
+        ]
+        result = self.week(tasks)
+        self.assertEqual(len(result['active_behavior_categories']), 5)
+        self.assertIn('specialist', result['completed_behavior_categories'])
+        self.assertEqual(result['bond'], 4)
+
+    def test_system_invalidation_adjusts_budget_but_preserves_issue_quality(self):
+        tasks = [
+            Task('replay', 'r', 'play'),
+            Task('discovery', 'd', 'first'),
+            Task('score_growth', 's', 'pb'),
+            Task('specialist', 't', 'basic'),
+        ]
+        result = self.week(tasks, tasks[:3], invalidated=[tasks[3]])
+        self.assertEqual(result['cycle_quality'], 'full')
+        self.assertEqual(result['active_categories'], ['replay', 'discovery', 'score_growth', 'specialist'])
+        self.assertEqual(result['valid_categories'], ['replay', 'discovery', 'score_growth'])
+        self.assertEqual(result['active_behavior_categories'], ['discovery', 'replay', 'score_growth'])
+        self.assertEqual((result['raw_cap'], result['raw_earned'], result['normalized_growth']), (14, 14, 100))
+        self.assertEqual((result['exp'], result['sand'], result['bond']), (100, 80, 2))
+
+    def test_player_abandonment_keeps_the_frozen_budget(self):
+        tasks = [
+            Task('replay', 'r', 'play'),
+            Task('discovery', 'd', 'first'),
+            Task('score_growth', 's', 'pb'),
+            Task('specialist', 't', 'basic'),
+        ]
+        result = self.week(tasks, [])
+        self.assertEqual(result['raw_cap'], 22)
+        self.assertEqual(result['raw_earned'], 0)
+        self.assertEqual(result['cycle_quality'], 'full')
+        self.assertEqual((result['exp'], result['sand'], result['bond']), (0, 0, 0))
+
+    def test_commission_requires_an_underlying_behavior(self):
+        with self.assertRaises(ValueError):
+            self.week([Task('commission', 'c', 'daily')])
 
     def test_score_quota_order_does_not_change_the_budget(self):
         tasks = [Task('score_growth', chart, kind)
