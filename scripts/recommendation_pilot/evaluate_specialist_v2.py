@@ -13,7 +13,7 @@ sys.path[:0]=[str(ROOT),str(ROOT/'packages/taiko-application/src')]
 
 def checked_file(directory,name):
     from scripts.recommendation_pilot.portfolio_inputs import check_file
-    hashes={filename:h for h,filename in (line.split(maxsplit=1) for line in (directory/'SHA256SUMS').read_text().splitlines())}
+    hashes={filename.removeprefix('./'):h for h,filename in (line.split(maxsplit=1) for line in (directory/'SHA256SUMS').read_text().splitlines())}
     path=directory/name
     check_file(path,hashes[name])
     return path
@@ -37,7 +37,7 @@ def bind_reviews(archives,feedback,receipt):
     return historical
 
 
-def compose_reviewed(snapshot,archive,latest):
+def compose_reviewed(snapshot,archive,latest, *, specialist_plugin=None, round_number=3, vacant_ranks=None):
     from taiko_bot.portfolio import specialist_v2
     from taiko_bot.portfolio.composer import action_cards,compose
     from taiko_bot.portfolio.phase2_composer import FrozenModule,frozen_payload
@@ -45,10 +45,15 @@ def compose_reviewed(snapshot,archive,latest):
     from taiko_bot.portfolio.acceptance import digest,metrics,review_rows
     from scripts.recommendation_pilot.portfolio_inputs import check
     frozen=('pb','flag','crown')
-    plugins=[specialist_v2 if m=='specialist' else FrozenModule(m,archive) for m in ('pb','flag','specialist','crown')]
+    plugins=[(specialist_plugin or specialist_v2) if m=='specialist' else FrozenModule(m,archive) for m in ('pb','flag','specialist','crown')]
     result=compose(snapshot,plugins)
     bundle={k:v for k,v in archive.items() if k not in ('cards','reviewVersions','reviewRound')}
-    bundle.update(cards=action_cards(result),reviewRound=3)
+    bundle.update(cards=action_cards(result),reviewRound=round_number)
+    if vacant_ranks:
+        for card in bundle['cards']:
+            for goal in card['goals']:
+                if goal['module']=='specialist':
+                    goal['rank']=vacant_ranks[card['chart_id']]
     for m in frozen:
         check(frozen_payload(bundle,m)==frozen_payload(archive,m),'frozen module changed: '+m)
     previous={(c['chart_id'],g['module']):(key,c,g) for key,(c,g) in actions_by_key(archive).items()}
@@ -63,7 +68,7 @@ def compose_reviewed(snapshot,archive,latest):
             origin='inherited'
         else:
             revision=version_for(key,c,g)
-            status,origin='PENDING','round3'
+            status,origin='PENDING',f'round{round_number}'
         check(g['module'] not in frozen or (unchanged and status=='ACCEPT'),'missing frozen Owner decision')
         versions[key]=dict(id=revision,source=origin,content=digest(content(c,g)),initialStatus=status,previous=old[0] if old else None)
         verdicts[revision]=status
