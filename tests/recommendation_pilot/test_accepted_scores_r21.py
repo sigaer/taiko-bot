@@ -56,6 +56,20 @@ class AcceptedScoresTest(unittest.TestCase):
         goal['evidence']['b4']['action']['sourceHash']='different'
         self.assertEqual((),protect(snap,'7',archive,[new]))
 
+    def test_family_dedup_prefers_eligible_reviewed_course(self):
+        snap,archive,new = fixture()
+        other = replace(new,chart_id='song:1:course:5')
+        one = snap.charts[0]
+        sibling = replace(one,chart_id=other.chart_id,course=5)
+        snap = replace(snap,charts=[one,sibling])
+        restored, = protect(snap,'7',archive,[other])
+        self.assertEqual((new.chart_id,955000,970000),(restored.chart_id,restored.target,restored.challenge))
+        # Admission still belongs to R2.0: an unsupported reviewed course cannot displace the sibling.
+        evidence = plain(one.evidence)
+        evidence['decision']['confidence'] = 'Insufficient'
+        held = replace(snap,charts=[replace(one,evidence=evidence),sibling])
+        self.assertEqual((other,),protect(held,'7',archive,[other]))
+
     def test_separate_player_publication_and_fingerprint(self):
         snap,archive,new = fixture()
         for player,current in [('8',snap),('7',replace(snap,publication='later')),

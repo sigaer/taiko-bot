@@ -6,7 +6,7 @@ from taiko_bot.recommendation_pilot.actionability_r18 import target_action
 from taiko_bot.recommendation_pilot.cohort_confidence_r19 import cohort_summary
 
 from .contracts import plain
-from .pb import _recommend
+from . import pb
 
 
 def _current_scope(snapshot, chart, original, action):
@@ -55,7 +55,32 @@ def _retained_pb(snapshot, chart, original, action):
     decision = dict(chart.evidence['decision'], cohort=cohort)
     current_chart = replace(chart, evidence=dict(chart.evidence, decision=decision))
     ranking = dict(song_id=row['song_id'], sourceModel='Owner-reviewed target / current V1 B4')
-    return _recommend(current_chart, ranking, verified, optional)
+    return pb._recommend(current_chart, ranking, verified, optional)
+
+
+def _restore_family_representatives(snapshot, old, charts, candidates):
+    """Apply the original PB admission to a reviewed chart displaced by a sibling.
+
+    R2.0 PB rank keeps only one course per song family. Test the archived course
+    with the same frozen chart evidence before replacing that representative.
+    """
+    ordered = list(candidates)
+    represented = {charts[a.chart_id].family:i for i,a in enumerate(ordered) if a.module == 'pb'}
+    for (module, cid), goal in old.items():
+        chart = charts.get(cid)
+        if module != 'pb' or chart is None or chart.family not in represented:
+            continue
+        index = represented[chart.family]
+        selected = ordered[index]
+        if (module, selected.chart_id) in old:
+            continue
+        admitted = pb.generate(replace(snapshot, charts=(chart,))).candidates
+        if not admitted or not _current_scope(snapshot, chart, goal, admitted[0]):
+            continue
+        retained = _retained_pb(snapshot, chart, goal, admitted[0])
+        if retained:
+            ordered[index] = retained
+    return tuple(ordered)
 
 
 def protect(snapshot, player, archive, candidates):
@@ -93,4 +118,4 @@ def protect(snapshot, player, archive, candidates):
                   or action.evidence.details['targetRank'] != original['lifecycle']['threshold']):
                 continue
         result.append(action)
-    return tuple(result)
+    return _restore_family_representatives(snapshot, old, charts, result)
