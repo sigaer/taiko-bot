@@ -3,6 +3,7 @@ import filecmp
 import os
 from pathlib import Path
 import sys
+from urllib.parse import unquote, urlsplit
 import unittest
 
 
@@ -12,6 +13,8 @@ def main():
     evidence = Path(os.environ['QA_EVIDENCE_DIR']).resolve(strict=True)
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(root))
+    sys.path.insert(0, str(root / 'packages/taiko-application/src'))
+    read_roots = (root, Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve(), Path('/usr/share/zoneinfo'))
     violations = []
 
     def guard(event, args):
@@ -19,13 +22,20 @@ def main():
             path = Path(os.fsdecode(args[0])).resolve()
             if any(path.is_relative_to(base) for base in (evidence, scratch)):
                 return
-            if (path.is_relative_to(root) or path.is_relative_to(sys.base_prefix)) and not (
+            if any(path.is_relative_to(base) for base in read_roots) and not (
                     args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC)):
+                return
+        elif event == 'sqlite3.connect':
+            name = os.fsdecode(args[0])
+            if name.startswith('file:'):
+                parts = urlsplit(name)
+                name = unquote(parts.path) if not parts.netloc else ''
+            if name and Path(name).resolve().is_relative_to(scratch):
                 return
         elif event not in ('socket.connect', 'socket.getaddrinfo', 'sqlite3.connect', 'subprocess.Popen', 'os.system'):
             return
         violations.append(event)
-        raise AssertionError(f'Unexpected external access during Makina QA: {event}')
+        raise AssertionError(f'Unexpected external access during Makina QA: {event} {args[0]!r}')
 
     sys.addaudithook(guard)
     from scripts.makina.simulate_economy import main as simulate

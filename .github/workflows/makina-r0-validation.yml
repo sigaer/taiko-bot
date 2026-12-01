@@ -1,28 +1,26 @@
-name: Makina R0.1.1 validation
+name: Makina R0 validation
 
 on:
   push:
     branches: [candidate/makina-r0-r1]
-    paths:
-      - 'config/makina/**'
-      - 'scripts/makina/**'
-      - 'tests/makina/**'
-      - 'reports/makina/**'
-      - '.github/workflows/makina-r0-validation.yml'
   pull_request:
     branches: [main]
     paths:
       - 'config/makina/**'
+      - 'taiko_bot/makina/**'
+      - 'taiko_bot/runtime/player/**'
+      - 'taiko_bot/portfolio/**'
+      - 'taiko_store/**'
       - 'scripts/makina/**'
       - 'tests/makina/**'
       - 'reports/makina/**'
       - '.github/workflows/makina-r0-validation.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  synthetic-balance:
+  synthetic-vertical:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -30,27 +28,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Run Makina unit contracts
-        run: python -m unittest discover -s tests/makina -v
-      - name: Reproduce the 12/26/52-week synthetic economy
-        run: python -m scripts.makina.simulate_economy --output-dir "${{ runner.temp }}/makina-reports"
-      - name: Commit reproducible candidate reports
-        if: github.event_name == 'push' && github.ref == 'refs/heads/candidate/makina-r0-r1'
+      - name: Install text transport and source reader dependencies
+        run: python -m pip install ./packages/sakura-taiko-contract ./packages/sakura-taiko-core beautifulsoup4 pymysql ujson python-dotenv pillow 'nonebot2>=2.4,<3' 'nonebot-adapter-onebot>=2.4,<3' 'nonebot-adapter-qq>=1.6,<2'
+      - name: Exercise the registered bot matcher and reproduce the frozen economy
         run: |
-          cp "${{ runner.temp }}/makina-reports/"* reports/makina/
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/makina/r0.1.1-*
-          if git diff --cached --quiet; then
-            echo "Simulation reports are unchanged."
-          else
-            git commit -m "M0.1.1 更新可复现数值模拟报告"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
-      - name: Upload reproducible report bundle
+          export QA_RUN_TMPDIR="${RUNNER_TEMP}/makina-scratch"
+          export QA_EVIDENCE_DIR="${RUNNER_TEMP}/makina-evidence"
+          mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
+          TMPDIR="$QA_RUN_TMPDIR" python -I -B tests/makina/run_qa.py
+      - name: Upload reproduced economic reports
         uses: actions/upload-artifact@v4
         with:
-          name: makina-r0.1.1-simulation
-          path: ${{ runner.temp }}/makina-reports/
+          name: makina-r0-synthetic-replay
+          path: ${{ runner.temp }}/makina-evidence/replay/
           if-no-files-found: error
           retention-days: 14
