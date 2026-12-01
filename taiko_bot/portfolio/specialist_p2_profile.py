@@ -69,14 +69,17 @@ def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_co
     # Avoid evaluating that complete reference when the player's axes cannot use it.
     raw_top={d:sorted((getattr(s,attr) for s in stats),reverse=True)[:20]
              for d,(_,attr) in V2_AXES.items()}
-    if all(v2._weighted_average(scores,v2.WEIGHTS_B)<14 for scores in raw_top.values()):
+    overall_top = sorted((s.AI_rating for s in stats), reverse=True)[:20]
+    if all(v2._weighted_average(scores,v2.WEIGHTS_B)<14 for scores in (*raw_top.values(), overall_top)):
         official={V2_AXES[d][0]:v2._weighted_average(scores,v2.WEIGHTS_A) for d,scores in raw_top.items()}
+        overall = v2._weighted_average(overall_top, v2.WEIGHTS_A)
     else:
         refs=v2._calc_full_score_refs_for_snapshot(dataset.revision,tuple(dataset.song_map.values()),PROFILE)
         official=v2.compute_dim_topN_means_v2(stats,full_score_refs=refs)
+        overall = v2.aggregate_topN_value_v2(stats, 'AI_rating', 20, full_score_refs=refs)
     reference = sorted(stats, key=lambda s:s.AI_rating, reverse=True)[:20]
     if len(reference)<20:
-        return {}, {}, {}, dict(revision=dataset.revision, official=official)
+        return {}, {}, {}, dict(revision=dataset.revision, official=official, ratingV2=overall)
     reference_accuracy = median(s.accuracy for s in reference)
     reference_bad = median(s.bad_rate for s in reference)
     stat_map = {(s.song_id,s.level):s for s in stats}
@@ -124,7 +127,7 @@ def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_co
                     or (include_reached_complex and dim=='complex')))]
         ranked[dim]=sorted(ids,key=lambda cid:(abs(1-rows[cid]['ratios'][dim]),cid))
     return center_gaps(axes,official,{d:p[0] for d,p in V2_AXES.items()}),rows,ranked,dict(
-        revision=dataset.revision, official=official, nativeProfile=PROFILE, nativeResultCount=len(stats),
+        revision=dataset.revision, official=official, ratingV2=overall, nativeProfile=PROFILE, nativeResultCount=len(stats),
         referenceAccuracy=reference_accuracy, referenceBadRate=reference_bad,
         specialist='原生 V2 单谱六轴，以个人 Top20 实绩建立逐轴练习需求检索；手速与爆发独立。')
 
