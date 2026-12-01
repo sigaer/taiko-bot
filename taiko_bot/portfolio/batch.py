@@ -248,8 +248,8 @@ class BatchStore:
                 verify()
             return result
 
-    def current_display(self, snapshot_id, fingerprint, eligible):
-        """Read the active material for a visible player without registering a delivery."""
+    def _current_display_batch(self, snapshot_id, fingerprint, eligible):
+        """Read just the current, still-offered display actions without recording a delivery."""
         if not self.exists():
             return None
         with self._transaction(read=True) as db:
@@ -258,14 +258,26 @@ class BatchStore:
             row = _latest(db)
             if row is None or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint):
                 return None
-            from .presentation import project
             pool = json.loads(row['material'])['candidatePool']
             state = json.loads(row['state'])
             if 'displayIds' not in state:
                 self._choose_display(pool, state)
             by_id = {a['actionId']: a for a in pool}
-            return project(dict(displayActions=[by_id[k] for k in state['displayIds']
-                                                if by_id[k]['chart_id'] in eligible]))
+            return dict(batchId=row['id'], displayActions=[by_id[k] for k in state['displayIds']
+                                                           if by_id[k]['chart_id'] in eligible])
+
+    def current_display(self, snapshot_id, fingerprint, eligible):
+        """Collapsed Viewer projection for a caller with a verified visibility grant."""
+        from .presentation import project_viewer
+
+        batch = self._current_display_batch(snapshot_id, fingerprint, eligible)
+        return project_viewer(batch) if batch is not None else None
+
+    def current_bot_display(self, snapshot_id, fingerprint, eligible):
+        from .presentation import project_bot
+
+        batch = self._current_display_batch(snapshot_id, fingerprint, eligible)
+        return project_bot(batch) if batch is not None else None
 
     def deliver(self, batch_id, action_ids, *, timestamp=None):
         """Record the delivered actions once per batch, including a late transport receipt."""
@@ -290,16 +302,25 @@ class BatchStore:
                     _record(db, self._event(batch_id, a, 'GoalSuperseded', latest['snapshot'], timestamp,
                                             dict(reason='expired_before_delivery', sourcePublication=latest['snapshot'])))
 
-    def detail(self, batch_id, action_id):
-        """Internal, authorized caller can request the complete frozen evidence of an assigned action."""
-        with self._transaction(read=True) as db:
-            row = _by_id(db, batch_id)
-            state = json.loads(row['state'])
-            if action_id in state['activeIds'] or action_id in state['assignedIds']:
-                for a in json.loads(row['material'])['candidatePool']:
-                    if a['actionId'] == action_id:
-                        return a['evidence']
-            raise KeyError('unknown batch action')
+    def detail(self, batch_id, action_id, *, provider, prepared, eligible):
+        """Expand one visible card with the host's current recommendation read grant."""
+        from taiko_application.private_input import thaw
+        from .acceptance import digest
+        from .viewer_detail import project_detail
+
+        provider.verify(prepared)
+        publication = provider.recommendation_publication
+        if (prepared.authorized_target.user_id != self.player_id or prepared.current_failure or
+                not publication or prepared.provenance.current_view != digest(publication)):
+            raise PermissionError('recommendation read grant does not match this view')
+        batch = self._current_display_batch(publication['commitId'], digest(thaw(prepared.current)), eligible)
+        if batch is not None and batch['batchId'] == batch_id:
+            for action in batch['displayActions']:
+                if action['actionId'] == action_id:
+                    detail = project_detail(action)
+                    provider.verify(prepared)
+                    return detail
+        raise KeyError('unknown visible batch action')
 
     def events(self, batch_id=None):
         if not self.exists():

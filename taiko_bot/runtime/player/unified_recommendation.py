@@ -16,7 +16,7 @@ from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
 from taiko_bot.portfolio.inputs import shelf
 from taiko_bot.portfolio.monitor import PublicationMonitor
-from taiko_bot.portfolio.presentation import parse_request, project, render_image
+from taiko_bot.portfolio.presentation import parse_request, project_bot, render_image
 from taiko_bot.portfolio.publications import catch_up
 from taiko_bot.portfolio.service import query
 from . import entry
@@ -83,11 +83,11 @@ async def handle(operation, private, provider, matcher, event, monitor):
         current = thaw(private.current)
         if not owner:
             verify()
-            return batches.current_display(publication['commitId'], digest(current), shelf(songs)), None
+            return batches.current_bot_display(publication['commitId'], digest(current), shelf(songs)), None
         catch_up(root, userdata, songs, player, through=publication['sequence'])
         batch = query(root, player, publication, current, songs, provider.recommendation_observed_at,
                       operation=operation, verify=verify)
-        return project(batch), batch['batchId']
+        return project_bot(batch), batch['batchId']
 
     try:
         sheet, batch_id = await asyncio.to_thread(load)

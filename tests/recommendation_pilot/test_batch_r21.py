@@ -5,6 +5,10 @@ from tempfile import TemporaryDirectory
 import unittest
 import json
 import sqlite3
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from taiko_bot.portfolio.acceptance import digest
 from collections import Counter
 
 from taiko_bot.portfolio.batch import BatchStore
@@ -66,8 +70,38 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(len(blocks[-1]), 16)
         self.assertFalse(blocks[0] & blocks[1] or blocks[1] & blocks[2] or blocks[0] & blocks[2])
         self.assertEqual(len({e['sourceId'] for e in reopened.events()}), 2)
-        for action in first['activeActions']:
-            self.assertEqual(reopened.detail(first['batchId'], action['actionId']), action['evidence'])
+
+    def test_detail_requires_current_visible_action_and_fresh_matching_grant(self):
+        pub = {'commitId': 'pub1', 'sequence': 1}
+        fp = digest(self.original)
+        b = self.store.query('pub1', fp, self.original, material, sequence=1)
+        eligible = {a['chart_id'] for a in b['candidatePool']}
+        prepared = SimpleNamespace(authorized_target=SimpleNamespace(user_id='7'), current=self.original,
+                                   current_failure=None, provenance=SimpleNamespace(current_view=digest(pub)))
+        provider = SimpleNamespace(recommendation_publication=pub, verify=Mock())
+        def detail(action_id, shelf=eligible):
+            return self.store.detail(b['batchId'], action_id, prepared=prepared, provider=provider, eligible=shelf)
+        visible = self.store.current_display('pub1', fp, eligible)
+        card = visible.sections[0].cards[0]
+        self.assertEqual(detail(card.action_id).card, card)
+        self.assertEqual(provider.verify.call_count, 2)
+        with self.assertRaises(KeyError):
+            detail(card.action_id, set())
+        hidden = next(a for a in b['candidatePool'] if a['actionId'] not in visible.action_ids)
+        with self.assertRaises(KeyError):
+            detail(hidden['actionId'])
+        prepared.authorized_target.user_id = '8'
+        with self.assertRaises(PermissionError):
+            detail(card.action_id)
+        prepared.authorized_target.user_id = '7'
+        provider.verify.side_effect = [None, PermissionError('revoked')]
+        with self.assertRaisesRegex(PermissionError, 'revoked'):
+            detail(card.action_id)
+        provider.verify.side_effect = None
+        self.store.query('pub1', fp, self.original, self.no_build, operation='rotate', sequence=1)
+        with self.assertRaises(KeyError):
+            detail(card.action_id)
+        self.assertFalse(any(e['eventType'] == 'RecommendationDelivered' for e in self.store.events()))
 
     def test_competing_creations_compute_once(self):
         calls = []

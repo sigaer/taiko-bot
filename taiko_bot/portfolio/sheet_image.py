@@ -82,18 +82,17 @@ def _panel(draw, section, x, y, row_height, label_font):
         draw_text(draw, (badge_x, top + 8), badge, badge_font, TEXT_SUB)
         title, title_font = _fit_title(draw, card.title, badge_x + badge_left - 8 - left)
         draw_text(draw, (left, top + 3), title, title_font, TEXT_MAIN)
-        for line_index, line in enumerate(card.lines):
-            size = 25
-            while size > 1 and _width(line, _font(size)) > PANEL_WIDTH - 2 * PAD:
-                size -= 1
-            draw_text(draw, (left, top + 44 + line_index * 35), line, _font(size),
-                      TEXT_SUB if line_index else TEXT_MAIN)
+        line, = card.lines
+        size = 25
+        while size > 1 and text_bbox(draw, line, _font(size))[2] > PANEL_WIDTH - 2 * PAD:
+            size -= 1
+        draw_text(draw, (left, top + 44), line, _font(size), TEXT_MAIN)
     return bottom
 
 
 def render_image(sheet, *, assets=None):
     assets = ROOT / 'assets' if assets is None else assets
-    row_heights = (120, 86)
+    row_heights = (86, 86)
     header = 78
     height = header + sum(PANEL_HEADER + DISPLAY_LIMIT * h for h in row_heights) + GUTTER + 50
     with Image.open(assets / 'templates/dani_up.png') as source:

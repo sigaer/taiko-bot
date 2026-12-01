@@ -138,10 +138,10 @@ def historical_slates(source, batch_id, meta, fingerprint, songs):
 def image_result(batch, path, store, assets):
     from PIL import Image
     from hashlib import sha256
-    from taiko_bot.portfolio.presentation import project, render_image
+    from taiko_bot.portfolio.presentation import project_bot, render_image
     from taiko_bot.portfolio.batch_selection import readiness
     actions = batch['displayActions']
-    sheet = project(batch)
+    sheet = project_bot(batch)
     check(sheet.action_ids == tuple(a['actionId'] for a in actions), 'sheet exposure coverage mismatch')
     check(len(actions) == len({a['family'] for a in actions}), 'duplicate song in display')
     titles = {section.module: [card.title for card in section.cards] for section in sheet.sections}
@@ -202,12 +202,12 @@ def replay(args, current, meta, verify):
         first = request()
         first_stats = image_result(first, report/'首批.png', store, assets)
         from hashlib import sha256
-        from taiko_bot.portfolio.presentation import project, render_image
+        from taiko_bot.portfolio.presentation import project_bot, render_image
         def verify_repeat(batch, stats):
             same = request('refresh')
             check(same['batchId'] == batch['batchId'] and same['displayActions'] == batch['displayActions'],
                   'same snapshot changed selection or goals')
-            sheet = project(same)
+            sheet = project_bot(same)
             check(sha256(render_image(sheet, assets=assets)).hexdigest() == stats['image']['sha256'], 'same snapshot changed PNG')
             prior = store.events(batch['batchId'])
             store.deliver(batch['batchId'], sheet.action_ids)
