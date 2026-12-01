@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 1,
+  "batchId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "sourcePublicationId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "sourceSequence": 24,
+  "fingerprint": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+  "generatedAt": "2026-12-01T00:00:00+00:00",
+  "catalogRevision": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "cohortRevision": "cohort-example-v1",
+  "modules": {
+    "pb": [
+      {
+        "actionId": "4db2ee1bcbba116295c7062e3714e9cc339f95045a36574d1b7128e855c4a90d",
+        "chartId": "song:1:course:4",
+        "title": "示例歌曲 01",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "900,000 → 稳定 910,000",
+          "差 10,000",
+          "可选挑战 920,000"
+        ],
+        "module": "pb",
+        "kind": "pb_goal",
+        "status": "当前 PB 900,000",
+        "goal": "稳定达到 910,000 分",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": 10000,
+        "challenge": 920000,
+        "trainingStage": null
+      },
+      {
+        "actionId": "8d94c6774c655803322ba50ada83455aadaa620af99648a588893620b1a43960",
+        "chartId": "song:2:course:4",
+        "title": "示例歌曲 02",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "900,000 → 稳定 910,000",
+          "差 10,000",
+          "可选挑战 920,000"
+        ],
+        "module": "pb",
+        "kind": "pb_goal",
+        "status": "当前 PB 900,000",
+        "goal": "稳定达到 910,000 分",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": 10000,
+        "challenge": 920000,
+        "trainingStage": null
+      },
+      {
+        "actionId": "5c41e8b060e4cd2fe9e162da8f02e332d16669d1e29f33ee492be603a366fb61",
+        "chartId": "song:3:course:4",
+        "title": "示例歌曲 03",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "900,000 → 稳定 910,000",
+          "差 10,000",
+          "可选挑战 920,000"
+        ],
+        "module": "pb",
+        "kind": "pb_goal",
+        "status": "当前 PB 900,000",
+        "goal": "稳定达到 910,000 分",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": 10000,
+        "challenge": 920000,
+        "trainingStage": null
+      },
+      {
+        "actionId": "69093adff62120ce7eb5ebfc1207c6448c0604dccee281f1026684dc39e3ded4",
+        "chartId": "song:4:course:4",
+        "title": "示例歌曲 04",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "900,000 → 稳定 910,000",
+          "差 10,000",
+          "可选挑战 920,000"
+        ],
+        "module": "pb",
+        "kind": "pb_goal",
+        "status": "当前 PB 900,000",
+        "goal": "稳定达到 910,000 分",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": 10000,
+        "challenge": 920000,
+        "trainingStage": null
+      }
+    ],
+    "flag": [
+      {
+        "actionId": "e492aa987b8f964d18e71ac08d60e60e4b5fd7cd4d23d82bc75d1f21b71fbe0f",
+        "chartId": "song:5:course:4",
+        "title": "示例歌曲 05",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "粉雅 → 紫雅",
+          "分数线 910,000 · 差 10,000"
+        ],
+        "module": "flag",
+        "kind": "flag_goal",
+        "status": "粉雅，当前 900000 分",
+        "goal": "取得紫雅",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": 10000,
+        "challenge": null,
+        "trainingStage": null
+      },
+      {
+        "actionId": "490a0e41d5ab2171dc80f289c06e38e5b5b30fd568a55aa80ad1131c9f693c59",
+        "chartId": "song:6:course:4",
+        "title": "示例歌曲 06",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "粉雅 → 紫雅",
+          "分数线 910,000 · 差 10,000"
+        ],
+        "module": "flag",
+        "kind": "flag_goal",
+        "status": "粉雅，当前 900000 分",
+        "goal": "取得紫雅",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": 10000,
+        "challenge": null,
+        "trainingStage": null
+      },
+      {
+        "actionId": "6cf1f7e5ac3c89a236f3fa54f887bc64be9a8a146f80d5062daa9490c2dedd54",
+        "chartId": "song:7:course:4",
+        "title": "示例歌曲 07",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "粉雅 → 紫雅",
+          "分数线 910,000 · 差 10,000"
+        ],
+        "module": "flag",
+        "kind": "flag_goal",
+        "status": "粉雅，当前 900000 分",
+        "goal": "取得紫雅",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": 10000,
+        "challenge": null,
+        "trainingStage": null
+      },
+      {
+        "actionId": "5c2e82aa96c7e628ce054cb1be8b980585a472f48b0f5550b800a5c1d8830ad6",
+        "chartId": "song:8:course:4",
+        "title": "示例歌曲 08",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "粉雅 → 紫雅",
+          "分数线 910,000 · 差 10,000"
+        ],
+        "module": "flag",
+        "kind": "flag_goal",
+        "status": "粉雅，当前 900000 分",
+        "goal": "取得紫雅",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": 10000,
+        "challenge": null,
+        "trainingStage": null
+      }
+    ],
+    "specialist": [
+      {
+        "actionId": "5ee662dfecb7bed6214f9f8ad505b9937c87fae66fec5486618ab373edc34f5a",
+        "chartId": "song:9:course:4",
+        "title": "示例歌曲 09",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "复合 · 突破"
+        ],
+        "module": "specialist",
+        "kind": "specialist_goal",
+        "status": "当前 PB 900,000",
+        "goal": "练习复合 · 突破",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": null,
+        "challenge": null,
+        "trainingStage": "突破"
+      },
+      {
+        "actionId": "64506f169b15adc64580677d9ff7a2abf3321df09d45fbee78cd422c90f09f23",
+        "chartId": "song:10:course:4",
+        "title": "示例歌曲 10",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "复合 · 突破"
+        ],
+        "module": "specialist",
+        "kind": "specialist_goal",
+        "status": "当前 PB 900,000",
+        "goal": "练习复合 · 突破",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": null,
+        "challenge": null,
+        "trainingStage": "突破"
+      },
+      {
+        "actionId": "a99748bcd880ee4a25d530f2677b3988d71eb9090ff3ecd7e8ec29c909144774",
+        "chartId": "song:11:course:4",
+        "title": "示例歌曲 11",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "复合 · 突破"
+        ],
+        "module": "specialist",
+        "kind": "specialist_goal",
+        "status": "当前 PB 900,000",
+        "goal": "练习复合 · 突破",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": null,
+        "challenge": null,
+        "trainingStage": "突破"
+      },
+      {
+        "actionId": "d8ee529ee576b2c3a0d1eb2ee05eb0ac8b8a25b824618020e21e9644e1ef5633",
+        "chartId": "song:12:course:4",
+        "title": "示例歌曲 12",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "复合 · 突破"
+        ],
+        "module": "specialist",
+        "kind": "specialist_goal",
+        "status": "当前 PB 900,000",
+        "goal": "练习复合 · 突破",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": null,
+        "challenge": null,
+        "trainingStage": "突破"
+      }
+    ],
+    "crown": [
+      {
+        "actionId": "5b648e231c4d366e3bc11c17c496423538d7e4efada21acb10f5aeb0c0b9af31",
+        "chartId": "song:13:course:4",
+        "title": "示例歌曲 13",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "已通关 → 全连 FC"
+        ],
+        "module": "crown",
+        "kind": "crown_goal",
+        "status": "已通关",
+        "goal": "全连 FC",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": null,
+        "challenge": null,
+        "trainingStage": null
+      },
+      {
+        "actionId": "6228806b5418879dad712226501dc49b9b6e0dced39f61f38175956d3791e47b",
+        "chartId": "song:14:course:4",
+        "title": "示例歌曲 14",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "已通关 → 全连 FC"
+        ],
+        "module": "crown",
+        "kind": "crown_goal",
+        "status": "已通关",
+        "goal": "全连 FC",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": null,
+        "challenge": null,
+        "trainingStage": null
+      },
+      {
+        "actionId": "9b224ee544173585d7d675ad8d9433ae2324eda564aa3a07014ec78de3249c94",
+        "chartId": "song:15:course:4",
+        "title": "示例歌曲 15",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "已通关 → 全连 FC"
+        ],
+        "module": "crown",
+        "kind": "crown_goal",
+        "status": "已通关",
+        "goal": "全连 FC",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": null,
+        "challenge": null,
+        "trainingStage": null
+      },
+      {
+        "actionId": "82aeafd2c95dc20bdf5c90b3071b638643f43fa3bdcdd0d759d0709c7f544cc0",
+        "chartId": "song:16:course:4",
+        "title": "示例歌曲 16",
+        "difficulty": "鬼",
+        "stars": 9,
+        "lines": [
+          "已通关 → 全连 FC"
+        ],
+        "module": "crown",
+        "kind": "crown_goal",
+        "status": "已通关",
+        "goal": "全连 FC",
+        "currentScore": 900000,
+        "target": 910000,
+        "scoreGap": null,
+        "challenge": null,
+        "trainingStage": null
+      }
+    ]
+  }
+}

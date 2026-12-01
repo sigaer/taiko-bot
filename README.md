@@ -13,6 +13,8 @@
 
 常规部署无需自建 Viewer、MySQL 或 Redis 服务。
 
+Center 通过独立的 `taiko-viewer-bridge.service` 在 `127.0.0.1:37565` 提供 HTTPS 推荐读取。接口契约见 [R2.2 Viewer Bridge 交接说明](docs/recommendation-r22/viewer-bridge/README.md)。该接口使用独立服务间凭据，默认禁用，仅供 Viewer 后端通过 HTTPS 调用。
+
 ## 2. 安装
 
 ### Windows PowerShell

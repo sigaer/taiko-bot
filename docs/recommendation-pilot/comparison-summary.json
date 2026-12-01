@@ -1,0 +1,2243 @@
+{
+  "status": "candidate-synthetic-validation-only",
+  "baseSha": "ed03eb65f177e93abcf964d1fe76f8f50b14b4d2",
+  "caseCount": 42,
+  "actualAgentArtifactAvailable": false,
+  "realOwnerReviewsCompleted": 0,
+  "realModelEffectiveness": "unmeasured",
+  "actualAcceptanceRate": null,
+  "coverageDenominator": "same frozen M0 candidate pool per case; not entire catalog",
+  "fullReportSha256": "9be70bfc9dd412fac546843534690cb611737f036e4af00f49cd2762176029aa",
+  "fullReportBytes": 3632862,
+  "cases": [
+    {
+      "caseId": "v0-rating",
+      "condition": "reliable",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v0-daigouryoku",
+      "condition": "reliable",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v0-stamina",
+      "condition": "reliable",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v0-speed",
+      "condition": "reliable",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v0-accuracy_power",
+      "condition": "reliable",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v0-rhythm",
+      "condition": "reliable",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v0-complex",
+      "condition": "reliable",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 1.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v1-rating",
+      "condition": "missing",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v1-daigouryoku",
+      "condition": "missing",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v1-stamina",
+      "condition": "missing",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v1-speed",
+      "condition": "missing",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v1-accuracy_power",
+      "condition": "missing",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v1-rhythm",
+      "condition": "missing",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v1-complex",
+      "condition": "missing",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v2-rating",
+      "condition": "small-sample",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v2-daigouryoku",
+      "condition": "small-sample",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v2-stamina",
+      "condition": "small-sample",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v2-speed",
+      "condition": "small-sample",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v2-accuracy_power",
+      "condition": "small-sample",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v2-rhythm",
+      "condition": "small-sample",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v2-complex",
+      "condition": "small-sample",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v3-rating",
+      "condition": "uncertain",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v3-daigouryoku",
+      "condition": "uncertain",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v3-stamina",
+      "condition": "uncertain",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v3-speed",
+      "condition": "uncertain",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v3-accuracy_power",
+      "condition": "uncertain",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v3-rhythm",
+      "condition": "uncertain",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v3-complex",
+      "condition": "uncertain",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 0
+    },
+    {
+      "caseId": "v4-rating",
+      "condition": "partial",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v4-daigouryoku",
+      "condition": "partial",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 2
+    },
+    {
+      "caseId": "v4-stamina",
+      "condition": "partial",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 1
+    },
+    {
+      "caseId": "v4-speed",
+      "condition": "partial",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 1
+    },
+    {
+      "caseId": "v4-accuracy_power",
+      "condition": "partial",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v4-rhythm",
+      "condition": "partial",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": false,
+      "m3PracticeTargets": 1
+    },
+    {
+      "caseId": "v4-complex",
+      "condition": "partial",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.5
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 1
+    },
+    {
+      "caseId": "v5-rating",
+      "condition": "identity-conflict",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v5-daigouryoku",
+      "condition": "identity-conflict",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 2
+    },
+    {
+      "caseId": "v5-stamina",
+      "condition": "identity-conflict",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 2
+    },
+    {
+      "caseId": "v5-speed",
+      "condition": "identity-conflict",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 2
+    },
+    {
+      "caseId": "v5-accuracy_power",
+      "condition": "identity-conflict",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 3
+    },
+    {
+      "caseId": "v5-rhythm",
+      "condition": "identity-conflict",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 2
+    },
+    {
+      "caseId": "v5-complex",
+      "condition": "identity-conflict",
+      "metrics": {
+        "M0": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.0
+        },
+        "M1": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M2": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        },
+        "M3": {
+          "MAE": null,
+          "MedianAE": null,
+          "scoreLabelCount": 0,
+          "PrecisionAtK": null,
+          "NDCGAtK": null,
+          "K": 5,
+          "CandidateCoverage": 1.0,
+          "TypeCoverage": 1.0,
+          "cohortEvidenceCoverage": 0.95
+        }
+      },
+      "m0Unchanged": true,
+      "m2OrderChanged": true,
+      "m3PracticeTargets": 2
+    }
+  ],
+  "m0UnchangedCases": 42,
+  "m2OrderChangedCases": 18,
+  "m3PracticeTargetCount": 49
+}

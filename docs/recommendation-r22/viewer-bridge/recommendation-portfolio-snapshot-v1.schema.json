@@ -1,0 +1,512 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RecommendationPortfolioSnapshot v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "batchId",
+    "sourcePublicationId",
+    "sourceSequence",
+    "fingerprint",
+    "generatedAt",
+    "catalogRevision",
+    "cohortRevision",
+    "modules"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "batchId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "sourcePublicationId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "sourceSequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "catalogRevision": {
+      "type": "string"
+    },
+    "cohortRevision": {
+      "type": "string"
+    },
+    "modules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pb",
+        "flag",
+        "specialist",
+        "crown"
+      ],
+      "properties": {
+        "pb": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "allOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "actionId",
+                  "chartId",
+                  "title",
+                  "difficulty",
+                  "stars",
+                  "lines",
+                  "module",
+                  "kind",
+                  "status",
+                  "goal",
+                  "currentScore",
+                  "target",
+                  "scoreGap",
+                  "challenge",
+                  "trainingStage"
+                ],
+                "properties": {
+                  "actionId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "chartId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "difficulty": {
+                    "enum": [
+                      "简单",
+                      "普通",
+                      "困难",
+                      "鬼",
+                      "里"
+                    ]
+                  },
+                  "stars": {
+                    "type": "integer"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "module": {
+                    "enum": [
+                      "pb",
+                      "flag",
+                      "specialist",
+                      "crown"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "goal": {
+                    "type": "string"
+                  },
+                  "currentScore": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "target": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "scoreGap": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "challenge": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "trainingStage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "module": {
+                    "const": "pb"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "flag": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "allOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "actionId",
+                  "chartId",
+                  "title",
+                  "difficulty",
+                  "stars",
+                  "lines",
+                  "module",
+                  "kind",
+                  "status",
+                  "goal",
+                  "currentScore",
+                  "target",
+                  "scoreGap",
+                  "challenge",
+                  "trainingStage"
+                ],
+                "properties": {
+                  "actionId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "chartId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "difficulty": {
+                    "enum": [
+                      "简单",
+                      "普通",
+                      "困难",
+                      "鬼",
+                      "里"
+                    ]
+                  },
+                  "stars": {
+                    "type": "integer"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "module": {
+                    "enum": [
+                      "pb",
+                      "flag",
+                      "specialist",
+                      "crown"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "goal": {
+                    "type": "string"
+                  },
+                  "currentScore": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "target": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "scoreGap": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "challenge": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "trainingStage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "module": {
+                    "const": "flag"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "specialist": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "allOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "actionId",
+                  "chartId",
+                  "title",
+                  "difficulty",
+                  "stars",
+                  "lines",
+                  "module",
+                  "kind",
+                  "status",
+                  "goal",
+                  "currentScore",
+                  "target",
+                  "scoreGap",
+                  "challenge",
+                  "trainingStage"
+                ],
+                "properties": {
+                  "actionId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "chartId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "difficulty": {
+                    "enum": [
+                      "简单",
+                      "普通",
+                      "困难",
+                      "鬼",
+                      "里"
+                    ]
+                  },
+                  "stars": {
+                    "type": "integer"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "module": {
+                    "enum": [
+                      "pb",
+                      "flag",
+                      "specialist",
+                      "crown"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "goal": {
+                    "type": "string"
+                  },
+                  "currentScore": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "target": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "scoreGap": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "challenge": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "trainingStage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "module": {
+                    "const": "specialist"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "crown": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "allOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "actionId",
+                  "chartId",
+                  "title",
+                  "difficulty",
+                  "stars",
+                  "lines",
+                  "module",
+                  "kind",
+                  "status",
+                  "goal",
+                  "currentScore",
+                  "target",
+                  "scoreGap",
+                  "challenge",
+                  "trainingStage"
+                ],
+                "properties": {
+                  "actionId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "chartId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "difficulty": {
+                    "enum": [
+                      "简单",
+                      "普通",
+                      "困难",
+                      "鬼",
+                      "里"
+                    ]
+                  },
+                  "stars": {
+                    "type": "integer"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "module": {
+                    "enum": [
+                      "pb",
+                      "flag",
+                      "specialist",
+                      "crown"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "goal": {
+                    "type": "string"
+                  },
+                  "currentScore": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "target": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "scoreGap": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "challenge": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "trainingStage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "module": {
+                    "const": "crown"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

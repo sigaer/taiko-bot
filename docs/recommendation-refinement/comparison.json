@@ -1,0 +1,223 @@
+{
+  "schema": "bot-r1.2-development-replay/1",
+  "feedback": {
+    "schema": "bot-r1.2-owner-feedback/1",
+    "caseCount": 25,
+    "counts": {
+      "plausibility": {
+        "suitable": 16,
+        "too_difficult": 4,
+        "slightly_high": 4,
+        "slightly_low": 1
+      },
+      "target_assessment": {
+        "appropriate": 16,
+        "too_high": 4,
+        "slightly_high": 4,
+        "too_low": 1
+      },
+      "interest": {
+        "conditional": 5,
+        "unknown": 4,
+        "willing": 13,
+        "not_interested": 2,
+        "defer": 1
+      },
+      "technical_mismatch": {
+        "unknown": 22,
+        "prerequisite_missing": 1,
+        "concentrated_difficulty": 1,
+        "dimension_mismatch": 1
+      },
+      "training_value": {
+        "unknown": 20,
+        "suitable": 3,
+        "insufficient": 1,
+        "alternative_dimension": 1
+      }
+    },
+    "missingRawFields": {
+      "plausibility": 0,
+      "target_assessment": 0,
+      "interest": 2,
+      "notes": 3
+    },
+    "semantics": "Owner development/review labels; not heldout outcomes or success rates"
+  },
+  "frozenOwnerCaseCount": 25,
+  "cohortEligibleCharts": 0,
+  "cohortExportCharts": 743,
+  "models": {
+    "M0": {
+      "retainedReviewCases": 25,
+      "removedReviewCases": 0,
+      "changedRankReviewCases": 0,
+      "readyNowCases": 0,
+      "knownFeedbackHandling": {
+        "ownerTooHigh": {
+          "reviewCases": 4,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "ownerSlightlyHigh": {
+          "reviewCases": 4,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "ownerTooLow": {
+          "reviewCases": 1,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "technicalConcern": {
+          "reviewCases": 3,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "insufficientTraining": {
+          "reviewCases": 1,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "lowInterest": {
+          "reviewCases": 3,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        }
+      },
+      "readyNowQualificationRate": null,
+      "numericTargetsChanged": 0
+    },
+    "R1.2-A": {
+      "retainedReviewCases": 25,
+      "removedReviewCases": 0,
+      "changedRankReviewCases": 0,
+      "readyNowCases": 0,
+      "knownFeedbackHandling": {
+        "ownerTooHigh": {
+          "reviewCases": 4,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "ownerSlightlyHigh": {
+          "reviewCases": 4,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "ownerTooLow": {
+          "reviewCases": 1,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "technicalConcern": {
+          "reviewCases": 3,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "insufficientTraining": {
+          "reviewCases": 1,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        },
+        "lowInterest": {
+          "reviewCases": 3,
+          "excluded": 0,
+          "retainedLowerPriority": 0
+        }
+      },
+      "readyNowQualificationRate": null,
+      "numericTargetsChanged": 0
+    },
+    "R1.2-B": {
+      "retainedReviewCases": 23,
+      "removedReviewCases": 2,
+      "changedRankReviewCases": 2,
+      "readyNowCases": 0,
+      "knownFeedbackHandling": {
+        "ownerTooHigh": {
+          "reviewCases": 4,
+          "excluded": 1,
+          "retainedLowerPriority": 0
+        },
+        "ownerSlightlyHigh": {
+          "reviewCases": 4,
+          "excluded": 0,
+          "retainedLowerPriority": 2
+        },
+        "ownerTooLow": {
+          "reviewCases": 1,
+          "excluded": 1,
+          "retainedLowerPriority": 0
+        },
+        "technicalConcern": {
+          "reviewCases": 3,
+          "excluded": 1,
+          "retainedLowerPriority": 2
+        },
+        "insufficientTraining": {
+          "reviewCases": 1,
+          "excluded": 1,
+          "retainedLowerPriority": 0
+        },
+        "lowInterest": {
+          "reviewCases": 3,
+          "excluded": 0,
+          "retainedLowerPriority": 1
+        }
+      },
+      "readyNowQualificationRate": null,
+      "numericTargetsChanged": 0
+    },
+    "R1.2-C": {
+      "retainedReviewCases": 20,
+      "removedReviewCases": 5,
+      "changedRankReviewCases": 4,
+      "readyNowCases": 0,
+      "knownFeedbackHandling": {
+        "ownerTooHigh": {
+          "reviewCases": 4,
+          "excluded": 4,
+          "retainedLowerPriority": 0
+        },
+        "ownerSlightlyHigh": {
+          "reviewCases": 4,
+          "excluded": 0,
+          "retainedLowerPriority": 4
+        },
+        "ownerTooLow": {
+          "reviewCases": 1,
+          "excluded": 1,
+          "retainedLowerPriority": 0
+        },
+        "technicalConcern": {
+          "reviewCases": 3,
+          "excluded": 1,
+          "retainedLowerPriority": 2
+        },
+        "insufficientTraining": {
+          "reviewCases": 1,
+          "excluded": 1,
+          "retainedLowerPriority": 0
+        },
+        "lowInterest": {
+          "reviewCases": 3,
+          "excluded": 1,
+          "retainedLowerPriority": 2
+        }
+      },
+      "readyNowQualificationRate": null,
+      "numericTargetsChanged": 0
+    }
+  },
+  "evidenceLimits": {
+    "heldoutCases": 0,
+    "humanSuccessRate": null,
+    "generalizationImprovement": null,
+    "methodology": "Owner-informed policy execution; not predictive validation"
+  },
+  "boundedStructureEvidence": {
+    "requestedCharts": 4,
+    "verifiedCharts": 4,
+    "technicalClassifierValidated": false
+  }
+}

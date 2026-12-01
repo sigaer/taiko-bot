@@ -1,5 +1,7 @@
 """Recommendation entry in the existing player plugin, for both host profiles."""
+import os
 import re
+import sqlite3
 from importlib import import_module
 from types import SimpleNamespace
 
@@ -14,6 +16,11 @@ from taiko_application.private_input import thaw
 from . import entry
 
 PROFILE = entry.profile()
+UNIFIED = None
+if PROFILE == 'center' and os.getenv('TAIKO_R21_STATE'):
+    from . import unified_recommendation
+    UNIFIED = unified_recommendation.install()
+
 ALIASES = 'taikorec|推荐歌曲|歌曲推荐' if PROFILE == 'center' else 'taikorec|推荐歌曲'
 taikorec = on_regex(rf'^(?:{ALIASES}).*$', flags=re.IGNORECASE,
                     rule=entry.feature_on('taiko'))
@@ -82,8 +89,13 @@ async def taikorec_handle(matcher: Matcher, event: Event):
     actor = entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event))
     principal, _ = entry.helpers._resolve_requested_identity_key(event)
     provider = entry.create_provider()
+    unified_request = (unified_recommendation.parse_request(entry.helpers.extract_plain_text(event), ALIASES)
+                       if UNIFIED is not None else None)
     try:
-        private = provider.prepare(actor, principal)
+        if unified_request is None:
+            private = provider.prepare(actor, principal)
+        else:
+            private = provider.prepare(actor, principal, recommendation_command=True)
     except entry.TinfoDenied as error:
         if error.status == 404:
             await entry.helpers._finish_text_reply(matcher, event, entry.helpers._taiko_bind_usage_message(event))
@@ -100,6 +112,37 @@ async def taikorec_handle(matcher: Matcher, event: Event):
     try:
         provider.verify(private)
         delivery = entry.AuthorizedDelivery(matcher, provider, private)
+        text = entry.helpers.extract_plain_text(event)
+        from taiko_bot.portfolio.bot import configured_request, handle as portfolio_reply
+        if unified_request is not None:
+            await unified_recommendation.handle(unified_request, private, provider, matcher, event, UNIFIED)
+            return
+        portfolio = configured_request(text, ALIASES, PROFILE) if UNIFIED is None else None
+        if portfolio is not None:
+            request, location = portfolio
+            targets = import_module('.center.recommendation_support.target_recommend', __package__)
+            message = portfolio_reply(request, private, thaw(private.current), targets.BASE/'songs',
+                                      lambda: provider.verify(private), location)
+            provider.verify(private)
+            await entry.helpers._finish_text_reply(delivery, event, message)
+            return
+        pilot_tail = re.match(rf'^(?:{ALIASES})\s+(试点(?:\s|$).*|反馈(?:\s|$).*)$', text, re.IGNORECASE)
+        if pilot_tail:
+            from taiko_bot.recommendation_pilot.host import handle
+            try:
+                if private.current_failure:
+                    message = '暂无可用成绩，请先更新成绩后再使用试点。'
+                else:
+                    message = handle(pilot_tail.group(1), actor=actor,
+                        principal=private.authorized_target.user_id,
+                        current=thaw(private.current), profile=PROFILE,
+                        verify=lambda: provider.verify(private))
+            except (OSError, ValueError, TypeError, sqlite3.Error) as error:
+                logger.warning('Recommendation pilot failed: {}', type(error).__name__)
+                message = '试点暂不可用，请使用原推荐命令。'
+            provider.verify(private)
+            await entry.helpers._finish_text_reply(delivery, event, message)
+            return
         if PROFILE == 'client':
             from taiko_bot.public_data import ensure_asset_resource_available
             from taiko_bot.settings import get_settings

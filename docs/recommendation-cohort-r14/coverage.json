@@ -1,0 +1,40 @@
+{
+  "inputCharts": 743,
+  "catalogMapped": 743,
+  "revisionConfirmed": 467,
+  "scoreIdentityConfirmed": 467,
+  "ratingExact": 0,
+  "ratingEstimated": 467,
+  "validScoreDistributions": 467,
+  "Sufficient": 0,
+  "Limited": 467,
+  "Insufficient": 276,
+  "rankingEligible": 467,
+  "targetContextEligible": 467,
+  "models": {
+    "M1": {
+      "participatingCharts": 47,
+      "targetAssessmentCharts": 8,
+      "rankChanged": 4,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    },
+    "M2": {
+      "participatingCharts": 8,
+      "targetAssessmentCharts": 8,
+      "rankChanged": 0,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    },
+    "M3": {
+      "participatingCharts": 47,
+      "targetAssessmentCharts": 8,
+      "rankChanged": 4,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    }
+  },
+  "exactOwnerCases": 25,
+  "reverseEstimatedCases": 0,
+  "scope": "Known-owner development set; observed aggregates and estimated coordinate attribution are separate"
+}

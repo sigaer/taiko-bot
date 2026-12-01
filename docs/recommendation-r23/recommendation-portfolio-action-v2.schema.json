@@ -1,0 +1,1968 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RecommendationPortfolioAction v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "batchId",
+    "card",
+    "reason",
+    "confidence",
+    "summary",
+    "evidenceDetails",
+    "lifecycle",
+    "weakDimensions",
+    "sourcePublicationId",
+    "fingerprint",
+    "evidenceRevision",
+    "modelVersion",
+    "facts"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "batchId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actionId",
+        "chartId",
+        "title",
+        "difficulty",
+        "stars",
+        "lines",
+        "module",
+        "kind",
+        "status",
+        "goal",
+        "currentScore",
+        "target",
+        "scoreGap",
+        "challenge",
+        "trainingStage"
+      ],
+      "properties": {
+        "actionId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "chartId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "difficulty": {
+          "enum": [
+            "简单",
+            "普通",
+            "困难",
+            "鬼",
+            "里"
+          ]
+        },
+        "stars": {
+          "type": "integer"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "module": {
+          "enum": [
+            "pb",
+            "flag",
+            "specialist",
+            "crown"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "currentScore": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "target": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "scoreGap": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "challenge": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "trainingStage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "reason": {
+      "type": "string"
+    },
+    "confidence": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "evidenceDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "readiness": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "scoreCeiling": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "referenceRollIPS": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "stableSource": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "observedRank": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "targetRank": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "scoreline": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "rollSpeedIPS": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "band": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "scoreGap": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "overallLoad": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "dimension": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "stage": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "trainingMode": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "load": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "referenceLoad": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "demand": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "actual": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "kind": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "gap": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "index": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "threshold": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        }
+      }
+    },
+    "weakDimensions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sourcePublicationId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "evidenceRevision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "catalogRevision",
+        "cohortRevision"
+      ],
+      "properties": {
+        "format": {
+          "const": 1
+        },
+        "catalogRevision": {
+          "type": "string"
+        },
+        "cohortRevision": {
+          "type": "string"
+        }
+      }
+    },
+    "modelVersion": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]{1,64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "facts": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "card": {
+            "properties": {
+              "module": {
+                "const": "pb"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceDetails": {
+            "propertyNames": {
+              "enum": [
+                "readiness",
+                "scoreCeiling",
+                "referenceRollIPS",
+                "stableSource"
+              ]
+            }
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "stableEstimate",
+              "pbEstimate",
+              "v2PbEstimate",
+              "v2StableEstimate",
+              "challengeModel",
+              "challengeEstimate",
+              "personalResidual",
+              "challengeGap",
+              "challengeReadiness",
+              "cohort"
+            ],
+            "properties": {
+              "stableEstimate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "v1_model"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "pbEstimate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "v1_model"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "v2PbEstimate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "v2_model"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "v2StableEstimate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "v2_model"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "challengeModel": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "frozen_goal"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "V1",
+                        "V2"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "challengeEstimate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "challenge_model"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "personalResidual": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "current_pb_minus_v1_pb"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "challengeGap": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "frozen_goal"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "challengeReadiness": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "b4"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "ready_now",
+                        "reasonable_stretch"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "cohort": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "rating_weighted_pb"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "players",
+                        "ess",
+                        "q25",
+                        "q50",
+                        "q75"
+                      ],
+                      "properties": {
+                        "players": {
+                          "type": "integer",
+                          "minimum": 5
+                        },
+                        "ess": {
+                          "type": "number",
+                          "minimum": 3
+                        },
+                        "q25": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "q50": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "q75": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "card": {
+            "properties": {
+              "module": {
+                "const": "flag"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceDetails": {
+            "propertyNames": {
+              "enum": [
+                "readiness",
+                "observedRank",
+                "targetRank",
+                "scoreline",
+                "rollSpeedIPS",
+                "band",
+                "scoreGap",
+                "overallLoad"
+              ]
+            }
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scorelineRevision",
+              "peakLoad",
+              "localLoad",
+              "completedBadges"
+            ],
+            "properties": {
+              "scorelineRevision": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "official_scoreline"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "peakLoad": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "flag_fit"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "localLoad": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "flag_fit"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "completedBadges": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "flag_fit"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "card": {
+            "properties": {
+              "module": {
+                "const": "specialist"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceDetails": {
+            "propertyNames": {
+              "enum": [
+                "readiness",
+                "dimension",
+                "stage",
+                "trainingMode",
+                "load",
+                "referenceLoad",
+                "demand",
+                "actual"
+              ]
+            }
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "weakMatch",
+              "noteCount",
+              "tempoChanges",
+              "denseSections",
+              "stableCoverage",
+              "shortBursts",
+              "mixedCoverage",
+              "loadBasis",
+              "prerequisite"
+            ],
+            "properties": {
+              "weakMatch": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "training"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "noteCount": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "tja_parser"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "tempoChanges": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "tja_parser"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "denseSections": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "tja_parser"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "stableCoverage": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "timing_model"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "shortBursts": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "tja_parser"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "mixedCoverage": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "tja_parser"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "loadBasis": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "v2_model"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "direct",
+                        "similar"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "prerequisite": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "training"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "demonstrated_complex_demand",
+                        "observed_speed_floor"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "card": {
+            "properties": {
+              "module": {
+                "const": "crown"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceDetails": {
+            "propertyNames": {
+              "enum": [
+                "readiness",
+                "kind",
+                "gap",
+                "index"
+              ]
+            }
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "attained",
+              "nextCrown",
+              "condition",
+              "bestScore",
+              "okCount",
+              "missCount",
+              "support"
+            ],
+            "properties": {
+              "attained": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "score_record"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "none",
+                        "clear",
+                        "full_combo",
+                        "dondaful_combo"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "nextCrown": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "frozen_goal"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "clear",
+                        "full_combo",
+                        "dondaful_combo"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "condition": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "crown_rule"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "pass_gauge",
+                        "no_misses",
+                        "all_good"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "bestScore": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "score_record"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "okCount": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "score_record"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "missCount": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "score_record"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "support": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "status",
+                  "value"
+                ],
+                "properties": {
+                  "source": {
+                    "const": "crown_evaluator"
+                  },
+                  "status": {
+                    "enum": [
+                      "available",
+                      "missing",
+                      "insufficient_sample",
+                      "low_confidence",
+                      "not_applicable"
+                    ]
+                  },
+                  "value": {}
+                },
+                "if": {
+                  "properties": {
+                    "status": {
+                      "const": "available"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "verified_attempts",
+                        "core_assessment"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

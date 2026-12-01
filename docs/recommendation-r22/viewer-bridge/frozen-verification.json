@@ -1,0 +1,19 @@
+{
+  "qa": "qa-b08876cc67c8",
+  "sourceSequence": 24,
+  "realFrozenBatch": true,
+  "modules": {
+    "pb": 4,
+    "flag": 4,
+    "specialist": 4,
+    "crown": 4
+  },
+  "snapshotExactMatch": 16,
+  "detailAllowlistExactMatch": 16,
+  "botOrderExactMatch": true,
+  "batchBytesUnchanged": true,
+  "publicationBytesUnchanged": true,
+  "eventsAdded": 0,
+  "sourceBatchSHA256": "22b7e78d5fb57e2ee8e972bad793bf6fb95a77863f8cca3c53a00395ef5ff051",
+  "candidatePoolNotRegenerated": true
+}
