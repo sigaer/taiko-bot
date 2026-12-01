@@ -49,7 +49,7 @@ def _lines(action):
     status, goal = _text(action['status']), _text(action['goal'])
     if module == 'specialist':
         direction, _, stage = goal.removeprefix('练习').partition(' · ')
-        stage = '进阶' if stage in ('突破', '挑战') else stage
+        stage = '进阶' if stage == '突破' else stage
         return (' · '.join(filter(None, (direction, stage))),)
     if module == 'crown':
         return (f'{status} → {goal}',)

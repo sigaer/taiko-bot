@@ -51,6 +51,9 @@ class PresentationTests(unittest.TestCase):
         b = batch()
         pb = next(a for a in b['displayActions'] if a['module'] == 'pb')
         pb['challenge'] = 920000
+        specialist = [a for a in b['displayActions'] if a['module'] == 'specialist']
+        for action, goal in zip(specialist, ('复合 · 突破', '手速 · 挑战', '爆发 · 进阶', '精度 · 巩固')):
+            action['goal'] = f'练习{goal}'
         sheet = project(b)
         self.assertEqual([section.module for section in sheet.sections], list(QUOTAS))
         self.assertCountEqual(sheet.action_ids, [a['actionId'] for a in b['displayActions']])
@@ -79,7 +82,8 @@ class PresentationTests(unittest.TestCase):
                 self.assertEqual(x > image.width / 2, i % 2 == 1)
                 self.assertEqual(y >= positions['专项'][1], i >= 2)
         for label in ('刷分', '900,000 → 稳定 910,000', '差 10,000 · 可选挑战 920,000', '粉雅 → 紫雅',
-                      '分数线 910,000 · 差 10,000', '复合 · 进阶', '已通关 → 全连 FC'):
+                      '分数线 910,000 · 差 10,000', '复合 · 进阶', '手速 · 挑战', '爆发 · 进阶', '精度 · 巩固',
+                      '已通关 → 全连 FC'):
             self.assertIn(label, positions)
         self.assertEqual(sum('可选挑战' in c.args[2] for c in draw.call_args_list), 1)
         for label in ('16 首', '4 首', 'PB', '候选不足'):
