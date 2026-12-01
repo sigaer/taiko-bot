@@ -89,8 +89,13 @@ async def taikorec_handle(matcher: Matcher, event: Event):
     actor = entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event))
     principal, _ = entry.helpers._resolve_requested_identity_key(event)
     provider = entry.create_provider()
+    unified_request = (unified_recommendation.parse_request(entry.helpers.extract_plain_text(event), ALIASES)
+                       if UNIFIED is not None else None)
     try:
-        private = provider.prepare(actor, principal)
+        if unified_request is None:
+            private = provider.prepare(actor, principal)
+        else:
+            private = provider.prepare(actor, principal, recommendation_command=True)
     except entry.TinfoDenied as error:
         if error.status == 404:
             await entry.helpers._finish_text_reply(matcher, event, entry.helpers._taiko_bind_usage_message(event))
@@ -109,11 +114,9 @@ async def taikorec_handle(matcher: Matcher, event: Event):
         delivery = entry.AuthorizedDelivery(matcher, provider, private)
         text = entry.helpers.extract_plain_text(event)
         from taiko_bot.portfolio.bot import configured_request, handle as portfolio_reply
-        if UNIFIED is not None:
-            request = unified_recommendation.parse_request(text, ALIASES)
-            if request is not None:
-                await unified_recommendation.handle(request, private, provider, matcher, event, UNIFIED)
-                return
+        if unified_request is not None:
+            await unified_recommendation.handle(unified_request, private, provider, matcher, event, UNIFIED)
+            return
         portfolio = configured_request(text, ALIASES, PROFILE) if UNIFIED is None else None
         if portfolio is not None:
             request, location = portfolio

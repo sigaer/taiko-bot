@@ -85,7 +85,7 @@ class TinfoHostProvider:
             options["max_file_bytes"] = MAX_BYTES
         return PublicationStore(self._root, identity, **options)
 
-    def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False):
+    def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False, recommendation_command=False):
         rows, entry, observation = self._snapshot(actor, principal)
         self._initial = (actor, principal, observation)
         virtual = entry["current_slot"] == 0
@@ -185,11 +185,12 @@ class TinfoHostProvider:
                     from .trend_history import capture
                     history = capture(self, view, store, trend_command)
                 publication = view.publication
-                self.recommendation_publication = publication
-                self.recommendation_observed_at = (view.manifest.get('fileMtimes', {}).get('current')
-                                                   if publication else None)
-                if publication and failure is None and self.recommendation_observed_at is None:
-                    self.recommendation_observed_at = view.file_times('current')['mtime']
+                if recommendation_command:
+                    self.recommendation_publication = publication
+                    self.recommendation_observed_at = (view.manifest.get('fileMtimes', {}).get('current')
+                                                       if publication else None)
+                    if publication and failure is None and self.recommendation_observed_at is None:
+                        self.recommendation_observed_at = view.file_times('current')['mtime']
                 provenance = Provenance(
                     "native-publication" if publication else "native-legacy",
                     _digest(publication) if publication else sha256(raw).hexdigest(),
