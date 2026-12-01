@@ -1,6 +1,5 @@
 """Refresh a private R2.1 replay catalog from the center's current public datasets."""
 import argparse
-from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -13,7 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
 
 from scripts.recommendation_pilot.evaluate_r172 import file_hash, install_readonly_guard
-from taiko_bot.portfolio.acceptance import digest
+from taiko_bot.portfolio.acceptance import digest, review_rows
 from taiko_bot.portfolio.bot import catalog_stamp, PUBLIC_FILES
 from taiko_bot.portfolio.catalog_structure import algorithm_revision, build, read_index, OFFICIAL
 from taiko_bot.portfolio.cn_shelf import offered_stars
@@ -108,9 +107,22 @@ def player_inputs(args, stage, before, reusable, summary):
     require(cohort['playerId'] == args.player and cohort['ownerExcluded'] is True, 'invalid private cohort')
     compatible = {k:v for k,v in cohort['charts'].items() if k in reusable}
     write(inputs/'cohort.json', dict(cohort, charts=compatible))
+    archive_path = Path(descriptor['acceptedPortfolio'])
+    verified_sha = descriptor.get('acceptedPortfolioSHA256')
+    if args.accepted_receipt:
+        receipt = read(args.accepted_receipt)
+        archive = read(archive_path)
+        expected = receipt['scope']['portfolioSHA256']
+        require(verified_sha in (None, expected) and archive['principal'] == args.player and
+                len(receipt['verdicts']) == 32 and set(receipt['verdicts'].values()) == {'ACCEPT'} and
+                set(receipt['verdicts']) == {row['id'] for row in review_rows(archive)},
+                'different Owner verdicts or archive')
+        verified_sha = expected
+    require(verified_sha and file_hash(archive_path) == verified_sha,
+            'verified Owner portfolio checksum or accepted receipt required')
     write(inputs/path.name, dict(playerId=args.player, reviewedFamilies=descriptor['reviewedFamilies'],
           history=descriptor['history'], cohort=str(final_inputs/'cohort.json'),
-          acceptedPortfolio=descriptor['acceptedPortfolio']))
+          acceptedPortfolio=str(archive_path), acceptedPortfolioSHA256=verified_sha))
     summary.update(rhythmReused=len(filtered), cohortCharts=len(compatible), cohortRevision=cohort['revision'],
                    historicalCharts=len(descriptor['history']), reviewedFamilies=len(descriptor['reviewedFamilies']))
     # Captures the exact player metadata inputs without copying raw score records.
@@ -124,6 +136,7 @@ def main():
     for key in ('songs','previous','previous-songs','previous-state','tja-root','asset-root','output'):
         parser.add_argument('--'+key,type=Path,required=True)
     parser.add_argument('--player',required=True)
+    parser.add_argument('--accepted-receipt', type=Path, help='bind an older descriptor to the original Owner receipt')
     args = parser.parse_args()
     require(os.environ.get('QA_RUN_ID'), 'use the installed memory QA wrapper')
     os.umask(0o077)
