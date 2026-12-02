@@ -2,6 +2,7 @@
 from dataclasses import replace
 import json
 import os
+import sqlite3
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -199,8 +200,8 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             path.unlink()
         with fx.reader.grant(fx.actor) as g:
-            self.assertEqual(g.actions(), ())
-        self.assertFalse(any(path.exists() for path in receipts))
+            self.assertEqual([row['actionId'] for row in g.actions()], displayed)
+        self.assertTrue(all(path.exists() for path in receipts))
         with fx.store._transaction(read=True) as db:
             state = json.loads(db.execute("SELECT state FROM batches").fetchone()[0])
             self.assertNotIn("makinaDisplay", state)
@@ -224,7 +225,8 @@ class NativeTests(unittest.TestCase):
         before = owner_image()
         self.assertFalse((fx.root / "makina").exists())
         with fx.reader.grant(fx.actor) as g:
-            self.assertEqual(g.actions(), ())
+            self.assertEqual([row['actionId'] for row in g.actions()], [row['actionId'] for row in first['displayActions']])
+        self.assertEqual(before, owner_image())
         target = fx.root / "private"
         target.mkdir(mode=0o700)
         alias = fx.root / "alias"
@@ -242,18 +244,17 @@ class NativeTests(unittest.TestCase):
         with fx.reader.grant(fx.actor) as g:
             self.assertTrue(g.actions())
 
-    def test_read_projection_cannot_touch_pool_or_score_baseline(self):
+    def test_projection_requires_valid_frozen_actions_but_not_score_baseline(self):
         fx = self.fx
         pool = [action(i) for i in range(1, 10)]
         batch = fx.offer(pool)
-        # The owner projects its public catalog revision in SQL; hidden actions
-        # and recommendation baselines are never loaded to reconstruct cards.
+        # A previously cached sidecar cannot vouch for a corrupted owner pool.
         with fx.store._transaction() as db:
             db.execute("UPDATE batches SET material=json_set(material,'$.candidatePool','not an action array'),"
                        "baseline='not JSON'")
         with fx.reader.grant(fx.actor) as g:
-            self.assertEqual([a["actionId"] for a in g.actions()],
-                             [a["actionId"] for a in batch["displayActions"]])
+            with self.assertRaises((ValueError, sqlite3.Error)):
+                g.actions()
         with fx.store._transaction() as db:
             db.execute("UPDATE batches SET state=json_remove(state,'$.displayIds')")
         with fx.reader.grant(fx.actor) as g:

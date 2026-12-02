@@ -516,23 +516,26 @@ async def _send_reply(
     quick_actions: bool = False,
     prefer_markdown_image: bool = False,
     markdown_image_name: str = "taiko",
+    keyboard=None,
 ) -> Any:
     is_matcher_like = hasattr(matcher_or_bot, "finish")
     if is_qq_official_event(event):
-        should_use_markdown_reply = bool(quick_actions and image_bytes is None)
+        should_use_markdown_reply = bool((quick_actions or keyboard is not None) and image_bytes is None)
         if image_bytes is not None:
             authorize_image_publication(matcher_or_bot)
             message = build_qq_image_reply(
                 event, image_bytes, text=markdown_text if markdown_text is not None else text,
                 cache_image=cache_markdown_image_url, prefix=markdown_image_name,
-                keyboard=_build_qq_quick_action_keyboard() if quick_actions else None,
+                keyboard=keyboard if keyboard is not None else (_build_qq_quick_action_keyboard() if quick_actions else None),
             )
             should_use_markdown_reply = bool(message["markdown"])
         elif should_use_markdown_reply:
             message = _build_qq_markdown_reply_message(
                 event, markdown_text=_build_qq_markdown_content(text=markdown_text if markdown_text is not None else text),
-                include_quick_actions=quick_actions,
+                include_quick_actions=quick_actions and keyboard is None,
             )
+            if keyboard is not None:
+                message += _load_qq_message_api()[1].keyboard(keyboard)
         else:
             message = _build_qq_reply_message(event, text=text)
         if is_matcher_like:
@@ -567,6 +570,7 @@ async def send_text_reply(
     *,
     quick_actions: bool = False,
     markdown_text: str | None = None,
+    keyboard=None,
 ) -> Any:
     return await _send_reply(
         matcher_or_bot,
@@ -574,6 +578,7 @@ async def send_text_reply(
         text=text,
         markdown_text=markdown_text,
         quick_actions=quick_actions,
+        keyboard=keyboard,
     )
 
 
@@ -621,6 +626,7 @@ async def send_image_reply(
     quick_actions: bool = False,
     prefer_markdown_image: bool = False,
     markdown_image_name: str = "taiko",
+    keyboard=None,
 ) -> Any:
     return await _send_reply(
         matcher_or_bot,
@@ -630,4 +636,5 @@ async def send_image_reply(
         quick_actions=quick_actions,
         prefer_markdown_image=prefer_markdown_image,
         markdown_image_name=markdown_image_name,
+        keyboard=keyboard,
     )

@@ -95,8 +95,8 @@ class RegisteredRoute(unittest.TestCase):
                     raise FinishedException()
 
             transport = OfficialTransport()
-            async def send(text, verify):
-                await makina.send_verified(helpers, transport, event, text, verify)
+            async def send(text, verify, *, controls=()):
+                await makina.send_verified(helpers, transport, event, text, verify, controls=controls)
             with self.assertRaises(NativeReadError):
                 asyncio.run(world.command('真希奈 委托', send))
             self.assertEqual(proactive, [])

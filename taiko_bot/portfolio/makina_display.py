@@ -35,6 +35,21 @@ def valid_card(row):
             and (rule.get("threshold") is None or type(rule["threshold"]) is int))
 
 
+def assigned_cards(db, batch_id, action_ids):
+    """Project existing owner assignments, including batches issued before Makina enabled."""
+    import json
+
+    rows = db.execute("""SELECT action.value FROM batches b, json_each(b.material,'$.candidatePool') action
+        WHERE b.id=? AND json_extract(action.value,'$.actionId') IN
+        (SELECT value FROM json_each(?))""", (batch_id, json.dumps(action_ids)))
+    projected = [card(json.loads(row[0])) for row in rows]
+    by_id = {row['actionId']: row for row in projected}
+    if (len(projected) != len(by_id) or set(by_id) != set(action_ids)
+            or not all(valid_card(row) for row in projected)):
+        return ()
+    return tuple(by_id[key] for key in action_ids)
+
+
 def record_displays(root, player, result, sequence):
     """Only filtered display fields may cross from the owner into Makina storage."""
     import logging

@@ -2,13 +2,11 @@
 from collections import Counter
 
 from taiko_bot.portfolio.crown import FIELDS as CROWN_FIELDS
-from taiko_bot.portfolio.outcomes import row_chart_id
 from .evidence import accept_reason, capture_many, crown_stage, known_unplayed
 
 
 _BEHAVIORS = {'pb': 'score_growth', 'flag': 'score_growth', 'specialist': 'specialist', 'crown': 'crown'}
 _STAGES = {'巩固': 'basic', '进阶': 'progress', '挑战': 'challenge'}
-_CROWN_GOALS = ('通关 CLEAR', '全连 FC', '全良 DF')
 # Covers every issued slot and alternatives even when all other tracks reserve
 # disjoint families. This bounds transaction-time selection on large libraries.
 _FAMILY_POOL_LIMIT = 48
@@ -17,7 +15,7 @@ _FAMILY_POOL_LIMIT = 48
 def _spec(item, category, kind, title, family, goal, predicate=None, action=None, before=None, after=None):
     return dict(category=category, kind=kind, chart=item['chart'], raw_chart=item.get('rawChart'), title=title, family=family,
                 before=before, after=after, action=action, goal=goal, predicate=predicate,
-                source=item['source'], behavior_category=_BEHAVIORS[action['module']] if action else category)
+                source=item['source'], behavior_category=_BEHAVIORS[action['module']] if category == 'commission' else category)
 
 
 def _display_contract(card, grant):
@@ -57,9 +55,10 @@ def _commission_kind(action):
 def list_candidates(grant):
     # Owner orders cards as displayed. The frozen goal and lifecycle travel
     # together, including after its batch is rotated away.
-    cards = grant.actions()
+    cards = tuple(card for card in grant.actions() if _display_contract(card, grant))
     displayed = {c['chartId'] for c in cards}
-    charts = grant.eligible.intersection(displayed.union(row_chart_id(row) for row in grant.current['songs']))
+    charts = grant.eligible.intersection(displayed)
+    chart_cards = {chart: next(card for card in cards if card['chartId'] == chart) for chart in charts}
     observations = capture_many(grant, charts)
     families = {c['chartId'].partition(':course:')[0]: c['family'] for c in cards if c.get('family')}
     pool, counts, seen = [], Counter(), set()
@@ -89,27 +88,18 @@ def list_candidates(grant):
         offer(item, _spec(item, _BEHAVIORS[module], kind, *args, before, after))
         offer(item, _spec(item, 'commission', _commission_kind(card), *args, before, after))
 
-    for chart in sorted(charts, key=lambda cid: (cid in displayed, cid)):
+    for chart in sorted(charts):
         item = observations[chart]
         if item['state'] != 'present':
             continue
-        title = grant.titles.get(chart) or chart
+        card = chart_cards[chart]
+        title = card['title']
         song = chart.partition(':course:')[0]
         family = families.get(song) or song
         if known_unplayed(item):
-            offer(item, _spec(item, 'discovery', 'first', title, family, '首次游玩这张谱面'))
+            offer(item, _spec(item, 'discovery', 'first', title, family, '首次游玩这张推荐谱面', action=card))
             continue
-        offer(item, _spec(item, 'replay', 'play', title, family, '再游玩一次这张谱面'))
-        score = item['record'].get('high_score')
-        if type(score) is int and score > 0:
-            predicate = dict(module='pb', kind='pb', lifecycle=dict(field='high_score', threshold=score + 1))
-            offer(item, _spec(item, 'score_growth', 'pb', title, family, f'超过个人纪录 {score:,} 分', predicate))
-        stage = crown_stage(item)
-        if stage is not None and stage < 3:
-            kind, field = list(CROWN_FIELDS.items())[stage]
-            predicate = dict(module='crown', kind=kind, lifecycle=dict(field=field, threshold=1))
-            offer(item, _spec(item, 'crown', 'milestone', title, family, f'取得{_CROWN_GOALS[stage]}',
-                              predicate, before=stage, after=stage + 1))
+        offer(item, _spec(item, 'replay', 'play', title, family, '再游玩一次这张推荐谱面', action=card))
     return pool
 
 

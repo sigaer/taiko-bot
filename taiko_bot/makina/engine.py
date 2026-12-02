@@ -93,7 +93,7 @@ class GrowthEngine:
         return '约好了！已记录当前基线，之后的有效变化才能完成任务。'
 
     def execute(self, grant, verb='view', mission_id=None, *, now, validate, page=1, page_size=8):
-        if verb not in ('view', 'accept', 'abandon', 'settle'):
+        if verb not in ('view', 'accept', 'abandon', 'settle', 'refresh'):
             raise ValueError('未知养成操作')
         if not isinstance(now, int) or not 1 <= page_size <= 100 or page < 1:
             raise ValueError('无效的时间或页码')
@@ -106,6 +106,9 @@ class GrowthEngine:
             notice = '真希奈记下了本周的起点。' if initialized else ''
             if verb in ('accept', 'abandon'):
                 notice = self._mission_command(conn, grant, week, now, verb, mission_id)
+            elif verb == 'refresh':
+                from .plan_refresh import refresh
+                notice = refresh(conn, grant, week, now, candidates.list_candidates(grant))
             elif verb == 'settle':
                 pool = candidates.list_candidates(grant)
                 cycles = conn.execute(

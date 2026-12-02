@@ -90,6 +90,32 @@ class PersistentCycle(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_recommendation_refresh_preserves_accepted_baseline_and_is_idempotent(self):
+        initial = self.call()
+        accepted = next(row for row in initial['missions'] if row['spec']['category'] == 'replay')
+        self.call('accept', accepted['id'])
+        baseline = self.sql(f"SELECT baseline FROM mission WHERE id={accepted['id']}")
+        self.grant.pool = [dict(spec, chart=spec['chart'] + '-new', family=spec['family'] + '-new')
+                           for spec in self.grant.pool]
+        result = self.call('refresh')
+        self.assertIn('已保留', result['notice'])
+        self.assertEqual(self.sql(f"SELECT baseline FROM mission WHERE id={accepted['id']}"), baseline)
+        self.assertEqual(next(row['status'] for row in result['missions'] if row['id'] == accepted['id']), 'accepted')
+        self.assertEqual(result['profile'], initial['profile'])
+        snapshot = self.sql('SELECT id,status FROM mission ORDER BY id')
+        self.call('refresh')
+        self.assertEqual(self.sql('SELECT id,status FROM mission ORDER BY id'), snapshot)
+
+    def test_recommendation_refresh_cannot_change_an_earned_week(self):
+        rows = self.accept_all()
+        self.now += 60
+        self.advance(2, [row['spec']['chart'] for row in rows])
+        self.call('settle')
+        before = self.sql('SELECT id,status FROM mission ORDER BY id')
+        result = self.call('refresh')
+        self.assertIn('计划已冻结', result['notice'])
+        self.assertEqual(self.sql('SELECT id,status FROM mission ORDER BY id'), before)
+
     def test_isolation_abort_and_concurrent_settlement(self):
         rows = self.accept_all()
         self.now += 60

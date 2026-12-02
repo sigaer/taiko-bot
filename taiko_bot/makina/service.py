@@ -2,9 +2,11 @@
 import asyncio
 from collections import defaultdict
 from contextlib import ExitStack
+from dataclasses import replace
 from time import time
 
 from .qq import Command, HELP, PAGE_SIZE, parse, render
+from .controls import HOME, controls_for
 
 
 async def _worker(function, *args):
@@ -24,7 +26,7 @@ def _prepare(engine, grant, command: Command, now):
     visible = set()
     if command.page_name in ('任务', '委托', '详情'):
         visible = {(action['batchId'], action['actionId']) for action in grant.actions()}
-    return render(command, state, visible)
+    return replace(render(command, state, visible), controls=controls_for(command, state))
 
 
 async def handle_text(actor, text, reader, engine, send, *, clock=time):
@@ -33,14 +35,14 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time):
     if command is None:
         return False
     if command.page_name in ('用法', '帮助'):
-        await send(HELP, None)
+        await send(HELP, None, controls=HOME)
         return True
     stack = ExitStack()
     try:
         grant = await _worker(stack.enter_context, reader.grant(actor))
         reply = await _worker(_prepare, engine, grant, command, int(clock()))
         await _worker(grant.verify)
-        await send(reply.text, grant.verify)
+        await send(reply.text, grant.verify, controls=reply.controls)
         batches = defaultdict(list)
         for batch, action in reply.shown:
             batches[batch].append(action)

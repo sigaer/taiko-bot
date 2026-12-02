@@ -71,12 +71,12 @@ def _first_slots(groups):
     return list(by_family.values())
 
 
-def select(rules, pool, crowns):
+def select(rules, pool, crowns, *, reserved=()):
     groups = {category: [] for category in rules['categories']}
     for spec in pool:
-        if available(spec, crowns):
+        if available(spec, crowns) and all(compatible(spec, [old]) for old in reserved):
             groups[spec['category']].append(spec)
-    selected = _first_slots(groups)
+    selected = list(reserved) if reserved else _first_slots(groups)
     used = Counter(item['category'] for item in selected)
     used.update((item['category'], item['kind']) for item in selected)
     # Give scarce categories a slot before using more targets for a common category.

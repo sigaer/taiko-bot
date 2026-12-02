@@ -294,7 +294,7 @@ class BatchStore:
                                         if by_id[k]['chart_id'] in eligible and k not in state['invalidated']])
 
     def makina_display(self, grant):
-        """Read only persisted display fields. This query cannot reselect or write."""
+        """Read persisted owner assignments; only Makina sidecar receipts may be created."""
         from taiko_bot.makina.native import NativeGrant
 
         if not isinstance(grant, NativeGrant):
@@ -328,11 +328,17 @@ class BatchStore:
             if (not isinstance(ids, list) or not all(isinstance(k, str) for k in ids)
                     or len(set(ids)) != len(ids)):
                 return ()
-            from taiko_bot.makina.display_receipts import read_display
+            from .makina_display import assigned_cards
+            from taiko_bot.makina.display_receipts import read_display, save_displays
             scope = dict(batchId=row['id'], publicationId=row['snapshot'], sequence=row['sequence'],
                          fingerprint=row['fingerprint'], catalogRevision=row['revision'])
+            projected = assigned_cards(db, row['id'], ids)
+            if len(projected) != len(ids):
+                return ()
+            grant.verify(self.player_id)
+            save_displays(self.makina_root, self.player_id, scope, projected)
             cards = [read_display(self.makina_root, self.player_id, scope, key) for key in ids]
-            if any(card is None for card in cards):
+            if any(card != dict(original, **scope) for card, original in zip(cards, projected)):
                 return ()
             actions = tuple(c for c in cards if c['chartId'] in grant.eligible)
         grant.verify(self.player_id)

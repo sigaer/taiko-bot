@@ -17,17 +17,18 @@ from taiko_bot.makina.qq import ROUTE, parse
 from taiko_bot.makina.service import handle_text
 from taiko_store.publication import PublicationError
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
+from .makina_keyboard import build_keyboard
 
 
 class DeliveryFailed(RuntimeError):
     pass
 
 
-async def send_verified(helpers, matcher, event, text, verify):
+async def send_verified(helpers, matcher, event, text, verify, *, controls=()):
     if verify:
         matcher = AuthorizedDelivery(matcher, SimpleNamespace(verify_initial=verify), None)
     try:
-        await helpers._finish_text_reply(matcher, event, text, quick_actions=False)
+        await helpers._finish_text_reply(matcher, event, text, quick_actions=False, keyboard=build_keyboard(controls))
     except FinishedException:
         # The existing helper calls matcher.finish only after a successful send
         # (or with the primary OneBot message). Preserve its delivery semantics.
@@ -59,12 +60,12 @@ def install(entry):
         state = Path(os.environ['TAIKO_MAKINA_STATE'])
         delivered = False
 
-        async def send(message, verify=None):
+        async def send(message, verify=None, *, controls=()):
             nonlocal delivered
             if not delivered:
-                await send_verified(helpers, matcher, event, message, verify)
+                await send_verified(helpers, matcher, event, message, verify, controls=controls)
                 delivered = True
-                logger.info('Makina reply acknowledged actor={} command={}', actor_ref, page)
+                logger.info('Makina reply acknowledged actor={} command={} buttons={}', actor_ref, page, len(controls))
 
         try:
             if not state.is_absolute():

@@ -75,7 +75,7 @@ class World:
 
     async def command(self, text, send=None):
         messages = []
-        async def receive(reply, verify):
+        async def receive(reply, verify, *, controls=()):
             if verify:
                 verify()
             messages.append(reply)

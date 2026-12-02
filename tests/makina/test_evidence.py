@@ -24,11 +24,17 @@ def grant(sequence=1, source='wahlap', *, rows=None, hour=9, **fields):
     row.update(fields)
     rows = [row] if rows is None else rows
     current = {'songs': rows, '_meta': dict(source=source, source_account='7', synced_at=when, full=True)}
-    return SimpleNamespace(
+    result = SimpleNamespace(
         current=current, player_id='7', binding_observation='b1', source=source,
         publication_id=f'p{sequence}', previous_publication_id=f'p{sequence-1}', fingerprint=f'f{sequence}',
         sequence=sequence, catalog_revision='c', lineage=(source, '7', ()),
         chart_proofs=proofs, raw_chart_ids={CHART: CHART}, ambiguous_charts=set(), eligible={CHART}, titles={CHART: '合成曲'}, actions=lambda: (), action_status=lambda a: 'available')
+    from taiko_bot.portfolio.crown import next_crown, FIELDS
+    crown = next_crown(row) or 'full_combo'
+    result.actions = lambda: (
+        displayed(result, 'pb', 'stable_pb', 'high_score', 900001),
+        displayed(result, 'crown', crown, FIELDS[crown], 1))
+    return result
 
 
 def displayed(g, module, kind, field, threshold, **overrides):
@@ -49,6 +55,18 @@ def check(s, a, p, n):
 
 
 class MakinaEvidence(unittest.TestCase):
+    def test_only_recommended_charts_and_frozen_goals_are_issued(self):
+        current = grant()
+        current.current['songs'].append(dict(current.current['songs'][0], song_no=10))
+        current.eligible.add('song:10:course:4')
+        candidates = list_candidates(current)
+        self.assertEqual({row['chart'] for row in candidates}, {CHART})
+        self.assertTrue(all(row['action'] for row in candidates))
+        growth = next(row for row in candidates if row['category'] == 'score_growth')
+        self.assertEqual(growth['predicate']['lifecycle']['threshold'], 900001)
+        current.actions = lambda: ()
+        self.assertEqual(list_candidates(current), [])
+
     def test_explicit_unplayed_first_and_missing_scope(self):
         old = grant(stage_cnt=0, high_score=0, best_score_rank=0, clear_cnt=0)
         s = spec(old, 'discovery')
