@@ -27,7 +27,7 @@ class Vertical(unittest.TestCase):
         ids = asyncio.run(w.list_ids())
         self.assertGreater(len(ids), 6)
         self.assertEqual(call('真希奈 任务'), first)
-        self.assertNotEqual(first, call('真希奈 任务 2'))
+        self.assertEqual(first, call('真希奈 任务 2'))
         for mid in ids:
             self.assertIn('约好了', call(f'真希奈 接受 {mid}'))
         self.assertIn('还没有确认新的完成记录', call('真希奈 结算'))

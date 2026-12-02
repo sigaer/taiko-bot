@@ -199,7 +199,7 @@ class PresentationTests(unittest.TestCase):
                 self.clean(prepared.reply)
                 self.assertNotIn('private-action', prepared.reply.text)
 
-    def test_compact_practice_pages_keep_every_task_and_matching_detail_button(self):
+    def test_weekly_image_and_detail_buttons_cover_all_practices(self):
         from copy import deepcopy
         from taiko_bot.makina.presentation.controls import practice_page
         data = state()
@@ -209,21 +209,21 @@ class PresentationTests(unittest.TestCase):
             row = deepcopy(template)
             row['id'] = number
             data['missions'].append(row)
+        screen = project(Command('任务'), data, catalog())
+        reply = render(screen)
+        self.assertEqual([r.number for r in practice_page(screen)], list(range(1, 18)))
+        self.assertEqual(reply.text.count('日常陪伴'), 1)
+        for n in range(1, 18):
+            self.assertIn(f'练习 {n} ·', reply.text)
+        self.assertEqual(render(project(Command('任务', page=2), data, catalog())).text, reply.text)
         seen = []
-        for page in range(1, 7):
-            screen = project(Command('任务', page=page), data, catalog())
-            reply = render(screen)
-            numbers = [row.number for row in practice_page(screen)]
-            seen.extend(numbers)
-            self.assertLessEqual(len(numbers), 3)
-            self.assertIn(f'第 {page}/6 页', reply.text)
-            self.assertEqual([int(command.rsplit(' ', 1)[1]) for _, command in reply.controls
-                              if command.startswith('makina 详情 ')], numbers)
-            for number in numbers:
-                self.assertIn(f'练习 {number} ·', reply.text)
+        for index in range(1, 4):
+            buttons = render(project(Command('选择练习', page=index), data, catalog())).controls
+            self.assertLessEqual(len(buttons), 10)
+            seen.extend(int(c.split()[-1]) for _, c in buttons if c.startswith('makina 详情 '))
         self.assertEqual(seen, list(range(1, 18)))
 
-    def test_compact_page_receipts_exclude_actions_on_other_pages(self):
+    def test_receipts_cover_full_image_and_only_visible_commissions(self):
         from copy import deepcopy
         with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
             rows = [dict(id=9, song_name='中文の歌', shelf_status=0, level_4=9)]
@@ -241,7 +241,13 @@ class PresentationTests(unittest.TestCase):
             grant = SimpleNamespace(_songs=root, verify=lambda: None,
                 actions=lambda: tuple(row['spec']['action'] for row in data['missions']))
             prepared = _prepare(engine, grant, Command('任务', page=2), 1796193055)
-            self.assertEqual(prepared.shown, tuple(('private-batch', f'private-action-{n}') for n in (4, 5, 6)))
+            self.assertEqual(prepared.shown, tuple(('private-batch', f'private-action-{n}') for n in range(1, 10)))
+            for row in data['missions']:
+                row['spec']['category'] = 'commission'
+            page = _prepare(engine, grant, Command('委托', page=2), 1796193055)
+            self.assertEqual(page.shown, tuple(('private-batch', f'private-action-{n}') for n in (4, 5, 6)))
+            picker = _prepare(engine, grant, Command('选择练习', page=2), 1796193055)
+            self.assertEqual(picker.shown, ())
 
     def test_all_low_level_reason_literals_have_stable_codes(self):
         base = Path(__file__).resolve().parents[2] / 'taiko_bot/makina'

@@ -1,5 +1,6 @@
 """Pure, guarded QQ rendering. Only explicit display DTOs are accepted."""
 from collections import Counter
+from itertools import groupby
 from ..reason_codes import NoticeCode
 
 from . import copy
@@ -84,10 +85,21 @@ def _render(screen):
         lines.extend(label + (' · ' + str(counts[label]) + ' 项' if counts[label] else ' · 暂无适合的练习')
                      for label in copy.LEVELS.values())
         return '\n'.join(lines)
-    if page in ('practices', 'commissions'):
+    if page == 'practice_buttons':
+        return '选择图中对应的练习编号，查看目标和完成条件。'
+    if page == 'practices':
+        rows = practice_page(screen)
+        blocks = [f'本周练习 · {len(rows)} 项']
+        for label, group in groupby(rows, key=lambda row: row.level):
+            blocks.append(label)
+            for row in group:
+                blocks.append(f'练习 {row.number} · {row.category} · {row.status}\n{_chart(row.chart)}\n{row.goal}')
+        if not rows:
+            blocks.append(copy.EMPTY_PRACTICES)
+        return '\n\n'.join(blocks)
+    if page == 'commissions':
         rows = listed_practices(screen)
-        title = '本周练习' if page == 'practices' else '本周委托'
-        lines = [f'真希奈 · {title} · {_pages(screen.page_index, len(rows), PRACTICE_PAGE_SIZE)}']
+        lines = [f'真希奈 · 本周委托 · {_pages(screen.page_index, len(rows), PRACTICE_PAGE_SIZE)}']
         lines.extend(_practice(row) for row in practice_page(screen))
         if not rows:
             lines.append(copy.EMPTY_PRACTICES)

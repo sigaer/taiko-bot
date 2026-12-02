@@ -31,7 +31,7 @@ def parse(text):
             return Command(label, verb, preference=choice.strip())
     if tail == '结算':
         return Command(tail, 'settle')
-    match = re.fullmatch(r'(任务|委托|奖励|历史)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
+    match = re.fullmatch(r'(任务|委托|奖励|历史|选择练习)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
     if match:
         return Command(match[1], page=int(match[2] or 1))
     match = re.fullmatch(r'(详情|接受|放弃|替换)\s+#?([1-9][0-9]{0,15})', tail)

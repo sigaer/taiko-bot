@@ -18,8 +18,11 @@ def listed_practices(screen):
 
 
 def practice_page(screen):
+    rows = listed_practices(screen)
+    if screen.page == 'practices':
+        return rows
     start = (screen.page_index - 1) * PRACTICE_PAGE_SIZE
-    return listed_practices(screen)[start:start + PRACTICE_PAGE_SIZE]
+    return rows[start:start + PRACTICE_PAGE_SIZE]
 
 
 def controls_for(screen):
@@ -31,11 +34,26 @@ def controls_for(screen):
         label, options = ('方向', CONFIG['focus']) if screen.page == 'focus' else ('强度', CONFIG['intensities'])
         return tuple((v, f'makina {label} {v}') for v in options) + (
             ('练习偏好', 'makina 偏好'), ('查看本周练习', 'makina 任务'), ('返回主页', 'makina'))
-    if screen.page in ('practices', 'commissions'):
+    if screen.page in ('practices', 'practice_buttons'):
+        rows = listed_practices(screen)
+        # Keep every detail one button away within the existing ten-button keyboard.
+        size = 8 if len(rows) <= 8 else 7
+        last = max(1, (len(rows) + size - 1) // size)
+        group = min(screen.page_index, last)
+        start = (group - 1) * size
+        buttons = [(f'查看练习详情 {r.number}', f'makina 详情 {r.number}') for r in rows[start:start + size]]
+        if group > 1:
+            buttons.append(('上一组详情', f'makina 选择练习 {group - 1}'))
+        if group < last:
+            buttons.append(('更多练习详情', f'makina 选择练习 {group + 1}'))
+        if len(buttons) < 9:
+            buttons.append(('查看本周计划', 'makina 周计划'))
+        return tuple(buttons) + (('返回主页', 'makina'),)
+    if screen.page == 'commissions':
         rows = listed_practices(screen)
         start = (screen.page_index - 1) * PRACTICE_PAGE_SIZE
         result = [(f'查看练习详情 {row.number}', f'makina 详情 {row.number}') for row in practice_page(screen)]
-        command = '任务' if screen.page == 'practices' else '委托'
+        command = '委托'
         if screen.page_index > 1:
             result.append(('上一页', f'makina {command} {screen.page_index - 1}'))
         if start + PRACTICE_PAGE_SIZE < len(rows):

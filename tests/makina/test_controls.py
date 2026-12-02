@@ -51,7 +51,7 @@ class ControlsTests(unittest.TestCase):
                 '再游玩一次', '游玩一次后更新成绩', False, 2) for i in range(1, 14)), (), (), 0, 0, NoticeDisplay())
         controls = controls_for(state)
         self.assertIn(('查看练习详情 1', 'makina 详情 1'), controls)
-        self.assertIn(('下一页', 'makina 任务 2'), controls)
+        self.assertIn(('更多练习详情', 'makina 选择练习 2'), controls)
         self.assertLessEqual(len(controls), 10)
         state = replace(state, page='detail')
         details = controls_for(state)

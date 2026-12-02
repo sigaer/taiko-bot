@@ -8,7 +8,7 @@ STATUS = {'offered': '等你开始', 'accepted': '正在练习', 'completed': '�
           'abandoned': '已放下', 'invalid': '暂时无法继续', 'replaced': '已换上新练习', 'expired': '本周已结束'}
 STAGES = ('初次出发', '渐入节奏', '稳步前行', '默契相伴', '闪耀一周')
 DIFFICULTIES = {1: '简单谱', 2: '普通谱', 3: '困难谱', 4: '鬼谱', 5: '里谱'}
-PAGES = {'偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
+PAGES = {'选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
          '任务': 'practices', '委托': 'commissions', '详情': 'detail', '接受': 'accept', '放弃': 'abandon',
          '结算': 'settle', '奖励': 'rewards', '历史': 'history'}
 FEEDBACK = {
@@ -56,7 +56,7 @@ HELP = '''真希奈 · 一起练习
 约好练习后去游玩，更新成绩，再点「核验进度」。
 「makina 偏好」可以选择练习方向与强度。练习详情中可以替换，每周两次。
 「makina 成长」「makina 羁绊」查看一路积累的成长。
-「makina 任务」「makina 委托」查看选曲；可在末尾加页码翻页。
+「makina 任务」查看整周练习图，点图下的编号查看详情。
 「makina 详情 编号」「makina 接受 编号」「makina 放弃 编号」也可以直接发送。
 「makina 结算」查看练习进度，「makina 奖励」「makina 历史」查看收获。
 每周一准备新一周的练习，之前完成的练习仍可在更新成绩后补记。'''

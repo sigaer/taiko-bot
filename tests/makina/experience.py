@@ -89,6 +89,8 @@ class World:
         while True:
             text = await self.command(f'真希奈 {page} {cursor}')
             here = [int(n) for n in re.findall(r'^练习 (\d+) ', text, re.M)]
+            if page == '任务':
+                return here
             if not here:
                 return numbers
             numbers.extend(here)
