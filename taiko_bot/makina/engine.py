@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import json
 from zoneinfo import ZoneInfo
 
-from . import achievements, candidates, collection, evidence, memories
+from . import achievements, candidates, collection, evidence, legacy, memories
 from .economy import load_rules
 from .ledger import Ledger, activity, balances, crown_state, encode, observe_player, publication
 from .plan_refresh import refresh
@@ -104,7 +104,9 @@ class GrowthEngine:
         player = grant.player_id
         pool = candidates.list_candidates(grant)
         with self.ledger.transaction() as conn:
+            new_player = not conn.execute('SELECT 1 FROM player WHERE player=?', (player,)).fetchone()
             observe_player(conn, grant, now)
+            legacy_state = legacy.reconcile(conn, grant, now, new_player=new_player)
             initialized = self._initialize(conn, grant, week, now)
             counts, unlocked, inherited = achievements.reconcile(conn, player, week, now, self.rules, legacy=True)
             added = []
@@ -131,7 +133,7 @@ class GrowthEngine:
                 new_memories.append('equip')
             result = read_model(conn, player, week, now, notice, page, page_size)
             inventory, equipped = collection.holdings(conn, player)
-            result.update(memories=memories.album(conn, player), new_memories=new_memories,
+            result.update(legacy=legacy_state, memories=memories.album(conn, player), new_memories=new_memories,
                           achievement_counts=counts, unlocked=unlocked, inherited=inherited, added=added,
                           inventory=inventory, equipped=equipped, collection_outcome=outcome,
                           available_sand=collection.available_sand(conn, player))

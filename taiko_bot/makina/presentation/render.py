@@ -3,7 +3,7 @@ from collections import Counter
 from itertools import groupby
 from ..reason_codes import NoticeCode
 
-from . import collection, copy
+from . import collection, copy, legacy
 from .controls import HOME, PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
 from .models import Panel, RenderedReply, ScreenDisplay
 from .safety import check_visible
@@ -143,7 +143,7 @@ def _render(screen):
 def render(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina renderer requires a ScreenDisplay DTO')
-    page = collection.PAGES.get(screen.page)
+    page = collection.PAGES.get(screen.page) or legacy.PAGES.get(screen.page)
     if screen.page == 'home':
         p, week = screen.profile, screen.week
         summary, title = collection.collection_summary(screen.collection).splitlines()
@@ -152,7 +152,8 @@ def render(screen):
                         f'　·　累计经验 {p.experience}\n' + _bond(p)),
                   Panel('本周练习', f'{week.start} 至 {week.end}', _week(week).partition(' · ')[2] +
                         f'\n练习方向 · {screen.focus}　任务强度 · {screen.intensity}', progress=(week.growth, 100)),
-                  Panel('收藏手册', '成就　·　商店　·　背包　·　回忆', '点下方按钮翻开相应页面。')]
+                  Panel('太鼓履历与共同成长', '已有收藏　·　一起走过的旅程',
+                        '太鼓履历收录可确认的成绩与皇冠，纪念称号永久保留。\n共同成长继续记录练习、成就和回忆。')]
         reply = collection.picture('真希奈 · 一起练习吧', '', panels, controls_for(screen),
             copy.notice_text(screen.notice) if screen.notice.code == NoticeCode.INITIALIZED else '')
     elif screen.page == 'purchase_result':
@@ -165,7 +166,8 @@ def render(screen):
     if screen.page == 'practices':
         from .image import practice_card
         reply = RenderedReply(reply.text, reply.controls, practice_card(reply.text))
-    caption = '\n'.join(dict.fromkeys(filter(None, (screen.collection.feedback, reply.caption, screen.collection.announcement))))
+    caption = '\n'.join(dict.fromkeys(filter(None, (screen.collection.feedback, reply.caption,
+                                                   screen.collection.announcement, screen.legacy.announcement))))
     parts = (reply.text, caption)
     reply = RenderedReply('\n'.join(dict.fromkeys(p for p in parts if p)), reply.controls, reply.card, caption)
     check_visible(reply.text, reply.controls)

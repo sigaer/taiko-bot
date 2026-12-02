@@ -29,8 +29,9 @@ def controls_for(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina controls require a ScreenDisplay DTO')
     if screen.page == 'home':
-        return HOME[:4] + (HOME[6], collection.ACHIEVEMENTS, collection.SHOP, collection.BAG,
-                           collection.MEMORIES, ('成长档案', 'makina 成长'))
+        return (HOME[0], ('共同成长', 'makina 共同成长'), ('太鼓履历', 'makina 履历'),
+                collection.ACHIEVEMENTS, collection.BAG, collection.SHOP, collection.MEMORIES,
+                HOME[1], HOME[3], HOME[6])
     if screen.page == 'preferences':
         return (('练习方向', 'makina 方向'), ('任务强度', 'makina 强度'), ('返回主页', 'makina'))
     if screen.page in ('focus', 'intensity'):

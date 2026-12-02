@@ -8,7 +8,8 @@ STATUS = {'offered': '等你开始', 'accepted': '正在练习', 'completed': '�
           'abandoned': '已放下', 'invalid': '暂时无法继续', 'replaced': '已换上新练习', 'expired': '本周已结束'}
 STAGES = ('初次出发', '渐入节奏', '稳步前行', '默契相伴', '闪耀一周')
 DIFFICULTIES = {1: '简单谱', 2: '普通谱', 3: '困难谱', 4: '鬼谱', 5: '里谱'}
-PAGES = {'回忆': 'memories', '回忆详情': 'memory_detail', '成就主题': 'theme',
+PAGES = {'履历': 'legacy', '履历详情': 'legacy_detail', '履历成就': 'legacy_milestones',
+         '共同成长': 'journey', '回忆': 'memories', '回忆详情': 'memory_detail', '成就主题': 'theme',
          '试戴': 'equip_prompt', '准备卸下': 'unequip_prompt', '成就': 'achievements', '成就详情': 'achievement_detail', '商店': 'shop', '商品': 'product',
          '兑换': 'purchase_result', '确认兑换': 'purchase_result', '背包': 'inventory', '称号': 'titles',
          '装备': 'wear_result', '卸下称号': 'wear_result', '选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
@@ -68,6 +69,8 @@ HELP = '''真希奈 · 一起练习
 约好练习后去游玩，更新成绩，再点「核验进度」。
 「makina 偏好」可以选择练习方向与强度。练习详情中可以替换，每周两次。
 「makina 成长」「makina 羁绊」查看一路积累的成长。
+「makina 履历」「makina 履历详情」「makina 履历成就」查看太鼓成绩收藏与永久里程碑。
+「makina 共同成长」查看与真希奈一起留下的成长。
 「makina 任务」查看整周练习图，点图下的编号查看详情。
 「makina 详情 编号」「makina 接受 编号」「makina 放弃 编号」也可以直接发送。
 「makina 结算」查看练习进度，「makina 奖励」「makina 历史」查看收获。

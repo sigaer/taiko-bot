@@ -79,12 +79,14 @@ def migrate(conn):
     """Call under BEGIN IMMEDIATE. Refuse foreign or newer files before any DDL."""
     from .plan_state import migrate_plan
     from .collection_schema import migrate_collection
+    from .legacy_schema import migrate_legacy
 
     application = conn.execute('PRAGMA application_id').fetchone()[0]
     version = conn.execute('PRAGMA user_version').fetchone()[0]
     if application == APPLICATION_ID and version == VERSION:
         migrate_plan(conn)
         migrate_collection(conn)
+        migrate_legacy(conn)
         return
     if application or version or conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
         raise ValueError("此文件不是受支持的 Makina 养成数据库")
@@ -98,3 +100,4 @@ def migrate(conn):
     conn.execute(f'PRAGMA user_version={VERSION}')
     migrate_plan(conn)
     migrate_collection(conn)
+    migrate_legacy(conn)

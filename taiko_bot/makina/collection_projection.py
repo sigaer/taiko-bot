@@ -23,7 +23,8 @@ def project_collection(data, catalog):
     inventory = data.get('inventory', {})
     titles = tuple(TitleDisplay(t.number, t.name, t.description, t.price,
                    datetime.fromtimestamp(inventory[t.id], ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d')
-                   if t.id in inventory else '', t.id == data.get('equipped')) for t in TITLES)
+                   if t.id in inventory else '', t.id == data.get('equipped'),
+                   '履历里程碑' if t.id.startswith('legacy_') else '星砂兑换' if t.price else '成长成就') for t in TITLES)
     notices = []
     for key, lead in [('inherited', '根据此前已验证的成长记录解锁'), ('added', '新成就')]:
         newly_unlocked = set(data.get(key, ()))

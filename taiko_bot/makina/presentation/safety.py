@@ -7,7 +7,8 @@ FORBIDDEN = re.compile(
     r'Publication|baseline|\bEXP\b|\bPB\b|\bFLAG\b|\bSpecialist\b|\bT[1-5]\b|'
     r'初始上限|同谱差额|原始成长值|沿用原推荐目标|原推荐动作|冻结.*Action|'
     r'achievement_id|item_id|purchase_id|source_reference|schema.version|evidence_event|inventory_entitlement|growth_memory|occurred_at|legacy_verified|'
-    r'Traceback|sqlite3|数据库异常|raw reason|chart_id|publication_id|action_id', re.IGNORECASE)
+    r'Traceback|sqlite3|数据库异常|raw reason|chart_id|publication_id|action_id|'
+    r'legacy_profile|legacy_milestone|lower_bound|unavailable|coverage|catalog_revision|sequence|source_account', re.IGNORECASE)
 
 
 class UnsafeCopy(ValueError):

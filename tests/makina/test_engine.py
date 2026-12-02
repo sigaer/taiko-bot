@@ -45,6 +45,9 @@ class PersistentCycle(unittest.TestCase):
         self.grant = fake_grant()
         self.now = START
         owners = {
+            # This fixture tests Journey orchestration, not native score input.
+            # Legacy's native path and economic isolation have dedicated tests.
+            'legacy.reconcile': lambda *args, **kwargs: {},
             'candidates.list_candidates': lambda grant: [s for s in grant.pool if s['chart'] not in grant.delisted],
             'candidates.invalid_reason': lambda spec, grant: '曲目已下架' if spec['chart'] in grant.delisted else None,
             'evidence.capture': lambda spec, grant: dict(sequence=grant.sequence, publication=grant.publication_id),

@@ -79,7 +79,7 @@ def install(entry):
             await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
                                 image=use_image, reply=reply)
             delivered = True
-            logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r1.2 visible_sha256={}',
+            logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r1.3 visible_sha256={}',
                         actor_ref, page, len(reply.controls), 'image' if use_image else 'text',
                         sha256(reply.text.encode()).hexdigest())
 

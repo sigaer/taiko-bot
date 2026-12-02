@@ -142,7 +142,9 @@ class CollectionLedger(unittest.TestCase):
         products = [t for t in TITLES if t.price]
         self.assertEqual((len(products),sum(t.price for t in products)), (9,2180))
         self.assertEqual(len(BY_NUMBER), len(BY_ID))
-        self.assertEqual({s.item_id for s in ACHIEVEMENTS if s.item_id}, {t.id for t in TITLES if not t.price})
+        from taiko_bot.makina.legacy_catalog import MILESTONES
+        self.assertEqual({s.item_id for s in (*ACHIEVEMENTS, *MILESTONES) if s.item_id},
+                         {t.id for t in TITLES if not t.price})
         with self.ledger.transaction() as c:
             self.income(c, sand=2180)
         for title in products:

@@ -134,8 +134,9 @@ def inventory(screen):
         panels.append(Panel('当前称号', equipped.name if equipped else '未装备',
                             equipped.description if equipped else '', '已装备' if equipped else '', bool(equipped)))
     for t in rows:
-        panels.append(Panel('星砂兑换' if t.price else '成就获得', t.name,
-                            f'{t.description}\n获得于 {t.acquired}', '已装备' if t.equipped else '可装备', t.equipped))
+        date_label = '称号收录于' if t.source == '履历里程碑' else '获得于'
+        panels.append(Panel(t.source or ('星砂兑换' if t.price else '成长成就'), t.name,
+                            f'{t.description}\n{date_label} {t.acquired}', '已装备' if t.equipped else '可装备', t.equipped))
         if not t.equipped:
             buttons.append((f'装备{t.name}', f'makina 试戴 {t.number}'))
     if not items:

@@ -23,7 +23,7 @@ def parse(text):
     if not ROUTE.fullmatch(text):
         return None
     tail = PREFIX.sub('', text, count=1).strip()
-    if tail in ('', '主页', '成长', '羁绊', '周计划', '帮助', '状态', '偏好', '方向', '强度'):
+    if tail in ('', '主页', '成长', '共同成长', '履历', '履历详情', '羁绊', '周计划', '帮助', '状态', '偏好', '方向', '强度'):
         return Command(tail or '主页')
     for label, verb, key in [('方向', 'focus', 'focus'), ('强度', 'intensity', 'intensities')]:
         head, _, choice = tail.partition(' ')
@@ -39,7 +39,7 @@ def parse(text):
         return Command(match[1], verb, int(match[2]))
     if tail == '结算':
         return Command(tail, 'settle')
-    match = re.fullmatch(r'(任务|委托|奖励|历史|选择练习|成就|回忆|商店|背包|称号)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
+    match = re.fullmatch(r'(任务|委托|奖励|历史|选择练习|成就|回忆|商店|背包|称号|履历成就)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
     if match:
         return Command('成就主题' if match[1] == '成就' else match[1], page=int(match[2] or 1))
     match = re.fullmatch(r'(详情|接受|放弃|替换)\s+#?([1-9][0-9]{0,15})', tail)

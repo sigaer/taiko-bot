@@ -4,6 +4,7 @@ import json
 from zoneinfo import ZoneInfo
 
 from .collection_projection import project_collection
+from .legacy_projection import project_legacy
 from .adaptive import CONFIG, level
 from .notices import Notice
 from .reason_codes import ReasonCode, reason_code
@@ -109,4 +110,4 @@ def project(command, data, catalog):
         data['rewards_total'], data['history_total'], NoticeDisplay(notice.code, notice.reason, notice.completed),
         focus if focus in CONFIG['focus'] else '均衡', intensity if intensity in CONFIG['intensities'] else '均衡',
         max(0, CONFIG['replacements'] - data.get('weekly_replacement_count', 0)), command.preference is not None,
-        project_collection(data, catalog))
+        project_collection(data, catalog), project_legacy(data))

@@ -101,6 +101,7 @@ class TitleDisplay:
     price: int | None
     acquired: str
     equipped: bool
+    source: str = ''
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +125,36 @@ class CollectionDisplay:
 
 
 @dataclass(frozen=True, slots=True)
+class LegacyMetricDisplay:
+    name: str
+    value: str
+    note: str
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyMilestoneDisplay:
+    family: str
+    name: str
+    goal: str
+    status: str
+    unlocked: bool
+    title: str = ''
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyDisplay:
+    origin: str = '从本次开始记录履历'
+    established: str = ''
+    observed: str = ''
+    source: str = '来源暂时无法核实'
+    comparison: str = ''
+    metrics: tuple[LegacyMetricDisplay, ...] = ()
+    baseline_metrics: tuple[LegacyMetricDisplay, ...] = ()
+    milestones: tuple[LegacyMilestoneDisplay, ...] = ()
+    announcement: str = ''
+
+
+@dataclass(frozen=True, slots=True)
 class ScreenDisplay:
     page: str
     page_index: int
@@ -141,6 +172,7 @@ class ScreenDisplay:
     exchanges_left: int = 2
     preference_saved: bool = False
     collection: CollectionDisplay = CollectionDisplay()
+    legacy: LegacyDisplay = LegacyDisplay()
 
 
 @dataclass(frozen=True, slots=True)

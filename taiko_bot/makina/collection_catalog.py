@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from importlib.resources import files
 import json
+from .legacy_catalog import TITLE_ROWS
 
 
 def catalog(name):
@@ -42,7 +43,7 @@ _items = catalog('collection')
 _rules = catalog('achievements')
 CATALOG_VERSION = _items['version']
 ACHIEVEMENT_VERSION = _rules['version']
-TITLES = tuple(Title(*row) for row in _items['titles'])
+TITLES = tuple(Title(*row) for row in (*_items['titles'], *TITLE_ROWS))
 BY_NUMBER = {title.number: title for title in TITLES}
 BY_ID = {title.id: title for title in TITLES}
 ACHIEVEMENTS = tuple(stages(_rules['families']))
