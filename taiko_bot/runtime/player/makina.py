@@ -1,5 +1,6 @@
 """Center-only registration on the existing player plugin and QQ reply transport."""
 import os
+import asyncio
 import json
 from hashlib import sha256
 from pathlib import Path
@@ -20,6 +21,8 @@ from taiko_bot.makina.diagnostics import error_diagnostics
 from taiko_bot.makina.reason_codes import ReasonCode
 from taiko_bot.makina.presentation import copy
 from taiko_bot.makina.presentation.safety import check_visible
+from taiko_bot.makina.presentation.image import available_font, render_text_image
+from taiko_bot.makina.presentation.models import RenderedReply
 from taiko_store.publication import PublicationError
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
 from .makina_keyboard import build_keyboard
@@ -29,12 +32,20 @@ class DeliveryFailed(RuntimeError):
     pass
 
 
-async def send_verified(helpers, matcher, event, text, verify, *, controls=()):
+async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False):
     check_visible(text, controls)
     if verify:
         matcher = AuthorizedDelivery(matcher, SimpleNamespace(verify_initial=verify), None)
+    keyboard = build_keyboard(controls)
+    if image:
+        center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
+        card = await asyncio.to_thread(render_text_image, RenderedReply(text, controls), available_font(center))
     try:
-        await helpers._finish_text_reply(matcher, event, text, quick_actions=False, keyboard=build_keyboard(controls))
+        if image:
+            await helpers._finish_image_reply(matcher, event, card, quick_actions=False,
+                markdown_image_name='makina', keyboard=keyboard)
+        else:
+            await helpers._finish_text_reply(matcher, event, text, quick_actions=False, keyboard=keyboard)
     except FinishedException:
         # The existing helper calls matcher.finish only after a successful send
         # (or with the primary OneBot message). Preserve its delivery semantics.
@@ -62,10 +73,11 @@ def install(entry):
         async def send(message, verify=None, *, controls=()):
             nonlocal delivered
             if not delivered:
-                await send_verified(helpers, matcher, event, message, verify, controls=controls)
+                use_image = page == '任务' and verify is not None
+                await send_verified(helpers, matcher, event, message, verify, controls=controls, image=use_image)
                 delivered = True
-                logger.info('Makina reply acknowledged actor={} command={} buttons={} copy=r0.5.1 visible_sha256={}',
-                            actor_ref, page, len(controls), sha256(message.encode()).hexdigest())
+                logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r0.5.1 visible_sha256={}',
+                            actor_ref, page, len(controls), 'image' if use_image else 'text', sha256(message.encode()).hexdigest())
 
         def diagnose(payload):
             logger.info('Makina diagnostics actor={} {}', actor_ref, json.dumps(payload, ensure_ascii=False))

@@ -77,7 +77,7 @@ class Vertical(unittest.TestCase):
         with self.assertRaises(NativeReadError):
             asyncio.run(w.command('真希奈 委托', switch))
         self.assertFalse(any(e['eventType'] == 'RecommendationDelivered' for e in w.fx.store.events()))
-        with self.assertRaisesRegex(NativeReadError, '单账号'):
+        with self.assertRaisesRegex(NativeReadError, 'merged'):
             asyncio.run(w.command('我的Makina'))
         w.fx.state.virtual = False
         mid = asyncio.run(w.list_ids())[0]
@@ -130,7 +130,7 @@ class Vertical(unittest.TestCase):
         # their original IDs. PB was first met BEFORE its own acceptance.
         w.play()
         w.fx.offer([])
-        self.assertIn('目标已达成', call(f'真希奈 接受 {mid}'))
+        self.assertIn('目标在接受前已经完成', call(f'真希奈 接受 {mid}'))
         self.assertIn('累计经验 0', call('我的Makina'))
         w.play()
         self.assertIn('完成 1 项', call('真希奈 结算'))
