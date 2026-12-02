@@ -48,11 +48,9 @@ def _verify_publication(private, publication):
             raise entry.TinfoUnavailable()
 
 
-async def _send_sheet(transport, event, image, receipt, *, controls=(), prefix_text=''):
-    from .makina_keyboard import build_keyboard
+async def _send_sheet(transport, event, image, receipt):
     try:
-        await entry.helpers._finish_image_reply(transport, event, image, markdown_image_name='recommendation',
-                                                keyboard=build_keyboard(controls), prefix_text=prefix_text)
+        await entry.helpers._finish_image_reply(transport, event, image, markdown_image_name='recommendation')
     except FinishedException:
         # NoneBot raises this after a successful matcher.finish().
         if receipt:
@@ -107,11 +105,4 @@ async def handle(operation, private, provider, matcher, event, monitor):
 
     receipt = partial(batches.deliver, batch_id, sheet.action_ids) if batch_id else None
     transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
-    from taiko_bot.makina.controls import RECOMMENDATION
-    enabled = owner and os.getenv('TAIKO_MAKINA_STATE')
-    prefix_text = ''
-    if enabled:
-        from taiko_bot.makina.recommendation_status import summary
-        prefix_text = await asyncio.to_thread(summary, enabled, player, sheet.action_ids)
-    await _send_sheet(transport, event, image, receipt,
-                     controls=RECOMMENDATION if enabled else (), prefix_text=prefix_text)
+    await _send_sheet(transport, event, image, receipt)

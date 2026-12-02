@@ -19,12 +19,14 @@ def _spec(item, category, kind, title, family, goal, predicate=None, action=None
 
 
 def _display_contract(card, grant):
-    if ((card.get('publicationId'), card.get('sequence'), card.get('fingerprint'), card.get('catalogRevision'))
-            != (grant.publication_id, grant.sequence, grant.fingerprint, grant.catalog_revision)):
+    if ((card.get('publicationId'), card.get('sequence'), card.get('fingerprint'))
+            != (grant.publication_id, grant.sequence, grant.fingerprint)):
         return None
     module = card.get('module')
     if (module not in _BEHAVIORS or not all(card.get(k) for k in ('actionId', 'batchId', 'chartId', 'kind', 'goal'))
-            or card['chartId'] not in grant.eligible):
+            or card['chartId'] not in grant.eligible
+            or not isinstance(card.get('catalogRevision'), str) or not card['catalogRevision']
+            or grant.action_status(card) != 'available'):
         return None
     stage = card.get('trainingStage')
     if module == 'specialist':

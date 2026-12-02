@@ -277,7 +277,17 @@ class NativeTests(unittest.TestCase):
         self.assertEqual([e["actionId"] for e in delivered], [old["actionId"]])
         fx.set_offered(12, False)
         with fx.reader.grant(fx.actor) as g:
-            self.assertEqual(g.actions(), ())
+            # The original recommendation catalog remains frozen. The native
+            # lease independently verifies today's catalog and current shelf.
+            cards = g.actions()
+            self.assertTrue(cards)
+            self.assertNotEqual(cards[0]['catalogRevision'], g.catalog_revision)
+            self.assertEqual(g.action_status(cards[0]), 'available')
+            forged = dict(cards[0], catalogRevision=g.catalog_revision)
+            self.assertEqual(g.action_status(forged), 'missing')
+        fx.set_offered(int(cards[0]['chartId'].split(':')[1]), False)
+        with fx.reader.grant(fx.actor) as g:
+            self.assertNotIn(cards[0]['chartId'], {card['chartId'] for card in g.actions()})
 
     def test_series_replays_only_verified_adjacent_source_objects(self):
         fx = self.fx

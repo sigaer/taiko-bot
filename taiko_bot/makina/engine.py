@@ -44,13 +44,13 @@ class GrowthEngine:
             validate()
         return totals
 
-    def _initialize(self, conn, grant, week, now):
+    def _initialize(self, conn, grant, week, now, pool):
         player = grant.player_id
         if conn.execute('SELECT 1 FROM cycle WHERE player=? AND week=?', (player, week)).fetchone():
             return False
         frozen = encode(publication(grant))
         crowns = crown_state(conn, player)
-        issued = select(self.rules, candidates.list_candidates(grant), crowns)
+        issued = select(self.rules, pool, crowns)
         valuation = evaluate_week(self.rules, [task(spec) for spec in issued], [], crowns.copy())
         end = week + 7 * 86400
         grace = end + self.rules['cycle']['grace_hours'] * 3600
@@ -93,24 +93,23 @@ class GrowthEngine:
         return '约好了！已记录当前基线，之后的有效变化才能完成任务。'
 
     def execute(self, grant, verb='view', mission_id=None, *, now, validate, page=1, page_size=8):
-        if verb not in ('view', 'accept', 'abandon', 'settle', 'refresh'):
+        if verb not in ('view', 'accept', 'abandon', 'settle'):
             raise ValueError('未知养成操作')
         if not isinstance(now, int) or not 1 <= page_size <= 100 or page < 1:
             raise ValueError('无效的时间或页码')
         validate()
         week = week_start(now)
         player = grant.player_id
+        pool = candidates.list_candidates(grant)
         with self.ledger.transaction() as conn:
             observe_player(conn, grant, now)
-            initialized = self._initialize(conn, grant, week, now)
+            initialized = self._initialize(conn, grant, week, now, pool)
+            from .plan_refresh import refresh
+            refresh(conn, grant, week, now, pool)
             notice = '真希奈记下了本周的起点。' if initialized else ''
             if verb in ('accept', 'abandon'):
                 notice = self._mission_command(conn, grant, week, now, verb, mission_id)
-            elif verb == 'refresh':
-                from .plan_refresh import refresh
-                notice = refresh(conn, grant, week, now, candidates.list_candidates(grant))
             elif verb == 'settle':
-                pool = candidates.list_candidates(grant)
                 cycles = conn.execute(
                     'SELECT c.* FROM cycle c WHERE player=? AND (closed_at IS NULL OR EXISTS('
                     'SELECT 1 FROM mission m WHERE m.player=c.player AND m.week=c.week '

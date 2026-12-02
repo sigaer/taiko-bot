@@ -320,9 +320,10 @@ class BatchStore:
                         )) AS assigned
                 FROM batches ORDER BY rowid DESC LIMIT 1
             """).fetchone()
-            expected = (grant.publication_id, grant.sequence, grant.fingerprint, grant.catalog_revision)
+            expected = (grant.publication_id, grant.sequence, grant.fingerprint)
             if (row is None or not row['assigned']
-                    or tuple(row[k] for k in ('snapshot', 'sequence', 'fingerprint', 'revision')) != expected):
+                    or not isinstance(row['revision'], str) or not row['revision']
+                    or tuple(row[k] for k in ('snapshot', 'sequence', 'fingerprint')) != expected):
                 return ()
             ids = json.loads(row['ids']) if row['ids'] is not None else None
             if (not isinstance(ids, list) or not all(isinstance(k, str) for k in ids)

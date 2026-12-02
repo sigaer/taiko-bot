@@ -18,7 +18,6 @@ HELP = """真希奈 · 指令手册
 「我的Makina」或「我的真希奈」打开主页。
 「真希奈 成长」「真希奈 羁绊」查看养成进度。
 「真希奈 周计划」「真希奈 任务 2」「真希奈 委托」查看计划或翻页。
-「真希奈 同步推荐」在本周尚未获得成长时同步未接受目标，已接受任务保留。
 「真希奈 详情 12」「真希奈 接受 12」「真希奈 放弃 12」操作指定编号。
 完成游玩、成绩源更新后，发送「真希奈 结算」核验证据。
 「真希奈 奖励」「真希奈 历史 2」查看流水。周一零时换周，宽限 24 小时。"""
@@ -39,8 +38,8 @@ def parse(text):
     tail = PREFIX.sub('', text, count=1).strip()
     if tail in ('', '主页', '成长', '羁绊', '周计划', '帮助', '状态'):
         return Command(tail or '主页')
-    if tail in ('结算', '同步推荐'):
-        return Command(tail, 'settle' if tail == '结算' else 'refresh')
+    if tail == '结算':
+        return Command(tail, 'settle')
     match = re.fullmatch(r'(任务|委托|奖励|历史)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
     if match:
         return Command(match[1], page=int(match[2] or 1))
@@ -136,7 +135,7 @@ def render(command, data, visible=()):
         for r in listed[start:start + PAGE_SIZE]:
             lines.append(_mission(r, True, visible, shown))
         if not listed:
-            lines.append('这一周还没有可核验的推荐目标。查看「推荐歌曲」后可「真希奈 同步推荐」。')
+            lines.append('这一周还没有可核验的推荐目标。推荐材料可用后会自动更新。')
         lines.append('用「真希奈 详情 编号」查看目标和接受方式。')
         return Reply('\n'.join(lines), tuple(dict.fromkeys(shown)))
     if page in ('详情', '接受', '放弃'):
@@ -164,8 +163,6 @@ def render(command, data, visible=()):
         return Reply(body, tuple(shown))
     if page == '结算':
         return Reply('真希奈 · 结算\n' + data['notice'] + '\n' + _week(c) + '\n' + _growth(p))
-    if page == '同步推荐':
-        return Reply('真希奈 · 同步推荐\n' + data['notice'] + '\n' + _week(c))
     if page == '奖励':
         total = data['rewards_total']
         lines = [f'奖励流水（本周）　{_pages(command, total)}', _week(c)]

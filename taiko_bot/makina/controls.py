@@ -1,10 +1,9 @@
 """Contextual command controls; every click goes through normal QQ authentication."""
 
 HOME = (('任务', '真希奈 任务'), ('周计划', '真希奈 周计划'),
-        ('推荐歌曲', '推荐歌曲'), ('同步推荐', '真希奈 同步推荐'),
+        ('推荐歌曲', '推荐歌曲'), ('主页', '我的Makina'),
         ('结算', '真希奈 结算'), ('奖励', '真希奈 奖励'),
         ('成长', '真希奈 成长'), ('羁绊', '真希奈 羁绊'))
-RECOMMENDATION = (('真希奈任务', '真希奈 任务'), ('同步任务', '真希奈 同步推荐'))
 
 
 def controls_for(command, state):

@@ -1,23 +1,31 @@
-"""Explicitly replan pending offers from current recommendations without resetting a profile."""
+"""Keep pending offers aligned with recommendations without resetting a profile."""
 import json
 
 from .ledger import activity, crown_state, encode
-from .planning import missions, select
+from .economy import evaluate_week
+from .planning import missions, select, task, value_cycle
 
 
 def refresh(conn, grant, week, now, pool):
     player = grant.player_id
     if not pool:
-        return '当前没有可核验的推荐目标，请先查看「推荐歌曲」并在材料可用后重试。'
+        return
     rows = missions(conn, player, week)
     earned = conn.execute('SELECT 1 FROM reward WHERE player=? AND week=? LIMIT 1', (player, week)).fetchone()
     if earned or any(row['status'] == 'completed' for row in rows):
-        return '本周已有完成记录或奖励，计划已冻结；下周会直接使用推荐目标。'
+        return
     cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
     if now >= cycle['end_at']:
-        return '本周已结束，未接受目标不再调整。'
+        return
     reserved = [row['spec'] for row in rows if row['status'] in ('accepted', 'abandoned')]
-    selected = select(json.loads(cycle['rules']), pool, crown_state(conn, player), reserved=reserved)
+    rules = json.loads(cycle['rules'])
+    selected = select(rules, pool, crown_state(conn, player), reserved=reserved)
+    prior = value_cycle(cycle, rows)
+    proposed = evaluate_week(rules, [task(spec) for spec in selected], [], json.loads(cycle['starting_crowns']))
+    if len(proposed['issued_behavior_categories']) < len(prior['issued_behavior_categories']):
+        # System removals still use settlement's audited invalidation path;
+        # an automatic display change cannot downgrade the frozen quality gate.
+        return
     desired = {encode(spec): spec for spec in selected if spec not in reserved}
     changed = 0
     for row in rows:
@@ -35,5 +43,3 @@ def refresh(conn, grant, week, now, pool):
     if changed:
         activity(conn, player, week, 'RecommendationPlanRefreshed', now,
                  '未接受目标已同步当前推荐，已接受基线与资产保留', grant.publication_id)
-        return '已同步当前推荐；已接受任务、独立基线和资产均已保留。'
-    return '本周任务已与当前推荐一致。'
