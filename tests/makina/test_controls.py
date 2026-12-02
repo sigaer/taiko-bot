@@ -13,9 +13,33 @@ from taiko_bot.runtime.player.center.messages import send_text_reply
 
 
 class ControlsTests(unittest.TestCase):
+    def test_task_navigation_and_every_button_use_makina_prefix(self):
+        from dataclasses import replace
+        from taiko_bot.makina.qq import parse
+        self.assertIn(('查看本周练习', 'makina 任务'), HOME)
+        self.assertIn(('查看本周委托', 'makina 委托'), HOME)
+        state = ScreenDisplay('home', 1, 1, ProfileDisplay(1, 0, 0, 80, 0, 1, 0, 0, 5),
+            WeekDisplay('11-30', '12-06', 0, 0, 5, '本周进行中'),
+            tuple(PracticeDisplay(i, copy.TRACKS['replay'], copy.STATUS['offered'], ChartDisplay(),
+                '再游玩一次', '游玩一次后更新成绩', False, 2) for i in range(1, 20)), (), (), 0, 0, NoticeDisplay())
+        for page in ('home', 'week', 'practices', 'commissions', 'detail', 'accept', 'abandon', 'settle', 'rewards', 'history'):
+            for index in (1, 2, 3):
+                controls = controls_for(replace(state, page=page, page_index=index))
+                self.assertLessEqual(len(controls), 10)
+                for _, command in controls:
+                    self.assertTrue(command == 'makina' or command.startswith('makina '))
+                    self.assertNotEqual(parse(command).page_name, '用法')
+        self.assertIn(('查看本周练习', 'makina 任务'), controls_for(replace(state, page='detail')))
+        self.assertNotIn('「真希奈 ', copy.HELP)
+        self.assertNotIn('我的Makina', copy.HELP)
+        for command in ('makina', 'makina 成长', 'makina 羁绊', 'makina 周计划', 'makina 任务 2',
+                        'makina 委托', 'makina 详情 16', 'makina 接受 16', 'makina 放弃 16',
+                        'makina 结算', 'makina 奖励', 'makina 历史', 'makina 帮助'):
+            self.assertNotEqual(parse(command).page_name, '用法')
+
     def test_button_caption_and_unsupported_client_copy_are_guarded(self):
         from taiko_bot.makina.presentation.safety import UnsafeCopy
-        for controls in ((('actionId', '我的Makina'),), (('查看练习详情', '真希奈 详情 chartId'),)):
+        for controls in ((('actionId', 'makina'),), (('查看练习详情', 'makina 详情 chartId'),)):
             with self.assertRaises(UnsafeCopy):
                 build_keyboard(controls)
 
@@ -26,15 +50,15 @@ class ControlsTests(unittest.TestCase):
             tuple(PracticeDisplay(i, copy.TRACKS['replay'], copy.STATUS['offered'], ChartDisplay(),
                 '再游玩一次', '游玩一次后更新成绩', False, 2) for i in range(1, 14)), (), (), 0, 0, NoticeDisplay())
         controls = controls_for(state)
-        self.assertIn(('查看练习详情 1', '真希奈 详情 1'), controls)
-        self.assertIn(('下一页', '真希奈 任务 2'), controls)
+        self.assertIn(('查看练习详情 1', 'makina 详情 1'), controls)
+        self.assertIn(('下一页', 'makina 任务 2'), controls)
         self.assertLessEqual(len(controls), 10)
         state = replace(state, page='detail')
         details = controls_for(state)
-        self.assertIn(('接受练习', '真希奈 接受 1'), details)
-        self.assertIn(('放弃练习', '真希奈 放弃 1'), details)
+        self.assertIn(('接受练习', 'makina 接受 1'), details)
+        self.assertIn(('放弃练习', 'makina 放弃 1'), details)
         state = replace(state, practices=(replace(state.practices[0], status=copy.STATUS['accepted']),))
-        self.assertNotIn(('接受练习', '真希奈 接受 1'), controls_for(state))
+        self.assertNotIn(('接受练习', 'makina 接受 1'), controls_for(state))
 
     def test_keyboard_and_markdown_are_one_reply_without_a_second_send(self):
         captured = []
