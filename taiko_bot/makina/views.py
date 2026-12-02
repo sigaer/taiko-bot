@@ -2,6 +2,7 @@
 from bisect import bisect_right
 import json
 
+from .plan_state import settings, exchanges
 from .planning import missions, nominal, value_cycle
 
 
@@ -38,6 +39,8 @@ def read_model(conn, player, week, now, notice, page, page_size):
         card['base_points'] = nominal(rules, row['spec'])
         cards.append(card)
     result = dict(profile=profile_view(conn, player, rules), cycle=value, missions=cards, notice=notice)
+    result['preferences'] = settings(conn, player)
+    result['weekly_replacement_count'] = len(exchanges(conn, player, week))
     for name, table in [('history', 'activity'), ('rewards', 'reward')]:
         # Oldest first: page boundaries stay stable as new entries are appended.
         where = 'WHERE player=? AND week=?' if name == 'rewards' else 'WHERE player=?'

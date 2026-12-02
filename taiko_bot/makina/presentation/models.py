@@ -22,6 +22,7 @@ class PracticeDisplay:
     growth: int
     feedback: ReasonCode = ReasonCode.NONE
     exposure_eligible: bool = False
+    level: str = '成长训练'
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +86,10 @@ class ScreenDisplay:
     rewards_total: int
     history_total: int
     notice: NoticeDisplay
+    focus: str = '均衡'
+    intensity: str = '均衡'
+    exchanges_left: int = 2
+    preference_saved: bool = False
 
 
 @dataclass(frozen=True, slots=True)

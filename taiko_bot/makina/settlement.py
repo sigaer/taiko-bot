@@ -4,21 +4,19 @@ import json
 from . import candidates, evidence
 from .reconciliation import histories, record_evidence
 from .ledger import activity, credit, crown_state, encode
-from .planning import available, missions, replacement, value_cycle
+from .planning import available, missions, value_cycle
+from .replacements import alternate, issue
 
 
 def adjust(conn, player, cycle, rows, lost, grant, now, pool, reason):
     week, mid = cycle['week'], lost['id']
-    alternate = replacement(cycle, rows, lost, pool, crown_state(conn, player))
-    status = 'replaced' if alternate else 'invalid'
-    conn.execute('UPDATE mission SET status=?,reason=? WHERE id=?', (status, reason, mid))
-    lost['status'] = status
-    if alternate:
-        cursor = conn.execute('INSERT INTO mission(player,week,spec,status,replaces) VALUES(?,?,?,?,?)',
-                              (player, week, encode(alternate), 'offered', mid))
+    candidate = alternate(cycle, rows, lost, pool, crown_state(conn, player))
+    if candidate:
+        rows.append(issue(conn, player, week, lost, candidate, reason))
         activity(conn, player, week, 'MissionReplaced', now, reason, grant.publication_id, mid)
-        rows.append(dict(id=cursor.lastrowid, spec=alternate, status='offered', replaces=mid))
     else:
+        conn.execute("UPDATE mission SET status='invalid',reason=? WHERE id=?", (reason, mid))
+        lost['status'] = 'invalid'
         activity(conn, player, week, 'CycleBudgetAdjusted', now, reason, grant.publication_id, mid)
 
 

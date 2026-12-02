@@ -119,28 +119,16 @@ class NativeTests(unittest.TestCase):
             native_binding(unavailable, self.fx.actor)
         self.assertNotIn("private", str(error.exception))
 
-    def test_first_use_automatically_invokes_the_existing_recommendation_owner(self):
+    def test_empty_display_does_not_rebuild_a_batch_or_revoke_the_native_lease(self):
         fx = self.fx
         inputs = fx.batches / 'inputs'
         inputs.mkdir(parents=True)
         (inputs / 'catalog.json').write_text('{}')
-        def calculate(*args, **kwargs):
-            kwargs['verify']()
-            return fx.offer([action(i) for i in range(1, 6)])
-        with patch('taiko_bot.portfolio.service.query', side_effect=calculate) as query, fx.reader.grant(fx.actor) as g:
-            self.assertTrue(g.actions())
-            self.assertTrue(g.actions())
-            query.assert_called_once()
-
-    def test_unavailable_new_recommendations_do_not_revoke_a_valid_native_lease(self):
-        fx = self.fx
-        inputs = fx.batches / 'inputs'
-        inputs.mkdir(parents=True)
-        (inputs / 'catalog.json').write_text('{}')
-        with patch('taiko_bot.portfolio.service.query', side_effect=ValueError('unavailable material')):
-            with self.assertLogs('taiko_bot.makina.recommendations', level='WARNING'), fx.reader.grant(fx.actor) as g:
-                self.assertEqual(g.actions(), ())
-                g.verify()
+        with patch('taiko_bot.portfolio.service.query') as query, fx.reader.grant(fx.actor) as grant:
+            self.assertEqual(grant.actions(), ())
+            grant.verify()
+            self.assertEqual(grant.actions(), ())
+            query.assert_not_called()
 
     def test_selected_owner_only_and_u0_fails_before_publication_io(self):
         fx = self.fx

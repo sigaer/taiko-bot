@@ -35,7 +35,7 @@ async def _worker(function, *args):
 
 def _prepare(engine, grant, command: Command, now):
     state = engine.execute(grant, command.verb, command.number, now=now,
-                           validate=grant.verify, page=command.page, page_size=PAGE_SIZE)
+                           validate=grant.verify, preference=command.preference, page=command.page, page_size=PAGE_SIZE)
     visible = set()
     if command.page_name in ('任务', '委托', '详情'):
         visible = {(action['batchId'], action['actionId']) for action in grant.actions()}

@@ -30,7 +30,8 @@ def fake_grant(player='native-1'):
         pool=[target('replay', 'r', 'play'), target('discovery', 'd', 'first'),
               target('score_growth', 's', 'pb'), target('specialist', 't', 'basic'),
               target('crown', 'c', 'milestone', before=0, after=1),
-              target('commission', 's', 'daily', behavior_category='score_growth')],
+              target('commission', 'commission-chart', 'daily', behavior_category='score_growth',
+                     action={'readiness': 'ready_now'})],
         delisted=set(), superseded=set(), grade='A', achieved=set(), when=None, observed_crown=1)
 
 
@@ -186,7 +187,7 @@ class PersistentCycle(unittest.TestCase):
         rows = self.accept_all()
         old_end = WEEK + 7 * 86400
         self.now = old_end + 300
-        self.advance(2, ['r', 'd', 's'], when=old_end-10)
+        self.advance(2, ['r', 'd', 's', 'commission-chart'], when=old_end-10)
         during_grace = self.call('settle')
         self.assertEqual(during_grace['cycle']['start'], old_end)
         self.assertGreater(during_grace['profile']['exp'], 0)
@@ -241,7 +242,7 @@ class PersistentCycle(unittest.TestCase):
             target('score_growth', 's', 'pb'), target('commission', 's', 'growth', behavior_category='score_growth'),
         ]
         issued = [r['spec'] for r in self.call()['missions']]
-        self.assertEqual([(r['chart'], r['kind']) for r in issued if r['category'] == 'commission'], [('s', 'growth')])
+        self.assertEqual([r['chart'] for r in issued], ['r', 's'])
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
         unsafe = self.path.with_name('linked.sqlite')
         unsafe.symlink_to(self.path)
@@ -264,7 +265,7 @@ class PersistentCycle(unittest.TestCase):
         self.call('accept', commission['id'])
         self.grant.superseded.add(score['spec']['chart'])
         self.now += 60
-        self.advance(2, ['s'])
+        self.advance(2, ['s', 'commission-chart'])
         self.assertEqual(self.call()['rewards_total'], 0)
         after = self.call('settle')
         states = {row['id']: row['status'] for row in after['missions']}

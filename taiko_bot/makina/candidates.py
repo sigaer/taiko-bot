@@ -66,7 +66,7 @@ def list_candidates(grant):
     pool, counts, seen = [], Counter(), set()
 
     def offer(item, spec):
-        key = (spec['category'], spec['kind'], spec['family'])
+        key = (spec['category'], spec['kind'], spec['action']['actionId'])
         if key in seen or counts[key[:2]] >= _FAMILY_POOL_LIMIT or accept_reason(spec, item):
             return
         pool.append(spec)

@@ -3,6 +3,7 @@ from datetime import datetime
 import json
 from zoneinfo import ZoneInfo
 
+from .adaptive import CONFIG, level
 from .notices import Notice
 from .reason_codes import ReasonCode, reason_code
 from .presentation import copy
@@ -61,7 +62,7 @@ def _practice(row, catalog):
         copy.STATUS.get(row['status'], '暂时无法继续'), chart, goal, condition,
         bool(spec.get('action')), row['base_points'], feedback,
         bool(known_goal and chart.name and chart.difficulty and chart.stars
-             and (spec.get('behavior_category') or spec['category']) not in ('replay', 'discovery')))
+             and (spec.get('behavior_category') or spec['category']) not in ('replay', 'discovery')), copy.LEVELS[level(spec)])
 
 
 def _record_chart(row, catalog):
@@ -98,9 +99,12 @@ def project(command, data, catalog):
     notice = data['notice']
     if not isinstance(notice, Notice):
         raise TypeError('business notice must be a Notice DTO')
-    return ScreenDisplay(copy.PAGES.get(command.page_name, 'help'), command.page, command.number,
+    focus, intensity = data.get('preferences', ('均衡', '均衡'))
+    return ScreenDisplay(copy.PAGES.get(command.page_name, 'help'), command.page, notice.replacement_number or command.number,
         profile, week, tuple(_practice(row, catalog) for row in data['missions']),
         tuple(_reward(row, catalog) for row in data['rewards']),
         tuple(HistoryDisplay(_day(row['at']), copy.EVENTS.get(row['kind'], '成长记录已更新。'), _record_chart(row, catalog))
               for row in data['history']),
-        data['rewards_total'], data['history_total'], NoticeDisplay(notice.code, notice.reason, notice.completed))
+        data['rewards_total'], data['history_total'], NoticeDisplay(notice.code, notice.reason, notice.completed),
+        focus if focus in CONFIG['focus'] else '均衡', intensity if intensity in CONFIG['intensities'] else '均衡',
+        max(0, CONFIG['replacements'] - data.get('weekly_replacement_count', 0)), command.preference is not None)

@@ -1,13 +1,14 @@
 """The single vocabulary for Makina text, feedback and button labels."""
 from ..reason_codes import NoticeCode, ReasonCode
 
+LEVELS = {'daily': '日常陪伴', 'growth': '成长训练', 'stretch': '特别挑战'}
 TRACKS = {'replay': '回访练习', 'discovery': '新谱探索', 'score_growth': '成绩提升',
           'specialist': '专项练习', 'crown': '皇冠挑战', 'commission': '本周委托'}
 STATUS = {'offered': '等你开始', 'accepted': '正在练习', 'completed': '已完成',
           'abandoned': '已放下', 'invalid': '暂时无法继续', 'replaced': '已换上新练习', 'expired': '本周已结束'}
 STAGES = ('初次出发', '渐入节奏', '稳步前行', '默契相伴', '闪耀一周')
 DIFFICULTIES = {1: '简单谱', 2: '普通谱', 3: '困难谱', 4: '鬼谱', 5: '里谱'}
-PAGES = {'主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
+PAGES = {'偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
          '任务': 'practices', '委托': 'commissions', '详情': 'detail', '接受': 'accept', '放弃': 'abandon',
          '结算': 'settle', '奖励': 'rewards', '历史': 'history'}
 FEEDBACK = {
@@ -34,6 +35,8 @@ FEEDBACK = {
 NATIVE_ERRORS = {'unbound': ReasonCode.UNBOUND, 'merged': ReasonCode.SINGLE_ACCOUNT_REQUIRED,
                  'unavailable': ReasonCode.SCORE_UNAVAILABLE, 'changed': ReasonCode.ACCOUNT_CHANGED}
 EVENTS = {
+    'PlayerExchange': '一起换了一项本周练习。',
+    'PreferencesUpdated': '更新了练习偏好。',
     'CycleIssued': '本周的练习计划已准备好，从现在开始一起积累成长。',
     'MissionAccepted': '约好了一项练习。',
     'MissionAbandoned': '放下了一项练习。',
@@ -51,6 +54,7 @@ EVENTS = {
 HELP = '''真希奈 · 一起练习
 发送「makina」打开主页，点「查看本周练习」选择练习，再点详情。
 约好练习后去游玩，更新成绩，再点「核验进度」。
+「makina 偏好」可以选择练习方向与强度。练习详情中可以替换，每周两次。
 「makina 成长」「makina 羁绊」查看一路积累的成长。
 「makina 任务」「makina 委托」查看选曲；可在末尾加页码翻页。
 「makina 详情 编号」「makina 接受 编号」「makina 放弃 编号」也可以直接发送。
@@ -73,6 +77,10 @@ def feedback(code):
 def notice_text(notice):
     messages = {
         NoticeCode.NONE: '',
+        NoticeCode.EXCHANGED: '换好了！去本周练习看看新的选曲吧。',
+        NoticeCode.EXCHANGE_EMPTY: '目前没有合适的同类练习可换，本次没有使用次数。',
+        NoticeCode.EXCHANGE_LIMIT: '这周的两次替换机会都用过啦，下周可以再换。',
+        NoticeCode.EXCHANGE_ACCEPTED: '这项练习已经约好了。想换的话，请先点「放弃练习」。',
         NoticeCode.INITIALIZED: '本周的练习准备好了，从今天开始一起积累成长。',
         NoticeCode.PRACTICE_NOT_FOUND: MISSING_PRACTICE,
         NoticeCode.ALREADY_HANDLED: '这项练习的状态已经更新，回到计划再看看吧。',

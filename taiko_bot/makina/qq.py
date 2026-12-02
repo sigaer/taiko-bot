@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 import re
 
+from .adaptive import CONFIG
+
 ROUTE = re.compile(r'^/?(?:我的\s*(?:Makina|真希奈)|Makina|真希奈)(?:\s.*)?$', re.I)
 PREFIX = re.compile(r'^/?(?:我的\s*)?(?:Makina|真希奈)', re.I)
 PAGE_SIZE = 6
@@ -13,6 +15,7 @@ class Command:
     verb: str = 'view'
     number: int | None = None
     page: int = 1
+    preference: str | None = None
 
 
 def parse(text):
@@ -20,14 +23,18 @@ def parse(text):
     if not ROUTE.fullmatch(text):
         return None
     tail = PREFIX.sub('', text, count=1).strip()
-    if tail in ('', '主页', '成长', '羁绊', '周计划', '帮助', '状态'):
+    if tail in ('', '主页', '成长', '羁绊', '周计划', '帮助', '状态', '偏好', '方向', '强度'):
         return Command(tail or '主页')
+    for label, verb, key in [('方向', 'focus', 'focus'), ('强度', 'intensity', 'intensities')]:
+        head, _, choice = tail.partition(' ')
+        if head == label and choice.strip() in CONFIG[key]:
+            return Command(label, verb, preference=choice.strip())
     if tail == '结算':
         return Command(tail, 'settle')
     match = re.fullmatch(r'(任务|委托|奖励|历史)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
     if match:
         return Command(match[1], page=int(match[2] or 1))
-    match = re.fullmatch(r'(详情|接受|放弃)\s+#?([1-9][0-9]{0,15})', tail)
+    match = re.fullmatch(r'(详情|接受|放弃|替换)\s+#?([1-9][0-9]{0,15})', tail)
     if match:
-        return Command(match[1], {'详情': 'view', '接受': 'accept', '放弃': 'abandon'}[match[1]], int(match[2]))
+        return Command(match[1], {'详情': 'view', '接受': 'accept', '放弃': 'abandon', '替换': 'replace'}[match[1]], int(match[2]))
     return Command('用法')

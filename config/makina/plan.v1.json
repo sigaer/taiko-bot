@@ -1,0 +1,8 @@
+{
+  "version": "makina.plan/1.0",
+  "intensities": {"轻松": [60, 30, 10], "均衡": [50, 35, 15], "挑战": [35, 45, 20]},
+  "focus": {"均衡": null, "探索": "discovery", "成绩": "score_growth", "专项": "specialist", "皇冠": "crown"},
+  "weights": {"default": 100, "preferred": 125, "other": 90},
+  "weekly_slots": 12, "challenge_limit": 2, "replacements": 2,
+  "history_weeks": 4, "adaptive_min_completed": 2, "adaptive_percent": 70
+}

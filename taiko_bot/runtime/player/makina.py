@@ -76,7 +76,7 @@ def install(entry):
                 use_image = page == '任务' and verify is not None
                 await send_verified(helpers, matcher, event, message, verify, controls=controls, image=use_image)
                 delivered = True
-                logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r0.5.1 visible_sha256={}',
+                logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r1.0 visible_sha256={}',
                             actor_ref, page, len(controls), 'image' if use_image else 'text', sha256(message.encode()).hexdigest())
 
         def diagnose(payload):

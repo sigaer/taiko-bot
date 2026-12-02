@@ -4,9 +4,11 @@ import json
 from zoneinfo import ZoneInfo
 
 from . import candidates, evidence
-from .economy import evaluate_week, load_rules
+from .economy import load_rules
 from .ledger import Ledger, activity, balances, crown_state, encode, observe_player, publication
-from .planning import select, task
+from .plan_refresh import refresh
+from .plan_state import set_preference
+from .replacements import exchange
 from .settlement import settle_cycle
 from .views import read_model
 from .notices import Notice
@@ -46,21 +48,17 @@ class GrowthEngine:
             validate()
         return totals
 
-    def _initialize(self, conn, grant, week, now, pool):
+    def _initialize(self, conn, grant, week, now):
         player = grant.player_id
         if conn.execute('SELECT 1 FROM cycle WHERE player=? AND week=?', (player, week)).fetchone():
             return False
         frozen = encode(publication(grant))
         crowns = crown_state(conn, player)
-        issued = select(self.rules, pool, crowns)
-        valuation = evaluate_week(self.rules, [task(spec) for spec in issued], [], crowns.copy())
         end = week + 7 * 86400
         grace = end + self.rules['cycle']['grace_hours'] * 3600
         conn.execute('INSERT INTO cycle(player,week,end_at,grace_end,frozen_publication,rules,'
                      'starting_crowns,original_cap) VALUES(?,?,?,?,?,?,?,?)',
-                     (player, week, end, grace, frozen, encode(self.rules), encode(crowns), valuation['raw_cap']))
-        conn.executemany("INSERT INTO mission(player,week,spec,status) VALUES(?,?,?,'offered')",
-                         [(player, week, encode(spec)) for spec in issued])
+                     (player, week, end, grace, frozen, encode(self.rules), encode(crowns), 0))
         activity(conn, player, week, 'CycleIssued', now, '已冻结本周计划与成长基线', grant.publication_id)
         return True
 
@@ -95,8 +93,8 @@ class GrowthEngine:
                  grant.publication_id, row['id'])
         return Notice(NoticeCode.ACCEPTED)
 
-    def execute(self, grant, verb='view', mission_id=None, *, now, validate, page=1, page_size=8):
-        if verb not in ('view', 'accept', 'abandon', 'settle'):
+    def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8):
+        if verb not in ('view', 'accept', 'abandon', 'settle', 'focus', 'intensity', 'replace'):
             raise ValueError('未知养成操作')
         if not isinstance(now, int) or not 1 <= page_size <= 100 or page < 1:
             raise ValueError('无效的时间或页码')
@@ -106,12 +104,15 @@ class GrowthEngine:
         pool = candidates.list_candidates(grant)
         with self.ledger.transaction() as conn:
             observe_player(conn, grant, now)
-            initialized = self._initialize(conn, grant, week, now, pool)
-            from .plan_refresh import refresh
-            refresh(conn, grant, week, now, pool)
+            initialized = self._initialize(conn, grant, week, now)
+            if verb in ('focus', 'intensity'):
+                set_preference(conn, player, week, verb, preference, now)
+            refresh(conn, grant, week, now, pool, initial=initialized)
             notice = Notice(NoticeCode.INITIALIZED if initialized else NoticeCode.NONE)
             if verb in ('accept', 'abandon'):
                 notice = self._mission_command(conn, grant, week, now, verb, mission_id)
+            elif verb == 'replace':
+                notice = exchange(conn, player, week, mission_id, now, pool)
             elif verb == 'settle':
                 cycles = conn.execute(
                     'SELECT c.* FROM cycle c WHERE player=? AND (closed_at IS NULL OR EXISTS('

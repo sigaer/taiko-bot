@@ -40,7 +40,7 @@ def _chart(chart):
 
 
 def _practice(row, *, detail=False):
-    lines = [f'练习 {row.number} · {row.category} · {row.status}', _chart(row.chart), row.goal]
+    lines = [f'练习 {row.number} · {row.level} · {row.category} · {row.status}', _chart(row.chart), row.goal]
     if detail:
         if row.recommended:
             lines.append('来自本周为你挑选的歌曲。')
@@ -53,8 +53,19 @@ def _practice(row, *, detail=False):
 
 def _render(screen):
     p, week, page = screen.profile, screen.week, screen.page
+    prefs = f'练习方向 · {screen.focus}　任务强度 · {screen.intensity}'
+    if page in ('preferences', 'focus', 'intensity'):
+        lines = ['真希奈 · 练习偏好', prefs, f'本周还可以替换 {screen.exchanges_left} 次练习。']
+        if screen.preference_saved:
+            lines.append('记下啦。我们会按这个选择安排还没约好的练习。')
+        if page == 'focus':
+            lines.append('想往哪个方向练习？选一个你感兴趣的方向吧。')
+        elif page == 'intensity':
+            lines.append('想轻松一些，还是试着往前走一步？')
+        return '\n'.join(lines)
     if page == 'home':
         body = '真希奈 · 一起练习吧\n' + _growth(p) + '\n' + _bond(p) + '\n' + _week(week)
+        body += '\n' + prefs
         if screen.notice.code == NoticeCode.INITIALIZED:
             body += '\n' + copy.notice_text(screen.notice)
         return body
@@ -63,15 +74,15 @@ def _render(screen):
     if page == 'bond':
         return '真希奈 · 我们的羁绊\n' + _bond(p) + '\n一起练习的日子，会慢慢积累成我们的羁绊。'
     if page == 'week':
-        counts = Counter(row.category for row in screen.practices
-                         if row.status not in (copy.STATUS['replaced'], copy.STATUS['invalid']))
-        lines = ['真希奈 · 本周计划', _week(week)]
+        counts = Counter(row.level for row in screen.practices
+                         if row.status not in (copy.STATUS['replaced'], copy.STATUS['invalid'], copy.STATUS['abandoned']))
+        lines = ['真希奈 · 本周计划', _week(week), prefs]
         if week.available_stages:
             lines.append('本周成长阶段：' + '、'.join(copy.STAGES[:week.available_stages]))
         else:
             lines.append('先慢慢积累本周成长，新的练习准备好后会出现在这里。')
         lines.extend(label + (' · ' + str(counts[label]) + ' 项' if counts[label] else ' · 暂无适合的练习')
-                     for label in copy.TRACKS.values())
+                     for label in copy.LEVELS.values())
         return '\n'.join(lines)
     if page in ('practices', 'commissions'):
         rows = listed_practices(screen)
@@ -81,15 +92,28 @@ def _render(screen):
         if not rows:
             lines.append(copy.EMPTY_PRACTICES)
         return '\n\n'.join(lines)
-    if page in ('detail', 'accept', 'abandon'):
+    if page in ('detail', 'accept', 'abandon', 'replace'):
         row = next((row for row in screen.practices if row.number == screen.selected_practice), None)
-        lines = [_practice(row, detail=page == 'detail') if row else copy.MISSING_PRACTICE]
+        if page == 'replace' and screen.notice.code == NoticeCode.EXCHANGED:
+            lines = [f'新的练习 {row.number} · {row.level}' if row else copy.MISSING_PRACTICE]
+        else:
+            lines = [_practice(row, detail=page == 'detail') if row else copy.MISSING_PRACTICE]
+        if page in ('detail', 'replace'):
+            lines.append(f'本周剩余替换次数 · {screen.exchanges_left}')
         notice = copy.notice_text(screen.notice)
         if notice and notice != lines[0]:
             lines.append(notice)
         return '\n'.join(lines)
     if page == 'settle':
-        return '真希奈 · 练习进度\n' + copy.notice_text(screen.notice) + '\n' + _week(week) + '\n' + _growth(p)
+        completed = [row for row in screen.practices if row.status == copy.STATUS['completed']]
+        encouragement = ''
+        if screen.notice.completed and len({row.category for row in completed}) > 1:
+            encouragement = '\n这周已经试过好几种练习了，一起把这些收获记下来吧。'
+        elif screen.notice.completed and len(completed) >= 2:
+            encouragement = '\n又一起完成了一项练习，慢慢累积也很棒。'
+        elif screen.notice.completed:
+            encouragement = '\n这周的第一项练习完成啦。'
+        return '真希奈 · 练习进度\n' + copy.notice_text(screen.notice) + encouragement + '\n' + _week(week) + '\n' + _growth(p)
     if page == 'rewards':
         lines = ['真希奈 · 本周收获 · ' + _pages(screen.page_index, screen.rewards_total)]
         for reward in screen.rewards:
