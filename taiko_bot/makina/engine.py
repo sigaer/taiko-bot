@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import json
 from zoneinfo import ZoneInfo
 
-from . import candidates, evidence
+from . import achievements, candidates, collection, evidence
 from .economy import load_rules
 from .ledger import Ledger, activity, balances, crown_state, encode, observe_player, publication
 from .plan_refresh import refresh
@@ -94,7 +94,8 @@ class GrowthEngine:
         return Notice(NoticeCode.ACCEPTED)
 
     def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8):
-        if verb not in ('view', 'accept', 'abandon', 'settle', 'focus', 'intensity', 'replace'):
+        if verb not in ('view', 'accept', 'abandon', 'settle', 'focus', 'intensity', 'replace',
+                        'quote', 'purchase', 'equip', 'unequip'):
             raise ValueError('未知养成操作')
         if not isinstance(now, int) or not 1 <= page_size <= 100 or page < 1:
             raise ValueError('无效的时间或页码')
@@ -105,6 +106,8 @@ class GrowthEngine:
         with self.ledger.transaction() as conn:
             observe_player(conn, grant, now)
             initialized = self._initialize(conn, grant, week, now)
+            counts, unlocked, inherited = achievements.reconcile(conn, player, week, now, self.rules, legacy=True)
+            added = []
             if verb in ('focus', 'intensity'):
                 set_preference(conn, player, week, verb, preference, now)
             refresh(conn, grant, week, now, pool, initial=initialized)
@@ -120,6 +123,12 @@ class GrowthEngine:
                     "AND m.status='expired' AND m.pending_evidence=1 AND m.baseline IS NOT NULL)) ORDER BY week", (player,)).fetchall()
                 count = sum(settle_cycle(conn, player, cycle, grant, now, pool) for cycle in cycles)
                 notice = Notice(NoticeCode.SETTLED, completed=count)
+                counts, unlocked, added = achievements.reconcile(conn, player, week, now, self.rules, legacy=False)
+            outcome = collection.act(conn, player, verb, mission_id, now)
             result = read_model(conn, player, week, now, notice, page, page_size)
+            inventory, equipped = collection.holdings(conn, player)
+            result.update(achievement_counts=counts, unlocked=unlocked, inherited=inherited, added=added,
+                          inventory=inventory, equipped=equipped, collection_outcome=outcome,
+                          available_sand=collection.available_sand(conn, player))
             validate()  # last operation before COMMIT while native shared lease is held
         return result

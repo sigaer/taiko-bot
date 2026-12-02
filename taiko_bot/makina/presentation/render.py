@@ -3,7 +3,7 @@ from collections import Counter
 from itertools import groupby
 from ..reason_codes import NoticeCode
 
-from . import copy
+from . import collection, copy
 from .controls import HOME, PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
 from .models import RenderedReply, ScreenDisplay
 from .safety import check_visible
@@ -66,12 +66,12 @@ def _render(screen):
         return '\n'.join(lines)
     if page == 'home':
         body = '真希奈 · 一起练习吧\n' + _growth(p) + '\n' + _bond(p) + '\n' + _week(week)
-        body += '\n' + prefs
+        body += '\n' + prefs + '\n' + collection.collection_summary(screen.collection)
         if screen.notice.code == NoticeCode.INITIALIZED:
             body += '\n' + copy.notice_text(screen.notice)
         return body
     if page == 'growth':
-        return '真希奈 · 成长档案\n' + _growth(p)
+        return '真希奈 · 成长档案\n' + _growth(p) + '\n' + collection.collection_summary(screen.collection)
     if page == 'bond':
         return '真希奈 · 我们的羁绊\n' + _bond(p) + '\n一起练习的日子，会慢慢积累成我们的羁绊。'
     if page == 'week':
@@ -149,7 +149,10 @@ def _render(screen):
 def render(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina renderer requires a ScreenDisplay DTO')
-    reply = RenderedReply(_render(screen), controls_for(screen))
+    page = collection.PAGES.get(screen.page)
+    reply = page(screen) if page else RenderedReply(_render(screen), controls_for(screen))
+    parts = (screen.collection.feedback, reply.text, screen.collection.announcement)
+    reply = RenderedReply('\n'.join(dict.fromkeys(p for p in parts if p)), reply.controls)
     check_visible(reply.text, reply.controls)
     return reply
 

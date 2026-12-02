@@ -74,6 +74,45 @@ class NoticeDisplay:
 
 
 @dataclass(frozen=True, slots=True)
+class StageDisplay:
+    name: str
+    threshold: int
+    unlocked: bool
+    inherited: bool
+    title: str
+
+
+@dataclass(frozen=True, slots=True)
+class FamilyDisplay:
+    number: int
+    name: str
+    theme: str
+    rule: str
+    unit: str
+    progress: int
+    stages: tuple[StageDisplay, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TitleDisplay:
+    number: int
+    name: str
+    description: str
+    price: int | None
+    acquired: str
+    equipped: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CollectionDisplay:
+    families: tuple[FamilyDisplay, ...] = ()
+    titles: tuple[TitleDisplay, ...] = ()
+    feedback: str = ''
+    announcement: str = ''
+    needs_review: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ScreenDisplay:
     page: str
     page_index: int
@@ -90,6 +129,7 @@ class ScreenDisplay:
     intensity: str = '均衡'
     exchanges_left: int = 2
     preference_saved: bool = False
+    collection: CollectionDisplay = CollectionDisplay()
 
 
 @dataclass(frozen=True, slots=True)

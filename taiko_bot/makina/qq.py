@@ -29,9 +29,17 @@ def parse(text):
         head, _, choice = tail.partition(' ')
         if head == label and choice.strip() in CONFIG[key]:
             return Command(label, verb, preference=choice.strip())
+    if tail == '卸下称号':
+        return Command(tail, 'unequip')
+    if tail == '成就详情':
+        return Command(tail)
+    match = re.fullmatch(r'(成就详情|商品|兑换|确认兑换|装备)\s+#?([1-9][0-9]{0,5})', tail)
+    if match:
+        verb = {'商品': 'quote', '兑换': 'purchase', '确认兑换': 'purchase', '装备': 'equip'}.get(match[1], 'view')
+        return Command(match[1], verb, int(match[2]))
     if tail == '结算':
         return Command(tail, 'settle')
-    match = re.fullmatch(r'(任务|委托|奖励|历史|选择练习)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
+    match = re.fullmatch(r'(任务|委托|奖励|历史|选择练习|成就|商店|背包|称号)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
     if match:
         return Command(match[1], page=int(match[2] or 1))
     match = re.fullmatch(r'(详情|接受|放弃|替换)\s+#?([1-9][0-9]{0,15})', tail)

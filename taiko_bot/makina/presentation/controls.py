@@ -1,6 +1,6 @@
 """Contextual player controls, built only from display DTOs."""
 from ..adaptive import CONFIG
-from . import copy
+from . import collection, copy
 from .models import ScreenDisplay
 
 PRACTICE_PAGE_SIZE = 3
@@ -28,6 +28,9 @@ def practice_page(screen):
 def controls_for(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina controls require a ScreenDisplay DTO')
+    if screen.page == 'home':
+        return HOME[:4] + (HOME[6], collection.ACHIEVEMENTS, collection.SHOP, collection.BAG,
+                           collection.TITLES, ('成长档案', 'makina 成长'))
     if screen.page == 'preferences':
         return (('练习方向', 'makina 方向'), ('任务强度', 'makina 强度'), ('返回主页', 'makina'))
     if screen.page in ('focus', 'intensity'):

@@ -1,0 +1,37 @@
+"""Select public names, user-facing numbers and dates from trusted catalogs only."""
+from datetime import datetime
+from itertools import groupby
+from zoneinfo import ZoneInfo
+
+from .collection_catalog import ACHIEVEMENTS, BY_ID, TITLES
+from .presentation import copy
+from .presentation.models import CollectionDisplay, FamilyDisplay, StageDisplay, TitleDisplay
+
+
+def project_collection(data):
+    unlocked = data.get('unlocked', {})
+    counts = data.get('achievement_counts', {})
+    families = []
+    for number, (key, grouped) in enumerate(groupby(ACHIEVEMENTS, key=lambda s: s.family), 1):
+        stages = tuple(grouped)
+        first = stages[0]
+        rows = tuple(StageDisplay(s.name, s.threshold, s.id in unlocked, bool(unlocked.get(s.id)),
+                                  BY_ID[s.item_id].name if s.item_id else '') for s in stages)
+        families.append(FamilyDisplay(number, first.family_name, first.theme, first.rule, first.unit,
+                                      counts.get(key, 0), rows))
+    inventory = data.get('inventory', {})
+    titles = tuple(TitleDisplay(t.number, t.name, t.description, t.price,
+                   datetime.fromtimestamp(inventory[t.id], ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d')
+                   if t.id in inventory else '', t.id == data.get('equipped')) for t in TITLES)
+    notices = []
+    for key, lead in [('inherited', '根据此前已验证的成长记录解锁'), ('added', '新成就')]:
+        newly_unlocked = set(data.get(key, ()))
+        stages = [s for s in ACHIEVEMENTS if s.id in newly_unlocked]
+        if stages:
+            text = '、'.join(s.name for s in stages[:3])
+            notices.append(f'{lead} · {text}' + (f' 等 {len(stages)} 项' if len(stages) > 3 else ''))
+            earned = list(dict.fromkeys(BY_ID[s.item_id].name for s in stages if s.item_id))
+            if earned:
+                notices.append('称号入包 · ' + '、'.join(earned))
+    return CollectionDisplay(tuple(families), titles, copy.COLLECTION_FEEDBACK.get(data.get('collection_outcome'), ''),
+                             '\n'.join(notices), data.get('collection_outcome') == 'review')

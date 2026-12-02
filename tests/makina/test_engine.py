@@ -140,8 +140,12 @@ class PersistentCycle(unittest.TestCase):
             self.call('settle', validate=check)
         self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
         self.assertEqual(self.sql('SELECT COUNT(*) FROM evidence_event'), [(0,)])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM achievement_unlock'), [(0,)])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM inventory_entitlement'), [(0,)])
         with ThreadPoolExecutor(max_workers=5) as pool:
             outcomes = list(pool.map(lambda _: self.call('settle'), range(5)))
+        self.assertEqual(sum('practice_1' in row['added'] for row in outcomes), 1)
+        self.assertEqual(self.sql('SELECT DISTINCT legacy_verified FROM achievement_unlock'), [(0,)])
         self.assertEqual({row['profile']['exp'] for row in outcomes}, {100})
         self.assertEqual(self.engine.rebuild('native-1'), dict(exp=100, sand=80, bond=0))
         self.assertEqual(self.sql('SELECT COUNT(*) FROM reward WHERE tier IS NOT NULL'), [(5,)])

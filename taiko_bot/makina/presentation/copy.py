@@ -8,7 +8,9 @@ STATUS = {'offered': '等你开始', 'accepted': '正在练习', 'completed': '�
           'abandoned': '已放下', 'invalid': '暂时无法继续', 'replaced': '已换上新练习', 'expired': '本周已结束'}
 STAGES = ('初次出发', '渐入节奏', '稳步前行', '默契相伴', '闪耀一周')
 DIFFICULTIES = {1: '简单谱', 2: '普通谱', 3: '困难谱', 4: '鬼谱', 5: '里谱'}
-PAGES = {'选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
+PAGES = {'成就': 'achievements', '成就详情': 'achievement_detail', '商店': 'shop', '商品': 'product',
+         '兑换': 'product', '确认兑换': 'product', '背包': 'inventory', '称号': 'titles',
+         '装备': 'titles', '卸下称号': 'titles', '选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
          '任务': 'practices', '委托': 'commissions', '详情': 'detail', '接受': 'accept', '放弃': 'abandon',
          '结算': 'settle', '奖励': 'rewards', '历史': 'history'}
 FEEDBACK = {
@@ -34,7 +36,16 @@ FEEDBACK = {
 }
 NATIVE_ERRORS = {'unbound': ReasonCode.UNBOUND, 'merged': ReasonCode.SINGLE_ACCOUNT_REQUIRED,
                  'unavailable': ReasonCode.SCORE_UNAVAILABLE, 'changed': ReasonCode.ACCOUNT_CHANGED}
+COLLECTION_FEEDBACK = {
+    'missing': '没找到这件商品，回商店看看吧。',
+    'purchased': '兑换成功！称号已收入你的永久收藏。',
+    'equipped': '称号已经戴好啦，回主页看看吧。',
+    'unequipped': '已卸下称号，收藏仍在背包里。',
+    'unowned': '还没有收藏这个称号，可以先去看看获得条件。',
+}
 EVENTS = {
+    'LegacyAchievement': '根据此前已验证的成长记录解锁了永久成就。',
+    'AchievementUnlocked': '解锁了新的永久成就。',
     'PlayerExchange': '一起换了一项本周练习。',
     'PreferencesUpdated': '更新了练习偏好。',
     'CycleIssued': '本周的练习计划已准备好，从现在开始一起积累成长。',
@@ -59,6 +70,9 @@ HELP = '''真希奈 · 一起练习
 「makina 任务」查看整周练习图，点图下的编号查看详情。
 「makina 详情 编号」「makina 接受 编号」「makina 放弃 编号」也可以直接发送。
 「makina 结算」查看练习进度，「makina 奖励」「makina 历史」查看收获。
+「makina 成就」「makina 成就详情 编号」查看目标与进度。
+「makina 商店」「makina 商品 编号」查看价格，再发「makina 兑换 编号」确认。
+「makina 背包」「makina 称号」查看收藏；「makina 装备 编号」「makina 卸下称号」更换称号。
 每周一准备新一周的练习，之前完成的练习仍可在更新成绩后补记。'''
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'

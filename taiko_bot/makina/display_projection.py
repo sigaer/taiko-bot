@@ -3,6 +3,7 @@ from datetime import datetime
 import json
 from zoneinfo import ZoneInfo
 
+from .collection_projection import project_collection
 from .adaptive import CONFIG, level
 from .notices import Notice
 from .reason_codes import ReasonCode, reason_code
@@ -90,7 +91,7 @@ def _reward(row, catalog):
 def project(command, data, catalog):
     """No raw title, goal, reason, event name, status or identity is forwarded."""
     p, c = data['profile'], data['cycle']
-    profile = ProfileDisplay(p['level'], p['exp'], p['level_progress'], p['level_needed'], p['sand'],
+    profile = ProfileDisplay(p['level'], p['exp'], p['level_progress'], p['level_needed'], data.get('available_sand', p['sand']),
         p['bond_level'], p['bond'], p['bond_progress'], p['bond_needed'])
     available = {'full': 5, 'limited': 4}.get(c['cycle_quality'], 0)
     week = WeekDisplay(_day(c['start']), _day(c['end'] - 1), c['normalized_growth'], c['paid_tiers'], available,
@@ -107,4 +108,5 @@ def project(command, data, catalog):
               for row in data['history']),
         data['rewards_total'], data['history_total'], NoticeDisplay(notice.code, notice.reason, notice.completed),
         focus if focus in CONFIG['focus'] else '均衡', intensity if intensity in CONFIG['intensities'] else '均衡',
-        max(0, CONFIG['replacements'] - data.get('weekly_replacement_count', 0)), command.preference is not None)
+        max(0, CONFIG['replacements'] - data.get('weekly_replacement_count', 0)), command.preference is not None,
+        project_collection(data))
