@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from taiko_bot.makina.native import NativeReader, NativeReadError
 from taiko_bot.portfolio.acceptance import digest
@@ -117,6 +118,19 @@ class NativeTests(unittest.TestCase):
         with self.assertRaises(NativeReadError) as error:
             native_binding(unavailable, self.fx.actor)
         self.assertNotIn("private", str(error.exception))
+
+    def test_first_use_automatically_invokes_the_existing_recommendation_owner(self):
+        fx = self.fx
+        inputs = fx.batches / 'inputs'
+        inputs.mkdir(parents=True)
+        (inputs / 'catalog.json').write_text('{}')
+        def calculate(*args, **kwargs):
+            kwargs['verify']()
+            return fx.offer([action(i) for i in range(1, 6)])
+        with patch('taiko_bot.portfolio.service.query', side_effect=calculate) as query, fx.reader.grant(fx.actor) as g:
+            self.assertTrue(g.actions())
+            self.assertTrue(g.actions())
+            query.assert_called_once()
 
     def test_selected_owner_only_and_u0_fails_before_publication_io(self):
         fx = self.fx
