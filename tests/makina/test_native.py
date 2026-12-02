@@ -132,6 +132,16 @@ class NativeTests(unittest.TestCase):
             self.assertTrue(g.actions())
             query.assert_called_once()
 
+    def test_unavailable_new_recommendations_do_not_revoke_a_valid_native_lease(self):
+        fx = self.fx
+        inputs = fx.batches / 'inputs'
+        inputs.mkdir(parents=True)
+        (inputs / 'catalog.json').write_text('{}')
+        with patch('taiko_bot.portfolio.service.query', side_effect=ValueError('unavailable material')):
+            with self.assertLogs('taiko_bot.makina.recommendations', level='WARNING'), fx.reader.grant(fx.actor) as g:
+                self.assertEqual(g.actions(), ())
+                g.verify()
+
     def test_selected_owner_only_and_u0_fails_before_publication_io(self):
         fx = self.fx
         fx.state.records += [(2, fx.actor, "10002", 2, 0, "wahlap", 0)]

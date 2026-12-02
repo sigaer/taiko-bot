@@ -23,7 +23,6 @@ class NativeReadError(Exception):
         "merged": "真希奈只跟随当前原生账号，请先切换到 u1 等单账号。",
         "unavailable": "当前原生账号尚无可验证的成绩或曲库版本。",
         "changed": "绑定、成绩或曲库版本发生变化，请重新发送指令。",
-        "recommendation": "当前推荐材料暂不可用，请稍后重试。",
     }
 
     def __init__(self, code):

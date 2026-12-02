@@ -1,5 +1,6 @@
 """Use the existing recommendation service automatically when no current slate exists."""
 import subprocess
+import logging
 
 
 def actions(grant, batch):
@@ -8,7 +9,6 @@ def actions(grant, batch):
         return current
     from taiko_bot.portfolio.publications import catch_up
     from taiko_bot.portfolio.service import query
-    from .native import NativeReadError
 
     grant.verify()
     root = batch.path.parent
@@ -20,6 +20,11 @@ def actions(grant, batch):
         query(root, grant.player_id, dict(commitId=grant.publication_id, sequence=grant.sequence),
               grant.current, grant._songs, observed, verify=grant.verify)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        raise NativeReadError('recommendation') from error
+        # New recommendation material is optional for an already accepted
+        # contract. Its native evidence must remain settleable during an
+        # upstream calculation outage; no alternative goals are fabricated.
+        grant.verify()
+        logging.getLogger(__name__).warning('Makina recommendation generation unavailable (%s)', type(error).__name__)
+        return ()
     grant.verify()
     return batch.makina_display(grant)
