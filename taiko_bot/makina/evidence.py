@@ -1,6 +1,7 @@
 """Chart-scoped Makina observations. All clocks refer to native source data."""
 from datetime import datetime
 import re
+from .reason_codes import reason_code
 
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.crown import FIELDS as CROWN_FIELDS, next_crown
@@ -196,7 +197,7 @@ def normalize(candidate, accepted, previous, current, accepted_at, week_start, w
         crown = achieved and candidate['behavior_category'] == 'crown'
         stages = [i for i, key in enumerate(CROWN_FIELDS.values(), 1)
                   if crown and previous['record'][key] == 0 and current['record'][key] > 0]
-        return dict(grade=grade, achieved=achieved, reason=reason,
+        return dict(grade=grade, achieved=achieved, reason=reason, reason_code=reason_code(reason).value,
                     reference=digest([current['player'], current['chart'], previous['publication'], current['publication']]),
                     interval_start=previous.get('captureStart') if grade == 'B' else None,
                     interval_end=current['syncedAt'] if grade == 'B' else None,

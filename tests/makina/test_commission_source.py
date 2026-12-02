@@ -20,7 +20,7 @@ class CommissionSourceTests(unittest.TestCase):
         with sqlite3.connect(world.path) as db:
             mid, raw = db.execute("SELECT id,spec FROM mission WHERE json_extract(spec,'$.category')='commission' "
                                   "ORDER BY id LIMIT 1").fetchone()
-        self.assertIn('已记录', asyncio.run(world.command(f'真希奈 接受 {mid}')))
+        self.assertIn('约好了', asyncio.run(world.command(f'真希奈 接受 {mid}')))
         world.play()
         return world, mid, json.loads(raw)['action']
 

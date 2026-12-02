@@ -21,25 +21,25 @@ class Vertical(unittest.TestCase):
     def test_six_tracks_accept_after_init_concurrent_settlement_and_rebuild(self):
         w = self.world()
         call = lambda text: asyncio.run(w.command(text))
-        self.assertIn('累计 EXP 0', call('我的真希奈'))
-        self.assertIn('羁绊 Lv.1', call('我的Makina'))
+        self.assertIn('累计经验 0', call('我的真希奈'))
+        self.assertIn('羁绊等级 1', call('我的Makina'))
         first = call('真希奈 任务')
         ids = asyncio.run(w.list_ids())
         self.assertGreater(len(ids), 6)
         self.assertEqual(call('真希奈 任务'), first)
         self.assertNotEqual(first, call('真希奈 任务 2'))
         for mid in ids:
-            self.assertIn('已记录', call(f'真希奈 接受 {mid}'))
-        self.assertIn('完成 0 项', call('真希奈 结算'))
-        self.assertIn('累计 EXP 0', call('真希奈 主页'))
+            self.assertIn('约好了', call(f'真希奈 接受 {mid}'))
+        self.assertIn('还没有确认新的完成记录', call('真希奈 结算'))
+        self.assertIn('累计经验 0', call('真希奈 主页'))
         w.play()
-        self.assertIn('累计 EXP 0', call('真希奈 主页'))
+        self.assertIn('累计经验 0', call('真希奈 主页'))
         with ThreadPoolExecutor(4) as workers:
             completed = list(workers.map(lambda _: call('真希奈 结算'), range(4)))
         self.assertEqual(sum(f'完成 {len(ids)} 项' in msg for msg in completed), 1)
         w.engine = GrowthEngine(w.path)
-        self.assertIn('已领 T5', call('真希奈 主页'))
-        self.assertIn('完成 0 项', call('真希奈 结算'))
+        self.assertIn('已到达「闪耀一周」', call('真希奈 主页'))
+        self.assertIn('还没有确认新的完成记录', call('真希奈 结算'))
         with sqlite3.connect(w.path) as db:
             specs = [json.loads(row[0]) for row in db.execute("SELECT spec FROM mission WHERE status='completed'")]
             self.assertEqual({s['category'] for s in specs},
@@ -86,21 +86,21 @@ class Vertical(unittest.TestCase):
         w.fx.state.records = [(2, w.fx.actor, w.fx.player, 1, 1, w.fx.source, 0)]
         w.rows = []
         w.publish(w.now)
-        self.assertIn('本周没有这个任务', asyncio.run(w.command(f'真希奈 详情 {mid}')))
-        self.assertIn('累计 EXP 0', asyncio.run(w.command('我的Makina')))
+        self.assertIn('没找到这项本周练习', asyncio.run(w.command(f'真希奈 详情 {mid}')))
+        self.assertIn('累计经验 0', asyncio.run(w.command('我的Makina')))
 
     def test_empty_and_veteran_availability(self):
         empty = self.world(empty=True)
         self.assertEqual(asyncio.run(empty.list_ids()), [])
         veteran = self.world(veteran=True)
         plan = asyncio.run(veteran.command('真希奈 周计划'))
-        for name in ('皇冠晋级','新谱探索'):
-            self.assertIn(name + '　暂无可核验目标', plan)
-        self.assertNotIn('专项训练　暂无', plan)
+        for name in ('皇冠挑战','新谱探索'):
+            self.assertIn(name + ' · 暂无适合的练习', plan)
+        self.assertNotIn('专项练习 · 暂无', plan)
         for mid in asyncio.run(veteran.list_ids()):
             asyncio.run(veteran.command(f'真希奈 接受 {mid}'))
         veteran.play()
-        self.assertIn('已领 T4', asyncio.run(veteran.command('真希奈 结算')))
+        self.assertIn('已到达「默契相伴」', asyncio.run(veteran.command('真希奈 结算')))
         self.assertEqual(veteran.engine.rebuild(veteran.fx.player)['sand'], 55)
 
     def test_delayed_wahlap_credits_old_week_after_close(self):
@@ -125,13 +125,13 @@ class Vertical(unittest.TestCase):
             offers = [(mid, json.loads(raw)) for mid, raw in db.execute('SELECT id,spec FROM mission')]
         mid, pb = next((i,s) for i,s in offers if s['category'] == 'commission' and s['action']['module'] == 'pb')
         other_id, other = next((i,s) for i,s in offers if s['category'] == 'commission' and s['action']['module'] != 'pb')
-        self.assertIn('已记录', call(f'真希奈 接受 {other_id}'))
+        self.assertIn('约好了', call(f'真希奈 接受 {other_id}'))
         # The owner publishes an unrelated new display batch. Old goals retain
         # their original IDs. PB was first met BEFORE its own acceptance.
         w.play()
         w.fx.offer([])
         self.assertIn('目标已达成', call(f'真希奈 接受 {mid}'))
-        self.assertIn('累计 EXP 0', call('我的Makina'))
+        self.assertIn('累计经验 0', call('我的Makina'))
         w.play()
         self.assertIn('完成 1 项', call('真希奈 结算'))
         self.assertIn('已完成', call(f'真希奈 详情 {other_id}'))
@@ -162,7 +162,8 @@ class Vertical(unittest.TestCase):
             w.fx.set_offered(song, False)
         call('真希奈 结算')
         plan = call('真希奈 周计划')
-        self.assertIn(f'0/2 点（初始上限 {cap}）', plan)
+        self.assertIn('本周成长 0/100', plan)
+        self.assertNotIn('初始上限', plan)
         with sqlite3.connect(w.path) as db:
             self.assertGreater(db.execute("SELECT COUNT(*) FROM activity WHERE kind='CycleBudgetAdjusted'").fetchone()[0], 0)
             self.assertEqual(db.execute('SELECT status FROM mission WHERE id=?', (keep,)).fetchone()[0], 'abandoned')
@@ -176,7 +177,7 @@ class Vertical(unittest.TestCase):
                 call('我的Makina')
                 with sqlite3.connect(w.path) as db:
                     mid, = db.execute("SELECT id FROM mission WHERE json_extract(spec,'$.category')='replay' LIMIT 1").fetchone()
-                self.assertIn('已记录', call(f'真希奈 接受 {mid}'))
+                self.assertIn('约好了', call(f'真希奈 接受 {mid}'))
                 w.now += 60
                 w.publish(w.now - 5)
                 if crossing:
@@ -185,7 +186,7 @@ class Vertical(unittest.TestCase):
                 # No intervening QQ request. Reopen the engine to exercise the
                 # stored acceptance baseline and the owner's immutable receipts.
                 w.engine = GrowthEngine(w.path)
-                self.assertIn(f'完成 {0 if crossing else 1} 项', call('真希奈 结算'))
+                self.assertIn('还没有确认新的完成记录' if crossing else '完成 1 项', call('真希奈 结算'))
                 with sqlite3.connect(w.path) as db:
                     proof = db.execute('SELECT grade,occurred_at,interval_start,interval_end FROM evidence_event '
                                        'WHERE mission_id=? AND achieved=1', (mid,)).fetchall()

@@ -18,16 +18,9 @@ _ISSUER = object()
 
 
 class NativeReadError(Exception):
-    messages = {
-        "unbound": "当前没有绑定太鼓账号，请先绑定后再来找真希奈。",
-        "merged": "真希奈只跟随当前原生账号，请先切换到 u1 等单账号。",
-        "unavailable": "当前原生账号尚无可验证的成绩或曲库版本。",
-        "changed": "绑定、成绩或曲库版本发生变化，请重新发送指令。",
-    }
-
     def __init__(self, code):
         self.code = code
-        super().__init__(self.messages[code])
+        super().__init__(code)
 
 
 @lru_cache(maxsize=2)

@@ -114,6 +114,15 @@ class PersistentCycle(unittest.TestCase):
         result = self.call()
         self.assertEqual(self.sql('SELECT id,status FROM mission ORDER BY id'), before)
 
+    def test_abandoning_an_already_completed_practice_does_not_claim_it_was_abandoned(self):
+        from taiko_bot.makina.reason_codes import NoticeCode
+        row = self.call()['missions'][0]
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE mission SET status='completed' WHERE id=?", (row['id'],))
+        result = self.call('abandon', row['id'])
+        self.assertEqual(result['notice'].code, NoticeCode.ALREADY_HANDLED)
+        self.assertEqual(self.sql(f"SELECT status FROM mission WHERE id={row['id']}"), [('completed',)])
+
     def test_isolation_abort_and_concurrent_settlement(self):
         rows = self.accept_all()
         self.now += 60

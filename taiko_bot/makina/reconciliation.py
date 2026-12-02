@@ -5,6 +5,7 @@ import json
 
 from . import evidence
 from .ledger import encode
+from .reason_codes import reason_code
 
 
 def moment(seconds):
@@ -36,7 +37,8 @@ def _observe(conn, player, cycle, row, rule, accepted, previous, current, now, u
     outcome = evidence.normalize(row['spec'], accepted, previous, current, moment(row['accepted_at']),
                                  moment(cycle['week']), moment(cycle['end_at']), moment(now))
     if unavailable:
-        outcome = dict(outcome, achieved=False, grade='Unknown', reason=unavailable)
+        outcome = dict(outcome, achieved=False, grade='Unknown', reason=unavailable,
+                       reason_code=reason_code(unavailable).value)
     achieved = outcome['achieved'] and outcome['grade'] in ('A', 'B')
     reference = outcome['reference']
     if not isinstance(reference, str):

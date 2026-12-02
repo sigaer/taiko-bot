@@ -1,5 +1,6 @@
 """Center-only registration on the existing player plugin and QQ reply transport."""
 import os
+import json
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
@@ -15,6 +16,10 @@ from taiko_bot.makina.ledger import PublicationConflict
 from taiko_bot.makina.native import NativeReader, NativeReadError
 from taiko_bot.makina.qq import ROUTE, parse
 from taiko_bot.makina.service import handle_text
+from taiko_bot.makina.diagnostics import error_diagnostics
+from taiko_bot.makina.reason_codes import ReasonCode
+from taiko_bot.makina.presentation import copy
+from taiko_bot.makina.presentation.safety import check_visible
 from taiko_store.publication import PublicationError
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
 from .makina_keyboard import build_keyboard
@@ -25,6 +30,7 @@ class DeliveryFailed(RuntimeError):
 
 
 async def send_verified(helpers, matcher, event, text, verify, *, controls=()):
+    check_visible(text, controls)
     if verify:
         matcher = AuthorizedDelivery(matcher, SimpleNamespace(verify_initial=verify), None)
     try:
@@ -49,15 +55,8 @@ def install(entry):
     @matcher.handle()
     async def makina_handle(matcher: Matcher, event: Event):
         helpers = entry.helpers
-        actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
-        text = helpers.extract_plain_text(event)
-        command = parse(text)
-        actor_ref = sha256(actor.encode()).hexdigest()[:16]
-        page = command.page_name if command else 'unparsed'
-        logger.info('Makina received actor={} command={}', actor_ref, page)
-        center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
-        userdata = Path(os.getenv('TAIKO_USERDATA_DIR') or center / 'userdata')
-        state = Path(os.environ['TAIKO_MAKINA_STATE'])
+        actor_ref = 'unresolved'
+        page = 'unparsed'
         delivered = False
 
         async def send(message, verify=None, *, controls=()):
@@ -65,24 +64,43 @@ def install(entry):
             if not delivered:
                 await send_verified(helpers, matcher, event, message, verify, controls=controls)
                 delivered = True
-                logger.info('Makina reply acknowledged actor={} command={} buttons={}', actor_ref, page, len(controls))
+                logger.info('Makina reply acknowledged actor={} command={} buttons={} copy=r0.5.1 visible_sha256={}',
+                            actor_ref, page, len(controls), sha256(message.encode()).hexdigest())
+
+        def diagnose(payload):
+            logger.info('Makina diagnostics actor={} {}', actor_ref, json.dumps(payload, ensure_ascii=False))
+
+        async def failure(error, code):
+            logger.warning('Makina diagnostic actor={} {}', actor_ref,
+                           json.dumps(error_diagnostics(error, code), ensure_ascii=False))
+            await send(copy.feedback(code))
 
         try:
+            actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
+            text = helpers.extract_plain_text(event)
+            command = parse(text)
+            actor_ref = sha256(actor.encode()).hexdigest()[:16]
+            page = command.page_name if command else 'unparsed'
+            logger.info('Makina received actor={} command={}', actor_ref, page)
+            center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
+            userdata = Path(os.getenv('TAIKO_USERDATA_DIR') or center / 'userdata')
+            state = Path(os.environ['TAIKO_MAKINA_STATE'])
             if not state.is_absolute():
                 raise ValueError('Makina state must be an absolute directory')
             reader = NativeReader(entry.create_provider(), userdata, center / 'songs',
                                   os.getenv('TAIKO_R21_STATE') or None, state)
-            await handle_text(actor, text, reader, GrowthEngine(state / 'growth.sqlite3'), send)
+            await handle_text(actor, text, reader, GrowthEngine(state / 'growth.sqlite3'), send, diagnose=diagnose)
         except DeliveryFailed:
             logger.warning('Makina reply had no delivery acknowledgement')
         except NativeReadError as error:
-            await send(str(error))
-        except PublicationConflict:
-            await send('当前成绩版本与上次记录冲突，请在原生成绩核对后重试。')
-        except (TinfoDenied, TinfoUnavailable, PublicationError):
-            await send('账号或成绩授权已变化，请重新查询当前绑定。')
+            await failure(error, copy.NATIVE_ERRORS.get(error.code, ReasonCode.TEMPORARILY_UNAVAILABLE))
+        except PublicationConflict as error:
+            await failure(error, ReasonCode.PUBLICATION_CONFLICT)
+        except (TinfoDenied, TinfoUnavailable, PublicationError) as error:
+            await failure(error, ReasonCode.AUTHORIZATION_CHANGED)
         except (OSError, sqlite3.Error, ValueError) as error:
-            logger.warning('Makina command unavailable ({})', type(error).__name__)
-            await send('养成资料暂时不可用，请稍后重新查询。')
+            await failure(error, ReasonCode.TEMPORARILY_UNAVAILABLE)
+        except Exception as error:
+            await failure(error, ReasonCode.TEMPORARILY_UNAVAILABLE)
 
     return matcher

@@ -2,11 +2,24 @@
 import asyncio
 from collections import defaultdict
 from contextlib import ExitStack
-from dataclasses import replace
+from dataclasses import dataclass
 from time import time
 
-from .qq import Command, HELP, PAGE_SIZE, parse, render
-from .controls import HOME, controls_for
+from .qq import Command, PAGE_SIZE, parse
+from .diagnostics import command_diagnostics
+from .presentation import render
+from .display_projection import project
+from .display_catalog import load_catalog
+from .presentation.controls import listed_practices
+from .presentation.models import RenderedReply
+from .presentation.render import help_reply
+
+
+@dataclass(frozen=True)
+class PreparedReply:
+    reply: RenderedReply
+    shown: tuple
+    diagnostics: dict
 
 
 async def _worker(function, *args):
@@ -26,25 +39,47 @@ def _prepare(engine, grant, command: Command, now):
     visible = set()
     if command.page_name in ('任务', '委托', '详情'):
         visible = {(action['batchId'], action['actionId']) for action in grant.actions()}
-    return replace(render(command, state, visible), controls=controls_for(command, state))
+    screen = project(command, state, load_catalog(grant._songs))
+    reply = render(screen)
+    shown = []
+    if screen.page in ('practices', 'commissions'):
+        rows = listed_practices(screen)
+        start = (screen.page_index - 1) * PAGE_SIZE
+        rows = rows[start:start + PAGE_SIZE]
+    elif screen.page == 'detail':
+        rows = [row for row in screen.practices if row.number == screen.selected_practice]
+    else:
+        rows = ()
+    sources = {row['id']: row['spec'] for row in state['missions']}
+    for row in rows:
+        spec = sources[row.number]
+        action = spec.get('action') or {}
+        reference = (action.get('batchId'), action.get('actionId'))
+        if row.exposure_eligible and reference in visible and spec['goal'] == action.get('goal'):
+            shown.append(reference)
+    return PreparedReply(reply, tuple(dict.fromkeys(shown)), command_diagnostics(state))
 
 
-async def handle_text(actor, text, reader, engine, send, *, clock=time):
+async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None):
     """send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery."""
     command = parse(text)
     if command is None:
         return False
     if command.page_name in ('用法', '帮助'):
-        await send(HELP, None, controls=HOME)
+        reply = help_reply()
+        await send(reply.text, None, controls=reply.controls)
         return True
     stack = ExitStack()
     try:
         grant = await _worker(stack.enter_context, reader.grant(actor))
-        reply = await _worker(_prepare, engine, grant, command, int(clock()))
+        prepared = await _worker(_prepare, engine, grant, command, int(clock()))
+        if diagnose:
+            diagnose(prepared.diagnostics)
         await _worker(grant.verify)
+        reply = prepared.reply
         await send(reply.text, grant.verify, controls=reply.controls)
         batches = defaultdict(list)
-        for batch, action in reply.shown:
+        for batch, action in prepared.shown:
             batches[batch].append(action)
         for batch, actions in batches.items():
             await _worker(grant.deliver, batch, actions)

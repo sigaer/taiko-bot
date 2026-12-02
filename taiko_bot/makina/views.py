@@ -45,6 +45,9 @@ def read_model(conn, player, week, now, notice, page, page_size):
         total = conn.execute(f'SELECT COUNT(*) FROM {table} {where}', args).fetchone()[0]
         offset = min(max(0, page - 1) * page_size, total)
         result[name + '_total'] = total
+        clause = 'WHERE a.player=? AND a.week=?' if name == 'rewards' else 'WHERE a.player=?'
         result[name] = [dict(row) for row in conn.execute(
-            f'SELECT * FROM {table} {where} ORDER BY id LIMIT ? OFFSET ?', (*args, page_size, offset))]
+            f'SELECT a.*,m.spec AS practice_spec FROM {table} a LEFT JOIN mission m '
+            f'ON m.player=a.player AND m.id=a.mission_id {clause} ORDER BY a.id LIMIT ? OFFSET ?',
+            (*args, page_size, offset))]
     return result

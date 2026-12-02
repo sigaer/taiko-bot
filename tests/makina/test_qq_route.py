@@ -48,7 +48,7 @@ class RegisteredRoute(unittest.TestCase):
 
             async def scenario():
                 await message('我的真希奈')
-                self.assertIn('累计 EXP 0', bot.sent[-1])
+                self.assertIn('累计经验 0', bot.sent[-1])
                 bot.fail = True
                 await message('真希奈 委托')
                 self.assertFalse(any(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()))
@@ -56,15 +56,15 @@ class RegisteredRoute(unittest.TestCase):
                 await message('真希奈 委托')
                 self.assertTrue(any(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()))
                 await message('真希奈 任务')
-                mid = re.search(r'^#(\d+) ', bot.sent[-1], re.M)[1]
+                mid = re.search(r'^练习 (\d+) ', bot.sent[-1], re.M)[1]
                 await message(f'真希奈 接受 {mid}')
-                self.assertIn('已记录', bot.sent[-1])
+                self.assertIn('约好了', bot.sent[-1])
                 world.play()
                 await message('真希奈 结算')
                 self.assertIn('完成 1 项', bot.sent[-1])
                 await message(f'真希奈 详情 {mid}')
                 self.assertIn('已完成', bot.sent[-1])
-                self.assertIn('证据 A', bot.sent[-1])
+                self.assertNotIn('证据 A', bot.sent[-1])
 
             env = dict(TAIKO_CENTER_ROOT=root, TAIKO_USERDATA_DIR=str(world.fx.userdata),
                        TAIKO_R21_STATE=str(world.fx.batches), TAIKO_MAKINA_STATE=str(world.path.parent))
