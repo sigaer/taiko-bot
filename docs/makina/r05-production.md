@@ -2,7 +2,8 @@
 
 本轮将 R0 `f24223629fb7e16759852bd92898214eab8519e9` 与现有生产主线
 `90d7a8e5883b19091ea6b95e7d83467bf94d2353` 合并，先部署 `0.29.0` 完成真实 QQ 查询、接受和重复结算。
-现场用户反馈要求任务全部使用推荐歌曲、自动同步和按钮操作，最终发布为 `0.30.1`。
+现场用户反馈要求任务全部使用推荐歌曲、自动同步和按钮操作，发布为 `0.30.1`。
+真实 QQ 已确认自动任务及详情按钮可用；`0.30.2` 进一步区分任务的选曲来源与实际完成条件。
 沿用现有 Center Player、QQ 官方机器人和账号绑定。没有独立测试账号准入，
 没有新增 Bot、模拟 QQ 客户端或练习室。通用帮助与公开宣传不新增 Makina。
 
@@ -20,7 +21,7 @@
 ## 发布与回滚
 
 使用既有 memory QA wrapper 执行定向回归与 `scripts/build_release.sh`，
-使用 `TAIKO_DEPLOY_BOT_ONLY=1 scripts/deploy_taiko.sh 0.30.1 0` 部署。
+使用 `TAIKO_DEPLOY_BOT_ONLY=1 scripts/deploy_taiko.sh 0.30.2 0` 部署。
 不重启 Viewer、Public API、Sync Dispatcher 或推荐 Bridge。
 
 回滚包及私有配置备份位于
@@ -62,6 +63,7 @@ Makina 从现有冻结批次读取并保存最小展示收据，旧批次不需�
 
 QQ 主页提供任务、周计划、推荐歌曲、结算、奖励、成长和羁绊按钮。
 列表提供对应任务详情和翻页按钮，详情提供接受/结算及返回。
+回访与探索详情只把 PB/FLAG 等标为选曲来源，单独展示实际游玩条件；突破和委托继续沿用原推荐目标。
 推荐歌曲消息保持原有内容与交互，不追加 Makina 提示或同步入口。
 按钮发送普通指令，仍走现有适配器身份与原生绑定授权，不能通过按钮指定他人账号。
 使用 [QQ 官方指令按钮](https://github.com/tencent-connect/bot-docs/blob/main/docs/develop/api-v2/server-inter/message/trans/msg-btn.md)，

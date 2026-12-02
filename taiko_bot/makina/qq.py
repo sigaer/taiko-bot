@@ -110,6 +110,25 @@ def _mission(row, show_goal, visible, shown):
     return f"{head}\n{title}〔{level}〕 · {goal}"
 
 
+def _mission_notes(spec):
+    lines = []
+    action = spec.get('action')
+    if action:
+        label = {'pb': 'PB', 'flag': 'FLAG', 'specialist': '专项', 'crown': '皇冠'}[action['module']]
+        if spec['category'] in ('replay', 'discovery'):
+            lines.append(f'选曲来源：推荐歌曲 · {label}。')
+        else:
+            lines.append(f'推荐来源：推荐歌曲 · {label}，沿用原推荐目标。')
+    if spec['category'] == 'replay' or spec.get('behavior_category') == 'specialist':
+        condition = '接受后再游玩此谱面 1 次'
+    elif spec['category'] == 'discovery':
+        condition = '接受后首次游玩此谱面'
+    else:
+        condition = '接受后达到上方目标'
+    lines.append(f'完成条件：{condition}，同步成绩后结算。')
+    return '\n'.join(lines)
+
+
 def render(command, data, visible=()):
     page = command.page_name
     p, c, rows = data['profile'], data['cycle'], data['missions']
@@ -146,10 +165,7 @@ def render(command, data, visible=()):
         body = _mission(row, page == '详情', visible, shown)
         if page == '详情':
             body += f"\n谱面 ID：{row['spec']['chart']}"
-            action = row['spec'].get('action')
-            if action:
-                label = {'pb': 'PB', 'flag': 'FLAG', 'specialist': '专项', 'crown': '皇冠'}[action['module']]
-                body += f"\n来自推荐歌曲 · {label}，目标已绑定原推荐动作。"
+            body += '\n' + _mission_notes(row['spec'])
             body += f"\n基础成长 {row['base_points']} 点，实际按周上限及同谱差额计入。"
             body += '\n按接受时的成绩建立基线。'
             if row['status'] == 'offered':
