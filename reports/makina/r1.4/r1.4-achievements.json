@@ -1,0 +1,328 @@
+{
+  "status": "NOT IDENTIFIABLE",
+  "disclosure": "SUPPRESSED (<10 players or complementary)",
+  "population": "SUPPRESSED (<10 players or complementary)",
+  "engaged": "SUPPRESSED (<10 players or complementary)",
+  "reason": "fewer than ten distinct Makina players; all lifecycle, reward, purchase, achievement and timing cells withheld",
+  "completion_rate": "NOT IDENTIFIABLE",
+  "acceptance_rate": "NOT IDENTIFIABLE",
+  "preferences_effect": "NOT IDENTIFIABLE",
+  "exact_growth_times": "NOT IDENTIFIABLE",
+  "legacy_population_thresholds": {
+    "legacy_charts_10": {
+      "metric": "charts",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_50": {
+      "metric": "charts",
+      "threshold": 50,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_100": {
+      "metric": "charts",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 41,
+        "yes": 783
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_300": {
+      "metric": "charts",
+      "threshold": 300,
+      "counts": {
+        "no_or_unconfirmed": 118,
+        "yes": 706
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_500": {
+      "metric": "charts",
+      "threshold": 500,
+      "counts": {
+        "no_or_unconfirmed": 227,
+        "yes": 597
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_1000": {
+      "metric": "charts",
+      "threshold": 1000,
+      "counts": {
+        "no_or_unconfirmed": 537,
+        "yes": 287
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_1500": {
+      "metric": "charts",
+      "threshold": 1500,
+      "counts": {
+        "no_or_unconfirmed": 782,
+        "yes": 42
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_10": {
+      "metric": "songs",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": 11,
+        "yes": 813
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_50": {
+      "metric": "songs",
+      "threshold": 50,
+      "counts": {
+        "no_or_unconfirmed": 23,
+        "yes": 801
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_100": {
+      "metric": "songs",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 47,
+        "yes": 777
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_300": {
+      "metric": "songs",
+      "threshold": 300,
+      "counts": {
+        "no_or_unconfirmed": 161,
+        "yes": 663
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_500": {
+      "metric": "songs",
+      "threshold": 500,
+      "counts": {
+        "no_or_unconfirmed": 319,
+        "yes": 505
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_1000": {
+      "metric": "songs",
+      "threshold": 1000,
+      "counts": {
+        "no_or_unconfirmed": 694,
+        "yes": 130
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_1": {
+      "metric": "clear",
+      "threshold": 1,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_10": {
+      "metric": "clear",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_30": {
+      "metric": "clear",
+      "threshold": 30,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_100": {
+      "metric": "clear",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 54,
+        "yes": 770
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_300": {
+      "metric": "clear",
+      "threshold": 300,
+      "counts": {
+        "no_or_unconfirmed": 154,
+        "yes": 670
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_500": {
+      "metric": "clear",
+      "threshold": 500,
+      "counts": {
+        "no_or_unconfirmed": 279,
+        "yes": 545
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_1000": {
+      "metric": "clear",
+      "threshold": 1000,
+      "counts": {
+        "no_or_unconfirmed": 575,
+        "yes": 249
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_1500": {
+      "metric": "clear",
+      "threshold": 1500,
+      "counts": {
+        "no_or_unconfirmed": 797,
+        "yes": 27
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_1": {
+      "metric": "fc",
+      "threshold": 1,
+      "counts": {
+        "no_or_unconfirmed": 30,
+        "yes": 794
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_10": {
+      "metric": "fc",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": 98,
+        "yes": 726
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_30": {
+      "metric": "fc",
+      "threshold": 30,
+      "counts": {
+        "no_or_unconfirmed": 223,
+        "yes": 601
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_50": {
+      "metric": "fc",
+      "threshold": 50,
+      "counts": {
+        "no_or_unconfirmed": 299,
+        "yes": 525
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_100": {
+      "metric": "fc",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 415,
+        "yes": 409
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_300": {
+      "metric": "fc",
+      "threshold": 300,
+      "counts": {
+        "no_or_unconfirmed": 604,
+        "yes": 220
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_500": {
+      "metric": "fc",
+      "threshold": 500,
+      "counts": {
+        "no_or_unconfirmed": 693,
+        "yes": 131
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_1000": {
+      "metric": "fc",
+      "threshold": 1000,
+      "counts": {
+        "no_or_unconfirmed": 784,
+        "yes": 40
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_1": {
+      "metric": "df",
+      "threshold": 1,
+      "counts": {
+        "no_or_unconfirmed": 365,
+        "yes": 459
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_5": {
+      "metric": "df",
+      "threshold": 5,
+      "counts": {
+        "no_or_unconfirmed": 616,
+        "yes": 208
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_10": {
+      "metric": "df",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": 685,
+        "yes": 139
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_20": {
+      "metric": "df",
+      "threshold": 20,
+      "counts": {
+        "no_or_unconfirmed": 738,
+        "yes": 86
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_50": {
+      "metric": "df",
+      "threshold": 50,
+      "counts": {
+        "no_or_unconfirmed": 778,
+        "yes": 46
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_100": {
+      "metric": "df",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 793,
+        "yes": 31
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    }
+  }
+}

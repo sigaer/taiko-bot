@@ -1,0 +1,27 @@
+{
+  "complete_population_scan": true,
+  "all_required_artifacts": true,
+  "no_identifier_fields": true,
+  "small_count_gate": true,
+  "disclosure_idempotent": true,
+  "installed_config_unchanged": true,
+  "production_service_still_active_same_pid": true,
+  "catalog_files_unchanged_at_final_verification": true,
+  "audited_version": "0.35.0",
+  "syntax_files": 11,
+  "script_sha256": {
+    "scripts/makina/r14/supply.py": "e7b56146605bf473fb79e62dde548eac256e8e2c4d18753a92c5526b4084dc07",
+    "scripts/makina/r14/common.py": "01937bd863a34997d11dff72bc938fe49e581bf9db6171e13d5cbd80ea73f6be",
+    "scripts/makina/r14/ledger_audit.py": "cf80121916d42332a2c7e4295f71b6d5d1232174db0f3fdccfae76530c3731b7",
+    "scripts/makina/r14/disclosure.py": "dd71c4a3ff1a8b019628b916685e52f1ec02add5ff96d3c16c7677ed38b4d0c5",
+    "scripts/makina/r14/activity.py": "fb724dde4a9b973d7219ce7fbbcdf78cf2b6616fffce7882a80a2058355bb48a",
+    "scripts/makina/population_balance_audit.py": "e44f622a28655d46a6797b14f93ed558e936a9be827d5b2a8fa1be58b9d92ae9",
+    "scripts/makina/simulate_r14_population.py": "a5eda72641466a7bde0b691c7b9024c4f76ad0d31045e34e8f0eb24a57c6464b",
+    "scripts/makina/build_r14_reports.py": "81f815fac7d1ddb8470146a03168fa3f1f91bb38129a7d0cdc28fa24ce70305a",
+    "scripts/makina/finalize_r14.py": "11fee0830e28b8640dccb13ffd89259613b4d865bc110039562d00f869c47381",
+    "scripts/makina/check_r14.py": "fda5d94b1944817b80bd48922cf3fa91fca8a8b42509f65a0d37ccbf2b4925fa",
+    "tests/makina/test_r14_audit.py": "aa94983ea901bfa3a34cb0870c0cf01e1c76997ae90cf8617e955a6f722fad7f"
+  },
+  "safety": "MySQL readonly; SQLite ro+query_only; read-only Publication leases; filesystem write fence; no deployment",
+  "qa": "See r1.4-validation.md for bounded synthetic test evidence"
+}

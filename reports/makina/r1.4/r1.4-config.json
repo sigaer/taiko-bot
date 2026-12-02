@@ -1,0 +1,1078 @@
+{
+  "version": "0.35.0",
+  "files": {
+    "rules.v1.json": {
+      "installed_path": "/opt/taiko-bot/current/lib/python3.11/site-packages/taiko_bot/makina/rules.v1.json",
+      "sha256": "b8ffb016788a31421a8db104fbf4bf96a18866b2b1b21959c51038154fb727f9",
+      "source_sha256": "b8ffb016788a31421a8db104fbf4bf96a18866b2b1b21959c51038154fb727f9",
+      "equal": true
+    },
+    "plan.v1.json": {
+      "installed_path": "/opt/taiko-bot/current/lib/python3.11/site-packages/taiko_bot/makina/plan.v1.json",
+      "sha256": "46cbfbd1c46634703f5bd7589578e34c6ba09ff1c9652bae73bce1393d968554",
+      "source_sha256": "46cbfbd1c46634703f5bd7589578e34c6ba09ff1c9652bae73bce1393d968554",
+      "equal": true
+    },
+    "achievements.v1.json": {
+      "installed_path": "/opt/taiko-bot/current/lib/python3.11/site-packages/taiko_bot/makina/achievements.v1.json",
+      "sha256": "67c934f8db7d3080e27b6a436acccfe134861d9ed326d4285f8ca4ace19e9d2f",
+      "source_sha256": "67c934f8db7d3080e27b6a436acccfe134861d9ed326d4285f8ca4ace19e9d2f",
+      "equal": true
+    },
+    "collection.v1.json": {
+      "installed_path": "/opt/taiko-bot/current/lib/python3.11/site-packages/taiko_bot/makina/collection.v1.json",
+      "sha256": "3040cb1bfa1141ee821767a5d0d1789e01b77ce30aeb720af6443da09f1dcd63",
+      "source_sha256": "3040cb1bfa1141ee821767a5d0d1789e01b77ce30aeb720af6443da09f1dcd63",
+      "equal": true
+    },
+    "legacy_catalog.py": {
+      "installed_path": "/opt/taiko-bot/current/lib/python3.11/site-packages/taiko_bot/makina/legacy_catalog.py",
+      "sha256": "4039148df7e30f4421574f04061afdaff96ee588fad1d0036665d9615a2a85a8",
+      "source_sha256": "4039148df7e30f4421574f04061afdaff96ee588fad1d0036665d9615a2a85a8",
+      "equal": true
+    }
+  },
+  "rules": {
+    "version": "makina.economy/1.0.1",
+    "normalization_version": "makina.weekly-normalization/2",
+    "normalized_scale": 100,
+    "cycle": {
+      "timezone": "Asia/Shanghai",
+      "iso_start_weekday": 1,
+      "local_start_time": "00:00:00",
+      "grace_hours": 24
+    },
+    "categories": {
+      "replay": {
+        "cap": 10,
+        "limit": 5,
+        "rewards": {
+          "play": 2
+        }
+      },
+      "discovery": {
+        "cap": 15,
+        "limit": 3,
+        "rewards": {
+          "first": 5
+        }
+      },
+      "score_growth": {
+        "cap": 15,
+        "limits": {
+          "pb": 3,
+          "flag": 2
+        },
+        "rewards": {
+          "pb": 3,
+          "flag": 6
+        }
+      },
+      "specialist": {
+        "cap": 16,
+        "limit": 2,
+        "rewards": {
+          "basic": 6,
+          "progress": 7,
+          "challenge": 8
+        }
+      },
+      "crown": {
+        "cap": 20,
+        "cumulative": [
+          0,
+          3,
+          8,
+          14
+        ]
+      },
+      "commission": {
+        "cap": 16,
+        "limit": 3,
+        "rewards": {
+          "daily": 4,
+          "growth": 5,
+          "stretch": 7
+        }
+      }
+    },
+    "quality": {
+      "full_min_categories": 4,
+      "limited_min_categories": 3,
+      "limited_max_tiers": 4
+    },
+    "tiers": [
+      {
+        "growth": 20,
+        "exp": 10,
+        "sand": 10
+      },
+      {
+        "growth": 40,
+        "exp": 15,
+        "sand": 10
+      },
+      {
+        "growth": 60,
+        "exp": 20,
+        "sand": 15
+      },
+      {
+        "growth": 80,
+        "exp": 25,
+        "sand": 20
+      },
+      {
+        "growth": 100,
+        "exp": 30,
+        "sand": 25
+      }
+    ],
+    "level_cap": 30,
+    "exp_base": 80,
+    "exp_step": 15,
+    "bond_thresholds": [
+      0,
+      5,
+      12,
+      22,
+      35,
+      51,
+      70,
+      92,
+      117,
+      145
+    ],
+    "replacement": {
+      "free_per_category_week": 1,
+      "allow_reward_upgrade": false
+    },
+    "achievement_sand": 0,
+    "shop": [
+      {
+        "id": "first_explorer",
+        "name": "初次探索者",
+        "price": 60,
+        "type": "title"
+      },
+      {
+        "id": "rhythm_roamer",
+        "name": "节奏漫游者",
+        "price": 80,
+        "type": "title"
+      },
+      {
+        "id": "steady_scorer",
+        "name": "稳定推分者",
+        "price": 100,
+        "type": "title"
+      },
+      {
+        "id": "specialist_researcher",
+        "name": "专项研究员",
+        "price": 120,
+        "type": "title"
+      },
+      {
+        "id": "crown_chaser",
+        "name": "皇冠追逐者",
+        "price": 160,
+        "type": "title"
+      },
+      {
+        "id": "special_dialogue",
+        "name": "特别互动对话包",
+        "price": 180,
+        "type": "dialogue"
+      },
+      {
+        "id": "growth_memory",
+        "name": "成长回忆扩展",
+        "price": 240,
+        "type": "memory"
+      }
+    ],
+    "variety_by_behavior_count": [
+      0,
+      0,
+      2,
+      4,
+      6,
+      8
+    ],
+    "bond_by_behavior_count": [
+      0,
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "plan": {
+    "version": "makina.plan/1.0",
+    "intensities": {
+      "轻松": [
+        60,
+        30,
+        10
+      ],
+      "均衡": [
+        50,
+        35,
+        15
+      ],
+      "挑战": [
+        35,
+        45,
+        20
+      ]
+    },
+    "focus": {
+      "均衡": null,
+      "探索": "discovery",
+      "成绩": "score_growth",
+      "专项": "specialist",
+      "皇冠": "crown"
+    },
+    "weights": {
+      "default": 100,
+      "preferred": 125,
+      "other": 90
+    },
+    "weekly_slots": 12,
+    "challenge_limit": 2,
+    "replacements": 2,
+    "history_weeks": 4,
+    "adaptive_min_completed": 2,
+    "adaptive_percent": 70
+  },
+  "achievements": [
+    {
+      "id": "practice_1",
+      "family": "practice",
+      "theme": "探索",
+      "family_name": "一起练习",
+      "rule": "完成有成长记录的练习",
+      "unit": "项",
+      "stage": 1,
+      "threshold": 1,
+      "name": "初见鼓点",
+      "item_id": "first_beat"
+    },
+    {
+      "id": "exploration_1",
+      "family": "exploration",
+      "theme": "探索",
+      "family_name": "新谱探索",
+      "rule": "首次游玩的不同谱面",
+      "unit": "张",
+      "stage": 1,
+      "threshold": 1,
+      "name": "初次探索",
+      "item_id": null
+    },
+    {
+      "id": "exploration_10",
+      "family": "exploration",
+      "theme": "探索",
+      "family_name": "新谱探索",
+      "rule": "首次游玩的不同谱面",
+      "unit": "张",
+      "stage": 2,
+      "threshold": 10,
+      "name": "曲库漫游",
+      "item_id": null
+    },
+    {
+      "id": "exploration_30",
+      "family": "exploration",
+      "theme": "探索",
+      "family_name": "新谱探索",
+      "rule": "首次游玩的不同谱面",
+      "unit": "张",
+      "stage": 3,
+      "threshold": 30,
+      "name": "曲库探险家",
+      "item_id": "library_explorer"
+    },
+    {
+      "id": "exploration_60",
+      "family": "exploration",
+      "theme": "探索",
+      "family_name": "新谱探索",
+      "rule": "首次游玩的不同谱面",
+      "unit": "张",
+      "stage": 4,
+      "threshold": 60,
+      "name": "广域探索",
+      "item_id": null
+    },
+    {
+      "id": "exploration_100",
+      "family": "exploration",
+      "theme": "探索",
+      "family_name": "新谱探索",
+      "rule": "首次游玩的不同谱面",
+      "unit": "张",
+      "stage": 5,
+      "threshold": 100,
+      "name": "曲库巡礼",
+      "item_id": null
+    },
+    {
+      "id": "replay_10",
+      "family": "replay",
+      "theme": "探索",
+      "family_name": "回访演奏",
+      "rule": "再次游玩的不同谱面",
+      "unit": "张",
+      "stage": 1,
+      "threshold": 10,
+      "name": "熟悉的旋律",
+      "item_id": null
+    },
+    {
+      "id": "replay_50",
+      "family": "replay",
+      "theme": "探索",
+      "family_name": "回访演奏",
+      "rule": "再次游玩的不同谱面",
+      "unit": "张",
+      "stage": 2,
+      "threshold": 50,
+      "name": "节奏常客",
+      "item_id": null
+    },
+    {
+      "id": "replay_100",
+      "family": "replay",
+      "theme": "探索",
+      "family_name": "回访演奏",
+      "rule": "再次游玩的不同谱面",
+      "unit": "张",
+      "stage": 3,
+      "threshold": 100,
+      "name": "曲库守望者",
+      "item_id": null
+    },
+    {
+      "id": "score_1",
+      "family": "score",
+      "theme": "成绩",
+      "family_name": "成绩突破",
+      "rule": "个人最佳分数或成绩等级突破的不同谱面",
+      "unit": "张",
+      "stage": 1,
+      "threshold": 1,
+      "name": "初次突破",
+      "item_id": null
+    },
+    {
+      "id": "score_10",
+      "family": "score",
+      "theme": "成绩",
+      "family_name": "成绩突破",
+      "rule": "个人最佳分数或成绩等级突破的不同谱面",
+      "unit": "张",
+      "stage": 2,
+      "threshold": 10,
+      "name": "稳定推分",
+      "item_id": "score_recorder"
+    },
+    {
+      "id": "score_30",
+      "family": "score",
+      "theme": "成绩",
+      "family_name": "成绩突破",
+      "rule": "个人最佳分数或成绩等级突破的不同谱面",
+      "unit": "张",
+      "stage": 3,
+      "threshold": 30,
+      "name": "成绩进阶者",
+      "item_id": null
+    },
+    {
+      "id": "score_100",
+      "family": "score",
+      "theme": "成绩",
+      "family_name": "成绩突破",
+      "rule": "个人最佳分数或成绩等级突破的不同谱面",
+      "unit": "张",
+      "stage": 4,
+      "threshold": 100,
+      "name": "成绩记录家",
+      "item_id": null
+    },
+    {
+      "id": "specialist_1",
+      "family": "specialist",
+      "theme": "专项",
+      "family_name": "专项训练",
+      "rule": "完成并核验的专项练习",
+      "unit": "项",
+      "stage": 1,
+      "threshold": 1,
+      "name": "初次研习",
+      "item_id": null
+    },
+    {
+      "id": "specialist_10",
+      "family": "specialist",
+      "theme": "专项",
+      "family_name": "专项训练",
+      "rule": "完成并核验的专项练习",
+      "unit": "项",
+      "stage": 2,
+      "threshold": 10,
+      "name": "技术研习者",
+      "item_id": null
+    },
+    {
+      "id": "specialist_30",
+      "family": "specialist",
+      "theme": "专项",
+      "family_name": "专项训练",
+      "rule": "完成并核验的专项练习",
+      "unit": "项",
+      "stage": 3,
+      "threshold": 30,
+      "name": "专项研究员",
+      "item_id": "tech_student"
+    },
+    {
+      "id": "specialist_60",
+      "family": "specialist",
+      "theme": "专项",
+      "family_name": "专项训练",
+      "rule": "完成并核验的专项练习",
+      "unit": "项",
+      "stage": 4,
+      "threshold": 60,
+      "name": "技术探索家",
+      "item_id": null
+    },
+    {
+      "id": "clear_1",
+      "family": "clear",
+      "theme": "皇冠",
+      "family_name": "通关皇冠",
+      "rule": "记录到通关皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 1,
+      "threshold": 1,
+      "name": "首次通关",
+      "item_id": null
+    },
+    {
+      "id": "clear_10",
+      "family": "clear",
+      "theme": "皇冠",
+      "family_name": "通关皇冠",
+      "rule": "记录到通关皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 2,
+      "threshold": 10,
+      "name": "通关之路",
+      "item_id": null
+    },
+    {
+      "id": "clear_30",
+      "family": "clear",
+      "theme": "皇冠",
+      "family_name": "通关皇冠",
+      "rule": "记录到通关皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 3,
+      "threshold": 30,
+      "name": "通关收藏家",
+      "item_id": null
+    },
+    {
+      "id": "fc_1",
+      "family": "fc",
+      "theme": "皇冠",
+      "family_name": "全连皇冠",
+      "rule": "记录到全连皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 1,
+      "threshold": 1,
+      "name": "初次全连",
+      "item_id": null
+    },
+    {
+      "id": "fc_10",
+      "family": "fc",
+      "theme": "皇冠",
+      "family_name": "全连皇冠",
+      "rule": "记录到全连皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 2,
+      "threshold": 10,
+      "name": "全连收藏家",
+      "item_id": "combo_collector"
+    },
+    {
+      "id": "fc_50",
+      "family": "fc",
+      "theme": "皇冠",
+      "family_name": "全连皇冠",
+      "rule": "记录到全连皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 3,
+      "threshold": 50,
+      "name": "全连之旅",
+      "item_id": null
+    },
+    {
+      "id": "df_1",
+      "family": "df",
+      "theme": "皇冠",
+      "family_name": "全良皇冠",
+      "rule": "记录到全良皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 1,
+      "threshold": 1,
+      "name": "初次全良",
+      "item_id": null
+    },
+    {
+      "id": "df_5",
+      "family": "df",
+      "theme": "皇冠",
+      "family_name": "全良皇冠",
+      "rule": "记录到全良皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 2,
+      "threshold": 5,
+      "name": "全良追逐者",
+      "item_id": "perfect_chaser"
+    },
+    {
+      "id": "df_20",
+      "family": "df",
+      "theme": "皇冠",
+      "family_name": "全良皇冠",
+      "rule": "记录到全良皇冠成长的不同谱面",
+      "unit": "张",
+      "stage": 3,
+      "threshold": 20,
+      "name": "全良之旅",
+      "item_id": null
+    },
+    {
+      "id": "commission_10",
+      "family": "commission",
+      "theme": "长期陪伴",
+      "family_name": "推荐委托",
+      "rule": "完成并核验的不同推荐委托",
+      "unit": "项",
+      "stage": 1,
+      "threshold": 10,
+      "name": "委托新星",
+      "item_id": null
+    },
+    {
+      "id": "commission_30",
+      "family": "commission",
+      "theme": "长期陪伴",
+      "family_name": "推荐委托",
+      "rule": "完成并核验的不同推荐委托",
+      "unit": "项",
+      "stage": 2,
+      "threshold": 30,
+      "name": "委托常客",
+      "item_id": null
+    },
+    {
+      "id": "commission_100",
+      "family": "commission",
+      "theme": "长期陪伴",
+      "family_name": "推荐委托",
+      "rule": "完成并核验的不同推荐委托",
+      "unit": "项",
+      "stage": 3,
+      "threshold": 100,
+      "name": "委托达人",
+      "item_id": null
+    },
+    {
+      "id": "variety_week_1",
+      "family": "variety_week",
+      "theme": "长期陪伴",
+      "family_name": "全面成长周",
+      "rule": "完成至少四种不同练习方向的周数",
+      "unit": "周",
+      "stage": 1,
+      "threshold": 1,
+      "name": "多彩的一周",
+      "item_id": null
+    },
+    {
+      "id": "variety_week_4",
+      "family": "variety_week",
+      "theme": "长期陪伴",
+      "family_name": "全面成长周",
+      "rule": "完成至少四种不同练习方向的周数",
+      "unit": "周",
+      "stage": 2,
+      "threshold": 4,
+      "name": "全面成长者",
+      "item_id": "all_rounder"
+    },
+    {
+      "id": "variety_week_12",
+      "family": "variety_week",
+      "theme": "长期陪伴",
+      "family_name": "全面成长周",
+      "rule": "完成至少四种不同练习方向的周数",
+      "unit": "周",
+      "stage": 3,
+      "threshold": 12,
+      "name": "多面鼓手",
+      "item_id": null
+    },
+    {
+      "id": "variety_week_26",
+      "family": "variety_week",
+      "theme": "长期陪伴",
+      "family_name": "全面成长周",
+      "rule": "完成至少四种不同练习方向的周数",
+      "unit": "周",
+      "stage": 4,
+      "threshold": 26,
+      "name": "全面同行",
+      "item_id": null
+    },
+    {
+      "id": "high_growth_week_1",
+      "family": "high_growth_week",
+      "theme": "长期陪伴",
+      "family_name": "稳定成长周",
+      "rule": "已领取第四或第五档周奖励的周数",
+      "unit": "周",
+      "stage": 1,
+      "threshold": 1,
+      "name": "充实的一周",
+      "item_id": null
+    },
+    {
+      "id": "high_growth_week_4",
+      "family": "high_growth_week",
+      "theme": "长期陪伴",
+      "family_name": "稳定成长周",
+      "rule": "已领取第四或第五档周奖励的周数",
+      "unit": "周",
+      "stage": 2,
+      "threshold": 4,
+      "name": "稳定脚步",
+      "item_id": null
+    },
+    {
+      "id": "high_growth_week_12",
+      "family": "high_growth_week",
+      "theme": "长期陪伴",
+      "family_name": "稳定成长周",
+      "rule": "已领取第四或第五档周奖励的周数",
+      "unit": "周",
+      "stage": 3,
+      "threshold": 12,
+      "name": "持之以恒",
+      "item_id": null
+    },
+    {
+      "id": "high_growth_week_26",
+      "family": "high_growth_week",
+      "theme": "长期陪伴",
+      "family_name": "稳定成长周",
+      "rule": "已领取第四或第五档周奖励的周数",
+      "unit": "周",
+      "stage": 4,
+      "threshold": 26,
+      "name": "步履不停",
+      "item_id": null
+    },
+    {
+      "id": "makina_level_5",
+      "family": "makina_level",
+      "theme": "长期陪伴",
+      "family_name": "真希奈等级",
+      "rule": "累计经验达到的等级",
+      "unit": "级",
+      "stage": 1,
+      "threshold": 5,
+      "name": "成长起步",
+      "item_id": null
+    },
+    {
+      "id": "makina_level_10",
+      "family": "makina_level",
+      "theme": "长期陪伴",
+      "family_name": "真希奈等级",
+      "rule": "累计经验达到的等级",
+      "unit": "级",
+      "stage": 2,
+      "threshold": 10,
+      "name": "渐入佳境",
+      "item_id": null
+    },
+    {
+      "id": "makina_level_20",
+      "family": "makina_level",
+      "theme": "长期陪伴",
+      "family_name": "真希奈等级",
+      "rule": "累计经验达到的等级",
+      "unit": "级",
+      "stage": 3,
+      "threshold": 20,
+      "name": "一路成长",
+      "item_id": null
+    },
+    {
+      "id": "makina_level_30",
+      "family": "makina_level",
+      "theme": "长期陪伴",
+      "family_name": "真希奈等级",
+      "rule": "累计经验达到的等级",
+      "unit": "级",
+      "stage": 4,
+      "threshold": 30,
+      "name": "闪耀鼓手",
+      "item_id": null
+    },
+    {
+      "id": "bond_level_5",
+      "family": "bond_level",
+      "theme": "长期陪伴",
+      "family_name": "羁绊成长",
+      "rule": "累计羁绊达到的等级",
+      "unit": "级",
+      "stage": 1,
+      "threshold": 5,
+      "name": "熟悉彼此",
+      "item_id": null
+    },
+    {
+      "id": "bond_level_10",
+      "family": "bond_level",
+      "theme": "长期陪伴",
+      "family_name": "羁绊成长",
+      "rule": "累计羁绊达到的等级",
+      "unit": "级",
+      "stage": 2,
+      "threshold": 10,
+      "name": "默契同行",
+      "item_id": null
+    },
+    {
+      "id": "companion_2",
+      "family": "companion",
+      "theme": "长期陪伴",
+      "family_name": "长久伙伴",
+      "rule": "真希奈达到十级且羁绊达到五级",
+      "unit": "个条件",
+      "stage": 1,
+      "threshold": 2,
+      "name": "长久伙伴",
+      "item_id": "lasting_partner"
+    }
+  ],
+  "legacy": [
+    {
+      "id": "legacy_charts_10",
+      "metric": "charts",
+      "threshold": 10,
+      "name": "成绩收藏 · 10",
+      "item_id": null
+    },
+    {
+      "id": "legacy_charts_50",
+      "metric": "charts",
+      "threshold": 50,
+      "name": "成绩收藏 · 50",
+      "item_id": null
+    },
+    {
+      "id": "legacy_charts_100",
+      "metric": "charts",
+      "threshold": 100,
+      "name": "成绩收藏 · 100",
+      "item_id": "legacy_library_collector"
+    },
+    {
+      "id": "legacy_charts_300",
+      "metric": "charts",
+      "threshold": 300,
+      "name": "成绩收藏 · 300",
+      "item_id": null
+    },
+    {
+      "id": "legacy_charts_500",
+      "metric": "charts",
+      "threshold": 500,
+      "name": "成绩收藏 · 500",
+      "item_id": "legacy_library_archivist"
+    },
+    {
+      "id": "legacy_charts_1000",
+      "metric": "charts",
+      "threshold": 1000,
+      "name": "成绩收藏 · 1000",
+      "item_id": null
+    },
+    {
+      "id": "legacy_charts_1500",
+      "metric": "charts",
+      "threshold": 1500,
+      "name": "成绩收藏 · 1500",
+      "item_id": null
+    },
+    {
+      "id": "legacy_songs_10",
+      "metric": "songs",
+      "threshold": 10,
+      "name": "曲目收藏 · 10",
+      "item_id": null
+    },
+    {
+      "id": "legacy_songs_50",
+      "metric": "songs",
+      "threshold": 50,
+      "name": "曲目收藏 · 50",
+      "item_id": null
+    },
+    {
+      "id": "legacy_songs_100",
+      "metric": "songs",
+      "threshold": 100,
+      "name": "曲目收藏 · 100",
+      "item_id": null
+    },
+    {
+      "id": "legacy_songs_300",
+      "metric": "songs",
+      "threshold": 300,
+      "name": "曲目收藏 · 300",
+      "item_id": "legacy_taiko_traveler"
+    },
+    {
+      "id": "legacy_songs_500",
+      "metric": "songs",
+      "threshold": 500,
+      "name": "曲目收藏 · 500",
+      "item_id": null
+    },
+    {
+      "id": "legacy_songs_1000",
+      "metric": "songs",
+      "threshold": 1000,
+      "name": "曲目收藏 · 1000",
+      "item_id": null
+    },
+    {
+      "id": "legacy_clear_1",
+      "metric": "clear",
+      "threshold": 1,
+      "name": "通关收藏 · 1",
+      "item_id": null
+    },
+    {
+      "id": "legacy_clear_10",
+      "metric": "clear",
+      "threshold": 10,
+      "name": "通关收藏 · 10",
+      "item_id": null
+    },
+    {
+      "id": "legacy_clear_30",
+      "metric": "clear",
+      "threshold": 30,
+      "name": "通关收藏 · 30",
+      "item_id": null
+    },
+    {
+      "id": "legacy_clear_100",
+      "metric": "clear",
+      "threshold": 100,
+      "name": "通关收藏 · 100",
+      "item_id": null
+    },
+    {
+      "id": "legacy_clear_300",
+      "metric": "clear",
+      "threshold": 300,
+      "name": "通关收藏 · 300",
+      "item_id": null
+    },
+    {
+      "id": "legacy_clear_500",
+      "metric": "clear",
+      "threshold": 500,
+      "name": "通关收藏 · 500",
+      "item_id": null
+    },
+    {
+      "id": "legacy_clear_1000",
+      "metric": "clear",
+      "threshold": 1000,
+      "name": "通关收藏 · 1000",
+      "item_id": null
+    },
+    {
+      "id": "legacy_clear_1500",
+      "metric": "clear",
+      "threshold": 1500,
+      "name": "通关收藏 · 1500",
+      "item_id": null
+    },
+    {
+      "id": "legacy_fc_1",
+      "metric": "fc",
+      "threshold": 1,
+      "name": "全连收藏 · 1",
+      "item_id": null
+    },
+    {
+      "id": "legacy_fc_10",
+      "metric": "fc",
+      "threshold": 10,
+      "name": "全连收藏 · 10",
+      "item_id": null
+    },
+    {
+      "id": "legacy_fc_30",
+      "metric": "fc",
+      "threshold": 30,
+      "name": "全连收藏 · 30",
+      "item_id": null
+    },
+    {
+      "id": "legacy_fc_50",
+      "metric": "fc",
+      "threshold": 50,
+      "name": "全连收藏 · 50",
+      "item_id": "legacy_combo_archive"
+    },
+    {
+      "id": "legacy_fc_100",
+      "metric": "fc",
+      "threshold": 100,
+      "name": "全连收藏 · 100",
+      "item_id": null
+    },
+    {
+      "id": "legacy_fc_300",
+      "metric": "fc",
+      "threshold": 300,
+      "name": "全连收藏 · 300",
+      "item_id": null
+    },
+    {
+      "id": "legacy_fc_500",
+      "metric": "fc",
+      "threshold": 500,
+      "name": "全连收藏 · 500",
+      "item_id": null
+    },
+    {
+      "id": "legacy_fc_1000",
+      "metric": "fc",
+      "threshold": 1000,
+      "name": "全连收藏 · 1000",
+      "item_id": null
+    },
+    {
+      "id": "legacy_df_1",
+      "metric": "df",
+      "threshold": 1,
+      "name": "全良收藏 · 1",
+      "item_id": null
+    },
+    {
+      "id": "legacy_df_5",
+      "metric": "df",
+      "threshold": 5,
+      "name": "全良收藏 · 5",
+      "item_id": null
+    },
+    {
+      "id": "legacy_df_10",
+      "metric": "df",
+      "threshold": 10,
+      "name": "全良收藏 · 10",
+      "item_id": "legacy_perfect_archive"
+    },
+    {
+      "id": "legacy_df_20",
+      "metric": "df",
+      "threshold": 20,
+      "name": "全良收藏 · 20",
+      "item_id": null
+    },
+    {
+      "id": "legacy_df_50",
+      "metric": "df",
+      "threshold": 50,
+      "name": "全良收藏 · 50",
+      "item_id": null
+    },
+    {
+      "id": "legacy_df_100",
+      "metric": "df",
+      "threshold": 100,
+      "name": "全良收藏 · 100",
+      "item_id": null
+    }
+  ],
+  "legacy_title_count": 5,
+  "shop": [
+    {
+      "id": "first_explorer",
+      "name": "初次探索者",
+      "price": 60
+    },
+    {
+      "id": "rhythm_roamer",
+      "name": "节奏漫游者",
+      "price": 80
+    },
+    {
+      "id": "steady_scorer",
+      "name": "稳定推分者",
+      "price": 100
+    },
+    {
+      "id": "specialist_researcher",
+      "name": "专项研究员",
+      "price": 120
+    },
+    {
+      "id": "crown_chaser",
+      "name": "皇冠追逐者",
+      "price": 160
+    },
+    {
+      "id": "night_drummer",
+      "name": "夜色鼓手",
+      "price": 260
+    },
+    {
+      "id": "melody_keeper",
+      "name": "旋律收藏家",
+      "price": 340
+    },
+    {
+      "id": "groove_archivist",
+      "name": "节奏档案师",
+      "price": 460
+    },
+    {
+      "id": "aurora_performer",
+      "name": "星光演奏者",
+      "price": 600
+    }
+  ],
+  "shop_total": 2180,
+  "stale_shop_total": 940,
+  "configuration_policy": "R1.4 shop uses collection_catalog.TITLES; production rules unchanged"
+}

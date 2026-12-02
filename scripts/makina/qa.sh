@@ -5,8 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 case "${1:-test}" in
     test) program=tests/makina/run_qa.py ;;
+    audit) program=scripts/makina/check_r14.py ;;
     play) program=tests/makina/experience.py ;;
-    *) echo 'Usage: qa.sh [test | play [QQ command ...]]' >&2; exit 2 ;;
+    *) echo 'Usage: qa.sh [test | audit | play [QQ command ...]]' >&2; exit 2 ;;
 esac
 if (( $# )); then shift; fi
 exec flock -w 60 /run/lock/taiko-memory-qa.lock \

@@ -1,0 +1,252 @@
+{
+  "revision": "sha256:0ce6a9c4023fd29d2cd6edae9fb9c603f5eca2ee3478ab06eeee0c8d37ab3a7b",
+  "files": {
+    "song_data.json": "734ad6eb0df981c56a288760867640ab249b7913074af461f3d80144034afb42",
+    "song_data_raw.json": "2564b9d9a6d2b48c279e4ca897ba399be597c6d2ba2be18076fe4246be49ecbd",
+    "rating_structured_with_ids.json": "ddba38aec2596ca1bd5699a478b33dc4ec8cd867847a4132b05d20b17ec09186",
+    "taiko_goku_onis.json": "23b9d171c79d977c8a293a68bd020d9184ff117ca495f47a139975fa86c9f0d4",
+    "constants_id_v2.csv": "af9c36cc95538e35f93313ffdff239e79f6a136a37eaeaa7520ed05c6c276abe"
+  },
+  "authority": "Wahlap Song API local production snapshot; runtime additionally intersects merged shelf",
+  "cn_songs": 1131,
+  "cn_charts": 4784,
+  "runtime_eligible_charts": 4784,
+  "official_runtime_difference": 0,
+  "by_course": {
+    "1": 1131,
+    "2": 1131,
+    "3": 1131,
+    "4": 1131,
+    "5": 260
+  },
+  "by_stars": {
+    "4": 718,
+    "6": 642,
+    "7": 705,
+    "9": 319,
+    "5": 701,
+    "8": 567,
+    "3": 497,
+    "10": 365,
+    "2": 201,
+    "1": 69
+  },
+  "chart_shelf_states": {
+    "0": 4784,
+    "1": 1342,
+    "2": 5927
+  },
+  "song_shelf_states": {
+    "0": 1131,
+    "1": 326,
+    "2": 1536
+  },
+  "recommendation_supply": {
+    "population": 824,
+    "batch_states": {
+      "current": "SUPPRESSED (<10 players or complementary)",
+      "no_batch": "SUPPRESSED (<10 players or complementary)"
+    },
+    "valid_actions": {
+      "n": 824,
+      "status": "SUPPRESSED (<10 players or complementary)"
+    },
+    "accounts_with_actions": {
+      "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+      "yes": "SUPPRESSED (<10 players or complementary)"
+    },
+    "contract_rejections": "NOT IDENTIFIABLE",
+    "revoked_or_removed_actions": "NOT IDENTIFIABLE",
+    "explanation": "grant.actions filters stale, revoked, absent receipts and off-shelf cards; missing reasons cannot all be separated",
+    "categories": {
+      "replay": {
+        "accounts_with_candidate": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_all": {
+          "n": 824,
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "charts_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "duplicate_alternatives": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "no_actions_accounts": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "already_met_vs_evidence_vs_removed": "NOT IDENTIFIABLE"
+      },
+      "discovery": {
+        "accounts_with_candidate": {
+          "no_or_unconfirmed": 824,
+          "yes": 0
+        },
+        "candidates_all": {
+          "n": 824,
+          "mean": 0.0,
+          "P10": 0.0,
+          "P25": 0.0,
+          "P50": 0.0,
+          "P75": 0.0,
+          "P90": 0.0
+        },
+        "candidates_positive": {
+          "n": 0,
+          "status": "NOT IDENTIFIABLE"
+        },
+        "charts_positive": {
+          "n": 0,
+          "status": "NOT IDENTIFIABLE"
+        },
+        "duplicate_alternatives": {
+          "n": 0,
+          "status": "NOT IDENTIFIABLE"
+        },
+        "no_actions_accounts": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "already_met_vs_evidence_vs_removed": "NOT IDENTIFIABLE"
+      },
+      "score_growth": {
+        "accounts_with_candidate": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_all": {
+          "n": 824,
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "charts_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "duplicate_alternatives": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "no_actions_accounts": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "already_met_vs_evidence_vs_removed": "NOT IDENTIFIABLE"
+      },
+      "specialist": {
+        "accounts_with_candidate": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_all": {
+          "n": 824,
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "charts_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "duplicate_alternatives": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "no_actions_accounts": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "already_met_vs_evidence_vs_removed": "NOT IDENTIFIABLE"
+      },
+      "crown": {
+        "accounts_with_candidate": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_all": {
+          "n": 824,
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "charts_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "duplicate_alternatives": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "no_actions_accounts": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "already_met_vs_evidence_vs_removed": "NOT IDENTIFIABLE"
+      },
+      "commission": {
+        "accounts_with_candidate": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_all": {
+          "n": 824,
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "candidates_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "charts_positive": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "duplicate_alternatives": {
+          "n": "SUPPRESSED (<10 players or complementary)",
+          "status": "SUPPRESSED (<10 players or complementary)"
+        },
+        "no_actions_accounts": {
+          "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+          "yes": "SUPPRESSED (<10 players or complementary)"
+        },
+        "already_met_vs_evidence_vs_removed": "NOT IDENTIFIABLE"
+      }
+    },
+    "projection": {
+      "selected_slots": {
+        "n": 824,
+        "status": "SUPPRESSED (<10 players or complementary)"
+      },
+      "existing_slots": {
+        "n": 824,
+        "status": "SUPPRESSED (<10 players or complementary)"
+      },
+      "fresh_slots": {
+        "n": 824,
+        "status": "SUPPRESSED (<10 players or complementary)"
+      },
+      "full_completion_quality": {
+        "full": "SUPPRESSED (<10 players or complementary)",
+        "insufficient": "SUPPRESSED (<10 players or complementary)"
+      },
+      "caveat": "pure compose with existing preferences/history/crowns/reserved slots; not refresh and not issued missions"
+    },
+    "distinct_displayed_charts": "SUPPRESSED (<10 players or complementary)",
+    "distinct_displayed_songs": "SUPPRESSED (<10 players or complementary)"
+  }
+}

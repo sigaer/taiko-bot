@@ -1,0 +1,473 @@
+{
+  "schema": "makina-r14-population-v1",
+  "start": "2026-12-02T23:57:33.723558+08:00",
+  "end": "2026-12-03T00:03:55.313804+08:00",
+  "seconds": 381.6,
+  "baseline_head": "e9b9912c206ba0609fc8fdd55905cfb0c0f19dc2",
+  "principal_snapshot_count": 2431,
+  "visited_principals": 2431,
+  "enumerated_principals": 2431,
+  "complete_scan": true,
+  "stopped_by_signal": false,
+  "time_budget_seconds": 10800,
+  "resolved_principals": 2419,
+  "unique_resolved_native": 1741,
+  "verified_readable_native": 824,
+  "score_positive": {
+    "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+    "yes": "SUPPRESSED (<10 players or complementary)"
+  },
+  "failures": {
+    "duplicate_verified_native_account": 470,
+    "native_merged": 12,
+    "native_unavailable": 1125
+  },
+  "read_error_stages": {},
+  "metrics": {
+    "charts": {
+      "n": "SUPPRESSED (<10 players or complementary)",
+      "mean": 813.184,
+      "P10": 231.0,
+      "P25": 477.0,
+      "P50": 800.0,
+      "P75": 1139.0,
+      "P90": 1402.6
+    },
+    "songs": {
+      "n": "SUPPRESSED (<10 players or complementary)",
+      "mean": 625.093,
+      "P10": 181.4,
+      "P25": 368.0,
+      "P50": 632.0,
+      "P75": 884.0,
+      "P90": 1068.0
+    },
+    "clear": {
+      "n": 805,
+      "mean": 760.159,
+      "P10": 197.4,
+      "P25": 411.0,
+      "P50": 740.0,
+      "P75": 1075.0,
+      "P90": 1355.0
+    },
+    "fc": {
+      "n": 794,
+      "mean": 242.851,
+      "P10": 12.0,
+      "P25": 32.0,
+      "P50": 107.0,
+      "P75": 324.5,
+      "P90": 719.9
+    },
+    "df": {
+      "n": 459,
+      "mean": 33.505,
+      "P10": 1.0,
+      "P25": 2.0,
+      "P50": 4.0,
+      "P75": 13.0,
+      "P90": 49.2
+    }
+  },
+  "coverage": {
+    "charts": {
+      "lower_bound": "SUPPRESSED (<10 players or complementary)",
+      "unavailable": "SUPPRESSED (<10 players or complementary)"
+    },
+    "songs": {
+      "lower_bound": "SUPPRESSED (<10 players or complementary)",
+      "unavailable": "SUPPRESSED (<10 players or complementary)"
+    },
+    "clear": {
+      "lower_bound": 805,
+      "unavailable": 19
+    },
+    "fc": {
+      "lower_bound": 794,
+      "unavailable": 30
+    },
+    "df": {
+      "lower_bound": 459,
+      "unavailable": 365
+    }
+  },
+  "sources": {
+    "hiroba": "SUPPRESSED (<10 players or complementary)",
+    "manual": "SUPPRESSED (<10 players or complementary)",
+    "wahlap": "SUPPRESSED (<10 players or complementary)"
+  },
+  "size_strata": {
+    "100-499": 186,
+    "1000+": 287,
+    "500-999": 310,
+    "<100": "SUPPRESSED (<10 players or complementary)",
+    "unknown": "SUPPRESSED (<10 players or complementary)"
+  },
+  "courses": {
+    "1": {
+      "no_or_unconfirmed": 98,
+      "yes": 726
+    },
+    "2": {
+      "no_or_unconfirmed": 63,
+      "yes": 761
+    },
+    "3": {
+      "no_or_unconfirmed": 30,
+      "yes": 794
+    },
+    "4": {
+      "no_or_unconfirmed": 21,
+      "yes": 803
+    },
+    "5": {
+      "no_or_unconfirmed": 50,
+      "yes": 774
+    }
+  },
+  "legacy_thresholds": {
+    "legacy_charts_10": {
+      "metric": "charts",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_50": {
+      "metric": "charts",
+      "threshold": 50,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_100": {
+      "metric": "charts",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 41,
+        "yes": 783
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_300": {
+      "metric": "charts",
+      "threshold": 300,
+      "counts": {
+        "no_or_unconfirmed": 118,
+        "yes": 706
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_500": {
+      "metric": "charts",
+      "threshold": 500,
+      "counts": {
+        "no_or_unconfirmed": 227,
+        "yes": 597
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_1000": {
+      "metric": "charts",
+      "threshold": 1000,
+      "counts": {
+        "no_or_unconfirmed": 537,
+        "yes": 287
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_charts_1500": {
+      "metric": "charts",
+      "threshold": 1500,
+      "counts": {
+        "no_or_unconfirmed": 782,
+        "yes": 42
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_10": {
+      "metric": "songs",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": 11,
+        "yes": 813
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_50": {
+      "metric": "songs",
+      "threshold": 50,
+      "counts": {
+        "no_or_unconfirmed": 23,
+        "yes": 801
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_100": {
+      "metric": "songs",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 47,
+        "yes": 777
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_300": {
+      "metric": "songs",
+      "threshold": 300,
+      "counts": {
+        "no_or_unconfirmed": 161,
+        "yes": 663
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_500": {
+      "metric": "songs",
+      "threshold": 500,
+      "counts": {
+        "no_or_unconfirmed": 319,
+        "yes": 505
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_songs_1000": {
+      "metric": "songs",
+      "threshold": 1000,
+      "counts": {
+        "no_or_unconfirmed": 694,
+        "yes": 130
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_1": {
+      "metric": "clear",
+      "threshold": 1,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_10": {
+      "metric": "clear",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_30": {
+      "metric": "clear",
+      "threshold": 30,
+      "counts": {
+        "no_or_unconfirmed": "SUPPRESSED (<10 players or complementary)",
+        "yes": "SUPPRESSED (<10 players or complementary)"
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_100": {
+      "metric": "clear",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 54,
+        "yes": 770
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_300": {
+      "metric": "clear",
+      "threshold": 300,
+      "counts": {
+        "no_or_unconfirmed": 154,
+        "yes": 670
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_500": {
+      "metric": "clear",
+      "threshold": 500,
+      "counts": {
+        "no_or_unconfirmed": 279,
+        "yes": 545
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_1000": {
+      "metric": "clear",
+      "threshold": 1000,
+      "counts": {
+        "no_or_unconfirmed": 575,
+        "yes": 249
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_clear_1500": {
+      "metric": "clear",
+      "threshold": 1500,
+      "counts": {
+        "no_or_unconfirmed": 797,
+        "yes": 27
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_1": {
+      "metric": "fc",
+      "threshold": 1,
+      "counts": {
+        "no_or_unconfirmed": 30,
+        "yes": 794
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_10": {
+      "metric": "fc",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": 98,
+        "yes": 726
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_30": {
+      "metric": "fc",
+      "threshold": 30,
+      "counts": {
+        "no_or_unconfirmed": 223,
+        "yes": 601
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_50": {
+      "metric": "fc",
+      "threshold": 50,
+      "counts": {
+        "no_or_unconfirmed": 299,
+        "yes": 525
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_100": {
+      "metric": "fc",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 415,
+        "yes": 409
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_300": {
+      "metric": "fc",
+      "threshold": 300,
+      "counts": {
+        "no_or_unconfirmed": 604,
+        "yes": 220
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_500": {
+      "metric": "fc",
+      "threshold": 500,
+      "counts": {
+        "no_or_unconfirmed": 693,
+        "yes": 131
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_fc_1000": {
+      "metric": "fc",
+      "threshold": 1000,
+      "counts": {
+        "no_or_unconfirmed": 784,
+        "yes": 40
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_1": {
+      "metric": "df",
+      "threshold": 1,
+      "counts": {
+        "no_or_unconfirmed": 365,
+        "yes": 459
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_5": {
+      "metric": "df",
+      "threshold": 5,
+      "counts": {
+        "no_or_unconfirmed": 616,
+        "yes": 208
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_10": {
+      "metric": "df",
+      "threshold": 10,
+      "counts": {
+        "no_or_unconfirmed": 685,
+        "yes": 139
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_20": {
+      "metric": "df",
+      "threshold": 20,
+      "counts": {
+        "no_or_unconfirmed": 738,
+        "yes": 86
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_50": {
+      "metric": "df",
+      "threshold": 50,
+      "counts": {
+        "no_or_unconfirmed": 778,
+        "yes": 46
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    },
+    "legacy_df_100": {
+      "metric": "df",
+      "threshold": 100,
+      "counts": {
+        "no_or_unconfirmed": 793,
+        "yes": 31
+      },
+      "interpretation": "yes=confirmed attainment lower bound; other=not confirmed, not failure"
+    }
+  },
+  "makina_population": "SUPPRESSED (<10 players or complementary)",
+  "scope": "current principal selections only; native account deduplicated; no alternate accounts or merged reads",
+  "limitations": [
+    "window census, not globally atomic bindings/Publication snapshot",
+    "opaque unavailable errors do not distinguish missing receipt/object without bypassing grant",
+    "no metric has completeness attestation",
+    "principal duplicates with failed grants may be retried; successful players count once"
+  ],
+  "cross_profiles": {
+    "size_x_fc": {
+      "denominator": 824,
+      "cells": "SUPPRESSED (whole cross-table)"
+    },
+    "size_x_28d": {
+      "denominator": 824,
+      "cells": "SUPPRESSED (whole cross-table)"
+    },
+    "fc_x_supply": {
+      "denominator": 824,
+      "cells": "SUPPRESSED (whole cross-table)"
+    },
+    "28d_x_engaged": {
+      "denominator": 824,
+      "cells": "SUPPRESSED (whole cross-table)"
+    }
+  },
+  "disclosure_policy": "k>=10; complementary, nested-threshold and cross-artifact suppression; no individual records"
+}

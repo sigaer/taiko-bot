@@ -1,0 +1,1400 @@
+[
+  {
+    "parameter": "rules.version",
+    "current": "makina.economy/1.0.1",
+    "decision": "KEEP",
+    "evidence": "安装包与源码 SHA 一致；保持固定周期/0 成就星砂/100 归一上限的现有契约；不宣称偏好已验证"
+  },
+  {
+    "parameter": "rules.normalization_version",
+    "current": "makina.weekly-normalization/2",
+    "decision": "KEEP",
+    "evidence": "安装包与源码 SHA 一致；保持固定周期/0 成就星砂/100 归一上限的现有契约；不宣称偏好已验证"
+  },
+  {
+    "parameter": "rules.normalized_scale",
+    "current": 100,
+    "decision": "KEEP",
+    "evidence": "安装包与源码 SHA 一致；保持固定周期/0 成就星砂/100 归一上限的现有契约；不宣称偏好已验证"
+  },
+  {
+    "parameter": "rules.cycle.timezone",
+    "current": "Asia/Shanghai",
+    "decision": "KEEP",
+    "evidence": "安装包与源码 SHA 一致；保持固定周期/0 成就星砂/100 归一上限的现有契约；不宣称偏好已验证"
+  },
+  {
+    "parameter": "rules.cycle.iso_start_weekday",
+    "current": 1,
+    "decision": "KEEP",
+    "evidence": "安装包与源码 SHA 一致；保持固定周期/0 成就星砂/100 归一上限的现有契约；不宣称偏好已验证"
+  },
+  {
+    "parameter": "rules.cycle.local_start_time",
+    "current": "00:00:00",
+    "decision": "KEEP",
+    "evidence": "安装包与源码 SHA 一致；保持固定周期/0 成就星砂/100 归一上限的现有契约；不宣称偏好已验证"
+  },
+  {
+    "parameter": "rules.cycle.grace_hours",
+    "current": 24,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.replay.cap",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.replay.limit",
+    "current": 5,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.replay.rewards.play",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.discovery.cap",
+    "current": 15,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.discovery.limit",
+    "current": 3,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.discovery.rewards.first",
+    "current": 5,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.score_growth.cap",
+    "current": 15,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.score_growth.limits.pb",
+    "current": 3,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.score_growth.limits.flag",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.score_growth.rewards.pb",
+    "current": 3,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.score_growth.rewards.flag",
+    "current": 6,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.specialist.cap",
+    "current": 16,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.specialist.limit",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.specialist.rewards.basic",
+    "current": 6,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.specialist.rewards.progress",
+    "current": 7,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.specialist.rewards.challenge",
+    "current": 8,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.crown.cap",
+    "current": 20,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.crown.cumulative[0]",
+    "current": 0,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.crown.cumulative[1]",
+    "current": 3,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.crown.cumulative[2]",
+    "current": 8,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.crown.cumulative[3]",
+    "current": 14,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.commission.cap",
+    "current": 16,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.commission.limit",
+    "current": 3,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.commission.rewards.daily",
+    "current": 4,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.commission.rewards.growth",
+    "current": 5,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.categories.commission.rewards.stretch",
+    "current": 7,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.quality.full_min_categories",
+    "current": 4,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.quality.limited_min_categories",
+    "current": 3,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.quality.limited_max_tiers",
+    "current": 4,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[0].growth",
+    "current": 20,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[0].exp",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[0].sand",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[1].growth",
+    "current": 40,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[1].exp",
+    "current": 15,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[1].sand",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[2].growth",
+    "current": 60,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[2].exp",
+    "current": 20,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[2].sand",
+    "current": 15,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[3].growth",
+    "current": 80,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[3].exp",
+    "current": 25,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[3].sand",
+    "current": 20,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[4].growth",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[4].exp",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.tiers[4].sand",
+    "current": 25,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.level_cap",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "满档 100 EXP/周；Lv5/10/20/30 最短 5/13/41/85 周；实际达成时间 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "rules.exp_base",
+    "current": 80,
+    "decision": "MONITOR",
+    "evidence": "满档 100 EXP/周；Lv5/10/20/30 最短 5/13/41/85 周；实际达成时间 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "rules.exp_step",
+    "current": 15,
+    "decision": "MONITOR",
+    "evidence": "满档 100 EXP/周；Lv5/10/20/30 最短 5/13/41/85 周；实际达成时间 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "rules.bond_thresholds[0]",
+    "current": 0,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[1]",
+    "current": 5,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[2]",
+    "current": 12,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[3]",
+    "current": 22,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[4]",
+    "current": 35,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[5]",
+    "current": 51,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[6]",
+    "current": 70,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[7]",
+    "current": 92,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[8]",
+    "current": 117,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_thresholds[9]",
+    "current": 145,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.replacement.free_per_category_week",
+    "current": 1,
+    "decision": "ADJUST",
+    "evidence": "审计口径改为 plan.replacements=2；旧每类一次不驱动当前主动替换，不建议修改生产"
+  },
+  {
+    "parameter": "rules.replacement.allow_reward_upgrade",
+    "current": false,
+    "decision": "ADJUST",
+    "evidence": "审计口径改为 plan.replacements=2；旧每类一次不驱动当前主动替换，不建议修改生产"
+  },
+  {
+    "parameter": "rules.achievement_sand",
+    "current": 0,
+    "decision": "KEEP",
+    "evidence": "安装包与源码 SHA 一致；保持固定周期/0 成就星砂/100 归一上限的现有契约；不宣称偏好已验证"
+  },
+  {
+    "parameter": "rules.shop[0].id",
+    "current": "first_explorer",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[0].name",
+    "current": "初次探索者",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[0].price",
+    "current": 60,
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[0].type",
+    "current": "title",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[1].id",
+    "current": "rhythm_roamer",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[1].name",
+    "current": "节奏漫游者",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[1].price",
+    "current": 80,
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[1].type",
+    "current": "title",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[2].id",
+    "current": "steady_scorer",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[2].name",
+    "current": "稳定推分者",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[2].price",
+    "current": 100,
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[2].type",
+    "current": "title",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[3].id",
+    "current": "specialist_researcher",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[3].name",
+    "current": "专项研究员",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[3].price",
+    "current": 120,
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[3].type",
+    "current": "title",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[4].id",
+    "current": "crown_chaser",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[4].name",
+    "current": "皇冠追逐者",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[4].price",
+    "current": 160,
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[4].type",
+    "current": "title",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[5].id",
+    "current": "special_dialogue",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[5].name",
+    "current": "特别互动对话包",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[5].price",
+    "current": 180,
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[5].type",
+    "current": "dialogue",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[6].id",
+    "current": "growth_memory",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[6].name",
+    "current": "成长回忆扩展",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[6].price",
+    "current": 240,
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.shop[6].type",
+    "current": "memory",
+    "decision": "ADJUST",
+    "evidence": "仅审计目录：旧 7 件/940 → 实际 9 件/2180；已修复分析加载，不修改生产 rules"
+  },
+  {
+    "parameter": "rules.variety_by_behavior_count[0]",
+    "current": 0,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.variety_by_behavior_count[1]",
+    "current": 0,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.variety_by_behavior_count[2]",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.variety_by_behavior_count[3]",
+    "current": 4,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.variety_by_behavior_count[4]",
+    "current": 6,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.variety_by_behavior_count[5]",
+    "current": 8,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "rules.bond_by_behavior_count[0]",
+    "current": 0,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_by_behavior_count[1]",
+    "current": 0,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_by_behavior_count[2]",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_by_behavior_count[3]",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_by_behavior_count[4]",
+    "current": 3,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "rules.bond_by_behavior_count[5]",
+    "current": 4,
+    "decision": "MONITOR",
+    "evidence": "每周最多 4 Bond；Lv2/5/10 最短 2/9/37 周；真实多样性完成频率不可识别"
+  },
+  {
+    "parameter": "plan.version",
+    "current": "makina.plan/1.0",
+    "decision": "KEEP",
+    "evidence": "安装包与源码 SHA 一致；保持固定周期/0 成就星砂/100 归一上限的现有契约；不宣称偏好已验证"
+  },
+  {
+    "parameter": "plan.intensities.轻松[0]",
+    "current": 60,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.intensities.轻松[1]",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.intensities.轻松[2]",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.intensities.均衡[0]",
+    "current": 50,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.intensities.均衡[1]",
+    "current": 35,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.intensities.均衡[2]",
+    "current": 15,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.intensities.挑战[0]",
+    "current": 35,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.intensities.挑战[1]",
+    "current": 45,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.intensities.挑战[2]",
+    "current": 20,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.focus.均衡",
+    "current": null,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.focus.探索",
+    "current": "discovery",
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.focus.成绩",
+    "current": "score_growth",
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.focus.专项",
+    "current": "specialist",
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.focus.皇冠",
+    "current": "crown",
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.weights.default",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.weights.preferred",
+    "current": 125,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.weights.other",
+    "current": 90,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.weekly_slots",
+    "current": 12,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.challenge_limit",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.replacements",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.history_weeks",
+    "current": 4,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.adaptive_min_completed",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "plan.adaptive_percent",
+    "current": 70,
+    "decision": "MONITOR",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；当前值的玩家行为最优性未建立"
+  },
+  {
+    "parameter": "collection.first_explorer.price",
+    "current": 60,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 6；2: 3；3: 2；4: 2；5: 1；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "collection.rhythm_roamer.price",
+    "current": 80,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 8；2: 4；3: 3；4: 2；5: 1；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "collection.steady_scorer.price",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 10；2: 5；3: 3；4: 2；5: 2；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "collection.specialist_researcher.price",
+    "current": 120,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 12；2: 6；3: 4；4: 3；5: 2；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "collection.crown_chaser.price",
+    "current": 160,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 16；2: 8；3: 5；4: 3；5: 2；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "collection.night_drummer.price",
+    "current": 260,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 26；2: 13；3: 8；4: 5；5: 4；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "collection.melody_keeper.price",
+    "current": 340,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 34；2: 17；3: 10；4: 7；5: 5；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "collection.groove_archivist.price",
+    "current": 460,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 46；2: 23；3: 14；4: 9；5: 6；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "collection.aurora_performer.price",
+    "current": 600,
+    "decision": "MONITOR",
+    "evidence": "合法固定档收入时首次单买周数 T1–T5=1: 60；2: 30；3: 18；4: 11；5: 8；真实购买意愿/等待容忍度 NOT IDENTIFIABLE"
+  },
+  {
+    "parameter": "achievements.practice_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "practice 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.exploration_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "exploration 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.exploration_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "exploration 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.exploration_30.threshold",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "exploration 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.exploration_60.threshold",
+    "current": 60,
+    "decision": "MONITOR",
+    "evidence": "exploration 第4阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.exploration_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "exploration 第5阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.replay_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "replay 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.replay_50.threshold",
+    "current": 50,
+    "decision": "MONITOR",
+    "evidence": "replay 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.replay_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "replay 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.score_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "score 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.score_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "score 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.score_30.threshold",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "score 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.score_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "score 第4阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.specialist_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "specialist 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.specialist_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "specialist 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.specialist_30.threshold",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "specialist 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.specialist_60.threshold",
+    "current": 60,
+    "decision": "MONITOR",
+    "evidence": "specialist 第4阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.clear_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "clear 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.clear_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "clear 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.clear_30.threshold",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "clear 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.fc_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "fc 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.fc_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "fc 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.fc_50.threshold",
+    "current": 50,
+    "decision": "MONITOR",
+    "evidence": "fc 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.df_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "df 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.df_5.threshold",
+    "current": 5,
+    "decision": "MONITOR",
+    "evidence": "df 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.df_20.threshold",
+    "current": 20,
+    "decision": "MONITOR",
+    "evidence": "df 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.commission_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "commission 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.commission_30.threshold",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "commission 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.commission_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "commission 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.variety_week_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "variety_week 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.variety_week_4.threshold",
+    "current": 4,
+    "decision": "MONITOR",
+    "evidence": "variety_week 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.variety_week_12.threshold",
+    "current": 12,
+    "decision": "MONITOR",
+    "evidence": "variety_week 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.variety_week_26.threshold",
+    "current": 26,
+    "decision": "MONITOR",
+    "evidence": "variety_week 第4阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.high_growth_week_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "high_growth_week 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.high_growth_week_4.threshold",
+    "current": 4,
+    "decision": "MONITOR",
+    "evidence": "high_growth_week 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.high_growth_week_12.threshold",
+    "current": 12,
+    "decision": "MONITOR",
+    "evidence": "high_growth_week 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.high_growth_week_26.threshold",
+    "current": 26,
+    "decision": "MONITOR",
+    "evidence": "high_growth_week 第4阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.makina_level_5.threshold",
+    "current": 5,
+    "decision": "MONITOR",
+    "evidence": "makina_level 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.makina_level_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "makina_level 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.makina_level_20.threshold",
+    "current": 20,
+    "decision": "MONITOR",
+    "evidence": "makina_level 第3阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.makina_level_30.threshold",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "makina_level 第4阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.bond_level_5.threshold",
+    "current": 5,
+    "decision": "MONITOR",
+    "evidence": "bond_level 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.bond_level_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "bond_level 第2阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "achievements.companion_2.threshold",
+    "current": 2,
+    "decision": "MONITOR",
+    "evidence": "companion 第1阶段；44 项配置完整；真实解锁/等待分布受小样本抑制，不能用当前成绩补造事件"
+  },
+  {
+    "parameter": "legacy.legacy_charts_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=抑制（小样本/互补） / 抑制（小样本/互补）；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_charts_50.threshold",
+    "current": 50,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=抑制（小样本/互补） / 抑制（小样本/互补）；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_charts_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=783 / 41；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_charts_300.threshold",
+    "current": 300,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=706 / 118；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_charts_500.threshold",
+    "current": 500,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=597 / 227；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_charts_1000.threshold",
+    "current": 1000,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=287 / 537；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_charts_1500.threshold",
+    "current": 1500,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=42 / 782；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_songs_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=813 / 11；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_songs_50.threshold",
+    "current": 50,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=801 / 23；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_songs_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=777 / 47；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_songs_300.threshold",
+    "current": 300,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=663 / 161；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_songs_500.threshold",
+    "current": 500,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=505 / 319；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_songs_1000.threshold",
+    "current": 1000,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=130 / 694；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_clear_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=抑制（小样本/互补） / 抑制（小样本/互补）；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_clear_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=抑制（小样本/互补） / 抑制（小样本/互补）；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_clear_30.threshold",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=抑制（小样本/互补） / 抑制（小样本/互补）；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_clear_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=770 / 54；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_clear_300.threshold",
+    "current": 300,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=670 / 154；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_clear_500.threshold",
+    "current": 500,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=545 / 279；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_clear_1000.threshold",
+    "current": 1000,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=249 / 575；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_clear_1500.threshold",
+    "current": 1500,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=27 / 797；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_fc_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=794 / 30；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_fc_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=726 / 98；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_fc_30.threshold",
+    "current": 30,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=601 / 223；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_fc_50.threshold",
+    "current": 50,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=525 / 299；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_fc_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=409 / 415；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_fc_300.threshold",
+    "current": 300,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=220 / 604；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_fc_500.threshold",
+    "current": 500,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=131 / 693；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_fc_1000.threshold",
+    "current": 1000,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=40 / 784；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_df_1.threshold",
+    "current": 1,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=459 / 365；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_df_5.threshold",
+    "current": 5,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=208 / 616；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_df_10.threshold",
+    "current": 10,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=139 / 685；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_df_20.threshold",
+    "current": 20,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=86 / 738；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_df_50.threshold",
+    "current": 50,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=46 / 778；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "legacy.legacy_df_100.threshold",
+    "current": 100,
+    "decision": "MONITOR",
+    "evidence": "当前可读总体 824，确认达到/未确认=31 / 793；lower_bound 未达不能算未完成；不抬高新手门槛"
+  },
+  {
+    "parameter": "mission_acceptance_probability",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "mature_accepted_completion_probability",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "true_sessions_per_week",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "future_display_refresh_supply",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "subgroup_depletion_causality",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "newcomer_tenure",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "return_interval_distribution",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "purchase_preference",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "actual_level_time",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "actual_bond_time",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "actual_achievement_wait_time",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "legacy_journey_user_comprehension",
+    "current": "unknown",
+    "decision": "NOT IDENTIFIABLE",
+    "evidence": "2431/2431 principal 完整遍历；824 可读原生账号；Makina 行为不足以识别真实率；不填入合成概率"
+  },
+  {
+    "parameter": "legacy_economy_income",
+    "current": 0,
+    "decision": "KEEP",
+    "evidence": "Legacy 单独陈列/里程碑，0 EXP/Bond/砂；本轮未 reconcile 或授予资产"
+  },
+  {
+    "parameter": "audit_receipt_lazy_write",
+    "current": "disabled in audit only",
+    "decision": "ADJUST",
+    "evidence": "grant.actions 原有可选 save_displays 被审计进程禁用；只校验现存凭据，不制造供给"
+  }
+]

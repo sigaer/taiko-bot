@@ -1,0 +1,154 @@
+{
+  "population": 824,
+  "denominator": "verified readable native grants; clocks need complete native counters",
+  "interpretation": "latest visible per-chart play date lower bounds, not sessions or total plays",
+  "exact_total_sessions": "NOT IDENTIFIABLE",
+  "missing_date_is_inactivity": false,
+  "accounts_with_any_trusted_clock": {
+    "no_or_unconfirmed": 29,
+    "yes": 795
+  },
+  "last_trusted_play_days_ago": {
+    "n": 795,
+    "mean": 16.914,
+    "P10": 1.107,
+    "P25": 3.238,
+    "P50": 9.438,
+    "P75": 23.724,
+    "P90": 39.305
+  },
+  "windows": {
+    "28": {
+      "active_accounts": {
+        "no_or_unconfirmed": 186,
+        "yes": 638
+      },
+      "visible_dates_positive_only": {
+        "n": 638,
+        "mean": 8.259,
+        "P10": 2.0,
+        "P25": 3.0,
+        "P50": 7.0,
+        "P75": 12.0,
+        "P90": 17.0
+      },
+      "visible_charts_positive_only": {
+        "n": 638,
+        "mean": 117.218,
+        "P10": 23.0,
+        "P25": 47.0,
+        "P50": 94.0,
+        "P75": 174.0,
+        "P90": 238.3
+      },
+      "visible_weeks_positive_only": {
+        "n": 638,
+        "mean": 3.279,
+        "P10": 1.0,
+        "P25": 2.0,
+        "P50": 4.0,
+        "P75": 4.0,
+        "P90": 5.0
+      }
+    },
+    "56": {
+      "active_accounts": {
+        "no_or_unconfirmed": 54,
+        "yes": 770
+      },
+      "visible_dates_positive_only": {
+        "n": 770,
+        "mean": 15.636,
+        "P10": 3.0,
+        "P25": 7.0,
+        "P50": 13.0,
+        "P75": 23.0,
+        "P90": 31.1
+      },
+      "visible_charts_positive_only": {
+        "n": 770,
+        "mean": 180.199,
+        "P10": 36.0,
+        "P25": 75.25,
+        "P50": 150.0,
+        "P75": 259.0,
+        "P90": 379.2
+      },
+      "visible_weeks_positive_only": {
+        "n": 770,
+        "mean": 5.914,
+        "P10": 2.0,
+        "P25": 4.0,
+        "P50": 6.0,
+        "P75": 8.0,
+        "P90": 9.0
+      }
+    },
+    "84": {
+      "active_accounts": {
+        "no_or_unconfirmed": 43,
+        "yes": 781
+      },
+      "visible_dates_positive_only": {
+        "n": 781,
+        "mean": 24.569,
+        "P10": 7.0,
+        "P25": 12.0,
+        "P50": 22.0,
+        "P75": 35.0,
+        "P90": 48.0
+      },
+      "visible_charts_positive_only": {
+        "n": 781,
+        "mean": 254.028,
+        "P10": 55.0,
+        "P25": 121.0,
+        "P50": 227.0,
+        "P75": 353.0,
+        "P90": 497.0
+      },
+      "visible_weeks_positive_only": {
+        "n": 781,
+        "mean": 9.061,
+        "P10": 4.0,
+        "P25": 7.0,
+        "P50": 10.0,
+        "P75": 12.0,
+        "P90": 13.0
+      }
+    }
+  },
+  "clock_issue_accounts_nonexclusive": {
+    "invalid_clock_order_or_future": 16,
+    "unverified_counter_or_unplayed": 31
+  },
+  "score_on_current_shelf_positive_only": {
+    "n": 795,
+    "mean": 804.382,
+    "P10": 233.0,
+    "P25": 477.5,
+    "P50": 793.0,
+    "P75": 1120.0,
+    "P90": 1373.0
+  },
+  "score_outside_current_shelf_positive_only": {
+    "n": 795,
+    "mean": 13.987,
+    "P10": 1.0,
+    "P25": 4.0,
+    "P50": 10.0,
+    "P75": 20.0,
+    "P90": 35.0
+  },
+  "makina": {
+    "status": "NOT IDENTIFIABLE",
+    "disclosure": "SUPPRESSED (<10 players or complementary)",
+    "population": "SUPPRESSED (<10 players or complementary)",
+    "engaged": "SUPPRESSED (<10 players or complementary)",
+    "reason": "fewer than ten distinct Makina players; all lifecycle, reward, purchase, achievement and timing cells withheld",
+    "completion_rate": "NOT IDENTIFIABLE",
+    "acceptance_rate": "NOT IDENTIFIABLE",
+    "preferences_effect": "NOT IDENTIFIABLE",
+    "exact_growth_times": "NOT IDENTIFIABLE"
+  }
+}
