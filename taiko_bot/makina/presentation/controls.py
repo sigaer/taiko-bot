@@ -2,6 +2,8 @@
 from . import copy
 from .models import ScreenDisplay
 
+PRACTICE_PAGE_SIZE = 3
+
 HOME = (('查看本周练习', 'makina 任务'), ('查看本周计划', 'makina 周计划'),
         ('查看本周委托', 'makina 委托'), ('核验进度', 'makina 结算'),
         ('查看成长记录', 'makina 历史'), ('成长档案', 'makina 成长'),
@@ -13,17 +15,22 @@ def listed_practices(screen):
                  (screen.page != 'commissions' or row.category == copy.TRACKS['commission']))
 
 
+def practice_page(screen):
+    start = (screen.page_index - 1) * PRACTICE_PAGE_SIZE
+    return listed_practices(screen)[start:start + PRACTICE_PAGE_SIZE]
+
+
 def controls_for(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina controls require a ScreenDisplay DTO')
     if screen.page in ('practices', 'commissions'):
         rows = listed_practices(screen)
-        start = (screen.page_index - 1) * 6
-        result = [(f'查看练习详情 {row.number}', f'makina 详情 {row.number}') for row in rows[start:start + 6]]
+        start = (screen.page_index - 1) * PRACTICE_PAGE_SIZE
+        result = [(f'查看练习详情 {row.number}', f'makina 详情 {row.number}') for row in practice_page(screen)]
         command = '任务' if screen.page == 'practices' else '委托'
         if screen.page_index > 1:
             result.append(('上一页', f'makina {command} {screen.page_index - 1}'))
-        if start + 6 < len(rows):
+        if start + PRACTICE_PAGE_SIZE < len(rows):
             result.append(('下一页', f'makina {command} {screen.page_index + 1}'))
         return tuple(result) + (('查看本周计划', 'makina 周计划'), ('返回主页', 'makina'))
     if screen.page in ('detail', 'accept', 'abandon'):

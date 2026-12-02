@@ -199,6 +199,50 @@ class PresentationTests(unittest.TestCase):
                 self.clean(prepared.reply)
                 self.assertNotIn('private-action', prepared.reply.text)
 
+    def test_compact_practice_pages_keep_every_task_and_matching_detail_button(self):
+        from copy import deepcopy
+        from taiko_bot.makina.presentation.controls import practice_page
+        data = state()
+        template = data['missions'][0]
+        data['missions'] = []
+        for number in range(1, 18):
+            row = deepcopy(template)
+            row['id'] = number
+            data['missions'].append(row)
+        seen = []
+        for page in range(1, 7):
+            screen = project(Command('任务', page=page), data, catalog())
+            reply = render(screen)
+            numbers = [row.number for row in practice_page(screen)]
+            seen.extend(numbers)
+            self.assertLessEqual(len(numbers), 3)
+            self.assertIn(f'第 {page}/6 页', reply.text)
+            self.assertEqual([int(command.rsplit(' ', 1)[1]) for _, command in reply.controls
+                              if command.startswith('makina 详情 ')], numbers)
+            for number in numbers:
+                self.assertIn(f'练习 {number} ·', reply.text)
+        self.assertEqual(seen, list(range(1, 18)))
+
+    def test_compact_page_receipts_exclude_actions_on_other_pages(self):
+        from copy import deepcopy
+        with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
+            rows = [dict(id=9, song_name='中文の歌', shelf_status=0, level_4=9)]
+            for name in ('song_data.json', 'song_data_raw.json'):
+                Path(root, name).write_text(json.dumps(rows))
+            data = state('score_growth')
+            template = data['missions'][0]
+            data['missions'] = []
+            for number in range(1, 10):
+                row = deepcopy(template)
+                row['id'] = number
+                row['spec']['action']['actionId'] = f'private-action-{number}'
+                data['missions'].append(row)
+            engine = SimpleNamespace(execute=lambda *args, **kwargs: data)
+            grant = SimpleNamespace(_songs=root, verify=lambda: None,
+                actions=lambda: tuple(row['spec']['action'] for row in data['missions']))
+            prepared = _prepare(engine, grant, Command('任务', page=2), 1796193055)
+            self.assertEqual(prepared.shown, tuple(('private-batch', f'private-action-{n}') for n in (4, 5, 6)))
+
     def test_all_low_level_reason_literals_have_stable_codes(self):
         base = Path(__file__).resolve().parents[2] / 'taiko_bot/makina'
         found = set()

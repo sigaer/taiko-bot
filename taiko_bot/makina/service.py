@@ -10,7 +10,7 @@ from .diagnostics import command_diagnostics
 from .presentation import render
 from .display_projection import project
 from .display_catalog import load_catalog
-from .presentation.controls import listed_practices
+from .presentation.controls import practice_page
 from .presentation.models import RenderedReply
 from .presentation.render import help_reply
 
@@ -43,9 +43,7 @@ def _prepare(engine, grant, command: Command, now):
     reply = render(screen)
     shown = []
     if screen.page in ('practices', 'commissions'):
-        rows = listed_practices(screen)
-        start = (screen.page_index - 1) * PAGE_SIZE
-        rows = rows[start:start + PAGE_SIZE]
+        rows = practice_page(screen)
     elif screen.page == 'detail':
         rows = [row for row in screen.practices if row.number == screen.selected_practice]
     else:

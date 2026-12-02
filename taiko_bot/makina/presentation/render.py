@@ -3,7 +3,7 @@ from collections import Counter
 from ..reason_codes import NoticeCode
 
 from . import copy
-from .controls import HOME, controls_for, listed_practices
+from .controls import HOME, PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
 from .models import RenderedReply, ScreenDisplay
 from .safety import check_visible
 
@@ -23,8 +23,8 @@ def _week(week):
     return f'{week.start} 至 {week.end} · 本周成长 {week.growth}/100\n{stage}\n{week.phase}'
 
 
-def _pages(index, total):
-    pages = max(1, (total + 5) // 6)
+def _pages(index, total, size=6):
+    pages = max(1, (total + size - 1) // size)
     return f'第 {index}/{pages} 页' if index <= pages else f'这一页还没有记录，共 {pages} 页。'
 
 
@@ -76,9 +76,8 @@ def _render(screen):
     if page in ('practices', 'commissions'):
         rows = listed_practices(screen)
         title = '本周练习' if page == 'practices' else '本周委托'
-        lines = [f'真希奈 · {title} · {_pages(screen.page_index, len(rows))}']
-        start = (screen.page_index - 1) * 6
-        lines.extend(_practice(row) for row in rows[start:start + 6])
+        lines = [f'真希奈 · {title} · {_pages(screen.page_index, len(rows), PRACTICE_PAGE_SIZE)}']
+        lines.extend(_practice(row) for row in practice_page(screen))
         if not rows:
             lines.append(copy.EMPTY_PRACTICES)
         return '\n\n'.join(lines)
