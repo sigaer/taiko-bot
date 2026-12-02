@@ -8,9 +8,10 @@ STATUS = {'offered': '等你开始', 'accepted': '正在练习', 'completed': '�
           'abandoned': '已放下', 'invalid': '暂时无法继续', 'replaced': '已换上新练习', 'expired': '本周已结束'}
 STAGES = ('初次出发', '渐入节奏', '稳步前行', '默契相伴', '闪耀一周')
 DIFFICULTIES = {1: '简单谱', 2: '普通谱', 3: '困难谱', 4: '鬼谱', 5: '里谱'}
-PAGES = {'成就': 'achievements', '成就详情': 'achievement_detail', '商店': 'shop', '商品': 'product',
-         '兑换': 'product', '确认兑换': 'product', '背包': 'inventory', '称号': 'titles',
-         '装备': 'titles', '卸下称号': 'titles', '选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
+PAGES = {'回忆': 'memories', '回忆详情': 'memory_detail', '成就主题': 'theme',
+         '试戴': 'equip_prompt', '准备卸下': 'unequip_prompt', '成就': 'achievements', '成就详情': 'achievement_detail', '商店': 'shop', '商品': 'product',
+         '兑换': 'purchase_result', '确认兑换': 'purchase_result', '背包': 'inventory', '称号': 'titles',
+         '装备': 'wear_result', '卸下称号': 'wear_result', '选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
          '任务': 'practices', '委托': 'commissions', '详情': 'detail', '接受': 'accept', '放弃': 'abandon',
          '结算': 'settle', '奖励': 'rewards', '历史': 'history'}
 FEEDBACK = {
@@ -73,6 +74,7 @@ HELP = '''真希奈 · 一起练习
 「makina 成就」「makina 成就详情 编号」查看目标与进度。
 「makina 商店」「makina 商品 编号」查看价格，再发「makina 兑换 编号」确认。
 「makina 背包」「makina 称号」查看收藏；「makina 装备 编号」「makina 卸下称号」更换称号。
+「makina 回忆」「makina 回忆详情 编号」翻看一起经历的成长。
 每周一准备新一周的练习，之前完成的练习仍可在更新成绩后补记。'''
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'

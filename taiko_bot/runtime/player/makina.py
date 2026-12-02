@@ -32,17 +32,18 @@ class DeliveryFailed(RuntimeError):
     pass
 
 
-async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False):
+async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False, reply=None):
     check_visible(text, controls)
     if verify:
         matcher = AuthorizedDelivery(matcher, SimpleNamespace(verify_initial=verify), None)
     keyboard = build_keyboard(controls)
     if image:
         center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
-        card = await asyncio.to_thread(render_text_image, RenderedReply(text, controls), available_font(center))
+        reply = reply or RenderedReply(text, controls)
+        card = await asyncio.to_thread(render_text_image, reply, available_font(center))
     try:
         if image:
-            await helpers._finish_image_reply(matcher, event, card, quick_actions=False,
+            await helpers._finish_image_reply(matcher, event, card, prefix_text=reply.caption, quick_actions=False,
                 markdown_image_name='makina', keyboard=keyboard)
         else:
             await helpers._finish_text_reply(matcher, event, text, quick_actions=False, keyboard=keyboard)
@@ -70,14 +71,20 @@ def install(entry):
         page = 'unparsed'
         delivered = False
 
-        async def send(message, verify=None, *, controls=()):
+        async def send_rendered(reply, verify):
             nonlocal delivered
-            if not delivered:
-                use_image = page == '任务' and verify is not None
-                await send_verified(helpers, matcher, event, message, verify, controls=controls, image=use_image)
-                delivered = True
-                logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r1.1 visible_sha256={}',
-                            actor_ref, page, len(controls), 'image' if use_image else 'text', sha256(message.encode()).hexdigest())
+            if delivered:
+                return
+            use_image = verify is not None and reply.card is not None
+            await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
+                                image=use_image, reply=reply)
+            delivered = True
+            logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r1.2 visible_sha256={}',
+                        actor_ref, page, len(reply.controls), 'image' if use_image else 'text',
+                        sha256(reply.text.encode()).hexdigest())
+
+        async def send(message, verify=None, *, controls=()):
+            await send_rendered(RenderedReply(message, controls), verify)
 
         def diagnose(payload):
             logger.info('Makina diagnostics actor={} {}', actor_ref, json.dumps(payload, ensure_ascii=False))
@@ -101,7 +108,8 @@ def install(entry):
                 raise ValueError('Makina state must be an absolute directory')
             reader = NativeReader(entry.create_provider(), userdata, center / 'songs',
                                   os.getenv('TAIKO_R21_STATE') or None, state)
-            await handle_text(actor, text, reader, GrowthEngine(state / 'growth.sqlite3'), send, diagnose=diagnose)
+            await handle_text(actor, text, reader, GrowthEngine(state / 'growth.sqlite3'), send, diagnose=diagnose,
+                              send_rendered=send_rendered)
         except DeliveryFailed:
             logger.warning('Makina reply had no delivery acknowledgement')
         except NativeReadError as error:

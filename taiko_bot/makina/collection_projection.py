@@ -4,11 +4,12 @@ from itertools import groupby
 from zoneinfo import ZoneInfo
 
 from .collection_catalog import ACHIEVEMENTS, BY_ID, TITLES
+from .memory_projection import ENTRIES, project_memories
 from .presentation import copy
 from .presentation.models import CollectionDisplay, FamilyDisplay, StageDisplay, TitleDisplay
 
 
-def project_collection(data):
+def project_collection(data, catalog):
     unlocked = data.get('unlocked', {})
     counts = data.get('achievement_counts', {})
     families = []
@@ -33,5 +34,9 @@ def project_collection(data):
             earned = list(dict.fromkeys(BY_ID[s.item_id].name for s in stages if s.item_id))
             if earned:
                 notices.append('称号入包 · ' + '、'.join(earned))
+    new = [ENTRIES[k][1] for k in data.get('new_memories', ()) if k in ENTRIES]
+    if new:
+        notices.append('回忆解锁 · ' + '、'.join(new[:2]) + (f' 等 {len(new)} 段' if len(new) > 2 else ''))
     return CollectionDisplay(tuple(families), titles, copy.COLLECTION_FEEDBACK.get(data.get('collection_outcome'), ''),
-                             '\n'.join(notices), data.get('collection_outcome') == 'review')
+                             '\n'.join(notices), data.get('collection_outcome') == 'review',
+                             project_memories(data.get('memories', ()), catalog))

@@ -104,12 +104,23 @@ class TitleDisplay:
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryDisplay:
+    number: int
+    name: str
+    date: str
+    description: str
+    context: str
+    companion: str
+
+
+@dataclass(frozen=True, slots=True)
 class CollectionDisplay:
     families: tuple[FamilyDisplay, ...] = ()
     titles: tuple[TitleDisplay, ...] = ()
     feedback: str = ''
     announcement: str = ''
     needs_review: bool = False
+    memories: tuple[MemoryDisplay, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +144,32 @@ class ScreenDisplay:
 
 
 @dataclass(frozen=True, slots=True)
+class Panel:
+    label: str
+    title: str
+    body: str = ''
+    status: str = ''
+    complete: bool = False
+    progress: tuple[int, int] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Card:
+    title: str
+    subtitle: str
+    panels: tuple[Panel, ...]
+    timeline: bool = False
+
+    def transcript(self):
+        blocks = [self.title, self.subtitle]
+        for panel in self.panels:
+            blocks.append('\n'.join(filter(None, (panel.label, panel.title, panel.status, panel.body))))
+        return '\n\n'.join(filter(None, blocks))
+
+
+@dataclass(frozen=True, slots=True)
 class RenderedReply:
     text: str
     controls: tuple[tuple[str, str], ...] = ()
+    card: Card | None = None
+    caption: str = ''

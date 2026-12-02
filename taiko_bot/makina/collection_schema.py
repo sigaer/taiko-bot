@@ -18,10 +18,15 @@ def migrate_collection(conn):
         """CREATE TABLE IF NOT EXISTS purchase_quote (
             player TEXT PRIMARY KEY REFERENCES player, item_id TEXT NOT NULL,
             price INTEGER NOT NULL, catalog_version TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS growth_memory (
+            player TEXT NOT NULL REFERENCES player, kind TEXT NOT NULL, occurred_at INTEGER,
+            chart TEXT NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY(player,kind))""",
         "CREATE INDEX IF NOT EXISTS purchase_date ON purchase(player,purchased_at)",
         "CREATE INDEX IF NOT EXISTS verified_events ON evidence_event(player,achieved,grade)",
     ):
         conn.execute(statement)
+    conn.execute("""CREATE TRIGGER IF NOT EXISTS growth_memory_no_DELETE BEFORE DELETE ON growth_memory
+                 BEGIN SELECT RAISE(ABORT,'permanent Makina memory'); END""")
     for table in ('achievement_unlock', 'purchase', 'inventory_entitlement'):
         for op in ('UPDATE', 'DELETE'):
             conn.execute(f'CREATE TRIGGER IF NOT EXISTS {table}_no_{op} BEFORE {op} ON {table} '

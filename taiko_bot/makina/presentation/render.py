@@ -5,7 +5,7 @@ from ..reason_codes import NoticeCode
 
 from . import collection, copy
 from .controls import HOME, PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
-from .models import RenderedReply, ScreenDisplay
+from .models import Panel, RenderedReply, ScreenDisplay
 from .safety import check_visible
 
 
@@ -64,12 +64,6 @@ def _render(screen):
         elif page == 'intensity':
             lines.append('想轻松一些，还是试着往前走一步？')
         return '\n'.join(lines)
-    if page == 'home':
-        body = '真希奈 · 一起练习吧\n' + _growth(p) + '\n' + _bond(p) + '\n' + _week(week)
-        body += '\n' + prefs + '\n' + collection.collection_summary(screen.collection)
-        if screen.notice.code == NoticeCode.INITIALIZED:
-            body += '\n' + copy.notice_text(screen.notice)
-        return body
     if page == 'growth':
         return '真希奈 · 成长档案\n' + _growth(p) + '\n' + collection.collection_summary(screen.collection)
     if page == 'bond':
@@ -150,9 +144,30 @@ def render(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina renderer requires a ScreenDisplay DTO')
     page = collection.PAGES.get(screen.page)
-    reply = page(screen) if page else RenderedReply(_render(screen), controls_for(screen))
-    parts = (screen.collection.feedback, reply.text, screen.collection.announcement)
-    reply = RenderedReply('\n'.join(dict.fromkeys(p for p in parts if p)), reply.controls)
+    if screen.page == 'home':
+        p, week = screen.profile, screen.week
+        summary, title = collection.collection_summary(screen.collection).splitlines()
+        panels = [Panel('我的收藏', title, summary),
+                  Panel('成长档案', f'星砂 {p.sand}', _growth(p).splitlines()[0] +
+                        f'　·　累计经验 {p.experience}\n' + _bond(p)),
+                  Panel('本周练习', f'{week.start} 至 {week.end}', _week(week).partition(' · ')[2] +
+                        f'\n练习方向 · {screen.focus}　任务强度 · {screen.intensity}', progress=(week.growth, 100)),
+                  Panel('收藏手册', '成就　·　商店　·　背包　·　回忆', '点下方按钮翻开相应页面。')]
+        reply = collection.picture('真希奈 · 一起练习吧', '', panels, controls_for(screen),
+            copy.notice_text(screen.notice) if screen.notice.code == NoticeCode.INITIALIZED else '')
+    elif screen.page == 'purchase_result':
+        receipt = collection.product(screen)
+        reply = RenderedReply(receipt.caption or receipt.text, receipt.controls)
+    elif screen.page == 'wear_result':
+        reply = RenderedReply('', (collection.TITLES, collection.BAG, collection.HOME))
+    else:
+        reply = page(screen) if page else RenderedReply(_render(screen), controls_for(screen))
+    if screen.page == 'practices':
+        from .image import practice_card
+        reply = RenderedReply(reply.text, reply.controls, practice_card(reply.text))
+    caption = '\n'.join(dict.fromkeys(filter(None, (screen.collection.feedback, reply.caption, screen.collection.announcement))))
+    parts = (reply.text, caption)
+    reply = RenderedReply('\n'.join(dict.fromkeys(p for p in parts if p)), reply.controls, reply.card, caption)
     check_visible(reply.text, reply.controls)
     return reply
 

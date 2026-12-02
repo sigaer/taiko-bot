@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import json
 from zoneinfo import ZoneInfo
 
-from . import achievements, candidates, collection, evidence
+from . import achievements, candidates, collection, evidence, memories
 from .economy import load_rules
 from .ledger import Ledger, activity, balances, crown_state, encode, observe_player, publication
 from .plan_refresh import refresh
@@ -124,10 +124,15 @@ class GrowthEngine:
                 count = sum(settle_cycle(conn, player, cycle, grant, now, pool) for cycle in cycles)
                 notice = Notice(NoticeCode.SETTLED, completed=count)
                 counts, unlocked, added = achievements.reconcile(conn, player, week, now, self.rules, legacy=False)
+            previously_worn = memories.remember_equipped(conn, player)
             outcome = collection.act(conn, player, verb, mission_id, now)
+            new_memories = memories.reconcile(conn, player, counts, self.rules, new_evidence=bool(notice.completed))
+            if previously_worn or (outcome == 'equipped' and memories.remember_equipped(conn, player, now)):
+                new_memories.append('equip')
             result = read_model(conn, player, week, now, notice, page, page_size)
             inventory, equipped = collection.holdings(conn, player)
-            result.update(achievement_counts=counts, unlocked=unlocked, inherited=inherited, added=added,
+            result.update(memories=memories.album(conn, player), new_memories=new_memories,
+                          achievement_counts=counts, unlocked=unlocked, inherited=inherited, added=added,
                           inventory=inventory, equipped=equipped, collection_outcome=outcome,
                           available_sand=collection.available_sand(conn, player))
             validate()  # last operation before COMMIT while native shared lease is held

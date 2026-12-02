@@ -6,7 +6,7 @@ FORBIDDEN = re.compile(
     r'lifecycle|merge[_ ]topology|Evidence\s*Grade|Unknown|raw_cap|CompensationTier|MissionCompleted|'
     r'Publication|baseline|\bEXP\b|\bPB\b|\bFLAG\b|\bSpecialist\b|\bT[1-5]\b|'
     r'初始上限|同谱差额|原始成长值|沿用原推荐目标|原推荐动作|冻结.*Action|'
-    r'achievement_id|item_id|purchase_id|source_reference|schema.version|evidence_event|inventory_entitlement|'
+    r'achievement_id|item_id|purchase_id|source_reference|schema.version|evidence_event|inventory_entitlement|growth_memory|occurred_at|legacy_verified|'
     r'Traceback|sqlite3|数据库异常|raw reason|chart_id|publication_id|action_id', re.IGNORECASE)
 
 

@@ -58,7 +58,7 @@ def _prepare(engine, grant, command: Command, now):
     return PreparedReply(reply, tuple(dict.fromkeys(shown)), command_diagnostics(state))
 
 
-async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None):
+async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None, send_rendered=None):
     """send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery."""
     command = parse(text)
     if command is None:
@@ -75,7 +75,10 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
             diagnose(prepared.diagnostics)
         await _worker(grant.verify)
         reply = prepared.reply
-        await send(reply.text, grant.verify, controls=reply.controls)
+        if send_rendered:
+            await send_rendered(reply, grant.verify)
+        else:
+            await send(reply.text, grant.verify, controls=reply.controls)
         batches = defaultdict(list)
         for batch, action in prepared.shown:
             batches[batch].append(action)
