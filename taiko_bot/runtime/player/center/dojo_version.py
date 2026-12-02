@@ -32,6 +32,8 @@ def dojo_payload_version(dojo: Any) -> Optional[str]:
     # Legacy records predate version tagging. Use the actual rollout boundary,
     # not the calendar year or snapshot save time (which can contain old scores).
     rows = dojo.get("scores") or []
+    if not isinstance(rows, list):
+        return None
     if not rows:
         return "2025"
     versions = {

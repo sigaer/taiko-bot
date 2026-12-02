@@ -74,7 +74,7 @@ class ViewerReader:
             yield grant
             grant.verify(player_id)
 
-    def read(self, player_id, authorize, *, batch_id=None, action_id=None):
+    def read(self, player_id, authorize, *, batch_id=None, action_id=None, evidence=False):
         with self.grant(player_id, authorize) as grant:
             store = BatchStore(self.batch_root, player_id)
             if not store.exists() or store.cursor() is None:
@@ -91,7 +91,7 @@ class ViewerReader:
                 if sheet.batch_id != batch_id:
                     raise ViewerReadError(404, 'ACTION_NOT_VISIBLE', 'No such current visible batch action.')
                 try:
-                    result = store.viewer_detail(batch_id, action_id, grant=grant, eligible=eligible)
+                    result = store.viewer_detail(batch_id, action_id, grant=grant, eligible=eligible, evidence=evidence)
                 except KeyError as error:
                     raise ViewerReadError(404, 'ACTION_NOT_VISIBLE',
                                           'No such current visible batch action.') from error

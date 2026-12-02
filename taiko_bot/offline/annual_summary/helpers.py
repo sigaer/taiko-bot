@@ -7,30 +7,9 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 from zoneinfo import ZoneInfo
 
+from taiko_bot.dan_grades import DAN_GRADE_NAMES
 
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
-
-DAN_GRADE_NAMES = {
-    1: "五级",
-    2: "四级",
-    3: "三级",
-    4: "二级",
-    5: "一级",
-    6: "初段",
-    7: "二段",
-    8: "三段",
-    9: "四段",
-    10: "五段",
-    11: "六段",
-    12: "七段",
-    13: "八段",
-    14: "九段",
-    15: "十段",
-    16: "玄人",
-    17: "名人",
-    18: "超人",
-    19: "达人",
-}
 
 
 def safe_int(value: Any, default: int = 0) -> int:

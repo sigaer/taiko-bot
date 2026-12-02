@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 2,
+  "batchId": "dddddddddddddddddddddddddddddddd",
+  "sourcePublicationId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fingerprint": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+  "evidenceRevision": {
+    "format": 1,
+    "catalogRevision": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "cohortRevision": "cohort-example-v1"
+  },
+  "modelVersion": "R1.9.1",
+  "facts": {
+    "stableEstimate": {
+      "source": "v1_model",
+      "status": "available",
+      "value": 913200
+    },
+    "pbEstimate": {
+      "source": "v1_model",
+      "status": "available",
+      "value": 926000
+    },
+    "v2PbEstimate": {
+      "source": "v2_model",
+      "status": "available",
+      "value": 922500
+    },
+    "v2StableEstimate": {
+      "source": "v2_model",
+      "status": "missing",
+      "value": null
+    },
+    "challengeModel": {
+      "source": "frozen_goal",
+      "status": "available",
+      "value": "V2"
+    },
+    "challengeEstimate": {
+      "source": "challenge_model",
+      "status": "available",
+      "value": 922500
+    },
+    "personalResidual": {
+      "source": "current_pb_minus_v1_pb",
+      "status": "available",
+      "value": -26000
+    },
+    "challengeGap": {
+      "source": "frozen_goal",
+      "status": "available",
+      "value": 20000
+    },
+    "challengeReadiness": {
+      "source": "b4",
+      "status": "available",
+      "value": "reasonable_stretch"
+    },
+    "cohort": {
+      "source": "rating_weighted_pb",
+      "status": "available",
+      "value": {
+        "players": 36,
+        "ess": 31.5,
+        "q25": 898000,
+        "q50": 915000,
+        "q75": 931000
+      }
+    }
+  },
+  "card": {
+    "actionId": "92338ae2543052a0cc69e3ef9e55d5764b34394e674972356d66f4c6fe25909d",
+    "chartId": "song:1:course:4",
+    "title": "示例歌曲 01",
+    "difficulty": "鬼",
+    "stars": 9,
+    "lines": [
+      "900,000 → 稳定 910,000",
+      "差 10,000",
+      "可选挑战 920,000"
+    ],
+    "module": "pb",
+    "kind": "stable_pb",
+    "status": "当前 PB 900,000",
+    "goal": "稳定达到 910,000 分",
+    "currentScore": 900000,
+    "target": 910000,
+    "scoreGap": 10000,
+    "challenge": 920000,
+    "trainingStage": null
+  },
+  "reason": "稳定估计高于当前 PB，冻结的稳定目标比当前成绩高 10,000 分。",
+  "confidence": "medium",
+  "summary": "V1 提供稳定估计，挑战目标另有 V2 预测与可达性检查。",
+  "evidenceDetails": {
+    "readiness": "ready_now",
+    "scoreCeiling": 1000000,
+    "referenceRollIPS": 20,
+    "stableSource": "V1"
+  },
+  "lifecycle": {
+    "field": "high_score",
+    "threshold": 910000
+  },
+  "weakDimensions": []
+}

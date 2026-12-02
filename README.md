@@ -13,7 +13,7 @@
 
 常规部署无需自建 Viewer、MySQL 或 Redis 服务。
 
-候选 center 的推荐只读服务接口见 [R2.2 Viewer Bridge 交接说明](docs/recommendation-r22/viewer-bridge/README.md)。该接口使用独立服务间凭据，默认禁用，仅供 Viewer 后端通过 HTTPS 调用。
+Center 通过独立的 `taiko-viewer-bridge.service` 在 `127.0.0.1:37565` 提供 HTTPS 推荐读取。接口契约见 [R2.2 Viewer Bridge 交接说明](docs/recommendation-r22/viewer-bridge/README.md)。该接口使用独立服务间凭据，默认禁用，仅供 Viewer 后端通过 HTTPS 调用。
 
 ## 2. 安装
 
@@ -115,7 +115,7 @@ python bot.py
 - 中心端 `分数线 歌名 目标Rating`：同时显示 Rating v1、v2 的最低良数、最多可数和预计 Rating，按无不可计算；v2 沿用精度不低于 75% 的成绩计入规则。`分数线 极 歌名 30` 等评价分数线用法保持原有计算。
 - `绑定 鼓众广场ID`：按 Bot 提示完成账号验证。
 - `b30`：查询当前账号成绩图。
-- `taikoupdate`：更新当前华立账号成绩。
+- `taikoupdate`：更新当前华立账号成绩。首次检测到当期段位、升段或同段升金时，回复会附上「恭喜取得十段金合格！」这样的提示。
 - `更新hiroba`：同步已配置 Hiroba 凭据的账号。
 - `u1` / `u2`：切换已绑定账号。
 

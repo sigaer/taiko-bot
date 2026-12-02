@@ -38,3 +38,14 @@ def project_detail(action):
                               evidence.get('summary', ''), details,
                               _fields(action.get('lifecycle') or {}, ('field', 'threshold')),
                               tuple(action.get('weak_dimensions', ())))
+
+
+def project_evidence_detail(action, batch):
+    from .viewer_contract import wire
+    from .viewer_facts import project_facts, measure, VERSION
+
+    legacy = project_detail(action)
+    return dict(schemaVersion=2, batchId=batch['batchId'], sourcePublicationId=batch['sourcePublicationId'],
+                fingerprint=batch['fingerprint'], evidenceRevision=batch['evidenceRevision'],
+                modelVersion=measure(batch['modelVersions'].get(action['module']), VERSION),
+                facts=project_facts(action, batch['record']), **wire(legacy))

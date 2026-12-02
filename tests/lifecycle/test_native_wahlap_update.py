@@ -25,6 +25,8 @@ def test_native_admission_refusal_happens_before_sql(monkeypatch):
 def namespace(names,values,ns=None):
     if ns is None:ns={}
     from taiko_bot.runtime.player.lifecycle_authority import delivery_for
+    from taiko_bot.dan_grades import with_dan_promotion
+    ns['with_dan_promotion']=with_dan_promotion
     ns['delivery_for']=delivery_for
     ns.update({'__package__':'taiko_bot.runtime.player.center',**values})
     nodes=[ast.ImportFrom(module='__future__',names=[ast.alias(name='annotations')],level=0)]
@@ -42,13 +44,14 @@ def values():return {'asyncio':asyncio,'_is_external_bot_mentioned':lambda e:Fal
 @pytest.mark.parametrize('show_all',[False,True])
 def test_actual_handler_forwards_own_sender_and_captured_current_with_image_mode(show_all):
     calls=[];images=[];texts=[]
-    def update(identity,**kwargs):calls.append((identity,kwargs));return {'ok':True,'image':b'synthetic-boundary'}
+    def update(identity,**kwargs):calls.append((identity,kwargs));return {'ok':True,'image':b'synthetic-boundary','danPromotion':{'grade':6,'gold':True}}
     async def image(*args,**kwargs):images.append(kwargs)
     async def text(*args,**kwargs):texts.append(args)
     ns=namespace({'update_handle'},{**values(),'_execute_taiko_update':update,'_finish_image_reply':image,'_finish_text_reply':text})
     asyncio.run(ns['update_handle'](types.SimpleNamespace(text='taikoupdate all' if show_all else '更新广场',mention='qq_official:Foreign')))
     assert calls==[('111',{'identity_key':'qq_official:Sender_','show_all_changes':show_all,'include_changes_image':True})]
     assert len(images)==1 and not texts and images[0]['prefer_markdown_image'] is True
+    assert '恭喜取得初段金合格！' in images[0]['prefix_text']
 
 def test_unqualified_adapter_never_imports_writer_or_connects():
     ns=namespace({'_execute_taiko_update'},{})
@@ -69,13 +72,14 @@ def test_actual_update_adapter_hides_private_driver_details(monkeypatch):
     result=ns['_execute_taiko_update']('111',identity_key='onebot_v11:12345')
     assert result['ok'] is False and 'password' not in result['message']
 
-def test_first_bind_auto_update_carries_owner_and_retains_existing_success_copy():
+@pytest.mark.parametrize('promotion,tail', [({}, ''), ({'danPromotion': {'grade': 15, 'gold': False}}, '\n恭喜取得十段合格！')])
+def test_first_bind_auto_update_carries_owner_and_retains_existing_success_copy(promotion,tail):
     calls=[]
-    def update(identity,**kwargs):calls.append((identity,kwargs));return {'ok':True,'image':None}
+    def update(identity,**kwargs):calls.append((identity,kwargs));return {'ok':True,'image':None,**promotion}
     ns=namespace({'_build_bind_auto_update_result'},{'_execute_taiko_update':update})
     assert ns['_build_bind_auto_update_result']('onebot_v11:12345','111',False) is None
     result=ns['_build_bind_auto_update_result']('onebot_v11:12345','111',True)
-    assert result['message']=='首次绑定已自动执行一次 taikoupdate。'
+    assert result['message']=='首次绑定已自动执行一次 taikoupdate。'+tail
     assert calls==[('111',{'identity_key':'onebot_v11:12345','include_changes_image':True})]
 
 def test_selected_retained_official_and_cooldown_commands(monkeypatch):

@@ -60,19 +60,23 @@ def test_native_update_captures_before_sync_and_renders_published_current(
     if initial:
         with PublicationStore(tmp_path, "111").exclusive() as store:
             publish(store, payload())
+    after = payload(1)
+    after["dojo"] = {"version": "2026", "levelList": [-1] * 5 + [4]} if engine == "wahlap" else {}
     renders = []
     def sync(identity, *, publication_store, **kwargs):
-        publish(publication_store, payload(1))
+        publish(publication_store, after)
         return 0 if engine == "wahlap" else identity
     def render(identity, *, previous_userdata, score_view, show_all):
         assert identity == 111 and show_all
         assert previous_userdata == (payload() if initial else None)
-        assert score_view.decoded() == payload(1)
+        assert score_view.decoded() == after
         renders.append(True)
         return b"synthetic-image"
     function = wahlap.update_native_wahlap if engine == "wahlap" else hiroba.sync_native_hiroba
     result = function("onebot_v11:12345", "111", connection_factory=lambda: connection,
         userdata_root=tmp_path, sync=sync, render=render, include_image=include_image, show_all=True)
+    if engine == "wahlap":
+        assert result["danPromotion"] == {"grade": 6, "gold": True}
     assert result["ok"] and len(renders) == int(include_image)
     assert (result["image"] is not None) == include_image
 

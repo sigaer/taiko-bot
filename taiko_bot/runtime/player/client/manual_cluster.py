@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from .lifecycle_host import (BIND_DELETE_CONFIRM_TIMEOUT_SECONDS, Dict, MANUAL_DELETE_CONFIRM_SESSIONS, MANUAL_SCORE_DELETE_CONFIRM_SESSIONS, ManualAccountApiError, MessageEvent, RegexMatched, _SETTINGS, _finish_text_reply, _format_current_bind_summary_safe, _manual_command_tokens, _manual_diff_level, _normalize_identity_key, _parse_manual_score_lookup, _resolve_manual_slot_taiko_id, _resolve_manual_song, call_manual_account_api, extract_plain_text, get_identity_key, on_fullmatch, on_regex, taiko_rule, time)
+import time
+
+from .lifecycle_host import (BIND_DELETE_CONFIRM_TIMEOUT_SECONDS, Dict, MANUAL_DELETE_CONFIRM_SESSIONS, MANUAL_SCORE_DELETE_CONFIRM_SESSIONS, ManualAccountApiError, MessageEvent, RegexMatched, _SETTINGS, _finish_text_reply, _format_current_bind_summary_safe, _manual_command_tokens, _manual_diff_level, _normalize_identity_key, _parse_manual_score_lookup, _resolve_manual_slot_taiko_id, _resolve_manual_song, call_manual_account_api, extract_plain_text, get_identity_key, on_fullmatch, on_regex, taiko_rule)
 from . import lifecycle_host as host
 from ..lifecycle_authority import manual_boundary, manual_call, manual_finish
 _manual_api = call_manual_account_api

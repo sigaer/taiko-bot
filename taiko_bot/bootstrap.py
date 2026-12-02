@@ -44,9 +44,6 @@ def create_app():
     from .runtime.package_inventory import runtime_inventory
     nonebot.logger.info("Taiko runtime inventory: {}", runtime_inventory())
     app = nonebot.get_asgi()
-    if profile == "center":
-        from taiko_bot.services.viewer_bridge import MOUNT, create_app as create_viewer_bridge
-        app.mount(MOUNT, create_viewer_bridge())
     if profile == "client":
         from taiko_bot.local_api import app as local_app
         app.mount("/local-api", local_app)

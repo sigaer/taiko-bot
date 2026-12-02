@@ -10,7 +10,7 @@ from .bot_binding_authority import normalize_bot_principal
 from .bot_binding_mutation import _read, principal_lock_name
 
 from .source_mutation import AuthorizedPublicationStore
-from .update_comparison import capture_previous_userdata
+from .update_comparison import capture_previous_userdata, dan_promotion
 
 _admission=threading.BoundedSemaphore(2)
 
@@ -45,7 +45,7 @@ def update_native_wahlap(principal,identity,*,connection_factory,userdata_root,i
                 current=next((row for row in actual if row.current),actual[0] if actual else None)
                 if active_virtual or current!=expected:raise NativeWahlapDenied()
             store.authorize=prove;prove()
-            previous = capture_previous_userdata(store) if include_image else None
+            previous = capture_previous_userdata(store)
             if sync is None:
                 from .update_user import getUserData
                 sync=getUserData
@@ -53,6 +53,7 @@ def update_native_wahlap(principal,identity,*,connection_factory,userdata_root,i
             prove()
             if type(result) is not int or result not in (0,-1,404):raise NativeWahlapUnavailable()
             image=None
+            promotion = dan_promotion(previous, store.reader().decoded()) if result == 0 else None
             if result==0 and include_image:
                 try:
                     if render is None:
@@ -63,7 +64,11 @@ def update_native_wahlap(principal,identity,*,connection_factory,userdata_root,i
                     if not isinstance(image,bytes) or not 0<len(image)<=16*1024**2:image=None
                 except Exception:image=None  # Preserve existing text-only success.
             prove();connection.commit();store._require_lock(write=True)
-            return {'ok':result==0,'message':{0:'更新成功！',-1:'更新失败，怎么回事呢？',404:'请确认绑定鼓众ID是否正确？'}[result],'image':image}
+            messages = {0: "更新成功！", -1: "更新失败，怎么回事呢？", 404: "请确认绑定鼓众ID是否正确？"}
+            response = {"ok": result == 0, "message": messages[result], "image": image}
+            if promotion:
+                response["danPromotion"] = promotion
+            return response
     except Exception as error:
         if connection is not None:
             try:connection.rollback()

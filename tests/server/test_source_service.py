@@ -83,6 +83,13 @@ def test_cold_hot_real_wahlap_writer_counts_and_order(acquisition):
             assert len(store.reader().history_names()) == expected
             assert json.loads(store.reader().current_raw())["profile"]["userid"] == IDENTITY
 
+def test_proxy_reports_committed_dan_gain_once(acquisition):
+    acquisition[2]["dojo"] = {"dojoScoreInfo": {"levelList": [-1] * 5 + [1]}}
+    assert run(request(), SQL(), acquisition)["danPromotion"] == {"grade": 6, "gold": False}
+    acquisition[2]["dojo"]["dojoScoreInfo"]["levelList"][-1] = 5
+    assert run(request(), SQL(), acquisition)["danPromotion"] == {"grade": 6, "gold": True}
+    assert "danPromotion" not in run(request(), SQL(), acquisition)
+
 def test_revocation_before_execution_never_writes(acquisition):
     db = SQL(); db.revoked = True
     with pytest.raises(authority.SourceAuthorityError) as error: run(request(), db, acquisition)

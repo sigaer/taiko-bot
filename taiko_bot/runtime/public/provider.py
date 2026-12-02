@@ -5,9 +5,13 @@ from taiko_application.query import SongQueryContext
 from .config import profile, root
 from .resolve import resolve_query
 from .catalog import catalog_request, get_snapshot
+from .dojo_query import parse_dojo_song_reference, query_dojo_song
 
 
 def query_with_mode(query, **kwargs):
+    reference = parse_dojo_song_reference(query)
+    if reference is not None:
+        return query_dojo_song(reference, root() / 'songs', get_snapshot().index)
     if profile() == 'client':
         from .client_provider import _query_music_with_mode
         return _query_music_with_mode(query, **kwargs)

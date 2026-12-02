@@ -1,5 +1,6 @@
 """Center-only registration on the existing player plugin and QQ reply transport."""
 import os
+from hashlib import sha256
 from pathlib import Path
 import sqlite3
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from nonebot.matcher import Matcher
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.ledger import PublicationConflict
 from taiko_bot.makina.native import NativeReader, NativeReadError
-from taiko_bot.makina.qq import ROUTE
+from taiko_bot.makina.qq import ROUTE, parse
 from taiko_bot.makina.service import handle_text
 from taiko_store.publication import PublicationError
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
@@ -42,12 +43,17 @@ async def send_verified(helpers, matcher, event, text, verify):
 def install(entry):
     matcher = on_regex(ROUTE.pattern, flags=ROUTE.flags, rule=entry.feature_on('taiko'))
     matcher._sakura_patterns = (ROUTE,)
+    logger.info('Makina matcher registered in Center Player')
 
     @matcher.handle()
     async def makina_handle(matcher: Matcher, event: Event):
         helpers = entry.helpers
         actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
         text = helpers.extract_plain_text(event)
+        command = parse(text)
+        actor_ref = sha256(actor.encode()).hexdigest()[:16]
+        page = command.page_name if command else 'unparsed'
+        logger.info('Makina received actor={} command={}', actor_ref, page)
         center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
         userdata = Path(os.getenv('TAIKO_USERDATA_DIR') or center / 'userdata')
         state = Path(os.environ['TAIKO_MAKINA_STATE'])
@@ -58,6 +64,7 @@ def install(entry):
             if not delivered:
                 await send_verified(helpers, matcher, event, message, verify)
                 delivered = True
+                logger.info('Makina reply acknowledged actor={} command={}', actor_ref, page)
 
         try:
             if not state.is_absolute():
