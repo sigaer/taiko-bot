@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import achievement_p2, flag, flag_fit, pb
 from .acceptance import digest
-from .catalog_structure import algorithm_revision, read_index
+from .catalog_material import load_material
 from .composer import completed
 from .contracts import ChartContext, PlayerSnapshot
 from .crown import _count
@@ -32,13 +32,9 @@ def _records(current):
     return {c:r for c,r in rows.items() if c not in conflicts}, conflicts
 
 
-def _charts(config, catalog, records):
+def _charts(index, catalog, records):
     from taiko_bot.recommendation_pilot.chart_identity_r19 import merge_family_ids
     from taiko_bot.runtime.player.center.recommendation_support.taiko_domain_adapter import identity_inputs
-    header, index = read_index(config['structureIndex'])
-    if (header['catalogRevision'] != revision(catalog) or header['algorithm'] != algorithm_revision()
-            or header['official'].get('complete') is not True):
-        raise ValueError('CN structure index needs refresh for the current catalog')
     offered = shelf(catalog)
     index = {cid:row for cid,row in index.items() if cid in offered}
     for row in index.values():
@@ -129,16 +125,13 @@ def generate(root, player, publication, fingerprint, current, songs, observed_at
         return _generate(root, player, publication, fingerprint, current, songs, observed_at)
 
 
-def _cold_scores(snapshot, current, songs, index, profile, families, cohort, config, descriptor, archive,
+def _cold_scores(snapshot, current, songs, index, profile, families, cohort, rhythm, descriptor, archive,
                  player, observed_at):
     from .accepted_scores import protect
     from .score_inputs import score_charts
 
-    rhythm = read(config['rhythm']) if config.get('rhythm') else {}
-    if rhythm and rhythm['catalogRevision'] != snapshot.catalog_revision:
-        raise ValueError('rhythm catalog revision mismatch')
     with offline_roll_policy():
-        scored = score_charts(snapshot, current, songs, families, cohort, rhythm.get('charts', {}),
+        scored = score_charts(snapshot, current, songs, families, cohort, rhythm,
                               descriptor.get('reviewedFamilies', []), datetime.fromtimestamp(observed_at, timezone.utc))
         axes, ratings, _, v2 = profile
         context = dict(flag_rows=flag.prepare(scored, records=current['songs'], songs_dir=songs),
@@ -157,10 +150,11 @@ def _generate(root, player, publication, fingerprint, current, songs, observed_a
     descriptor = player_inputs(root, player)
     if fingerprint != digest(current):
         raise ValueError('different player fingerprint')
-    catalog_revision = revision(songs)
+    material_header, material_index, rhythm = load_material(root, songs, config)
+    catalog_revision = material_header['catalogRevision']
     # All four modules receive the same conflict-free records.
     records, ambiguous = _records(current)
-    index, charts, defaults, families = _charts(config, songs, records)
+    index, charts, defaults, families = _charts(material_index, songs, records)
     archive = accepted_portfolio(descriptor)
     current = dict(current, songs=list(records.values()))
     now = datetime.now(timezone.utc)
@@ -171,7 +165,7 @@ def _generate(root, player, publication, fingerprint, current, songs, observed_a
     scores, seed_core = _seed_scores(descriptor, player, snapshot, cohort_revision)
     score_source = 'matched-offline-scores' if scores is not None else 'current-core'
     if scores is None:
-        actions = _cold_scores(snapshot, current, songs, index, profile, families, cohort, config, descriptor,
+        actions = _cold_scores(snapshot, current, songs, index, profile, families, cohort, rhythm, descriptor,
                                archive, player, observed_at)
         scores = [action_row(charts[a.chart_id], a) for a in actions]
     crown = achievement_p2.prepare(snapshot,records=current['songs'],songs_dir=songs,feedback={})

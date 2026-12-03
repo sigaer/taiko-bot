@@ -11,6 +11,12 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 release="/opt/taiko-bot/releases/$version"
 "$release/bin/python" -I -c 'import importlib.metadata as m,sys; assert m.version("taiko-bot")==sys.argv[1]; import taiko_bot,taiko_store,runtime_memory; assert all("site-packages" in x.__file__ for x in (taiko_bot,taiko_store,runtime_memory))' "$version"
 "$release/bin/pip" check
+# Catch missing/stale recommendation dependencies before switching the release.
+# Prepare them with the candidate interpreter under the bounded QA runner first.
+if systemctl is-active --quiet taiko-bot.service; then
+  "$release/bin/python" -I -B -m taiko_bot.portfolio.catalog_material \
+    --service-pid "$(systemctl show taiko-bot.service -p MainPID --value)"
+fi
 launch_mode="${3:-systemd}"
 bot_only="${TAIKO_DEPLOY_BOT_ONLY:-0}"
 [[ "$bot_only" == 0 || "$bot_only" == 1 ]] || { echo 'TAIKO_DEPLOY_BOT_ONLY must be 0 or 1' >&2; exit 2; }
