@@ -1,0 +1,7 @@
+{
+  "id": "taiko-public-tja",
+  "name": "Taiko Public TJA",
+  "contracts": { "tools": ["resolve_chart"] },
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+}

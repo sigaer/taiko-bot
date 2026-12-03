@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 from fuzzywuzzy import fuzz
 import pytest
+import taiko_bot.catalog_store as catalog_store
 from sakura_taiko_core.chart import identity
 from taiko_application.query import SongQueryContext, query_music
 from taiko_application.query.song_index import build_song_index
@@ -72,7 +73,7 @@ def test_revision_changes_on_alias_and_song_updates(host):
 def test_same_size_preserved_mtime_eventually_invalidates_even_on_coarse_ctime(host, monkeypatch):
     catalog, provider, _, _, songs = host
     clock = [0.0]
-    monkeypatch.setattr(catalog, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(catalog_store, 'monotonic', lambda: clock[0])
     old = catalog.get_snapshot()
     path = songs/'song_alias.json'
     stat = path.stat()
@@ -101,10 +102,10 @@ def test_same_stamp_replacement_invalidates_immediately_by_inode(host):
 def test_periodic_identical_content_check_reuses_index_without_rebuild(host, monkeypatch):
     catalog, _, _, _, _ = host
     old = catalog.get_snapshot()
-    monkeypatch.setattr(catalog, 'monotonic', lambda: catalog._store._verify_after + 1)
+    monkeypatch.setattr(catalog_store, 'monotonic', lambda: catalog._store._verify_after + 1)
     def forbidden(*args, **kwargs):
         raise AssertionError('unchanged content rebuilt')
-    monkeypatch.setattr(catalog, 'build_song_index', forbidden)
+    monkeypatch.setattr(catalog_store, 'build_song_index', forbidden)
     assert catalog.get_snapshot() is old
 
 
@@ -142,13 +143,13 @@ def test_corrupt_song_structure_retains_snapshot(host, payload):
 def test_preparation_failure_retains_snapshot_then_recovers(host, monkeypatch):
     catalog, provider, _, publish, _ = host
     old = catalog.get_snapshot()
-    original = catalog.build_song_index
+    original = catalog_store.build_song_index
     publish(aliases=[dict(id=1, aliases=['newalias'])])
     def failing(*args, **kwargs):
         raise RuntimeError('preparation unavailable')
-    monkeypatch.setattr(catalog, 'build_song_index', failing)
+    monkeypatch.setattr(catalog_store, 'build_song_index', failing)
     assert catalog.get_snapshot() is old
-    monkeypatch.setattr(catalog, 'build_song_index', original)
+    monkeypatch.setattr(catalog_store, 'build_song_index', original)
     publish(aliases=[dict(id=1, aliases=['recovered'])])
     assert provider.query_with_mode('recovered')[1] == 'exact_alias'
 
@@ -302,7 +303,7 @@ def test_concurrent_requests_keep_own_revision_during_update(host):
 
 def test_update_during_build_retries_without_publishing_torn_snapshot(host, monkeypatch):
     catalog, _, _, publish, _ = host
-    original = catalog.build_song_index
+    original = catalog_store.build_song_index
     calls = 0
     def build(*args, **kwargs):
         nonlocal calls
@@ -311,7 +312,7 @@ def test_update_during_build_retries_without_publishing_torn_snapshot(host, monk
         if calls == 1:
             publish(rows=[dict(id=1, song_name_jp='New')], aliases=[dict(id=1, aliases=['newalias'])])
         return result
-    monkeypatch.setattr(catalog, 'build_song_index', build)
+    monkeypatch.setattr(catalog_store, 'build_song_index', build)
     snapshot = catalog.get_snapshot()
     assert calls == 2
     assert snapshot.query('newalias', fuzz.ratio) == ([[1, 'New']], 'exact_alias')
@@ -329,7 +330,7 @@ def test_writer_stops_after_retry_budget_then_recovers_without_another_write(hos
     catalog, _, _, publish, _ = host
     old = catalog.get_snapshot()
     publish(rows=[dict(id=1, song_name_jp='Start')])
-    original = catalog.build_song_index
+    original = catalog_store.build_song_index
     calls = 0
     def changing(*args, **kwargs):
         nonlocal calls
@@ -337,9 +338,9 @@ def test_writer_stops_after_retry_budget_then_recovers_without_another_write(hos
         result = original(*args, **kwargs)
         publish(rows=[dict(id=1, song_name_jp=f'Generation{calls}')])
         return result
-    monkeypatch.setattr(catalog, 'build_song_index', changing)
+    monkeypatch.setattr(catalog_store, 'build_song_index', changing)
     assert catalog.get_snapshot() is old
-    monkeypatch.setattr(catalog, 'build_song_index', original)
+    monkeypatch.setattr(catalog_store, 'build_song_index', original)
     assert catalog.get_snapshot().index.id_to_title[1] == 'Generation2'
 
 
