@@ -19,7 +19,7 @@ import io
 
 from .draw_dress import build_dress_image, draw_player_info
 
-from .progress_catalog import load_active_song_ids, query_progress_items_by_const, query_progress_items_by_pass_const, query_progress_items_by_star
+from .progress_catalog import load_star_progress_chart_keys, progress_region_label, query_progress_items_by_const, query_progress_items_by_pass_const, query_progress_items_by_star
 
 from .progress_star import StarProgressSummary, build_star_progress_summary
 
@@ -67,7 +67,7 @@ def _build_best_entry_map(
     返回 (song_no, level) -> entry（该组合下分数最高的那条记录）。
     已下架曲目成绩不计入进度统计。
     """
-    active_song_ids = load_active_song_ids()
+    available_chart_keys = load_star_progress_chart_keys()
     best: Dict[Tuple[int, int], Dict[str, Any]] = {}
     for r in user_scores:
         try:
@@ -76,7 +76,7 @@ def _build_best_entry_map(
             hs = int(r.get("high_score", 0) or 0)
         except Exception:
             continue
-        if song_no not in active_song_ids:
+        if (song_no, level) not in available_chart_keys:
             continue
         key = (song_no, level)
         if key not in best or hs > int(best[key].get("high_score", 0) or 0):
@@ -464,11 +464,11 @@ def _build_progress_rows(
     assets_base: Path,
 ) -> List[Dict[str, Any]]:
     note_map = _load_note_count_map()
-    active_song_ids = load_active_song_ids()
+    available_chart_keys = load_star_progress_chart_keys()
     rows: List[Dict[str, Any]] = []
     for song_id, level, title in items:
         check_cancelled()
-        if song_id not in active_song_ids:
+        if (song_id, level) not in available_chart_keys:
             continue
         entry = best_map.get((song_id, level))
         score = int(entry.get("high_score", 0) or 0) if entry else None
@@ -551,7 +551,7 @@ def _render_star_progress_summary_panel(
         panel.alpha_composite(icon, (title_x, pad + 3))
         title_x += icon.width + 6
 
-    title = f"我的小咚 · {star_value}星魔王/里魔王"
+    title = f"我的小咚 · {progress_region_label()} · {star_value}星魔王/里魔王"
     _draw_text_with_font_drop(
         draw,
         (title_x, pad - 1),
@@ -1178,12 +1178,11 @@ def render_progress_image_bytes_by_list(
             sid = int(sid)
         except Exception:
             continue
-        if sid not in load_active_song_ids():
-            continue
-
         name = str(it.get("song_name", "") or "")
         is_ura = "（裏）" in name or "(裏)" in name
         level = 5 if is_ura else 4
+        if (sid, level) not in load_star_progress_chart_keys():
+            continue
         items.append((sid, level, name))
 
     if not items:
@@ -1260,7 +1259,7 @@ def render_star_progress_image_bytes(
     items = query_progress_items_by_star(star_value)
     if not items:
         return _render_simple_notice(
-            f"未找到 {star_value} 星的未下架鬼/里谱。",
+            f"未找到 {star_value} 星的{progress_region_label()}已实装单人鬼/里谱。",
             1060,
             24,
             font_path,
@@ -1276,7 +1275,7 @@ def render_star_progress_image_bytes(
     rows = _build_progress_rows(progress_items, best_map, assets_base_path)
     if not rows:
         return _render_simple_notice(
-            f"{star_value} 星：暂无未下架鬼/里谱。",
+            f"{star_value} 星：暂无{progress_region_label()}已实装单人鬼/里谱。",
             1060,
             24,
             font_path,

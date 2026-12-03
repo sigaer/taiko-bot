@@ -4,6 +4,8 @@ import asyncio
 from pathlib import Path
 from threading import get_ident
 import time
+from taiko_application.commands import CommandResult
+from taiko_bot.regional_progress import progress_scope, ProgressCatalogUnavailable
 from types import SimpleNamespace
 
 import pytest
@@ -14,10 +16,12 @@ from taiko_bot.runtime.player.render_resources import request_resources
 
 @pytest.mark.parametrize("profile", ["center", "client"])
 @pytest.mark.parametrize("revoked", [False, True])
-def test_progress_runs_blocking_stages_off_loop_and_never_sends_after_revocation(revoked, profile, monkeypatch):
+def test_progress_runs_blocking_stages_off_loop_and_never_sends_after_revocation(revoked, profile, monkeypatch, tmp_path):
     if profile == "client":
         from taiko_bot import public_data
         monkeypatch.setattr(public_data, "ensure_asset_resource_available", lambda *a, **kw:(True, ""))
+    catalog_path = tmp_path / "song_data.json"
+    catalog_path.write_text("[]")
     async def scenario():
         main = get_ident()
         threads, delivered, replies = [], [], []
@@ -26,6 +30,7 @@ def test_progress_runs_blocking_stages_off_loop_and_never_sends_after_revocation
         private = SimpleNamespace(current={}, history=(), current_failure=None,
             authorized_target=SimpleNamespace(user_id="111"))
         class Provider:
+            progress_source = "wahlap"
             def prepare(self, *a, **kw):
                 threads.append(get_ident())
                 time.sleep(.03)
@@ -39,10 +44,10 @@ def test_progress_runs_blocking_stages_off_loop_and_never_sends_after_revocation
             threads.append(get_ident())
             time.sleep(.03)
             state["allowed"] = not revoked
-            return "synthetic-result"
+            return CommandResult("text", "synthetic-result")
         async def deliver(delivery, event, result):
             delivery._verify()
-            delivered.append(result)
+            delivered.append(result.payload)
         async def reply(*args):
             replies.append(args[-1])
         helper = SimpleNamespace(_normalize_identity_key=lambda x:x,
@@ -56,13 +61,14 @@ def test_progress_runs_blocking_stages_off_loop_and_never_sends_after_revocation
         function = next(n for n in ast.parse(path.read_text()).body if getattr(n,"name","") == "progress_handle")
         function.decorator_list = []
         ns = dict(prepare_progress=lambda *a:("6星进度",1),CommandContext=lambda **kw:kw,
-            extract_match=lambda e:None,CommandResult=type("Result",(),{}),entry=entry,
+            extract_match=lambda e:None,CommandResult=CommandResult,entry=entry,
             modules=lambda:(SimpleNamespace(BASE=Path("/synthetic")),SimpleNamespace(
                 parse_dani_progress_request=lambda t:None,DOJO_DATA_VERSION="2026",
-                CURRENT_DANI_VERSION="2025",DOJO_VERSIONS={"2026"}),None),
+                CURRENT_DANI_VERSION="2025",DOJO_VERSIONS={"2026"}),SimpleNamespace(SONG_DATA_PATH=catalog_path)),
             PROFILE=profile,input_executor=inputs,executor=renders,RenderBusy=RenderBusy,
             thaw=lambda x:x,build_ports=lambda *a:None,execute_progress=execute,
-            request_resources=request_resources)
+            request_resources=request_resources, progress_scope=progress_scope,
+            ProgressCatalogUnavailable=ProgressCatalogUnavailable)
         tree = ast.Module(body=[ast.ImportFrom(module="__future__",names=[ast.alias(name="annotations")],level=0),function],type_ignores=[])
         exec(compile(ast.fix_missing_locations(tree),str(path),"exec"),ns)
         ticks=0

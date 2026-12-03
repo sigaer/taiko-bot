@@ -12,6 +12,7 @@ from taiko_application.private_input import thaw
 from . import entry
 from .render_executor import RenderExecutor, executor, RenderBusy
 from .render_resources import request_resources
+from taiko_bot.regional_progress import progress_scope, ProgressCatalogUnavailable
 
 # Private inputs are request-owned; no connection or lease escapes prepare().
 # Keep blocking input acquisition separate from the shared two-worker renderer.
@@ -124,9 +125,26 @@ async def progress_handle(matcher: Matcher, event: Event):
         @request_resources
         def calculate():
             current,history = thaw(private.current),thaw(private.history) or ()
-            ports = build_ports(current,history,render,dani,catalog,private.current_failure)
-            return execute_progress(CommandContext(user_id=private.authorized_target.user_id,
-                assets_base=str(render.BASE/'assets'),profile=PROFILE),ports,prepared_command)
+            def execute():
+                ports = build_ports(current,history,render,dani,catalog,private.current_failure)
+                return execute_progress(CommandContext(user_id=private.authorized_target.user_id,
+                    assets_base=str(render.BASE/'assets'),profile=PROFILE),ports,prepared_command)
+            # Historical dojo courses are fixed by the requested version;
+            # today's regional song roster applies to song-progress views.
+            if request:
+                return execute()
+            try:
+                with progress_scope(catalog.SONG_DATA_PATH, provider.progress_source) as scope:
+                    result = execute()
+                    if result is not None and result.kind == 'image':
+                        from dataclasses import replace
+                        hint = f"曲目范围：{scope.label}"
+                        if scope.region == 'overseas':
+                            hint += "（按海外曲库证据；具体地区限制以机台为准）"
+                        result = replace(result, prefix_text='\n'.join(filter(None, (result.prefix_text, hint))))
+                    return result
+            except ProgressCatalogUnavailable as error:
+                return CommandResult('text', str(error))
         try:
             result = await executor.run(calculate)
         except (RenderBusy, TimeoutError):

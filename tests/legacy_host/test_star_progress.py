@@ -25,11 +25,7 @@ def basic_star_catalog(tmp_path, monkeypatch):
     path.write_text(json.dumps(songs))
     (tmp_path/'song_data_raw.json').write_text(json.dumps(songs))
     monkeypatch.setattr(progress_catalog, 'SONG_DATA_PATH', path)
-    for fn in (progress_catalog.load_song_index, progress_catalog.load_active_song_ids, progress_catalog.available_star_progress_values):
-        fn.cache_clear()
     yield
-    for fn in (progress_catalog.load_song_index, progress_catalog.load_active_song_ids, progress_catalog.available_star_progress_values):
-        fn.cache_clear()
 
 
 def test_available_star_progress_values_supports_up_to_10(basic_star_catalog) -> None:
@@ -46,11 +42,8 @@ def test_query_progress_items_by_star_returns_ten_star_charts(basic_star_catalog
 
 def test_build_best_entry_map_skips_delisted_songs(basic_star_catalog) -> None:
     song_index = load_song_index()
-    delisted_id = next(
-        song_id
-        for song_id, song in song_index.items()
-        if not is_song_on_shelf(song.get("shelf_status"))
-    )
+    delisted_id = 3
+    assert delisted_id not in song_index
     active_id = next(iter(load_active_song_ids()))
 
     best_map = _build_best_entry_map(
@@ -134,17 +127,15 @@ def cn_star_catalog(tmp_path, monkeypatch):
         {"id": 7, "song_name": "日本名标记", "song_name_jp": "【双打】日本名", "level_4": 5},
         {"id": 8, "song_name": "原始库下架", "level_4": 4, "shelf_status": 0},
     ]
-    raw_songs = [dict(song) for song in songs if song["id"] != 6]
+    raw_songs = [dict(shelf_status=0, **song) if "shelf_status" not in song else dict(song)
+                 for song in songs if song["id"] != 6]
     raw_songs[0]["level_5"] = "-"  # 元数据补齐的里谱尚未在国行实装。
     raw_songs[-1]["shelf_status"] = 1
     song_path = tmp_path / "song_data.json"
     song_path.write_text(json.dumps(songs), encoding="utf-8")
     (tmp_path / "song_data_raw.json").write_text(json.dumps(raw_songs), encoding="utf-8")
     monkeypatch.setattr(progress_catalog, "SONG_DATA_PATH", song_path)
-    monkeypatch.setattr(progress_catalog, "load_song_index", lambda: {song["id"]: song for song in songs})
-    progress_catalog.available_star_progress_values.cache_clear()
     yield
-    progress_catalog.available_star_progress_values.cache_clear()
 
 
 def test_star_catalog_only_counts_cn_released_single_player_charts(cn_star_catalog) -> None:

@@ -44,10 +44,13 @@ class TinfoHostProvider:
         else:
             identity = str(info['id'])
             members, profile = (identity,), identity
+        self._snapshot_progress_source = next((item['source'] for item in bindings
+                                              if item['taiko_id'] == profile), info.get('currentSource'))
         return AuthorizedTarget(actor, principal, identity, members, profile, observation)
 
     def prepare(self, actor, principal, *, include_history=False):
         target = self.snapshot(actor, principal)
+        self.progress_source = self._snapshot_progress_source
         self._initial = target
         for attempt in range(2):
             if self.snapshot(actor, principal) != target:

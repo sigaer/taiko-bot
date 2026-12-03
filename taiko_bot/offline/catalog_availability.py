@@ -11,14 +11,26 @@ from .wahlap_catalog import digest, validate_snapshot
 WIKI_URL = "https://taiko.wiki/api/song"
 
 
+def chart_levels(row):
+    from taiko_bot.regional_progress import valid_star
+    return {str(i): value for i in range(1, 6)
+            if (value := valid_star(row.get(f"level_{i}"))) is not None}
+
+
 def apply_mainland_snapshot(songs, snapshot, *, annotate=True):
     """Apply only a complete API observation, after canonical ID reconciliation."""
     validate_snapshot(snapshot)
     aliases = identity_map(songs)
     catalog_ids = {int(s["id"]) for s in songs}
     by_canonical = defaultdict(set)
+    levels_by_canonical = {}
     for row in snapshot["rows"]:
-        by_canonical[canonical_song_id(row["id"], aliases)].add(row["id"])
+        sid = canonical_song_id(row["id"], aliases)
+        by_canonical[sid].add(row["id"])
+        levels = chart_levels(row)
+        if sid in levels_by_canonical and levels_by_canonical[sid] != levels:
+            raise ValueError("Conflicting Wahlap course levels for the same song")
+        levels_by_canonical[sid] = levels
     if set(by_canonical) - catalog_ids:
         raise ValueError("Wahlap IDs missing after catalog merge; refuse partial availability update")
     for song in songs:
@@ -27,13 +39,17 @@ def apply_mainland_snapshot(songs, snapshot, *, annotate=True):
         # Never infer a modern arcade identity from a low integer alone.
         if arcade:
             song["shelf_status"] = 0 if api_ids else 1
-        if not annotate:
-            continue
+        # The updater writes this intermediate catalog before enrichment.
+        # Refresh CN evidence there too, while keeping the previous overall
+        # classification for the final change report and independent Wiki proof.
+        previous = song.get("arcade_availability", {}) if not annotate else {}
         song["arcade_availability"] = {
+            **previous,
             "schema_version": 1,
             "cn": {"status": "available" if api_ids else "absent" if arcade else "not_applicable",
                    "source": snapshot["source"], "observed_at": snapshot["observed_at"],
-                   "snapshot_sha256": snapshot["sha256"], "api_ids": api_ids},
+                   "snapshot_sha256": snapshot["sha256"], "api_ids": api_ids,
+                   "levels": levels_by_canonical.get(int(song["id"]), {})},
         }
 
 
@@ -49,6 +65,7 @@ def annotate_availability(songs, snapshot, wiki, wiki_evidence):
     audit = audit_catalog(result, wiki)
     by_id = {r["id"]: r for r in audit["records"]}
     wiki_meta = {"source": WIKI_URL, "snapshot_sha256": digest(wiki), **wiki_evidence}
+    wiki_by_id = {str(s.get("songNo")): s for s in wiki}
     changes, counts = [], Counter()
     for song in result:
         evidence = song["arcade_availability"]
@@ -59,6 +76,14 @@ def annotate_availability(songs, snapshot, wiki, wiki_evidence):
             status = row["arcade_status"]
             overseas = {**wiki_meta, "status": {"available": "available_candidate", "removed": "removed_candidate"}.get(status, "unknown"),
                         "matches": row["wiki_matches"], "issues": row["issues"]}
+            courses = []
+            for match in row["wiki_matches"]:
+                if not match["accepted"]:
+                    continue
+                source = wiki_by_id[match["song_no"]].get("courses") or {}
+                courses.append(chart_levels({f"level_{i}": (source.get(name) or {}).get("level")
+                                             for i, name in enumerate(("easy", "normal", "hard", "oni", "ura"), 1)}))
+            overseas["levels"] = courses[0] if courses and all(c == courses[0] for c in courses) else {}
             if evidence["cn"]["status"] == "available":
                 classification = "cn_available"
             elif status == "available":
