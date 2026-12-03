@@ -58,6 +58,19 @@ def _prepare(engine, grant, command: Command, now):
     return PreparedReply(reply, tuple(dict.fromkeys(shown)), command_diagnostics(state))
 
 
+def settle_for_sheet(reader, actor, player, engine, now):
+    """Start and settle the owner's practices for the recommendation sheet about to be sent.
+
+    Returns the charts rewarded at this score version. A sheet for any account
+    other than the actor's own selected one changes nothing.
+    """
+    with reader.grant(actor) as grant:
+        if grant.player_id != str(player):
+            return frozenset()
+        result = engine.execute(grant, now=now, validate=grant.verify)
+    return frozenset(result['settled_charts'])
+
+
 async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None, send_rendered=None):
     """send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery."""
     command = parse(text)

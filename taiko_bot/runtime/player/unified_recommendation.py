@@ -62,14 +62,11 @@ def _settle_makina(actor, player, root, userdata, songs):
         return ()
     from taiko_bot.makina.engine import GrowthEngine
     from taiko_bot.makina.native import NativeReader
+    from taiko_bot.makina.service import settle_for_sheet
 
     try:
         reader = NativeReader(entry.create_provider(), userdata, songs, root, Path(state))
-        with reader.grant(actor) as grant:
-            if grant.player_id != str(player):
-                return ()
-            result = GrowthEngine(Path(state) / 'growth.sqlite3').execute(grant, now=int(time()), validate=grant.verify)
-        return frozenset(result['settled_charts'])
+        return settle_for_sheet(reader, actor, player, GrowthEngine(Path(state) / 'growth.sqlite3'), int(time()))
     except Exception as error:
         logger.warning('Makina settlement skipped for this recommendation sheet: {}', type(error).__name__)
         return ()
