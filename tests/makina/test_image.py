@@ -104,8 +104,13 @@ class PictureLayoutTests(unittest.TestCase):
                 reply, first = self.picture(self.page(page))
                 self.assertIsNotNone(reply.screen)
                 self.assertEqual(first, render_text_image(reply, self.font).getvalue())
-        for page in ('legacy', 'legacy_detail', 'legacy_milestones', 'journey'):
-            self.assertIsNone(self.picture(self.page(page))[0].screen)
+        # A reply without a display DTO still falls back to the shared card column.
+        from dataclasses import replace
+        reply, own = self.picture(self.page('legacy'))
+        shared = render_text_image(replace(reply, screen=None), self.font).getvalue()
+        self.assertNotEqual(own, shared)
+        with Image.open(BytesIO(shared)) as image:
+            self.assertEqual(image.width, 1040)
 
     def test_short_results_stay_text_and_embedded_notices_are_not_repeated(self):
         from taiko_bot.makina.presentation import copy, render
@@ -128,7 +133,7 @@ class PictureLayoutTests(unittest.TestCase):
     def test_every_status_level_and_empty_state_still_renders(self):
         from dataclasses import replace
         from taiko_bot.makina.presentation import copy, render
-        from taiko_bot.makina.presentation.models import ChartDisplay, CollectionDisplay
+        from taiko_bot.makina.presentation.models import ChartDisplay, CollectionDisplay, LegacyDisplay
         from taiko_bot.makina.presentation.render import PICTURES
         row = self.base.practices[3]
         for status in copy.STATUS.values():
@@ -143,7 +148,8 @@ class PictureLayoutTests(unittest.TestCase):
         for page in ('product', 'achievement_detail', 'memory_detail'):
             self.assertIsNone(render(replace(self.base, page=page, selected_practice=999)).screen, page)
 
-        quiet = dict(collection=CollectionDisplay(), practices=(), rewards=(), history=(), rewards_total=0,
+        quiet = dict(collection=CollectionDisplay(), legacy=LegacyDisplay(), practices=(), rewards=(), history=(),
+                     rewards_total=0,
                      history_total=0, profile=replace(self.base.profile, needed=None, bond_needed=None, sand=0),
                      week=replace(self.base.week, growth=0, stage=0, available_stages=0,
                                   phase='本周已结束，仍可补记完成的练习'))
@@ -154,7 +160,13 @@ class PictureLayoutTests(unittest.TestCase):
             replace(s, name=long, title=long, inherited=True) for s in f.stages)) for f in self.base.collection.families)
         memories = tuple(replace(m, name=long, description=long, context=long, companion=long)
                          for m in self.base.collection.memories)
-        crowded = dict(collection=CollectionDisplay(families, titles, memories=memories),
+        told = self.base.legacy
+        legacy = replace(told, origin=long, source=long, comparison=long,
+                         metrics=tuple(replace(m, name=long, value=long, note=long) for m in told.metrics),
+                         baseline_metrics=tuple(replace(m, value=long) for m in told.baseline_metrics),
+                         milestones=tuple(replace(m, family=long, name=long, goal=long, status=long, title=long)
+                                          for m in told.milestones))
+        crowded = dict(collection=CollectionDisplay(families, titles, memories=memories), legacy=legacy,
                        rewards=tuple(replace(r, label=long, growth=12345, experience=12345, sand=12345, bond=12345,
                                              chart=ChartDisplay(long, '鬼谱', 10)) for r in self.base.rewards),
                        history=tuple(replace(h, description=long) for h in self.base.history))
@@ -184,6 +196,8 @@ class PictureLayoutTests(unittest.TestCase):
                 practices=tuple(replace(row, goal='raw reason') for row in screen.practices),
                 rewards=tuple(replace(row, label='Traceback') for row in screen.rewards),
                 history=tuple(replace(row, description='sqlite3') for row in screen.history),
+                legacy=replace(screen.legacy, source='source_account', milestones=tuple(
+                    replace(row, status='lower_bound') for row in screen.legacy.milestones)),
                 collection=replace(
                     kit, titles=tuple(replace(t, description='item_id') for t in kit.titles),
                     families=tuple(replace(f, rule='fingerprint', unit='lifecycle') for f in kit.families),

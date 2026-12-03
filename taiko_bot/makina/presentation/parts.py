@@ -161,6 +161,19 @@ def gains(c, x, y, width, values):
     return y + 48
 
 
+def tiles(c, y, values, height=190):
+    """Equal tiles of (label, value, unit)."""
+    width = (INNER - 28 * (len(values) - 1)) / len(values)
+    for index, (label, value, unit) in enumerate(values):
+        x = MARGIN + index * (width + 28)
+        c.rect(x, y, width, height, CARD, 32)
+        c.text(x + 32, y + 32, label, 26, MUTED, line=36)
+        c.text(x + 32, y + 78, str(value), 64, INK, 'heavy', line=72)
+        if unit:
+            c.text(x + 32 + c.measure(str(value), 64, 'heavy') + 10, y + 90, unit, 28, MUTED, line=72)
+    return y + height
+
+
 def timeline(c, y, rows, body):
     """Cards grouped under their date. body(c, x, y, width, row) draws one card's content and returns its bottom."""
     x = MARGIN + 144

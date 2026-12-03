@@ -12,7 +12,7 @@ from .safety import check_visible
 PICTURES = frozenset((
     'home', 'practices', 'detail', 'commissions', 'achievements', 'theme', 'achievement_detail', 'shop', 'product',
     'inventory', 'titles', 'memories', 'memory_detail', 'preferences', 'focus', 'intensity', 'week', 'settle',
-    'growth', 'bond', 'history', 'rewards'))
+    'growth', 'bond', 'history', 'rewards', 'legacy', 'legacy_detail', 'legacy_milestones', 'journey'))
 # Of those, the pages whose reply is plain text: the text stays as the transcript and the fallback.
 _SHEETS = frozenset(('commissions', 'preferences', 'focus', 'intensity', 'week', 'settle', 'growth', 'bond', 'history',
                      'rewards'))

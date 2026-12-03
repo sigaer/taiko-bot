@@ -1,13 +1,13 @@
 """Makina pictures: one guarded entry point over the shared canvas and page layouts."""
 from pathlib import Path
 
-from . import copy, gallery, journal, layouts
+from . import chronicle, copy, gallery, journal, layouts
 from .canvas import Canvas, Fonts
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
 # Every page with its own picture layout; render.PICTURES names the same pages.
-PAGES = {**layouts.PAGES, **gallery.PAGES, **journal.PAGES}
+PAGES = {**layouts.PAGES, **gallery.PAGES, **journal.PAGES, **chronicle.PAGES}
 
 
 def practice_card(text):

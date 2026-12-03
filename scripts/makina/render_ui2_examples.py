@@ -14,8 +14,9 @@ sys.path[:0] = [str(root), str(root / 'packages/taiko-application/src')]
 from taiko_bot.makina.presentation import copy, render  # noqa: E402
 from taiko_bot.makina.presentation.image import render_text_image  # noqa: E402
 from taiko_bot.makina.presentation.models import (  # noqa: E402
-    ChartDisplay, CollectionDisplay, FamilyDisplay, HistoryDisplay, MemoryDisplay, NoticeDisplay, PracticeDisplay,
-    ProfileDisplay, RewardDisplay, ScreenDisplay, StageDisplay, TitleDisplay, WeekDisplay)
+    ChartDisplay, CollectionDisplay, FamilyDisplay, HistoryDisplay, LegacyDisplay, LegacyMetricDisplay,
+    LegacyMilestoneDisplay, MemoryDisplay, NoticeDisplay, PracticeDisplay, ProfileDisplay, RewardDisplay,
+    ScreenDisplay, StageDisplay, TitleDisplay, WeekDisplay)
 from taiko_bot.makina.reason_codes import NoticeCode  # noqa: E402
 
 
@@ -77,10 +78,31 @@ def example():
         HistoryDisplay('12-01', copy.EVENTS['PreferencesUpdated']),
         HistoryDisplay('11-30', copy.EVENTS['CycleIssued']),
     )
+    names = ('有成绩记录的谱面', '涉及歌曲', '通关收藏 · CLEAR', '全连收藏 · FC', '全良收藏 · DF')
+    units = ('张', '首', '张', '张', '张')
+
+    def metrics(values):
+        return tuple(LegacyMetricDisplay(name, f'{value:,} {unit}', '已核实统计范围完整') if exact else
+                     LegacyMetricDisplay(name, f'已确认至少 {value:,} {unit}', '历史记录覆盖可能不完整')
+                     for name, unit, (value, exact) in zip(names, units, values))
+
+    legacy = LegacyDisplay(
+        '开始与真希奈同行时已拥有', '2026-10-12 20:30', '2026-12-03 09:15', '国服成绩',
+        '履历起点会永久保留；当前数量不代表历史游玩次数。',
+        metrics(((1284, True), (742, True), (903, True), (311, False), (27, False))),
+        metrics(((1190, True), (701, True), (856, True), (298, False), (21, False))),
+        (LegacyMilestoneDisplay('成绩收藏', '百谱留痕', '100 张', '已达成 · 永久保留', True, '百谱留痕'),
+         LegacyMilestoneDisplay('成绩收藏', '千谱行者', '1,000 张', '已达成 · 永久保留', True, '千谱行者'),
+         LegacyMilestoneDisplay('成绩收藏', '曲海漫步', '2,000 张', '还差 716 张', False),
+         LegacyMilestoneDisplay('通关收藏', '通关百谱', '100 张', '已达成 · 永久保留', True),
+         LegacyMilestoneDisplay('通关收藏', '通关千谱', '1,000 张', '还差 97 张', False, '千冠之路'),
+         LegacyMilestoneDisplay('全连收藏', '全连百谱', '100 张', '已达成 · 永久保留', True),
+         LegacyMilestoneDisplay('全连收藏', '全连五百', '500 张', '至少确认 311 张；暂无法判断差额', False),
+         LegacyMilestoneDisplay('全良收藏', '全良十谱', '10 张', '已达成 · 永久保留', True)))
     return ScreenDisplay('home', 1, 4, ProfileDisplay(7, 1010, 96, 170, 90, 4, 27, 5, 13),
                          WeekDisplay('11-30', '12-06', 64, 3, 5, '本周进行中'), practices, rewards, history,
                          len(rewards), 20, NoticeDisplay(),
-                         collection=CollectionDisplay(families, titles, memories=memories))
+                         collection=CollectionDisplay(families, titles, memories=memories), legacy=legacy)
 
 
 # name, page, selected number, extra fields
@@ -95,7 +117,8 @@ PAGES = (
     ('15-achievement-detail', 'achievement_detail', 2, {}), ('16-shop', 'shop', None, {}),
     ('17-product', 'product', 2, {}), ('18-inventory', 'inventory', None, {}), ('19-titles', 'titles', None, {}),
     ('20-memories', 'memories', None, {}), ('21-memory-detail', 'memory_detail', 1, {}),
-    ('22-legacy', 'legacy', None, {}), ('23-journey', 'journey', None, {}),
+    ('22-legacy', 'legacy', None, {}), ('23-legacy-detail', 'legacy_detail', None, {}),
+    ('24-legacy-milestones', 'legacy_milestones', None, {}), ('25-journey', 'journey', None, {}),
 )
 
 

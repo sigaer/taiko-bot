@@ -118,19 +118,6 @@ def _meter(c, y, label, level, progress, needed, word, total_label, total, fill=
     return y
 
 
-def _tiles(c, y, values, height=190):
-    """Equal tiles of (label, value, unit)."""
-    width = (INNER - 28 * (len(values) - 1)) / len(values)
-    for index, (label, value, unit) in enumerate(values):
-        x = MARGIN + index * (width + 28)
-        c.rect(x, y, width, height, CARD, 32)
-        c.text(x + 32, y + 32, label, 26, MUTED, line=36)
-        c.text(x + 32, y + 78, str(value), 64, INK, 'heavy', line=72)
-        if unit:
-            c.text(x + 32 + c.measure(str(value), 64, 'heavy') + 10, y + 90, unit, 28, MUTED, line=72)
-    return y + height
-
-
 def settle(c, screen):
     p = screen.profile
     y = _week_header(c, '练习进度', screen.week) + 40
@@ -139,7 +126,7 @@ def settle(c, screen):
         y = parts.bubble(c, y, cheer) + 28
     rows = listed_practices(screen)
     count = {key: sum(row.status == copy.STATUS[key] for row in rows) for key in ('completed', 'accepted', 'offered')}
-    y = _tiles(c, y, tuple((copy.STATUS[key], count[key], '项') for key in count)) + 28
+    y = parts.tiles(c, y, tuple((copy.STATUS[key], count[key], '项') for key in count)) + 28
     y = _stage_card(c, y, screen.week) + 28
     y = _meter(c, y, '成长等级', p.level, p.progress, p.needed, '本级经验', '累计经验', p.experience)
     return y + MARGIN
@@ -150,7 +137,7 @@ def growth(c, screen):
     y = parts.header(c, '成长档案', '一路积累的成长', '可用星砂', str(p.sand), icon=True) + 40
     y = _meter(c, y, '成长等级', p.level, p.progress, p.needed, '本级经验', '累计经验', p.experience) + 28
     unlocked = sum(s.unlocked for f in screen.collection.families for s in f.stages)
-    y = _tiles(c, y, (('已解锁成就', unlocked, '项'), ('我的收藏', sum(bool(t.acquired) for t in titles), '件'),
+    y = parts.tiles(c, y, (('已解锁成就', unlocked, '项'), ('我的收藏', sum(bool(t.acquired) for t in titles), '件'),
                       ('羁绊等级', p.bond_level, ''))) + 28
     equipped = next((t.name for t in titles if t.equipped), '')
     mark, top = len(c.ops), y
