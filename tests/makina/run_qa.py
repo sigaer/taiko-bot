@@ -14,7 +14,9 @@ def main():
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(root))
     sys.path.insert(0, str(root / 'packages/taiko-application/src'))
-    read_roots = (root, Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve(), Path('/usr/share/zoneinfo'))
+    # The card tests read the installed display font to check its character coverage.
+    read_roots = (root, Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve(), Path('/usr/share/zoneinfo'),
+                  Path('/usr/share/fonts'))
     violations = []
 
     def guard(event, args):

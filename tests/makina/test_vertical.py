@@ -52,7 +52,7 @@ class Vertical(unittest.TestCase):
 
     def test_only_confirmed_visible_actions_count_once(self):
         w = self.world()
-        async def fail(text, verify):
+        async def fail(text, verify, *, controls=()):
             verify()
             raise ConnectionError('synthetic QQ refused message')
         with self.assertRaises(ConnectionError):
@@ -69,7 +69,7 @@ class Vertical(unittest.TestCase):
 
     def test_account_switch_during_delivery_and_u0_denied(self):
         w = self.world()
-        async def switch(text, verify):
+        async def switch(text, verify, *, controls=()):
             w.fx.state.virtual = True
             verify()
             self.fail('previous account message was sent')
@@ -91,11 +91,19 @@ class Vertical(unittest.TestCase):
     def test_empty_and_veteran_availability(self):
         empty = self.world(empty=True)
         self.assertEqual(asyncio.run(empty.list_ids()), [])
-        veteran = self.world(veteran=True)
-        plan = asyncio.run(veteran.command('真希奈 周计划'))
-        for name in ('皇冠挑战','新谱探索'):
+        plan = asyncio.run(empty.command('真希奈 周计划'))
+        for name in ('日常陪伴', '成长训练', '特别挑战'):
             self.assertIn(name + ' · 暂无适合的练习', plan)
-        self.assertNotIn('专项练习 · 暂无', plan)
+        # Every crown is taken and every chart has been played: the week has
+        # neither of those practices, and cannot reach its last stage.
+        veteran = self.world(veteran=True)
+        listed = asyncio.run(veteran.command('真希奈 任务'))
+        for name in ('皇冠挑战', '新谱探索'):
+            self.assertNotIn(name, listed)
+        self.assertIn('专项练习', listed)
+        plan = asyncio.run(veteran.command('真希奈 周计划'))
+        self.assertNotIn('暂无适合的练习', plan)
+        self.assertNotIn('闪耀一周', plan)
         for mid in asyncio.run(veteran.list_ids()):
             asyncio.run(veteran.command(f'真希奈 接受 {mid}'))
         veteran.play()
@@ -123,8 +131,8 @@ class Vertical(unittest.TestCase):
         with sqlite3.connect(w.path) as db:
             offers = [(mid, json.loads(raw)) for mid, raw in db.execute('SELECT id,spec FROM mission')]
             self.assertEqual(db.execute('SELECT COUNT(*) FROM mission WHERE baseline IS NULL').fetchone()[0], 0)
-        mid, pb = next((i,s) for i,s in offers if s['category'] == 'commission' and s['action']['module'] == 'pb')
-        other_id, other = next((i,s) for i,s in offers if s['category'] == 'commission' and s['action']['module'] != 'pb')
+        mid, pb = next((i,s) for i,s in offers if s['category'] == 'score_growth' and s['action']['module'] == 'pb')
+        other_id, other = next((i,s) for i,s in offers if s['category'] == 'commission')
         self.assertIn('约好了', call(f'真希奈 接受 {other_id}'))
         # The owner publishes an unrelated new display batch. Old goals retain
         # their original IDs, and each was started when issued, before this play.
@@ -140,7 +148,9 @@ class Vertical(unittest.TestCase):
             self.assertEqual(spec['action'], other['action'])
 
     def test_shelf_replacement_then_budget_adjustment_and_abandon(self):
-        w = self.world(veteran=True)
+        # A practice can only be replaced from a chart the sheet shows and the
+        # plan has not used, so this sheet shows more charts than the week takes.
+        w = self.world(spare=True)
         call = lambda text: asyncio.run(w.command(text))
         call('我的真希奈')
         with sqlite3.connect(w.path) as db:

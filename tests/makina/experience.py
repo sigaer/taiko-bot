@@ -21,7 +21,7 @@ def iso(seconds):
 
 
 class World:
-    def __init__(self, path, *, source='wahlap', veteran=False, empty=False):
+    def __init__(self, path, *, source='wahlap', veteran=False, empty=False, spare=False):
         self.fx = NativeFixture(path, source=source)
         self.path = self.fx.root / 'makina' / 'growth.sqlite3'
         self.engine = GrowthEngine(self.path)
@@ -36,18 +36,30 @@ class World:
                                   update_datetime=iso(self.now - 200)))
         self.publish(self.now - 60)
         if not empty:
-            self.fx.offer(self.pool(veteran))
+            self.fx.offer(self.pool(veteran, spare))
 
     @staticmethod
-    def pool(veteran=False):
-        pb = dict(action(2), goal='稳定达到 900,000 分')
-        flag = dict(action(4), module='flag', kind='flag_jinya', goal='取得金雅', target=950000,
-                    lifecycle=dict(field='best_score_rank', threshold=5))
-        specialist = dict(action(6), module='specialist', kind='train_complex', goal='练习复合 · 进阶',
-                          target=None, lifecycle={}, evidence=dict(details=dict(fit=dict(stage='进阶'))))
-        crown = dict(action(8), module='crown', kind='full_combo', goal='取得全连 FC', target=None,
-                     lifecycle=dict(field='full_combo_cnt', threshold=1))
-        return [pb, flag, specialist] + ([] if veteran else [crown])
+    def pool(veteran=False, spare=False):
+        # One sheet wide enough for the weekly plan to use every kind of practice:
+        # three score cards exceed what one week takes as score growth, so one is
+        # issued as a commission, and song 19 has never been played. With spare,
+        # the sheet shows more charts than a week has slots, as a full sheet does.
+        def specialist(song, stage):
+            return dict(action(song), module='specialist', kind='train_complex', goal=f'练习复合 · {stage}',
+                        target=None, lifecycle={}, evidence=dict(details=dict(fit=dict(stage=stage))))
+        pb = [dict(action(song), goal='稳定达到 900,000 分') for song in (2, 10, 12)]
+        def flag(song):
+            return dict(action(song), module='flag', kind='flag_jinya', goal='取得金雅', target=950000,
+                        lifecycle=dict(field='best_score_rank', threshold=5))
+        def crown(song):
+            return dict(action(song), module='crown', kind='full_combo', goal='取得全连 FC', target=None,
+                        lifecycle=dict(field='full_combo_cnt', threshold=1))
+        cards = pb + [flag(4), specialist(6, '进阶'), specialist(18, '挑战'), specialist(16, '巩固'),
+                      specialist(19, '巩固')] + ([] if veteran else [crown(8)])
+        if spare:
+            cards += [dict(action(14), goal='稳定达到 900,000 分'), flag(1), flag(3), flag(5)]
+            cards += [] if veteran else [crown(7)]
+        return cards
 
     def publish(self, sync_at):
         rows = deepcopy(self.rows)
