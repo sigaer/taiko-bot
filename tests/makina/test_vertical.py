@@ -33,7 +33,6 @@ class Vertical(unittest.TestCase):
         self.assertIn('还没有确认新的完成记录', call('真希奈 结算'))
         self.assertIn('累计经验 0', call('真希奈 主页'))
         w.play()
-        self.assertIn('累计经验 0', call('真希奈 主页'))
         with ThreadPoolExecutor(4) as workers:
             completed = list(workers.map(lambda _: call('真希奈 结算'), range(4)))
         self.assertEqual(sum(f'完成 {len(ids)} 项' in msg for msg in completed), 1)
@@ -117,26 +116,26 @@ class Vertical(unittest.TestCase):
                              [(old_week,80)])
         self.assertIn('累计羁绊 4', asyncio.run(w.command('我的Makina')))
 
-    def test_completed_before_acceptance_and_batch_change(self):
+    def test_started_at_issue_settles_on_the_next_request_after_a_batch_change(self):
         w = self.world()
         call = lambda text: asyncio.run(w.command(text))
         call('我的Makina')
         with sqlite3.connect(w.path) as db:
             offers = [(mid, json.loads(raw)) for mid, raw in db.execute('SELECT id,spec FROM mission')]
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM mission WHERE baseline IS NULL').fetchone()[0], 0)
         mid, pb = next((i,s) for i,s in offers if s['category'] == 'commission' and s['action']['module'] == 'pb')
         other_id, other = next((i,s) for i,s in offers if s['category'] == 'commission' and s['action']['module'] != 'pb')
         self.assertIn('约好了', call(f'真希奈 接受 {other_id}'))
         # The owner publishes an unrelated new display batch. Old goals retain
-        # their original IDs. PB was first met BEFORE its own acceptance.
+        # their original IDs, and each was started when issued, before this play.
         w.play()
         w.fx.offer([])
-        self.assertIn('目标在接受前已经完成', call(f'真希奈 接受 {mid}'))
-        self.assertIn('累计经验 0', call('我的Makina'))
-        w.play()
-        self.assertIn('完成 1 项', call('真希奈 结算'))
+        self.assertIn('已完成', call(f'真希奈 详情 {mid}'))
         self.assertIn('已完成', call(f'真希奈 详情 {other_id}'))
+        self.assertIn('还没有确认新的完成记录', call('真希奈 结算'))
         with sqlite3.connect(w.path) as db:
-            self.assertEqual(db.execute('SELECT COUNT(*) FROM reward WHERE mission_id=?', (mid,)).fetchone()[0], 0)
+            for practice in (mid, other_id):
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM reward WHERE mission_id=?', (practice,)).fetchone()[0], 1)
             spec = json.loads(db.execute('SELECT spec FROM mission WHERE id=?', (other_id,)).fetchone()[0])
             self.assertEqual(spec['action'], other['action'])
 
@@ -186,7 +185,8 @@ class Vertical(unittest.TestCase):
                 # No intervening QQ request. Reopen the engine to exercise the
                 # stored acceptance baseline and the owner's immutable receipts.
                 w.engine = GrowthEngine(w.path)
-                self.assertIn('还没有确认新的完成记录' if crossing else '完成 1 项', call('真希奈 结算'))
+                # Every issued practice was started with it, so each one played counts.
+                self.assertRegex(call('真希奈 结算'), '还没有确认新的完成记录' if crossing else r'完成 [1-9]\d* 项')
                 with sqlite3.connect(w.path) as db:
                     proof = db.execute('SELECT grade,occurred_at,interval_start,interval_end FROM evidence_event '
                                        'WHERE mission_id=? AND achieved=1', (mid,)).fetchall()

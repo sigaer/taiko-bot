@@ -27,9 +27,9 @@ def _goal(spec):
     predicate = spec.get('predicate') or {}
     rule = predicate.get('lifecycle') or {}
     if category == 'replay':
-        return '再游玩一次这张谱面', '接受练习后再游玩一次，更新成绩后核验进度。', True
+        return '再游玩一次这张谱面', '再游玩一次，更新成绩后自动核验。', True
     if category == 'discovery':
-        return '初次游玩这张谱面', '接受练习后首次游玩，更新成绩后核验进度。', True
+        return '初次游玩这张谱面', '首次游玩这张谱面，更新成绩后自动核验。', True
     if category == 'specialist':
         action = spec.get('action') or {}
         direction = DIRECTIONS.get(action.get('kind'))
@@ -37,19 +37,19 @@ def _goal(spec):
         stage = {'巩固': '巩固练习', '进阶': '进阶练习', '挑战': '挑战练习'}.get(action.get('trainingStage'))
         if stage:
             label += ' · ' + stage
-        return label, '接受练习后游玩这张谱面一次，更新成绩后核验进度。', bool(direction and stage)
+        return label, '游玩这张谱面一次，更新成绩后自动核验。', bool(direction and stage)
     target = rule.get('threshold')
     if category == 'score_growth' and rule.get('field') == 'high_score' and type(target) is int and target > 0:
         return (f'将个人最佳成绩提升到 {target:,} 分',
-                f'接受练习后，将这张谱面的个人最佳成绩提升到 {target:,} 分，更新成绩后核验进度。', True)
+                f'将这张谱面的个人最佳成绩提升到 {target:,} 分，更新成绩后自动核验。', True)
     if category == 'score_growth' and rule.get('field') == 'best_score_rank' and type(target) is int and target in BADGES:
         return (f'将成绩等级提升到{BADGES[target]}',
-                f'接受练习后达到{BADGES[target]}，更新成绩后核验进度。', True)
+                f'达到{BADGES[target]}，更新成绩后自动核验。', True)
     if category == 'crown':
         goal = {'clear_cnt': '通关皇冠', 'full_combo_cnt': '全连皇冠',
                 'dondaful_combo_cnt': '全良皇冠'}.get(rule.get('field'))
         if goal and type(target) is int and target == 1:
-            return f'获得{goal}', f'接受练习后获得这张谱面的{goal}，更新成绩后核验进度。', True
+            return f'获得{goal}', f'获得这张谱面的{goal}，更新成绩后自动核验。', True
     return '练习目标暂时无法显示', '先查看其他练习，稍后再来看看这项目标。', False
 
 

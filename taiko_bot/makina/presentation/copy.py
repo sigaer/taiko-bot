@@ -19,7 +19,7 @@ FEEDBACK = {
     ReasonCode.NONE: '',
     ReasonCode.SOURCE_INTERVAL_INVALID: '暂时无法确认这次游玩，请稍后更新成绩再试。',
     ReasonCode.PUBLICATION_CONFLICT: '成绩记录刚刚发生变化，请重新查看进度。',
-    ReasonCode.TARGET_ALREADY_ACHIEVED: '这项目标在接受前已经完成，换一项练习继续吧。',
+    ReasonCode.TARGET_ALREADY_ACHIEVED: '这项目标已经达成，但没能确认是在练习开始之后完成的，换一项继续吧。',
     ReasonCode.TARGET_ALREADY_RECORDED: '这项目标已经在成长记录中记下，看看其他练习吧。',
     ReasonCode.CHART_UNAVAILABLE: '这首歌曲目前无法继续作为本周目标。',
     ReasonCode.COUNTER_UNKNOWN: '暂时无法确认这次游玩记录，更新成绩后再来看看。',
@@ -31,7 +31,7 @@ FEEDBACK = {
     ReasonCode.RECOMMENDATION_UNAVAILABLE: '这项练习暂时无法继续，先看看其他练习吧。',
     ReasonCode.GOAL_PENDING: '这项练习还在进行中，更新成绩后再来看看吧。',
     ReasonCode.VERIFIED: '这项练习已经完成了。',
-    ReasonCode.ACCEPTED: '已经约好这项练习了，游玩后记得更新成绩。',
+    ReasonCode.ACCEPTED: '这项练习已经开始记录，游玩后记得更新成绩。',
     ReasonCode.ABANDONED: '这项练习已放下，可以看看其他练习。',
     ReasonCode.PLAN_UPDATED: '已经为你更新了本周的选曲。',
     ReasonCode.TEMPORARILY_UNAVAILABLE: '暂时没能查看这条成长记录，请稍后再试。',
@@ -65,14 +65,16 @@ EVENTS = {
     'CompensationBond': '之前练习带来的羁绊成长也已记下。',
 }
 HELP = '''真希奈 · 一起练习
-发送「makina」打开主页，点「查看本周练习」选择练习，再点详情。
-约好练习后去游玩，更新成绩，再点「核验进度」。
+发送「makina」打开主页，点「查看本周练习」可以看到每项练习的详情。
+本周练习来自「推荐歌曲」里的歌，发出时就开始记录，不用接受，直接去游玩。
+更新成绩后，查看推荐歌曲或打开任意真希奈页面，完成的练习都会自动核验并发放奖励。
 「makina 偏好」可以选择练习方向与强度。练习详情中可以替换，每周两次。
 「makina 成长」「makina 羁绊」查看一路积累的成长。
 「makina 履历」「makina 履历详情」「makina 履历成就」查看太鼓成绩收藏与永久里程碑。
 「makina 共同成长」查看与真希奈一起留下的成长。
 「makina 任务」查看整周练习图，点图下的编号查看详情。
-「makina 详情 编号」「makina 接受 编号」「makina 放弃 编号」也可以直接发送。
+「makina 详情 编号」「makina 放弃 编号」也可以直接发送。
+练习会跟着推荐歌曲更新；想在换一批后继续保留某一项，可以发送「makina 接受 编号」。
 「makina 结算」查看练习进度，「makina 奖励」「makina 历史」查看收获。
 「makina 成就」「makina 成就详情 编号」查看目标与进度。
 「makina 商店」「makina 商品 编号」查看价格，再发「makina 兑换 编号」确认。
@@ -104,7 +106,7 @@ def notice_text(notice):
         NoticeCode.PRACTICE_NOT_FOUND: MISSING_PRACTICE,
         NoticeCode.ALREADY_HANDLED: '这项练习的状态已经更新，回到计划再看看吧。',
         NoticeCode.ALREADY_ABANDONED: '这项练习已经放下了，看看其他练习吧。',
-        NoticeCode.ACCEPTED: '约好了，从接下来这次游玩开始记录。完成后记得更新成绩。',
+        NoticeCode.ACCEPTED: '约好了，这项练习会为你保留，换一批推荐也不会被换掉。完成后记得更新成绩。',
         NoticeCode.ABANDONED: '这项练习先放下了，其他约好的练习会继续为你保留。',
         NoticeCode.CANNOT_ACCEPT: feedback(notice.reason),
         NoticeCode.SETTLED: (f'这次确认完成 {notice.completed} 项练习。' if notice.completed else

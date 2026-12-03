@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+from time import time
 
 from nonebot import get_driver, logger
 from nonebot.exception import FinishedException
@@ -48,6 +49,32 @@ def _verify_publication(private, publication):
             raise entry.TinfoUnavailable()
 
 
+def _settle_makina(actor, player, root, userdata, songs):
+    """Start and settle the owner's Makina practices for the sheet about to be sent.
+
+    The sheet is where a player sees their goals, so it is also where practices
+    begin and where a score update is paid: no accept or settle command stands
+    in between. Returns the charts rewarded at this score version. Makina being
+    off, another account's sheet, or any failure leaves the sheet untouched.
+    """
+    state = os.getenv('TAIKO_MAKINA_STATE')
+    if not actor or not state or not Path(state).is_absolute():
+        return ()
+    from taiko_bot.makina.engine import GrowthEngine
+    from taiko_bot.makina.native import NativeReader
+
+    try:
+        reader = NativeReader(entry.create_provider(), userdata, songs, root, Path(state))
+        with reader.grant(actor) as grant:
+            if grant.player_id != str(player):
+                return ()
+            result = GrowthEngine(Path(state) / 'growth.sqlite3').execute(grant, now=int(time()), validate=grant.verify)
+        return frozenset(result['settled_charts'])
+    except Exception as error:
+        logger.warning('Makina settlement skipped for this recommendation sheet: {}', type(error).__name__)
+        return ()
+
+
 async def _send_sheet(transport, event, image, receipt):
     try:
         await entry.helpers._finish_image_reply(transport, event, image, markdown_image_name='recommendation')
@@ -78,6 +105,10 @@ async def handle(operation, private, provider, matcher, event, monitor):
     root, userdata, songs = locations()
     batches = BatchStore(root, player)
     verify = partial(_verify_publication, private, publication)
+    try:
+        actor = entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event)) if owner else None
+    except Exception:
+        actor = None
 
     def load():
         current = thaw(private.current)
@@ -87,7 +118,7 @@ async def handle(operation, private, provider, matcher, event, monitor):
         catch_up(root, userdata, songs, player, through=publication['sequence'])
         batch = query(root, player, publication, current, songs, provider.recommendation_observed_at,
                       operation=operation, verify=verify)
-        return project_bot(batch), batch['batchId']
+        return project_bot(batch, paid=_settle_makina(actor, player, root, userdata, songs)), batch['batchId']
 
     try:
         sheet, batch_id = await asyncio.to_thread(load)

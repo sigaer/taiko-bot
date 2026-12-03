@@ -186,6 +186,27 @@ class BatchTests(unittest.TestCase):
         self.store.deliver(b['batchId'], ['pb-2'])
         self.assertEqual(self.store.events()[-1]['payload']['reason'], 'expired_before_delivery')
 
+    def test_recap_reads_the_previous_delivered_sheet_without_recording(self):
+        first = self.query(sequence=1)
+        self.assertEqual(first['recap'], [])
+        shown = [a['actionId'] for a in first['displayActions']]
+        on_chart = [k for k in shown if k.endswith('-1')]
+        self.assertEqual(len(on_chart), 1)
+        self.store.deliver(first['batchId'], shown)
+        self.assertEqual(self.query(sequence=1)['recap'], [])
+
+        progressed = self.store.query('pub2', 'fp2', score(920000), material, sequence=2)
+        row, = progressed['recap']
+        self.assertEqual((row['action']['actionId'], row['state'], row['progress']),
+                         (on_chart[0], 'progressed', dict(measure='high_score', before=900000, after=920000)))
+        # The middle batch was never delivered, so the recap still describes the sheet the player saw.
+        events = self.store.events()
+        achieved = self.store.query('pub3', 'fp3', score(960000), material, sequence=3)
+        self.assertEqual([(r['action']['actionId'], r['state']) for r in achieved['recap']], [(on_chart[0], 'achieved')])
+        again = self.store.query('pub3', 'fp3', score(960000), self.no_build, sequence=3)
+        self.assertEqual(again['recap'], achieved['recap'])
+        self.assertEqual(self.store.events(), events)
+
     def test_explicit_refresh_retry_and_revoked_access(self):
         b = self.query()
         self.store.deliver(b['batchId'], ['pb-1'])

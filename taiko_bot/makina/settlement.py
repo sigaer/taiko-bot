@@ -100,16 +100,25 @@ def settle_cycle(conn, player, cycle, grant, now, pool):
         if not available(row['spec'], other_crowns):
             unavailable = '该皇冠里程碑已在其他周期确认'
         if now < cycle['end_at']:
-            if not unavailable and status == 'offered':
+            # A practice started at issue already has its baseline. Only one that
+            # could not be started is checked against the current scores here.
+            if not unavailable and status == 'offered' and row['accepted_at'] is None:
                 unavailable = evidence.superseded_reason(row['spec'], grant)
             if unavailable:
                 adjust(conn, player, cycle, rows, row, grant, now, pool, unavailable)
                 continue
         if row['accepted_at'] is None:
             continue
+        moved = json.loads(row['observation'])['publication'] != grant.publication_id
         proof = record_evidence(conn, player, cycle, row, grant, now, unavailable, history, rules)
         if proof:
             complete(conn, player, cycle, rows, row, rules, now, proof)
             references.append(dict(id=proof[0], reference=proof[1]))
+        elif moved and status == 'offered' and now < cycle['end_at']:
+            # The scores moved without a verifiable play. A goal they already
+            # meet can no longer be earned here, so its slot is handed on.
+            met = evidence.superseded_reason(row['spec'], grant)
+            if met:
+                adjust(conn, player, cycle, rows, row, grant, now, pool, met)
     award_cycle(conn, player, cycle, rows, rules, now, grant.publication_id, references)
     return len(references)

@@ -131,22 +131,22 @@ class PersistentCycle(unittest.TestCase):
         rows = self.accept_all()
         self.now += 60
         self.advance(2, [row['spec']['chart'] for row in rows])
-        for verb in ['view', 'accept']:
-            self.assertEqual(self.call(verb, rows[0]['id'])['profile']['exp'], 0)
-        invocations = iter([True, False])
+        # Every request settles, so every request must also abort as a whole.
+        for verb in ('view', 'settle'):
+            invocations = iter([True, False])
 
-        def check():
-            if not next(invocations):
-                raise ValueError('Publication changed before COMMIT')
+            def check():
+                if not next(invocations):
+                    raise ValueError('Publication changed before COMMIT')
 
-        with self.assertRaisesRegex(ValueError, 'before COMMIT'):
-            self.call('settle', validate=check)
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM evidence_event'), [(0,)])
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM achievement_unlock'), [(0,)])
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM inventory_entitlement'), [(0,)])
+            with self.assertRaisesRegex(ValueError, 'before COMMIT'):
+                self.call(verb, validate=check)
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM evidence_event'), [(0,)])
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM achievement_unlock'), [(0,)])
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM inventory_entitlement'), [(0,)])
         with ThreadPoolExecutor(max_workers=5) as pool:
-            outcomes = list(pool.map(lambda _: self.call('settle'), range(5)))
+            outcomes = list(pool.map(lambda turn: self.call('settle' if turn % 2 else 'view'), range(5)))
         self.assertEqual(sum('practice_1' in row['added'] for row in outcomes), 1)
         self.assertEqual(self.sql('SELECT DISTINCT legacy_verified FROM achievement_unlock'), [(0,)])
         self.assertEqual({row['profile']['exp'] for row in outcomes}, {100})
@@ -185,9 +185,9 @@ class PersistentCycle(unittest.TestCase):
         _, status = os.waitpid(child, 0)
         self.assertEqual(os.waitstatus_to_exitcode(status), 73)
         self.engine = GrowthEngine(self.path)
-        self.assertEqual(self.call()['rewards_total'], 0)
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
         self.assertEqual(self.sql('SELECT COUNT(*) FROM evidence_event'), [(0,)])
-        self.assertEqual(self.call('settle')['profile']['exp'], 100)
+        self.assertEqual(self.call()['profile']['exp'], 100)
         self.assertEqual(self.call('settle')['profile']['exp'], 100)
 
     def test_grace_close_and_compensated_late_play_with_frozen_rule(self):
@@ -265,20 +265,82 @@ class PersistentCycle(unittest.TestCase):
         self.assertEqual(self.sql("SELECT COUNT(*) FROM reward WHERE kind='CompensationTier'"), [(5,)])
         self.assertEqual(self.sql("SELECT COUNT(*) FROM activity WHERE kind='CycleClosed'"), [(1,)])
 
-    def test_offered_goal_supersession_is_settlement_only(self):
-        rows = self.call()['missions']
-        score = next(row for row in rows if row['spec']['category'] == 'score_growth')
-        commission = next(row for row in rows if row['spec']['category'] == 'commission')
-        self.call('accept', commission['id'])
-        self.grant.superseded.add(score['spec']['chart'])
+    def test_practices_start_when_issued_and_any_request_settles_them(self):
+        from taiko_bot.makina.reason_codes import NoticeCode
+        first = self.call()
+        self.assertEqual((first['settled'], first['settled_charts']), (0, []))
+        self.assertEqual(self.sql("SELECT DISTINCT status, accepted_at, baseline IS NOT NULL FROM mission"),
+                         [('offered', START, 1)])
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM activity WHERE kind='MissionAccepted'"), [(0,)])
         self.now += 60
         self.advance(2, ['s', 'commission-chart'])
-        self.assertEqual(self.call()['rewards_total'], 0)
-        after = self.call('settle')
-        states = {row['id']: row['status'] for row in after['missions']}
-        self.assertEqual(states[score['id']], 'invalid')
-        self.assertEqual(states[commission['id']], 'completed')
+        after = self.call()
+        states = {row['spec']['chart']: row['status'] for row in after['missions']}
+        self.assertEqual({chart for chart, status in states.items() if status == 'completed'}, {'s', 'commission-chart'})
+        self.assertEqual((after['notice'].code, after['notice'].completed), (NoticeCode.SETTLED, 2))
+        self.assertEqual((after['settled'], after['settled_charts']), (2, ['commission-chart', 's']))
+        self.assertGreater(after['rewards_total'], 0)
+        again = self.call()
+        self.assertEqual((again['settled'], again['settled_charts']), (0, ['commission-chart', 's']))
+        self.assertEqual(again['notice'].code, NoticeCode.NONE)
+        self.assertEqual(again['profile'], after['profile'])
+
+    def test_a_practice_that_could_not_start_is_superseded_not_paid(self):
+        with patch('taiko_bot.makina.evidence.accept_reason', lambda spec, obs: '成绩起点不足' if spec['chart'] == 's' else None):
+            rows = self.call()['missions']
+            score = next(row for row in rows if row['spec']['chart'] == 's')
+            self.assertEqual(self.sql(f"SELECT accepted_at, baseline FROM mission WHERE id={score['id']}"), [(None, None)])
+            self.grant.superseded.add('s')
+            self.now += 60
+            self.advance(2, ['s', 'commission-chart'])
+            after = self.call()
+        states = {row['spec']['chart']: row['status'] for row in after['missions']}
+        self.assertEqual((states['s'], states['commission-chart']), ('invalid', 'completed'))
         self.assertEqual(self.sql("SELECT COUNT(*) FROM evidence_event WHERE mission_id=" + str(score['id'])), [(0,)])
+
+    def test_a_goal_met_without_a_verifiable_play_hands_its_slot_on(self):
+        rows = self.call()['missions']
+        score = next(row for row in rows if row['spec']['chart'] == 's')
+        self.grant.superseded.add('s')
+        self.now += 60
+        self.advance(2, [])
+        after = self.call()
+        self.assertEqual(next(row['status'] for row in after['missions'] if row['id'] == score['id']), 'invalid')
+        self.assertEqual((after['settled'], after['rewards_total']), (0, 0))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM activity WHERE kind='CycleBudgetAdjusted'"), [(1,)])
+
+    def test_keeping_a_started_practice_does_not_move_its_baseline(self):
+        row = self.call()['missions'][0]
+        frozen = self.sql(f"SELECT accepted_at, baseline FROM mission WHERE id={row['id']}")
+        self.now += 30
+        self.advance(2, [])
+        self.call('accept', row['id'])
+        self.assertEqual(self.sql(f"SELECT status FROM mission WHERE id={row['id']}"), [('accepted',)])
+        self.assertEqual(self.sql(f"SELECT accepted_at, baseline FROM mission WHERE id={row['id']}"), frozen)
+
+    def test_a_reissued_goal_keeps_its_play_window_and_a_new_goal_starts_now(self):
+        self.call()
+        replay = dict(target('replay', 'r', 'play'), action={'actionId': 'second-receipt'})
+        self.grant.pool = [replay, target('replay', 'fresh', 'play')]
+        self.now += 60
+        self.advance(2, [])
+        self.call()
+        rows = self.sql("SELECT json_extract(spec,'$.chart'), accepted_at, json_extract(baseline,'$.sequence'), "
+                        "json_extract(observation,'$.sequence'), replaces FROM mission WHERE status='offered' ORDER BY id")
+        self.assertEqual([row[:4] for row in rows], [('r', START, 1, 2), ('fresh', self.now, 2, 2)])
+        self.assertEqual(self.sql("SELECT status FROM mission WHERE json_extract(spec,'$.chart')='r' ORDER BY id"),
+                         [('replaced',), ('offered',)])
+        self.advance(3, ['r'], when=START + 30)
+        self.assertEqual(self.call()['settled_charts'], ['r'])
+
+    def test_a_score_update_without_a_new_sheet_keeps_the_plan(self):
+        rows = self.call()['missions']
+        self.grant.pool = []
+        self.now += 60
+        self.advance(2, ['r'])
+        after = self.call()
+        self.assertEqual(sorted(row['status'] for row in after['missions']), ['completed'] + ['offered'] * (len(rows) - 1))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM activity WHERE kind='CycleBudgetAdjusted'"), [(0,)])
 
     def test_old_delisting_without_effective_date_cannot_pay(self):
         rows = self.accept_all()

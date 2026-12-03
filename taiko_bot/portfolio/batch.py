@@ -139,6 +139,29 @@ class BatchStore:
                     rotationState=state, displayedHistory=[dict(actionId=e['actionId'], timestamp=e['timestamp'])
                                                            for e in deliveries])
 
+    def _recap(self, db, result, current, timestamp):
+        """Outcomes of the sheet this player received before the current batch. Records nothing."""
+        from .recap import recap
+
+        previous = db.execute(
+            "SELECT * FROM batches b WHERE b.rowid<(SELECT rowid FROM batches WHERE id=?) AND EXISTS("
+            "SELECT 1 FROM events e WHERE e.batch=b.id AND e.type='RecommendationDelivered') "
+            "ORDER BY b.rowid DESC LIMIT 1", (result['batchId'],)).fetchone()
+        if previous is None:
+            return []
+        try:
+            state = json.loads(previous['state'])
+            by_id = {a['actionId']: a for a in json.loads(previous['material'])['candidatePool']}
+            excluded = set(state['invalidated'])
+            delivered = [dict(by_id[e['actionId']], deliveredAt=e['timestamp'])
+                         for e in self._deliveries(db, previous['id']) if e['actionId'] not in excluded]
+            batch = dict(playerId=self.player_id, batchId=previous['id'],
+                         playerSnapshotId=previous['snapshot'], deliveredActions=delivered)
+            return recap(batch, json.loads(previous['baseline']), current, result['playerSnapshotId'], timestamp)
+        except (KeyError, ValueError, TypeError):
+            # The recap decorates the sheet. An unreadable older batch must not block the current one.
+            return []
+
     def _settle(self, db, row, current, source_id, timestamp, sequence):
         from .outcomes import observe, settle
 
@@ -251,6 +274,7 @@ class BatchStore:
                 if changed:
                     db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
                 result = self._view(db, row, material, state)
+            result['recap'] = self._recap(db, result, current, timestamp)
             if verify:
                 verify()
             captured_sequence = row['sequence'] if same else sequence

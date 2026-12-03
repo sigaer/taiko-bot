@@ -75,6 +75,10 @@ def refresh(conn, grant, week, now, pool, *, initial=False):
     cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
     if now >= cycle['end_at']:
         return
+    if not pool and not initial:
+        # No sheet has been issued for this score version yet. That revokes
+        # nothing: keep the plan, whose goals settlement still checks one by one.
+        return
     focus, intensity = settings(conn, player)
     crowns = crown_state(conn, player)
     adaptive = history(conn, player, week)

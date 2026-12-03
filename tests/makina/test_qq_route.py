@@ -61,7 +61,7 @@ class RegisteredRoute(unittest.TestCase):
                 self.assertIn('约好了', bot.sent[-1])
                 world.play()
                 await message('真希奈 结算')
-                self.assertIn('完成 1 项', bot.sent[-1])
+                self.assertRegex(bot.sent[-1], r'完成 [1-9]\d* 项')
                 await message(f'真希奈 详情 {mid}')
                 self.assertIn('已完成', bot.sent[-1])
                 self.assertNotIn('证据 A', bot.sent[-1])

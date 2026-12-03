@@ -55,10 +55,14 @@ class ControlsTests(unittest.TestCase):
         self.assertLessEqual(len(controls), 10)
         state = replace(state, page='detail')
         details = controls_for(state)
-        self.assertIn(('接受练习', 'makina 接受 1'), details)
+        self.assertNotIn('makina 接受 1', [command for _, command in details])
+        self.assertIn(('核验进度', 'makina 结算'), details)
         self.assertIn(('放弃练习', 'makina 放弃 1'), details)
+        self.assertIn(('替换练习', 'makina 替换 1'), details)
         state = replace(state, practices=(replace(state.practices[0], status=copy.STATUS['accepted']),))
-        self.assertNotIn(('接受练习', 'makina 接受 1'), controls_for(state))
+        kept = controls_for(state)
+        self.assertIn(('核验进度', 'makina 结算'), kept)
+        self.assertNotIn(('替换练习', 'makina 替换 1'), kept)
 
     def test_keyboard_and_markdown_are_one_reply_without_a_second_send(self):
         captured = []

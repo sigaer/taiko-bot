@@ -1,7 +1,8 @@
 """Compact Bot sheets and detailed, initially collapsed Viewer cards."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
+from .batch_selection import DISPLAY_LIMIT
 from .bot import COURSES
 from .contracts import QUOTAS
 from .sheet_image import render_image
@@ -17,6 +18,12 @@ class ChartCard:
     difficulty: str
     stars: int
     lines: tuple[str, ...]
+
+    @property
+    def song_id(self):
+        """The catalogue number players type to look a song up."""
+        match = re.fullmatch(r'song:([1-9][0-9]*):course:[1-5]', self.chart_id)
+        return match[1] if match else None
 
 
 @dataclass(frozen=True)
@@ -53,6 +60,31 @@ def _badge_change(status, goal):
     return f'{status.partition("，")[0]} → {goal.removeprefix("取得")}'
 
 
+@dataclass(frozen=True)
+class BotCard(ChartCard):
+    done: bool = False  # achieved since the previous sheet; shown stamped and never delivered again
+    progress: str | None = None  # a measurable advance on a goal that is still open
+    rewarded: bool = False  # Makina paid for this chart when the scores were updated
+
+
+@dataclass(frozen=True)
+class BotSection(Section):
+    more: int = 0  # achieved rows beyond the ones shown
+
+
+@dataclass(frozen=True)
+class BotSheet(Sheet):
+    rewards: int = 0  # Makina practices paid at this score version
+
+    @property
+    def action_ids(self):
+        return tuple(card.action_id for section in self.sections for card in section.cards if not card.done)
+
+
+def _crown_goal(goal):
+    return goal.removesuffix(' FC').removesuffix(' DF')
+
+
 def _bot_card(action):
     module = action['module']
     status, goal = _text(action['status']), _text(action['goal'])
@@ -64,8 +96,33 @@ def _bot_card(action):
         direction = goal.removeprefix('练习').partition(' · ')[0]
         line = f'{direction} · 游玩1次'
     else:
-        line = f'{status} → {goal.removesuffix(" FC").removesuffix(" DF")}'
-    return ChartCard(**_identity(action), lines=(line,))
+        line = f'{status} → {_crown_goal(goal)}'
+    return BotCard(**_identity(action), lines=(line,))
+
+
+def _done_card(action):
+    """The achieved state alone: the open goal's right-hand side."""
+    module, goal = action['module'], _text(action['goal'])
+    if module == 'pb':
+        line = f"{action['target']:,}"
+    elif module == 'flag':
+        line = goal.removeprefix('取得')
+    elif module == 'specialist':
+        line = goal.removeprefix('练习').partition(' · ')[0]
+    else:
+        line = _crown_goal(goal)
+    return BotCard(**_identity(action), lines=(line,), done=True)
+
+
+_MISSES = {'ng_cnt': '不可', 'ok_cnt+ng_cnt': '可与不可'}
+
+
+def _progress(row):
+    change = row['progress']
+    before, after = change['before'], change['after']
+    if change['measure'] == 'high_score':
+        return f'比上次 +{after - before:,}'
+    return f"{_MISSES[change['measure']]} {before} → {after}"
 
 
 @dataclass(frozen=True)
@@ -125,8 +182,28 @@ def _sections(batch, make_card):
     return tuple(Section(module, tuple(cards)) for module, cards in groups.items())
 
 
-def project_bot(batch):
-    return Sheet(_sections(batch, _bot_card))
+def project_bot(batch, *, paid=()):
+    """Open goals of this batch, led in each module by what the previous sheet's plays achieved.
+
+    `paid` holds the charts Makina rewarded at this score version. A module
+    leads with at most as many achieved rows as it shows open ones, rewarded
+    rows first; the rest are only counted.
+    """
+    recap = batch.get('recap') or ()
+    advanced = {(row['action']['chart_id'], row['action']['module']): _progress(row)
+                for row in recap if row['state'] == 'progressed'}
+    achieved = {module: [] for module in QUOTAS}
+    for row in recap:
+        if row['state'] == 'achieved':
+            action = row['action']
+            achieved[action['module']].append(replace(_done_card(action), rewarded=action['chart_id'] in paid))
+    sections = []
+    for section in _sections(batch, _bot_card):
+        done = sorted(achieved[section.module], key=lambda card: not card.rewarded)
+        still_open = (replace(card, progress=advanced.get((card.chart_id, section.module))) for card in section.cards)
+        sections.append(BotSection(section.module, (*done[:DISPLAY_LIMIT], *still_open),
+                                   more=max(0, len(done) - DISPLAY_LIMIT)))
+    return BotSheet(tuple(sections), rewards=len(paid))
 
 
 def project_viewer(batch):

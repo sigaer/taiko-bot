@@ -6,8 +6,10 @@ from zoneinfo import ZoneInfo
 from . import achievements, candidates, collection, evidence, legacy, memories
 from .economy import load_rules
 from .ledger import Ledger, activity, balances, crown_state, encode, observe_player, publication
+from .adaptive import goal_key
 from .plan_refresh import refresh
 from .plan_state import set_preference
+from .planning import missions
 from .replacements import exchange
 from .settlement import settle_cycle
 from .views import read_model
@@ -82,16 +84,65 @@ class GrowthEngine:
         unavailable = candidates.invalid_reason(spec, grant)
         if unavailable:
             return Notice(NoticeCode.CANNOT_ACCEPT, reason_code(unavailable))
-        base = evidence.capture(spec, grant)
-        reason = evidence.accept_reason(spec, base)
-        if reason:
-            return Notice(NoticeCode.CANNOT_ACCEPT, reason_code(reason))
-        conn.execute("UPDATE mission SET status='accepted',accepted_at=?,baseline=?,observation=?,"
-                     "reason='已建立独立基线，等待新的成绩版本' WHERE id=?",
-                     (now, encode(base), encode(base), row['id']))
+        if row['baseline'] is None:
+            base = evidence.capture(spec, grant)
+            reason = evidence.accept_reason(spec, base)
+            if reason:
+                return Notice(NoticeCode.CANNOT_ACCEPT, reason_code(reason))
+            conn.execute("UPDATE mission SET status='accepted',accepted_at=?,baseline=?,observation=?,"
+                         "reason='已建立独立基线，等待新的成绩版本' WHERE id=?",
+                         (now, encode(base), encode(base), row['id']))
+        else:
+            # Already started when it was issued. Accepting now only keeps the
+            # practice in the plan while the recommendation sheet moves on.
+            conn.execute("UPDATE mission SET status='accepted' WHERE id=?", (row['id'],))
         activity(conn, grant.player_id, week, 'MissionAccepted', now, '已冻结接受时的独立基线',
                  grant.publication_id, row['id'])
         return Notice(NoticeCode.ACCEPTED)
+
+    @staticmethod
+    def _settle(conn, grant, now, pool):
+        player = grant.player_id
+        cycles = conn.execute(
+            'SELECT c.* FROM cycle c WHERE player=? AND (closed_at IS NULL OR EXISTS('
+            'SELECT 1 FROM mission m WHERE m.player=c.player AND m.week=c.week '
+            "AND m.status='expired' AND m.pending_evidence=1 AND m.baseline IS NOT NULL)) ORDER BY week", (player,)).fetchall()
+        return sum(settle_cycle(conn, player, cycle, grant, now, pool) for cycle in cycles)
+
+    @staticmethod
+    def _started(conn, player, week):
+        return {goal_key(row['spec']): row for row in missions(conn, player, week)
+                if row['status'] == 'offered' and row['baseline'] is not None}
+
+    @staticmethod
+    def _start(conn, grant, week, now, carried):
+        """Freeze a baseline for every issued practice, so play counts with no accept step.
+
+        `carried` holds the practices that were open when this request began. A
+        goal among them that the plan reissued keeps its original baseline: a
+        play still waiting for a score update must not fall outside the window.
+        """
+        rows = missions(conn, grant.player_id, week)
+        open_ids = {row['id'] for row in rows if row['status'] == 'offered'}
+        for row in rows:
+            if row['id'] not in open_ids or row['baseline'] is not None:
+                continue
+            spec = row['spec']
+            old = carried.get(goal_key(spec))
+            if old is not None and old['id'] not in open_ids:
+                conn.execute('UPDATE mission SET accepted_at=?,baseline=?,observation=?,pending_evidence=?,'
+                             'grade=?,reason=? WHERE id=?',
+                             (*(old[k] for k in ('accepted_at', 'baseline', 'observation', 'pending_evidence',
+                                                 'grade', 'reason')), row['id']))
+                continue
+            if candidates.invalid_reason(spec, grant):
+                continue
+            base = evidence.capture(spec, grant)
+            if evidence.accept_reason(spec, base):
+                continue
+            conn.execute("UPDATE mission SET accepted_at=?,baseline=?,observation=?,"
+                         "reason='已建立独立基线，等待新的成绩版本' WHERE id=?",
+                         (now, encode(base), encode(base), row['id']))
 
     def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8):
         if verb not in ('view', 'accept', 'abandon', 'settle', 'focus', 'intensity', 'replace',
@@ -112,27 +163,34 @@ class GrowthEngine:
             added = []
             if verb in ('focus', 'intensity'):
                 set_preference(conn, player, week, verb, preference, now)
+            # Every request settles first: a goal met on the outgoing sheet is paid
+            # before the plan is rearranged to follow the current one.
+            completed = self._settle(conn, grant, now, pool)
+            carried = self._started(conn, player, week)
             refresh(conn, grant, week, now, pool, initial=initialized)
             notice = Notice(NoticeCode.INITIALIZED if initialized else NoticeCode.NONE)
             if verb in ('accept', 'abandon'):
                 notice = self._mission_command(conn, grant, week, now, verb, mission_id)
             elif verb == 'replace':
                 notice = exchange(conn, player, week, mission_id, now, pool)
-            elif verb == 'settle':
-                cycles = conn.execute(
-                    'SELECT c.* FROM cycle c WHERE player=? AND (closed_at IS NULL OR EXISTS('
-                    'SELECT 1 FROM mission m WHERE m.player=c.player AND m.week=c.week '
-                    "AND m.status='expired' AND m.pending_evidence=1 AND m.baseline IS NOT NULL)) ORDER BY week", (player,)).fetchall()
-                count = sum(settle_cycle(conn, player, cycle, grant, now, pool) for cycle in cycles)
-                notice = Notice(NoticeCode.SETTLED, completed=count)
+            elif verb == 'settle' or (completed and not initialized):
+                notice = Notice(NoticeCode.SETTLED, completed=completed)
+            self._start(conn, grant, week, now, carried)
+            if completed or verb == 'settle':
                 counts, unlocked, added = achievements.reconcile(conn, player, week, now, self.rules, legacy=False)
             previously_worn = memories.remember_equipped(conn, player)
             outcome = collection.act(conn, player, verb, mission_id, now)
-            new_memories = memories.reconcile(conn, player, counts, self.rules, new_evidence=bool(notice.completed))
+            new_memories = memories.reconcile(conn, player, counts, self.rules, new_evidence=bool(completed))
             if previously_worn or (outcome == 'equipped' and memories.remember_equipped(conn, player, now)):
                 new_memories.append('equip')
             result = read_model(conn, player, week, now, notice, page, page_size)
             inventory, equipped = collection.holdings(conn, player)
+            paid = conn.execute(
+                'SELECT m.spec FROM mission m JOIN evidence_event e '
+                'ON (e.player,e.week,e.mission_id)=(m.player,m.week,m.id) '
+                "WHERE m.player=? AND m.status='completed' AND e.achieved=1 AND (e.publication=? OR e.observed_at=?)",
+                (player, grant.publication_id, now))
+            result.update(settled=completed, settled_charts=sorted({json.loads(row[0])['chart'] for row in paid}))
             result.update(legacy=legacy_state, memories=memories.album(conn, player), new_memories=new_memories,
                           achievement_counts=counts, unlocked=unlocked, inherited=inherited, added=added,
                           inventory=inventory, equipped=equipped, collection_outcome=outcome,

@@ -48,9 +48,14 @@ def set_preference(conn, player, week, verb, choice, now):
 
 def history(conn, player, week):
     # Skip empty cycles. Abandonment is relevant to repetition, never ability.
-    engaged = '''(accepted_at IS NOT NULL OR status='abandoned' OR EXISTS (
+    # Every practice now starts when issued, so a start no longer shows intent:
+    # the player tried one by keeping it, or by a verified play of its chart.
+    tried = '''(EXISTS (SELECT 1 FROM activity a WHERE a.player=m.player AND a.mission_id=m.id
+        AND a.kind='MissionAccepted') OR EXISTS (SELECT 1 FROM evidence_event e
+        WHERE e.player=m.player AND e.mission_id=m.id AND e.grade IN ('A','B')))'''
+    engaged = f'''({tried} OR status='abandoned' OR EXISTS (
         SELECT 1 FROM activity a WHERE a.player=m.player AND a.mission_id=m.id AND a.kind='MissionAbandoned'))'''
-    rows = conn.execute(f"""SELECT week,spec,status,accepted_at,EXISTS(
+    rows = conn.execute(f"""SELECT week,spec,status,{tried} AS tried,EXISTS(
         SELECT 1 FROM evidence_event e WHERE e.player=m.player AND e.mission_id=m.id AND achieved=1 AND grade IN ('A','B')
         ) AS verified FROM mission m WHERE player=? AND week IN (
         SELECT DISTINCT week FROM mission m WHERE player=? AND week<? AND {engaged} ORDER BY week DESC LIMIT ?
@@ -64,7 +69,7 @@ def history(conn, player, week):
         recent.append((spec['chart'], spec['category']))
         if row['status'] == 'completed':
             recent.append(recent[-1])
-        if (row['accepted_at'] is not None and row['status'] in ('completed', 'accepted', 'expired')
+        if (row['tried'] and row['status'] in ('completed', 'accepted', 'expired')
                 and level(spec) == 'stretch'):
             attempts += 1
             wins += int(row['status'] == 'completed' and row['verified'])

@@ -20,7 +20,7 @@ def histories(grant, rows):
     """Fetch one verified chain per distinct pending anchor, projecting only its charts."""
     charts = defaultdict(set)
     for row in rows:
-        if row['status'] in ('expired', 'accepted') and row['observation'] and row['pending_evidence']:
+        if row['status'] in ('expired', 'accepted', 'offered') and row['observation'] and row['pending_evidence']:
             anchor = json.loads(row['observation'])
             if grant.sequence > anchor['sequence'] + 1:
                 charts[anchor['sequence'], anchor['publication']].add(row['spec']['chart'])

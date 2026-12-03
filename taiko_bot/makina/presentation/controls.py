@@ -68,9 +68,8 @@ def controls_for(screen):
         result = []
         if row and screen.page == 'replace':
             result.append(('查看练习详情', f'makina 详情 {row.number}'))
-        if row and row.status == copy.STATUS['offered']:
-            result.append(('接受练习', f'makina 接受 {row.number}'))
-        elif row and row.status == copy.STATUS['accepted']:
+        # A practice starts when it is issued, so there is nothing to accept.
+        if row and row.status in (copy.STATUS['offered'], copy.STATUS['accepted']):
             result.append(('核验进度', 'makina 结算'))
         if row and row.status in (copy.STATUS['offered'], copy.STATUS['accepted']):
             result.append(('放弃练习', f'makina 放弃 {row.number}'))

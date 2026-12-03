@@ -2,6 +2,7 @@
 from collections import Counter
 import sqlite3
 import unittest
+from unittest.mock import patch
 
 from taiko_bot.makina.adaptive import compose, level, quotas
 from taiko_bot.makina.economy import load_rules
@@ -125,6 +126,30 @@ class PlanTransactions(unittest.TestCase):
         self.call('intensity',preference='均衡')
         self.assertEqual(self.sql("SELECT json_extract(snapshot,'$.effective') FROM plan_generation ORDER BY id DESC LIMIT 1"), [('挑战',)])
 
+    def test_a_started_challenge_counts_as_tried_only_after_a_verified_play(self):
+        self.grant.pool = [spec(str(i),'crown','milestone',before=2,after=3) for i in range(3)]
+        self.grant.pool += [spec('r'+str(i),'replay','play') for i in range(5)]
+        self.grant.pool += [spec('s'+str(i),'specialist','progress','进阶') for i in range(4)]
+        result = self.call('intensity', preference='挑战')
+        played, idle = [row for row in result['missions'] if level(row['spec'])=='stretch']
+        self.now += 60
+        ledger_tests.PersistentCycle.advance(self,2,[played['spec']['chart']])
+
+        def normalize(spec, baseline, previous, current, *clocks):
+            done = spec['chart'] == played['spec']['chart']
+            return dict(achieved=done, grade='A' if done else 'Unknown', reason='合成的单谱变化', occurred_at=None,
+                        observed_crown=3 if done else None, reference=current['publication']+'/'+spec['chart'])
+
+        with patch('taiko_bot.makina.evidence.normalize', normalize):
+            self.call()
+        self.assertEqual(self.sql(f"SELECT status FROM mission WHERE id={played['id']}"), [('completed',)])
+        self.assertEqual(self.sql(f"SELECT status FROM mission WHERE id={idle['id']}"), [('offered',)])
+        self.now += 8 * 86400
+        self.call()
+        with self.engine.ledger.transaction() as conn:
+            h = history(conn,self.grant.player_id,ledger_tests.WEEK+7*86400)
+        self.assertEqual((h['accepted_challenges'], h['verified_challenges']), (1, 1))
+
     def test_rotation_after_positive_credit_preserves_goal_and_updates_only_open_slots(self):
         self.grant.pool = [spec(str(i), 'replay', 'play') for i in range(8)]
         first, second = self.call()['missions'][:2]
@@ -133,12 +158,13 @@ class PlanTransactions(unittest.TestCase):
         self.now += 60
         ledger_tests.PersistentCycle.advance(self, 2, [first['spec']['chart']])
         self.call('settle')
-        before = self.sql('SELECT * FROM mission WHERE accepted_at IS NOT NULL')
+        kept = "SELECT * FROM mission WHERE status IN ('accepted','completed')"
+        before = self.sql(kept)
         earned = self.sql('SELECT * FROM reward')
         self.assertTrue(earned)
         self.grant.pool = [spec('new' + str(i), 'replay', 'play') for i in range(8)]
         updated = self.call()
-        self.assertEqual(before, self.sql('SELECT * FROM mission WHERE accepted_at IS NOT NULL'))
+        self.assertEqual(before, self.sql(kept))
         self.assertEqual(earned, self.sql('SELECT * FROM reward'))
         new_offers = [r['spec'] for r in updated['missions'] if r['status'] == 'offered']
         self.assertTrue(new_offers)
