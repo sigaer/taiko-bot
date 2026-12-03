@@ -1,0 +1,936 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "contract",
+    "generatedAt",
+    "observationWindow",
+    "studyDigest",
+    "planDigest",
+    "partition",
+    "provenance",
+    "groups"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "contract": {
+      "const": "RecommendationCalibrationArtifact"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "observationWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "end": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "studyDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "planDigest": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "partition": {
+      "enum": [
+        "train",
+        "validation"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "protocolSHA256",
+        "measurement",
+        "residualUnit",
+        "selection"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "synthetic",
+            "pilot"
+          ]
+        },
+        "protocolSHA256": {
+          "const": "cdf9751e573a072eeea7a9c4fbfc154baf9c61c2cf13bcdc870ca6b49ef5f726"
+        },
+        "measurement": {
+          "const": "growth-v1"
+        },
+        "residualUnit": {
+          "const": "score; nearest 1000"
+        },
+        "selection": {
+          "const": "one-account-one-action-v1"
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "module",
+              "ratingBand",
+              "modelVersion",
+              "sampleCount",
+              "independentAccountCount",
+              "independentChartCount",
+              "validObservationCount",
+              "missingCount",
+              "cells"
+            ],
+            "properties": {
+              "module": {
+                "const": "pb"
+              },
+              "ratingBand": {
+                "enum": [
+                  "low",
+                  "middle",
+                  "high",
+                  "unknown"
+                ]
+              },
+              "modelVersion": {
+                "const": "R1.9.1"
+              },
+              "sampleCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "independentAccountCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "independentChartCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "validObservationCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "missingCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "count",
+                    "feedback",
+                    "reasons",
+                    "attempt",
+                    "afterAttempt",
+                    "ready",
+                    "valid",
+                    "diagnostic",
+                    "reached",
+                    "stable",
+                    "challenge",
+                    "personal",
+                    "challengeReached"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 10,
+                      "maximum": 100000
+                    },
+                    "feedback": {
+                      "enum": [
+                        "PENDING",
+                        "ACCEPT",
+                        "ADJUST",
+                        "REJECT"
+                      ]
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "TARGET_TOO_HIGH",
+                          "TARGET_TOO_LOW",
+                          "WRONG_DIFFICULTY",
+                          "ALREADY_ACHIEVED",
+                          "NOT_RELEVANT",
+                          "EVIDENCE_INSUFFICIENT",
+                          "NOT_INTERESTED",
+                          "OTHER"
+                        ]
+                      },
+                      "maxItems": 8,
+                      "uniqueItems": true
+                    },
+                    "attempt": {
+                      "enum": [
+                        "UNREPORTED",
+                        "TRIED",
+                        "NOT_TRIED"
+                      ]
+                    },
+                    "afterAttempt": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "ready": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "diagnostic": {
+                      "enum": [
+                        "sequence",
+                        "catalog",
+                        "lineage",
+                        "observation_time_or_provenance",
+                        "v2_coverage",
+                        "v2_model",
+                        "ambiguous_chart",
+                        "missing_chart",
+                        "regression",
+                        "incomplete_fields",
+                        "outside_window",
+                        "no_publication",
+                        null
+                      ]
+                    },
+                    "reached": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "stable": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "multipleOf": 1000,
+                      "minimum": -2000000,
+                      "maximum": 2000000
+                    },
+                    "challenge": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "multipleOf": 1000,
+                      "minimum": -2000000,
+                      "maximum": 2000000
+                    },
+                    "personal": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "multipleOf": 1000,
+                      "minimum": -2000000,
+                      "maximum": 2000000
+                    },
+                    "challengeReached": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 10000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "module",
+              "ratingBand",
+              "modelVersion",
+              "sampleCount",
+              "independentAccountCount",
+              "independentChartCount",
+              "validObservationCount",
+              "missingCount",
+              "cells"
+            ],
+            "properties": {
+              "module": {
+                "const": "flag"
+              },
+              "ratingBand": {
+                "enum": [
+                  "low",
+                  "middle",
+                  "high",
+                  "unknown"
+                ]
+              },
+              "modelVersion": {
+                "const": "flag-fit/1"
+              },
+              "sampleCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "independentAccountCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "independentChartCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "validObservationCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "missingCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "count",
+                    "feedback",
+                    "reasons",
+                    "attempt",
+                    "afterAttempt",
+                    "ready",
+                    "valid",
+                    "diagnostic",
+                    "reached",
+                    "fit",
+                    "rankUp",
+                    "crossed"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 10,
+                      "maximum": 100000
+                    },
+                    "feedback": {
+                      "enum": [
+                        "PENDING",
+                        "ACCEPT",
+                        "ADJUST",
+                        "REJECT"
+                      ]
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "TARGET_TOO_HIGH",
+                          "TARGET_TOO_LOW",
+                          "WRONG_DIFFICULTY",
+                          "ALREADY_ACHIEVED",
+                          "NOT_RELEVANT",
+                          "EVIDENCE_INSUFFICIENT",
+                          "NOT_INTERESTED",
+                          "OTHER"
+                        ]
+                      },
+                      "maxItems": 8,
+                      "uniqueItems": true
+                    },
+                    "attempt": {
+                      "enum": [
+                        "UNREPORTED",
+                        "TRIED",
+                        "NOT_TRIED"
+                      ]
+                    },
+                    "afterAttempt": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "ready": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "diagnostic": {
+                      "enum": [
+                        "sequence",
+                        "catalog",
+                        "lineage",
+                        "observation_time_or_provenance",
+                        "v2_coverage",
+                        "v2_model",
+                        "ambiguous_chart",
+                        "missing_chart",
+                        "regression",
+                        "incomplete_fields",
+                        "outside_window",
+                        "no_publication",
+                        null
+                      ]
+                    },
+                    "reached": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "fit": {
+                      "enum": [
+                        "Growth",
+                        "Stretch",
+                        "Comfort",
+                        "Overreach",
+                        null
+                      ]
+                    },
+                    "rankUp": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "crossed": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 10000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "module",
+              "ratingBand",
+              "modelVersion",
+              "sampleCount",
+              "independentAccountCount",
+              "independentChartCount",
+              "validObservationCount",
+              "missingCount",
+              "cells"
+            ],
+            "properties": {
+              "module": {
+                "const": "specialist"
+              },
+              "ratingBand": {
+                "enum": [
+                  "low",
+                  "middle",
+                  "high",
+                  "unknown"
+                ]
+              },
+              "modelVersion": {
+                "const": "R2.0-full-catalog-complex"
+              },
+              "sampleCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "independentAccountCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "independentChartCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "validObservationCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "missingCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "count",
+                    "feedback",
+                    "reasons",
+                    "attempt",
+                    "afterAttempt",
+                    "ready",
+                    "valid",
+                    "diagnostic",
+                    "reached",
+                    "axis",
+                    "stage",
+                    "weakMatch",
+                    "completed",
+                    "structure",
+                    "axes"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 10,
+                      "maximum": 100000
+                    },
+                    "feedback": {
+                      "enum": [
+                        "PENDING",
+                        "ACCEPT",
+                        "ADJUST",
+                        "REJECT"
+                      ]
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "TARGET_TOO_HIGH",
+                          "TARGET_TOO_LOW",
+                          "WRONG_DIFFICULTY",
+                          "ALREADY_ACHIEVED",
+                          "NOT_RELEVANT",
+                          "EVIDENCE_INSUFFICIENT",
+                          "NOT_INTERESTED",
+                          "OTHER"
+                        ]
+                      },
+                      "maxItems": 8,
+                      "uniqueItems": true
+                    },
+                    "attempt": {
+                      "enum": [
+                        "UNREPORTED",
+                        "TRIED",
+                        "NOT_TRIED"
+                      ]
+                    },
+                    "afterAttempt": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "ready": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "diagnostic": {
+                      "enum": [
+                        "sequence",
+                        "catalog",
+                        "lineage",
+                        "observation_time_or_provenance",
+                        "v2_coverage",
+                        "v2_model",
+                        "ambiguous_chart",
+                        "missing_chart",
+                        "regression",
+                        "incomplete_fields",
+                        "outside_window",
+                        "no_publication",
+                        null
+                      ]
+                    },
+                    "reached": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "axis": {
+                      "enum": [
+                        "stamina",
+                        "speed",
+                        "burst",
+                        "accuracy_power",
+                        "rhythm",
+                        "complex",
+                        null
+                      ]
+                    },
+                    "stage": {
+                      "enum": [
+                        "巩固",
+                        "进阶",
+                        "挑战",
+                        null
+                      ]
+                    },
+                    "weakMatch": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "completed": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "structure": {
+                      "enum": [
+                        "mixed",
+                        "dense",
+                        "bursts",
+                        "other",
+                        null
+                      ]
+                    },
+                    "axes": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "stamina",
+                        "speed",
+                        "burst",
+                        "accuracy_power",
+                        "rhythm",
+                        "complex"
+                      ],
+                      "properties": {
+                        "stamina": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "multipleOf": 0.25,
+                          "minimum": -100,
+                          "maximum": 100
+                        },
+                        "speed": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "multipleOf": 0.25,
+                          "minimum": -100,
+                          "maximum": 100
+                        },
+                        "burst": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "multipleOf": 0.25,
+                          "minimum": -100,
+                          "maximum": 100
+                        },
+                        "accuracy_power": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "multipleOf": 0.25,
+                          "minimum": -100,
+                          "maximum": 100
+                        },
+                        "rhythm": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "multipleOf": 0.25,
+                          "minimum": -100,
+                          "maximum": 100
+                        },
+                        "complex": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "multipleOf": 0.25,
+                          "minimum": -100,
+                          "maximum": 100
+                        }
+                      }
+                    }
+                  }
+                },
+                "maxItems": 10000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "module",
+              "ratingBand",
+              "modelVersion",
+              "sampleCount",
+              "independentAccountCount",
+              "independentChartCount",
+              "validObservationCount",
+              "missingCount",
+              "cells"
+            ],
+            "properties": {
+              "module": {
+                "const": "crown"
+              },
+              "ratingBand": {
+                "enum": [
+                  "low",
+                  "middle",
+                  "high",
+                  "unknown"
+                ]
+              },
+              "modelVersion": {
+                "const": "R2.0-phase2"
+              },
+              "sampleCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "independentAccountCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "independentChartCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "validObservationCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "missingCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "count",
+                    "feedback",
+                    "reasons",
+                    "attempt",
+                    "afterAttempt",
+                    "ready",
+                    "valid",
+                    "diagnostic",
+                    "reached",
+                    "before",
+                    "target",
+                    "after",
+                    "difficulty",
+                    "indexBand"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 10,
+                      "maximum": 100000
+                    },
+                    "feedback": {
+                      "enum": [
+                        "PENDING",
+                        "ACCEPT",
+                        "ADJUST",
+                        "REJECT"
+                      ]
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "TARGET_TOO_HIGH",
+                          "TARGET_TOO_LOW",
+                          "WRONG_DIFFICULTY",
+                          "ALREADY_ACHIEVED",
+                          "NOT_RELEVANT",
+                          "EVIDENCE_INSUFFICIENT",
+                          "NOT_INTERESTED",
+                          "OTHER"
+                        ]
+                      },
+                      "maxItems": 8,
+                      "uniqueItems": true
+                    },
+                    "attempt": {
+                      "enum": [
+                        "UNREPORTED",
+                        "TRIED",
+                        "NOT_TRIED"
+                      ]
+                    },
+                    "afterAttempt": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "ready": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "diagnostic": {
+                      "enum": [
+                        "sequence",
+                        "catalog",
+                        "lineage",
+                        "observation_time_or_provenance",
+                        "v2_coverage",
+                        "v2_model",
+                        "ambiguous_chart",
+                        "missing_chart",
+                        "regression",
+                        "incomplete_fields",
+                        "outside_window",
+                        "no_publication",
+                        null
+                      ]
+                    },
+                    "reached": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "before": {
+                      "enum": [
+                        "none",
+                        "clear",
+                        "full_combo",
+                        "dondaful_combo",
+                        null
+                      ]
+                    },
+                    "target": {
+                      "enum": [
+                        "clear",
+                        "full_combo",
+                        "dondaful_combo",
+                        null
+                      ]
+                    },
+                    "after": {
+                      "enum": [
+                        "none",
+                        "clear",
+                        "full_combo",
+                        "dondaful_combo",
+                        null
+                      ]
+                    },
+                    "difficulty": {
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high",
+                        null
+                      ]
+                    },
+                    "indexBand": {
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high",
+                        null
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 10000
+              }
+            }
+          }
+        ]
+      },
+      "maxItems": 16
+    }
+  }
+}
