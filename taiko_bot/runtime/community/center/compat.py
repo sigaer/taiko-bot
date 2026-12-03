@@ -120,6 +120,7 @@ SILENT_BLOCKED_IDENTITY_KEYS = frozenset(
     {
         "qq_official:E866D95E2836EE873E8D168039ABABE0",
         "qq_official:57A618AE41981F2F217F8EECB7FA6BE2",
+        "onebot_v11:3889003795",
     }
 )
 

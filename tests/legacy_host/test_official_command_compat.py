@@ -6,6 +6,9 @@ from runtime_owner import load_community_owner
 import re
 
 import nonebot
+import pytest
+from nonebot.adapters.onebot.v11 import GroupMessageEvent, Message, PrivateMessageEvent
+from nonebot.exception import IgnoredException
 
 from runtime_owner import load_tinfo_owner
 
@@ -181,16 +184,52 @@ def test_copied_sakura_prefix_is_normalized_for_official_regex_commands():
     assert re.search(r"^/?(taikotrend|rating走势)\s*(.*)$", str(event.get_message()), re.IGNORECASE)
 
 
-def test_silent_blocked_event_matches_configured_official_user():
+@pytest.mark.parametrize("openid", [
+    "E866D95E2836EE873E8D168039ABABE0",
+    "57A618AE41981F2F217F8EECB7FA6BE2",
+])
+def test_silent_blocked_event_matches_configured_official_user(openid):
     taiko = _load_taiko_module()
     event = FakeQQGroupEvent(
-        user_id="E866D95E2836EE873E8D168039ABABE0",
+        user_id=openid,
         group_openid="group_openid_1",
         event_id="evt-blocked",
         segments=[FakeSegment("text", {"text": "tinfo 红"})],
     )
 
     assert taiko._is_silently_blocked_event(event) is True
+
+
+@pytest.mark.parametrize("event_type", [GroupMessageEvent, PrivateMessageEvent])
+@pytest.mark.parametrize("user_id,blocked", [(3889003795, True), (10001, False)])
+def test_onebot_silent_block_preprocessor(event_type, user_id, blocked):
+    taiko = _load_taiko_module()
+    is_group = event_type is GroupMessageEvent
+    # Mentioning the blocked account must not block an unrelated sender.
+    message = Message("[CQ:at,qq=3889003795] tinfo 红")
+    event = event_type(
+        time=1, self_id=90000, post_type="message",
+        message_type="group" if is_group else "private",
+        sub_type="normal" if is_group else "friend",
+        message_id=1, user_id=user_id, message=message,
+        original_message=message, raw_message=str(message), font=0,
+        sender={"user_id": user_id, "nickname": "Synthetic"},
+        **({"group_id": 10000} if is_group else {}),
+    )
+    if blocked:
+        with pytest.raises(IgnoredException, match="silently blocked user"):
+            asyncio.run(taiko._ignore_silently_blocked_event(event))
+    else:
+        asyncio.run(taiko._ignore_silently_blocked_event(event))
+
+
+def test_onebot_block_does_not_match_same_raw_id_on_official_platform():
+    taiko = _load_taiko_module()
+    event = FakeQQGroupEvent(
+        user_id="3889003795", group_openid="synthetic-group",
+        event_id="synthetic-event", segments=[FakeSegment("text", {"text": "tinfo 红"})],
+    )
+    assert taiko._is_silently_blocked_event(event) is False
 
 
 def test_silent_blocked_event_tolerates_events_without_context_user_id():
