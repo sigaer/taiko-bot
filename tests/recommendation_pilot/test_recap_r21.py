@@ -9,12 +9,12 @@ SENT = '2026-09-10T03:00:00Z'
 AT = '2026-09-10T10:00:00Z'
 
 
-def snapshot(stage=7, score=800, *, sync='10:00:00', last='09:00:00', **fields):
+def snapshot(stage=7, score=800, *, sync='10:00:00', last='09:00:00', source='wahlap', **fields):
     row = dict(song_no=9, level=4, high_score=score, stage_cnt=stage, best_score_rank=4,
                clear_cnt=1, full_combo_cnt=0, dondaful_combo_cnt=0, ok_cnt=13, ng_cnt=5)
     row.update(fields)
     row['update_datetime'] = '2026-09-10 ' + last
-    return {'_meta': dict(source='wahlap', source_account='3', synced_at='2026-09-10 ' + sync), 'songs': [row]}
+    return {'_meta': dict(source=source, source_account='3', synced_at='2026-09-10 ' + sync), 'songs': [row]}
 
 
 def action(module='pb', kind='stable_pb', field='high_score', threshold=900):
@@ -58,6 +58,20 @@ class RecapTests(unittest.TestCase):
         self.assertEqual(review(snapshot(sync='17:00:00'), train), [])
         # A play alone neither completes nor advances a score goal.
         self.assertEqual(review(played, action()), [])
+
+    def test_a_play_known_to_precede_delivery_does_not_complete_a_specialist_card(self):
+        train = action('specialist', 'train_speed', None, None)
+        # Scores synced at 10:00, one play at 10:30, the sheet delivered at 11:00,
+        # scores synced again at 13:00: the card was not on screen for that play.
+        early = snapshot(8, sync='13:00:00', last='10:30:00')
+        self.assertEqual(review(early, train), [])
+        # Two plays, the last one after delivery: the card was acted on.
+        both = snapshot(9, sync='17:00:00', last='15:00:00')
+        self.assertEqual([row['state'] for row in review(both, train)], ['achieved'])
+        # Hiroba reports when it was read, not when a chart was played, so the
+        # play cannot be placed on either side of delivery and still counts.
+        undated = snapshot(8, sync='17:00:00', last='17:00:00', source='hiroba')
+        self.assertEqual([row['state'] for row in review(undated, train, old=snapshot(source='hiroba'))], ['achieved'])
 
     def test_goal_already_met_before_the_sheet_is_not_claimed(self):
         old = snapshot(score=950)

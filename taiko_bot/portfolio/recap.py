@@ -13,14 +13,18 @@ def recap(batch, baseline, current, source_id, timestamp):
 
     `batch` is the mapping `settle` takes (identity and `deliveredActions`). A
     specialist card asks for one play of the chart and has no score predicate,
-    so a recorded attempt completes it.
+    so a recorded play completes it, unless that play is known to precede the
+    card's delivery. A source that cannot date its plays keeps the benefit of
+    the doubt, as it does for every score goal.
     """
     actions = {action['actionId']: action for action in batch['deliveredActions']}
     after = observe(current, {action['chart_id'] for action in actions.values()})
     found = {}
     for event in settle(batch, baseline, after, source_id, timestamp):
         action, kind = actions[event['actionId']], event['eventType']
-        if kind == 'GoalAchieved' or (kind == 'AttemptRecorded' and action['module'] == 'specialist'):
+        played = (kind == 'AttemptRecorded' and action['module'] == 'specialist'
+                  and event['payload'].get('attempted') is not False)
+        if kind == 'GoalAchieved' or played:
             found[event['actionId']] = dict(action=action, state='achieved', progress=None)
         elif kind == 'GoalProgressed':
             found.setdefault(event['actionId'], dict(action=action, state='progressed', progress=event['payload']))
