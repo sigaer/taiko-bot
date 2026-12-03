@@ -33,7 +33,8 @@ class AvailabilityTests(unittest.TestCase):
         self.assertEqual(classify([song(shelf=0)])["classification"], "cn_available")
         self.assertEqual(classify(database=[wiki(deleted=1)])["classification"], "removed_candidate")
         self.assertEqual(classify()["classification"], "pending")
-        self.assertEqual(classify([song(shelf=0)], [wiki(deleted=1)])["classification"], "conflict")
+        self.assertEqual(classify([song(shelf=0)], [wiki(deleted=1)])["classification"], "cn_available")
+        self.assertIn("cn_available_but_wiki_removed", classify([song(shelf=0)], [wiki(deleted=1)])["issues"])
 
     def test_missing_and_invalid_flags_are_not_available(self):
         for value in (None, "", 2, False, [], {}):

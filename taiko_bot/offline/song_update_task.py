@@ -1,6 +1,6 @@
 from taiko_bot.offline.paths import root as _runtime_root
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 from html import unescape
 import logging
@@ -15,6 +15,8 @@ from urllib.parse import quote, urljoin
 from taiko_bot.offline.paths import root
 from taiko_bot.offline.catalog_chart_policy import is_double_song
 from taiko_bot.offline.song_positions import refresh_positions_safely
+from taiko_bot.offline.wahlap_catalog import fetch_catalog as fetch_wahlap_catalog
+from taiko_bot.offline.catalog_availability import apply_mainland_snapshot, annotate_availability
 ROOT_DIR = root()
 
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -248,7 +250,6 @@ def _safe_int(value, default=0):
 def _merge_wahlap_song_without_roll_metadata(new_song, old_song=None):
     """Keep local parser results while refreshing the remaining Wahlap fields."""
     merged = {**(old_song or {}), **new_song}
-    merged["shelf_status"] = SHELF_STATUS_UP
     if isinstance(old_song, dict):
         merged["bpm"] = old_song.get("bpm", merged.get("bpm"))
         for field in ROLL_METADATA_FIELDS:
@@ -398,7 +399,7 @@ def _load_db_bpm_map():
         return {}
 
 
-def _load_optional_wiki_database():
+def _load_optional_wiki_database(*, evidence=None):
     """Wiki extends OurTaiko; an outage must not prevent catalog updates."""
     from .ourtaiko_catalog import atomic_json
     try:
@@ -408,13 +409,22 @@ def _load_optional_wiki_database():
         if not isinstance(songs, list) or not songs or not all(isinstance(s, dict) for s in songs):
             raise ValueError("Invalid TaikoWiki song catalog")
         atomic_json(TAIKO_SONG_DATABASE_PATH, songs)
+        if evidence is not None:
+            evidence.update(freshness="live", observed_at=datetime.now(timezone.utc).isoformat(), cache_mtime=None)
         return songs
     except (requests.RequestException, ValueError):
         logger.warning("TaikoWiki 补充源不可用，继续 OurTaiko 曲库更新", exc_info=True)
         try:
             songs = json.loads(TAIKO_SONG_DATABASE_PATH.read_text(encoding="utf-8"))
-            return songs if isinstance(songs, list) and all(isinstance(s, dict) for s in songs) else []
+            if not isinstance(songs, list) or not all(isinstance(s, dict) for s in songs):
+                raise ValueError("Invalid Wiki cache")
+            if evidence is not None:
+                evidence.update(freshness="cache", observed_at=None,
+                                cache_mtime=datetime.fromtimestamp(TAIKO_SONG_DATABASE_PATH.stat().st_mtime, timezone.utc).isoformat())
+            return songs
         except (OSError, ValueError):
+            if evidence is not None:
+                evidence.update(freshness="unavailable", observed_at=None, cache_mtime=None)
             return []
 
 
@@ -2101,14 +2111,15 @@ def sync_song_score_with_wiki(song_data):
     return merged_rows
 
 
-def sync_song_data_with_taiko_database():
+def sync_song_data_with_taiko_database(*, wahlap_snapshot):
     # Refresh before matching: a newly added course must be usable in this run.
     from .ese_audio_sync import _ensure_ese_repo
     try:
         _ensure_ese_repo()
     except Exception:
         logger.exception("ESE 更新失败，使用现有资源并报告未解决谱面")
-    database_data = _load_optional_wiki_database()
+    wiki_evidence = {}
+    database_data = _load_optional_wiki_database(evidence=wiki_evidence)
 
     filtered_database = []
     for song in database_data:
@@ -2303,6 +2314,9 @@ def sync_song_data_with_taiko_database():
     except Exception:
         logger.exception("OurTaiko 曲库刷新失败，保留现有曲目继续更新")
 
+    # The complete national response wins after every identity/platform merge.
+    merged, availability_report = annotate_availability(merged, wahlap_snapshot, database_data, wiki_evidence)
+
     # Replace upstream roll metadata with parser output only for songs and
     # courses that pass the audit. Blocked matches preserve their previous
     # values and are recorded for manual review.
@@ -2350,8 +2364,8 @@ def sync_song_data_with_taiko_database():
     for song in merged:
         apply_chart_roll_metadata_overrides(song)
 
-    with open(SONG_DATA_PATH, "w", encoding="utf-8") as f:
-        json.dump(merged, f, ensure_ascii=False, indent=4)
+    atomic_json(SONG_DATA_PATH, merged)
+    atomic_json(ROOT_DIR / "logs/catalog_availability_report.json", availability_report)
     audio_sync_report = _sync_audio_and_chart_config(merged, song_tja_mapping)
     audio_sync_failure = _audio_sync_failure_message(audio_sync_report)
     if audio_sync_failure:
@@ -2407,19 +2421,14 @@ def update_taiko_music(interactive=True):
     with open(CONFIG_PATH, "r") as f:
         config = json.load(f)
     authorization = config["cookie"]
-    url = "https://wl-taiko.wahlap.net/api/user/all/songs"
-    data = {"page": 1, "pageSize": 3000, "sort": 1, "isPlayed": True}
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36 MicroMessenger/7.0.20.1781(0x6700143B) NetType/WIFI MiniProgramEnv/Windows WindowsWechat/WMPF WindowsWechat(0x63090a13) UnifiedPCWindowsWechat(0xf2541020) XWEB/16459",
         "Content-Type": "application/json",
         "Referer": "https://servicewechat.com/wxeafab0667490cd23/21/page-frame.html",
         "Authorization": authorization,
     }
-    response = requests.post(url, json=data, headers=headers, timeout=30)
-    response.raise_for_status()
-    song_data = response.json()["data"]["list"]
-    if not isinstance(song_data, list) or not song_data or any(not isinstance(s, dict) or not s.get("id") for s in song_data):
-        raise ValueError("华立曲库响应无效，保留原有国行上架状态")
+    wahlap_snapshot = fetch_wahlap_catalog(requests.post, headers=headers)
+    song_data = wahlap_snapshot["rows"]
     old_data = json.load(open(SONG_DATA_PATH, "r", encoding="utf-8"))
     from taiko_bot.catalog_identity import identity_map, canonical_song_id
     legacy_ids = identity_map(old_data)
@@ -2447,8 +2456,6 @@ def update_taiko_music(interactive=True):
             )
         else:
             retained = dict(old_music)
-            if int(retained["id"]) < OTHER_SONG_ID_START:
-                retained["shelf_status"] = SHELF_STATUS_DOWN
             merged.append(retained)
 
     for music in new_data:
@@ -2466,15 +2473,15 @@ def update_taiko_music(interactive=True):
             music["bpm"] = bpm
             merged.append(music)
 
-    with open(SONG_DATA_RAW_PATH, "w", encoding="utf-8") as f:
-        json.dump(merged, f, ensure_ascii=False, indent=4)
+    apply_mainland_snapshot(merged, wahlap_snapshot, annotate=False)
+    from .ourtaiko_catalog import atomic_json
+    atomic_json(SONG_DATA_RAW_PATH, merged)
     # 华立负责国行状态；OurTaiko 全量曲库与 TaikoWiki 补充源取并集。
     for song in merged:
         apply_chart_roll_metadata_overrides(song)
-    with open(SONG_DATA_PATH, "w", encoding="utf-8") as f:
-        json.dump(merged, f, ensure_ascii=False, indent=4)
+    atomic_json(SONG_DATA_PATH, merged)
 
-    sync_song_data_with_taiko_database()
+    sync_song_data_with_taiko_database(wahlap_snapshot=wahlap_snapshot)
     # Fill only missing V2 constants. Individual unavailable charts are
     # reported by the calculator and never prevent catalog publication.
     try:

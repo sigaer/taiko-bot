@@ -15,6 +15,7 @@ import requests
 from taiko_bot.song_positions import GENRES, INDEX_NAME, MAX_INDEX_BYTES, load_index, validate_index
 from .paths import root
 from .song_position_matching import SongTable, match_song, normalize_title
+from .wahlap_catalog import fetch_catalog as fetch_wahlap_catalog
 
 LOGGER = logging.getLogger(__name__)
 BASE_URL = 'https://taiko.namco-ch.net/taiko/en/songlist/'
@@ -142,13 +143,9 @@ def main():
     # Same read-only listing used by the daily updater. Keep its token private.
     config = json.loads((root() / 'config.json').read_text(encoding='utf-8'))
     with requests.Session() as session:
-        response = session.post('https://wl-taiko.wahlap.net/api/user/all/songs',
-                                json={'page': 1, 'pageSize': 3000, 'sort': 1, 'isPlayed': True},
-                                headers={'Authorization': config['cookie'],
-                                         'Referer': 'https://servicewechat.com/wxeafab0667490cd23/21/page-frame.html'}, timeout=(10, 30))
-        response.raise_for_status()
-        live_rows = response.json()['data']['list']
-        result = refresh_positions(live_rows, output_path=args.output)
+        snapshot = fetch_wahlap_catalog(session.post, headers={'Authorization': config['cookie'],
+                                       'Referer': 'https://servicewechat.com/wxeafab0667490cd23/21/page-frame.html'})
+        result = refresh_positions(snapshot['rows'], output_path=args.output)
     print(json.dumps(result, ensure_ascii=False))
 
 

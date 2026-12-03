@@ -153,7 +153,7 @@ def test_daily_hook_uses_live_occurrences_before_deduplication(tmp_path, monkeyp
         def raise_for_status(self):
             pass
         def json(self):
-            return {'data': {'list': live}}
+            return {'data': {'list': live, 'total': len(live)}}
     config = tmp_path / 'config.json'
     config.write_text('{"cookie":"synthetic"}')
     old = tmp_path / 'old.json'

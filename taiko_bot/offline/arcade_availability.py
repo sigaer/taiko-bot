@@ -1,4 +1,4 @@
-"""Read-only candidate classification; never imported by production consumers.
+"""Pure candidate classification shared by audits and catalog evidence metadata.
 
 Wiki removal flags are undated community evidence, not proof of worldwide
 removal. All results remain candidates until the report is reviewed.
@@ -139,7 +139,8 @@ def audit_catalog(songs, wiki, official=None):
         if row["cn_status"] == "available":
             row["classification"] = "cn_available"
             if row["arcade_status"] == "removed":
-                row["classification"] = "conflict"
+                # Owner policy: national API state is authoritative. Overseas
+                # evidence is retained independently, not a national veto.
                 row["issues"].append("cn_available_but_wiki_removed")
         elif row["arcade_status"] == "available":
             row["classification"] = "overseas_only"
