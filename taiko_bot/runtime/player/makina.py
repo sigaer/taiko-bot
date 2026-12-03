@@ -1,0 +1,126 @@
+"""Center-only registration on the existing player plugin and QQ reply transport."""
+import os
+import asyncio
+import json
+from hashlib import sha256
+from pathlib import Path
+import sqlite3
+from types import SimpleNamespace
+
+from nonebot import logger, on_regex
+from nonebot.adapters import Event
+from nonebot.exception import FinishedException
+from nonebot.matcher import Matcher
+
+from taiko_bot.makina.engine import GrowthEngine
+from taiko_bot.makina.ledger import PublicationConflict
+from taiko_bot.makina.native import NativeReader, NativeReadError
+from taiko_bot.makina.qq import ROUTE, parse
+from taiko_bot.makina.service import handle_text
+from taiko_bot.makina.diagnostics import error_diagnostics
+from taiko_bot.makina.reason_codes import ReasonCode
+from taiko_bot.makina.presentation import copy
+from taiko_bot.makina.presentation.safety import check_visible
+from taiko_bot.makina.presentation.image import available_font, render_text_image
+from taiko_bot.makina.presentation.models import RenderedReply
+from taiko_store.publication import PublicationError
+from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
+from .makina_keyboard import build_keyboard
+
+
+class DeliveryFailed(RuntimeError):
+    pass
+
+
+async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False, reply=None):
+    check_visible(text, controls)
+    if verify:
+        matcher = AuthorizedDelivery(matcher, SimpleNamespace(verify_initial=verify), None)
+    keyboard = build_keyboard(controls)
+    if image:
+        center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
+        reply = reply or RenderedReply(text, controls)
+        card = await asyncio.to_thread(render_text_image, reply, available_font(center))
+    try:
+        if image:
+            await helpers._finish_image_reply(matcher, event, card, prefix_text=reply.caption, quick_actions=False,
+                markdown_image_name='makina', keyboard=keyboard)
+        else:
+            await helpers._finish_text_reply(matcher, event, text, quick_actions=False, keyboard=keyboard)
+    except FinishedException:
+        # The existing helper calls matcher.finish only after a successful send
+        # (or with the primary OneBot message). Preserve its delivery semantics.
+        pass
+    except (NativeReadError, TinfoDenied, TinfoUnavailable):
+        raise
+    except Exception as error:
+        # A transport timeout can have an unknown result. Do not retry the
+        # reply or record an exposure on this request.
+        raise DeliveryFailed() from error
+
+
+def install(entry):
+    matcher = on_regex(ROUTE.pattern, flags=ROUTE.flags, rule=entry.feature_on('taiko'))
+    matcher._sakura_patterns = (ROUTE,)
+    logger.info('Makina matcher registered in Center Player')
+
+    @matcher.handle()
+    async def makina_handle(matcher: Matcher, event: Event):
+        helpers = entry.helpers
+        actor_ref = 'unresolved'
+        page = 'unparsed'
+        delivered = False
+
+        async def send_rendered(reply, verify):
+            nonlocal delivered
+            if delivered:
+                return
+            use_image = verify is not None and reply.card is not None
+            await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
+                                image=use_image, reply=reply)
+            delivered = True
+            logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r1.3 visible_sha256={}',
+                        actor_ref, page, len(reply.controls), 'image' if use_image else 'text',
+                        sha256(reply.text.encode()).hexdigest())
+
+        async def send(message, verify=None, *, controls=()):
+            await send_rendered(RenderedReply(message, controls), verify)
+
+        def diagnose(payload):
+            logger.info('Makina diagnostics actor={} {}', actor_ref, json.dumps(payload, ensure_ascii=False))
+
+        async def failure(error, code):
+            logger.warning('Makina diagnostic actor={} {}', actor_ref,
+                           json.dumps(error_diagnostics(error, code), ensure_ascii=False))
+            await send(copy.feedback(code))
+
+        try:
+            actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
+            text = helpers.extract_plain_text(event)
+            command = parse(text)
+            actor_ref = sha256(actor.encode()).hexdigest()[:16]
+            page = command.page_name if command else 'unparsed'
+            logger.info('Makina received actor={} command={}', actor_ref, page)
+            center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
+            userdata = Path(os.getenv('TAIKO_USERDATA_DIR') or center / 'userdata')
+            state = Path(os.environ['TAIKO_MAKINA_STATE'])
+            if not state.is_absolute():
+                raise ValueError('Makina state must be an absolute directory')
+            reader = NativeReader(entry.create_provider(), userdata, center / 'songs',
+                                  os.getenv('TAIKO_R21_STATE') or None, state)
+            await handle_text(actor, text, reader, GrowthEngine(state / 'growth.sqlite3'), send, diagnose=diagnose,
+                              send_rendered=send_rendered)
+        except DeliveryFailed:
+            logger.warning('Makina reply had no delivery acknowledgement')
+        except NativeReadError as error:
+            await failure(error, copy.NATIVE_ERRORS.get(error.code, ReasonCode.TEMPORARILY_UNAVAILABLE))
+        except PublicationConflict as error:
+            await failure(error, ReasonCode.PUBLICATION_CONFLICT)
+        except (TinfoDenied, TinfoUnavailable, PublicationError) as error:
+            await failure(error, ReasonCode.AUTHORIZATION_CHANGED)
+        except (OSError, sqlite3.Error, ValueError) as error:
+            await failure(error, ReasonCode.TEMPORARILY_UNAVAILABLE)
+        except Exception as error:
+            await failure(error, ReasonCode.TEMPORARILY_UNAVAILABLE)
+
+    return matcher

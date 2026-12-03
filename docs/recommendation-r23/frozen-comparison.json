@@ -1,0 +1,129 @@
+{
+  "qa": "qa-e515f11a657d",
+  "sourceSequence": 24,
+  "realFrozenBatch": true,
+  "originalR22HttpDigestMatched": true,
+  "legacyHttpSHA256": "fef1f3f79d505948b1b7941f56f5bfe50bf29d549eebfd32bde166a39adfd5f0",
+  "modules": {
+    "pb": 4,
+    "flag": 4,
+    "specialist": 4,
+    "crown": 4
+  },
+  "v1AndV2DetailParity": 16,
+  "frozenEvidenceRevisionMatches": 16,
+  "liveCohortReadForbiddenReplay": 16,
+  "factStatusCounts": {
+    "pb": {
+      "stableEstimate": {
+        "available": 4
+      },
+      "pbEstimate": {
+        "available": 4
+      },
+      "v2PbEstimate": {
+        "available": 4
+      },
+      "v2StableEstimate": {
+        "missing": 4
+      },
+      "challengeModel": {
+        "missing": 4
+      },
+      "challengeEstimate": {
+        "missing": 4
+      },
+      "personalResidual": {
+        "available": 4
+      },
+      "challengeGap": {
+        "available": 4
+      },
+      "challengeReadiness": {
+        "available": 4
+      },
+      "cohort": {
+        "available": 4
+      }
+    },
+    "flag": {
+      "scorelineRevision": {
+        "available": 4
+      },
+      "peakLoad": {
+        "available": 4
+      },
+      "localLoad": {
+        "available": 4
+      },
+      "completedBadges": {
+        "available": 4
+      }
+    },
+    "specialist": {
+      "weakMatch": {
+        "available": 4
+      },
+      "noteCount": {
+        "missing": 4
+      },
+      "tempoChanges": {
+        "missing": 4
+      },
+      "denseSections": {
+        "missing": 3,
+        "available": 1
+      },
+      "stableCoverage": {
+        "missing": 3,
+        "available": 1
+      },
+      "shortBursts": {
+        "missing": 3,
+        "available": 1
+      },
+      "mixedCoverage": {
+        "available": 1,
+        "missing": 3
+      },
+      "loadBasis": {
+        "available": 4
+      },
+      "prerequisite": {
+        "available": 2,
+        "missing": 2
+      }
+    },
+    "crown": {
+      "attained": {
+        "available": 4
+      },
+      "nextCrown": {
+        "available": 4
+      },
+      "condition": {
+        "available": 4
+      },
+      "bestScore": {
+        "available": 4
+      },
+      "okCount": {
+        "available": 4
+      },
+      "missCount": {
+        "available": 4
+      },
+      "support": {
+        "available": 4
+      }
+    }
+  },
+  "snapshotExactMatch": 16,
+  "detailAllowlistExactMatch": 16,
+  "botOrderExactMatch": true,
+  "batchBytesUnchanged": true,
+  "publicationBytesUnchanged": true,
+  "eventsAdded": 0,
+  "sourceBatchSHA256": "22b7e78d5fb57e2ee8e972bad793bf6fb95a77863f8cca3c53a00395ef5ff051",
+  "candidatePoolNotRegenerated": true
+}

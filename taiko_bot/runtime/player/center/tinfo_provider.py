@@ -5,7 +5,6 @@ Visibility deliberately follows the selected native binding, including u0.
 The host alone owns SQL connections, materialization and publication leases.
 """
 from contextlib import ExitStack
-from dataclasses import asdict
 from hashlib import sha256
 import json
 import time
@@ -17,7 +16,8 @@ from taiko_application.private_input import (
 from taiko_store.publication import PublicationStore, PublicationError
 from taiko_store.merged_read import MAX_BYTES, merge_rule_revision
 from .bot_binding_authority import normalize_bot_principal
-from .bot_binding_mutation import _read, _entry
+from .binding_snapshot import native_binding, read_selection
+from .bot_binding_mutation import _entry
 from .materialization import materialize_merged_bind_userdata, MergedBindError
 from ...request_timing import measured, phase
 
@@ -46,25 +46,17 @@ class TinfoHostProvider:
     def _snapshot(self, actor, principal):
         self._remaining()
         actor, principal = normalize_bot_principal(actor), normalize_bot_principal(principal)
-        connection = self._connection_factory()
-        cursor = None
-        try:
-            cursor = connection.cursor()
-            with phase("db.read"):
-                rows, virtual = _read(cursor, principal, locked=False)
-                # Finish the read transaction before waiting for any file lease.
-                connection.commit()
-        finally:
-            if cursor is not None:
-                cursor.close()
-            connection.close()
+        rows, virtual, observation = read_selection(self._connection_factory, principal)
         if not rows:
             raise TinfoDenied(404)
         selected = next((row for row in rows if row.current), rows[0])
         if actor != principal and not selected.visible:
             raise TinfoDenied()
-        observation = _digest({"rows": [asdict(row) for row in rows], "virtual": virtual})
         return rows, _entry(rows, virtual), observation
+
+    def native_binding(self, actor):
+        self._remaining()
+        return native_binding(self._connection_factory, actor)
 
     @measured("authority.verify")
     def verify(self, prepared):
@@ -85,7 +77,7 @@ class TinfoHostProvider:
             options["max_file_bytes"] = MAX_BYTES
         return PublicationStore(self._root, identity, **options)
 
-    def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False):
+    def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False, recommendation_command=False):
         rows, entry, observation = self._snapshot(actor, principal)
         self._initial = (actor, principal, observation)
         virtual = entry["current_slot"] == 0
@@ -185,6 +177,12 @@ class TinfoHostProvider:
                     from .trend_history import capture
                     history = capture(self, view, store, trend_command)
                 publication = view.publication
+                if recommendation_command:
+                    self.recommendation_publication = publication
+                    self.recommendation_observed_at = (view.manifest.get('fileMtimes', {}).get('current')
+                                                       if publication else None)
+                    if publication and failure is None and self.recommendation_observed_at is None:
+                        self.recommendation_observed_at = view.file_times('current')['mtime']
                 provenance = Provenance(
                     "native-publication" if publication else "native-legacy",
                     _digest(publication) if publication else sha256(raw).hexdigest(),

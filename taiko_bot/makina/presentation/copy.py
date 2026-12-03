@@ -1,0 +1,117 @@
+"""The single vocabulary for Makina text, feedback and button labels."""
+from ..reason_codes import NoticeCode, ReasonCode
+
+LEVELS = {'daily': '日常陪伴', 'growth': '成长训练', 'stretch': '特别挑战'}
+TRACKS = {'replay': '回访练习', 'discovery': '新谱探索', 'score_growth': '成绩提升',
+          'specialist': '专项练习', 'crown': '皇冠挑战', 'commission': '本周委托'}
+STATUS = {'offered': '等你开始', 'accepted': '正在练习', 'completed': '已完成',
+          'abandoned': '已放下', 'invalid': '暂时无法继续', 'replaced': '已换上新练习', 'expired': '本周已结束'}
+STAGES = ('初次出发', '渐入节奏', '稳步前行', '默契相伴', '闪耀一周')
+DIFFICULTIES = {1: '简单谱', 2: '普通谱', 3: '困难谱', 4: '鬼谱', 5: '里谱'}
+PAGES = {'履历': 'legacy', '履历详情': 'legacy_detail', '履历成就': 'legacy_milestones',
+         '共同成长': 'journey', '回忆': 'memories', '回忆详情': 'memory_detail', '成就主题': 'theme',
+         '试戴': 'equip_prompt', '准备卸下': 'unequip_prompt', '成就': 'achievements', '成就详情': 'achievement_detail', '商店': 'shop', '商品': 'product',
+         '兑换': 'purchase_result', '确认兑换': 'purchase_result', '背包': 'inventory', '称号': 'titles',
+         '装备': 'wear_result', '卸下称号': 'wear_result', '选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
+         '任务': 'practices', '委托': 'commissions', '详情': 'detail', '接受': 'accept', '放弃': 'abandon',
+         '结算': 'settle', '奖励': 'rewards', '历史': 'history'}
+FEEDBACK = {
+    ReasonCode.NONE: '',
+    ReasonCode.SOURCE_INTERVAL_INVALID: '暂时无法确认这次游玩，请稍后更新成绩再试。',
+    ReasonCode.PUBLICATION_CONFLICT: '成绩记录刚刚发生变化，请重新查看进度。',
+    ReasonCode.TARGET_ALREADY_ACHIEVED: '这项目标在接受前已经完成，换一项练习继续吧。',
+    ReasonCode.TARGET_ALREADY_RECORDED: '这项目标已经在成长记录中记下，看看其他练习吧。',
+    ReasonCode.CHART_UNAVAILABLE: '这首歌曲目前无法继续作为本周目标。',
+    ReasonCode.COUNTER_UNKNOWN: '暂时无法确认这次游玩记录，更新成绩后再来看看。',
+    ReasonCode.SCORE_UNAVAILABLE: '暂时还没能读到你的成绩，更新成绩后再来找我吧。',
+    ReasonCode.ACCOUNT_CHANGED: '账号或成绩刚刚发生变化，请重新查看进度。',
+    ReasonCode.UNBOUND: '还没找到你的太鼓账号。先完成绑定，再来和我一起练习吧。',
+    ReasonCode.SINGLE_ACCOUNT_REQUIRED: '请先选择一个已绑定的太鼓账号，再来查看练习。',
+    ReasonCode.AUTHORIZATION_CHANGED: '暂时没能确认你的当前账号，请重新查看绑定后再试。',
+    ReasonCode.RECOMMENDATION_UNAVAILABLE: '这项练习暂时无法继续，先看看其他练习吧。',
+    ReasonCode.GOAL_PENDING: '这项练习还在进行中，更新成绩后再来看看吧。',
+    ReasonCode.VERIFIED: '这项练习已经完成了。',
+    ReasonCode.ACCEPTED: '已经约好这项练习了，游玩后记得更新成绩。',
+    ReasonCode.ABANDONED: '这项练习已放下，可以看看其他练习。',
+    ReasonCode.PLAN_UPDATED: '已经为你更新了本周的选曲。',
+    ReasonCode.TEMPORARILY_UNAVAILABLE: '暂时没能查看这条成长记录，请稍后再试。',
+}
+NATIVE_ERRORS = {'unbound': ReasonCode.UNBOUND, 'merged': ReasonCode.SINGLE_ACCOUNT_REQUIRED,
+                 'unavailable': ReasonCode.SCORE_UNAVAILABLE, 'changed': ReasonCode.ACCOUNT_CHANGED}
+COLLECTION_FEEDBACK = {
+    'missing': '没找到这件商品，回商店看看吧。',
+    'purchased': '兑换成功！称号已收入你的永久收藏。',
+    'equipped': '称号已经戴好啦，回主页看看吧。',
+    'unequipped': '已卸下称号，收藏仍在背包里。',
+    'unowned': '还没有收藏这个称号，可以先去看看获得条件。',
+}
+EVENTS = {
+    'LegacyAchievement': '根据此前已验证的成长记录解锁了永久成就。',
+    'AchievementUnlocked': '解锁了新的永久成就。',
+    'PlayerExchange': '一起换了一项本周练习。',
+    'PreferencesUpdated': '更新了练习偏好。',
+    'CycleIssued': '本周的练习计划已准备好，从现在开始一起积累成长。',
+    'MissionAccepted': '约好了一项练习。',
+    'MissionAbandoned': '放下了一项练习。',
+    'MissionCompleted': '完成了一项练习。',
+    'CompensationMission': '补记了一项已完成的练习。',
+    'MissionReplaced': '为你换上了一项新的练习。',
+    'CycleBudgetAdjusted': '一项练习暂时无法继续，本周计划已调整。',
+    'RecommendationPlanRefreshed': '本周的练习已随选曲更新，约好的练习仍为你保留。',
+    'CycleClosed': '这一周的练习告一段落，成长记录已经保存。',
+    'WeeklyTier': '获得了本周的阶段奖励，收下经验和星砂。',
+    'CompensationTier': '补上了之前练习的阶段奖励，经验和星砂已收到。',
+    'WeeklyBond': '本周的练习让我们的羁绊更近了一些。',
+    'CompensationBond': '之前练习带来的羁绊成长也已记下。',
+}
+HELP = '''真希奈 · 一起练习
+发送「makina」打开主页，点「查看本周练习」选择练习，再点详情。
+约好练习后去游玩，更新成绩，再点「核验进度」。
+「makina 偏好」可以选择练习方向与强度。练习详情中可以替换，每周两次。
+「makina 成长」「makina 羁绊」查看一路积累的成长。
+「makina 履历」「makina 履历详情」「makina 履历成就」查看太鼓成绩收藏与永久里程碑。
+「makina 共同成长」查看与真希奈一起留下的成长。
+「makina 任务」查看整周练习图，点图下的编号查看详情。
+「makina 详情 编号」「makina 接受 编号」「makina 放弃 编号」也可以直接发送。
+「makina 结算」查看练习进度，「makina 奖励」「makina 历史」查看收获。
+「makina 成就」「makina 成就详情 编号」查看目标与进度。
+「makina 商店」「makina 商品 编号」查看价格，再发「makina 兑换 编号」确认。
+「makina 背包」「makina 称号」查看收藏；「makina 装备 编号」「makina 卸下称号」更换称号。
+「makina 回忆」「makina 回忆详情 编号」翻看一起经历的成长。
+每周一准备新一周的练习，之前完成的练习仍可在更新成绩后补记。'''
+EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
+MISSING_CHART = '歌曲信息暂时无法显示'
+MISSING_PRACTICE = '没找到这项本周练习，回到本周计划再看看吧。'
+GENERIC_ERROR = '暂时没能打开你的成长记录，请稍后再来找我。'
+
+
+def stage_name(number):
+    return STAGES[number - 1] if type(number) is int and 1 <= number <= len(STAGES) else '阶段奖励'
+
+
+def feedback(code):
+    return FEEDBACK.get(code, GENERIC_ERROR)
+
+
+def notice_text(notice):
+    messages = {
+        NoticeCode.NONE: '',
+        NoticeCode.EXCHANGED: '换好了！去本周练习看看新的选曲吧。',
+        NoticeCode.EXCHANGE_EMPTY: '目前没有合适的同类练习可换，本次没有使用次数。',
+        NoticeCode.EXCHANGE_LIMIT: '这周的两次替换机会都用过啦，下周可以再换。',
+        NoticeCode.EXCHANGE_ACCEPTED: '这项练习已经约好了。想换的话，请先点「放弃练习」。',
+        NoticeCode.INITIALIZED: '本周的练习准备好了，从今天开始一起积累成长。',
+        NoticeCode.PRACTICE_NOT_FOUND: MISSING_PRACTICE,
+        NoticeCode.ALREADY_HANDLED: '这项练习的状态已经更新，回到计划再看看吧。',
+        NoticeCode.ALREADY_ABANDONED: '这项练习已经放下了，看看其他练习吧。',
+        NoticeCode.ACCEPTED: '约好了，从接下来这次游玩开始记录。完成后记得更新成绩。',
+        NoticeCode.ABANDONED: '这项练习先放下了，其他约好的练习会继续为你保留。',
+        NoticeCode.CANNOT_ACCEPT: feedback(notice.reason),
+        NoticeCode.SETTLED: (f'这次确认完成 {notice.completed} 项练习。' if notice.completed else
+                             '这次还没有确认新的完成记录。游玩并更新成绩后，再来看看吧。'),
+    }
+    return messages.get(notice.code, GENERIC_ERROR)
+
+
+def unsupported_button(command):
+    return f'当前客户端暂不支持直接操作，可以发送「{command}」。'

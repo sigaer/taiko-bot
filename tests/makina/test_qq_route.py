@@ -1,0 +1,109 @@
+"""In-process NoneBot matcher, OneBot event and transport, synthetic SQL/score owners."""
+import asyncio
+from functools import partial
+import os
+import re
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from nonebot.adapters.onebot.v11 import Bot, Message, PrivateMessageEvent
+from nonebot.rule import Rule
+from experience import World
+from taiko_bot.makina.service import handle_text
+from taiko_bot.runtime.player import makina
+from taiko_bot.runtime.player.center import helpers
+
+
+class InProcessBot(Bot):
+    def __init__(self):
+        super().__init__(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"), self_id="1")
+        self.sent = []
+        self.fail = False
+
+    async def send(self, event, message, **kwargs):
+        if self.fail:
+            raise TimeoutError('no adapter acknowledgement')
+        self.sent.append(str(message))
+
+
+class RegisteredRoute(unittest.TestCase):
+    def test_registered_matcher_with_onebot_qq_messages(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('QA_RUN_TMPDIR')) as root:
+            world = World(root)
+            host = SimpleNamespace(helpers=helpers, create_provider=lambda: world.fx.provider,
+                                   feature_on=lambda _: Rule())
+            cls = makina.install(host)
+            self.addCleanup(cls.destroy)
+            bot = InProcessBot()
+
+            async def message(text):
+                evt = PrivateMessageEvent(time=world.now, self_id=1, post_type='message', user_id=100000,
+                    message_type='private', sub_type='friend', message=Message(text), message_id=1,
+                    raw_message=text, font=0, sender={'user_id':100000})
+                state = {}
+                self.assertTrue(await cls.rule(bot, evt, state))
+                await cls().run(bot, evt, state)
+
+            async def scenario():
+                await message('我的真希奈')
+                self.assertIn('累计经验 0', bot.sent[-1])
+                bot.fail = True
+                await message('真希奈 委托')
+                self.assertFalse(any(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()))
+                bot.fail = False
+                await message('真希奈 委托')
+                self.assertTrue(any(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()))
+                await message('真希奈 任务')
+                mid = re.search(r'^练习 (\d+) ', bot.sent[-1], re.M)[1]
+                await message(f'真希奈 接受 {mid}')
+                self.assertIn('约好了', bot.sent[-1])
+                world.play()
+                await message('真希奈 结算')
+                self.assertIn('完成 1 项', bot.sent[-1])
+                await message(f'真希奈 详情 {mid}')
+                self.assertIn('已完成', bot.sent[-1])
+                self.assertNotIn('证据 A', bot.sent[-1])
+
+            env = dict(TAIKO_CENTER_ROOT=root, TAIKO_USERDATA_DIR=str(world.fx.userdata),
+                       TAIKO_R21_STATE=str(world.fx.batches), TAIKO_MAKINA_STATE=str(world.path.parent))
+            with patch.dict(os.environ, env), patch.object(makina, 'handle_text', partial(handle_text, clock=lambda: world.now)):
+                asyncio.run(scenario())
+
+    def test_official_qq_proactive_ack_and_revocation_before_fallback(self):
+        from nonebot.exception import FinishedException
+        from taiko_bot.makina.native import NativeReadError
+
+        with tempfile.TemporaryDirectory(dir=os.environ.get('QA_RUN_TMPDIR')) as root:
+            world = World(root)
+            event = SimpleNamespace(group_openid='synthetic_group', id='qa-message')
+            proactive = []
+
+            class OfficialTransport:
+                change_binding = True
+
+                async def send(self, message):
+                    if self.change_binding:
+                        world.fx.state.virtual = True
+                    raise RuntimeError('40034128')
+
+                async def send_to_group(self, **kwargs):
+                    proactive.append(kwargs['message'].extract_plain_text())
+
+                async def finish(self):
+                    raise FinishedException()
+
+            transport = OfficialTransport()
+            async def send(text, verify, *, controls=()):
+                await makina.send_verified(helpers, transport, event, text, verify, controls=controls)
+            with self.assertRaises(NativeReadError):
+                asyncio.run(world.command('真希奈 委托', send))
+            self.assertEqual(proactive, [])
+            self.assertEqual(world.fx.store.events(), [])
+            world.fx.state.virtual = False
+            transport.change_binding = False
+            asyncio.run(world.command('真希奈 委托', send))
+            self.assertEqual(len(proactive), 1)
+            self.assertIn('合成曲', proactive[0])
+            self.assertEqual(sum(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()), 3)

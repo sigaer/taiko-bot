@@ -20,6 +20,7 @@ from .cooldown import acquire_hiroba_sync_slot, peek_hiroba_sync_cooldown, relea
 from .credentials import delete_hiroba_token
 
 from .normalize import build_userdata
+from .observation import after_commit, observation_start, parse_observed_detail
 
 from .parser import DEFAULT_HIROBA_SYNC_LEVELS, HirobaProfile, HirobaScoreDetail, enumerate_fetch_tasks, filter_song_refs_by_levels, merge_song_refs, parse_mypage_achievement, parse_profile, parse_score_detail, parse_score_list_page
 
@@ -116,8 +117,9 @@ def _fetch_score_detail_with_retry(
     *,
     request_delay: float,
     fetch_kwargs: Optional[Dict[str, Any]] = None,
+    started_at: Optional[str],
     max_attempts: int = 3,
-) -> Optional[HirobaScoreDetail]:
+) -> Optional[tuple[HirobaScoreDetail, dict]]:
     song_no, level = task
     last_error: Optional[Exception] = None
     effective_fetch_kwargs = dict(fetch_kwargs or {})
@@ -129,7 +131,10 @@ def _fetch_score_detail_with_retry(
                 **effective_fetch_kwargs,
             )
             time.sleep(request_delay)
-            return parse_score_detail(html, song_no, level)
+            if started_at:
+                return parse_observed_detail(html, song_no, level, started_at)
+            detail = parse_score_detail(html, song_no, level)
+            return (detail, {}) if detail is not None else None
         except Exception as exc:
             last_error = exc
             if attempt >= max_attempts:
@@ -156,6 +161,7 @@ def _save_hiroba_userdata_from_pages(
     profile: HirobaProfile,
     achievement: Dict[str, object],
     genre_pages: List[Dict[str, Any]],
+    started_at: Optional[str],
     get_detail_client: Callable[[bool], HirobaClient],
     detail_fetch_kwargs: Optional[Dict[str, Any]] = None,
     levels: Optional[Set[int]],
@@ -187,10 +193,13 @@ def _save_hiroba_userdata_from_pages(
         _report(progress, "同步完成", force=True)
         return taiko_no
 
-    def _fetch_one(task: Tuple[str, int]) -> Optional[HirobaScoreDetail]:
+    observations = {}
+
+    def _fetch_one(task: Tuple[str, int]) -> Optional[tuple[HirobaScoreDetail, dict]]:
         return _fetch_score_detail_with_retry(
             get_detail_client,
             task,
+            started_at=started_at,
             request_delay=request_delay,
             fetch_kwargs=detail_fetch_kwargs,
         )
@@ -212,7 +221,7 @@ def _save_hiroba_userdata_from_pages(
                 )
                 next_milestone_index += 1
             try:
-                detail = future.result()
+                observed = future.result()
             except Exception as exc:
                 song_no, level = futures[future]
                 logger.warning(
@@ -223,14 +232,20 @@ def _save_hiroba_userdata_from_pages(
                     exc,
                 )
                 continue
-            if detail is not None:
+            if observed is not None:
+                detail, observation = observed
+                observations[int(detail.song_no), detail.level] = observation
                 fallback_crown = fallback_crowns.get((detail.song_no, detail.level))
                 if fallback_crown and not detail.crown:
                     detail.crown = fallback_crown
                 details.append(detail)
 
     userdata = build_userdata(profile, details, achievement)
-    save_userdata(taiko_no, userdata, source="hiroba", **({"publication_store": publication_store} if publication_store is not None else {}))
+    options = {"publication_store": publication_store} if publication_store is not None else {}
+    state_root = os.getenv("TAIKO_MAKINA_STATE")
+    if started_at and state_root:
+        options["on_commit"] = after_commit(state_root, taiko_no, userdata, observations)
+    save_userdata(taiko_no, userdata, source="hiroba", **options)
     _report(progress, "同步完成", force=True)
     return taiko_no
 
@@ -301,6 +316,7 @@ def sync_hiroba_userdata(
         taiko_no=taiko_no,
     )
 
+    started_at = observation_start() if os.getenv("TAIKO_MAKINA_STATE") else None
     _run_update_score_with_recovery()
 
     mypage_html = _run_with_relogin(
@@ -343,6 +359,7 @@ def sync_hiroba_userdata(
             profile=profile,
             achievement=achievement,
             genre_pages=genre_pages,
+            started_at=started_at,
             get_detail_client=get_detail_client,
             levels=sync_levels,
             max_workers=max_workers,
@@ -374,6 +391,7 @@ def sync_public_hiroba_userdata(
     sync_levels = resolve_hiroba_sync_levels(levels)
     _report(progress, "正在通过 Hiroba 服务账号读取公开成绩...", force=True)
     client = login_hiroba_service_client(timeout=30)
+    started_at = observation_start() if os.getenv("TAIKO_MAKINA_STATE") else None
     profile_html = client.fetch_public_profile(requested_taiko_no)
     profile = parse_profile(profile_html)
     achievement = parse_mypage_achievement(profile_html)
@@ -404,6 +422,7 @@ def sync_public_hiroba_userdata(
             profile=profile,
             achievement=achievement,
             genre_pages=genre_pages,
+            started_at=started_at,
             get_detail_client=get_detail_client,
             detail_fetch_kwargs={"taiko_no": taiko_no, "other": True, "mode": 0},
             levels=sync_levels,

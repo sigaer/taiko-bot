@@ -1,0 +1,240 @@
+"""Center-only, request-local native grant. All business state stays with its owner."""
+from contextlib import contextmanager, ExitStack
+from copy import deepcopy
+from dataclasses import dataclass, field
+from functools import lru_cache
+import json
+from pathlib import Path
+from types import MappingProxyType
+
+from taiko_bot.catalog_identity import canonical_song_id, load_identity_map, normalize_score_payload
+from taiko_bot.portfolio.acceptance import digest
+from taiko_bot.portfolio.batch import BatchStore
+from taiko_bot.portfolio.inputs import read, revision, shelf, stamp
+from taiko_store.publication import PublicationError, PublicationStore
+from .native_history import EvidenceSeries
+
+_ISSUER = object()
+
+
+class NativeReadError(Exception):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+@lru_cache(maxsize=2)
+def _titles(path, file_stamp):
+    return MappingProxyType({str(row["id"]): row.get("song_name") for row in read(path)})
+
+
+def _lineage(current, binding):
+    meta = current.get("_meta") or {}
+    if not isinstance(meta, dict):
+        raise NativeReadError("unavailable")
+    source = meta.get("source") or "unknown"
+    accounts = {str(meta[key]) for key in ("source_account", "sourceAccount") if meta.get(key)}
+    if (source in ("wahlap", "hiroba", "manual") and source != binding.source
+            or accounts and accounts != {binding.player_id}):
+        raise NativeReadError("changed")
+    account = binding.player_id if accounts else ""
+    for key in ("merge_topology", "mergeTopology", "member_ids"):
+        if key in meta and (not isinstance(meta[key], list) or meta[key]):
+            raise NativeReadError("merged")
+    return source, str(account), ()
+
+
+def _decoder_aliases(userdata, songs):
+    decoder = userdata.parent / "songs" / "song_data.json"
+    aliases = load_identity_map(decoder)
+    authority = songs / "song_data.json"
+    if decoder != authority and aliases != load_identity_map(authority):
+        raise NativeReadError("changed")
+    return aliases
+
+
+def _object_signature(view):
+    # ScoreReadView verifies this object's bytes against the SHA-256 reference.
+    # Check its inode and modification metadata around that read and through
+    # commit, even if an out-of-protocol writer ignores the shared lease.
+    reference = view.manifest["files"].get("current")
+    if reference is None:
+        raise NativeReadError("unavailable")
+    info = (view.store.objects / reference["sha256"]).lstat()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _chart_identities(raw, aliases):
+    identities, duplicates = {}, set()
+    for row in raw.get("songs") or ():
+        if not isinstance(row, dict):
+            continue
+        physical = canonical_song_id(row.get("song_no", row.get("song_id")), {})
+        level = str(row.get("level", ""))
+        if type(physical) is not int or not level.isascii() or not level.isdecimal():
+            continue
+        course = int(level)
+        chart = f"song:{aliases.get(physical, physical)}:course:{course}"
+        if chart in identities:
+            duplicates.add(chart)
+        identities[chart] = f"song:{physical}:course:{course}"
+    for chart in duplicates:
+        del identities[chart]
+    return frozenset(duplicates), MappingProxyType(identities)
+
+
+def _scores(view, aliases):
+    raw = json.loads(view.current_raw())
+    if not isinstance(raw, dict) or not isinstance(raw.get("songs"), list):
+        raise NativeReadError("unavailable")
+    # Use ScoreReadView's canonical decoder contract. Preserve ambiguity from
+    # raw records before that projection resolves a legacy/current collision.
+    duplicates, raw_chart_ids = _chart_identities(raw, aliases)
+    return normalize_score_payload(raw, aliases), duplicates, raw_chart_ids
+
+
+def _chart_proofs(root, player_id, lineage, view, current, raw_chart_ids):
+    if root is None or lineage != ("hiroba", player_id, ()):
+        return {}
+    from .hiroba_receipts import read_proofs
+
+    return read_proofs(root, player_id, view.manifest, current, raw_chart_ids)
+
+
+@dataclass(frozen=True)
+class NativeGrant:
+    player_id: str
+    source: str
+    binding_observation: str
+    publication_id: str
+    sequence: int
+    previous_publication_id: str | None
+    fingerprint: str
+    catalog_revision: str
+    lineage: tuple
+    eligible: frozenset
+    titles: object = field(repr=False)
+    ambiguous_charts: frozenset = field(repr=False)
+    raw_chart_ids: object = field(repr=False)
+    chart_proofs: dict = field(repr=False)
+    current: dict = field(repr=False)
+    _view: object = field(repr=False)
+    _object_signature: tuple = field(repr=False)
+    _binding: object = field(repr=False)
+    _songs: Path = field(repr=False)
+    _makina_root: Path | None = field(repr=False)
+    _batch: BatchStore | None = field(repr=False)
+    _issuer: object = field(repr=False)
+    _series: EvidenceSeries = field(default_factory=EvidenceSeries, init=False, repr=False)
+    _captured_actions: tuple | None = field(default=None, init=False, repr=False)
+
+    @property
+    def score_object(self):
+        return self._view.manifest["files"]["current"]["sha256"]
+
+    def verify(self, player_id=None):
+        # The lease registers this exact issued instance. A dataclass copy
+        # carrying an altered fingerprint or shelf cannot inherit the grant.
+        if (self._issuer is not _ISSUER or player_id not in (None, self.player_id)
+                or getattr(self._view, "_makina_grant", None) is not self):
+            raise PermissionError("foreign native grant")
+        binding = self._binding()
+        try:
+            # PublicationStore validates committed.json against the immutable receipt,
+            # and checks that this view still has its original kernel lease.
+            publication = self._view.publication
+            if self._view.store.root.parent / "songs" != self._songs:
+                _decoder_aliases(self._view.store.root, self._songs)
+            live = self._view.store.reader()
+            if (binding.observation != self.binding_observation or binding.player_id != self.player_id
+                    or binding.source != self.source or live.manifest != self._view.manifest
+                    or _object_signature(self._view) != self._object_signature
+                    or publication != {"sequence": self.sequence, "commitId": self.publication_id}
+                    or revision(self._songs) != self.catalog_revision):
+                raise NativeReadError("changed")
+        except (OSError, ValueError, PublicationError) as error:
+            raise NativeReadError("changed") from error
+
+        # BatchStore uses immutable identity fields only. Score consumption and
+        # the final transaction/send fence also check the in-memory projection.
+        if player_id is None and digest(self.current) != self.fingerprint:
+            raise NativeReadError("changed")
+
+    def actions(self):
+        if self._captured_actions is None:
+            from .recommendations import actions
+            cards = actions(self, self._batch) if self._batch else ()
+            object.__setattr__(self, "_captured_actions", cards)
+        else:
+            self.verify()
+        return deepcopy(self._captured_actions)
+
+    def evidence_series(self, anchor_seq, anchor_publication, charts):
+        self.verify()
+        try:
+            return self._series.read(self, self._view, anchor_seq, anchor_publication, charts)
+        finally:
+            self.verify()
+
+    def action_status(self, action):
+        if self._batch is None:
+            self.verify(self.player_id)
+            return "missing"
+        return self._batch.makina_action_status(self, action)
+
+    def deliver(self, batch_id, action_ids):
+        """Transport must have confirmed this exact subset from actions()."""
+        self.verify()
+        ids = frozenset(action_ids)
+        displayed = {a["actionId"] for a in self._captured_actions or () if a["batchId"] == batch_id}
+        if not self._batch or not ids or not ids <= displayed:
+            raise PermissionError("receipt is outside the captured display")
+        self._batch.deliver(batch_id, ids)
+
+
+class NativeReader:
+    def __init__(self, provider, userdata_root, songs_root, batch_root=None, makina_root=None):
+        self.provider = provider
+        self.userdata = Path(userdata_root)
+        self.songs = Path(songs_root)
+        self.batches = Path(batch_root) if batch_root is not None else None
+        self.makina_root = Path(makina_root) if makina_root is not None else None
+
+    @contextmanager
+    def grant(self, actor):
+        # The adapter's authenticated actor is the only identity input.
+        binding = self.provider.native_binding(actor)
+        with ExitStack() as stack:
+            try:
+                store = PublicationStore(self.userdata, binding.player_id, read_only=True, lock_timeout=2)
+                stack.enter_context(store.shared())
+                view = store.reader()
+                publication = view.publication
+                if publication is None:
+                    raise NativeReadError("unavailable")
+                if "dependencyHash" in view.manifest:
+                    raise NativeReadError("merged")
+                catalog_revision = revision(self.songs)
+                object_signature = _object_signature(view)
+                aliases = _decoder_aliases(self.userdata, self.songs)
+                current, duplicates, raw_chart_ids = _scores(view, aliases)
+                lineage = _lineage(current, binding)
+                proofs = _chart_proofs(self.makina_root, binding.player_id, lineage, view, current, raw_chart_ids)
+                eligible = shelf(self.songs)
+                catalog = self.songs / "song_data.json"
+                names = _titles(catalog, stamp(catalog))
+                titles = MappingProxyType({chart: names.get(chart.split(":")[1]) or chart for chart in eligible})
+                grant = NativeGrant(
+                    binding.player_id, binding.source, binding.observation,
+                    publication["commitId"], publication["sequence"], view.manifest.get("previousCommitId"),
+                    digest(current), catalog_revision, lineage, eligible, titles, duplicates, raw_chart_ids, proofs,
+                    current, view, object_signature, lambda: self.provider.native_binding(actor), self.songs, self.makina_root,
+                    BatchStore(self.batches, binding.player_id, makina_root=self.makina_root) if self.batches else None, _ISSUER,
+                )
+                view._makina_grant = grant
+                stack.callback(delattr, view, "_makina_grant")
+                grant.verify()
+            except (OSError, ValueError, KeyError, TypeError, PublicationError) as error:
+                raise NativeReadError("unavailable") from error
+            yield grant
+            grant.verify()

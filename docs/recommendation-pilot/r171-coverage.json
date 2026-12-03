@@ -1,0 +1,53 @@
+{
+  "modeCount": 11,
+  "inputCharts": 743,
+  "scoreUpdates": 2,
+  "personalPredictions": 21,
+  "focusCount": 5,
+  "models": {
+    "M0": {
+      "displayedRows": 219,
+      "distinctCharts": 179,
+      "removed": 1,
+      "added": 0,
+      "moved": 19,
+      "originalTargetsChanged": 0,
+      "dailySuggestions": 0,
+      "priorityActions": 14,
+      "readyNow": 13
+    },
+    "M1": {
+      "displayedRows": 219,
+      "distinctCharts": 197,
+      "removed": 1,
+      "added": 0,
+      "moved": 15,
+      "originalTargetsChanged": 0,
+      "dailySuggestions": 0,
+      "priorityActions": 3,
+      "readyNow": 2
+    },
+    "M2": {
+      "displayedRows": 219,
+      "distinctCharts": 179,
+      "removed": 1,
+      "added": 0,
+      "moved": 19,
+      "originalTargetsChanged": 0,
+      "dailySuggestions": 1,
+      "priorityActions": 14,
+      "readyNow": 13
+    },
+    "M3": {
+      "displayedRows": 219,
+      "distinctCharts": 198,
+      "removed": 1,
+      "added": 0,
+      "moved": 15,
+      "originalTargetsChanged": 0,
+      "dailySuggestions": 0,
+      "priorityActions": 3,
+      "readyNow": 2
+    }
+  }
+}

@@ -1,0 +1,207 @@
+"""Explicit display DTOs. No score identity, source object or ledger row crosses this boundary."""
+from dataclasses import dataclass
+from ..reason_codes import NoticeCode, ReasonCode
+
+
+@dataclass(frozen=True, slots=True)
+class ChartDisplay:
+    name: str = ''
+    difficulty: str = ''
+    stars: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PracticeDisplay:
+    number: int
+    category: str
+    status: str
+    chart: ChartDisplay
+    goal: str
+    condition: str
+    recommended: bool
+    growth: int
+    feedback: ReasonCode = ReasonCode.NONE
+    exposure_eligible: bool = False
+    level: str = '成长训练'
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileDisplay:
+    level: int
+    experience: int
+    progress: int
+    needed: int | None
+    sand: int
+    bond_level: int
+    bond: int
+    bond_progress: int
+    bond_needed: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class WeekDisplay:
+    start: str
+    end: str
+    growth: int
+    stage: int
+    available_stages: int
+    phase: str
+
+
+@dataclass(frozen=True, slots=True)
+class RewardDisplay:
+    date: str
+    label: str
+    growth: int = 0
+    experience: int = 0
+    sand: int = 0
+    bond: int = 0
+    chart: ChartDisplay | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryDisplay:
+    date: str
+    description: str
+    chart: ChartDisplay | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NoticeDisplay:
+    code: NoticeCode = NoticeCode.NONE
+    reason: ReasonCode = ReasonCode.NONE
+    completed: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class StageDisplay:
+    name: str
+    threshold: int
+    unlocked: bool
+    inherited: bool
+    title: str
+
+
+@dataclass(frozen=True, slots=True)
+class FamilyDisplay:
+    number: int
+    name: str
+    theme: str
+    rule: str
+    unit: str
+    progress: int
+    stages: tuple[StageDisplay, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TitleDisplay:
+    number: int
+    name: str
+    description: str
+    price: int | None
+    acquired: str
+    equipped: bool
+    source: str = ''
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryDisplay:
+    number: int
+    name: str
+    date: str
+    description: str
+    context: str
+    companion: str
+
+
+@dataclass(frozen=True, slots=True)
+class CollectionDisplay:
+    families: tuple[FamilyDisplay, ...] = ()
+    titles: tuple[TitleDisplay, ...] = ()
+    feedback: str = ''
+    announcement: str = ''
+    needs_review: bool = False
+    memories: tuple[MemoryDisplay, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyMetricDisplay:
+    name: str
+    value: str
+    note: str
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyMilestoneDisplay:
+    family: str
+    name: str
+    goal: str
+    status: str
+    unlocked: bool
+    title: str = ''
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyDisplay:
+    origin: str = '从本次开始记录履历'
+    established: str = ''
+    observed: str = ''
+    source: str = '来源暂时无法核实'
+    comparison: str = ''
+    metrics: tuple[LegacyMetricDisplay, ...] = ()
+    baseline_metrics: tuple[LegacyMetricDisplay, ...] = ()
+    milestones: tuple[LegacyMilestoneDisplay, ...] = ()
+    announcement: str = ''
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenDisplay:
+    page: str
+    page_index: int
+    selected_practice: int | None
+    profile: ProfileDisplay
+    week: WeekDisplay
+    practices: tuple[PracticeDisplay, ...]
+    rewards: tuple[RewardDisplay, ...]
+    history: tuple[HistoryDisplay, ...]
+    rewards_total: int
+    history_total: int
+    notice: NoticeDisplay
+    focus: str = '均衡'
+    intensity: str = '均衡'
+    exchanges_left: int = 2
+    preference_saved: bool = False
+    collection: CollectionDisplay = CollectionDisplay()
+    legacy: LegacyDisplay = LegacyDisplay()
+
+
+@dataclass(frozen=True, slots=True)
+class Panel:
+    label: str
+    title: str
+    body: str = ''
+    status: str = ''
+    complete: bool = False
+    progress: tuple[int, int] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Card:
+    title: str
+    subtitle: str
+    panels: tuple[Panel, ...]
+    timeline: bool = False
+
+    def transcript(self):
+        blocks = [self.title, self.subtitle]
+        for panel in self.panels:
+            blocks.append('\n'.join(filter(None, (panel.label, panel.title, panel.status, panel.body))))
+        return '\n\n'.join(filter(None, blocks))
+
+
+@dataclass(frozen=True, slots=True)
+class RenderedReply:
+    text: str
+    controls: tuple[tuple[str, str], ...] = ()
+    card: Card | None = None
+    caption: str = ''

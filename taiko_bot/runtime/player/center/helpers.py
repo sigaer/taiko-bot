@@ -11,6 +11,7 @@ async def _finish_text_reply(
     *,
     quick_actions: Optional[bool] = None,
     markdown_text: Optional[str] = None,
+    keyboard=None,
 ) -> None:
     attach_quick_actions = (
         _should_attach_quick_actions_to_text(event, text)
@@ -26,6 +27,7 @@ async def _finish_text_reply(
         text,
         quick_actions=attach_quick_actions,
         markdown_text=resolved_markdown_text,
+        keyboard=keyboard,
     )
 
 
@@ -38,6 +40,7 @@ async def _finish_image_reply(
     quick_actions: bool = False,
     prefer_markdown_image: bool = False,
     markdown_image_name: str = "taiko",
+    keyboard=None,
 ) -> None:
     await send_image_reply(
         matcher,
@@ -47,6 +50,7 @@ async def _finish_image_reply(
         quick_actions=quick_actions,
         prefer_markdown_image=prefer_markdown_image,
         markdown_image_name=markdown_image_name,
+        keyboard=keyboard,
     )
 
 

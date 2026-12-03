@@ -1,0 +1,45 @@
+name: Makina R0 validation
+
+on:
+  push:
+    branches: [candidate/makina-r0-r1]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'config/makina/**'
+      - 'taiko_bot/makina/**'
+      - 'taiko_bot/runtime/player/**'
+      - 'taiko_bot/portfolio/**'
+      - 'taiko_store/**'
+      - 'scripts/makina/**'
+      - 'tests/makina/**'
+      - 'reports/makina/**'
+      - '.github/workflows/makina-r0-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-vertical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install text transport and source reader dependencies
+        run: python -m pip install ./packages/sakura-taiko-contract ./packages/sakura-taiko-core beautifulsoup4 pymysql ujson python-dotenv pillow 'nonebot2>=2.4,<3' 'nonebot-adapter-onebot>=2.4,<3' 'nonebot-adapter-qq>=1.6,<2'
+      - name: Exercise the registered bot matcher and reproduce the frozen economy
+        run: |
+          export QA_RUN_TMPDIR="${RUNNER_TEMP}/makina-scratch"
+          export QA_EVIDENCE_DIR="${RUNNER_TEMP}/makina-evidence"
+          mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
+          TMPDIR="$QA_RUN_TMPDIR" python -I -B tests/makina/run_qa.py
+      - name: Upload reproduced economic reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: makina-r0-synthetic-replay
+          path: ${{ runner.temp }}/makina-evidence/replay/
+          if-no-files-found: error
+          retention-days: 14

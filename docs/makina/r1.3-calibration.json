@@ -1,0 +1,107 @@
+{
+  "schema": "makina-legacy-calibration-v1",
+  "method": "existing current native bindings; NativeReader leases; distinct players; no mutation",
+  "population_principals": 2431,
+  "principal_limit": 500,
+  "visited_principals": 500,
+  "distinct_verified_players": 263,
+  "complete_scan": false,
+  "stopped_by_signal": false,
+  "quantile_method": "linear interpolation; excludes unavailable; no unavailable-as-zero",
+  "metrics": {
+    "charts": {
+      "count": 261,
+      "percentiles": {
+        "P10": 271.0,
+        "P25": 543.0,
+        "P50": 912.0,
+        "P75": 1218.0,
+        "P90": 1445.0
+      }
+    },
+    "songs": {
+      "count": 261,
+      "percentiles": {
+        "P10": 214.0,
+        "P25": 444.0,
+        "P50": 705.0,
+        "P75": 938.0,
+        "P90": 1075.0
+      }
+    },
+    "clear": {
+      "count": 259,
+      "percentiles": {
+        "P10": 237.8,
+        "P25": 464.5,
+        "P50": 867.0,
+        "P75": 1147.5,
+        "P90": 1405.6
+      }
+    },
+    "fc": {
+      "count": 256,
+      "percentiles": {
+        "P10": 12.5,
+        "P25": 41.0,
+        "P50": 150.0,
+        "P75": 384.75,
+        "P90": 728.0
+      }
+    },
+    "df": {
+      "count": 165,
+      "percentiles": {
+        "P10": 1.0,
+        "P25": 2.0,
+        "P50": 4.0,
+        "P75": 11.0,
+        "P90": 55.4
+      }
+    }
+  },
+  "metric_coverage": {
+    "charts": {
+      "lower_bound": "suppressed(complementary)",
+      "unavailable": "suppressed(<10)"
+    },
+    "songs": {
+      "lower_bound": "suppressed(complementary)",
+      "unavailable": "suppressed(<10)"
+    },
+    "clear": {
+      "lower_bound": "suppressed(complementary)",
+      "unavailable": "suppressed(<10)"
+    },
+    "fc": {
+      "lower_bound": "suppressed(complementary)",
+      "unavailable": "suppressed(<10)"
+    },
+    "df": {
+      "lower_bound": 165,
+      "unavailable": 98
+    }
+  },
+  "sources": {
+    "hiroba": "suppressed(<10)",
+    "wahlap": "suppressed(complementary)"
+  },
+  "courses_with_positive_records": {
+    "1": 235,
+    "2": 240,
+    "3": 256,
+    "4": 259,
+    "5": 253
+  },
+  "failures": {
+    "duplicate_selected_account": "suppressed(complementary)",
+    "native_merged": "suppressed(<10)",
+    "native_unavailable": 217
+  },
+  "first_publication_recovery": {
+    "no_existing_makina_profile": "suppressed(complementary)",
+    "restorable": "suppressed(<10)"
+  },
+  "privacy": "no identifiers, raw rows, individual examples or cohort cross-tabs; cells below 10 suppressed",
+  "elapsed_seconds": 89.9
+}

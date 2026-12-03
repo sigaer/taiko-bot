@@ -1,0 +1,63 @@
+"""Catch up one enrolled account from immutable native Publication receipts."""
+from pathlib import Path
+
+from taiko_store.publication import PublicationError, PublicationStore
+from taiko_store.reader import ScoreReadView
+from .batch import BatchStore
+from .service import query
+
+
+def _pending(store, cursor):
+    latest = store.view()
+    if not latest:
+        return []
+    if latest['sequence'] <= cursor[0]:
+        if (latest['sequence'], latest['commitId']) != cursor:
+            raise PublicationError('recommendation source no longer descends from the tracked Publication')
+        return []
+    pending = [latest]
+    while pending[-1]['sequence'] > cursor[0]+1:
+        child = pending[-1]
+        try:
+            parent = store._read_json(store.commits/(child['previousCommitId']+'.json'))
+        except FileNotFoundError:
+            break  # Retention gap. The next comparison spans the available observations.
+        store._validate_manifest(parent)
+        if parent['commitId']!=child['previousCommitId'] or parent['sequence']+1!=child['sequence']:
+            raise PublicationError('invalid recommendation source lineage')
+        pending.append(parent)
+    oldest = pending[-1]
+    if oldest['sequence'] == cursor[0]+1 and oldest['previousCommitId'] != cursor[1]:
+        raise PublicationError('different recommendation Publication lineage')
+    return [(v['sequence'],v['commitId']) for v in reversed(pending)]
+
+
+def catch_up(root, userdata, songs, player, through=None):
+    batches = BatchStore(root,player)
+    cursor = batches.cursor()
+    if cursor is None:
+        return
+    base = Path(userdata)/'.taiko-publications'/player
+    if not (base/'committed.json').is_file():
+        return
+    store = PublicationStore(userdata,player)
+    with store.shared():
+        pending = _pending(store,cursor)
+    for sequence, commit in pending:
+        if through is not None and sequence >= through:
+            break
+        # The Bot request/another process can have consumed this notification.
+        if batches.cursor()[0] >= sequence:
+            continue
+        with store.shared():
+            try:
+                manifest = store._read_json(store.commits/(commit+'.json'))
+                store._validate_manifest(manifest)
+                if manifest['commitId']!=commit or manifest['sequence']!=sequence:
+                    raise PublicationError('incorrect recommendation source identity')
+                view = ScoreReadView(store,manifest,store._lease_token)
+                current = view.decoded()
+                observed = view.file_times('current')['mtime']
+            except FileNotFoundError:
+                continue
+        query(root,player,dict(commitId=commit,sequence=sequence),current,songs,observed,'publication')

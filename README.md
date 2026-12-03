@@ -4,6 +4,11 @@
 
 常用功能：歌曲与别名查询、查配置、查分、B30、推荐、进度与趋势、我的小咚、词云、机厅地图、猜歌，以及账号绑定、切换和成绩同步。
 
+Center 的 MY MAKINA 提供双轨成长：`makina 履历` 查看已核实的成绩与皇冠收藏，
+`makina 履历详情` 比较履历起点与当前记录，`makina 履历成就` 查看永久履历里程碑。
+`makina 共同成长` 进入原有练习、等级、羁绊、成就和回忆。履历称号可在背包装备，
+已有收藏不发放经验、羁绊、星砂或周成长。口径和阈值见 [R1.3 校准说明](docs/makina/r1.3-calibration.md)。
+
 ## 1. 准备
 
 - Python **3.11**、Git，Windows / Linux / macOS 均可。
@@ -12,6 +17,8 @@
 - 已获批的 **Developer token**，用于读取全部用户成绩及调用 Bot 绑定、同步接口；仍受每日额度限制。
 
 常规部署无需自建 Viewer、MySQL 或 Redis 服务。
+
+Center 通过独立的 `taiko-viewer-bridge.service` 在 `127.0.0.1:37565` 提供 HTTPS 推荐读取。接口契约见 [R2.2 Viewer Bridge 交接说明](docs/recommendation-r22/viewer-bridge/README.md)。该接口使用独立服务间凭据，默认禁用，仅供 Viewer 后端通过 HTTPS 调用。
 
 ## 2. 安装
 

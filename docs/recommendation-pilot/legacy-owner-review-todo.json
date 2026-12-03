@@ -1,0 +1,50 @@
+[
+  {
+    "caseKey": "da4da36ab6ac08cd41d0212dcb4d1d446af8710a1490d50aeb4c795078922ed8",
+    "feedbackRevision": "fa768769df4789cfa35ca76d085fa8ea0e110297b9964fc4b87f6dd290cd45c8",
+    "case_id": "ranking-random-01",
+    "iteration_id": "iteration-03",
+    "output_type": "random",
+    "status": "pending"
+  },
+  {
+    "caseKey": "834ef5d2b7582df9a6233a0c0df4884879318e176395d3778c66b1f3d0f10ed6",
+    "feedbackRevision": "3f0f80ecbf1e99e2d98e3f47fd6dd48d8f34e12f09dd97c8429a15a886ba50e9",
+    "case_id": "ranking-random-02",
+    "iteration_id": "iteration-03",
+    "output_type": "random",
+    "status": "pending"
+  },
+  {
+    "caseKey": "807604e6e6cc05123e33dc6c104d83b46c62474e47a2772d632a1bfdf17d2a2e",
+    "feedbackRevision": "c7dc18b357c8d899c806010eeccbd2292e6e5486da024bec1a22f8dcd05c059a",
+    "case_id": "ranking-random-03",
+    "iteration_id": "iteration-03",
+    "output_type": "random",
+    "status": "pending"
+  },
+  {
+    "caseKey": "693c96f1fbd2a14aec3e9a4e003c8ec6b27dfff09e79771baf16e914e335666a",
+    "feedbackRevision": "0f836a2817fd594d9a69033c7dcb654f9cd0ff597aaa7bb0a35e24152e6cdba0",
+    "case_id": "ranking-random-04",
+    "iteration_id": "iteration-03",
+    "output_type": "random",
+    "status": "pending"
+  },
+  {
+    "caseKey": "d09cd24f25322967823b191b497263dcb9898280e00ad5106f788f5045cd2cfd",
+    "feedbackRevision": "ff16980397faf432f640125c09e765b1ff370c787da3b09bdf0a61404e11e2f6",
+    "case_id": "ranking-random-05",
+    "iteration_id": "iteration-03",
+    "output_type": "random",
+    "status": "pending"
+  },
+  {
+    "caseKey": "3bc51e24559de7ce4f5d24733405b34926378945ea0a8590cd6ed627ee9d1d28",
+    "feedbackRevision": "2aa7c32b8a43cc62eff6ea2752732bb3ae047c94e60b9cb3f58ead9bf639cf28",
+    "case_id": "ranking-random-06",
+    "iteration_id": "iteration-03",
+    "output_type": "random",
+    "status": "pending"
+  }
+]

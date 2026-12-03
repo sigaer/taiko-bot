@@ -1,0 +1,430 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RecommendationPortfolioAction v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "batchId",
+    "card",
+    "reason",
+    "confidence",
+    "summary",
+    "evidenceDetails",
+    "lifecycle",
+    "weakDimensions"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "batchId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actionId",
+        "chartId",
+        "title",
+        "difficulty",
+        "stars",
+        "lines",
+        "module",
+        "kind",
+        "status",
+        "goal",
+        "currentScore",
+        "target",
+        "scoreGap",
+        "challenge",
+        "trainingStage"
+      ],
+      "properties": {
+        "actionId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "chartId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "difficulty": {
+          "enum": [
+            "简单",
+            "普通",
+            "困难",
+            "鬼",
+            "里"
+          ]
+        },
+        "stars": {
+          "type": "integer"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "module": {
+          "enum": [
+            "pb",
+            "flag",
+            "specialist",
+            "crown"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "currentScore": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "target": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "scoreGap": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "challenge": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "trainingStage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "reason": {
+      "type": "string"
+    },
+    "confidence": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "evidenceDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "readiness": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "scoreCeiling": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "referenceRollIPS": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "stableSource": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "observedRank": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "targetRank": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "scoreline": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "rollSpeedIPS": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "band": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "scoreGap": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "overallLoad": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "dimension": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "stage": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "trainingMode": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "load": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "referenceLoad": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "demand": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "actual": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "kind": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "gap": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "index": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        "threshold": {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        }
+      }
+    },
+    "weakDimensions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "card": {
+            "properties": {
+              "module": {
+                "const": "pb"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceDetails": {
+            "propertyNames": {
+              "enum": [
+                "readiness",
+                "scoreCeiling",
+                "referenceRollIPS",
+                "stableSource"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "card": {
+            "properties": {
+              "module": {
+                "const": "flag"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceDetails": {
+            "propertyNames": {
+              "enum": [
+                "readiness",
+                "observedRank",
+                "targetRank",
+                "scoreline",
+                "rollSpeedIPS",
+                "band",
+                "scoreGap",
+                "overallLoad"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "card": {
+            "properties": {
+              "module": {
+                "const": "specialist"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceDetails": {
+            "propertyNames": {
+              "enum": [
+                "readiness",
+                "dimension",
+                "stage",
+                "trainingMode",
+                "load",
+                "referenceLoad",
+                "demand",
+                "actual"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "card": {
+            "properties": {
+              "module": {
+                "const": "crown"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceDetails": {
+            "propertyNames": {
+              "enum": [
+                "readiness",
+                "kind",
+                "gap",
+                "index"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

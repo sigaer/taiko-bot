@@ -1,0 +1,188 @@
+{
+  "inputCharts": 743,
+  "validDistributions": 743,
+  "exactOwnerCases": 25,
+  "personalPredictionsGenerated": 13,
+  "models": {
+    "M1": {
+      "participatingCharts": 703,
+      "selectedParticipatingCharts": 74,
+      "targetAssessmentCharts": 386,
+      "selectedRankChangedVsR15": 181,
+      "targetsChanged": 0,
+      "calibrationDirections": {},
+      "priorityCount": 1,
+      "selectedCalibrationCount": 0,
+      "selectedCalibrationDirections": {},
+      "priorityReadiness": {
+        "ready_now": 1
+      },
+      "personalAssessments": {
+        "unknown": 8276,
+        "reasonable": 11,
+        "too_low": 1,
+        "too_high": 1
+      },
+      "top20Added": 86,
+      "top20Removed": 86
+    },
+    "M2": {
+      "participatingCharts": 386,
+      "selectedParticipatingCharts": 13,
+      "targetAssessmentCharts": 386,
+      "selectedRankChangedVsR15": 0,
+      "targetsChanged": 2,
+      "calibrationDirections": {
+        "higher": 1,
+        "lower": 1
+      },
+      "priorityCount": 13,
+      "selectedCalibrationCount": 2,
+      "selectedCalibrationDirections": {
+        "higher": 1,
+        "lower": 1
+      },
+      "priorityReadiness": {
+        "ready_now": 13
+      },
+      "personalAssessments": {
+        "unknown": 8276,
+        "reasonable": 11,
+        "too_low": 1,
+        "too_high": 1
+      },
+      "top20Added": 0,
+      "top20Removed": 0
+    },
+    "M3": {
+      "participatingCharts": 703,
+      "selectedParticipatingCharts": 73,
+      "targetAssessmentCharts": 386,
+      "selectedRankChangedVsR15": 174,
+      "targetsChanged": 2,
+      "calibrationDirections": {
+        "higher": 1,
+        "lower": 1
+      },
+      "priorityCount": 2,
+      "selectedCalibrationCount": 1,
+      "selectedCalibrationDirections": {
+        "lower": 1
+      },
+      "priorityReadiness": {
+        "ready_now": 2
+      },
+      "personalAssessments": {
+        "unknown": 8224,
+        "reasonable": 11,
+        "too_low": 1,
+        "too_high": 1
+      },
+      "top20Added": 77,
+      "top20Removed": 77
+    }
+  },
+  "versionComparisons": {
+    "M0": {
+      "M1": {
+        "rankChanged": 170,
+        "added": 76,
+        "removed": 76
+      },
+      "M2": {
+        "rankChanged": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "M3": {
+        "rankChanged": 174,
+        "added": 80,
+        "removed": 80
+      }
+    },
+    "R13": {
+      "M1": {
+        "rankChanged": 174,
+        "added": 78,
+        "removed": 73
+      },
+      "M2": {
+        "rankChanged": 25,
+        "added": 5,
+        "removed": 0
+      },
+      "M3": {
+        "rankChanged": 171,
+        "added": 80,
+        "removed": 75
+      }
+    },
+    "R14": {
+      "M1": {
+        "rankChanged": 170,
+        "added": 76,
+        "removed": 76
+      },
+      "M2": {
+        "rankChanged": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "M3": {
+        "rankChanged": 171,
+        "added": 80,
+        "removed": 75
+      }
+    },
+    "R15": {
+      "M1": {
+        "rankChanged": 181,
+        "added": 86,
+        "removed": 86
+      },
+      "M2": {
+        "rankChanged": 0,
+        "added": 0,
+        "removed": 0
+      },
+      "M3": {
+        "rankChanged": 174,
+        "added": 77,
+        "removed": 77
+      }
+    }
+  },
+  "previousR15": {
+    "M1": {
+      "participatingCharts": 703,
+      "selectedParticipatingCharts": 69,
+      "targetAssessmentCharts": 386,
+      "selectedTargetAssessmentCharts": 13,
+      "evidenceConsultedCharts": 703,
+      "rankChanged": 4629,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    },
+    "M2": {
+      "participatingCharts": 386,
+      "selectedParticipatingCharts": 13,
+      "targetAssessmentCharts": 386,
+      "selectedTargetAssessmentCharts": 13,
+      "evidenceConsultedCharts": 703,
+      "rankChanged": 0,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    },
+    "M3": {
+      "participatingCharts": 703,
+      "selectedParticipatingCharts": 66,
+      "targetAssessmentCharts": 386,
+      "selectedTargetAssessmentCharts": 13,
+      "evidenceConsultedCharts": 703,
+      "rankChanged": 4602,
+      "targetsChanged": 0,
+      "priorityCount": 0
+    }
+  },
+  "semantics": "Distinct chart participation; changes and personal flags are development experiments, not outcome rates"
+}

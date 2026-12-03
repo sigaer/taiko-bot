@@ -1,0 +1,515 @@
+{
+  "refs": [
+    {
+      "name": "refs/heads/candidate/bot-r0-r1-cohort",
+      "sha": "67f0e5af6a6c2b4c4ca450f5e0121d9541e1465c"
+    },
+    {
+      "name": "refs/heads/candidate/bot-r1-algorithm-optimization",
+      "sha": "454d7837bb2b2d0a891138fd0b489ebec60f8637"
+    },
+    {
+      "name": "refs/heads/candidate/bot-r23-evidence",
+      "sha": "412ff37048ba36cc8f6341fd1818613509f4f94d"
+    },
+    {
+      "name": "refs/heads/candidate/bot-r25-calibration",
+      "sha": "24f5e2a57e80120357e6d971ea34f653c699a791"
+    },
+    {
+      "name": "refs/heads/candidate/makina-r0-r1",
+      "sha": "08545a01118a61942d2449d0eb2b18664da6f237"
+    },
+    {
+      "name": "refs/heads/docs/u0-materialization-boundary-design",
+      "sha": "8299f54693d41d510cca9ab0a129aa0a40c91baf"
+    },
+    {
+      "name": "refs/heads/feat/cn-song-position-20261019",
+      "sha": "9a87740aa979bfa6f78794a73b46ef024e411f60"
+    },
+    {
+      "name": "refs/heads/feat/p1a-cross-writer",
+      "sha": "bedfc6fc1745edc17d946eaf1ad31afade5ec0e6"
+    },
+    {
+      "name": "refs/heads/feat/taiko-082-closeout-20261016",
+      "sha": "443f5cd0a9e341400e8d3e0031502f87cca6fd36"
+    },
+    {
+      "name": "refs/heads/feat/taiko-application-extraction-20261012",
+      "sha": "b076ee4dcc8445da4a470d4598d902c8e29a61f4"
+    },
+    {
+      "name": "refs/heads/feature/public-catalog-commands-cutover",
+      "sha": "abef35b77d120c5eb87fb8ce0f1c1de1be07e354"
+    },
+    {
+      "name": "refs/heads/feature/public-song-commands-cutover",
+      "sha": "091a6abb7c8bbf86fe32d5a17745a57fffbd960a"
+    },
+    {
+      "name": "refs/heads/feature/song-plugin-cutover",
+      "sha": "c5ef2271927cc746bd19691eb8f3fccd8da3d91d"
+    },
+    {
+      "name": "refs/heads/feature/taiko-application-phase2a",
+      "sha": "e0dc41d49c7a47fc7dccd4f261b5f451f88ab1ba"
+    },
+    {
+      "name": "refs/heads/feature/taiko-application-phase2b",
+      "sha": "1ed62e62d9d322ef30ddc6efbf70b152530131a5"
+    },
+    {
+      "name": "refs/heads/feature/taiko-application-phase2c",
+      "sha": "79fba5cd8d63c81b48ae102cac905d56d510a1b3"
+    },
+    {
+      "name": "refs/heads/feature/taiko-application-phase2d",
+      "sha": "1be8d67d911861bbd6a6a83f70c4ad973476eeea"
+    },
+    {
+      "name": "refs/heads/feature/taiko-application-phase2e",
+      "sha": "152137a023ef32d710eb8026c7b1cacc5ab9a3f7"
+    },
+    {
+      "name": "refs/heads/feature/taiko-application-phase2er",
+      "sha": "44aaf6564d2921a72fe8b96bca1fb391bae2da80"
+    },
+    {
+      "name": "refs/heads/feature/taiko-runtime-ownership",
+      "sha": "aae9d6dc78f12621452295eff1163873c36579dc"
+    },
+    {
+      "name": "refs/heads/feature/tinfo-host-provider",
+      "sha": "1e7d0f905e07fc2fe6bb2616c146bf5ca65fec4a"
+    },
+    {
+      "name": "refs/heads/feature/u0-merge-kernel-decoupling",
+      "sha": "6e6d431970e0f1509096a683dd8812e7d3b6f03e"
+    },
+    {
+      "name": "refs/heads/fix/automatic-pattern-index-20261018",
+      "sha": "46d7f6be2a52348682b380ed9c2fd3e43c34f1de"
+    },
+    {
+      "name": "refs/heads/fix/bxx-update-measurements",
+      "sha": "250f9a59568e855fb90935b55a8e736e5afee6b2"
+    },
+    {
+      "name": "refs/heads/fix/client-send-auth",
+      "sha": "aad466f225db340bb34f352b0515206a9b355394"
+    },
+    {
+      "name": "refs/heads/fix/cover-upload-thumbnails-20261017",
+      "sha": "45c97c1a1b32ccf0f38c2e602d61f10e6b412287"
+    },
+    {
+      "name": "refs/heads/fix/credential-control-plane-20261016",
+      "sha": "b71986fe168927a2bf33efb5932e8451d1eab766"
+    },
+    {
+      "name": "refs/heads/fix/onebot-silent-block",
+      "sha": "dcdd72db12b3f8df47585e498419017d363863a3"
+    },
+    {
+      "name": "refs/heads/fix/publication-bridge-stdout",
+      "sha": "8a1dedbd447dbe08684a9f225378363b136d6bca"
+    },
+    {
+      "name": "refs/heads/fix/qq-hiroba-lifecycle-timeout-20261018",
+      "sha": "1da0eb191afd3c5aac0d07f45c600983bff45b86"
+    },
+    {
+      "name": "refs/heads/fix/rating-entry-consistency-20261019",
+      "sha": "e4a9a4ade5c34aac82294e97cff1198fc20231aa"
+    },
+    {
+      "name": "refs/heads/fix/screen-nb-launch-20261019",
+      "sha": "741b88f3ec0cc34dda3e83c5d5e4550f9add52a5"
+    },
+    {
+      "name": "refs/heads/fix/source-reappearance-g1-20261016",
+      "sha": "c2167082b609ea028b29e49ec0b2dffb5ecba71f"
+    },
+    {
+      "name": "refs/heads/fix/viewer-dani-history-20261019",
+      "sha": "6ee39935532914cbf20dccc2d5581c53ba9cf8af"
+    },
+    {
+      "name": "refs/heads/integration/b30-20261014",
+      "sha": "e0b3e0812fff20ad7641b5ef9e090ebf8e0ccb10"
+    },
+    {
+      "name": "refs/heads/integration/display-20261015",
+      "sha": "1afe6ea7048ce13d944a60c0c8366289f7830889"
+    },
+    {
+      "name": "refs/heads/integration/legacy-entry-retirement-20261015",
+      "sha": "f2f1b896d719b59c9a8bcd3beb8870053245a22e"
+    },
+    {
+      "name": "refs/heads/integration/lifecycle-20261015",
+      "sha": "16d118dfc72ae68f6ab761cd902c825fbb92b4c3"
+    },
+    {
+      "name": "refs/heads/integration/offline-resources-20261015",
+      "sha": "248713e4b795c6d9d4b63c51310bcadddb134d08"
+    },
+    {
+      "name": "refs/heads/integration/player-query-batch-20261014",
+      "sha": "66b60ee0f88f0609f539e8a83b19e60ec1814f64"
+    },
+    {
+      "name": "refs/heads/integration/progress-20261014",
+      "sha": "7426c2b63fac1a27e8a51ed68137d101b866ad12"
+    },
+    {
+      "name": "refs/heads/integration/public-plugin-source-landing",
+      "sha": "77d68ffd3edc06040d5a995307217748f744b6e6"
+    },
+    {
+      "name": "refs/heads/integration/query-management-20261015",
+      "sha": "e37e07e9f66825fb8860655ee146112e4ca1797d"
+    },
+    {
+      "name": "refs/heads/integration/score-20261015",
+      "sha": "cb7a8c1e68dc2835eecea1e9212998293866559d"
+    },
+    {
+      "name": "refs/heads/integration/server-ownership-20261015",
+      "sha": "f11febd0c5c62c1f6ecc15a49a7d3377df2c846b"
+    },
+    {
+      "name": "refs/heads/integration/tinfo-ownership-cutover",
+      "sha": "28f3d4d5a64a56b48ddf1e0c5b2b81b85d80aee8"
+    },
+    {
+      "name": "refs/heads/integration/trend-20261015",
+      "sha": "d396bda6f1436d43ac2de03ffaddaf90fadae752"
+    },
+    {
+      "name": "refs/heads/integration/wahlap-authority-b21-20261124",
+      "sha": "c1ff685e0cd1880e19de123885641b66d25eaa28"
+    },
+    {
+      "name": "refs/heads/main",
+      "sha": "239a25827233f7b769783ce0f36dfd6bec59ae40"
+    },
+    {
+      "name": "refs/heads/migrate/whole-taiko-20261017",
+      "sha": "4a35cc0582b5526db0a699a3700f80574af61639"
+    },
+    {
+      "name": "refs/heads/perf/song-query-snapshot",
+      "sha": "070442ef19afc1827a79aa542e092c50e27b0994"
+    },
+    {
+      "name": "refs/heads/perf/song-query-static-manifest",
+      "sha": "a4fb21fc46a5d04c73a69ac1d343f8071b6ee3e3"
+    },
+    {
+      "name": "refs/heads/prototype/prepared-private-input",
+      "sha": "a7ddece4351492d97928dd6e9d517d4fc9366fa9"
+    },
+    {
+      "name": "refs/heads/refactor/final-python-ownership-20261015",
+      "sha": "15722e86bbd554ce8d89f2df031ab0f29bb7437d"
+    },
+    {
+      "name": "refs/heads/repair/catalog-availability-20261124",
+      "sha": "4e226b13458076781c3d0d9b0e185186084fea74"
+    },
+    {
+      "name": "refs/heads/repair/chart-timeline-20261124",
+      "sha": "38a47d882a48883cda91ca27f778adfd8ddb2ef9"
+    },
+    {
+      "name": "refs/heads/repair/core-artifact-rc-20261124",
+      "sha": "cda0a857697119d30bd291cf275900ddf89aab85"
+    },
+    {
+      "name": "refs/heads/repair/correctness-candidate-20261124",
+      "sha": "62c4d3e22965cef78eaf79794689b6614895433c"
+    },
+    {
+      "name": "refs/heads/repair/recommendation-contract-20261124",
+      "sha": "f9112f4703d3dea11631a27a1cacc6f1de7abfd5"
+    },
+    {
+      "name": "refs/heads/rescue/taiko082-local-20261016",
+      "sha": "a41862750b24583a40dc56e3b4f28f117f142bbb"
+    },
+    {
+      "name": "refs/heads/test/annual-oracle-0142-20261016",
+      "sha": "66bbb3ee0f757636bf83f0c8a26a1cb67bac09c1"
+    },
+    {
+      "name": "refs/remotes/origin/candidate/bot-r0-r1-cohort",
+      "sha": "67f0e5af6a6c2b4c4ca450f5e0121d9541e1465c"
+    },
+    {
+      "name": "refs/remotes/origin/candidate/bot-r1-algorithm-optimization",
+      "sha": "454d7837bb2b2d0a891138fd0b489ebec60f8637"
+    },
+    {
+      "name": "refs/remotes/origin/candidate/bot-r23-evidence",
+      "sha": "412ff37048ba36cc8f6341fd1818613509f4f94d"
+    },
+    {
+      "name": "refs/remotes/origin/candidate/makina-r0-r1",
+      "sha": "08545a01118a61942d2449d0eb2b18664da6f237"
+    },
+    {
+      "name": "refs/remotes/origin/docs/u0-materialization-boundary-design",
+      "sha": "8299f54693d41d510cca9ab0a129aa0a40c91baf"
+    },
+    {
+      "name": "refs/remotes/origin/feat/cn-song-position-20261019",
+      "sha": "9a87740aa979bfa6f78794a73b46ef024e411f60"
+    },
+    {
+      "name": "refs/remotes/origin/feat/p1a-cross-writer",
+      "sha": "bedfc6fc1745edc17d946eaf1ad31afade5ec0e6"
+    },
+    {
+      "name": "refs/remotes/origin/feature/public-catalog-commands-cutover",
+      "sha": "abef35b77d120c5eb87fb8ce0f1c1de1be07e354"
+    },
+    {
+      "name": "refs/remotes/origin/feature/public-song-commands-cutover",
+      "sha": "091a6abb7c8bbf86fe32d5a17745a57fffbd960a"
+    },
+    {
+      "name": "refs/remotes/origin/feature/song-plugin-cutover",
+      "sha": "c5ef2271927cc746bd19691eb8f3fccd8da3d91d"
+    },
+    {
+      "name": "refs/remotes/origin/feature/taiko-application-phase2a",
+      "sha": "e0dc41d49c7a47fc7dccd4f261b5f451f88ab1ba"
+    },
+    {
+      "name": "refs/remotes/origin/feature/taiko-application-phase2b",
+      "sha": "1ed62e62d9d322ef30ddc6efbf70b152530131a5"
+    },
+    {
+      "name": "refs/remotes/origin/feature/taiko-application-phase2c",
+      "sha": "79fba5cd8d63c81b48ae102cac905d56d510a1b3"
+    },
+    {
+      "name": "refs/remotes/origin/feature/taiko-application-phase2d",
+      "sha": "1be8d67d911861bbd6a6a83f70c4ad973476eeea"
+    },
+    {
+      "name": "refs/remotes/origin/feature/taiko-application-phase2e",
+      "sha": "152137a023ef32d710eb8026c7b1cacc5ab9a3f7"
+    },
+    {
+      "name": "refs/remotes/origin/feature/taiko-application-phase2er",
+      "sha": "44aaf6564d2921a72fe8b96bca1fb391bae2da80"
+    },
+    {
+      "name": "refs/remotes/origin/feature/taiko-runtime-ownership",
+      "sha": "aae9d6dc78f12621452295eff1163873c36579dc"
+    },
+    {
+      "name": "refs/remotes/origin/feature/tinfo-host-provider",
+      "sha": "1e7d0f905e07fc2fe6bb2616c146bf5ca65fec4a"
+    },
+    {
+      "name": "refs/remotes/origin/feature/u0-merge-kernel-decoupling",
+      "sha": "6e6d431970e0f1509096a683dd8812e7d3b6f03e"
+    },
+    {
+      "name": "refs/remotes/origin/fix/automatic-pattern-index-20261018",
+      "sha": "46d7f6be2a52348682b380ed9c2fd3e43c34f1de"
+    },
+    {
+      "name": "refs/remotes/origin/fix/client-send-auth",
+      "sha": "aad466f225db340bb34f352b0515206a9b355394"
+    },
+    {
+      "name": "refs/remotes/origin/fix/cover-upload-thumbnails-20261017",
+      "sha": "45c97c1a1b32ccf0f38c2e602d61f10e6b412287"
+    },
+    {
+      "name": "refs/remotes/origin/fix/onebot-silent-block",
+      "sha": "dcdd72db12b3f8df47585e498419017d363863a3"
+    },
+    {
+      "name": "refs/remotes/origin/fix/publication-bridge-stdout",
+      "sha": "8a1dedbd447dbe08684a9f225378363b136d6bca"
+    },
+    {
+      "name": "refs/remotes/origin/fix/qq-hiroba-lifecycle-timeout-20261018",
+      "sha": "1da0eb191afd3c5aac0d07f45c600983bff45b86"
+    },
+    {
+      "name": "refs/remotes/origin/fix/rating-entry-consistency-20261019",
+      "sha": "e4a9a4ade5c34aac82294e97cff1198fc20231aa"
+    },
+    {
+      "name": "refs/remotes/origin/fix/recommendation-empty-shelf",
+      "sha": "5e394f67ff676a455c39e69148c8427637043117"
+    },
+    {
+      "name": "refs/remotes/origin/fix/screen-nb-launch-20261019",
+      "sha": "741b88f3ec0cc34dda3e83c5d5e4550f9add52a5"
+    },
+    {
+      "name": "refs/remotes/origin/integration/public-plugin-source-landing",
+      "sha": "77d68ffd3edc06040d5a995307217748f744b6e6"
+    },
+    {
+      "name": "refs/remotes/origin/integration/tinfo-ownership-cutover",
+      "sha": "28f3d4d5a64a56b48ddf1e0c5b2b81b85d80aee8"
+    },
+    {
+      "name": "refs/remotes/origin/main",
+      "sha": "90d7a8e5883b19091ea6b95e7d83467bf94d2353"
+    },
+    {
+      "name": "refs/remotes/origin/migrate/whole-taiko-20261017",
+      "sha": "4a35cc0582b5526db0a699a3700f80574af61639"
+    },
+    {
+      "name": "refs/remotes/origin/perf/song-query-snapshot",
+      "sha": "070442ef19afc1827a79aa542e092c50e27b0994"
+    },
+    {
+      "name": "refs/remotes/origin/perf/song-query-static-manifest",
+      "sha": "a4fb21fc46a5d04c73a69ac1d343f8071b6ee3e3"
+    },
+    {
+      "name": "refs/remotes/origin/prototype/prepared-private-input",
+      "sha": "a7ddece4351492d97928dd6e9d517d4fc9366fa9"
+    },
+    {
+      "name": "refs/remotes/origin/refactor/final-python-ownership-20261015",
+      "sha": "15722e86bbd554ce8d89f2df031ab0f29bb7437d"
+    }
+  ],
+  "worktrees": [
+    {
+      "worktree": "/home/sigaer/taiko-bot",
+      "HEAD": "239a25827233f7b769783ce0f36dfd6bec59ae40",
+      "branch": "refs/heads/main"
+    },
+    {
+      "worktree": "/var/tmp/taiko-bot-makina-r0-r1",
+      "HEAD": "08545a01118a61942d2449d0eb2b18664da6f237",
+      "branch": "refs/heads/candidate/makina-r0-r1"
+    },
+    {
+      "worktree": "/var/tmp/taiko-bot-r0-r1",
+      "HEAD": "67f0e5af6a6c2b4c4ca450f5e0121d9541e1465c",
+      "branch": "refs/heads/candidate/bot-r0-r1-cohort"
+    },
+    {
+      "worktree": "/var/tmp/taiko-bot-r1-optimization",
+      "HEAD": "454d7837bb2b2d0a891138fd0b489ebec60f8637",
+      "branch": "refs/heads/candidate/bot-r1-algorithm-optimization"
+    },
+    {
+      "worktree": "/var/tmp/taiko-bot-r25",
+      "HEAD": "24f5e2a57e80120357e6d971ea34f653c699a791",
+      "branch": "refs/heads/candidate/bot-r25-calibration"
+    },
+    {
+      "worktree": "/var/tmp/taiko-onebot-silent-block",
+      "HEAD": "dcdd72db12b3f8df47585e498419017d363863a3",
+      "branch": "refs/heads/fix/onebot-silent-block"
+    },
+    {
+      "worktree": "/var/tmp/taiko-r20-agent-a",
+      "HEAD": "412ba094d4eac851562ce2a82e3460a6f2e1f236",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r20-agent-b",
+      "HEAD": "0fab4cf7e896a69f5bd641dc82843bdec36be11e",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r20-agent-c",
+      "HEAD": "7d86424999acbb5075fe2cab485297f1c5c3d312",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r20-agent-d",
+      "HEAD": "7cdf0795fd0e59e61c1542f7326e5ce66db05d1b",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r20-p2-a",
+      "HEAD": "ac864a8f3e22f16dfaff42df9a44a7f7efe789e5",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r20-p2-b",
+      "HEAD": "214e7c573b934a076379196f5cf8a90921d6d42f",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r20-p2-c",
+      "HEAD": "d4a851bf2cc84a942c2be4572a4ddb7f719e48ab",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r21-a",
+      "HEAD": "2368a40b7a03e3cd844cf39ae0c2d2f50c7ee207",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r21-b",
+      "HEAD": "6f01e7875cc99b9860ccad9aa9a3e39b7ec08d25",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r21-c",
+      "HEAD": "7a355302a8137ec1b5d8f643481e1075744dc915",
+      "detached": true
+    },
+    {
+      "worktree": "/var/tmp/taiko-r21-d",
+      "HEAD": "fbeca73a5170548f99df74d79565c1a26a624fc4",
+      "detached": true
+    }
+  ],
+  "stashes": [
+    "4eff596ccfec0d2127b5ef5d3580001e6a09f3b9"
+  ],
+  "independent": [
+    "24f5e2a57e80120357e6d971ea34f653c699a791",
+    "08545a01118a61942d2449d0eb2b18664da6f237",
+    "9a87740aa979bfa6f78794a73b46ef024e411f60",
+    "bedfc6fc1745edc17d946eaf1ad31afade5ec0e6",
+    "b076ee4dcc8445da4a470d4598d902c8e29a61f4",
+    "abef35b77d120c5eb87fb8ce0f1c1de1be07e354",
+    "44aaf6564d2921a72fe8b96bca1fb391bae2da80",
+    "46d7f6be2a52348682b380ed9c2fd3e43c34f1de",
+    "b71986fe168927a2bf33efb5932e8451d1eab766",
+    "dcdd72db12b3f8df47585e498419017d363863a3",
+    "1da0eb191afd3c5aac0d07f45c600983bff45b86",
+    "741b88f3ec0cc34dda3e83c5d5e4550f9add52a5",
+    "28f3d4d5a64a56b48ddf1e0c5b2b81b85d80aee8",
+    "c1ff685e0cd1880e19de123885641b66d25eaa28",
+    "239a25827233f7b769783ce0f36dfd6bec59ae40",
+    "4e226b13458076781c3d0d9b0e185186084fea74",
+    "f9112f4703d3dea11631a27a1cacc6f1de7abfd5",
+    "66bbb3ee0f757636bf83f0c8a26a1cb67bac09c1",
+    "5e394f67ff676a455c39e69148c8427637043117",
+    "412ba094d4eac851562ce2a82e3460a6f2e1f236",
+    "0fab4cf7e896a69f5bd641dc82843bdec36be11e",
+    "7d86424999acbb5075fe2cab485297f1c5c3d312",
+    "7cdf0795fd0e59e61c1542f7326e5ce66db05d1b",
+    "ac864a8f3e22f16dfaff42df9a44a7f7efe789e5",
+    "214e7c573b934a076379196f5cf8a90921d6d42f",
+    "d4a851bf2cc84a942c2be4572a4ddb7f719e48ab",
+    "2368a40b7a03e3cd844cf39ae0c2d2f50c7ee207",
+    "6f01e7875cc99b9860ccad9aa9a3e39b7ec08d25",
+    "7a355302a8137ec1b5d8f643481e1075744dc915",
+    "fbeca73a5170548f99df74d79565c1a26a624fc4",
+    "4eff596ccfec0d2127b5ef5d3580001e6a09f3b9"
+  ]
+}
