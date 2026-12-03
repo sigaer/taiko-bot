@@ -79,6 +79,14 @@ HELP = '''真希奈 · 一起练习
 「makina 背包」「makina 称号」查看收藏；「makina 装备 编号」「makina 卸下称号」更换称号。
 「makina 回忆」「makina 回忆详情 编号」翻看一起经历的成长。
 每周一准备新一周的练习，之前完成的练习仍可在更新成绩后补记。'''
+STEPS = ('约好练习', '去游玩', '更新成绩', '核验进度')
+RECOMMENDED = '来自本周为你挑选的歌曲'
+WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
+HOME_HINT = '点下方按钮，看看本周练习吧。'
+PRACTICES_HINT = '点图片下方的编号按钮，查看每项练习的目标。'
+DETAIL_LINES = {STATUS['offered']: '想试试的话，点下方的「接受练习」就好。',
+                STATUS['accepted']: '约好啦。去玩一次，更新成绩后回来点「核验进度」。',
+                STATUS['completed']: '这项练习已经完成啦，辛苦了。'}
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'
 MISSING_PRACTICE = '没找到这项本周练习，回到本周计划再看看吧。'
@@ -91,6 +99,26 @@ def stage_name(number):
 
 def feedback(code):
     return FEEDBACK.get(code, GENERIC_ERROR)
+
+
+def reward_line(growth):
+    return f'最多 +{growth} 成长值'
+
+
+def home_line(week):
+    """Makina's one-line greeting on the home picture, chosen from the week's progress only."""
+    if week.available_stages and week.stage >= week.available_stages:
+        return '这周的阶段奖励都拿到了，真厉害。'
+    if week.stage:
+        return f'这周已经走到「{stage_name(week.stage)}」了，接下来也慢慢来就好。'
+    if week.growth:
+        return '这周已经开始积累成长了，慢慢来就好。'
+    return '新的一周，先挑一项想试的练习吧。'
+
+
+def detail_line(row):
+    """Makina's line under a practice card: the row's own feedback first, else a status hint."""
+    return feedback(row.feedback) or DETAIL_LINES.get(row.status, '这项练习先放在这里，看看其他练习吧。')
 
 
 def notice_text(notice):

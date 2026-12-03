@@ -1,0 +1,198 @@
+"""Measured drawing surface shared by every Makina picture.
+
+Layouts place shapes and text in logical 1040-wide pixels. Every string that
+reaches the picture is collected so the caller can run the visible-copy guard
+over exactly what the player will see.
+"""
+from io import BytesIO
+from pathlib import Path
+import re
+
+from PIL import Image, ImageDraw, ImageFont
+
+WIDTH = 1040
+MARGIN = 48
+INNER = WIDTH - 2 * MARGIN
+MAX_HEIGHT = 12000
+
+GROUND, CARD, INK, BODY, MUTED = '#F2F5F3', '#FFFFFF', '#14302A', '#3F5750', '#586D66'
+TEAL, TEAL_SOFT, MINT, TRACK, RULE, NEUTRAL = '#1F5C53', '#7FB8A8', '#E8F1ED', '#DDEBE5', '#D5E0DB', '#EEF2F0'
+SAND, SAND_TINT, SAND_INK, SAND_TEXT = '#E8A21A', '#FCEFD2', '#5E3F00', '#7A5200'
+CORAL, CORAL_TINT, CORAL_INK = '#D9573A', '#FBE6DF', '#9A3520'
+HERO_TEXT, HERO_MUTED = '#E4F2EB', '#A9D3C6'
+
+_TOKEN = re.compile(r'[\x21-\x7e]+|.', re.S)
+_SPARKLE = ((0, -10), (2.5, -2.5), (10, 0), (2.5, 2.5), (0, 10), (-2.5, 2.5), (-10, 0), (-2.5, -2.5))
+_CHECK = ((-7, 0), (-2, 5), (7, -5))
+# When only one weight is installed, heavier text is drawn with a same-colour outline.
+_STROKE = {'medium': 0.0, 'bold': 0.022, 'heavy': 0.032}
+
+
+class Fonts:
+    def __init__(self, path):
+        path = Path(path)
+        self._files = {'medium': path}
+        for weight, names in (('bold', ('Bold',)), ('heavy', ('Heavy', 'Black'))):
+            for name in names:
+                sibling = path.with_name(path.name.replace('Medium', name))
+                if sibling != path and sibling.is_file():
+                    self._files[weight] = sibling
+                    break
+        self._cache = {}
+
+    def get(self, size, weight):
+        key = (size, weight)
+        if key not in self._cache:
+            file, ratio = self._files.get(weight), 0.0
+            if file is None and weight == 'heavy' and 'bold' in self._files:
+                file, ratio = self._files['bold'], 0.015
+            elif file is None:
+                file, ratio = self._files['medium'], _STROKE[weight]
+            stroke = max(1, round(size * ratio)) if ratio else 0
+            self._cache[key] = (ImageFont.truetype(str(file), size), stroke)
+        return self._cache[key]
+
+
+class Canvas:
+    def __init__(self, fonts):
+        self.fonts = fonts
+        self.ops = []
+        self.strings = []
+
+    # Measurement always uses the 2x fonts so layout does not depend on the output scale.
+    def measure(self, text, size, weight='medium'):
+        font, stroke = self.fonts.get(size * 2, weight)
+        return font.getlength(text) / 2 + stroke
+
+    def wrap(self, text, size, weight, width, max_lines=None):
+        lines = []
+        for paragraph in str(text).splitlines() or ['']:
+            line = ''
+            for token in _TOKEN.findall(paragraph):
+                if line and self.measure(line + token, size, weight) > width:
+                    lines.append(line.rstrip())
+                    line = '' if token == ' ' else token
+                else:
+                    line += token
+                while self.measure(line, size, weight) > width and len(line) > 1:
+                    cut = len(line) - 1
+                    while cut > 1 and self.measure(line[:cut], size, weight) > width:
+                        cut -= 1
+                    lines.append(line[:cut])
+                    line = line[cut:]
+            lines.append(line)
+        if max_lines and len(lines) > max_lines:
+            last = lines[max_lines - 1]
+            while last and self.measure(last + '…', size, weight) > width:
+                last = last[:-1]
+            lines = lines[:max_lines - 1] + [last + '…']
+        return lines
+
+    def text(self, x, y, text, size, color, weight='medium', anchor='l', line=None):
+        """Draw one line whose line box starts at y; returns the line height."""
+        line = line or round(size * 1.35)
+        if text:
+            self.strings.append(text)
+            self.ops.append(('text', x, y + line / 2, text, size, weight, color, anchor))
+        return line
+
+    def paragraph(self, x, y, text, size, color, weight='medium', width=INNER, line=None, max_lines=None):
+        line = line or round(size * 1.45)
+        lines = self.wrap(text, size, weight, width, max_lines)
+        for index, value in enumerate(lines):
+            self.text(x, y + index * line, value, size, color, weight, line=line)
+        return len(lines) * line
+
+    def spaced(self, x, y, text, size, color, weight='bold', spacing=5, line=None):
+        self.strings.append(text)
+        line = line or round(size * 1.35)
+        for char in text:
+            if char != ' ':
+                self.ops.append(('text', x, y + line / 2, char, size, weight, color, 'l'))
+            x += self.measure(char, size, weight) + spacing
+        return line
+
+    def rect(self, x, y, w, h, fill=None, radius=0, outline=None, width=0):
+        self.ops.append(('rect', x, y, x + w, y + h, radius, fill, outline, width))
+
+    def circle(self, cx, cy, r, fill=None, outline=None, width=0):
+        self.ops.append(('ellipse', cx - r, cy - r, cx + r, cy + r, fill, outline, width))
+
+    def bar(self, x, y, w, ratio, fill=TEAL, track=TRACK, h=16):
+        self.rect(x, y, w, h, track, h / 2)
+        ratio = max(0.0, min(1.0, ratio))
+        if ratio:
+            self.rect(x, y, max(h, w * ratio), h, fill, h / 2)
+
+    def sparkle(self, cx, cy, size, color=SAND):
+        self.ops.append(('polygon', tuple((cx + px * size / 20, cy + py * size / 20) for px, py in _SPARKLE), color))
+
+    def check(self, cx, cy, size, color, width=3):
+        points = tuple((cx + px * size / 24, cy + py * size / 24) for px, py in _CHECK)
+        self.ops.append(('stroke', points, color, width * size / 24))
+
+    def pill(self, x, y, text, fg, bg, *, h=48, size=26, weight='medium', pad=20, right=False, icon=None):
+        """A status label. With right=True, x is the right edge. Returns its width."""
+        extra = h * 0.5 + 8 if icon else 0
+        w = self.measure(text, size, weight) + 2 * pad + extra
+        left = x - w if right else x
+        self.rect(left, y, w, h, bg, h / 2)
+        if icon == 'check':
+            self.check(left + pad + h * 0.25, y + h / 2, h * 0.5, fg)
+        elif icon == 'sparkle':
+            self.sparkle(left + pad + h * 0.25, y + h / 2, h * 0.46, '#C98A12')
+        elif icon == 'dot':
+            self.circle(left + pad + h * 0.25, y + h / 2, h * 0.16, fg)
+        self.text(left + pad + extra, y, text, size, fg, weight, line=h)
+        return w
+
+    def image(self, x, y, w, h, source, crop=None, circle=False):
+        self.ops.append(('image', x, y, w, h, source, crop, circle))
+
+    def render(self, height, background=GROUND):
+        height = int(round(height))
+        if height > MAX_HEIGHT:
+            raise ValueError('Makina image exceeds its height budget')
+        scale = 2 if height <= 6000 else 1
+        picture = Image.new('RGB', (WIDTH * scale, height * scale), background)
+        draw = ImageDraw.Draw(picture)
+
+        def px(value):
+            return int(round(value * scale))
+
+        for op in self.ops:
+            kind = op[0]
+            if kind == 'rect':
+                _, x0, y0, x1, y1, radius, fill, outline, width = op
+                draw.rounded_rectangle((px(x0), px(y0), px(x1) - 1, px(y1) - 1), radius=px(radius), fill=fill,
+                                       outline=outline, width=px(width))
+            elif kind == 'ellipse':
+                _, x0, y0, x1, y1, fill, outline, width = op
+                draw.ellipse((px(x0), px(y0), px(x1) - 1, px(y1) - 1), fill=fill, outline=outline, width=px(width))
+            elif kind == 'polygon':
+                draw.polygon([(px(x), px(y)) for x, y in op[1]], fill=op[2])
+            elif kind == 'stroke':
+                points, width = [(px(x), px(y)) for x, y in op[1]], max(1, px(op[3]))
+                draw.line(points, fill=op[2], width=width, joint='curve')
+                for cx, cy in (points[0], points[-1]):
+                    draw.ellipse((cx - width / 2, cy - width / 2, cx + width / 2, cy + width / 2), fill=op[2])
+            elif kind == 'text':
+                _, x, y, text, size, weight, color, anchor = op
+                font, stroke = self.fonts.get(size * scale, weight)
+                draw.text((px(x), px(y)), text, font=font, fill=color, anchor=anchor + 'm',
+                          stroke_width=stroke, stroke_fill=color)
+            elif kind == 'image':
+                _, x, y, w, h, source, crop, circle = op
+                tile = (source.crop(crop) if crop else source).convert('RGBA').resize((px(w), px(h)), Image.LANCZOS)
+                mask = tile.getchannel('A')
+                if circle:
+                    clip = Image.new('L', tile.size, 0)
+                    ImageDraw.Draw(clip).ellipse((0, 0, tile.width - 1, tile.height - 1), fill=255)
+                    mask = Image.composite(mask, clip, clip)
+                picture.paste(tile, (px(x), px(y)), mask)
+        if scale != 1:
+            picture = picture.resize((WIDTH, height), Image.LANCZOS)
+        output = BytesIO()
+        picture.save(output, format='PNG')
+        output.seek(0)
+        return output

@@ -69,3 +69,100 @@ class TextImageTests(unittest.TestCase):
                 asyncio.run(send_verified(helpers, transport, event, '本周练习', verify, image=True))
             self.assertEqual(len(sent), 2)
 
+
+
+class PictureLayoutTests(unittest.TestCase):
+    """UI 2.0 page layouts over synthetic display DTOs only."""
+
+    def setUp(self):
+        from scripts.makina.render_ui2_examples import example
+        self.base = example()
+        self.font = available_font('/home/sigaer/taiko')
+
+    def picture(self, screen):
+        from taiko_bot.makina.presentation import render
+        reply = render(screen)
+        data = render_text_image(reply, self.font).getvalue()
+        with Image.open(BytesIO(data)) as image:
+            self.assertEqual(image.width, 1040)
+            self.assertGreater(image.height, 300)
+        return reply, data
+
+    def test_home_practices_and_detail_have_their_own_deterministic_layout(self):
+        from dataclasses import replace
+        from taiko_bot.makina.presentation import layouts
+        from taiko_bot.makina.presentation.render import PICTURES
+        self.assertEqual(PICTURES, set(layouts.PAGES))
+        for page in sorted(PICTURES):
+            reply, first = self.picture(replace(self.base, page=page))
+            self.assertIsNotNone(reply.screen)
+            self.assertEqual(first, render_text_image(reply, self.font).getvalue())
+        for page in ('achievements', 'shop', 'inventory', 'memories', 'history'):
+            self.assertIsNone(self.picture(replace(self.base, page=page))[0].screen)
+
+    def test_every_status_level_and_empty_state_still_renders(self):
+        from dataclasses import replace
+        from taiko_bot.makina.presentation import copy
+        from taiko_bot.makina.presentation.models import ChartDisplay, CollectionDisplay
+        row = self.base.practices[3]
+        for status in copy.STATUS.values():
+            for level in copy.LEVELS.values():
+                rows = (replace(row, status=status, level=level, chart=ChartDisplay()),)
+                for page in ('practices', 'detail'):
+                    self.picture(replace(self.base, page=page, practices=rows))
+        many = tuple(replace(row, number=number, goal='将个人最佳成绩提升到 1,000,000 分 ' * 3) for number in range(100, 117))
+        self.picture(replace(self.base, page='practices', practices=many))
+        self.picture(replace(self.base, page='practices', practices=()))
+        missing = replace(self.base, page='detail', selected_practice=999)
+        from taiko_bot.makina.presentation import render
+        self.assertIsNone(render(missing).card)
+        quiet = replace(self.base, page='home', collection=CollectionDisplay(),
+                        profile=replace(self.base.profile, needed=None, bond_needed=None),
+                        week=replace(self.base.week, growth=0, stage=0, available_stages=0,
+                                     phase='本周已结束，仍可补记完成的练习'))
+        self.picture(quiet)
+
+    def test_copy_drawn_only_in_the_picture_is_still_guarded(self):
+        from dataclasses import replace
+        from taiko_bot.makina.presentation import render
+        for page in ('home', 'practices', 'detail'):
+            reply = render(replace(self.base, page=page))
+            unsafe = replace(reply.screen, week=replace(reply.screen.week, start='chartId', phase='actionId'),
+                             exchanges_left='publicationId')
+            with self.assertRaises(UnsafeCopy):
+                render_text_image(replace(reply, screen=unsafe), self.font)
+
+    def test_a_failed_picture_becomes_one_text_reply_and_unsafe_copy_is_never_sent(self):
+        from taiko_bot.makina.presentation import render
+        from taiko_bot.runtime.player import makina
+        from taiko_bot.runtime.player.center import messages
+        reply = render(self.base)
+        sent = []
+
+        class Transport:
+            async def send(self, *args):
+                sent.append(args[-1])
+
+            async def finish(self):
+                raise FinishedException()
+
+        event = SimpleNamespace(group_openid='unit-group', id='unit-message')
+
+        def broken(*args):
+            raise OSError('unit font failure')
+
+        def unsafe(*args):
+            raise UnsafeCopy('unit unsafe copy')
+
+        with patch.object(messages, 'cache_markdown_image_url', lambda image, **kwargs: self.fail('no picture expected')):
+            with patch.object(makina, 'render_text_image', broken):
+                asyncio.run(send_verified(helpers, Transport(), event, reply.text, lambda: None,
+                                          controls=reply.controls, image=True, reply=reply))
+            self.assertEqual(len(sent), 1)
+            self.assertIn('成长档案', sent[0]['markdown'][0].data['markdown'].content)
+            self.assertTrue(sent[0]['keyboard'])
+            with patch.object(makina, 'render_text_image', unsafe):
+                with self.assertRaises(UnsafeCopy):
+                    asyncio.run(send_verified(helpers, Transport(), event, reply.text, lambda: None,
+                                              controls=reply.controls, image=True, reply=reply))
+            self.assertEqual(len(sent), 1)

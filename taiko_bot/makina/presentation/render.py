@@ -5,8 +5,11 @@ from ..reason_codes import NoticeCode
 
 from . import collection, copy, legacy
 from .controls import HOME, PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
-from .models import Panel, RenderedReply, ScreenDisplay
+from .models import Card, Panel, RenderedReply, ScreenDisplay
 from .safety import check_visible
+
+# Pages with their own picture layout in presentation.layouts.
+PICTURES = frozenset(('home', 'practices', 'detail'))
 
 
 def _growth(p):
@@ -44,7 +47,7 @@ def _practice(row, *, detail=False):
     lines = [f'练习 {row.number} · {row.level} · {row.category} · {row.status}', _chart(row.chart), row.goal]
     if detail:
         if row.recommended:
-            lines.append('来自本周为你挑选的歌曲。')
+            lines.append(copy.RECOMMENDED + '。')
         lines.extend((row.condition, f'这项练习最多积累 {row.growth} 点成长值。'))
         feedback = copy.feedback(row.feedback)
         if feedback:
@@ -75,7 +78,7 @@ def _render(screen):
         if week.available_stages:
             lines.append('本周成长阶段：' + '、'.join(copy.STAGES[:week.available_stages]))
         else:
-            lines.append('先慢慢积累本周成长，新的练习准备好后会出现在这里。')
+            lines.append(copy.WEEK_PENDING)
         lines.extend(label + (' · ' + str(counts[label]) + ' 项' if counts[label] else ' · 暂无适合的练习')
                      for label in copy.LEVELS.values())
         return '\n'.join(lines)
@@ -161,6 +164,15 @@ def render(screen):
         reply = RenderedReply(receipt.caption or receipt.text, receipt.controls)
     elif screen.page == 'wear_result':
         reply = RenderedReply('', (collection.TITLES, collection.BAG, collection.HOME))
+    elif screen.page == 'detail' and any(row.number == screen.selected_practice for row in screen.practices):
+        # The practice card is a picture; a pending notice stays as its short caption.
+        text = _render(screen)
+        notice = copy.notice_text(screen.notice)
+        caption = notice if notice and text.endswith('\n' + notice) else ''
+        body = text[:-len(caption) - 1] if caption else text
+        title, *rest = body.splitlines()
+        card = Card(title, '', (Panel('', rest[0] if rest else '', '\n'.join(rest[1:])),))
+        reply = RenderedReply(body, controls_for(screen), card, caption)
     else:
         reply = page(screen) if page else RenderedReply(_render(screen), controls_for(screen))
     if screen.page == 'practices':
@@ -169,7 +181,8 @@ def render(screen):
     caption = '\n'.join(dict.fromkeys(filter(None, (screen.collection.feedback, reply.caption,
                                                    screen.collection.announcement, screen.legacy.announcement))))
     parts = (reply.text, caption)
-    reply = RenderedReply('\n'.join(dict.fromkeys(p for p in parts if p)), reply.controls, reply.card, caption)
+    scene = screen if reply.card is not None and screen.page in PICTURES else None
+    reply = RenderedReply('\n'.join(dict.fromkeys(p for p in parts if p)), reply.controls, reply.card, caption, scene)
     check_visible(reply.text, reply.controls)
     return reply
 
