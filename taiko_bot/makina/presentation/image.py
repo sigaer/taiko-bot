@@ -1,10 +1,13 @@
 """Makina pictures: one guarded entry point over the shared canvas and page layouts."""
 from pathlib import Path
 
-from . import copy, layouts
+from . import copy, gallery, journal, layouts
 from .canvas import Canvas, Fonts
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
+
+# Every page with its own picture layout; render.PICTURES names the same pages.
+PAGES = {**layouts.PAGES, **gallery.PAGES, **journal.PAGES}
 
 
 def practice_card(text):
@@ -36,7 +39,7 @@ def render_text_image(reply, font_path):
         raise ValueError('Makina image exceeds its text budget')
 
     canvas = Canvas(Fonts(font_path))
-    layout = layouts.PAGES.get(reply.screen.page) if reply.screen is not None else None
+    layout = PAGES.get(reply.screen.page) if reply.screen is not None else None
     height = layout(canvas, reply.screen) if layout else layouts.generic(canvas, card)
     # Fail closed on exactly what was drawn, not only on the transcript.
     check_visible('\n'.join(canvas.strings))

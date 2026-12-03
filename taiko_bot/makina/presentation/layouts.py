@@ -1,71 +1,21 @@
 """Makina picture layouts. Each one reads display DTOs only and returns the picture height."""
-from functools import lru_cache
 from itertools import groupby
-from pathlib import Path
-
-from PIL import Image
 
 from . import copy
 from .canvas import (BODY, CARD, CORAL, CORAL_INK, CORAL_TINT, GROUND, HERO_MUTED, HERO_TEXT, INK, INNER, MARGIN,
                      MINT, MUTED, NEUTRAL, RULE, SAND_INK, SAND_TEXT, SAND_TINT, TEAL, TEAL_SOFT, TRACK, WIDTH)
-from .controls import practice_page
+from .controls import PRACTICE_PAGE_SIZE, listed_practices, practice_page
+from .parts import (WHITE, bubble as _bubble, card as _card, crumb as _crumb, footer as _footer, header as _header,
+                    makina as _makina, meta as _meta, note as _note, section as _section, stages as _stages,
+                    status as _status)
 
-WHITE = '#FFFFFF'
 # section dot, number badge fill, number colour, chip text, chip fill
-_LEVELS = {
+LEVELS = {
     copy.LEVELS['daily']: (TEAL_SOFT, MINT, TEAL, TEAL, MINT),
     copy.LEVELS['growth']: (TEAL, TEAL, WHITE, TEAL, MINT),
     copy.LEVELS['stretch']: (CORAL, CORAL_TINT, CORAL_INK, CORAL_INK, CORAL_TINT),
 }
 _STEPS_DONE = {copy.STATUS['offered']: 0, copy.STATUS['accepted']: 1, copy.STATUS['completed']: len(copy.STEPS)}
-
-
-@lru_cache(maxsize=1)
-def _makina():
-    try:
-        with Image.open(Path(__file__).with_name('assets') / 'makina.png') as image:
-            return image.convert('RGBA')
-    except OSError:
-        return None
-
-
-def _card(c, mark, top, bottom, radius=28):
-    c.ops.insert(mark, ('rect', MARGIN, top, WIDTH - MARGIN, bottom, radius, CARD, None, 0))
-
-
-def _header(c, title, subtitle='', label='', value='', unit=''):
-    y = MARGIN
-    y += c.spaced(MARGIN, y, 'MY MAKINA', 26, TEAL, line=34)
-    reserved = 0
-    if value:
-        unit_width = c.measure(unit, 30) + 8 if unit else 0
-        reserved = max(c.measure(value, 56, 'heavy') + unit_width, c.measure(label, 26)) + 32
-        c.text(WIDTH - MARGIN, y + 12, label, 26, MUTED, anchor='r', line=36)
-        c.text(WIDTH - MARGIN - unit_width, y + 48, value, 56, INK, 'heavy', anchor='r', line=64)
-        if unit:
-            c.text(WIDTH - MARGIN, y + 56, unit, 30, MUTED, anchor='r', line=64)
-    for line in c.wrap(title, 60, 'heavy', INNER - reserved, 2):
-        y += c.text(MARGIN, y, line, 60, INK, 'heavy', line=76)
-    if subtitle:
-        y += c.paragraph(MARGIN, y, subtitle, 28, MUTED, width=INNER - reserved, line=40)
-    return y
-
-
-def _status(c, right, y, status, h=48):
-    if status == copy.STATUS['completed']:
-        return c.pill(right, y, status, TEAL, TRACK, h=h, right=True, icon='check')
-    if status == copy.STATUS['accepted']:
-        return c.pill(right, y, status, WHITE, TEAL, h=h, right=True, weight='bold')
-    return c.pill(right, y, status, BODY, NEUTRAL, h=h, right=True)
-
-
-def _meta(chart, *extra):
-    return ' · '.join(filter(None, (chart.difficulty, f'{chart.stars}★' if chart.stars else '', *extra)))
-
-
-def _footer(c, y, text):
-    c.text(WIDTH / 2, y + 40, text, 26, MUTED, anchor='m', line=40)
-    return y + 80 + MARGIN
 
 
 def generic(c, card):
@@ -162,20 +112,7 @@ def home(c, screen):
     c.text(right - tail, y, str(week.growth), 72, INK, 'heavy', anchor='r', line=80)
     used = c.paragraph(x, y + 50, f'{week.start} 至 {week.end} · {week.phase}', 26, MUTED, width=inner - 280, line=36)
     y += max(80, 50 + used) + 28
-    names = copy.STAGES[:week.available_stages]
-    if names:
-        count = len(copy.STAGES)
-        step, width = 100 / count, (inner - 8 * (count - 1)) / count
-        for index in range(count):
-            sx = x + index * (width + 8)
-            c.bar(sx, y, width, (week.growth - index * step) / step)
-            if index < len(names):
-                reached = index < week.stage
-                c.text(sx, y + 30, names[index], 26, TEAL if reached else MUTED, 'bold' if reached else 'medium', line=36)
-        y += 66
-    else:
-        c.bar(x, y, inner, week.growth / 100)
-        y += 30 + c.paragraph(x, y + 30, copy.WEEK_PENDING, 26, MUTED, width=inner, line=38)
+    y = _stages(c, x, y, inner, week)
     y += 32
     used = c.pill(x, y, f'练习方向 · {screen.focus}', TEAL, MINT, h=52, pad=22)
     c.pill(x + used + 16, y, f'任务强度 · {screen.intensity}', TEAL, MINT, h=52, pad=22)
@@ -205,29 +142,30 @@ def _practice(c, y, row, badge_fill, badge_text):
     return y
 
 
+def _practice_list(c, y, rows, empty):
+    if not rows:
+        y = _note(c, y + 40, '', empty)
+    for label, group in groupby(rows, key=lambda row: row.level):
+        group = list(group)
+        dot, badge_fill, badge_text = LEVELS.get(label, LEVELS[copy.LEVELS['growth']])[:3]
+        y = _section(c, y + 40, label, f'{len(group)} 项', dot)
+        for row in group:
+            y = _practice(c, y + 20, row, badge_fill, badge_text)
+    return y
+
+
 def practices(c, screen):
     rows, week = practice_page(screen), screen.week
     y = _header(c, '本周练习', f'{week.start} 至 {week.end} · 共 {len(rows)} 项', '本周成长', str(week.growth), '/ 100')
-    if not rows:
-        y += 40
-        mark, top = len(c.ops), y
-        y += 40 + c.paragraph(MARGIN + 40, y + 40, copy.EMPTY_PRACTICES, 30, BODY, width=INNER - 80, line=46) + 40
-        _card(c, mark, top, y)
-    for label, group in groupby(rows, key=lambda row: row.level):
-        group = list(group)
-        dot, badge_fill, badge_text = _LEVELS.get(label, _LEVELS[copy.LEVELS['growth']])[:3]
-        y += 40
-        c.circle(MARGIN + 10, y + 24, 10, dot)
-        c.text(MARGIN + 36, y, label, 34, INK, 'bold', line=48)
-        x = MARGIN + 36 + c.measure(label, 34, 'bold') + 16
-        count = f'{len(group)} 项'
-        c.text(x, y, count, 26, MUTED, line=48)
-        x += c.measure(count, 26) + 16
-        c.rect(x, y + 23, WIDTH - MARGIN - x, 2, RULE)
-        y += 48
-        for row in group:
-            y = _practice(c, y + 20, row, badge_fill, badge_text)
-    return _footer(c, y, copy.PRACTICES_HINT)
+    return _footer(c, _practice_list(c, y, rows, copy.EMPTY_PRACTICES), copy.PRACTICES_HINT)
+
+
+def commissions(c, screen):
+    rows, total = practice_page(screen), len(listed_practices(screen))
+    label = copy.pages_label(screen.page_index, total, PRACTICE_PAGE_SIZE)
+    y = _header(c, '本周委托', label, '本周成长', str(screen.week.growth), '/ 100')
+    y = _practice_list(c, y, rows, label if total else copy.EMPTY_PRACTICES)
+    return _footer(c, y, copy.PRACTICES_HINT if rows else '')
 
 
 def _steps(c, x, y, width, done):
@@ -250,11 +188,8 @@ def _steps(c, x, y, width, done):
 
 def detail(c, screen):
     row = next(row for row in screen.practices if row.number == screen.selected_practice)
-    chip_text, chip_fill = _LEVELS.get(row.level, _LEVELS[copy.LEVELS['growth']])[3:]
-    y = MARGIN
-    c.spaced(MARGIN, y, 'MY MAKINA', 26, TEAL, line=38)
-    c.text(WIDTH - MARGIN, y, f'本周练习 · 练习 {row.number}', 26, MUTED, anchor='r', line=38)
-    y += 58
+    chip_text, chip_fill = LEVELS.get(row.level, LEVELS[copy.LEVELS['growth']])[3:]
+    y = _crumb(c, f'本周练习 · 练习 {row.number}')
     mark, top = len(c.ops), y
     x, right = MARGIN + 48, WIDTH - MARGIN - 48
     inner = right - x
@@ -288,17 +223,7 @@ def detail(c, screen):
     y += 48
     _card(c, mark, top, y, 36)
 
-    y += 28
-    left, width = MARGIN + 136, INNER - 136
-    lines = c.wrap(copy.detail_line(row), 30, 'medium', width - 64)
-    height = max(112, len(lines) * 46 + 56)
-    c.rect(left, y, width, height, MINT, 28)
-    for index, line in enumerate(lines):
-        c.text(left + 32, y + (height - len(lines) * 46) / 2 + index * 46, line, 30, INK, line=46)
-    c.circle(MARGIN + 56, y + height / 2, 56, WHITE)
-    if _makina() is not None:
-        c.image(MARGIN, y + height / 2 - 56, 112, 112, _makina(), crop=(44, 6, 156, 118), circle=True)
-    return y + height + MARGIN
+    return _bubble(c, y + 28, copy.detail_line(row)) + MARGIN
 
 
-PAGES = {'home': home, 'practices': practices, 'detail': detail}
+PAGES = {'home': home, 'practices': practices, 'detail': detail, 'commissions': commissions}

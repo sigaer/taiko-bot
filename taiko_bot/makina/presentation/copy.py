@@ -87,6 +87,23 @@ PRACTICES_HINT = '点图片下方的编号按钮，查看每项练习的目标�
 DETAIL_LINES = {STATUS['offered']: '想试试的话，点下方的「接受练习」就好。',
                 STATUS['accepted']: '约好啦。去玩一次，更新成绩后回来点「核验进度」。',
                 STATUS['completed']: '这项练习已经完成啦，辛苦了。'}
+ACHIEVEMENTS_HINT = '点下方的主题按钮，查看每项成就的阶段。'
+THEME_HINT = '点下方按钮，查看每项成就的各个阶段。'
+SHOP_HINT = '点下方按钮查看称号详情，确认后再兑换。'
+INVENTORY_HINT = '点下方按钮换上喜欢的称号。'
+MEMORIES_HINT = '点下方按钮，翻开每一段回忆。'
+PREFERENCES_NOTE = '只影响还没约好的练习'
+PREFERENCES_HINT = '点下方按钮，换一种练习的节奏。'
+PREFERENCE_SAVED = '记下啦。我们会按这个选择安排还没约好的练习。'
+FOCUS_PROMPT = '想往哪个方向练习？选一个你感兴趣的方向吧。'
+INTENSITY_PROMPT = '想轻松一些，还是试着往前走一步？'
+FOCUS_NOTES = {'均衡': '每种练习都安排一些', '探索': '多安排一些没玩过的新谱', '成绩': '多安排一些成绩提升的目标',
+               '专项': '多安排一些技术专项练习', '皇冠': '多安排一些皇冠挑战'}
+INTENSITY_NOTES = {'轻松': '以日常陪伴为主', '均衡': '陪伴和训练搭配着来', '挑战': '训练和挑战多一些'}
+BOND_LINE = '一起练习的日子，会慢慢积累成我们的羁绊。'
+REWARDS_EMPTY = '这一周还没有新的收获，慢慢练习就好。'
+HISTORY_EMPTY = '从接下来的练习开始，一起留下成长记录吧。'
+INHERITED = '根据此前已验证的成长记录解锁。'
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'
 MISSING_PRACTICE = '没找到这项本周练习，回到本周计划再看看吧。'
@@ -99,6 +116,39 @@ def stage_name(number):
 
 def feedback(code):
     return FEEDBACK.get(code, GENERIC_ERROR)
+
+
+def pages_label(index, total, size=6):
+    pages = max(1, (total + size - 1) // size)
+    return f'第 {index}/{pages} 页' if index <= pages else f'这一页还没有记录，共 {pages} 页。'
+
+
+def chart_line(chart):
+    if not chart.name:
+        return MISSING_CHART
+    parts = [chart.name]
+    if chart.difficulty:
+        parts.append(chart.difficulty)
+    if chart.stars:
+        parts.append(f'{chart.stars}★')
+    return ' · '.join(parts)
+
+
+def settle_cheer(screen):
+    """Makina's encouragement after a progress check that confirmed something new."""
+    if not screen.notice.completed:
+        return ''
+    completed = [row for row in screen.practices if row.status == STATUS['completed']]
+    if len({row.category for row in completed}) > 1:
+        return '这周已经试过好几种练习了，一起把这些收获记下来吧。'
+    if len(completed) >= 2:
+        return '又一起完成了一项练习，慢慢累积也很棒。'
+    return '这周的第一项练习完成啦。'
+
+
+def gains(reward):
+    return tuple((label, value) for label, value in (('成长值', reward.growth), ('经验', reward.experience),
+                                                     ('星砂', reward.sand), ('羁绊', reward.bond)) if value)
 
 
 def reward_line(growth):
