@@ -6,7 +6,7 @@ from .controls import PRACTICE_PAGE_SIZE, listed_practices, controls_for
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
-NOTE = '目标持续保留；同谱每周至多奖励一次。超出额度仍记录成长、皇冠与成就。'
+NOTE = copy.CONTINUOUS_NOTE
 NAV = (('查看持续练习', 'makina 任务'), ('本周额度', 'makina 周计划'), ('返回主页', 'makina'))
 
 
@@ -63,7 +63,8 @@ def render(screen):
     else:
         reply = original(replace(screen, continuous=False))
         text, controls, caption = reply.text, reply.controls, reply.caption
-        scene = replace(reply.screen, continuous=True) if reply.screen is not None else None
+        # The old settlement scene does not draw the independent allowance.
+        scene = replace(reply.screen, continuous=True) if reply.screen is not None and page != 'settle' else None
         original_card = reply.card
         if page in ('home', 'settle'):
             text += '\n' + budget + '\n' + NOTE

@@ -118,6 +118,8 @@ def home(c, screen):
         y += c.paragraph(x, y, f'本周奖励机会 {screen.opportunities_used}/{screen.opportunities_limit} · '
                          f'剩余 {max(0, screen.opportunities_limit-screen.opportunities_used)} 次',
                          28, BODY, width=inner, line=42)
+        y += 12
+        y += c.paragraph(x, y, copy.CONTINUOUS_NOTE, 26, MUTED, width=inner, line=38)
     y += 32
     used = c.pill(x, y, f'练习方向 · {screen.focus}', TEAL, MINT, h=52, pad=22)
     c.pill(x + used + 16, y, f'{"练习强度" if screen.continuous else "任务强度"} · {screen.intensity}', TEAL, MINT, h=52, pad=22)
