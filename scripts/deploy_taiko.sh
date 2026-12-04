@@ -11,8 +11,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 release="/opt/taiko-bot/releases/$version"
 "$release/bin/python" -I -c 'import importlib.metadata as m,sys; assert m.version("taiko-bot")==sys.argv[1]; import taiko_bot,taiko_store,runtime_memory; assert all("site-packages" in x.__file__ for x in (taiko_bot,taiko_store,runtime_memory))' "$version"
 "$release/bin/pip" check
-# Catch missing/stale recommendation dependencies before switching the release.
-# Prepare them with the candidate interpreter under the bounded QA runner first.
+# Check that a complete index can be read. Catalog freshness never blocks deployment.
 if systemctl is-active --quiet taiko-bot.service; then
   "$release/bin/python" -I -B -m taiko_bot.portfolio.catalog_material \
     --service-pid "$(systemctl show taiko-bot.service -p MainPID --value)"

@@ -73,7 +73,8 @@ def rebuild_scoreline_dataset(output_path: Path | None=None) -> Tuple[int, int]:
     if not isinstance(stream_rows, list):
         raise ValueError(f'全难度流式分数线数据不是列表: {ALL_LEVELS_STREAM_PATH}')
     merged, matched_count = domain_scoreline_dataset.build_scoreline_dataset(score_rows, song_rows, stream_rows)
-    output_path.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    from .ourtaiko_catalog import atomic_json
+    atomic_json(output_path, merged)
     _load_scoreline_data.cache_clear()
     _build_chart_index.cache_clear()
     return (len(merged), matched_count)

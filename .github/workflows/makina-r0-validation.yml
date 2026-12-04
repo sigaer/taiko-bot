@@ -14,6 +14,10 @@ on:
       - 'scripts/makina/**'
       - 'tests/makina/**'
       - 'tests/recommendation_pilot/test_*_r21.py'
+      - 'tests/recommendation_pilot/test_catalog_*.py'
+      - 'taiko_bot/offline/recommendation_material.py'
+      - 'taiko_bot/offline/song_update_task.py'
+      - 'scripts/recommendation_pilot/test_catalog_material.py'
       - 'reports/makina/**'
       - '.github/workflows/makina-r0-validation.yml'
 
@@ -50,6 +54,12 @@ jobs:
           export QA_EVIDENCE_DIR="${RUNNER_TEMP}/sheet-evidence"
           mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
           TMPDIR="$QA_RUN_TMPDIR" python -I -B tests/makina/run_qa.py --sheet-only
+      - name: Check last-good catalog serving and scheduled maintenance
+        run: |
+          export QA_RUN_TMPDIR="${RUNNER_TEMP}/catalog-scratch"
+          export QA_EVIDENCE_DIR="${RUNNER_TEMP}/catalog-evidence"
+          mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
+          TMPDIR="$QA_RUN_TMPDIR" python -I -B scripts/recommendation_pilot/test_catalog_material.py
       - name: Upload reproduced economic reports
         uses: actions/upload-artifact@v4
         with:

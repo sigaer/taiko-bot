@@ -1317,8 +1317,8 @@ def sync_rating_structured_with_song_data(song_data):
         print(f"[RATING] 远程刷新后再次校正本地谱面信息: {local_meta_refreshed}")
 
     payload["songs"] = rating_songs
-    with open(RATING_STRUCTURED_WITH_IDS_PATH, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+    from .ourtaiko_catalog import atomic_json
+    atomic_json(RATING_STRUCTURED_WITH_IDS_PATH, payload)
 
     print(
         f"[RATING] 已写回本地: {RATING_STRUCTURED_WITH_IDS_PATH}, "
@@ -2524,6 +2524,9 @@ def _scheduled_update_job():
         logger.info("每日歌曲数据更新任务执行成功")
     except Exception:
         logger.exception("每日歌曲数据更新任务执行失败")
+    finally:
+        from .recommendation_material import refresh_after_catalog_update
+        refresh_after_catalog_update(ROOT_DIR)
 
 
 scheduler = BlockingScheduler()
