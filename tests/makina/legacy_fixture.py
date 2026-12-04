@@ -5,6 +5,20 @@ from taiko_bot.makina.ledger import Ledger, observe_player, publication, encode,
 from taiko_bot.makina.reward_weeks import week_start, WEEK
 
 
+def seed_started_goal(world, status):
+    with world.fx.reader.grant(world.fx.actor) as grant, Ledger(world.path).transaction() as conn:
+        spec = next(s for s in candidates.list_candidates(grant) if s['category'] == 'score_growth')
+        baseline = evidence.capture(spec, grant)
+        observe_player(conn, grant, world.now)
+        week = week_start(world.now)
+        conn.execute('INSERT INTO cycle VALUES(?,?,?,?,?,?,?,?,NULL)',
+                     (grant.player_id, week, week+WEEK, week+WEEK+86400, encode(publication(grant)),
+                      encode(load_rules()), '{}', 10))
+        conn.execute('INSERT INTO mission(player,week,spec,status,accepted_at,baseline,observation) VALUES(?,?,?,?,?,?,?)',
+                     (grant.player_id, week, encode(spec), status, world.now, encode(baseline), encode(baseline)))
+        return spec, baseline
+
+
 def seed_paid_week(world, *, tiers):
     with world.fx.reader.grant(world.fx.actor) as grant:
         spec = next(s for s in candidates.list_candidates(grant) if s['category'] == 'replay')

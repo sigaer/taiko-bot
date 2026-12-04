@@ -407,6 +407,16 @@ class BatchStore:
                 return []
             return [dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery WHERE growth IS NOT NULL ORDER BY id')]
 
+    def legacy_delivery_time(self, action):
+        """Historical exposure proof; assignment alone is never delivery."""
+        if not self.exists():
+            return None
+        with self._transaction(read=True) as db:
+            row = db.execute("SELECT json_extract(body,'$.timestamp') FROM events WHERE batch=? AND action=? "
+                             "AND type='RecommendationDelivered' ORDER BY rowid LIMIT 1",
+                             (action['batchId'], action['actionId'])).fetchone()
+            return row[0] if row else None
+
     def deliver(self, batch_id, action_ids, *, timestamp=None, record_sheet=False, growth=None):
         """Record the delivered actions once per batch, including a late transport receipt."""
         timestamp = timestamp or _time()

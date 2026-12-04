@@ -4,7 +4,7 @@
 
 | 范围 | 可重复命令／证据 | 结果 |
 | --- | --- | --- |
-| 持续目标、跨周、并发、冻结快照、延迟同步 | `qa.sh test --continuous-only`，`qa-007a00acc504` | 34 项通过 |
+| 持续目标、跨周、并发、冻结快照、延迟同步 | `qa.sh test --continuous-only`，`qa-fb230e3c6eca` | 37 项通过 |
 | 双图与两种 QQ 适配器、失败和恢复 | `qa.sh test --rotation-only`，`qa-e7200297733a` | 14 项通过 |
 | 推荐图、进展区分、每模块 4 行、真实送达清单 | `qa.sh test --sheet-only`，`qa-e8cd884cc51e` | 27 项通过 |
 | 旧资产事务、账号撤销、原生 QQ matcher | `qa.sh test --patterns=test_vertical.py,test_qq_route.py,test_legacy_ledger.py`，`qa-b8e04ed0fb2d` | 17 项通过 |
@@ -29,3 +29,5 @@
 ## 实际官 Bot 与生产
 
 本表是合成可重复验证，不等于客户端验收。Owner 反馈“已收到，一切正常”时生产仍为 0.38.1，故仅记录为原版本官 Bot 链路反馈。0.39.0 的实际两图送达、客户端反馈、真实 Makina 入账与旧资产保全须在发布后单独填写，禁止沿用旧反馈冒充。
+
+迁移补验：旧 offered 条目必须有 RecommendationDelivered 事实才导入，开始时间不得早于真实送达；旧明确 accepted 目标保留原始 spec、baseline、开始时间。旧未送达条目仅保留历史，不成为持续目标。三项专门用例与其余跨周用例共 37 项通过。

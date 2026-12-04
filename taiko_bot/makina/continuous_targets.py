@@ -1,5 +1,6 @@
 """Persistent recommendation goals: no week, renewal, fixed count or Monday expiry."""
 import json
+from datetime import datetime
 
 from . import candidates, evidence
 from .adaptive import goal_key
@@ -43,12 +44,19 @@ def adopt(conn, grant, now):
         spec = json.loads(old['spec'])
         if old['accepted_at'] is None:
             continue
+        started = old['accepted_at']
+        if old['status'] != 'accepted':
+            batch = getattr(grant, '_batch', None)
+            sent = batch.legacy_delivery_time(spec['action']) if batch and spec.get('action') else None
+            if sent is None:
+                continue  # Old offered rows could have been generated before a failed send.
+            started = max(started, int(datetime.fromisoformat(sent).timestamp()))
         status = 'accepted' if old['status'] == 'accepted' else 'offered'
         conn.execute('INSERT INTO practice_target(id,player,goal_key,spec,status,started_at,baseline,created_at,legacy_id,reason,grade) '
                      'VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(player,goal_key) DO NOTHING',
-                     (old['id'], player, key(spec), old['spec'], status, old['accepted_at'], old['baseline'],
+                     (old['id'], player, key(spec), old['spec'], status, started, old['baseline'],
                       old['accepted_at'], old['id'], old['reason'], old['grade']))
-        _chart(conn, player, spec['chart'], old['accepted_at'], json.loads(old['baseline']),
+        _chart(conn, player, spec['chart'], started, json.loads(old['baseline']),
                json.loads(old['observation'] or old['baseline']))
     conn.execute('INSERT INTO continuous_adoption VALUES(?,?)', (player, now))
 

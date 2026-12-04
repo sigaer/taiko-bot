@@ -63,6 +63,34 @@ class WeekContinuityTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_observation'), [(0,)])
         self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
 
+    def test_legacy_offered_but_never_delivered_goal_is_not_adopted(self):
+        from legacy_fixture import seed_started_goal
+        w = self.world(delivered=False)
+        seed_started_goal(w, 'offered')
+        self.sheet()
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_target'), [(0,)])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_observation'), [(0,)])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM mission'), [(1,)])
+
+    def test_explicitly_accepted_legacy_goal_preserves_original_spec_and_baseline(self):
+        from legacy_fixture import seed_started_goal
+        from taiko_bot.makina.ledger import encode
+        w = self.world(delivered=False)
+        spec, baseline = seed_started_goal(w, 'accepted')
+        self.sheet()
+        self.assertEqual(self.sql('SELECT spec,baseline,started_at FROM practice_target'),
+                         [(encode(spec), encode(baseline), w.now)])
+
+    def test_legacy_offered_goal_starts_no_earlier_than_its_actual_delivery(self):
+        from legacy_fixture import seed_started_goal
+        w = self.world(delivered=False)
+        spec, baseline = seed_started_goal(w, 'offered')
+        sent_at = w.now+10
+        w.fx.store.deliver(spec['action']['batchId'], [spec['action']['actionId']], timestamp=iso(sent_at))
+        w.now += 20
+        self.sheet()
+        self.assertEqual(self.sql('SELECT started_at FROM practice_target'), [(sent_at,)])
+
     def test_acknowledged_receipt_recovers_after_sync_interruption(self):
         w = self.world()
         # Receipt is durable; no Makina transaction has happened yet.
