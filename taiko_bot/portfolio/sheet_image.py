@@ -256,14 +256,15 @@ def _panel(image, draw, assets, section, y, heading, *, settlement=False):
     band = y + BAND / 2
     _write(draw, left + PAD, band, MODULE_LABELS[module], heading, WHITE, stroke=5)
     more = getattr(section, 'more', 0)
-    notes = (['本轮结算'] if settlement else ['候选不足'] if len(cards) - len(done) < DISPLAY_LIMIT else [])
+    notes = ([f'已完成 {len(done)} · 有进展 {len(cards)-len(done)}'] if settlement else
+             ['候选不足'] if len(cards) - len(done) < DISPLAY_LIMIT else [])
     if more:
         notes.append(f'另有 {more} 首记录' if settlement else f'另有 {more} 首达成')
     note = ' · '.join(notes) or MODULE_NOTES[module]
     _write(draw, right - PAD, band, note, _font(26, True), WHITE, align='right', stroke=3, stroke_fill=TEXT_MAIN)
 
     if not cards:
-        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '本轮暂无已完成项' if settlement else '这一类暂时没有合适的歌', _font(28), TEXT_SUB, align='centre')
+        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '本轮暂无完成或新进展' if settlement else '这一类暂时没有合适的歌', _font(28), TEXT_SUB, align='centre')
     top = y + BAND + INSET
     title_x = left + PAD + TAG_WIDTH + TITLE_GAP
     for index, card in enumerate(cards):

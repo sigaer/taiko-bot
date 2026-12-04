@@ -172,9 +172,11 @@ class PresentationTests(unittest.TestCase):
             png = render_image(previous)
         texts = Counter(c.args[2] for c in draw.call_args_list)
         self.assertIn('推荐歌曲 · 结算', texts)
-        self.assertNotIn('比上次 +2,350', texts)
-        self.assertTrue(all(c.done for section in previous.sections for c in section.cards))
-        self.assertNotIn(actions[1]['actionId'], {c.action_id for section in previous.sections for c in section.cards})
+        self.assertIn('有进展 · 分数 +2,350', texts)
+        progressed = [c for section in previous.sections for c in section.cards if not c.done]
+        self.assertEqual([c.action_id for c in progressed], [actions[1]['actionId']])
+        self.assertFalse(progressed[0].rewarded)
+        self.assertIn('已完成 3 · 有进展 1', texts)
         self.assertNotIn('换歌请发送「推荐歌曲 换一批」', texts)
         if os.environ.get('QA_EVIDENCE_DIR'):
             output = Path(os.environ['QA_EVIDENCE_DIR'])
@@ -184,15 +186,37 @@ class PresentationTests(unittest.TestCase):
         with Image.open(BytesIO(png)) as image:
             self.assertEqual(image.width, 1080)
 
-    def test_pending_progressed_and_unavailable_items_never_appear_as_completed(self):
+    def test_progress_is_visible_but_has_no_completion_or_reward_stamp(self):
         actions = batch()['displayActions']
         rows = [dict(action=actions[i], state=state, progress=None) for i, state in enumerate(
             ('pending', 'unavailable', 'achieved'))]
         rows.append(dict(action=actions[3], state='progressed',
                          progress=dict(measure='high_score', before=1, after=2)))
-        sheet = project_settlement(rows)
-        self.assertEqual([c.action_id for section in sheet.sections for c in section.cards], [actions[2]['actionId']])
+        sheet = project_settlement(rows, paid={actions[2]['chart_id'], actions[3]['chart_id']})
+        cards = [c for section in sheet.sections for c in section.cards]
+        self.assertEqual([c.action_id for c in cards], [actions[2]['actionId'], actions[3]['actionId']])
+        self.assertTrue(cards[0].done and cards[0].rewarded)
+        self.assertFalse(cards[1].done or cards[1].rewarded)
+        self.assertEqual(cards[1].progress, '有进展 · 分数 +1')
         self.assertEqual(sheet.action_ids, ())
+
+    def test_progress_only_picture_reports_progress_without_award_stamps(self):
+        actions = batch()['displayActions']
+        rows = [dict(action=actions[0], state='progressed',
+                     progress=dict(measure='high_score', before=897650, after=900000)),
+                dict(action=actions[12], state='progressed',
+                     progress=dict(measure='ng_cnt', before=5, after=2))]
+        picture = project_settlement(rows)
+        self.assertEqual(picture.rewards, 0)
+        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
+                patch.object(sheet_image, '_icon', return_value=None):
+            render_image(picture)
+        texts = Counter(c.args[2] for c in draw.call_args_list)
+        self.assertIn('有进展 · 分数 +2,350', texts)
+        self.assertIn('有进展 · 不可 5 → 2', texts)
+        self.assertIn('已完成 0 · 有进展 1', texts)
+        self.assertNotIn('达成', texts)
+        self.assertNotIn(sheet_image.REWARDED, texts)
 
     def test_legacy_excess_settlement_records_still_have_at_most_four_rows(self):
         model = batch()['displayActions'][0]

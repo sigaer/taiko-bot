@@ -265,3 +265,36 @@ class RotationRoute(unittest.TestCase):
         assert_budget(12, 100, 100, 80)
         self.call()  # neither another rotation nor repeated sync creates extra rewards
         assert_budget(12, 100, 100, 80)
+
+    def test_three_completed_and_two_progressing_goals_are_distinct_and_only_verified_practice_is_paid(self):
+        from experience import iso
+        from test_native import action
+        pool = [action(i) for i in (2, 10, 12)]
+        pool += [dict(action(i), module='flag', kind='flag_jinya', goal='取得金雅', target=950000,
+                      lifecycle=dict(field='best_score_rank', threshold=5)) for i in (1, 4)]
+        world = self.native_world(pool=pool)
+        self.call('query')
+        world.now += 120
+        for row in world.rows:
+            if row['song_no'] in (2, 10, 12):
+                row.update(stage_cnt=row['stage_cnt']+1, high_score=970000, update_datetime=iso(world.now-20))
+            elif row['song_no'] in (1, 4):
+                # Measurable score progress alone does not prove a newly completed practice.
+                row.update(high_score=850000, update_datetime=iso(world.now-20))
+        world.publish(world.now-5)
+        self.current, self.publication = world.fx.current, world.fx.publication
+        self.call()
+        result = self.rendered[-2]
+        cards = [c for section in result.sections for c in section.cards]
+        self.assertEqual(sum(c.done for c in cards), 3)
+        self.assertEqual(sum(bool(c.progress) for c in cards), 2)
+        self.assertTrue(all(not c.rewarded for c in cards if c.progress))
+        self.assertEqual(self.sent[-2:], [b'settlement', b'new'])
+        with sqlite3.connect(world.path) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity').fetchone()[0], 3)
+            self.assertEqual(conn.execute('SELECT SUM(raw),SUM(exp),SUM(sand) FROM reward').fetchone(), (25, 10, 10))
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM practice_target WHERE status='completed' "
+                "AND json_extract(spec,'$.behavior_category')='score_growth'").fetchone()[0], 3)
+        previous = world.engine.rebuild(world.fx.player)
+        self.call()
+        self.assertEqual(world.engine.rebuild(world.fx.player), previous)

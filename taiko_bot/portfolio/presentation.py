@@ -69,7 +69,7 @@ class BotCard(ChartCard):
 
 @dataclass(frozen=True)
 class BotSection(Section):
-    more: int = 0  # achieved rows beyond the ones shown
+    more: int = 0  # settlement records beyond the ones shown
 
 
 @dataclass(frozen=True)
@@ -177,14 +177,26 @@ def project_bot(batch):
     return BotSheet(tuple(BotSection(s.module, s.cards) for s in _sections(batch, _bot_card)))
 
 
+def _progress_label(change):
+    before, after = change['before'], change['after']
+    if change['measure'] == 'high_score':
+        return f'有进展 · 分数 +{after-before:,}'
+    measure = {'ng_cnt': '不可', 'ok_cnt+ng_cnt': '可与不可'}[change['measure']]
+    return f'有进展 · {measure} {before} → {after}'
+
+
 def project_settlement(rows, *, paid=()):
-    """Only completed goals appear; pending targets and weekly budget remain live."""
+    """Show achieved goals and measurable progress, without treating progress as completion."""
     groups = {module: [] for module in QUOTAS}
     for row in rows:
-        if row['state'] != 'achieved':
-            continue
         action = row['action']
-        groups[action['module']].append(replace(_done_card(action), rewarded=action['chart_id'] in paid))
+        if row['state'] == 'achieved':
+            card = replace(_done_card(action), rewarded=action['chart_id'] in paid)
+        elif row['state'] == 'progressed':
+            card = replace(_bot_card(action), progress=_progress_label(row['progress']))
+        else:
+            continue
+        groups[action['module']].append(card)
     for cards in groups.values():
         cards.sort(key=lambda card: (not card.done, not card.rewarded))
     return BotSheet(tuple(BotSection(module, tuple(cards[:DISPLAY_LIMIT]), more=max(0, len(cards)-DISPLAY_LIMIT)) for module, cards in groups.items()),
