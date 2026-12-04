@@ -113,12 +113,19 @@ def home(c, screen):
     used = c.paragraph(x, y + 50, f'{week.start} 至 {week.end} · {week.phase}', 26, MUTED, width=inner - 280, line=36)
     y += max(80, 50 + used) + 28
     y = _stages(c, x, y, inner, week)
+    if screen.continuous:
+        y += 24
+        y += c.paragraph(x, y, f'本周奖励机会 {screen.opportunities_used}/{screen.opportunities_limit} · '
+                         f'剩余 {max(0, screen.opportunities_limit-screen.opportunities_used)} 次',
+                         28, BODY, width=inner, line=42)
+        y += 12
+        y += c.paragraph(x, y, copy.CONTINUOUS_NOTE, 26, MUTED, width=inner, line=38)
     y += 32
     used = c.pill(x, y, f'练习方向 · {screen.focus}', TEAL, MINT, h=52, pad=22)
-    c.pill(x + used + 16, y, f'任务强度 · {screen.intensity}', TEAL, MINT, h=52, pad=22)
+    c.pill(x + used + 16, y, f'{"练习强度" if screen.continuous else "任务强度"} · {screen.intensity}', TEAL, MINT, h=52, pad=22)
     y += 52 + 40
     _card(c, mark, top, y, 32)
-    return _footer(c, y, copy.HOME_HINT)
+    return _footer(c, y, copy.HOME_HINT.replace('本周练习', '持续练习') if screen.continuous else copy.HOME_HINT)
 
 
 def _practice(c, y, row, badge_fill, badge_text):

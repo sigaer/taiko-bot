@@ -6,7 +6,7 @@ from .controls import PRACTICE_PAGE_SIZE, listed_practices, controls_for
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
-NOTE = '目标持续保留；同谱每周至多奖励一次。超出额度仍记录成长、皇冠与成就。'
+NOTE = copy.CONTINUOUS_NOTE
 NAV = (('查看持续练习', 'makina 任务'), ('本周额度', 'makina 周计划'), ('返回主页', 'makina'))
 
 
@@ -23,6 +23,7 @@ def render(screen):
               f'剩余 {max(0, screen.opportunities_limit-screen.opportunities_used)} 次')
     page, notice = screen.page, copy.notice_text(screen.notice)
     caption = ''
+    scene, original_card = None, None
     if page in ('practices', 'practice_buttons', 'commissions'):
         rows = listed_practices(replace(screen, page='practices'))
         start = (screen.page_index-1)*PRACTICE_PAGE_SIZE
@@ -62,6 +63,9 @@ def render(screen):
     else:
         reply = original(replace(screen, continuous=False))
         text, controls, caption = reply.text, reply.controls, reply.caption
+        # The old settlement scene does not draw the independent allowance.
+        scene = replace(reply.screen, continuous=True) if reply.screen is not None and page != 'settle' else None
+        original_card = reply.card
         if page in ('home', 'settle'):
             text += '\n' + budget + '\n' + NOTE
     controls = tuple(dict.fromkeys((_labels(label), command) for label, command in controls
@@ -75,6 +79,12 @@ def render(screen):
     title, _, body = text.partition('\n')
     # Rendering precisely this DTO copy keeps the image and text fallback consistent.
     card = None if page in ('purchase_result', 'wear_result') else Card(title, '', (Panel('', '', body),))
+    if original_card is not None:
+        panels = tuple(replace(p, label=_labels(p.label), title=_labels(p.title), body=_labels(p.body))
+                       for p in original_card.panels)
+        if page in ('home', 'settle'):
+            panels += (Panel('本周额度', budget, NOTE),)
+        card = replace(original_card, title=_labels(original_card.title), subtitle=_labels(original_card.subtitle), panels=panels)
     check_visible(text, controls)
     check_visible(caption)
-    return RenderedReply(text, controls, card, caption)
+    return RenderedReply(text, controls, card, caption, scene)
