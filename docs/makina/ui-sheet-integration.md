@@ -1,6 +1,6 @@
-# 0.37.0 真希奈 UI 与推荐长图整合候选
+# 0.37.0 真希奈 UI 与推荐长图整合
 
-分支：`candidate/makina-ui-recommendation-integration`。保留两个来源分支的完整提交历史：
+整合提交 `3d15c8a1faa9bd61a537c5507c2e1714a18e5cc2` 已合入 `main`，原候选分支为 `candidate/makina-ui-recommendation-integration`。保留两个来源分支的完整提交历史：
 
 - 主线基点：`e12cb35f2df96f597bf9ff420225e7f70f4f0df0`。
 - 真希奈 UI 2.0：`71231ea4d9cf8558f8b9b7d4735bc17b07e872f9`。
@@ -32,4 +32,19 @@ git diff --check
 - wheel 使用临时构建环境、已有离线 `setuptools 84.0.0` 和 `packaging 26.3` 构建，仅安装到 QA 临时目录。117 个相关模块、JSON 和 PNG 与源码逐字节一致，安装态导入和角色素材加载通过。
 - wheel SHA-256：`bbe44e64f999bfeb62787fd90385f1d0689c033f7f7eb6394dd0f48b9cf6acf2`。构建、安装及 4 张合成预览证据：`/var/tmp/taiko-makina-qa-vault/runs/qa-2a90e799a8ff/evidence`。已目视核对固定与起点待确认详情图。
 
-未部署、未创建正式 Release、未发送真实 QQ 消息。手机聊天中缩放后的清晰度与实际响应速度尚待真实 QQ 验收；Hiroba 两次完整快照等业务约束仍以来源分支规则为准。
+## 生产部署
+
+2026-12-04 10:13（Asia/Shanghai）经用户授权，使用上述已验证 wheel、标准 `scripts/install_release.sh` 和既有 memory 隔离包装安装正式发行环境，随后执行：
+
+```bash
+TAIKO_DEPLOY_BOT_ONLY=1 bash scripts/deploy_taiko.sh 0.37.0 0
+```
+
+环境变量在 memory 包装器内部传入。部署脚本退出 0，`/opt/taiko-bot/current` 指向 `/opt/taiko-bot/releases/0.37.0`，旧 Bot PID 已退出。只重启 Bot；Viewer、公共 API、同步接收器、歌曲更新与推荐 Bridge 的 PID 保持不变，所有服务 active。
+
+- 安装前逐文件核对 wheel 与主线源码，依赖锁中除 taiko-bot 外的版本均与原线上一致；安装后合成出图 3 张通过。
+- 首次部署前检查发现当日公共曲库版本已前进。通过现有 `catalog_material --prepare` 维护命令刷新派生缓存，4,784 张谱面全部复用既有结果，节奏证据 1,435 张；只读检查随后通过，没有重算玩家推荐或改写成绩。
+- 健康接口 HTTP 200，14/14 原连接恢复，启动日志错误 0，`NRestarts=0`。604 个安装文件与验收 wheel 逐字节一致，`pip check` 通过；配置文件哈希保持不变。
+- 安装与合成出图：`/var/tmp/taiko-makina-qa-vault/runs/qa-3ad69ae8301e/evidence`（该轮末尾记录首次曲库版本检查失败）。索引维护：`qa-695438c9d924`；标准部署：`qa-9a753a2eb6e4`；部署后完整验收：`/var/tmp/taiko-makina-qa-vault/runs/qa-6d3ba36257a0/evidence/acceptance.json`。
+
+未创建正式 GitHub Release、未主动发送真实 QQ 消息。手机聊天中缩放后的清晰度与实际响应速度尚待用户实际操作确认；Hiroba 两次完整快照等业务约束仍以来源分支规则为准。

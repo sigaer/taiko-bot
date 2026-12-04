@@ -1,6 +1,6 @@
 # Makina UI 2.0（候选）
 
-原始 UI 分支 `candidate/makina-ui-2` 基于 `main` `e12cb35`，只改展示层。现已在 `candidate/makina-ui-recommendation-integration` 与推荐长图及练习自动开始、自动结算整合；行为和联合验收见 [整合说明](ui-sheet-integration.md)。未部署，未切换生产默认。
+原始 UI 分支 `candidate/makina-ui-2` 基于 `main` `e12cb35`，只改展示层。现已与推荐长图及练习自动开始、自动结算整合并合入主线，于 2026-12-04 以 0.37.0 部署；行为、联合验收和部署记录见 [整合说明](ui-sheet-integration.md)。
 
 ## 页面范围
 
