@@ -203,8 +203,7 @@ class LegacyLedger(unittest.TestCase):
             checks.append(True)
             if len(checks) == 2:
                 raise PermissionError('account changed')
-        with patch('taiko_bot.makina.engine.candidates.list_candidates',return_value=[]), \
-             patch('taiko_bot.makina.engine.refresh'):
+        with patch('taiko_bot.makina.engine.candidates.list_candidates',return_value=[]):
             with self.assertRaises(PermissionError):
                 self.engine.execute(self.grant,now=100,validate=validate)
         with sqlite3.connect(self.path) as c:

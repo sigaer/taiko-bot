@@ -1,0 +1,9 @@
+{
+  "version": "makina.continuous-rewards/1.0.0",
+  "approval": "Owner Approved",
+  "opportunities": 12,
+  "growth_cap": 100,
+  "exp_cap": 100,
+  "sand_cap": 80,
+  "growth_version": "fixed-weekly-opportunities/1"
+}

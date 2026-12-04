@@ -60,8 +60,9 @@ class RegisteredRoute(unittest.TestCase):
                 self.assertIn('[CQ:image', bot.sent[-1])
                 self.assertIn('累计经验 0', replies[-1])
                 bot.fail = True
+                before = world.fx.store.events()
                 await message('真希奈 委托')
-                self.assertFalse(any(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()))
+                self.assertEqual(world.fx.store.events(), before)
                 bot.fail = False
                 await message('真希奈 委托')
                 self.assertTrue(any(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()))
@@ -108,20 +109,21 @@ class RegisteredRoute(unittest.TestCase):
                     raise FinishedException()
 
             transport = OfficialTransport()
+            before = world.fx.store.events()
             async def send(text, verify, *, controls=()):
                 await makina.send_verified(helpers, transport, event, text, verify, controls=controls)
             with self.assertRaises(NativeReadError):
                 asyncio.run(world.command('真希奈 委托', send))
             self.assertEqual(proactive, [])
-            self.assertEqual(world.fx.store.events(), [])
+            self.assertEqual(world.fx.store.events(), before)
             world.fx.state.virtual = False
             transport.change_binding = False
             asyncio.run(world.command('真希奈 委托', send))
             self.assertEqual(len(proactive), 1)
             self.assertIn('合成曲', proactive[0])
-            with sqlite3.connect(world.path) as db:
-                commissions = db.execute("SELECT COUNT(*) FROM mission "
-                                         "WHERE json_extract(spec,'$.category')='commission'").fetchone()[0]
-            self.assertGreater(commissions, 0)
-            self.assertEqual(sum(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()),
-                             commissions)
+            from taiko_bot.makina.service import _prepare
+            from taiko_bot.makina.qq import parse
+            with world.fx.reader.grant(world.fx.actor) as grant:
+                expected = {action for _, action in _prepare(world.engine, grant, parse('makina 委托'), world.now).shown}
+            self.assertTrue(expected)
+            self.assertTrue(expected <= {e['actionId'] for e in world.fx.store.events() if e['eventType']=='RecommendationDelivered'})

@@ -59,7 +59,7 @@ def _prepare(engine, grant, command: Command, now):
 
 
 def settle_for_sheet(reader, actor, player, engine, now):
-    """Start and settle the owner's practices for the recommendation sheet about to be sent.
+    """Settle existing practices and recover durable acknowledged recommendation sheets.
 
     Returns the charts rewarded at this score version. A sheet for any account
     other than the actor's own selected one changes nothing.

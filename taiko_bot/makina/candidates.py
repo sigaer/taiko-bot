@@ -54,14 +54,14 @@ def _commission_kind(action):
     return 'growth'
 
 
-def list_candidates(grant):
+def list_candidates(grant, *, cards=None, observations=None):
     # Owner orders cards as displayed. The frozen goal and lifecycle travel
     # together, including after its batch is rotated away.
-    cards = tuple(card for card in grant.actions() if _display_contract(card, grant))
+    cards = tuple(card for card in (grant.actions() if cards is None else cards) if _display_contract(card, grant))
     displayed = {c['chartId'] for c in cards}
     charts = grant.eligible.intersection(displayed)
     chart_cards = {chart: next(card for card in cards if card['chartId'] == chart) for chart in charts}
-    observations = capture_many(grant, charts)
+    observations = capture_many(grant, charts) if observations is None else observations
     families = {c['chartId'].partition(':course:')[0]: c['family'] for c in cards if c.get('family')}
     pool, counts, seen = [], Counter(), set()
 

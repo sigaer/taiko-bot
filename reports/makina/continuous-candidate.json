@@ -1,0 +1,294 @@
+{
+  "assumptions": "定向可达性和购买力复算，不是群体收益预测；使用 Owner Approved 周奖励参数；商品价格不变",
+  "buying_power": [
+    {
+      "id": "first_explorer",
+      "weeks_at_12": 1,
+      "weeks_at_6": 3
+    },
+    {
+      "id": "rhythm_roamer",
+      "weeks_at_12": 1,
+      "weeks_at_6": 4
+    },
+    {
+      "id": "steady_scorer",
+      "weeks_at_12": 2,
+      "weeks_at_6": 5
+    },
+    {
+      "id": "specialist_researcher",
+      "weeks_at_12": 2,
+      "weeks_at_6": 6
+    },
+    {
+      "id": "crown_chaser",
+      "weeks_at_12": 2,
+      "weeks_at_6": 8
+    },
+    {
+      "id": "night_drummer",
+      "weeks_at_12": 4,
+      "weeks_at_6": 13
+    },
+    {
+      "id": "melody_keeper",
+      "weeks_at_12": 5,
+      "weeks_at_6": 17
+    },
+    {
+      "id": "groove_archivist",
+      "weeks_at_12": 6,
+      "weeks_at_6": 23
+    },
+    {
+      "id": "aurora_performer",
+      "weeks_at_12": 8,
+      "weeks_at_6": 30
+    }
+  ],
+  "mapping": [
+    {
+      "exp": 0,
+      "growth": 0,
+      "opportunities": 0,
+      "plays": 0,
+      "sand": 0,
+      "tiers": 0
+    },
+    {
+      "exp": 0,
+      "growth": 8,
+      "opportunities": 1,
+      "plays": 1,
+      "sand": 0,
+      "tiers": 0
+    },
+    {
+      "exp": 0,
+      "growth": 16,
+      "opportunities": 2,
+      "plays": 2,
+      "sand": 0,
+      "tiers": 0
+    },
+    {
+      "exp": 10,
+      "growth": 25,
+      "opportunities": 3,
+      "plays": 3,
+      "sand": 10,
+      "tiers": 1
+    },
+    {
+      "exp": 10,
+      "growth": 33,
+      "opportunities": 4,
+      "plays": 4,
+      "sand": 10,
+      "tiers": 1
+    },
+    {
+      "exp": 25,
+      "growth": 41,
+      "opportunities": 5,
+      "plays": 5,
+      "sand": 20,
+      "tiers": 2
+    },
+    {
+      "exp": 25,
+      "growth": 50,
+      "opportunities": 6,
+      "plays": 6,
+      "sand": 20,
+      "tiers": 2
+    },
+    {
+      "exp": 25,
+      "growth": 58,
+      "opportunities": 7,
+      "plays": 7,
+      "sand": 20,
+      "tiers": 2
+    },
+    {
+      "exp": 45,
+      "growth": 66,
+      "opportunities": 8,
+      "plays": 8,
+      "sand": 35,
+      "tiers": 3
+    },
+    {
+      "exp": 45,
+      "growth": 75,
+      "opportunities": 9,
+      "plays": 9,
+      "sand": 35,
+      "tiers": 3
+    },
+    {
+      "exp": 70,
+      "growth": 83,
+      "opportunities": 10,
+      "plays": 10,
+      "sand": 55,
+      "tiers": 4
+    },
+    {
+      "exp": 70,
+      "growth": 91,
+      "opportunities": 11,
+      "plays": 11,
+      "sand": 55,
+      "tiers": 4
+    },
+    {
+      "exp": 100,
+      "growth": 100,
+      "opportunities": 12,
+      "plays": 12,
+      "sand": 80,
+      "tiers": 5
+    },
+    {
+      "exp": 100,
+      "growth": 100,
+      "opportunities": 12,
+      "plays": 13,
+      "sand": 80,
+      "tiers": 5
+    },
+    {
+      "exp": 100,
+      "growth": 100,
+      "opportunities": 12,
+      "plays": 14,
+      "sand": 80,
+      "tiers": 5
+    }
+  ],
+  "old_rule": "makina.economy/1.0.1",
+  "policy": {
+    "approval": "Owner Approved",
+    "exp_cap": 100,
+    "growth_cap": 100,
+    "growth_version": "fixed-weekly-opportunities/1",
+    "opportunities": 12,
+    "sand_cap": 80,
+    "version": "makina.continuous-rewards/1.0.0"
+  },
+  "scenarios": [
+    {
+      "approved": {
+        "exp": 100,
+        "growth": 100,
+        "opportunities": 12,
+        "sand": 80,
+        "tiers": 5
+      },
+      "charts": 12,
+      "name": "普通玩家：12 张回访",
+      "old": {
+        "cycle_quality": "insufficient",
+        "exp": 0,
+        "normalized_growth": 100,
+        "raw_cap": 10,
+        "raw_earned": 10,
+        "sand": 0
+      }
+    },
+    {
+      "approved": {
+        "exp": 100,
+        "growth": 100,
+        "opportunities": 12,
+        "sand": 80,
+        "tiers": 5
+      },
+      "charts": 12,
+      "name": "高阶玩家：12 张个人最佳目标",
+      "old": {
+        "cycle_quality": "insufficient",
+        "exp": 0,
+        "normalized_growth": 100,
+        "raw_cap": 9,
+        "raw_earned": 9,
+        "sand": 0
+      }
+    },
+    {
+      "approved": {
+        "exp": 70,
+        "growth": 91,
+        "opportunities": 11,
+        "sand": 55,
+        "tiers": 4
+      },
+      "charts": 11,
+      "name": "旧满额混合计划：12 项、11 张谱面",
+      "old": {
+        "cycle_quality": "full",
+        "exp": 100,
+        "normalized_growth": 100,
+        "raw_cap": 53,
+        "raw_earned": 53,
+        "sand": 80
+      }
+    }
+  ],
+  "shop": [
+    {
+      "id": "first_explorer",
+      "name": "初次探索者",
+      "price": 60
+    },
+    {
+      "id": "rhythm_roamer",
+      "name": "节奏漫游者",
+      "price": 80
+    },
+    {
+      "id": "steady_scorer",
+      "name": "稳定推分者",
+      "price": 100
+    },
+    {
+      "id": "specialist_researcher",
+      "name": "专项研究员",
+      "price": 120
+    },
+    {
+      "id": "crown_chaser",
+      "name": "皇冠追逐者",
+      "price": 160
+    },
+    {
+      "id": "night_drummer",
+      "name": "夜色鼓手",
+      "price": 260
+    },
+    {
+      "id": "melody_keeper",
+      "name": "旋律收藏家",
+      "price": 340
+    },
+    {
+      "id": "groove_archivist",
+      "name": "节奏档案师",
+      "price": 460
+    },
+    {
+      "id": "aurora_performer",
+      "name": "星光演奏者",
+      "price": 600
+    }
+  ],
+  "shop_count": 9,
+  "shop_total": 2180,
+  "whole_catalog_weeks": {
+    "at_12": 28,
+    "at_6": 109
+  }
+}

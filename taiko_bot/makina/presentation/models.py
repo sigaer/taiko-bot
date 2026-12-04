@@ -24,6 +24,7 @@ class PracticeDisplay:
     exposure_eligible: bool = False
     level: str = '成长训练'
     started: bool = False
+    reward_opportunity: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +175,9 @@ class ScreenDisplay:
     preference_saved: bool = False
     collection: CollectionDisplay = CollectionDisplay()
     legacy: LegacyDisplay = LegacyDisplay()
+    continuous: bool = False
+    opportunities_used: int = 0
+    opportunities_limit: int = 12
 
 
 @dataclass(frozen=True, slots=True)

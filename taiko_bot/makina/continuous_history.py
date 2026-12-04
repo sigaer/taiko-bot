@@ -1,0 +1,31 @@
+"""Verified continuous facts consumed by the existing achievements and album."""
+import json
+
+from taiko_bot.portfolio.acceptance import digest
+
+
+def records(conn, player):
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='practice_event'").fetchone():
+        return
+    plays = {}
+    for row in conn.execute('SELECT * FROM practice_event WHERE player=? ORDER BY id', (player,)):
+        spec = json.loads(row['spec'])
+        behavior = spec.get('behavior_category', spec['category'])
+        group = row['chart'], row['publication']
+        if row['kind'] == 'play':
+            plays[group] = behavior
+        elif behavior in ('replay', 'discovery') and plays.get(group) == behavior:
+            continue  # one fact, not an extra completion for a duplicate goal
+        detail = json.loads(row['detail'])
+        commission_key = None
+        if row['kind'] == 'goal' and behavior in ('score_growth', 'specialist', 'crown'):
+            action = spec.get('action') or {}
+            commission_key = digest([row['chart'], behavior, (spec.get('predicate') or {}).get('lifecycle'),
+                                     action.get('kind'), action.get('trainingStage')])
+        yield dict(id='continuous/'+str(row['id']), event_id=row['id'], week=row['reward_week'],
+                   spec=row['spec'], grade=row['grade'], occurred_at=row['occurred_at'],
+                   interval_start=row['interval_start'], interval_end=row['interval_end'],
+                   baseline=None, observation=None, continuous=True,
+                   reference='continuous/'+digest(group), commission_key=commission_key,
+                   crown_stages=detail.get('crowns', ()),
+                   crowns=['fc' if stage == 2 else 'df' for stage in detail.get('crowns', ()) if stage in (2, 3)])

@@ -18,7 +18,7 @@ class CommissionSourceTests(unittest.TestCase):
         world = World(temp.name)
         asyncio.run(world.command('我的真希奈'))
         with sqlite3.connect(world.path) as db:
-            mid, raw = db.execute("SELECT id,spec FROM mission WHERE json_extract(spec,'$.category')='commission' "
+            mid, raw = db.execute("SELECT id,spec FROM practice_target WHERE json_extract(spec,'$.category')='score_growth' "
                                   "ORDER BY id LIMIT 1").fetchone()
         self.assertIn('约好了', asyncio.run(world.command(f'真希奈 接受 {mid}')))
         world.play()
@@ -52,11 +52,11 @@ class CommissionSourceTests(unittest.TestCase):
                                           (old['batchId'],))
                 asyncio.run(w.command('真希奈 结算'))
                 with sqlite3.connect(w.path) as db:
-                    status, reason = db.execute("SELECT status,reason FROM mission WHERE id=?", (mid,)).fetchone()
-                    self.assertIn(status, ('replaced', 'invalid'))
-                    self.assertIn('授权记录缺失', reason)
+                    status, reason = db.execute("SELECT status,reason FROM practice_target WHERE id=?", (mid,)).fetchone()
+                    self.assertIn(status, ('accepted', 'invalid'))
+                    self.assertNotEqual(status, 'completed')
                     self.assertEqual(db.execute("SELECT COUNT(*) FROM reward").fetchone()[0], 0)
-                    self.assertEqual(db.execute("SELECT COUNT(*) FROM evidence_event WHERE achieved").fetchone()[0], 0)
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM practice_event WHERE kind='goal'").fetchone()[0], 0)
 
     def test_owner_read_error_rolls_back_and_original_assignment_survives_new_batch(self):
         w, mid, old = self.accept()
@@ -65,9 +65,9 @@ class CommissionSourceTests(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 asyncio.run(w.command('真希奈 结算'))
         with sqlite3.connect(w.path) as db:
-            self.assertEqual(db.execute("SELECT status FROM mission WHERE id=?", (mid,)).fetchone()[0], 'accepted')
+            self.assertEqual(db.execute("SELECT status FROM practice_target WHERE id=?", (mid,)).fetchone()[0], 'accepted')
             self.assertEqual(db.execute("SELECT COUNT(*) FROM reward").fetchone()[0], 0)
         asyncio.run(w.command('真希奈 结算'))
         with sqlite3.connect(w.path) as db:
-            self.assertEqual(db.execute("SELECT status FROM mission WHERE id=?", (mid,)).fetchone()[0], 'completed')
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM reward WHERE mission_id=?", (mid,)).fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT status FROM practice_target WHERE id=?", (mid,)).fetchone()[0], 'completed')
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM practice_event WHERE target_id=? AND kind='goal'", (mid,)).fetchone()[0], 1)

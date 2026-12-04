@@ -130,6 +130,9 @@ def _render(screen):
 def render(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina renderer requires a ScreenDisplay DTO')
+    if screen.continuous:
+        from .continuous import render as render_continuous
+        return render_continuous(screen)
     page = collection.PAGES.get(screen.page) or legacy.PAGES.get(screen.page)
     if screen.page == 'home':
         p, week = screen.profile, screen.week
@@ -182,5 +185,7 @@ def render(screen):
 
 
 def help_reply():
-    check_visible(copy.HELP, HOME)
-    return RenderedReply(copy.HELP, HOME)
+    controls = tuple((label.replace('本周练习', '持续练习').replace('本周计划', '本周额度'), command)
+                     for label, command in HOME if '本周委托' not in label)
+    check_visible(copy.HELP, controls)
+    return RenderedReply(copy.HELP, controls)

@@ -2,6 +2,8 @@
 from collections import Counter
 from copy import deepcopy
 from io import BytesIO
+import os
+from pathlib import Path
 import re
 from types import SimpleNamespace
 import unittest
@@ -12,7 +14,7 @@ from PIL import Image, ImageDraw
 from taiko_application.commands import CommandContext
 from taiko_application.commands.recommendation import RecommendationRequest, prepare_recommendation
 from taiko_bot.portfolio.contracts import QUOTAS
-from taiko_bot.portfolio.presentation import BotCard, parse_request, project_bot, project_viewer, render_image
+from taiko_bot.portfolio.presentation import BotCard, parse_request, project_bot, project_settlement, project_viewer, render_image
 from taiko_bot.portfolio.viewer_detail import project_detail
 from taiko_bot.portfolio import sheet_image
 from taiko_bot.runtime.player.center.recommendation_support.aliases import DIM_MAP
@@ -151,103 +153,78 @@ class PresentationTests(unittest.TestCase):
         texts = Counter(c.args[2] for c in draw.call_args_list)
         self.assertEqual((texts['未知档 → 神秘档'], texts['粉雅 → 紫雅'], texts['鬼★9'], texts['★9']), (1, 0, 0, 16))
 
-    def test_previous_sheet_outcomes_song_ids_and_progress(self):
+    def test_settlement_and_new_sheet_never_combine_old_and_new_rows(self):
         b = batch()
-        for number, item in enumerate(b['displayActions'], start=101):
-            item['chart_id'] = f'song:{number}:course:4'
-        shown = {a['actionId']: a for a in b['displayActions']}
-        before = project_bot(b)
-        self.assertIsInstance(before.sections[0].cards[0], BotCard)
-        self.assertEqual(before.sections[0].cards[0].song_id, '105')
-        self.assertFalse(before.rewards or any(c.done or c.progress or c.rewarded for s in before.sections for c in s.cards))
-
-        def earlier(module, number, **fields):
-            row = dict(shown[f'{module}/0'], actionId=f'old-{module}', chart_id=f'song:{number}:course:4',
-                       title=f'上次 {module}', evidence={'private': True})
-            row.update(fields)
-            return dict(action=row, state='achieved', progress=None)
-
-        b['recap'] = [
-            earlier('pb', 901, target=905000), earlier('flag', 902), earlier('crown', 903),
-            earlier('specialist', 904, goal='练习手速 · 挑战'),
-            dict(action=shown['pb/1'], state='progressed', progress=dict(measure='high_score', before=897650, after=900000)),
-            dict(action=shown['crown/2'], state='progressed', progress=dict(measure='ng_cnt', before=5, after=2)),
-            dict(action=shown['crown/3'], state='progressed', progress=dict(measure='ok_cnt+ng_cnt', before=30, after=12)),
-            # Progress on a chart that this batch no longer shows has no row to mark.
-            dict(action=dict(shown['flag/0'], chart_id='song:999:course:4'), state='progressed',
-                 progress=dict(measure='high_score', before=1, after=2))]
-        original = deepcopy(b)
-        # Makina paid three charts at this update: two stamped rows and one that is not on the sheet.
-        sheet = project_bot(b, paid=frozenset({'song:901:course:4', 'song:903:course:4', 'song:555:course:4'}))
-        self.assertEqual(b, original)
-        self.assertNotIn('private', repr(sheet))
-        self.assertEqual((sheet.rewards, project_bot(b).rewards), (3, 0))
-        self.assertEqual({c.action_id for s in sheet.sections for c in s.cards if c.rewarded}, {'old-pb', 'old-crown'})
-        self.assertFalse(any(c.rewarded for s in project_bot(b).sections for c in s.cards))
-        self.assertCountEqual(sheet.action_ids, shown)
-        done = {s.module: [c for c in s.cards if c.done] for s in sheet.sections}
-        self.assertEqual({m: [(c.action_id, c.lines) for c in cards] for m, cards in done.items()},
-                         dict(pb=[('old-pb', ('905,000',))], flag=[('old-flag', ('紫雅',))],
-                              specialist=[('old-specialist', ('手速',))], crown=[('old-crown', ('全连',))]))
-        for section in sheet.sections:
-            self.assertEqual([c.done for c in section.cards], [True] + [False] * 4)
-        self.assertEqual({c.action_id: c.progress for s in sheet.sections for c in s.cards if c.progress},
-                         {'pb/1': '比上次 +2,350', 'crown/2': '不可 5 → 2', 'crown/3': '可与不可 30 → 12'})
-
-        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
-                patch.object(sheet_image, '_icon', side_effect=stub_icon) as icons:
-            png = render_image(sheet)
-        texts = Counter(c.args[2] for c in draw.call_args_list)
-        with Image.open(BytesIO(png)) as image:
-            self.assertEqual(image.size, (1080, 2802 + 4 * sheet_image.DONE_ROW + 56))
-            for call in draw.call_args_list:
-                surface, (x, y), text, font, *_ = call.args
-                self.assertGreaterEqual(x, 0)
-                self.assertLessEqual(x + sheet_image._width(text, font), surface._image.width)
-        self.assertEqual([texts[f'ID {number}'] for number in range(101, 117)], [1] * 16)
-        self.assertFalse(any(text.startswith('ID 90') for text in texts))  # stamped rows carry no lookup ID
-        self.assertEqual((texts['比上次 +2,350'], texts['不可 5 → 2'], texts['可与不可 30 → 12']), (1, 1, 1))
-        self.assertEqual((texts['905,000'], texts['手速'], texts[sheet_image.REWARD_NOTE.format(3)]), (1, 1, 1))
-        self.assertEqual(texts[sheet_image.REWARDED], 2)
-        self.assertNotIn('候选不足', texts)
-        self.assertFalse(any(text.startswith('另有') for text in texts))
-        icon = sheet_image.ROOT / 'assets/icons'
-        requested = Counter(c.args for c in icons.call_args_list)
-        self.assertEqual(requested[(icon / 'dani/2.png', 66, False, True)], 4)
-        self.assertEqual((requested[(icon / 'rank/7.png', 48, False, True)],
-                          requested[(icon / 'crown/full.png', 48, False, True)]), (1, 1))
-        positions = {c.args[2]: c.args[1][1] for c in draw.call_args_list}
-        for module in QUOTAS:  # an achieved row leads its module
-            self.assertLess(positions[f'上次 {module}'], positions[f'测试谱 {module}-0'])
-            self.assertGreater(positions[f'上次 {module}'], positions[sheet_image.MODULE_LABELS[module]])
-
-        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
-                patch.object(sheet_image, '_icon', return_value=None):
-            render_image(project_bot(b))
-        texts = Counter(c.args[2] for c in draw.call_args_list)
-        self.assertEqual((texts['达成'], texts['紫雅'], texts['全连'], texts[sheet_image.REWARDED]), (4, 1, 1, 0))
-        self.assertFalse(any('真希奈' in text for text in texts))
-
-    def test_a_module_leads_with_at_most_four_achieved_rows(self):
-        b = batch()
-        model = next(a for a in b['displayActions'] if a['module'] == 'pb')
-        b['recap'] = [dict(action=dict(model, actionId=f'old-{n}', chart_id=f'song:{900 + n}:course:4', title=f'上次 {n}'),
-                           state='achieved', progress=None) for n in range(6)]
-        sheet = project_bot(b, paid=frozenset({'song:905:course:4'}))
-        pb = next(s for s in sheet.sections if s.module == 'pb')
-        # The rewarded row is kept even though it was achieved last; two rows are only counted.
-        self.assertEqual([c.action_id for c in pb.cards if c.done], ['old-5', 'old-0', 'old-1', 'old-2'])
-        self.assertEqual(([c.done for c in pb.cards], pb.more), ([True] * 4 + [False] * 4, 2))
-        self.assertEqual([s.more for s in sheet.sections if s.module != 'pb'], [0, 0, 0])
-        self.assertCountEqual(sheet.action_ids, [a['actionId'] for a in b['displayActions']])
+        actions = b['displayActions']
+        rows = [dict(action=a, state='achieved', progress=None) for a in actions]
+        rows[1] = dict(action=actions[1], state='progressed',
+                       progress=dict(measure='high_score', before=897650, after=900000))
+        previous = project_settlement(rows, paid={actions[0]['chart_id']})
+        new = project_bot(dict(b, recap=rows))
+        self.assertEqual(previous.action_ids, ())
+        self.assertTrue(previous.settlement)
+        self.assertFalse(new.settlement)
+        self.assertTrue(all(len(s.cards)<=4 for s in (*previous.sections, *new.sections)))
+        self.assertFalse(any(c.done or c.progress or c.rewarded for s in new.sections for c in s.cards))
+        self.assertCountEqual(new.action_ids, [a['actionId'] for a in actions])
         with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
                 patch.object(sheet_image, '_icon', side_effect=stub_icon):
-            png = render_image(sheet)
+            png = render_image(previous)
         texts = Counter(c.args[2] for c in draw.call_args_list)
-        self.assertEqual((texts['另有 2 首达成'], texts[sheet_image.MODULE_NOTES['pb']]), (1, 0))
-        self.assertEqual((texts['上次 4'], texts['上次 3'], texts['上次 5']), (0, 0, 1))
+        self.assertIn('推荐歌曲 · 结算', texts)
+        self.assertIn('有进展 · 分数 +2,350', texts)
+        progressed = [c for section in previous.sections for c in section.cards if not c.done]
+        self.assertEqual([c.action_id for c in progressed], [actions[1]['actionId']])
+        self.assertFalse(progressed[0].rewarded)
+        self.assertIn('已完成 3 · 有进展 1', texts)
+        self.assertNotIn('换歌请发送「推荐歌曲 换一批」', texts)
+        if os.environ.get('QA_EVIDENCE_DIR'):
+            output = Path(os.environ['QA_EVIDENCE_DIR'])
+            with patch.object(sheet_image, '_icon', return_value=None):
+                (output/'recommendation-settlement.png').write_bytes(render_image(previous))
+                (output/'recommendation-new.png').write_bytes(render_image(new))
         with Image.open(BytesIO(png)) as image:
-            self.assertEqual(image.size, (1080, 2802 + 4 * sheet_image.DONE_ROW + 56))
+            self.assertEqual(image.width, 1080)
+
+    def test_progress_is_visible_but_has_no_completion_or_reward_stamp(self):
+        actions = batch()['displayActions']
+        rows = [dict(action=actions[i], state=state, progress=None) for i, state in enumerate(
+            ('pending', 'unavailable', 'achieved'))]
+        rows.append(dict(action=actions[3], state='progressed',
+                         progress=dict(measure='high_score', before=1, after=2)))
+        sheet = project_settlement(rows, paid={actions[2]['chart_id'], actions[3]['chart_id']})
+        cards = [c for section in sheet.sections for c in section.cards]
+        self.assertEqual([c.action_id for c in cards], [actions[2]['actionId'], actions[3]['actionId']])
+        self.assertTrue(cards[0].done and cards[0].rewarded)
+        self.assertFalse(cards[1].done or cards[1].rewarded)
+        self.assertEqual(cards[1].progress, '有进展 · 分数 +1')
+        self.assertEqual(sheet.action_ids, ())
+
+    def test_progress_only_picture_reports_progress_without_award_stamps(self):
+        actions = batch()['displayActions']
+        rows = [dict(action=actions[0], state='progressed',
+                     progress=dict(measure='high_score', before=897650, after=900000)),
+                dict(action=actions[12], state='progressed',
+                     progress=dict(measure='ng_cnt', before=5, after=2))]
+        picture = project_settlement(rows)
+        self.assertEqual(picture.rewards, 0)
+        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
+                patch.object(sheet_image, '_icon', return_value=None):
+            render_image(picture)
+        texts = Counter(c.args[2] for c in draw.call_args_list)
+        self.assertIn('有进展 · 分数 +2,350', texts)
+        self.assertIn('有进展 · 不可 5 → 2', texts)
+        self.assertIn('已完成 0 · 有进展 1', texts)
+        self.assertNotIn('达成', texts)
+        self.assertNotIn(sheet_image.REWARDED, texts)
+
+    def test_legacy_excess_settlement_records_still_have_at_most_four_rows(self):
+        model = batch()['displayActions'][0]
+        rows = [dict(action=dict(model, actionId=f'old-{i}'), state='achieved', progress=None) for i in range(6)]
+        sheet = project_settlement(rows)
+        self.assertLessEqual(max(len(s.cards) for s in sheet.sections), 4)
+        self.assertEqual(sum(s.more for s in sheet.sections), 2)
+        self.assertEqual(sheet.action_ids, ())
 
     def test_viewer_data_and_filtered_expansion_preserve_frozen_material(self):
         b = batch()
