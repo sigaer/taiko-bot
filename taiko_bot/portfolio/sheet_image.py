@@ -263,7 +263,7 @@ def _panel(image, draw, assets, section, y, heading, *, settlement=False):
     _write(draw, right - PAD, band, note, _font(26, True), WHITE, align='right', stroke=3, stroke_fill=TEXT_MAIN)
 
     if not cards:
-        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '这一类尚无上轮推荐记录' if settlement else '这一类暂时没有合适的歌', _font(28), TEXT_SUB, align='centre')
+        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '本轮暂无已完成项' if settlement else '这一类暂时没有合适的歌', _font(28), TEXT_SUB, align='centre')
     top = y + BAND + INSET
     title_x = left + PAD + TAG_WIDTH + TITLE_GAP
     for index, card in enumerate(cards):

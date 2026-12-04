@@ -172,7 +172,9 @@ class PresentationTests(unittest.TestCase):
             png = render_image(previous)
         texts = Counter(c.args[2] for c in draw.call_args_list)
         self.assertIn('推荐歌曲 · 结算', texts)
-        self.assertIn('比上次 +2,350', texts)
+        self.assertNotIn('比上次 +2,350', texts)
+        self.assertTrue(all(c.done for section in previous.sections for c in section.cards))
+        self.assertNotIn(actions[1]['actionId'], {c.action_id for section in previous.sections for c in section.cards})
         self.assertNotIn('换歌请发送「推荐歌曲 换一批」', texts)
         if os.environ.get('QA_EVIDENCE_DIR'):
             output = Path(os.environ['QA_EVIDENCE_DIR'])
@@ -181,6 +183,16 @@ class PresentationTests(unittest.TestCase):
                 (output/'recommendation-new.png').write_bytes(render_image(new))
         with Image.open(BytesIO(png)) as image:
             self.assertEqual(image.width, 1080)
+
+    def test_pending_progressed_and_unavailable_items_never_appear_as_completed(self):
+        actions = batch()['displayActions']
+        rows = [dict(action=actions[i], state=state, progress=None) for i, state in enumerate(
+            ('pending', 'unavailable', 'achieved'))]
+        rows.append(dict(action=actions[3], state='progressed',
+                         progress=dict(measure='high_score', before=1, after=2)))
+        sheet = project_settlement(rows)
+        self.assertEqual([c.action_id for section in sheet.sections for c in section.cards], [actions[2]['actionId']])
+        self.assertEqual(sheet.action_ids, ())
 
     def test_legacy_excess_settlement_records_still_have_at_most_four_rows(self):
         model = batch()['displayActions'][0]

@@ -188,7 +188,7 @@ class RotationRoute(unittest.TestCase):
         self.assertEqual(self.sent, [b'new'])
         self.assertEqual(self.store.events(), before)
 
-    def test_real_makina_settles_once_across_repeated_rotations(self):
+    def native_world(self, *, pool=None):
         from experience import World
         (self.root/'world').mkdir()
         world = World(self.root/'world')
@@ -196,7 +196,7 @@ class RotationRoute(unittest.TestCase):
         self.player = world.fx.player
         self.store = world.fx.store
         self.current, self.publication = world.fx.current, world.fx.publication
-        self.pool = [dict(a, currentScore=820000, status='当前分数') for a in world.pool()]
+        self.pool = [dict(a, currentScore=820000, status='当前分数') for a in (pool or world.pool())]
         self.eligible = {a['chart_id'] for a in self.pool}
         self.fake_entry.create_provider = lambda:world.fx.provider
         world.fx.provider.verify = lambda _:self.verify()
@@ -205,6 +205,10 @@ class RotationRoute(unittest.TestCase):
         self.stack.enter_context(patch.object(self.route, 'time', lambda:world.now))
         self.stack.enter_context(patch.dict(os.environ, {'TAIKO_MAKINA_STATE':str(world.path.parent)}))
         self.settle_patch.stop()
+        return world
+
+    def test_real_makina_settles_once_across_repeated_rotations(self):
+        world = self.native_world()
         self.call('query')
         world.play()
         self.current, self.publication = world.fx.current, world.fx.publication
@@ -217,3 +221,47 @@ class RotationRoute(unittest.TestCase):
         with sqlite3.connect(world.path) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM mission').fetchone()[0], 0)
             self.assertEqual(conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity').fetchone()[0], 9)
+
+    def test_partial_batches_and_late_completed_old_targets_share_one_week_budget(self):
+        from experience import World, iso
+        pool = World.pool(spare=True)
+        first, second = pool[:6], pool[6:12]
+        world = self.native_world(pool=first)
+        self.eligible = {f"song:{row['song_no']}:course:4" for row in world.rows}
+        self.call('query')
+
+        def play(cards):
+            charts = {a['chart_id'] for a in cards}
+            world.now += 120
+            for row in world.rows:
+                if f"song:{row['song_no']}:course:4" in charts:
+                    row.update(stage_cnt=row['stage_cnt']+1, high_score=970000, best_score_rank=5,
+                               clear_cnt=row['clear_cnt']+1, full_combo_cnt=row['full_combo_cnt']+1,
+                               update_datetime=iso(world.now-20))
+            world.publish(world.now-5)
+            self.current, self.publication = world.fx.current, world.fx.publication
+
+        def assert_budget(used, growth, exp, sand):
+            with sqlite3.connect(world.path) as conn:
+                self.assertEqual(conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity').fetchone()[0], used)
+                self.assertEqual(conn.execute('SELECT SUM(raw),SUM(exp),SUM(sand) FROM reward').fetchone(), (growth, exp, sand))
+                self.assertEqual(conn.execute('SELECT COUNT(*) FROM weekly_reward_budget').fetchone()[0], 1)
+
+        play(first[:3])
+        self.pool = [dict(a, currentScore=820000, status='当前分数') for a in second]
+        self.call()
+        assert_budget(3, 25, 10, 10)
+        self.assertEqual(sum(len(s.cards) for s in self.rendered[-2].sections), 3)
+        self.assertTrue(all(c.done for section in self.rendered[-2].sections for c in section.cards))
+        with sqlite3.connect(world.path) as conn:
+            self.assertGreater(conn.execute("SELECT COUNT(*) FROM practice_target WHERE status='offered'").fetchone()[0], 0)
+
+        play(second)
+        self.call()
+        assert_budget(9, 75, 45, 35)
+        # The old first batch was rotated away; its unfinished goals still count when completed later.
+        play(first[3:])
+        self.call()
+        assert_budget(12, 100, 100, 80)
+        self.call()  # neither another rotation nor repeated sync creates extra rewards
+        assert_budget(12, 100, 100, 80)

@@ -115,17 +115,6 @@ def _done_card(action):
     return BotCard(**_identity(action), lines=(line,), done=True)
 
 
-_MISSES = {'ng_cnt': '不可', 'ok_cnt+ng_cnt': '可与不可'}
-
-
-def _progress(row):
-    change = row['progress']
-    before, after = change['before'], change['after']
-    if change['measure'] == 'high_score':
-        return f'比上次 +{after - before:,}'
-    return f"{_MISSES[change['measure']]} {before} → {after}"
-
-
 @dataclass(frozen=True)
 class ViewerCard(ChartCard):
     module: str
@@ -189,14 +178,13 @@ def project_bot(batch):
 
 
 def project_settlement(rows, *, paid=()):
-    """A separate read-only picture of the last acknowledged sheet."""
+    """Only completed goals appear; pending targets and weekly budget remain live."""
     groups = {module: [] for module in QUOTAS}
     for row in rows:
+        if row['state'] != 'achieved':
+            continue
         action = row['action']
-        card = _done_card(action) if row['state'] == 'achieved' else _bot_card(action)
-        progress = _progress(row) if row['state'] == 'progressed' else {
-            'pending': '尚未确认新进展', 'unavailable': '当前无法继续核验'}.get(row['state'])
-        groups[action['module']].append(replace(card, progress=progress, rewarded=action['chart_id'] in paid))
+        groups[action['module']].append(replace(_done_card(action), rewarded=action['chart_id'] in paid))
     for cards in groups.values():
         cards.sort(key=lambda card: (not card.done, not card.rewarded))
     return BotSheet(tuple(BotSection(module, tuple(cards[:DISPLAY_LIMIT]), more=max(0, len(cards)-DISPLAY_LIMIT)) for module, cards in groups.items()),
