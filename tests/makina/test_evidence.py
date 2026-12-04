@@ -3,7 +3,8 @@ import unittest
 
 from taiko_bot.portfolio.outcomes import CUMULATIVE
 from taiko_bot.makina.candidates import invalid_reason, list_candidates
-from taiko_bot.makina.evidence import advance, capture, normalize, accept_reason
+from taiko_bot.makina.evidence import advance, capture, accept_reason, source_time, crown_stage
+from taiko_bot.makina.continuous_evidence import attendance, achievement
 
 CHART = 'song:9:course:4'
 ACCEPTED = '2026-12-01T10:00:00+08:00'
@@ -51,7 +52,11 @@ def spec(g, category, kind=None):
 
 
 def check(s, a, p, n):
-    return normalize(s, a, p, n, ACCEPTED, START, END, NOW)
+    start, now = (int(source_time(v).timestamp()) for v in (ACCEPTED, NOW))
+    play = attendance(p, n, start, now)
+    proof = achievement(s, a, p, n, start, play)
+    return dict(proof or {}, achieved=proof is not None, grade=proof['grade'] if proof else 'Unknown',
+                occurred_at=proof['occurred_at'] if proof else None, observed_crown=crown_stage(n) if proof else None)
 
 
 class MakinaEvidence(unittest.TestCase):
@@ -110,7 +115,7 @@ class MakinaEvidence(unittest.TestCase):
         new.current['_meta']['synced_at'] = '2026-12-09T10:00:00+08:00'
         self.assertTrue(check(s, a, a, capture(s, new))['achieved'])
         new.current['songs'][0]['update_datetime'] = END
-        self.assertFalse(check(s, a, a, capture(s, new))['achieved'])
+        self.assertTrue(check(s, a, a, capture(s, new))['achieved'])
 
     def test_hiroba_requires_fresh_chart_baseline_and_bounded_interval(self):
         old = grant(source='hiroba')
@@ -122,7 +127,7 @@ class MakinaEvidence(unittest.TestCase):
         post = advance(a, first)
         result = check(s, a, post, second)
         self.assertEqual((result['grade'], result['occurred_at'], result['achieved']), ('B', None, True))
-        for bad in (dict(lastPlayAt=first['lastPlayAt']), dict(syncedAt=END, lastPlayAt=END),
+        for bad in (dict(lastPlayAt=first['lastPlayAt']),
                     dict(state='missing'), dict(parent='other')):
             self.assertEqual(check(s, a, post, dict(second, **bad))['grade'], 'Unknown')
         stale = advance(a, dict(first, lastPlayAt=a['lastPlayAt']))
@@ -206,25 +211,21 @@ class MakinaEvidence(unittest.TestCase):
         self.assertFalse(check(s, a, a, dict(n, catalog='another', rawChart='unrelated'))['achieved'])
 
     def test_stale_postweek_publication_then_late_wahlap_report(self):
-        from taiko_bot.makina.evidence import window_exhausted
         old = grant()
         s = spec(old, 'score_growth')
         a = capture(s, old)
         stale = grant(2)
         stale.current['_meta']['synced_at'] = '2026-12-07 02:01:00'
         previous = advance(a, capture(s, stale))
-        self.assertFalse(window_exhausted(s, a, previous, END))
         n = grant(3, stage_cnt=9, high_score=900100, update_datetime='2026-12-06 22:01:00')
         n.current['_meta']['synced_at'] = '2026-12-09 07:00:00'
         self.assertTrue(check(s, a, previous, capture(s, n))['achieved'])
 
-    def test_rotation_and_premet_only_on_positive_source_observation(self):
-        from taiko_bot.makina.evidence import superseded_reason
+    def test_missing_or_premet_goals_cannot_start_new_targets(self):
         old = grant()
         s = spec(old, 'score_growth')
-        for change in (grant(2), grant(2, rows=[]), grant(2, high_score=None)):
-            self.assertIsNone(superseded_reason(s, change))
-        self.assertIsNotNone(superseded_reason(s, grant(2, stage_cnt=9, high_score=900001)))
+        for change in (grant(2, rows=[]), grant(2, high_score=None), grant(2, stage_cnt=9, high_score=900001)):
+            self.assertIsNotNone(accept_reason(s, capture(s, change)))
 
     def test_clock_precision_and_catalog_identity(self):
         old = grant()

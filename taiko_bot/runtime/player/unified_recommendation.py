@@ -17,10 +17,11 @@ from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
 from taiko_bot.portfolio.inputs import shelf
 from taiko_bot.portfolio.monitor import PublicationMonitor
-from taiko_bot.portfolio.presentation import parse_request, project_bot, render_image
+from taiko_bot.portfolio.presentation import parse_request, project_bot, project_settlement, render_image
 from taiko_bot.portfolio.publications import catch_up
 from taiko_bot.portfolio.service import query
 from . import entry
+from .recommendation_rotation import ContinueDelivery
 
 
 def locations():
@@ -115,8 +116,29 @@ async def handle(operation, private, provider, matcher, event, monitor):
         catch_up(root, userdata, songs, player, through=publication['sequence'])
         batch = query(root, player, publication, current, songs, provider.recommendation_observed_at,
                       operation=operation, verify=verify)
-        return project_bot(batch, paid=_settle_makina(actor, player, root, userdata, songs)), batch['batchId']
+        _settle_makina(actor, player, root, userdata, songs)
+        return project_bot(batch), batch['batchId']
 
+    if owner and operation == 'rotate':
+        try:
+            def previous_result():
+                verify()
+                current = thaw(private.current)
+                catch_up(root, userdata, songs, player, through=publication['sequence'])
+                paid = _settle_makina(actor, player, root, userdata, songs)
+                rows = batches.settlement(current, publication['commitId'], shelf(songs), verify=verify)
+                return project_settlement(rows, paid=paid)
+            previous = await asyncio.to_thread(previous_result)
+            previous_image = await asyncio.to_thread(render_image, previous)
+            verify()
+        except PermissionError:
+            raise
+        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, PublicationError, subprocess.SubprocessError) as error:
+            logger.warning('Recommendation settlement unavailable: {}', type(error).__name__)
+            return await send_text('上一轮推荐暂时无法结算，请稍后重试换一批。')
+        transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
+        # A failed/unknown first send stops here. No rotation or new delivery.
+        await _send_sheet(ContinueDelivery(transport), event, previous_image, None)
     try:
         sheet, batch_id = await asyncio.to_thread(load)
         if owner:
@@ -124,6 +146,8 @@ async def handle(operation, private, provider, matcher, event, monitor):
         if sheet is not None:
             image = await asyncio.to_thread(render_image, sheet)
             verify()
+    except PermissionError:
+        raise
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, PublicationError, subprocess.SubprocessError) as error:
         logger.warning('Recommendation batch unavailable: {}', type(error).__name__)
         return await send_text('当前成绩的推荐材料暂不可用，请稍后重新查询。')
@@ -131,6 +155,6 @@ async def handle(operation, private, provider, matcher, event, monitor):
     if sheet is None:
         return await send_text('该玩家还没有可查看的当前推荐。')
 
-    receipt = partial(batches.deliver, batch_id, sheet.action_ids) if batch_id else None
+    receipt = partial(batches.deliver, batch_id, sheet.action_ids, record_sheet=True) if batch_id else None
     transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
     await _send_sheet(transport, event, image, receipt)

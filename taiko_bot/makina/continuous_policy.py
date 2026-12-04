@@ -1,4 +1,4 @@
-"""Explicit review-only economy candidate; production rules.v1.json stays immutable."""
+"""Numeric review candidate only; the continuous model is the sole implementation."""
 from dataclasses import asdict, dataclass
 
 

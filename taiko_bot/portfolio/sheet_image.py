@@ -29,7 +29,7 @@ RULE = (*TEXT_MAIN, 30)
 ADVANCE = '#2B9A58'
 REWARD = '#F2B211'
 REWARDED = '奖励已发放'
-REWARD_NOTE = '本次更新完成 {} 项真希奈练习，奖励已发放'
+REWARD_NOTE = '此成绩版本已有 {} 张谱面获得真希奈奖励'
 
 MODULE_LABELS = {**LABELS, 'pb': '刷分'}
 MODULE_NOTES = {'pb': '刷新自己的最高分', 'flag': '再升一档成绩徽章', 'specialist': '针对一项能力练习', 'crown': '拿下更高一级皇冠'}
@@ -236,7 +236,7 @@ def _height(section):
     return BAND + (rows or ROW) + 2 * INSET
 
 
-def _panel(image, draw, assets, section, y, heading):
+def _panel(image, draw, assets, section, y, heading, *, settlement=False):
     module, cards = section.module, section.cards
     left, right = MARGIN, WIDTH - MARGIN
     height = _height(section)
@@ -256,14 +256,14 @@ def _panel(image, draw, assets, section, y, heading):
     band = y + BAND / 2
     _write(draw, left + PAD, band, MODULE_LABELS[module], heading, WHITE, stroke=5)
     more = getattr(section, 'more', 0)
-    notes = ['候选不足'] if len(cards) - len(done) < DISPLAY_LIMIT else []
+    notes = (['本轮结算'] if settlement else ['候选不足'] if len(cards) - len(done) < DISPLAY_LIMIT else [])
     if more:
-        notes.append(f'另有 {more} 首达成')
+        notes.append(f'另有 {more} 首记录' if settlement else f'另有 {more} 首达成')
     note = ' · '.join(notes) or MODULE_NOTES[module]
     _write(draw, right - PAD, band, note, _font(26, True), WHITE, align='right', stroke=3, stroke_fill=TEXT_MAIN)
 
     if not cards:
-        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '这一类暂时没有合适的歌', _font(28), TEXT_SUB, align='centre')
+        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '这一类尚无上轮推荐记录' if settlement else '这一类暂时没有合适的歌', _font(28), TEXT_SUB, align='centre')
     top = y + BAND + INSET
     title_x = left + PAD + TAG_WIDTH + TITLE_GAP
     for index, card in enumerate(cards):
@@ -300,16 +300,16 @@ def render_image(sheet, *, assets=None):
         draw = ImageDraw.Draw(image, 'RGBA')
         image.paste(_pattern(assets, 'original-bg', (WIDTH, HEADER), '#FF7A33'))
         draw.rectangle((0, HEADER - EDGE, WIDTH, HEADER - 1), fill=BLACK)
-        _write(draw, WIDTH / 2, (HEADER - EDGE) / 2, '推荐歌曲', ImageFont.truetype(display, 84), WHITE,
+        _write(draw, WIDTH / 2, (HEADER - EDGE) / 2, '推荐歌曲 · 结算' if getattr(sheet, 'settlement', False) else '推荐歌曲', ImageFont.truetype(display, 70 if getattr(sheet, 'settlement', False) else 84), WHITE,
                align='centre', stroke=6)
         heading = ImageFont.truetype(display, 50)
         y = HEADER + GAP
         for section in sheet.sections:
-            y = _panel(image, draw, assets, section, y, heading) + GAP
+            y = _panel(image, draw, assets, section, y, heading, settlement=getattr(sheet, 'settlement', False)) + GAP
         if rewards:
             _write(draw, WIDTH / 2, y + 22, REWARD_NOTE.format(rewards), _font(28, True), TEXT_MAIN, align='centre')
             y += 56
-        hint, font = '换歌请发送「推荐歌曲 换一批」', _font(28, True)
+        hint, font = ('结算已完成，接下来是新的推荐' if getattr(sheet, 'settlement', False) else '换歌请发送「推荐歌曲 换一批」'), _font(28, True)
         half, cy = round(_width(hint, font) / 2) + 40, y + (height - y) // 2 - 6
         _round(image, (WIDTH // 2 - half, cy - 34, WIDTH // 2 + half, cy + 34), 34, TEXT_MAIN)
         _write(draw, WIDTH / 2, cy, hint, font, WHITE, align='centre')

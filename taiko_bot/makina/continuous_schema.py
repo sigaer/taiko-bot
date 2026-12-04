@@ -1,4 +1,4 @@
-"""Additive candidate tables: goals have no week; evidence and budgets are immutable."""
+"""Additive continuous-goal tables: goals have no week; evidence and budgets are immutable."""
 
 DDL = (
     """CREATE TABLE continuous_adoption (

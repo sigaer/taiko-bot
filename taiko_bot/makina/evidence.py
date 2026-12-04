@@ -1,12 +1,9 @@
 """Chart-scoped Makina observations. All clocks refer to native source data."""
-from datetime import datetime
 import re
-from .reason_codes import reason_code
 
-from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.crown import FIELDS as CROWN_FIELDS, next_crown
 from taiko_bot.portfolio.outcomes import (
-    CUMULATIVE, carry_counter_epochs, goal_state, observe, source_interval_delta, source_time as parse_source_time,
+    CUMULATIVE, carry_counter_epochs, goal_state, observe, source_time as parse_source_time,
 )
 
 
@@ -66,10 +63,6 @@ def _child(left, right):
     return (type(left['sequence']) is int and type(right['sequence']) is int
             and left['sequence'] + 1 == right['sequence'] and right['parent'] == left['publication']
             and left['publication'] != right['publication'])
-
-
-def _clock(value):
-    return value if isinstance(value, datetime) and value.tzinfo else source_time(value)
 
 
 def _fresh_capture(previous, current):
@@ -169,94 +162,3 @@ def accept_reason(candidate, current_capture):
         if already is not False:
             return '接受前目标已达成' if already else '目标状态不明'
     return None
-
-
-def superseded_reason(candidate, grant):
-    item = capture(candidate, grant)
-    if (not _complete_counters(item) or item['source'] != candidate['source']
-            or (candidate.get('raw_chart') and item['rawChart'] != candidate['raw_chart'])):
-        return None
-    if candidate['category'] == 'discovery' and item['record']['stage_cnt'] > 0:
-        return '接受前已有游玩记录'
-    if candidate['behavior_category'] in ('score_growth', 'crown') and _met(candidate, item) is True:
-        return '接受前目标已达成'
-    return None
-
-
-def window_exhausted(candidate, accepted, latest, week_end):
-    if not (_complete_counters(latest) and _same_player(accepted, latest) and latest['chart'] == candidate['chart']):
-        return False
-    key = 'lastPlayAt' if latest['source'] == 'wahlap' else 'syncedAt'
-    clock = source_time(latest[key])
-    return clock is not None and _clock(week_end) <= clock <= source_time(latest['syncedAt'])
-
-
-def normalize(candidate, accepted, previous, current, accepted_at, week_start, week_end, now):
-    """Verify one interval. A B-grade result never carries an exact play time or count."""
-    def result(reason, grade='Unknown', achieved=False, occurred=None):
-        crown = achieved and candidate['behavior_category'] == 'crown'
-        stages = [i for i, key in enumerate(CROWN_FIELDS.values(), 1)
-                  if crown and previous['record'][key] == 0 and current['record'][key] > 0]
-        return dict(grade=grade, achieved=achieved, reason=reason, reason_code=reason_code(reason).value,
-                    reference=digest([current['player'], current['chart'], previous['publication'], current['publication']]),
-                    interval_start=previous.get('captureStart') if grade == 'B' else None,
-                    interval_end=current['syncedAt'] if grade == 'B' else None,
-                    occurred_at=occurred.isoformat() if occurred else None,
-                    observed_crown=crown_stage(current) if crown else None, observed_crowns=stages)
-
-    accepted_at, week_start, week_end, now = map(_clock, (accepted_at, week_start, week_end, now))
-    if (None in (accepted_at, week_start, week_end, now) or
-            not week_start <= accepted_at < week_end or accept_reason(candidate, accepted)):
-        return result('接受基线无效')
-    training_first = (_training_without_record(candidate, accepted)
-                      and _training_without_record(candidate, previous) and not previous.get('counterFloor'))
-    if (not all(_same_player(accepted, item) for item in (previous, current)) or not _complete_counters(current)
-            or not (training_first or _complete_counters(previous))):
-        return result('来源不一致或目标记录不完整')
-    if not _child(previous, current) or current['fingerprint'] == previous['fingerprint']:
-        return result('Publication 区间不连续')
-    start, end, initial = (source_time(item['syncedAt']) for item in (previous, current, accepted))
-    if not (initial <= accepted_at and initial <= start < end <= now):
-        return result('同步时段无法核验')
-    # stage_cnt == 1 and a dated play can prove training without claiming
-    # anything about the missing row in the previous source scope.
-    if training_first:
-        delta = 1 if current['record']['stage_cnt'] == 1 else None
-    else:
-        delta = source_interval_delta(previous, current, current['player'])
-    if delta is None or delta <= 0:
-        return result('缺少有效的累计演奏次数增量')
-    if not training_first and any(current['record'][key] - previous['record'][key] > delta
-                                  for key in CROWN_FIELDS.values()):
-        return result('皇冠计数与演奏次数冲突')
-
-    occurred = None
-    behavior = candidate['behavior_category']
-    if current['source'] == 'hiroba':
-        if (previous['publication'] == accepted['publication'] or not previous.get('freshChartSnapshot')
-                or not _fresh_capture(previous, current) or not accepted_at < start < end < week_end
-                or source_time(previous.get('captureStart')) is None
-                or not accepted_at < source_time(previous['captureStart']) <= start):
-            return result('广场需要接受后同周的两次连续完整谱面快照')
-        grade = 'B'
-    else:
-        occurred = source_time(current['lastPlayAt'])
-        previous_play = source_time(previous['lastPlayAt'])
-        if (occurred is None or occurred > end or not accepted_at < occurred < week_end
-                or (previous_play is not None and occurred <= previous_play)
-                or (occurred <= start and (previous_play is None or delta != 1))):
-            return result('国行游玩时间超出可核验时段')
-        if behavior in ('score_growth', 'crown') and delta > 1 and (
-                previous_play is None or previous_play < accepted_at):
-            return result('多次游玩的成绩变更可能早于接受')
-        grade = 'A'
-
-    if behavior == 'discovery':
-        if not known_unplayed(previous) or current['record']['stage_cnt'] != 1:
-            return result('首次游玩时间无法单独核验')
-        achieved = True
-    elif behavior in ('replay', 'specialist'):
-        achieved = True
-    else:
-        achieved = _met(candidate, previous) is False and _met(candidate, current) is True
-    return result('已验证目标' if achieved else '目标尚未迁移', grade, achieved, occurred)

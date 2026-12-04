@@ -119,9 +119,9 @@ class RegisteredRoute(unittest.TestCase):
             asyncio.run(world.command('真希奈 委托', send))
             self.assertEqual(len(proactive), 1)
             self.assertIn('合成曲', proactive[0])
-            with sqlite3.connect(world.path) as db:
-                commissions = db.execute("SELECT COUNT(*) FROM mission "
-                                         "WHERE json_extract(spec,'$.category')='commission'").fetchone()[0]
-            self.assertGreater(commissions, 0)
-            self.assertEqual(sum(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()),
-                             commissions)
+            from taiko_bot.makina.service import _prepare
+            from taiko_bot.makina.qq import parse
+            with world.fx.reader.grant(world.fx.actor) as grant:
+                expected = {action for _, action in _prepare(world.engine, grant, parse('makina 委托'), world.now).shown}
+            self.assertTrue(expected)
+            self.assertEqual({e['actionId'] for e in world.fx.store.events() if e['eventType']=='RecommendationDelivered'}, expected)

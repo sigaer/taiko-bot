@@ -203,8 +203,7 @@ class LegacyLedger(unittest.TestCase):
             checks.append(True)
             if len(checks) == 2:
                 raise PermissionError('account changed')
-        with patch('taiko_bot.makina.weekly_engine.candidates.list_candidates',return_value=[]), \
-             patch('taiko_bot.makina.weekly_engine.refresh'):
+        with patch('taiko_bot.makina.engine.candidates.list_candidates',return_value=[]):
             with self.assertRaises(PermissionError):
                 self.engine.execute(self.grant,now=100,validate=validate)
         with sqlite3.connect(self.path) as c:
@@ -224,7 +223,7 @@ class NativeLegacyTransaction(unittest.TestCase):
                                              full_combo_cnt=1) for i in range(1,amount+1)]))
         def execute():
             with fixture.reader.grant(fixture.actor) as grant, \
-                 patch('taiko_bot.makina.weekly_engine.candidates.list_candidates',return_value=[]):
+                 patch('taiko_bot.makina.engine.candidates.list_candidates',return_value=[]):
                 return GrowthEngine(path).execute(grant,now=1796212800,validate=grant.verify)
         publish(12)
         first = execute()

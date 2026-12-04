@@ -139,29 +139,6 @@ class BatchStore:
                     rotationState=state, displayedHistory=[dict(actionId=e['actionId'], timestamp=e['timestamp'])
                                                            for e in deliveries])
 
-    def _recap(self, db, result, current, timestamp):
-        """Outcomes of the sheet this player received before the current batch. Records nothing."""
-        from .recap import recap
-
-        previous = db.execute(
-            "SELECT * FROM batches b WHERE b.rowid<(SELECT rowid FROM batches WHERE id=?) AND EXISTS("
-            "SELECT 1 FROM events e WHERE e.batch=b.id AND e.type='RecommendationDelivered') "
-            "ORDER BY b.rowid DESC LIMIT 1", (result['batchId'],)).fetchone()
-        if previous is None:
-            return []
-        try:
-            state = json.loads(previous['state'])
-            by_id = {a['actionId']: a for a in json.loads(previous['material'])['candidatePool']}
-            excluded = set(state['invalidated'])
-            delivered = [dict(by_id[e['actionId']], deliveredAt=e['timestamp'])
-                         for e in self._deliveries(db, previous['id']) if e['actionId'] not in excluded]
-            batch = dict(playerId=self.player_id, batchId=previous['id'],
-                         playerSnapshotId=previous['snapshot'], deliveredActions=delivered)
-            return recap(batch, json.loads(previous['baseline']), current, result['playerSnapshotId'], timestamp)
-        except (KeyError, ValueError, TypeError):
-            # The recap decorates the sheet. An unreadable older batch must not block the current one.
-            return []
-
     def _settle(self, db, row, current, source_id, timestamp, sequence):
         from .outcomes import observe, settle
 
@@ -274,7 +251,6 @@ class BatchStore:
                 if changed:
                     db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
                 result = self._view(db, row, material, state)
-            result['recap'] = self._recap(db, result, current, timestamp)
             if verify:
                 verify()
             captured_sequence = row['sequence'] if same else sequence
@@ -420,9 +396,10 @@ class BatchStore:
         batch = self._current_display_batch(snapshot_id, fingerprint, eligible)
         return project_bot(batch) if batch is not None else None
 
-    def deliver(self, batch_id, action_ids, *, timestamp=None):
+    def deliver(self, batch_id, action_ids, *, timestamp=None, record_sheet=False):
         """Record the delivered actions once per batch, including a late transport receipt."""
         timestamp = timestamp or _time()
+        action_ids = tuple(dict.fromkeys(action_ids))
         with self._transaction() as db:
             row = _by_id(db, batch_id)
             state = json.loads(row['state'])
@@ -442,6 +419,20 @@ class BatchStore:
                 if latest['id'] != batch_id or a['actionId'] in invalidated:
                     _record(db, self._event(batch_id, a, 'GoalSuperseded', latest['snapshot'], timestamp,
                                             dict(reason='expired_before_delivery', sourcePublication=latest['snapshot'])))
+            if record_sheet:
+                from .sheet_history import save
+                save(db, batch_id, tuple(action_ids), timestamp)
+
+    def settlement(self, current, publication, eligible, *, verify):
+        """Read the last successfully sent sheet; never rotate or record delivery."""
+        verify()
+        if not self.exists():
+            return []
+        from .sheet_history import summarize
+        with self._transaction(read=True) as db:
+            result = summarize(db, self.player_id, current, publication, _time(), eligible)
+            verify()
+        return result
 
     def detail(self, batch_id, action_id, *, provider, prepared, eligible):
         """Expand one visible card with the host's current recommendation read grant."""

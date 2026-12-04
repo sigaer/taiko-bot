@@ -1,7 +1,7 @@
-"""Additive planning state. The original ledger remains readable by the rollback release."""
+"""Preferences and archived legacy schema; no weekly mission writer."""
 import json
 
-from .adaptive import CONFIG, level
+from .adaptive import CONFIG
 from .ledger import activity, encode
 
 DDL = (
@@ -44,40 +44,3 @@ def set_preference(conn, player, week, verb, choice, now):
                      'practice_focus=excluded.practice_focus,challenge_intensity=excluded.challenge_intensity,'
                      'preference_updated_at=excluded.preference_updated_at', (player, *updated, now))
         activity(conn, player, week, 'PreferencesUpdated', now, verb, encode(updated))
-
-
-def history(conn, player, week):
-    # Skip empty cycles. Abandonment is relevant to repetition, never ability.
-    # Every practice now starts when issued, so a start no longer shows intent:
-    # the player tried one by keeping it, or by a verified play of its chart.
-    tried = '''(EXISTS (SELECT 1 FROM activity a WHERE a.player=m.player AND a.mission_id=m.id
-        AND a.kind='MissionAccepted') OR EXISTS (SELECT 1 FROM evidence_event e
-        WHERE e.player=m.player AND e.mission_id=m.id AND e.grade IN ('A','B')))'''
-    engaged = f'''({tried} OR status='abandoned' OR EXISTS (
-        SELECT 1 FROM activity a WHERE a.player=m.player AND a.mission_id=m.id AND a.kind='MissionAbandoned'))'''
-    rows = conn.execute(f"""SELECT week,spec,status,{tried} AS tried,EXISTS(
-        SELECT 1 FROM evidence_event e WHERE e.player=m.player AND e.mission_id=m.id AND achieved=1 AND grade IN ('A','B')
-        ) AS verified FROM mission m WHERE player=? AND week IN (
-        SELECT DISTINCT week FROM mission m WHERE player=? AND week<? AND {engaged} ORDER BY week DESC LIMIT ?
-        ) AND {engaged} ORDER BY week,id""",
-        (player, player, week, CONFIG['history_weeks']))
-    attempts = wins = 0
-    recent, weeks = [], set()
-    for row in rows:
-        spec = json.loads(row['spec'])
-        weeks.add(row['week'])
-        recent.append((spec['chart'], spec['category']))
-        if row['status'] == 'completed':
-            recent.append(recent[-1])
-        if (row['tried'] and row['status'] in ('completed', 'accepted', 'expired')
-                and level(spec) == 'stretch'):
-            attempts += 1
-            wins += int(row['status'] == 'completed' and row['verified'])
-    boost = wins >= CONFIG['adaptive_min_completed'] and wins * 100 >= CONFIG['adaptive_percent'] * attempts
-    return dict(weeks=sorted(weeks), accepted_challenges=attempts, verified_challenges=wins, boost=boost,
-                recent=recent)
-
-
-def exchanges(conn, player, week):
-    return list(conn.execute('SELECT old_id,new_id FROM mission_replacement_history WHERE player=? AND week=?',
-                             (player, week)))

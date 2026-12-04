@@ -68,5 +68,6 @@ jobs:
             ${{ runner.temp }}/makina-evidence/replay/
             ${{ runner.temp }}/makina-evidence/continuous-replay/
             ${{ runner.temp }}/makina-evidence/continuous-*.png
+            ${{ runner.temp }}/sheet-evidence/recommendation-*.png
           if-no-files-found: error
           retention-days: 14

@@ -110,6 +110,6 @@ def project(command, data, catalog):
               for row in data['history']),
         data['rewards_total'], data['history_total'], NoticeDisplay(notice.code, notice.reason, notice.completed),
         focus if focus in CONFIG['focus'] else '均衡', intensity if intensity in CONFIG['intensities'] else '均衡',
-        max(0, CONFIG['replacements'] - data.get('weekly_replacement_count', 0)), command.preference is not None,
+        0, command.preference is not None,
         project_collection(data, catalog), project_legacy(data),
         data.get('continuous', False), data.get('opportunities_used', 0), data.get('opportunities_limit', 12))

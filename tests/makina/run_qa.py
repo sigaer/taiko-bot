@@ -57,10 +57,10 @@ def main():
         for pattern in ('test_batch_r21.py', 'test_presentation_r21.py', 'test_recap_r21.py'):
             suite.addTests(unittest.defaultTestLoader.discover(str(root / 'tests/recommendation_pilot'), pattern=pattern))
     else:
-        suite = unittest.defaultTestLoader.discover(str(root / 'tests/makina'), pattern='test_week_continuity.py' if '--continuous-only' in sys.argv else 'test*.py')
+        suite = unittest.defaultTestLoader.discover(str(root / 'tests/makina'), pattern='test_evidence.py' if '--evidence-only' in sys.argv else 'test_rotation_route.py' if '--rotation-only' in sys.argv else 'test_week_continuity.py' if '--continuous-only' in sys.argv else 'test*.py')
     if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
         return 1
-    if sheet_only or '--continuous-only' in sys.argv:
+    if sheet_only or '--continuous-only' in sys.argv or '--rotation-only' in sys.argv or '--evidence-only' in sys.argv:
         if violations:
             raise RuntimeError(f'QA guard recorded {len(violations)} violations')
         print('Directed synthetic checks passed; external access violations: 0')

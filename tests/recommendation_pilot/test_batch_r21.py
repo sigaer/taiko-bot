@@ -186,25 +186,21 @@ class BatchTests(unittest.TestCase):
         self.store.deliver(b['batchId'], ['pb-2'])
         self.assertEqual(self.store.events()[-1]['payload']['reason'], 'expired_before_delivery')
 
-    def test_recap_reads_the_previous_delivered_sheet_without_recording(self):
+    def test_settlement_reads_only_the_last_acknowledged_sheet(self):
         first = self.query(sequence=1)
-        self.assertEqual(first['recap'], [])
         shown = [a['actionId'] for a in first['displayActions']]
-        on_chart = [k for k in shown if k.endswith('-1')]
-        self.assertEqual(len(on_chart), 1)
-        self.store.deliver(first['batchId'], shown)
-        self.assertEqual(self.query(sequence=1)['recap'], [])
-
-        progressed = self.store.query('pub2', 'fp2', score(920000), material, sequence=2)
-        row, = progressed['recap']
-        self.assertEqual((row['action']['actionId'], row['state'], row['progress']),
-                         (on_chart[0], 'progressed', dict(measure='high_score', before=900000, after=920000)))
-        # The middle batch was never delivered, so the recap still describes the sheet the player saw.
+        eligible = {a['chart_id'] for a in first['displayActions']}
+        self.assertEqual(self.store.settlement(score(900000), 'pub', eligible, verify=lambda: None), [])
+        self.store.deliver(first['batchId'], shown, record_sheet=True)
+        self.store.query('pub2', 'fp2', score(920000), material, sequence=2)
+        rows = self.store.settlement(score(920000), 'pub2', eligible, verify=lambda: None)
+        changed = [r for r in rows if r['state']=='progressed']
+        self.assertEqual(len(changed), 1)
+        self.assertEqual(changed[0]['progress'], dict(measure='high_score', before=900000, after=920000))
         events = self.store.events()
-        achieved = self.store.query('pub3', 'fp3', score(960000), material, sequence=3)
-        self.assertEqual([(r['action']['actionId'], r['state']) for r in achieved['recap']], [(on_chart[0], 'achieved')])
-        again = self.store.query('pub3', 'fp3', score(960000), self.no_build, sequence=3)
-        self.assertEqual(again['recap'], achieved['recap'])
+        self.store.query('pub3', 'fp3', score(960000), material, sequence=3)
+        rows = self.store.settlement(score(960000), 'pub3', eligible, verify=lambda: None)
+        self.assertEqual(len([r for r in rows if r['state']=='achieved']), 1)
         self.assertEqual(self.store.events(), events)
 
     def test_explicit_refresh_retry_and_revoked_access(self):

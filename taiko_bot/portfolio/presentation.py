@@ -7,7 +7,7 @@ from .bot import COURSES
 from .contracts import QUOTAS
 from .sheet_image import render_image
 
-__all__ = ['parse_request', 'project_bot', 'project_viewer', 'render_image']
+__all__ = ['parse_request', 'project_bot', 'project_viewer', 'project_settlement', 'render_image']
 
 
 @dataclass(frozen=True)
@@ -75,10 +75,11 @@ class BotSection(Section):
 @dataclass(frozen=True)
 class BotSheet(Sheet):
     rewards: int = 0  # Makina practices paid at this score version
+    settlement: bool = False
 
     @property
     def action_ids(self):
-        return tuple(card.action_id for section in self.sections for card in section.cards if not card.done)
+        return () if self.settlement else tuple(card.action_id for section in self.sections for card in section.cards if not card.done)
 
 
 def _crown_goal(goal):
@@ -182,28 +183,24 @@ def _sections(batch, make_card):
     return tuple(Section(module, tuple(cards)) for module, cards in groups.items())
 
 
-def project_bot(batch, *, paid=()):
-    """Open goals of this batch, led in each module by what the previous sheet's plays achieved.
+def project_bot(batch):
+    """A new recommendation contains only its own goals, at most four per module."""
+    return BotSheet(tuple(BotSection(s.module, s.cards) for s in _sections(batch, _bot_card)))
 
-    `paid` holds the charts Makina rewarded at this score version. A module
-    leads with at most as many achieved rows as it shows open ones, rewarded
-    rows first; the rest are only counted.
-    """
-    recap = batch.get('recap') or ()
-    advanced = {(row['action']['chart_id'], row['action']['module']): _progress(row)
-                for row in recap if row['state'] == 'progressed'}
-    achieved = {module: [] for module in QUOTAS}
-    for row in recap:
-        if row['state'] == 'achieved':
-            action = row['action']
-            achieved[action['module']].append(replace(_done_card(action), rewarded=action['chart_id'] in paid))
-    sections = []
-    for section in _sections(batch, _bot_card):
-        done = sorted(achieved[section.module], key=lambda card: not card.rewarded)
-        still_open = (replace(card, progress=advanced.get((card.chart_id, section.module))) for card in section.cards)
-        sections.append(BotSection(section.module, (*done[:DISPLAY_LIMIT], *still_open),
-                                   more=max(0, len(done) - DISPLAY_LIMIT)))
-    return BotSheet(tuple(sections), rewards=len(paid))
+
+def project_settlement(rows, *, paid=()):
+    """A separate read-only picture of the last acknowledged sheet."""
+    groups = {module: [] for module in QUOTAS}
+    for row in rows:
+        action = row['action']
+        card = _done_card(action) if row['state'] == 'achieved' else _bot_card(action)
+        progress = _progress(row) if row['state'] == 'progressed' else {
+            'pending': '尚未确认新进展', 'unavailable': '当前无法继续核验'}.get(row['state'])
+        groups[action['module']].append(replace(card, progress=progress, rewarded=action['chart_id'] in paid))
+    for cards in groups.values():
+        cards.sort(key=lambda card: (not card.done, not card.rewarded))
+    return BotSheet(tuple(BotSection(module, tuple(cards[:DISPLAY_LIMIT]), more=max(0, len(cards)-DISPLAY_LIMIT)) for module, cards in groups.items()),
+                    rewards=len(paid), settlement=True)
 
 
 def project_viewer(batch):

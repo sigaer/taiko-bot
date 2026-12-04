@@ -23,7 +23,7 @@ class WeekContinuityTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(dir=os.environ.get('QA_RUN_TMPDIR'))
         self.addCleanup(temp.cleanup)
         self.w = World(temp.name, **options)
-        self.w.engine = GrowthEngine(self.w.path, candidate_policy=CandidatePolicy())
+        self.w.engine = GrowthEngine(self.w.path, policy=CandidatePolicy())
         self.first_week = week_start(self.w.now)
         return self.w
 
@@ -238,25 +238,18 @@ class WeekContinuityTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT SUM(raw),SUM(exp),SUM(sand) FROM reward'), [(75, 45, 35)])
 
     def test_legacy_rewards_and_assets_are_not_rewritten_or_double_paid(self):
+        from legacy_fixture import seed_paid_week
         w = self.world()
-        w.engine = GrowthEngine(w.path)
-        self.sheet()
-        self.play()
-        self.sheet()
+        seed_paid_week(w, tiers=5)
         before = self.sql('SELECT * FROM reward ORDER BY id')
-        self.assertTrue(before)
         profile = self.sql('SELECT exp,sand,bond FROM profile')
-        w.engine = GrowthEngine(w.path, candidate_policy=CandidatePolicy())
         self.sheet()
         self.assertEqual(self.sql('SELECT * FROM reward ORDER BY id'), before)
         self.assertEqual(self.sql('SELECT exp,sand,bond FROM profile'), profile)
         self.play()
         self.sheet()
         self.assertEqual(self.sql('SELECT * FROM reward ORDER BY id LIMIT ?', len(before)), before)
-        self.assertLessEqual(self.sql('SELECT COUNT(slot) FROM weekly_reward_opportunity')[0][0], 12)
-        total = self.sql('SELECT SUM(exp),SUM(sand) FROM reward')[0]
-        self.assertLessEqual(total[0], 100)
-        self.assertLessEqual(total[1], 80)
+        self.assertEqual(self.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(100, 80)])
 
     def test_recovered_history_distributes_sunday_and_monday_to_separate_weeks(self):
         w = self.world()
@@ -284,18 +277,18 @@ class WeekContinuityTests(unittest.TestCase):
         self.play()
         self.assertTrue(self.sheet())
 
-    def test_continuous_adoption_prevents_a_second_weekly_writer(self):
+    def test_default_engine_is_continuous_even_with_a_retired_model_env(self):
         w = self.world()
-        self.sheet()
-        w.engine = GrowthEngine(w.path)
-        with self.assertRaisesRegex(ValueError, '持续练习入口'):
+        with patch.dict(os.environ, {'TAIKO_MAKINA_MODEL': 'weekly'}):
+            w.engine = GrowthEngine(w.path)
             self.sheet()
         self.assertEqual(self.sql('SELECT COUNT(*) FROM mission'), [(0,)])
+        self.assertGreater(self.sql('SELECT COUNT(*) FROM practice_target')[0][0], 12)
 
     def test_budget_snapshot_is_not_changed_by_a_new_candidate_parameter(self):
         w = self.world()
         self.sheet()
-        w.engine = GrowthEngine(w.path, candidate_policy=CandidatePolicy(opportunities=10))
+        w.engine = GrowthEngine(w.path, policy=CandidatePolicy(opportunities=10))
         self.play()
         self.sheet()
         self.assertEqual(self.sql("SELECT json_extract(policy,'$.opportunities') FROM weekly_reward_budget"), [(12,)])
@@ -390,18 +383,10 @@ class WeekContinuityTests(unittest.TestCase):
             (Path(os.environ['QA_EVIDENCE_DIR']) / ('continuous-'+parse(command).page_name+'.png')).write_bytes(png)
 
     def test_adoption_does_not_pay_legacy_quality_gated_rewards_on_a_query(self):
+        from legacy_fixture import seed_paid_week
         w = self.world()
-        w.publish(w.now-30)  # a new immutable sheet, not a rewrite of World's first batch
-        w.fx.offer([World.pool()[0]])
-        w.engine = GrowthEngine(w.path)
-        self.sheet()
-        w.play()
-        w.fx.offer([World.pool()[0]])
-        self.sheet()
+        seed_paid_week(w, tiers=0)
         before = self.sql('SELECT * FROM reward ORDER BY id')
-        self.assertTrue(before)
-        self.assertEqual(self.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(0, 0)])
-        w.engine = GrowthEngine(w.path, candidate_policy=CandidatePolicy())
         self.sheet()
         self.assertEqual(self.sql('SELECT * FROM reward ORDER BY id'), before)
 

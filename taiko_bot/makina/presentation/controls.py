@@ -14,7 +14,7 @@ HOME = (('查看本周练习', 'makina 任务'), ('查看本周计划', 'makina 
 def listed_practices(screen):
     rows = sorted(screen.practices, key=lambda row: tuple(copy.LEVELS.values()).index(row.level))
     return tuple(row for row in rows if row.status not in (copy.STATUS['replaced'], copy.STATUS['invalid']) and
-                 (screen.page != 'commissions' or row.category == copy.TRACKS['commission']))
+                 (screen.page != 'commissions' or screen.continuous or row.category == copy.TRACKS['commission']))
 
 
 def practice_page(screen):
