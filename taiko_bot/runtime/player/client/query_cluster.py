@@ -1,6 +1,7 @@
 from __future__ import annotations
 from .. import entry
 from .. import query_access
+from ..summary_command import SUMMARY_PATTERN, handle_summary
 from taiko_application.private_input import thaw
 from nonebot.matcher import Matcher
 from .summary_host import render_summary
@@ -32,7 +33,6 @@ from .messages import is_qq_official_event
 from sakura_taiko_core.chart.visibility import is_song_publicly_visible
 import json
 from nonebot import logger
-from nonebot.plugin import on_fullmatch
 from nonebot.plugin import on_regex
 from .arcade_map import query_taiko_shops_by_city
 import re
@@ -576,7 +576,7 @@ quick_actions_panel = on_regex(r"^/?快捷操作$", rule=taiko_rule)
 
 song_rank = on_regex(r"^(歌曲排行|歌曲排名|排行歌曲)\s*(.*)$", rule=taiko_rule)
 
-summary = on_fullmatch("taiko2025", rule=taiko_rule)
+summary = on_regex(SUMMARY_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
 
 twso = on_regex(r"^/?查分$", rule=taiko_rule)
 
@@ -655,28 +655,7 @@ async def song_rank_handle(event: MessageEvent):
 
 @summary.handle()
 async def summary_handle(event: MessageEvent, matcher: Matcher):
-    try:
-        provider, private, summary = await query_access.prepare(matcher, event, summary=True)
-        bind_target = {"user_id": private.authorized_target.user_id, "is_virtual": len(private.authorized_target.members)>1 or private.authorized_target.user_id.startswith("u0")}
-        taiko_id = str(bind_target['user_id'])
-        try:
-            utime = provider.summary_utime
-            t = utime.split('-')
-        except Exception as e:
-            await summary.finish('请更新数据后使用~', reply_message=True)
-        if int(t[0]) < 2026:
-            await summary.finish('请更新数据后使用~', reply_message=True)
-        elif int(t[1]) == 1 and int(t[2][:2]) < 3:
-            await summary.finish('请更新数据后使用~', reply_message=True)
-        if not await _ensure_asset_resources_ready(summary, event, 'core-assets', 'cover-assets', 'dress-assets', 'nameplate-assets'):
-            return
-        try:
-            result = render_summary(provider, private)
-        except Exception as e:
-            await summary.finish('查不到捏，怎么回事呢？', reply_message=True)
-        await _finish_image_reply(summary, event, result)
-    except (entry.TinfoDenied, entry.TinfoUnavailable):
-        await entry.helpers._finish_text_reply(matcher, event, "查不到呢，可能不给看哦~")
+    await handle_summary(matcher, event, render_summary=render_summary)
 
 twso.append_handler(query_access.twso_handle)
 
