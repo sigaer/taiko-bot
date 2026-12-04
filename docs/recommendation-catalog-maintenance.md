@@ -37,3 +37,11 @@ Rating 元数据和统一分数线改用已有原子 JSON 发布器，避免查�
 已安装候选包 0.37.1 的真实 worker 使用当前公共资料和 40 条合成成绩，并在 QA 目录修改曲库采集元数据、新增未分析谱面，保持旧索引不变：成功生成 36 个候选、展示 8 项并生成 PNG，再次查询复用同一批次。索引与曲库哈希明确不一致，原有候选仍可用；未分析新谱面未被冒充已分析。证据：`/var/tmp/taiko-makina-qa-vault/runs/qa-c20dd2672dd9/evidence/runtime-smoke.json`。
 
 候选 wheel SHA-256：`61b2be496105c4ee9d254095a98ac1b6ebf5a3db32b3efe6d02869af5c81c498`。构建、完整运行锁安装及 `pip check` 通过：`qa-cb760af4f79a`。
+
+同一套 40 条合成成绩在 0.37.0 基线与旧索引/新曲库的 0.37.1 候选中，36 个候选的顺序、目标和动作 ID 完全相同，签名均为 `94fbf4e1779027f0f5c5d53ca3281322a85d1de251bb2134063ad8b0b2c4ab34`。基线证据：`qa-d22125e83c2c`。PR #17 的 Rating 与 Makina（含 46 项索引定向验证）CI 均通过。
+
+## 部署
+
+已按用户要求部署索引可用性修复 0.37.1，源码 `a52f11ad6f598985ce96c4427cf6cd790fe5da01`。通过 memory 包装运行 `TAIKO_DEPLOY_BOT_ONLY=1 bash scripts/deploy_taiko.sh 0.37.1 0`，并重启歌曲更新服务使每日维护接线生效；Viewer、公共 API、同步接收器和 Bridge 沿用原进程。标准部署证据：`qa-ba166df48306`；完整安装文件、配置哈希、原连接恢复及启动日志验收：`/var/tmp/taiko-makina-qa-vault/runs/qa-40e5caf7d946/evidence/acceptance.json`。
+
+PR #16 的持续推荐目标及周奖励规则不在此发行版本中，仍另行评审，不合并或部署。
