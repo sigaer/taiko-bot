@@ -4,6 +4,7 @@ Run with an installed center/client interpreter, optionally --source for develop
 """
 import argparse
 import asyncio
+import base64
 from contextlib import nullcontext
 from dataclasses import replace
 from io import BytesIO
@@ -18,6 +19,7 @@ from unittest.mock import AsyncMock, Mock, patch
 parser = argparse.ArgumentParser()
 parser.add_argument('--source', type=Path)
 parser.add_argument('--profile', choices=('center', 'client'), default='center')
+parser.add_argument('--template', type=Path, help='Optional staged public summary template; never player images')
 args = parser.parse_args()
 if args.source:
     sys.path.insert(0, str(args.source))
@@ -86,6 +88,19 @@ async def record_error(exception: Exception | None):
 def png(color='blue'):
     stream = BytesIO()
     Image.new('RGB', (499, 5194), color).save(stream, 'PNG')
+    return stream.getvalue()
+
+
+def large_png():
+    if args.template:
+        return args.template.read_bytes()
+    import random
+    # High byte size at the real report dimensions, rather than a highly
+    # compressible solid-color stand-in. All channels contain synthetic data.
+    raw = random.Random(2025).randbytes(499 * 5194 * 4)
+    raw = raw.translate(bytes(192 + value // 4 for value in range(256)))
+    stream = BytesIO()
+    Image.frombytes('RGBA', (499, 5194), raw).save(stream, format='PNG')
     return stream.getvalue()
 
 
@@ -176,6 +191,49 @@ class SummaryTests(unittest.TestCase):
         message = self.dispatch()
         self.assertIn('请先绑定账号', str(message))
         self.render.assert_not_called()
+
+    def test_large_summary_uses_bounded_jpeg_for_qq_and_preserves_onebot_png(self):
+        from taiko_bot.runtime.player.summary_delivery import MAX_SUMMARY_DELIVERY_BYTES
+        original = large_png()
+        self.assertGreater(len(original), 5_000_000)
+        self.render.return_value = original
+        for platform in ('qq', 'qq-private', 'onebot'):
+            with self.subTest(platform=platform):
+                self.send.reset_mock()
+                message = self.dispatch(platform)
+                if platform == 'onebot':
+                    self.assertEqual(base64.b64decode(message.data['file'][9:]), original)
+                else:
+                    url = message[0].data['markdown'].content
+                    self.assertIn('.jpg', url)
+                    image_name = url.split('/')[-1].rstrip(')')
+                    payload = (root / 'qq-images' / image_name).read_bytes()
+                    self.assertLessEqual(len(payload), MAX_SUMMARY_DELIVERY_BYTES)
+                    with Image.open(BytesIO(payload)) as decoded:
+                        decoded.load()
+                        self.assertEqual((decoded.format, decoded.mode, decoded.size), ('JPEG', 'RGB', (499, 5194)))
+                self.assertEqual(self.render.return_value, original)
+
+    def test_oversized_transparent_image_gets_white_matte(self):
+        from taiko_bot.runtime.player.summary_delivery import prepare_summary_image
+        with Image.open(BytesIO(large_png())) as source:
+            image = source.convert('RGBA')
+            image.putalpha(0)
+            stream = BytesIO()
+            image.save(stream, format='PNG')
+        raw = stream.getvalue()
+        self.assertGreater(len(raw), 2 * 1024 * 1024)
+        prepared = prepare_summary_image(raw, official=True)
+        with Image.open(BytesIO(prepared)) as decoded:
+            self.assertEqual(decoded.getpixel((249, 1000)), (255, 255, 255))
+
+    def test_budget_failure_is_reported_before_publishing_image(self):
+        from taiko_bot.runtime.player import summary_delivery
+        self.render.return_value = large_png()
+        before = {path.name for path in (root / 'qq-images').glob('*')}
+        with patch.object(summary_delivery, 'MAX_SUMMARY_DELIVERY_BYTES', 1):
+            self.assertIn('查不到捏', str(self.dispatch()))
+        self.assertEqual({path.name for path in (root / 'qq-images').glob('*')}, before)
 
     def test_production_router_selects_summary_and_preserves_feature_switch(self):
         if args.profile != 'center':

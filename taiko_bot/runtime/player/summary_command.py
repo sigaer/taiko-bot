@@ -4,6 +4,7 @@ from datetime import datetime
 from nonebot import logger
 
 from . import entry, query_access
+from .summary_delivery import prepare_summary_image
 
 SUMMARY_PATTERN = r"^/?taiko2025\s*$"
 
@@ -28,6 +29,7 @@ async def handle_summary(matcher, event, *, render_summary):
             return
         try:
             image = render_summary(provider, private)
+            image = prepare_summary_image(image, official=entry.helpers.is_qq_official_event(event))
         except (entry.TinfoDenied, entry.TinfoUnavailable):
             raise
         except Exception:
