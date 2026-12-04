@@ -11,7 +11,7 @@ from .plan_refresh import refresh
 from .plan_state import set_preference
 from .planning import missions
 from .replacements import exchange
-from .settlement import settle_cycle
+from .settlement import award_cycle, settle_cycle
 from .views import read_model
 from .notices import Notice
 from .reason_codes import NoticeCode, reason_code
@@ -101,13 +101,66 @@ class GrowthEngine:
         return Notice(NoticeCode.ACCEPTED)
 
     @staticmethod
-    def _settle(conn, grant, now, pool):
+    def _planned(conn, player, week):
+        return conn.execute('SELECT 1 FROM plan_generation WHERE player=? AND week=? LIMIT 1',
+                            (player, week)).fetchone() is not None
+
+    @staticmethod
+    def _unfinished(conn, player, week):
+        """The practices still open in the player's latest earlier week, as they stand before settlement."""
+        last = conn.execute('SELECT MAX(week) FROM cycle WHERE player=? AND week<?', (player, week)).fetchone()[0]
+        if last is None:
+            return []
+        return [row for row in missions(conn, player, last)
+                if row['status'] in ('offered', 'accepted') and row['baseline'] is not None]
+
+    @staticmethod
+    def _continue(conn, grant, week, now, unfinished):
+        """Carry unfinished practices into this week: a practice lasts as long as the player needs.
+
+        Each keeps the scores and the moment it started from, and whether the
+        player kept it. A play made before the player's first visit of the week,
+        or in a week they skipped, is still a play after the practice started.
+        The week it comes from goes on paying what was played before that week
+        ended, and the continued practice pays what is played after.
+        """
+        player = grant.player_id
+        for old in unfinished:
+            status = conn.execute('SELECT status FROM mission WHERE id=?', (old['id'],)).fetchone()[0]
+            # Not one that was just paid, nor one whose goal the scores it last
+            # saw already meet: that one could never be shown to be played.
+            if status == 'completed' or evidence.accept_reason(old['spec'], json.loads(old['observation'])):
+                continue
+            new = conn.execute(
+                'INSERT INTO mission(player,week,spec,status,accepted_at,baseline,observation,grade,reason) '
+                'VALUES(?,?,?,?,?,?,?,?,?)',
+                (player, week, encode(old['spec']), old['status'],
+                 *(old[k] for k in ('accepted_at', 'baseline', 'observation', 'grade', 'reason')))).lastrowid
+            activity(conn, player, old['week'], 'MissionContinued', now, '未完成的练习延续到下一周',
+                     str(new), old['id'])
+
+    @staticmethod
+    def _settle(conn, grant, now, pool, week, first, planned):
+        """Settle every open week in order. Returns the count and this week's proofs."""
         player = grant.player_id
         cycles = conn.execute(
             'SELECT c.* FROM cycle c WHERE player=? AND (closed_at IS NULL OR EXISTS('
             'SELECT 1 FROM mission m WHERE m.player=c.player AND m.week=c.week '
             "AND m.status='expired' AND m.pending_evidence=1 AND m.baseline IS NOT NULL)) ORDER BY week", (player,)).fetchall()
-        return sum(settle_cycle(conn, player, cycle, grant, now, pool) for cycle in cycles)
+        unfinished = GrowthEngine._unfinished(conn, player, week) if first else []
+        count, held = 0, []
+        for cycle in cycles:
+            current = cycle['week'] == week
+            if current and first:
+                # Earlier weeks are settled by now. What they could not pay moves on.
+                GrowthEngine._continue(conn, grant, week, now, unfinished)
+            # Stage rewards measure a share of the week's plan, so they wait
+            # until this week has one.
+            proofs = settle_cycle(conn, player, cycle, grant, now, pool, award=planned or not current)
+            count += len(proofs)
+            if current:
+                held = proofs
+        return count, held
 
     @staticmethod
     def _started(conn, player, week):
@@ -165,9 +218,10 @@ class GrowthEngine:
                 set_preference(conn, player, week, verb, preference, now)
             # Every request settles first: a goal met on the outgoing sheet is paid
             # before the plan is rearranged to follow the current one.
-            completed = self._settle(conn, grant, now, pool)
+            planned = self._planned(conn, player, week)
+            completed, held = self._settle(conn, grant, now, pool, week, initialized, planned)
             carried = self._started(conn, player, week)
-            refresh(conn, grant, week, now, pool, initial=initialized)
+            refresh(conn, grant, week, now, pool)
             notice = Notice(NoticeCode.INITIALIZED if initialized else NoticeCode.NONE)
             if verb in ('accept', 'abandon'):
                 notice = self._mission_command(conn, grant, week, now, verb, mission_id)
@@ -176,6 +230,10 @@ class GrowthEngine:
             elif verb == 'settle' or (completed and not initialized):
                 notice = Notice(NoticeCode.SETTLED, completed=completed)
             self._start(conn, grant, week, now, carried)
+            if not planned and self._planned(conn, player, week):
+                cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
+                award_cycle(conn, player, cycle, missions(conn, player, week), json.loads(cycle['rules']), now,
+                            grant.publication_id, held)
             if completed or verb == 'settle':
                 counts, unlocked, added = achievements.reconcile(conn, player, week, now, self.rules, legacy=False)
             previously_worn = memories.remember_equipped(conn, player)

@@ -54,6 +54,7 @@ EVENTS = {
     'MissionAccepted': '固定了一项练习。',
     'MissionAbandoned': '放下了一项练习。',
     'MissionCompleted': '完成了一项练习。',
+    'MissionContinued': '没打完的练习留到了下一周，可以接着练。',
     'CompensationMission': '补记了一项已完成的练习。',
     'MissionReplaced': '为你换上了一项新的练习。',
     'CycleBudgetAdjusted': '一项练习暂时无法继续，本周计划已调整。',
@@ -80,7 +81,7 @@ HELP = '''真希奈 · 一起练习
 「makina 商店」「makina 商品 编号」查看价格，再发「makina 兑换 编号」确认。
 「makina 背包」「makina 称号」查看收藏；「makina 装备 编号」「makina 卸下称号」更换称号。
 「makina 回忆」「makina 回忆详情 编号」翻看一起经历的成长。
-每周一准备新一周的练习，之前完成的练习仍可在更新成绩后补记。'''
+每周一准备新一周的练习。没打完的会留到下一周接着练，按自己的节奏来就好；之前完成的练习仍可在更新成绩后补记。'''
 STEPS = ('开始记录', '去游玩', '更新成绩', '自动核验')
 RECOMMENDED = '来自本周为你挑选的歌曲'
 WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
@@ -191,7 +192,7 @@ def notice_text(notice):
         NoticeCode.PRACTICE_NOT_FOUND: MISSING_PRACTICE,
         NoticeCode.ALREADY_HANDLED: '这项练习的状态已经更新，回到计划再看看吧。',
         NoticeCode.ALREADY_ABANDONED: '这项练习已经放下了，看看其他练习吧。',
-        NoticeCode.ACCEPTED: '约好了，这项练习会为你保留，换一批推荐也不会被换掉。完成后记得更新成绩。',
+        NoticeCode.ACCEPTED: '约好了，这项练习会一直为你保留，换一批推荐或到了新的一周都不会被换掉。完成后记得更新成绩。',
         NoticeCode.ABANDONED: '这项练习先放下了，其他固定的练习会继续为你保留。',
         NoticeCode.CANNOT_ACCEPT: feedback(notice.reason),
         NoticeCode.SETTLED: (f'这次确认完成 {notice.completed} 项练习。' if notice.completed else

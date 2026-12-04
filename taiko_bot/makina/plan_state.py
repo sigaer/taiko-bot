@@ -57,7 +57,8 @@ def history(conn, player, week):
         SELECT 1 FROM activity a WHERE a.player=m.player AND a.mission_id=m.id AND a.kind='MissionAbandoned'))'''
     rows = conn.execute(f"""SELECT week,spec,status,{tried} AS tried,EXISTS(
         SELECT 1 FROM evidence_event e WHERE e.player=m.player AND e.mission_id=m.id AND achieved=1 AND grade IN ('A','B')
-        ) AS verified FROM mission m WHERE player=? AND week IN (
+        ) AS verified,EXISTS(SELECT 1 FROM activity a WHERE a.player=m.player AND a.mission_id=m.id
+        AND a.kind='MissionContinued') AS continued FROM mission m WHERE player=? AND week IN (
         SELECT DISTINCT week FROM mission m WHERE player=? AND week<? AND {engaged} ORDER BY week DESC LIMIT ?
         ) AND {engaged} ORDER BY week,id""",
         (player, player, week, CONFIG['history_weeks']))
@@ -69,8 +70,9 @@ def history(conn, player, week):
         recent.append((spec['chart'], spec['category']))
         if row['status'] == 'completed':
             recent.append(recent[-1])
-        if (row['tried'] and row['status'] in ('completed', 'accepted', 'expired')
-                and level(spec) == 'stretch'):
+        # A challenge carried into the next week is still being tried there.
+        if (row['tried'] and (row['status'] == 'completed' or not row['continued'])
+                and row['status'] in ('completed', 'accepted', 'expired') and level(spec) == 'stretch'):
             attempts += 1
             wins += int(row['status'] == 'completed' and row['verified'])
     boost = wins >= CONFIG['adaptive_min_completed'] and wins * 100 >= CONFIG['adaptive_percent'] * attempts
