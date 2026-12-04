@@ -1,7 +1,7 @@
 """Immutable per-chart/week opportunities; reward tiers have a fixed denominator."""
 import json
 
-from .continuous_policy import CandidatePolicy
+from .reward_policy import RewardPolicy
 from .ledger import credit, encode, publication
 from .reward_weeks import WEEK
 
@@ -38,7 +38,7 @@ def ensure_week(conn, grant, week, now, rules, policy):
 
 def week_value(conn, player, week):
     row = conn.execute('SELECT * FROM weekly_reward_budget WHERE player=? AND week=?', (player, week)).fetchone()
-    policy = CandidatePolicy(**json.loads(row['policy']))
+    policy = RewardPolicy.from_snapshot(json.loads(row['policy']))
     used = conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity WHERE player=? AND week=?',
                         (player, week)).fetchone()[0]
     return policy, used, max(row['legacy_growth'], policy.growth(used))
@@ -60,7 +60,7 @@ def spend(conn, grant, event, now, rules, policy, behaviors):
     slot = used + 1 if used < policy.opportunities else None
     growth = max(0, policy.growth(used+1)-before) if slot else 0
     if slot:
-        credited = dict(rules, version=policy.version, normalization_version='fixed-weekly-opportunities/1')
+        credited = dict(json.loads(cycle['rules']), version=policy.version, normalization_version=policy.growth_version)
         credit(conn, player, cycle, credited, 'PracticeReward', 'continuous/play/'+chart, now,
                '按实际游玩所属自然周记入谱面奖励机会', encode(dict(event=event['id'], week=week)), raw=growth)
         reward_id = conn.execute('SELECT id FROM reward WHERE player=? AND week=? AND entitlement=?',

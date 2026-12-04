@@ -53,7 +53,7 @@ def adopt(conn, grant, now):
     conn.execute('INSERT INTO continuous_adoption VALUES(?,?)', (player, now))
 
 
-def synchronize(conn, grant, pool, now):
+def synchronize(conn, grant, pool, now, *, baselines, delivery):
     """New displayed goals may join; rotation or an empty sheet cannot expire old ones."""
     for row in rows(conn, grant.player_id):
         if row['status'] in ACTIVE:
@@ -66,11 +66,11 @@ def synchronize(conn, grant, pool, now):
         found = conn.execute('SELECT id,status FROM practice_target WHERE player=? AND goal_key=?',
                              (grant.player_id, key(spec))).fetchone()
         if found:
-            # A different batch can carry the same formal goal. Preserve its start.
-            if found['status'] in ACTIVE:
-                conn.execute('UPDATE practice_target SET spec=? WHERE id=?', (encode(spec), found['id']))
+            # Exposure is append-only; the original goal, source and baseline are frozen.
+            conn.execute('INSERT OR IGNORE INTO practice_target_exposure VALUES(?,?,?,?)',
+                         (found['id'], delivery, spec['action']['actionId'], now))
             continue
-        baseline = evidence.capture(spec, grant)
+        baseline = baselines[spec['chart']]
         if evidence.accept_reason(spec, baseline):
             continue
         number = conn.execute('SELECT COALESCE(MAX(id),0)+1 FROM ('
@@ -81,6 +81,8 @@ def synchronize(conn, grant, pool, now):
                      "VALUES(?,?,?,?,'offered',?,?,?,?)", (number, grant.player_id, key(spec), encode(spec),
                      now, encode(baseline), now, '已建立独立基线，等待新的成绩版本'))
         _chart(conn, grant.player_id, spec['chart'], now, baseline, baseline, reset=not watched)
+        conn.execute('INSERT INTO practice_target_exposure VALUES(?,?,?,?)',
+                     (number, delivery, spec['action']['actionId'], now))
 
 
 def command(conn, grant, verb, number, now):

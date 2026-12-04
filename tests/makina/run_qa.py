@@ -44,6 +44,7 @@ def main():
     from scripts.makina.simulate_economy import main as simulate
 
     sheet_only = '--sheet-only' in sys.argv
+    patterns = next((arg.split('=', 1)[1].split(',') for arg in sys.argv if arg.startswith('--patterns=')), None)
     if sheet_only:
         # Use a public system font and an otherwise empty synthetic asset tree.
         # No production resource directory is read for the recommendation UI.
@@ -56,11 +57,17 @@ def main():
         suite = unittest.TestSuite()
         for pattern in ('test_batch_r21.py', 'test_presentation_r21.py', 'test_recap_r21.py'):
             suite.addTests(unittest.defaultTestLoader.discover(str(root / 'tests/recommendation_pilot'), pattern=pattern))
+    elif patterns:
+        suite = unittest.TestSuite()
+        for pattern in patterns:
+            suite.addTests(unittest.defaultTestLoader.discover(str(root / 'tests/makina'), pattern=pattern))
+    elif '--reports-only' in sys.argv:
+        suite = unittest.TestSuite()
     else:
         suite = unittest.defaultTestLoader.discover(str(root / 'tests/makina'), pattern='test_evidence.py' if '--evidence-only' in sys.argv else 'test_rotation_route.py' if '--rotation-only' in sys.argv else 'test_week_continuity.py' if '--continuous-only' in sys.argv else 'test*.py')
     if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
         return 1
-    if sheet_only or '--continuous-only' in sys.argv or '--rotation-only' in sys.argv or '--evidence-only' in sys.argv:
+    if patterns or sheet_only or '--continuous-only' in sys.argv or '--rotation-only' in sys.argv or '--evidence-only' in sys.argv:
         if violations:
             raise RuntimeError(f'QA guard recorded {len(violations)} violations')
         print('Directed synthetic checks passed; external access violations: 0')

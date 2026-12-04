@@ -396,7 +396,18 @@ class BatchStore:
         batch = self._current_display_batch(snapshot_id, fingerprint, eligible)
         return project_bot(batch) if batch is not None else None
 
-    def deliver(self, batch_id, action_ids, *, timestamp=None, record_sheet=False):
+    def growth_deliveries(self):
+        """Only immutable, acknowledged full sheets can authorize practice creation."""
+        if not self.exists():
+            return []
+        with self._transaction(read=True) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='bot_sheet_delivery'").fetchone():
+                return []
+            if 'growth' not in {r[1] for r in db.execute('PRAGMA table_info(bot_sheet_delivery)')}:
+                return []
+            return [dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery WHERE growth IS NOT NULL ORDER BY id')]
+
+    def deliver(self, batch_id, action_ids, *, timestamp=None, record_sheet=False, growth=None):
         """Record the delivered actions once per batch, including a late transport receipt."""
         timestamp = timestamp or _time()
         action_ids = tuple(dict.fromkeys(action_ids))
@@ -421,7 +432,7 @@ class BatchStore:
                                             dict(reason='expired_before_delivery', sourcePublication=latest['snapshot'])))
             if record_sheet:
                 from .sheet_history import save
-                save(db, batch_id, tuple(action_ids), timestamp)
+                save(db, batch_id, tuple(action_ids), timestamp, growth)
 
     def settlement(self, current, publication, eligible, *, verify):
         """Read the last successfully sent sheet; never rotate or record delivery."""

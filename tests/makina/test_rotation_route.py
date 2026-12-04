@@ -61,6 +61,9 @@ class RotationRoute(unittest.TestCase):
         self.settle_patch = patch.object(route, '_settle_makina', self.settle)
         self.settle_patch.start()
         self.addCleanup(self.settle_patch.stop)
+        self.prepare_patch = patch.object(route, '_prepare_makina', lambda *args:None)
+        self.prepare_patch.start()
+        self.addCleanup(self.prepare_patch.stop)
         outer = self
         class Matcher:
             async def send(self, image, **options):
@@ -191,7 +194,7 @@ class RotationRoute(unittest.TestCase):
     def native_world(self, *, pool=None):
         from experience import World
         (self.root/'world').mkdir()
-        world = World(self.root/'world')
+        world = World(self.root/'world', delivered=False)
         world.publish(world.now-30)  # fresh immutable batch with presentation fields
         self.player = world.fx.player
         self.store = world.fx.store
@@ -205,6 +208,7 @@ class RotationRoute(unittest.TestCase):
         self.stack.enter_context(patch.object(self.route, 'time', lambda:world.now))
         self.stack.enter_context(patch.dict(os.environ, {'TAIKO_MAKINA_STATE':str(world.path.parent)}))
         self.settle_patch.stop()
+        self.prepare_patch.stop()
         return world
 
     def test_real_makina_settles_once_across_repeated_rotations(self):
@@ -220,6 +224,55 @@ class RotationRoute(unittest.TestCase):
         self.assertEqual(world.engine.rebuild(world.fx.player), first)
         with sqlite3.connect(world.path) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM mission').fetchone()[0], 0)
+            self.assertEqual(conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity').fetchone()[0], 9)
+
+    def test_failed_new_sheet_creates_no_targets_baselines_or_fake_receipt(self):
+        world = self.native_world()
+        self.fail_at = 1
+        with self.assertRaises(TimeoutError):
+            self.call('query')
+        self.assertEqual(world.fx.store.growth_deliveries(), [])
+        with sqlite3.connect(world.path) as conn:
+            for table in ('practice_target', 'practice_observation', 'weekly_reward_opportunity'):
+                self.assertEqual(conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0], 0)
+
+    def test_acknowledged_sheet_recovers_after_domain_sync_failure(self):
+        from taiko_bot.makina.engine import GrowthEngine
+        world = self.native_world()
+        original, calls = GrowthEngine.execute, []
+        def interrupted(engine, *args, **kwargs):
+            calls.append(1)
+            if len(calls) == 2:  # post-ACK sync, after pre-send settlement
+                raise RuntimeError('synthetic transaction interruption')
+            return original(engine, *args, **kwargs)
+        with patch.object(GrowthEngine, 'execute', interrupted):
+            self.call('query')
+        self.assertEqual(self.sent, [b'new'])
+        self.assertEqual(len(world.fx.store.growth_deliveries()), 1)
+        with sqlite3.connect(world.path) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM practice_target').fetchone()[0], 0)
+        asyncio.run(world.command('我的Makina'))
+        with sqlite3.connect(world.path) as conn:
+            before = conn.execute('SELECT id,spec,started_at,baseline FROM practice_target').fetchall()
+            self.assertTrue(before)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM reward').fetchone()[0], 0)
+        asyncio.run(world.command('我的Makina'))
+        with sqlite3.connect(world.path) as conn:
+            self.assertEqual(conn.execute('SELECT id,spec,started_at,baseline FROM practice_target').fetchall(), before)
+
+    def test_second_image_failure_preserves_settlement_and_creates_no_new_targets(self):
+        world = self.native_world()
+        self.call('query')
+        with sqlite3.connect(world.path) as conn:
+            before = conn.execute('SELECT id,spec,started_at,baseline FROM practice_target').fetchall()
+        world.play()
+        self.current, self.publication = world.fx.current, world.fx.publication
+        self.fail_at = 3
+        with self.assertRaises(TimeoutError):
+            self.call()
+        self.assertEqual(len(world.fx.store.growth_deliveries()), 1)
+        with sqlite3.connect(world.path) as conn:
+            self.assertEqual(conn.execute('SELECT id,spec,started_at,baseline FROM practice_target').fetchall(), before)
             self.assertEqual(conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity').fetchone()[0], 9)
 
     def test_partial_batches_and_late_completed_old_targets_share_one_week_budget(self):

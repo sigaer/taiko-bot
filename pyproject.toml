@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taiko-bot"
-version = "0.38.1"
+version = "0.39.0"
 description = "Open-source Taiko no Tatsujin NoneBot service"
 readme = "README.md"
 requires-python = ">=3.11, <4.0"
@@ -81,5 +81,5 @@ py-modules = ["bot", "bot_core", "bot_gateway", "bot_pool_metrics", "taiko_data_
 [tool.setuptools.package-data]
 "taiko_bot.runtime.public" = ["images/*.jpg"]
 "taiko_bot.offline" = ["growth-compatibility.dat", "schemas/*.json", "annual_summary/data/*.json"]
-"taiko_bot.makina" = ["rules.v1.json", "plan.v1.json", "achievements.v1.json", "collection.v1.json"]
+"taiko_bot.makina" = ["rules.v1.json", "preferences.v1.json", "continuous-rewards.v1.json", "achievements.v1.json", "collection.v1.json"]
 "taiko_bot.makina.presentation" = ["assets/*.png"]

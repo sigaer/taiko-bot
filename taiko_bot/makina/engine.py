@@ -1,8 +1,9 @@
 """The sole Makina engine: continuous goals and independent weekly rewards."""
 from . import achievements, candidates, collection, legacy, memories
-from .continuous_policy import CandidatePolicy
+from .reward_policy import RewardPolicy
 from .continuous_schema import migrate_continuous
-from .continuous_targets import adopt, synchronize, command
+from .continuous_targets import adopt, command
+from .sheet_delivery import recover
 from .continuous_settlement import settle
 from .continuous_views import read_model
 from .economy import load_rules
@@ -18,7 +19,7 @@ class GrowthEngine:
     def __init__(self, db_path, rules=None, *, policy=None):
         self.ledger = Ledger(db_path)
         self.rules = rules if rules is not None else load_rules()
-        self.policy = policy if policy is not None else CandidatePolicy()
+        self.policy = policy if policy is not None else RewardPolicy()
 
     def rebuild(self, player):
         with self.ledger.transaction() as conn:
@@ -46,7 +47,6 @@ class GrowthEngine:
             raise ValueError('无效的时间或页码')
         validate()
         week, player = week_start(now), grant.player_id
-        pool = candidates.list_candidates(grant)
         with self.ledger.transaction() as conn:
             migrate_continuous(conn)
             new = not conn.execute('SELECT 1 FROM player WHERE player=?', (player,)).fetchone()
@@ -54,9 +54,8 @@ class GrowthEngine:
             legacy_state = legacy.reconcile(conn, grant, now, new_player=new)
             ensure_week(conn, grant, week, now, self.rules, self.policy)
             adopt(conn, grant, now)
-            # Settle outgoing observations before adding freshly displayed goals.
-            settled = settle(conn, grant, now, self.rules, self.policy)
-            synchronize(conn, grant, pool, now)
+            recovered = recover(conn, grant, now)
+            settled = settle(conn, grant, now, self.rules, self.policy, recovered=recovered)
             notice = Notice(NoticeCode.SETTLED, completed=settled['confirmed']) if verb == 'settle' or settled['confirmed'] else Notice()
             if verb in ('focus', 'intensity'):
                 set_preference(conn, player, week, verb, preference, now)

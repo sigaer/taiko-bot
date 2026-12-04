@@ -46,11 +46,17 @@ DDL = (
 
 
 def migrate_continuous(conn):
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='continuous_adoption'").fetchone():
-        return
-    for statement in DDL:
-        conn.execute(statement)
-    for table in ('practice_event', 'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action'):
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='continuous_adoption'").fetchone():
+        for statement in DDL:
+            conn.execute(statement)
+    conn.execute('CREATE TABLE IF NOT EXISTS practice_delivery_sync ('
+                 'player TEXT NOT NULL REFERENCES player, delivery INTEGER NOT NULL, digest TEXT NOT NULL,'
+                 'reason TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(player,delivery))')
+    conn.execute('CREATE TABLE IF NOT EXISTS practice_target_exposure ('
+                 'target INTEGER NOT NULL REFERENCES practice_target, delivery INTEGER NOT NULL,'
+                 'action TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(target,delivery,action))')
+    for table in ('practice_event', 'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action',
+                  'practice_delivery_sync', 'practice_target_exposure'):
         for operation in ('UPDATE', 'DELETE'):
-            conn.execute(f'CREATE TRIGGER {table}_no_{operation} BEFORE {operation} ON {table} '
+            conn.execute(f'CREATE TRIGGER IF NOT EXISTS {table}_no_{operation} BEFORE {operation} ON {table} '
                          "BEGIN SELECT RAISE(ABORT,'immutable continuous practice history'); END")

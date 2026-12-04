@@ -4,15 +4,17 @@ import json
 from .recap import recap
 
 
-def save(db, batch, ids, timestamp):
+def save(db, batch, ids, timestamp, growth=None):
     db.execute('CREATE TABLE IF NOT EXISTS bot_sheet_delivery ('
                'id INTEGER PRIMARY KEY, batch TEXT NOT NULL, actions TEXT NOT NULL, at TEXT NOT NULL)')
+    if 'growth' not in {r[1] for r in db.execute('PRAGMA table_info(bot_sheet_delivery)')}:
+        db.execute('ALTER TABLE bot_sheet_delivery ADD COLUMN growth TEXT')
     for operation in ('UPDATE', 'DELETE'):
         db.execute(f'CREATE TRIGGER IF NOT EXISTS bot_sheet_delivery_no_{operation} '
                    f'BEFORE {operation} ON bot_sheet_delivery '
                    "BEGIN SELECT RAISE(ABORT,'immutable Bot sheet delivery'); END")
-    db.execute('INSERT INTO bot_sheet_delivery(batch,actions,at) VALUES(?,?,?)',
-               (batch, json.dumps(list(ids)), timestamp))
+    db.execute('INSERT INTO bot_sheet_delivery(batch,actions,at,growth) VALUES(?,?,?,?)',
+               (batch, json.dumps(list(ids)), timestamp, json.dumps(growth) if growth is not None else None))
 
 
 def last(db):

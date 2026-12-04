@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from experience import World, iso
 from taiko_bot.makina.engine import GrowthEngine, week_start
-from taiko_bot.makina.continuous_policy import CandidatePolicy
+from taiko_bot.makina.reward_policy import RewardPolicy
 from taiko_bot.makina.service import settle_for_sheet
 
 DAY = 86400
@@ -23,7 +23,7 @@ class WeekContinuityTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(dir=os.environ.get('QA_RUN_TMPDIR'))
         self.addCleanup(temp.cleanup)
         self.w = World(temp.name, **options)
-        self.w.engine = GrowthEngine(self.w.path, policy=CandidatePolicy())
+        self.w.engine = GrowthEngine(self.w.path, policy=RewardPolicy())
         self.first_week = week_start(self.w.now)
         return self.w
 
@@ -53,6 +53,63 @@ class WeekContinuityTests(unittest.TestCase):
         self.assertEqual(self.slots(), [(play_week, 9)])
         self.assertEqual(self.sql('SELECT DISTINCT week FROM reward'), [(play_week,)])
         self.assertNotEqual(play_week, week_start(w.now))
+
+    def test_generated_but_unsent_sheet_never_creates_a_target_or_baseline(self):
+        self.world(delivered=False)
+        self.sheet()
+        self.play()
+        self.sheet()
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_target'), [(0,)])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_observation'), [(0,)])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
+
+    def test_acknowledged_receipt_recovers_after_sync_interruption(self):
+        w = self.world()
+        # Receipt is durable; no Makina transaction has happened yet.
+        self.play()
+        self.sheet()
+        self.assertEqual(self.slots(), [(self.first_week, 9)])
+        targets = self.sql('SELECT id,spec,started_at,baseline FROM practice_target ORDER BY id')
+        rewards = self.sql('SELECT * FROM reward ORDER BY id')
+        self.sheet()
+        self.assertEqual(self.sql('SELECT id,spec,started_at,baseline FROM practice_target ORDER BY id'), targets)
+        self.assertEqual(self.sql('SELECT * FROM reward ORDER BY id'), rewards)
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_delivery_sync'), [(1,)])
+
+    def test_goal_spec_and_baseline_are_frozen_across_multiple_delivered_batches(self):
+        w = self.world()
+        self.sheet()
+        before = self.sql('SELECT id,spec,started_at,baseline FROM practice_target ORDER BY id')
+        for _ in range(3):
+            w.now += 100
+            w.publish(w.now-5)
+            w.fx.offer(World.pool())
+            w.deliver()
+            self.sheet()
+        self.assertEqual(self.sql('SELECT id,spec,started_at,baseline FROM practice_target ORDER BY id'), before)
+        self.assertGreater(self.sql('SELECT COUNT(*) FROM practice_target_exposure')[0][0], len(before))
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
+
+    def test_delayed_new_goal_replays_its_baseline_without_rewinding_existing_chart(self):
+        w = self.world()
+        self.sheet()
+        w.now += 120
+        w.publish(w.now-5)
+        extra = dict(World.pool()[0], actionId='higher-pb', target=960000,
+                     lifecycle=dict(field='high_score', threshold=960000), goal='达到 960,000 分')
+        w.fx.offer([extra])
+        w.deliver()
+        self.play()
+        # Another existing observation can advance before recovery of this receipt.
+        with patch('taiko_bot.makina.engine.recover', return_value=set()):
+            self.sheet()
+        before = self.sql('SELECT * FROM reward ORDER BY id')
+        cursor = self.sql('SELECT * FROM practice_observation ORDER BY chart')
+        self.sheet()
+        self.assertEqual(self.sql("SELECT status FROM practice_target WHERE json_extract(spec,'$.goal')='达到 960,000 分'"),
+                         [('completed',)])
+        self.assertEqual(self.sql('SELECT * FROM reward ORDER BY id'), before)
+        self.assertEqual(self.sql('SELECT * FROM practice_observation ORDER BY chart'), cursor)
 
     def test_last_weeks_single_play_reported_on_monday_stays_last_week(self):
         w = self.world()
@@ -122,12 +179,13 @@ class WeekContinuityTests(unittest.TestCase):
         w.now = self.first_week + WEEK - 7200
         w.publish(w.now - 5)
         self.sheet()
-        # Sunday PB/FC, Monday replay, observed together on Monday. Only latest play has a timestamp.
-        w.now = self.first_week + WEEK + 3600
+        # Sunday PB/FC, Monday replay, Tuesday sync: only Monday's ordinary play is dated.
+        monday_play = self.first_week + WEEK + 3600
+        w.now = monday_play + DAY
         for row in w.rows:
             row.update(stage_cnt=row['stage_cnt'] + 2, high_score=970000, best_score_rank=5,
                        clear_cnt=row['clear_cnt'] + 2, full_combo_cnt=row['full_combo_cnt'] + 1,
-                       update_datetime=iso(w.now - 20))
+                       update_datetime=iso(monday_play - 20))
         w.publish(w.now - 5)
         w.fx.offer(World.pool())
         self.sheet()
@@ -136,7 +194,7 @@ class WeekContinuityTests(unittest.TestCase):
         self.assertTrue(goals)
         self.assertTrue(all(row == (None, None, 'B') for row in goals), goals)
         plays = self.sql("SELECT DISTINCT occurred_at,reward_week FROM practice_event WHERE kind='play'")
-        self.assertEqual(plays, [(w.now-20, week_start(w.now))])
+        self.assertEqual(plays, [(monday_play-20, week_start(monday_play))])
         # A factual accomplishment survives even when the economy cannot assign its interval.
         self.assertGreater(self.sql("SELECT COUNT(*) FROM practice_target WHERE status='completed'")[0][0], 0)
 
@@ -239,7 +297,7 @@ class WeekContinuityTests(unittest.TestCase):
 
     def test_legacy_rewards_and_assets_are_not_rewritten_or_double_paid(self):
         from legacy_fixture import seed_paid_week
-        w = self.world()
+        w = self.world(delivered=False)
         seed_paid_week(w, tiers=5)
         before = self.sql('SELECT * FROM reward ORDER BY id')
         profile = self.sql('SELECT exp,sand,bond FROM profile')
@@ -288,7 +346,7 @@ class WeekContinuityTests(unittest.TestCase):
     def test_budget_snapshot_is_not_changed_by_a_new_candidate_parameter(self):
         w = self.world()
         self.sheet()
-        w.engine = GrowthEngine(w.path, policy=CandidatePolicy(opportunities=10))
+        w.engine = GrowthEngine(w.path, policy=RewardPolicy(opportunities=10))
         self.play()
         self.sheet()
         self.assertEqual(self.sql("SELECT json_extract(policy,'$.opportunities') FROM weekly_reward_budget"), [(12,)])
@@ -384,7 +442,7 @@ class WeekContinuityTests(unittest.TestCase):
 
     def test_adoption_does_not_pay_legacy_quality_gated_rewards_on_a_query(self):
         from legacy_fixture import seed_paid_week
-        w = self.world()
+        w = self.world(delivered=False)
         seed_paid_week(w, tiers=0)
         before = self.sql('SELECT * FROM reward ORDER BY id')
         self.sheet()
@@ -421,6 +479,7 @@ class WeekContinuityTests(unittest.TestCase):
         extra = dict(World.pool()[4], actionId='new-training', family='song:2', chart_id='song:2:course:4')
         pool = [extra]  # keep the new training action inside the displayed specialist quota
         w.fx.offer(pool)
+        w.deliver()
         self.sheet()
         number = self.sql("SELECT id FROM practice_target WHERE json_extract(spec,'$.chart')='song:2:course:4' "
                           "AND json_extract(spec,'$.behavior_category')='specialist'")[0][0]

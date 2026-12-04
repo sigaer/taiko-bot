@@ -1,5 +1,52 @@
 {
-  "assumptions": "定向可达性和购买力复算，不是群体收益预测；不修改生产参数",
+  "assumptions": "定向可达性和购买力复算，不是群体收益预测；使用 Owner Approved 周奖励参数；商品价格不变",
+  "buying_power": [
+    {
+      "id": "first_explorer",
+      "weeks_at_12": 1,
+      "weeks_at_6": 3
+    },
+    {
+      "id": "rhythm_roamer",
+      "weeks_at_12": 1,
+      "weeks_at_6": 4
+    },
+    {
+      "id": "steady_scorer",
+      "weeks_at_12": 2,
+      "weeks_at_6": 5
+    },
+    {
+      "id": "specialist_researcher",
+      "weeks_at_12": 2,
+      "weeks_at_6": 6
+    },
+    {
+      "id": "crown_chaser",
+      "weeks_at_12": 2,
+      "weeks_at_6": 8
+    },
+    {
+      "id": "night_drummer",
+      "weeks_at_12": 4,
+      "weeks_at_6": 13
+    },
+    {
+      "id": "melody_keeper",
+      "weeks_at_12": 5,
+      "weeks_at_6": 17
+    },
+    {
+      "id": "groove_archivist",
+      "weeks_at_12": 6,
+      "weeks_at_6": 23
+    },
+    {
+      "id": "aurora_performer",
+      "weeks_at_12": 8,
+      "weeks_at_6": 30
+    }
+  ],
   "mapping": [
     {
       "exp": 0,
@@ -124,16 +171,17 @@
   ],
   "old_rule": "makina.economy/1.0.1",
   "policy": {
+    "approval": "Owner Approved",
     "exp_cap": 100,
     "growth_cap": 100,
+    "growth_version": "fixed-weekly-opportunities/1",
     "opportunities": 12,
-    "review_status": "candidate",
     "sand_cap": 80,
-    "version": "makina.continuous-candidate/1"
+    "version": "makina.continuous-rewards/1.0.0"
   },
   "scenarios": [
     {
-      "candidate": {
+      "approved": {
         "exp": 100,
         "growth": 100,
         "opportunities": 12,
@@ -152,7 +200,7 @@
       }
     },
     {
-      "candidate": {
+      "approved": {
         "exp": 100,
         "growth": 100,
         "opportunities": 12,
@@ -171,7 +219,7 @@
       }
     },
     {
-      "candidate": {
+      "approved": {
         "exp": 70,
         "growth": 91,
         "opportunities": 11,
@@ -194,44 +242,53 @@
     {
       "id": "first_explorer",
       "name": "初次探索者",
-      "price": 60,
-      "type": "title"
+      "price": 60
     },
     {
       "id": "rhythm_roamer",
       "name": "节奏漫游者",
-      "price": 80,
-      "type": "title"
+      "price": 80
     },
     {
       "id": "steady_scorer",
       "name": "稳定推分者",
-      "price": 100,
-      "type": "title"
+      "price": 100
     },
     {
       "id": "specialist_researcher",
       "name": "专项研究员",
-      "price": 120,
-      "type": "title"
+      "price": 120
     },
     {
       "id": "crown_chaser",
       "name": "皇冠追逐者",
-      "price": 160,
-      "type": "title"
+      "price": 160
     },
     {
-      "id": "special_dialogue",
-      "name": "特别互动对话包",
-      "price": 180,
-      "type": "dialogue"
+      "id": "night_drummer",
+      "name": "夜色鼓手",
+      "price": 260
     },
     {
-      "id": "growth_memory",
-      "name": "成长回忆扩展",
-      "price": 240,
-      "type": "memory"
+      "id": "melody_keeper",
+      "name": "旋律收藏家",
+      "price": 340
+    },
+    {
+      "id": "groove_archivist",
+      "name": "节奏档案师",
+      "price": 460
+    },
+    {
+      "id": "aurora_performer",
+      "name": "星光演奏者",
+      "price": 600
     }
-  ]
+  ],
+  "shop_count": 9,
+  "shop_total": 2180,
+  "whole_catalog_weeks": {
+    "at_12": 28,
+    "at_6": 109
+  }
 }

@@ -51,13 +51,7 @@ def _verify_publication(private, publication):
 
 
 def _settle_makina(actor, player, root, userdata, songs):
-    """Start and settle the owner's Makina practices for the sheet about to be sent.
-
-    The sheet is where a player sees their goals, so it is also where practices
-    begin and where a score update is paid: no accept or settle command stands
-    in between. Returns the charts rewarded at this score version. Makina being
-    off, another account's sheet, or any failure leaves the sheet untouched.
-    """
+    """Settle existing goals and recover already acknowledged sheets only."""
     state = os.getenv('TAIKO_MAKINA_STATE')
     if not actor or not state or not Path(state).is_absolute():
         return ()
@@ -73,16 +67,29 @@ def _settle_makina(actor, player, root, userdata, songs):
         return ()
 
 
+def _prepare_makina(actor, player, root, userdata, songs, batch, ids):
+    state = os.getenv('TAIKO_MAKINA_STATE')
+    if not actor or not state or not Path(state).is_absolute():
+        return None
+    from taiko_bot.makina.native import NativeReader
+    from taiko_bot.makina.sheet_delivery import prepare
+    reader = NativeReader(entry.create_provider(), userdata, songs, root, Path(state))
+    with reader.grant(actor) as grant:
+        if grant.player_id != player:
+            raise PermissionError('推荐账号已变化')
+        return prepare(grant, batch, ids)
+
+
 async def _send_sheet(transport, event, image, receipt):
     try:
         await entry.helpers._finish_image_reply(transport, event, image, markdown_image_name='recommendation')
     except FinishedException:
         # NoneBot raises this after a successful matcher.finish().
         if receipt:
-            await asyncio.to_thread(receipt, timestamp=datetime.now(timezone.utc).isoformat())
+            await asyncio.to_thread(receipt, timestamp=datetime.fromtimestamp(time(), timezone.utc).isoformat())
         raise
     if receipt:
-        await asyncio.to_thread(receipt, timestamp=datetime.now(timezone.utc).isoformat())
+        await asyncio.to_thread(receipt, timestamp=datetime.fromtimestamp(time(), timezone.utc).isoformat())
 
 
 async def handle(operation, private, provider, matcher, event, monitor):
@@ -155,6 +162,15 @@ async def handle(operation, private, provider, matcher, event, monitor):
     if sheet is None:
         return await send_text('该玩家还没有可查看的当前推荐。')
 
-    receipt = partial(batches.deliver, batch_id, sheet.action_ids, record_sheet=True) if batch_id else None
+    context = await asyncio.to_thread(_prepare_makina, actor, player, root, userdata, songs,
+                                      batch_id, sheet.action_ids) if batch_id else None
+
+    def acknowledge(*, timestamp):
+        # Persist the transport fact first. Recovery retries domain synchronization.
+        batches.deliver(batch_id, sheet.action_ids, record_sheet=True, growth=context, timestamp=timestamp)
+        verify()
+        _settle_makina(actor, player, root, userdata, songs)
+
+    receipt = acknowledge if batch_id else None
     transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
     await _send_sheet(transport, event, image, receipt)

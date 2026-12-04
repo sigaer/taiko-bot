@@ -21,7 +21,7 @@ def iso(seconds):
 
 
 class World:
-    def __init__(self, path, *, source='wahlap', veteran=False, empty=False, spare=False):
+    def __init__(self, path, *, source='wahlap', veteran=False, empty=False, spare=False, delivered=True):
         self.fx = NativeFixture(path, source=source)
         self.path = self.fx.root / 'makina' / 'growth.sqlite3'
         self.engine = GrowthEngine(self.path)
@@ -37,6 +37,17 @@ class World:
         self.publish(self.now - 60)
         if not empty:
             self.fx.offer(self.pool(veteran, spare))
+            if delivered:
+                self.deliver()
+
+    def deliver(self):
+        from taiko_bot.makina.sheet_delivery import prepare
+        with self.fx.reader.grant(self.fx.actor) as grant:
+            cards = grant.actions()
+            batch = cards[0]['batchId']
+            ids = [c['actionId'] for c in cards]
+            context = prepare(grant, batch, ids)
+            grant._batch.deliver(batch, ids, record_sheet=True, growth=context, timestamp=iso(self.now))
 
     @staticmethod
     def pool(veteran=False, spare=False):

@@ -28,24 +28,26 @@ class Vertical(unittest.TestCase):
 
     def test_failed_delivery_records_no_exposure(self):
         w = self.world()
+        before = w.fx.store.events()
         async def fail(text, verify, *, controls=()):
             verify()
             raise ConnectionError('synthetic failed send')
         with self.assertRaises(ConnectionError):
             asyncio.run(w.command('makina 任务', fail))
-        self.assertFalse(any(e['eventType']=='RecommendationDelivered' for e in w.fx.store.events()))
+        self.assertEqual(w.fx.store.events(), before)
         self.assertIn('合成曲', asyncio.run(w.command('makina 任务')))
         self.assertTrue(any(e['eventType']=='RecommendationDelivered' for e in w.fx.store.events()))
 
     def test_account_switch_during_delivery_and_u0_are_denied(self):
         w = self.world()
+        before = w.fx.store.events()
         async def switch(text, verify, *, controls=()):
             w.fx.state.virtual = True
             verify()
             self.fail('old account sent')
         with self.assertRaises(NativeReadError):
             asyncio.run(w.command('makina 任务', switch))
-        self.assertFalse(any(e['eventType']=='RecommendationDelivered' for e in w.fx.store.events()))
+        self.assertEqual(w.fx.store.events(), before)
         with self.assertRaises(NativeReadError):
             asyncio.run(w.command('我的Makina'))
 

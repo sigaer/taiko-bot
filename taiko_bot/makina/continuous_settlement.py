@@ -35,13 +35,41 @@ def _play_spec(goals, previous, current, play):
                 kind='first' if first else 'basic' if training else 'play')
 
 
-def settle(conn, grant, now, rules, policy):
+def _recover_goals(conn, grant, now, recovered):
+    """Replay a delayed delivered goal from its own baseline, never rewind chart attendance."""
+    confirmed = set()
+    for target in rows(conn, grant.player_id):
+        if target['id'] not in recovered or target['status'] not in ACTIVE:
+            continue
+        spec, previous = target['spec'], json.loads(target['baseline'])
+        if candidates.invalid_reason(spec, grant) is not None or previous['publication'] == grant.publication_id:
+            continue
+        series = grant.evidence_series(previous['sequence'], previous['publication'], {spec['chart']})
+        if series is None:
+            continue
+        for snapshot in series:
+            current = snapshot[spec['chart']]
+            play = attendance(previous, current, target['started_at'], now)
+            proof = achievement(spec, json.loads(target['baseline']), previous, current, target['started_at'], play) if play else None
+            if proof:
+                fact = _event(conn, grant, target['id'], 'goal', spec, proof, now, previous, current,
+                              json.loads(target['baseline']))
+                if fact:
+                    conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
+                                 (now, '已验证目标', proof['grade'], target['id']))
+                    confirmed.add((spec['chart'], current['publication']))
+                break
+            previous = evidence.advance(previous, current)
+    return confirmed
+
+
+def settle(conn, grant, now, rules, policy, *, recovered=()):
+    confirmed = _recover_goals(conn, grant, now, recovered)
     by_chart = defaultdict(list)
     for target in rows(conn, grant.player_id):
         if (target['status'] in (*ACTIVE, 'completed') and target['baseline'] is not None
                 and candidates.invalid_reason(target['spec'], grant) is None):
             by_chart[target['spec']['chart']].append(target)
-    confirmed = set()
     credited = set()
     for chart, goals in by_chart.items():
         observation = conn.execute('SELECT * FROM practice_observation WHERE player=? AND chart=?',
