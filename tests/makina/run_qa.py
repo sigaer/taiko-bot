@@ -57,13 +57,13 @@ def main():
         for pattern in ('test_batch_r21.py', 'test_presentation_r21.py', 'test_recap_r21.py'):
             suite.addTests(unittest.defaultTestLoader.discover(str(root / 'tests/recommendation_pilot'), pattern=pattern))
     else:
-        suite = unittest.defaultTestLoader.discover(str(root / 'tests/makina'))
+        suite = unittest.defaultTestLoader.discover(str(root / 'tests/makina'), pattern='test_week_continuity.py' if '--continuous-only' in sys.argv else 'test*.py')
     if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
         return 1
-    if sheet_only:
+    if sheet_only or '--continuous-only' in sys.argv:
         if violations:
             raise RuntimeError(f'QA guard recorded {len(violations)} violations')
-        print('Recommendation sheet checks passed; synthetic assets; external access violations: 0')
+        print('Directed synthetic checks passed; external access violations: 0')
         return 0
     output = evidence / 'replay'
     sys.argv[1:] = ['--output-dir', str(output)]
@@ -76,6 +76,12 @@ def main():
     for name in files:
         if not filecmp.cmp(tracked / name, output / name, shallow=False):
             raise RuntimeError(f'Report replay differs for {name}')
+    from scripts.makina.simulate_continuous_economy import write as continuous_report
+    candidate_output = evidence / 'continuous-replay'
+    continuous_report(candidate_output)
+    for path in candidate_output.iterdir():
+        if not filecmp.cmp(tracked / path.name, path, shallow=False):
+            raise RuntimeError(f'Continuous candidate report differs for {path.name}')
     if violations:
         raise RuntimeError(f'QA guard recorded {len(violations)} violations')
     print(f'{len(files)} report files reproduced byte for byte; external access violations: 0')

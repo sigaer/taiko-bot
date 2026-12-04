@@ -66,7 +66,7 @@ def fits(rules, candidate, selected, crowns):
     return sum(nominal(rules, s) for s in group) < config['cap']
 
 
-def compose(rules, pool, crowns, reserved, focus, intensity, recent, prior_challenges=(), underway=()):
+def compose(rules, pool, crowns, reserved, focus, intensity, recent, prior_challenges=()):
     selected = list(reserved)
     desired = quotas(min(CONFIG['weekly_slots'], len({s['chart'] for s in pool + selected})), intensity)
     preferred = CONFIG['focus'][focus]
@@ -81,8 +81,7 @@ def compose(rules, pool, crowns, reserved, focus, intensity, recent, prior_chall
         def rank(s):
             weight = CONFIG['weights']['default' if not preferred else
                                        'preferred' if behavior(s) == preferred else 'other']
-            return (goal_key(s) in underway,
-                    (s.get('family') or s['chart']) not in families,
+            return ((s.get('family') or s['chart']) not in families,
                     -recent_counts[s['chart'], s['category']],
                     weight / (1 + 0.18 * behaviors[behavior(s)] + 0.12 * used[s['category']]),
                     tier != 'daily' or s['chart'] not in harder_charts,

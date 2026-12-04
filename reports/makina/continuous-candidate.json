@@ -1,0 +1,237 @@
+{
+  "assumptions": "定向可达性和购买力复算，不是群体收益预测；不修改生产参数",
+  "mapping": [
+    {
+      "exp": 0,
+      "growth": 0,
+      "opportunities": 0,
+      "plays": 0,
+      "sand": 0,
+      "tiers": 0
+    },
+    {
+      "exp": 0,
+      "growth": 8,
+      "opportunities": 1,
+      "plays": 1,
+      "sand": 0,
+      "tiers": 0
+    },
+    {
+      "exp": 0,
+      "growth": 16,
+      "opportunities": 2,
+      "plays": 2,
+      "sand": 0,
+      "tiers": 0
+    },
+    {
+      "exp": 10,
+      "growth": 25,
+      "opportunities": 3,
+      "plays": 3,
+      "sand": 10,
+      "tiers": 1
+    },
+    {
+      "exp": 10,
+      "growth": 33,
+      "opportunities": 4,
+      "plays": 4,
+      "sand": 10,
+      "tiers": 1
+    },
+    {
+      "exp": 25,
+      "growth": 41,
+      "opportunities": 5,
+      "plays": 5,
+      "sand": 20,
+      "tiers": 2
+    },
+    {
+      "exp": 25,
+      "growth": 50,
+      "opportunities": 6,
+      "plays": 6,
+      "sand": 20,
+      "tiers": 2
+    },
+    {
+      "exp": 25,
+      "growth": 58,
+      "opportunities": 7,
+      "plays": 7,
+      "sand": 20,
+      "tiers": 2
+    },
+    {
+      "exp": 45,
+      "growth": 66,
+      "opportunities": 8,
+      "plays": 8,
+      "sand": 35,
+      "tiers": 3
+    },
+    {
+      "exp": 45,
+      "growth": 75,
+      "opportunities": 9,
+      "plays": 9,
+      "sand": 35,
+      "tiers": 3
+    },
+    {
+      "exp": 70,
+      "growth": 83,
+      "opportunities": 10,
+      "plays": 10,
+      "sand": 55,
+      "tiers": 4
+    },
+    {
+      "exp": 70,
+      "growth": 91,
+      "opportunities": 11,
+      "plays": 11,
+      "sand": 55,
+      "tiers": 4
+    },
+    {
+      "exp": 100,
+      "growth": 100,
+      "opportunities": 12,
+      "plays": 12,
+      "sand": 80,
+      "tiers": 5
+    },
+    {
+      "exp": 100,
+      "growth": 100,
+      "opportunities": 12,
+      "plays": 13,
+      "sand": 80,
+      "tiers": 5
+    },
+    {
+      "exp": 100,
+      "growth": 100,
+      "opportunities": 12,
+      "plays": 14,
+      "sand": 80,
+      "tiers": 5
+    }
+  ],
+  "old_rule": "makina.economy/1.0.1",
+  "policy": {
+    "exp_cap": 100,
+    "growth_cap": 100,
+    "opportunities": 12,
+    "review_status": "candidate",
+    "sand_cap": 80,
+    "version": "makina.continuous-candidate/1"
+  },
+  "scenarios": [
+    {
+      "candidate": {
+        "exp": 100,
+        "growth": 100,
+        "opportunities": 12,
+        "sand": 80,
+        "tiers": 5
+      },
+      "charts": 12,
+      "name": "普通玩家：12 张回访",
+      "old": {
+        "cycle_quality": "insufficient",
+        "exp": 0,
+        "normalized_growth": 100,
+        "raw_cap": 10,
+        "raw_earned": 10,
+        "sand": 0
+      }
+    },
+    {
+      "candidate": {
+        "exp": 100,
+        "growth": 100,
+        "opportunities": 12,
+        "sand": 80,
+        "tiers": 5
+      },
+      "charts": 12,
+      "name": "高阶玩家：12 张个人最佳目标",
+      "old": {
+        "cycle_quality": "insufficient",
+        "exp": 0,
+        "normalized_growth": 100,
+        "raw_cap": 9,
+        "raw_earned": 9,
+        "sand": 0
+      }
+    },
+    {
+      "candidate": {
+        "exp": 70,
+        "growth": 91,
+        "opportunities": 11,
+        "sand": 55,
+        "tiers": 4
+      },
+      "charts": 11,
+      "name": "旧满额混合计划：12 项、11 张谱面",
+      "old": {
+        "cycle_quality": "full",
+        "exp": 100,
+        "normalized_growth": 100,
+        "raw_cap": 53,
+        "raw_earned": 53,
+        "sand": 80
+      }
+    }
+  ],
+  "shop": [
+    {
+      "id": "first_explorer",
+      "name": "初次探索者",
+      "price": 60,
+      "type": "title"
+    },
+    {
+      "id": "rhythm_roamer",
+      "name": "节奏漫游者",
+      "price": 80,
+      "type": "title"
+    },
+    {
+      "id": "steady_scorer",
+      "name": "稳定推分者",
+      "price": 100,
+      "type": "title"
+    },
+    {
+      "id": "specialist_researcher",
+      "name": "专项研究员",
+      "price": 120,
+      "type": "title"
+    },
+    {
+      "id": "crown_chaser",
+      "name": "皇冠追逐者",
+      "price": 160,
+      "type": "title"
+    },
+    {
+      "id": "special_dialogue",
+      "name": "特别互动对话包",
+      "price": 180,
+      "type": "dialogue"
+    },
+    {
+      "id": "growth_memory",
+      "name": "成长回忆扩展",
+      "price": 240,
+      "type": "memory"
+    }
+  ]
+}

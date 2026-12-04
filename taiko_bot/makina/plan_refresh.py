@@ -31,7 +31,7 @@ def _replace_missing(conn, grant, cycle, now, rows, allowed, crowns, pinned):
             activity(conn, player, week, 'CycleBudgetAdjusted', now, '当前没有相近目标', grant.publication_id, row['id'])
 
 
-def _apply_offers(conn, cycle, rows, reserved, selected, allowed, crowns, first):
+def _apply_offers(conn, cycle, rows, reserved, selected, allowed, crowns):
     player, week = cycle['player'], cycle['week']
     desired = selected[len(reserved):]
     open_rows = [r for r in rows if r['status'] == 'offered' and r not in reserved]
@@ -39,9 +39,7 @@ def _apply_offers(conn, cycle, rows, reserved, selected, allowed, crowns, first)
         if row['spec'] in desired:
             desired.remove(row['spec'])
             open_rows.remove(row)
-    # The week's first plan is laid out in full around what was continued from
-    # last week, paid or not. Only later does a payout fix the slots.
-    earned = not first and any(r['status'] == 'completed' for r in rows)
+    earned = any(r['status'] == 'completed' for r in rows)
     if earned:
         challenges = {goal_key(r['spec']) for r in rows if level(r['spec']) == 'stretch'}
         renewable = [s for s in allowed if level(s) != 'stretch' or goal_key(s) in challenges
@@ -72,19 +70,14 @@ def _apply_offers(conn, cycle, rows, reserved, selected, allowed, crowns, first)
                          [(player, week, encode(spec)) for spec in desired])
 
 
-def refresh(conn, grant, week, now, pool):
+def refresh(conn, grant, week, now, pool, *, initial=False):
     player = grant.player_id
     cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
     if now >= cycle['end_at']:
         return
-    rows = missions(conn, player, week)
-    last = conn.execute('SELECT input_digest FROM plan_generation WHERE player=? AND week=? ORDER BY id DESC LIMIT 1',
-                        (player, week)).fetchone()
-    first = last is None
-    if not pool and (rows or not first):
+    if not pool and not initial:
         # No sheet has been issued for this score version yet. That revokes
-        # nothing: keep the plan, or what was continued from last week, whose
-        # goals settlement still checks one by one.
+        # nothing: keep the plan, whose goals settlement still checks one by one.
         return
     focus, intensity = settings(conn, player)
     crowns = crown_state(conn, player)
@@ -93,23 +86,23 @@ def refresh(conn, grant, week, now, pool):
     inputs = dict(version=CONFIG['version'], focus=focus, intensity=intensity, effective=effective,
                   pool=pool, crowns=crowns, adaptive=adaptive)
     digest = sha256(encode(inputs).encode()).hexdigest()
+    last = conn.execute('SELECT input_digest FROM plan_generation WHERE player=? AND week=? ORDER BY id DESC LIMIT 1',
+                        (player, week)).fetchone()
     if last and last[0] == digest:
         return
+    rows = missions(conn, player, week)
     manual = exchanges(conn, player, week)
     rejected_ids = {r[0] for r in manual}
     pinned = {r[1] for r in manual}
     rejected = {goal_key(r['spec']) for r in rows if r['id'] in rejected_ids}
     allowed = [s for s in pool if goal_key(s) not in rejected]
-    if not first:
-        _replace_missing(conn, grant, cycle, now, rows, allowed, crowns, pinned)
+    _replace_missing(conn, grant, cycle, now, rows, allowed, crowns, pinned)
     reserved = [r for r in rows if r['status'] in ('accepted', 'completed', 'abandoned') or
                 (r['status'] == 'offered' and r['id'] in pinned and r['spec'] in allowed)]
     challenges = {goal_key(r['spec']) for r in rows if level(r['spec']) == 'stretch'}
-    # A goal the player is in the middle of stays ahead of a fresh one.
-    underway = {goal_key(r['spec']) for r in rows if r['status'] == 'offered' and r.get('baseline') is not None}
     selected, quotas = compose(json.loads(cycle['rules']), allowed, crowns, [r['spec'] for r in reserved],
-                               focus, effective, adaptive['recent'], challenges, underway)
-    _apply_offers(conn, cycle, rows, reserved, selected, allowed, crowns, first)
+                               focus, effective, adaptive['recent'], challenges)
+    _apply_offers(conn, cycle, rows, reserved, selected, allowed, crowns)
     actual = missions(conn, player, week)
     ids = [r['id'] for r in actual if r['status'] not in ('invalid', 'replaced')]
     snapshot = dict(inputs, quotas=quotas, reserved=[r['id'] for r in reserved], selected=ids,
@@ -117,7 +110,7 @@ def refresh(conn, grant, week, now, pool):
     snapshot.pop('adaptive')
     conn.execute('INSERT INTO plan_generation(player,week,at,version,input_digest,snapshot,adaptive_profile_snapshot) '
                  'VALUES(?,?,?,?,?,?,?)', (player, week, now, CONFIG['version'], digest, encode(snapshot), encode(adaptive)))
-    if first:
+    if initial:
         conn.execute('UPDATE cycle SET original_cap=? WHERE player=? AND week=?',
                      (value_cycle(cycle, actual)['raw_cap'], player, week))
     else:

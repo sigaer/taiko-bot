@@ -27,7 +27,7 @@ def histories(grant, rows):
     return {anchor: grant.evidence_series(*anchor, ids) for anchor, ids in charts.items()}
 
 
-def _observe(conn, player, cycle, row, rule, accepted, previous, current, now, unavailable, resumed):
+def _observe(conn, player, cycle, row, rule, accepted, previous, current, now, unavailable):
     pub = current['publication']
     recorded = conn.execute(
         'SELECT 1 FROM evidence_event WHERE player=? AND mission_id=? AND publication=? AND rule_version=?',
@@ -35,7 +35,7 @@ def _observe(conn, player, cycle, row, rule, accepted, previous, current, now, u
     if recorded:
         return previous, False, None
     outcome = evidence.normalize(row['spec'], accepted, previous, current, moment(row['accepted_at']),
-                                 moment(cycle['week']), moment(cycle['end_at']), moment(now), resumed)
+                                 moment(cycle['week']), moment(cycle['end_at']), moment(now))
     if unavailable:
         outcome = dict(outcome, achieved=False, grade='Unknown', reason=unavailable,
                        reason_code=reason_code(unavailable).value)
@@ -62,12 +62,6 @@ def _observe(conn, player, cycle, row, rule, accepted, previous, current, now, u
 def record_evidence(conn, player, cycle, row, grant, now, unavailable, history, rules):
     accepted = json.loads(row['baseline'])
     previous = json.loads(row['observation'])
-    resumed = None
-    if row['accepted_at'] < cycle['week']:
-        # Continued from the player's latest earlier week, which accounts for
-        # every play up to its own end.
-        resumed = moment(conn.execute('SELECT MAX(end_at) FROM cycle WHERE player=? AND week<?',
-                                      (player, cycle['week'])).fetchone()[0])
     key = previous['sequence'], previous['publication']
     if key == (grant.sequence, grant.publication_id):
         return None
@@ -83,7 +77,7 @@ def record_evidence(conn, player, cycle, row, grant, now, unavailable, history, 
             unavailable = '缺少连续的原生 Publication 历史，仅重新建立观察起点'
     for current in samples:
         previous, exhausted, proof = _observe(conn, player, cycle, row, rules['version'], accepted,
-                                             previous, current, now, unavailable, resumed)
+                                             previous, current, now, unavailable)
         if proof or exhausted:
             return proof
     return None

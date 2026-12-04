@@ -19,7 +19,7 @@ def listed_practices(screen):
 
 def practice_page(screen):
     rows = listed_practices(screen)
-    if screen.page == 'practices':
+    if screen.page == 'practices' and not screen.continuous:
         return rows
     start = (screen.page_index - 1) * PRACTICE_PAGE_SIZE
     return rows[start:start + PRACTICE_PAGE_SIZE]

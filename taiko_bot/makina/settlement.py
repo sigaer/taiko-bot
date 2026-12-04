@@ -75,12 +75,7 @@ def award_cycle(conn, player, cycle, rows, rules, now, publication_id, reference
         activity(conn, player, week, 'CycleClosed', now, '宽限期已结束', ref)
 
 
-def settle_cycle(conn, player, cycle, grant, now, pool, *, award=True):
-    """Pay what the current scores prove and return those proofs.
-
-    With `award` off the stage rewards wait: the caller pays them with
-    `award_cycle` once the week's plan is complete.
-    """
+def settle_cycle(conn, player, cycle, grant, now, pool):
     rules = json.loads(cycle['rules'])
     rows = missions(conn, player, cycle['week'])
     if now >= cycle['grace_end'] and cycle['closed_at'] is None:
@@ -125,6 +120,5 @@ def settle_cycle(conn, player, cycle, grant, now, pool, *, award=True):
             met = evidence.superseded_reason(row['spec'], grant)
             if met:
                 adjust(conn, player, cycle, rows, row, grant, now, pool, met)
-    if award:
-        award_cycle(conn, player, cycle, rows, rules, now, grant.publication_id, references)
-    return references
+    award_cycle(conn, player, cycle, rows, rules, now, grant.publication_id, references)
+    return len(references)

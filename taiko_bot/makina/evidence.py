@@ -191,14 +191,8 @@ def window_exhausted(candidate, accepted, latest, week_end):
     return clock is not None and _clock(week_end) <= clock <= source_time(latest['syncedAt'])
 
 
-def normalize(candidate, accepted, previous, current, accepted_at, week_start, week_end, now, resumed=None):
-    """Verify one interval. A B-grade result never carries an exact play time or count.
-
-    `resumed` is given for a practice continued from an earlier week: the end
-    of the week that last held it. That week pays what was played before this
-    instant, and the continued practice what was played from it on, so no play
-    falls between two weeks and none is paid by both.
-    """
+def normalize(candidate, accepted, previous, current, accepted_at, week_start, week_end, now):
+    """Verify one interval. A B-grade result never carries an exact play time or count."""
     def result(reason, grade='Unknown', achieved=False, occurred=None):
         crown = achieved and candidate['behavior_category'] == 'crown'
         stages = [i for i, key in enumerate(CROWN_FIELDS.values(), 1)
@@ -211,10 +205,8 @@ def normalize(candidate, accepted, previous, current, accepted_at, week_start, w
                     observed_crown=crown_stage(current) if crown else None, observed_crowns=stages)
 
     accepted_at, week_start, week_end, now = map(_clock, (accepted_at, week_start, week_end, now))
-    opened = accepted_at if resumed is None else _clock(resumed)
-    if (None in (accepted_at, opened, week_start, week_end, now) or not accepted_at < week_end
-            or not (week_start <= accepted_at if resumed is None else accepted_at < opened <= week_start)
-            or accept_reason(candidate, accepted)):
+    if (None in (accepted_at, week_start, week_end, now) or
+            not week_start <= accepted_at < week_end or accept_reason(candidate, accepted)):
         return result('接受基线无效')
     training_first = (_training_without_record(candidate, accepted)
                       and _training_without_record(candidate, previous) and not previous.get('counterFloor'))
@@ -243,7 +235,6 @@ def normalize(candidate, accepted, previous, current, accepted_at, week_start, w
     if current['source'] == 'hiroba':
         if (previous['publication'] == accepted['publication'] or not previous.get('freshChartSnapshot')
                 or not _fresh_capture(previous, current) or not accepted_at < start < end < week_end
-                or (resumed is not None and end < opened)
                 or source_time(previous.get('captureStart')) is None
                 or not accepted_at < source_time(previous['captureStart']) <= start):
             return result('广场需要接受后同周的两次连续完整谱面快照')
@@ -251,8 +242,7 @@ def normalize(candidate, accepted, previous, current, accepted_at, week_start, w
     else:
         occurred = source_time(current['lastPlayAt'])
         previous_play = source_time(previous['lastPlayAt'])
-        if (occurred is None or occurred > end or not occurred < week_end
-                or not (accepted_at < occurred if resumed is None else opened <= occurred)
+        if (occurred is None or occurred > end or not accepted_at < occurred < week_end
                 or (previous_play is not None and occurred <= previous_play)
                 or (occurred <= start and (previous_play is None or delta != 1))):
             return result('国行游玩时间超出可核验时段')

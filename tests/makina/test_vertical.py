@@ -196,16 +196,12 @@ class Vertical(unittest.TestCase):
                 # stored acceptance baseline and the owner's immutable receipts.
                 w.engine = GrowthEngine(w.path)
                 # Every issued practice was started with it, so each one played counts.
-                # Two snapshots on either side of a Monday count as well: the practice
-                # continues into the new week, still kept, and is paid there.
-                self.assertRegex(call('真希奈 结算'), r'完成 [1-9]\d* 项')
+                self.assertRegex(call('真希奈 结算'), '还没有确认新的完成记录' if crossing else r'完成 [1-9]\d* 项')
                 with sqlite3.connect(w.path) as db:
-                    chart, = db.execute("SELECT json_extract(spec,'$.chart') FROM mission WHERE id=?", (mid,)).fetchone()
-                    proof = db.execute(
-                        'SELECT e.grade,e.occurred_at,e.interval_start,e.interval_end,m.week,m.id FROM evidence_event e '
-                        "JOIN mission m ON m.id=e.mission_id WHERE json_extract(m.spec,'$.chart')=? "
-                        "AND json_extract(m.spec,'$.category')='replay' AND e.achieved=1", (chart,)).fetchall()
-                self.assertEqual([entry[:2] for entry in proof], [('B',None)])
-                self.assertLess(proof[0][2], proof[0][3])
-                self.assertEqual(proof[0][4], week_start(w.now))
-                self.assertEqual(proof[0][5] == mid, not crossing)
+                    proof = db.execute('SELECT grade,occurred_at,interval_start,interval_end FROM evidence_event '
+                                       'WHERE mission_id=? AND achieved=1', (mid,)).fetchall()
+                if crossing:
+                    self.assertEqual(proof, [])
+                else:
+                    self.assertEqual([entry[:2] for entry in proof], [('B',None)])
+                    self.assertLess(proof[0][2], proof[0][3])

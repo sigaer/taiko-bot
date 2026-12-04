@@ -130,6 +130,9 @@ def _render(screen):
 def render(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina renderer requires a ScreenDisplay DTO')
+    if screen.continuous:
+        from .continuous import render as render_continuous
+        return render_continuous(screen)
     page = collection.PAGES.get(screen.page) or legacy.PAGES.get(screen.page)
     if screen.page == 'home':
         p, week = screen.profile, screen.week

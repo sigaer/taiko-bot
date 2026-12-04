@@ -19,6 +19,9 @@ class Moment:
 
 
 def play_moment(row, behavior, chart):
+    if row.get('continuous'):
+        return Moment(row['occurred_at'], chart, earliest=row['interval_start'] if row['interval_start'] is not None else float('-inf'),
+                      latest=row['interval_end'] if row['interval_end'] is not None else float('inf'))
     # A native last-play clock locates the goal only if the play is isolated.
     # B proves an interval, never one particular play time.
     stamp = source_time(row['occurred_at']) if row['grade'] == 'A' else None
@@ -70,7 +73,9 @@ def practice_memories(conn, player, rules, needed):
         SELECT e.id,e.week,e.grade,e.occurred_at,e.interval_start,e.interval_end,m.spec,m.baseline,m.observation
         FROM evidence_event e JOIN mission m ON (m.player,m.week,m.id)=(e.player,e.week,e.mission_id)
         WHERE e.player=? AND e.achieved=1 AND e.grade IN ('A','B')""", (player,))
-    for row in events:
+    from itertools import chain
+    from .continuous_history import records
+    for row in chain((dict(row) for row in events), records(conn, player)):
         spec = json.loads(row['spec'])
         category, chart = spec.get('category'), spec.get('chart')
         behavior = spec.get('behavior_category', category)
@@ -78,14 +83,18 @@ def practice_memories(conn, player, rules, needed):
             continue
         moment = play_moment(row, behavior, chart)
         groups['practice'].append(moment)
-        weeks[row['week']][behavior].append(moment)
+        if row['week'] is not None:
+            weeks[row['week']][behavior].append(moment)
         if behavior == 'discovery':
             charts[chart].append(moment)
         elif behavior == 'score_growth':
             groups['score'].append(moment)
         elif behavior == 'specialist':
             groups['specialist'].append(moment)
-        for key in crowns[row['id']]:
+        for key in [*crowns[row['id']], *row.get('crowns', ())]:
+            if row.get('continuous'):
+                groups[key].append(moment)
+                continue
             field = 'full_combo_cnt' if key == 'fc' else 'dondaful_combo_cnt'
             before = (json.loads(row['baseline'] or '{}').get('record') or {}).get(field)
             # The recorded high-water stage need not have started on this play.

@@ -42,7 +42,7 @@ jobs:
             --output "${RUNNER_TEMP}/SourceHanSansCN-Medium.otf" \
             https://github.com/adobe-fonts/source-han-sans/raw/2.004R/SubsetOTF/CN/SourceHanSansCN-Medium.otf
           sudo install -m 644 "${RUNNER_TEMP}/SourceHanSansCN-Medium.otf" /usr/share/fonts/SourceHanSansCN-Medium.otf
-      - name: Exercise the registered bot matcher and reproduce the frozen economy
+      - name: Exercise bot flows and reproduce baseline plus candidate economics
         run: |
           export QA_RUN_TMPDIR="${RUNNER_TEMP}/makina-scratch"
           export QA_EVIDENCE_DIR="${RUNNER_TEMP}/makina-evidence"
@@ -64,6 +64,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: makina-r0-synthetic-replay
-          path: ${{ runner.temp }}/makina-evidence/replay/
+          path: |
+            ${{ runner.temp }}/makina-evidence/replay/
+            ${{ runner.temp }}/makina-evidence/continuous-replay/
+            ${{ runner.temp }}/makina-evidence/continuous-*.png
           if-no-files-found: error
           retention-days: 14

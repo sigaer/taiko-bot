@@ -33,15 +33,36 @@ def progress(conn, player, rules):
             specialist_proofs.add(proof)
         weeks[week].add(behavior)
         charts[behavior].add(chart)
+    from .continuous_history import records
+    continuous_refs, continuous_crowns, commissions = set(), set(), set()
+    practice_through = 0
+    for row in records(conn, player):
+        spec = json.loads(row['spec'])
+        behavior, chart = spec.get('behavior_category', spec['category']), spec['chart']
+        continuous_refs.add(row['reference'])
+        if row['commission_key'] is not None:
+            commissions.add(row['commission_key'])
+        practice_through = max(practice_through, row['event_id'])
+        if row['week'] is not None:
+            weeks[row['week']].add(behavior)
+        charts[behavior].add(chart)
+        if behavior == 'specialist':
+            specialist_proofs.add(row['reference'])
+        if behavior == 'crown':
+            for stage in row['crown_stages']:
+                continuous_crowns.add((chart, stage))
+    counts['practice'] += len(continuous_refs)
+    counts['commission'] += len(commissions)
     for family, behavior in [('exploration', 'discovery'), ('score', 'score_growth'), ('replay', 'replay')]:
         counts[family] = len(charts[behavior])
     counts['specialist'] = len(specialist_proofs)
     counts['variety_week'] = sum(len(kinds) >= 4 for kinds in weeks.values())
-    for stage, amount in conn.execute("""
-        SELECT c.stage,COUNT(*) FROM crown_milestone c JOIN evidence_event e ON e.id=c.evidence_id
+    known_crowns = {(row[0], row[1]) for row in conn.execute("""
+        SELECT c.chart,c.stage FROM crown_milestone c JOIN evidence_event e ON e.id=c.evidence_id
         WHERE c.player=? AND e.player=c.player AND e.achieved=1 AND e.grade IN ('A','B')
-        GROUP BY c.stage""", (player,)):
-        counts[('clear', 'fc', 'df')[stage - 1]] = amount
+        """, (player,))}
+    for stage in (1, 2, 3):
+        counts[('clear', 'fc', 'df')[stage - 1]] = sum(s == stage for _, s in known_crowns | continuous_crowns)
     high_weeks, last_reward = conn.execute("""
         SELECT COUNT(DISTINCT CASE WHEN tier IN (4,5) THEN week END),COALESCE(MAX(id),0)
         FROM reward WHERE player=?""", (player,)).fetchone()
@@ -49,7 +70,8 @@ def progress(conn, player, rules):
     levels = level_progress(totals, rules)
     counts.update(high_growth_week=high_weeks, makina_level=levels['level'], bond_level=levels['bond_level'])
     counts['companion'] = int(levels['level'] >= 10) + int(levels['bond_level'] >= 5)
-    reference = encode(dict(evidence_through=last_event, reward_through=last_reward))
+    reference = encode(dict(evidence_through=last_event, reward_through=last_reward,
+                            **(dict(practice_through=practice_through) if practice_through else {})))
     return counts, reference
 
 

@@ -60,11 +60,10 @@ class PersistentCycle(unittest.TestCase):
         for name, func in owners.items():
             stack.enter_context(patch('taiko_bot.makina.' + name, func))
 
-    def normalized(self, spec, baseline, previous, current, accepted, start, end, now, resumed=None):
+    def normalized(self, spec, baseline, previous, current, accepted, start, end, now):
         when = self.grant.when
-        opened = when and (accepted.timestamp() < when if resumed is None else resumed.timestamp() <= when)
         ok = (spec['chart'] in self.grant.achieved and current['sequence'] > baseline['sequence'] and when
-              and opened and when < end.timestamp())
+              and accepted.timestamp() < when < end.timestamp())
         return dict(achieved=bool(ok), grade=self.grant.grade, reason='合成的单谱变化',
                     occurred_at=datetime.fromtimestamp(when, timezone.utc).isoformat() if when else None,
                     observed_crown=self.grant.observed_crown if spec['category'] == 'crown' else None,
