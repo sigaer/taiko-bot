@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 scratch = Path(os.environ['QA_RUN_TMPDIR'])
-sys.path[:0] = [str(ROOT), str(ROOT / 'tests/recommendation_pilot')]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tests/recommendation_pilot'), str(ROOT / 'packages/taiko-application/src')]
 sys.dont_write_bytecode = True
 os.environ.update(TAIKO_CENTER_ROOT=str(scratch), TAIKO_COMPUTE_ONLY='1',
                   TAIKO_RUNTIME_ENV_FILE=str(scratch / 'absent.env'))
@@ -28,9 +28,13 @@ assets = scratch / 'assets'
 (assets / 'templates').mkdir(parents=True)
 (assets / 'fonts').mkdir()
 Image.new('RGB', (32, 32), '#eeeeee').save(assets / 'templates/dani_up.png')
-(assets / 'fonts/FZPW_GBK.ttf').symlink_to('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
+font = Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
+if not font.is_file():
+    font = Path('/usr/share/fonts/SourceHanSansCN-Medium.otf')
+for name in ('FZPW_GBK.ttf', 'DDFont.ttf'):
+    (assets / 'fonts' / name).symlink_to(font)
 suite = unittest.TestSuite()
-for pattern in ('test_catalog_material.py', 'test_full_specialist.py', 'test_batch_r21.py',
+for pattern in ('test_catalog_material.py', 'test_catalog_maintenance.py', 'test_full_specialist.py', 'test_batch_r21.py',
                 'test_unified_publication_r21.py', 'test_presentation_r21.py'):
     suite.addTests(unittest.defaultTestLoader.discover(str(ROOT / 'tests/recommendation_pilot'), pattern=pattern))
 raise SystemExit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())

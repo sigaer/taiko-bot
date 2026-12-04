@@ -7,11 +7,12 @@ from pathlib import Path
 from . import achievement_p2, flag, flag_fit, pb
 from .acceptance import digest
 from .catalog_material import load_material
+from .catalog_projection import current_structures
 from .composer import completed
 from .contracts import ChartContext, PlayerSnapshot
 from .crown import _count
 from .full_specialist import evaluate_pool, select, SpecialistSelection
-from .inputs import accepted_portfolio, action_id, action_row, player_inputs, read, revision, shelf
+from .inputs import accepted_portfolio, action_id, action_row, player_inputs, read
 from .scoring_policy import offline_roll_policy
 from .specialist_p2_profile import _v2_profile
 
@@ -35,8 +36,7 @@ def _records(current):
 def _charts(index, catalog, records):
     from taiko_bot.recommendation_pilot.chart_identity_r19 import merge_family_ids
     from taiko_bot.runtime.player.center.recommendation_support.taiko_domain_adapter import identity_inputs
-    offered = shelf(catalog)
-    index = {cid:row for cid,row in index.items() if cid in offered}
+    index = current_structures(index, catalog)
     for row in index.values():
         row.pop('routes', None)
         timing = row.get('timing', {})
@@ -176,8 +176,6 @@ def _generate(root, player, publication, fingerprint, current, songs, observed_a
         a['currentScore'] = charts[a['chart_id']].current_pb
     pool.extend(action_row(charts[a.chart_id],a) for a in (*trainings,*achievements.candidates)
                 if a.chart_id not in ambiguous and not completed(a,charts[a.chart_id]))
-    if revision(songs) != catalog_revision:
-        raise ValueError('catalog advanced during calculation')
     from .viewer_facts import freeze_parser_observation
     for action in pool:
         if action['module'] == 'specialist':
