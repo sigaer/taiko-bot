@@ -32,7 +32,7 @@ def render_summary(provider, private):
     results = calculator.compute_all_from_userdata_records(current.get('songs') or [], json_path=root()/'songs/rating_structured_with_ids.json')
     image = summary_render.render_taiko_2025_summary(private.authorized_target.user_id,
         userdata=current, song_db=summary_render.load_song_db(),
-        twso_rec=summary_render.find_twso_record(private.authorized_target.user_id),
+        twso_rec=None if virtual else summary_render.find_twso_record(private.authorized_target.user_id),
         results=results, score_calc=calculator)
     provider.verify(private)
     path.parent.mkdir(parents=True,exist_ok=True)

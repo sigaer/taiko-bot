@@ -44,7 +44,6 @@ QQ_OFFICIAL_UNSUPPORTED_MESSAGE = (
 
 QQ_OFFICIAL_UNSUPPORTED_PATTERNS = [
     re.compile(r"^(?:开发者数据|taikodevdata)\b", re.IGNORECASE),
-    re.compile(r"^taiko2025$", re.IGNORECASE),
     re.compile(r"^cover\s*\d+", re.IGNORECASE),
     re.compile(r"^(开启|关闭)(pjsk|taiko|mai)功能$"),
     re.compile(r"^tsearch\s*(on|off)$", re.IGNORECASE),
