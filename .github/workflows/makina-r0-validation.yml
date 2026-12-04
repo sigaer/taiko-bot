@@ -13,6 +13,7 @@ on:
       - 'taiko_store/**'
       - 'scripts/makina/**'
       - 'tests/makina/**'
+      - 'tests/recommendation_pilot/test_*_r21.py'
       - 'reports/makina/**'
       - '.github/workflows/makina-r0-validation.yml'
 
@@ -43,6 +44,12 @@ jobs:
           export QA_EVIDENCE_DIR="${RUNNER_TEMP}/makina-evidence"
           mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
           TMPDIR="$QA_RUN_TMPDIR" python -I -B tests/makina/run_qa.py
+      - name: Check recommendation sheets with synthetic assets
+        run: |
+          export QA_RUN_TMPDIR="${RUNNER_TEMP}/sheet-scratch"
+          export QA_EVIDENCE_DIR="${RUNNER_TEMP}/sheet-evidence"
+          mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
+          TMPDIR="$QA_RUN_TMPDIR" python -I -B tests/makina/run_qa.py --sheet-only
       - name: Upload reproduced economic reports
         uses: actions/upload-artifact@v4
         with:

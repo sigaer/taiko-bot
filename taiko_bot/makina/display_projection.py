@@ -64,7 +64,8 @@ def _practice(row, catalog):
         copy.STATUS.get(row['status'], '暂时无法继续'), chart, goal, condition,
         bool(spec.get('action')), row['base_points'], feedback,
         bool(known_goal and chart.name and chart.difficulty and chart.stars
-             and (spec.get('behavior_category') or spec['category']) not in ('replay', 'discovery')), copy.LEVELS[level(spec)])
+             and (spec.get('behavior_category') or spec['category']) not in ('replay', 'discovery')), copy.LEVELS[level(spec)],
+        started=row.get('accepted_at') is not None)
 
 
 def _record_chart(row, catalog):

@@ -1,4 +1,5 @@
 """Collection cards and their matching QQ actions use the same selected rows."""
+from . import copy
 from .models import Card, Panel, RenderedReply
 
 HOME = ('返回主页', 'makina')
@@ -64,13 +65,16 @@ def theme(screen):
     return picture(themes[0] + '成就', label, panels, buttons + nav + [ACHIEVEMENTS, HOME])
 
 
-def detail(screen):
+def selected_family(screen):
     families = screen.collection.families
     number = screen.selected_practice
     if number is None:
-        family = next((f for f in families if any(not s.unlocked for s in f.stages)), families[0] if families else None)
-    else:
-        family = next((f for f in families if f.number == number), None)
+        return next((f for f in families if any(not s.unlocked for s in f.stages)), families[0] if families else None)
+    return next((f for f in families if f.number == number), None)
+
+
+def detail(screen):
+    family = selected_family(screen)
     if family is None:
         return RenderedReply('没找到这项成就，回列表选一个吧。', (ACHIEVEMENTS, HOME))
     panels = []
@@ -78,15 +82,19 @@ def detail(screen):
         state = '已达成' if stage.unlocked else f'还差 {max(0, stage.threshold - family.progress)}{family.unit}'
         description = f'称号奖励 · {stage.title}' if stage.title else ''
         if stage.inherited:
-            description += '\n根据此前已验证的成长记录解锁。'
+            description += '\n' + copy.INHERITED
         panels.append(Panel(f'目标 · {stage.threshold}{family.unit}', stage.name, description.strip(),
                             state, stage.unlocked, (family.progress, stage.threshold)))
     return picture(family.name, f'{family.rule}\n当前进度 · {family.progress}{family.unit}', panels,
                    [(family.theme + '成就', f'makina 成就 {THEMES.index(family.theme)+1}'), ACHIEVEMENTS, BAG, HOME])
 
 
+def shelf(screen):
+    return paginate([t for t in screen.collection.titles if t.price], screen.page_index, 4, '商店')
+
+
 def shop(screen):
-    rows, label, nav = paginate([t for t in screen.collection.titles if t.price], screen.page_index, 4, '商店')
+    rows, label, nav = shelf(screen)
     panels = [Panel(f'商品 {t.number} · {t.price} 星砂', t.name, t.description,
                     '已收藏' if t.acquired else '未拥有', bool(t.acquired)) for t in rows]
     if not panels:
@@ -95,22 +103,32 @@ def shop(screen):
                    [(t.name, f'makina 商品 {t.number}') for t in rows] + nav + [BAG, HOME])
 
 
+def selected_product(screen):
+    return next((t for t in screen.collection.titles if t.number == screen.selected_practice and t.price), None)
+
+
+def balance_line(t, sand):
+    if t.acquired:
+        return f'已收藏，无需再次兑换。余额仍为 {sand} 星砂。'
+    if sand < t.price:
+        return f'还差 {t.price - sand} 星砂，暂时无法兑换。'
+    return f'兑换后可用 {sand - t.price} 星砂。'
+
+
 def product(screen):
-    t = next((t for t in screen.collection.titles if t.number == screen.selected_practice and t.price), None)
+    t = selected_product(screen)
     if not t:
         return RenderedReply('没找到这件商品，回商店看看吧。', (SHOP, HOME))
     sand = screen.profile.sand
     buttons = []
     caption = ''
+    balance = balance_line(t, sand)
     if t.acquired:
-        balance = f'已收藏，无需再次兑换。余额仍为 {sand} 星砂。'
         if not t.equipped:
             buttons.append(('装备称号', f'makina 试戴 {t.number}'))
     elif sand < t.price:
-        balance = f'还差 {t.price - sand} 星砂，暂时无法兑换。'
         caption = balance
     else:
-        balance = f'兑换后可用 {sand - t.price} 星砂。'
         if screen.collection.needs_review:
             caption = '请重新核对商品价格后再确认兑换。'
             buttons.append(('核对商品', f'makina 商品 {t.number}'))
@@ -123,19 +141,29 @@ def product(screen):
     return picture('称号详情', f'商品 {t.number}', panels, buttons + [SHOP, BAG, HOME], caption)
 
 
-def inventory(screen):
+def origin(t):
+    """Where a collected title came from, and the wording for its date."""
+    source = t.source or ('星砂兑换' if t.price else '成长成就')
+    return source, '称号收录于' if t.source == '履历里程碑' else '获得于'
+
+
+def shelf_owned(screen):
     command = '背包' if screen.page == 'inventory' else '称号'
     items = sorted((t for t in screen.collection.titles if t.acquired), key=lambda t: t.price is not None)
     equipped = next((t for t in items if t.equipped), None)
     other = [t for t in items if command == '背包' or not t.equipped]
-    rows, label, nav = paginate(other, screen.page_index, 4, command)
+    return (command, items, equipped) + paginate(other, screen.page_index, 4, command)
+
+
+def inventory(screen):
+    command, items, equipped, rows, label, nav = shelf_owned(screen)
     panels, buttons = [], []
     if command == '称号':
         panels.append(Panel('当前称号', equipped.name if equipped else '未装备',
                             equipped.description if equipped else '', '已装备' if equipped else '', bool(equipped)))
     for t in rows:
-        date_label = '称号收录于' if t.source == '履历里程碑' else '获得于'
-        panels.append(Panel(t.source or ('星砂兑换' if t.price else '成长成就'), t.name,
+        source, date_label = origin(t)
+        panels.append(Panel(source, t.name,
                             f'{t.description}\n{date_label} {t.acquired}', '已装备' if t.equipped else '可装备', t.equipped))
         if not t.equipped:
             buttons.append((f'装备{t.name}', f'makina 试戴 {t.number}'))
@@ -159,11 +187,15 @@ def equip_prompt(screen):
     return RenderedReply(f'要在主页戴上「{t.name}」吗？', (('确认装备', f'makina 装备 {t.number}'), TITLES))
 
 
+def selected_memory(screen):
+    selected = screen.selected_practice
+    return next((m for m in screen.collection.memories if selected is None or m.number == selected), None)
+
+
 def memory_page(screen):
     memories = screen.collection.memories
     if screen.page == 'memory_detail':
-        selected = screen.selected_practice
-        row = next((m for m in memories if selected is None or m.number == selected), None)
+        row = selected_memory(screen)
         if not row:
             return RenderedReply('这一段回忆还没有收录。', (MEMORIES, HOME))
         panels = [Panel('发生时间', row.date, row.description)]
@@ -174,7 +206,7 @@ def memory_page(screen):
     rows, label, nav = paginate(memories, screen.page_index, 4, '回忆')
     panels = [Panel(m.date, m.name, m.description) for m in rows]
     if not panels:
-        panels.append(Panel('成长纪念册', '第一页，留给我们的初次练习', '约好练习、游玩后核验进度，就能翻开这本纪念册。'))
+        panels.append(Panel('成长纪念册', '第一页，留给我们的初次练习', copy.MEMORIES_EMPTY))
     buttons = [(m.name, f'makina 回忆详情 {m.number}') for m in rows]
     return picture('成长回忆', f'已收录 {len(memories)} 段　·　{label}', panels, buttons + nav + [('查看本周练习', 'makina 任务'), HOME],
                    timeline=bool(rows))

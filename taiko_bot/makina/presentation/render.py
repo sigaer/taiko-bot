@@ -5,8 +5,17 @@ from ..reason_codes import NoticeCode
 
 from . import collection, copy, legacy
 from .controls import HOME, PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
-from .models import Panel, RenderedReply, ScreenDisplay
+from .models import Card, Panel, RenderedReply, ScreenDisplay
 from .safety import check_visible
+
+# Pages with their own picture layout; presentation.image.PAGES holds the layouts.
+PICTURES = frozenset((
+    'home', 'practices', 'detail', 'commissions', 'achievements', 'theme', 'achievement_detail', 'shop', 'product',
+    'inventory', 'titles', 'memories', 'memory_detail', 'preferences', 'focus', 'intensity', 'week', 'settle',
+    'growth', 'bond', 'history', 'rewards', 'legacy', 'legacy_detail', 'legacy_milestones', 'journey'))
+# Of those, the pages whose reply is plain text: the text stays as the transcript and the fallback.
+_SHEETS = frozenset(('commissions', 'preferences', 'focus', 'intensity', 'week', 'settle', 'growth', 'bond', 'history',
+                     'rewards'))
 
 
 def _growth(p):
@@ -24,31 +33,16 @@ def _week(week):
     return f'{week.start} 至 {week.end} · 本周成长 {week.growth}/100\n{stage}\n{week.phase}'
 
 
-def _pages(index, total, size=6):
-    pages = max(1, (total + size - 1) // size)
-    return f'第 {index}/{pages} 页' if index <= pages else f'这一页还没有记录，共 {pages} 页。'
-
-
-def _chart(chart):
-    if not chart.name:
-        return copy.MISSING_CHART
-    parts = [chart.name]
-    if chart.difficulty:
-        parts.append(chart.difficulty)
-    if chart.stars:
-        parts.append(f'{chart.stars}★')
-    return ' · '.join(parts)
+_pages, _chart = copy.pages_label, copy.chart_line
 
 
 def _practice(row, *, detail=False):
     lines = [f'练习 {row.number} · {row.level} · {row.category} · {row.status}', _chart(row.chart), row.goal]
     if detail:
         if row.recommended:
-            lines.append('来自本周为你挑选的歌曲。')
+            lines.append(copy.RECOMMENDED + '。')
         lines.extend((row.condition, f'这项练习最多积累 {row.growth} 点成长值。'))
-        feedback = copy.feedback(row.feedback)
-        if feedback:
-            lines.append(feedback)
+        lines.append(copy.detail_line(row))
     return '\n'.join(lines)
 
 
@@ -58,16 +52,16 @@ def _render(screen):
     if page in ('preferences', 'focus', 'intensity'):
         lines = ['真希奈 · 练习偏好', prefs, f'本周还可以替换 {screen.exchanges_left} 次练习。']
         if screen.preference_saved:
-            lines.append('记下啦。我们会按这个选择安排还没约好的练习。')
+            lines.append(copy.PREFERENCE_SAVED)
         if page == 'focus':
-            lines.append('想往哪个方向练习？选一个你感兴趣的方向吧。')
+            lines.append(copy.FOCUS_PROMPT)
         elif page == 'intensity':
-            lines.append('想轻松一些，还是试着往前走一步？')
+            lines.append(copy.INTENSITY_PROMPT)
         return '\n'.join(lines)
     if page == 'growth':
         return '真希奈 · 成长档案\n' + _growth(p) + '\n' + collection.collection_summary(screen.collection)
     if page == 'bond':
-        return '真希奈 · 我们的羁绊\n' + _bond(p) + '\n一起练习的日子，会慢慢积累成我们的羁绊。'
+        return '真希奈 · 我们的羁绊\n' + _bond(p) + '\n' + copy.BOND_LINE
     if page == 'week':
         counts = Counter(row.level for row in screen.practices
                          if row.status not in (copy.STATUS['replaced'], copy.STATUS['invalid'], copy.STATUS['abandoned']))
@@ -75,7 +69,7 @@ def _render(screen):
         if week.available_stages:
             lines.append('本周成长阶段：' + '、'.join(copy.STAGES[:week.available_stages]))
         else:
-            lines.append('先慢慢积累本周成长，新的练习准备好后会出现在这里。')
+            lines.append(copy.WEEK_PENDING)
         lines.extend(label + (' · ' + str(counts[label]) + ' 项' if counts[label] else ' · 暂无适合的练习')
                      for label in copy.LEVELS.values())
         return '\n'.join(lines)
@@ -111,31 +105,24 @@ def _render(screen):
             lines.append(notice)
         return '\n'.join(lines)
     if page == 'settle':
-        completed = [row for row in screen.practices if row.status == copy.STATUS['completed']]
-        encouragement = ''
-        if screen.notice.completed and len({row.category for row in completed}) > 1:
-            encouragement = '\n这周已经试过好几种练习了，一起把这些收获记下来吧。'
-        elif screen.notice.completed and len(completed) >= 2:
-            encouragement = '\n又一起完成了一项练习，慢慢累积也很棒。'
-        elif screen.notice.completed:
-            encouragement = '\n这周的第一项练习完成啦。'
+        cheer = copy.settle_cheer(screen)
+        encouragement = '\n' + cheer if cheer else ''
         return '真希奈 · 练习进度\n' + copy.notice_text(screen.notice) + encouragement + '\n' + _week(week) + '\n' + _growth(p)
     if page == 'rewards':
         lines = ['真希奈 · 本周收获 · ' + _pages(screen.page_index, screen.rewards_total)]
         for reward in screen.rewards:
-            gains = ' · '.join(f'{label} +{value}' for label, value in
-                (('成长值', reward.growth), ('经验', reward.experience), ('星砂', reward.sand), ('羁绊', reward.bond)) if value)
+            gains = ' · '.join(f'{label} +{value}' for label, value in copy.gains(reward))
             chart = '\n' + _chart(reward.chart) if reward.chart is not None else ''
             lines.append(f'{reward.date} {reward.label}' + chart + ('\n' + gains if gains else ''))
         if not screen.rewards_total:
-            lines.append('这一周还没有新的收获，慢慢练习就好。')
+            lines.append(copy.REWARDS_EMPTY)
         return '\n'.join(lines)
     if page == 'history':
         lines = ['真希奈 · 成长记录 · ' + _pages(screen.page_index, screen.history_total)]
         lines.extend(row.date + ' ' + row.description + ('\n' + _chart(row.chart) if row.chart is not None else '')
                      for row in screen.history)
         if not screen.history_total:
-            lines.append('从接下来的练习开始，一起留下成长记录吧。')
+            lines.append(copy.HISTORY_EMPTY)
         return '\n'.join(lines)
     return copy.HELP
 
@@ -161,15 +148,35 @@ def render(screen):
         reply = RenderedReply(receipt.caption or receipt.text, receipt.controls)
     elif screen.page == 'wear_result':
         reply = RenderedReply('', (collection.TITLES, collection.BAG, collection.HOME))
+    elif screen.page == 'detail' and any(row.number == screen.selected_practice for row in screen.practices):
+        # The practice card is a picture; a pending notice stays as its short caption.
+        text = _render(screen)
+        notice = copy.notice_text(screen.notice)
+        caption = notice if notice and text.endswith('\n' + notice) else ''
+        body = text[:-len(caption) - 1] if caption else text
+        title, *rest = body.splitlines()
+        card = Card(title, '', (Panel('', rest[0] if rest else '', '\n'.join(rest[1:])),))
+        reply = RenderedReply(body, controls_for(screen), card, caption)
     else:
         reply = page(screen) if page else RenderedReply(_render(screen), controls_for(screen))
+    embedded = False
     if screen.page == 'practices':
         from .image import practice_card
         reply = RenderedReply(reply.text, reply.controls, practice_card(reply.text))
-    caption = '\n'.join(dict.fromkeys(filter(None, (screen.collection.feedback, reply.caption,
-                                                   screen.collection.announcement, screen.legacy.announcement))))
-    parts = (reply.text, caption)
-    reply = RenderedReply('\n'.join(dict.fromkeys(p for p in parts if p)), reply.controls, reply.card, caption)
+    elif screen.page in _SHEETS and reply.card is None:
+        title, _, body = reply.text.partition('\n')
+        # The short result stays above the picture; it is already part of the text.
+        notice = (copy.notice_text(screen.notice) if screen.page == 'settle' else
+                  copy.PREFERENCE_SAVED if screen.preference_saved else '')
+        embedded = bool(notice) and notice in reply.text
+        notice = notice if embedded else ''
+        reply = RenderedReply(reply.text, reply.controls, Card(title, '', (Panel('', '', body),)), notice)
+    extras = (screen.collection.feedback, reply.caption, screen.collection.announcement, screen.legacy.announcement)
+    caption = '\n'.join(dict.fromkeys(filter(None, extras)))
+    added = '\n'.join(dict.fromkeys(filter(None, extras[:1] + extras[2:]))) if embedded else caption
+    scene = screen if reply.card is not None and screen.page in PICTURES else None
+    reply = RenderedReply('\n'.join(dict.fromkeys(p for p in (reply.text, added) if p)), reply.controls, reply.card,
+                          caption, scene)
     check_visible(reply.text, reply.controls)
     return reply
 

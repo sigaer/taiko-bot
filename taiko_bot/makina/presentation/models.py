@@ -23,6 +23,7 @@ class PracticeDisplay:
     feedback: ReasonCode = ReasonCode.NONE
     exposure_eligible: bool = False
     level: str = '成长训练'
+    started: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,3 +206,5 @@ class RenderedReply:
     controls: tuple[tuple[str, str], ...] = ()
     card: Card | None = None
     caption: str = ''
+    # Set when the page has its own picture layout; the card stays as its text transcript.
+    screen: ScreenDisplay | None = None

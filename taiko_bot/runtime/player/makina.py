@@ -20,7 +20,7 @@ from taiko_bot.makina.service import handle_text
 from taiko_bot.makina.diagnostics import error_diagnostics
 from taiko_bot.makina.reason_codes import ReasonCode
 from taiko_bot.makina.presentation import copy
-from taiko_bot.makina.presentation.safety import check_visible
+from taiko_bot.makina.presentation.safety import UnsafeCopy, check_visible
 from taiko_bot.makina.presentation.image import available_font, render_text_image
 from taiko_bot.makina.presentation.models import RenderedReply
 from taiko_store.publication import PublicationError
@@ -40,7 +40,14 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
     if image:
         center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
         reply = reply or RenderedReply(text, controls)
-        card = await asyncio.to_thread(render_text_image, reply, available_font(center))
+        try:
+            card = await asyncio.to_thread(render_text_image, reply, available_font(center))
+        except UnsafeCopy:
+            raise
+        except Exception as error:
+            # Nothing has been sent yet, so the already-guarded text can safely take the picture's place.
+            logger.warning('Makina picture unavailable, replying with text: {}', type(error).__name__)
+            image = False
     try:
         if image:
             await helpers._finish_image_reply(matcher, event, card, prefix_text=reply.caption, quick_actions=False,
@@ -57,6 +64,7 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
         # A transport timeout can have an unknown result. Do not retry the
         # reply or record an exposure on this request.
         raise DeliveryFailed() from error
+    return 'image' if image else 'text'
 
 
 def install(entry):
@@ -76,11 +84,11 @@ def install(entry):
             if delivered:
                 return
             use_image = verify is not None and reply.card is not None
-            await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
-                                image=use_image, reply=reply)
+            sent_as = await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
+                                          image=use_image, reply=reply)
             delivered = True
-            logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=r1.3 visible_sha256={}',
-                        actor_ref, page, len(reply.controls), 'image' if use_image else 'text',
+            logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=ui2.0 visible_sha256={}',
+                        actor_ref, page, len(reply.controls), sent_as,
                         sha256(reply.text.encode()).hexdigest())
 
         async def send(message, verify=None, *, controls=()):

@@ -2,6 +2,7 @@
 import filecmp
 import os
 from pathlib import Path
+import shutil
 import sys
 from urllib.parse import unquote, urlsplit
 import unittest
@@ -42,9 +43,28 @@ def main():
     sys.addaudithook(guard)
     from scripts.makina.simulate_economy import main as simulate
 
-    suite = unittest.defaultTestLoader.discover(str(root / 'tests/makina'))
+    sheet_only = '--sheet-only' in sys.argv
+    if sheet_only:
+        # Use a public system font and an otherwise empty synthetic asset tree.
+        # No production resource directory is read for the recommendation UI.
+        center = scratch / 'sheet-center'
+        fonts = center / 'assets/fonts'
+        fonts.mkdir(parents=True, exist_ok=True)
+        for name in ('FZPW_GBK.ttf', 'DDFont.ttf'):
+            shutil.copyfile('/usr/share/fonts/SourceHanSansCN-Medium.otf', fonts / name)
+        os.environ['TAIKO_CENTER_ROOT'] = str(center)
+        suite = unittest.TestSuite()
+        for pattern in ('test_batch_r21.py', 'test_presentation_r21.py', 'test_recap_r21.py'):
+            suite.addTests(unittest.defaultTestLoader.discover(str(root / 'tests/recommendation_pilot'), pattern=pattern))
+    else:
+        suite = unittest.defaultTestLoader.discover(str(root / 'tests/makina'))
     if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
         return 1
+    if sheet_only:
+        if violations:
+            raise RuntimeError(f'QA guard recorded {len(violations)} violations')
+        print('Recommendation sheet checks passed; synthetic assets; external access violations: 0')
+        return 0
     output = evidence / 'replay'
     sys.argv[1:] = ['--output-dir', str(output)]
     if simulate():

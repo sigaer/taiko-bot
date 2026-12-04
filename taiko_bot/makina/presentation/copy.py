@@ -4,7 +4,7 @@ from ..reason_codes import NoticeCode, ReasonCode
 LEVELS = {'daily': '日常陪伴', 'growth': '成长训练', 'stretch': '特别挑战'}
 TRACKS = {'replay': '回访练习', 'discovery': '新谱探索', 'score_growth': '成绩提升',
           'specialist': '专项练习', 'crown': '皇冠挑战', 'commission': '本周委托'}
-STATUS = {'offered': '等你开始', 'accepted': '正在练习', 'completed': '已完成',
+STATUS = {'offered': '待游玩', 'accepted': '已固定', 'completed': '已完成',
           'abandoned': '已放下', 'invalid': '暂时无法继续', 'replaced': '已换上新练习', 'expired': '本周已结束'}
 STAGES = ('初次出发', '渐入节奏', '稳步前行', '默契相伴', '闪耀一周')
 DIFFICULTIES = {1: '简单谱', 2: '普通谱', 3: '困难谱', 4: '鬼谱', 5: '里谱'}
@@ -51,13 +51,13 @@ EVENTS = {
     'PlayerExchange': '一起换了一项本周练习。',
     'PreferencesUpdated': '更新了练习偏好。',
     'CycleIssued': '本周的练习计划已准备好，从现在开始一起积累成长。',
-    'MissionAccepted': '约好了一项练习。',
+    'MissionAccepted': '固定了一项练习。',
     'MissionAbandoned': '放下了一项练习。',
     'MissionCompleted': '完成了一项练习。',
     'CompensationMission': '补记了一项已完成的练习。',
     'MissionReplaced': '为你换上了一项新的练习。',
     'CycleBudgetAdjusted': '一项练习暂时无法继续，本周计划已调整。',
-    'RecommendationPlanRefreshed': '本周的练习已随选曲更新，约好的练习仍为你保留。',
+    'RecommendationPlanRefreshed': '本周的练习已随选曲更新，固定的练习仍为你保留。',
     'CycleClosed': '这一周的练习告一段落，成长记录已经保存。',
     'WeeklyTier': '获得了本周的阶段奖励，收下经验和星砂。',
     'CompensationTier': '补上了之前练习的阶段奖励，经验和星砂已收到。',
@@ -81,6 +81,33 @@ HELP = '''真希奈 · 一起练习
 「makina 背包」「makina 称号」查看收藏；「makina 装备 编号」「makina 卸下称号」更换称号。
 「makina 回忆」「makina 回忆详情 编号」翻看一起经历的成长。
 每周一准备新一周的练习，之前完成的练习仍可在更新成绩后补记。'''
+STEPS = ('开始记录', '去游玩', '更新成绩', '自动核验')
+RECOMMENDED = '来自本周为你挑选的歌曲'
+WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
+HOME_HINT = '点下方按钮，看看本周练习吧。'
+PRACTICES_HINT = '点图片下方的编号按钮，查看每项练习的目标。'
+DETAIL_LINES = {STATUS['offered']: '已经开始记录啦，直接去游玩吧。更新成绩后，查看推荐歌曲或任意真希奈页面就会自动核验。',
+                STATUS['accepted']: '这项练习已固定，换一批推荐也会保留。游玩并更新成绩后，查看推荐歌曲或任意真希奈页面就会自动核验。',
+                STATUS['completed']: '这项练习已经完成啦，辛苦了。'}
+START_PENDING = '这项练习的成绩起点还没能确认，更新成绩后再来看看。'
+ACHIEVEMENTS_HINT = '点下方的主题按钮，查看每项成就的阶段。'
+THEME_HINT = '点下方按钮，查看每项成就的各个阶段。'
+SHOP_HINT = '点下方按钮查看称号详情，确认后再兑换。'
+INVENTORY_HINT = '点下方按钮换上喜欢的称号。'
+MEMORIES_HINT = '点下方按钮，翻开每一段回忆。'
+MEMORIES_EMPTY = '游玩本周练习并更新成绩后，查看推荐歌曲或真希奈页面，就能一起留下成长回忆。'
+PREFERENCES_NOTE = '只影响尚未固定的练习'
+PREFERENCES_HINT = '点下方按钮，换一种练习的节奏。'
+PREFERENCE_SAVED = '记下啦。我们会按这个选择安排尚未固定的练习。'
+FOCUS_PROMPT = '想往哪个方向练习？选一个你感兴趣的方向吧。'
+INTENSITY_PROMPT = '想轻松一些，还是试着往前走一步？'
+FOCUS_NOTES = {'均衡': '每种练习都安排一些', '探索': '多安排一些没玩过的新谱', '成绩': '多安排一些成绩提升的目标',
+               '专项': '多安排一些技术专项练习', '皇冠': '多安排一些皇冠挑战'}
+INTENSITY_NOTES = {'轻松': '以日常陪伴为主', '均衡': '陪伴和训练搭配着来', '挑战': '训练和挑战多一些'}
+BOND_LINE = '一起练习的日子，会慢慢积累成我们的羁绊。'
+REWARDS_EMPTY = '这一周还没有新的收获，慢慢练习就好。'
+HISTORY_EMPTY = '从接下来的练习开始，一起留下成长记录吧。'
+INHERITED = '根据此前已验证的成长记录解锁。'
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'
 MISSING_PRACTICE = '没找到这项本周练习，回到本周计划再看看吧。'
@@ -95,19 +122,77 @@ def feedback(code):
     return FEEDBACK.get(code, GENERIC_ERROR)
 
 
+def pages_label(index, total, size=6):
+    pages = max(1, (total + size - 1) // size)
+    return f'第 {index}/{pages} 页' if index <= pages else f'这一页还没有记录，共 {pages} 页。'
+
+
+def chart_line(chart):
+    if not chart.name:
+        return MISSING_CHART
+    parts = [chart.name]
+    if chart.difficulty:
+        parts.append(chart.difficulty)
+    if chart.stars:
+        parts.append(f'{chart.stars}★')
+    return ' · '.join(parts)
+
+
+def settle_cheer(screen):
+    """Makina's encouragement after a progress check that confirmed something new."""
+    if not screen.notice.completed:
+        return ''
+    completed = [row for row in screen.practices if row.status == STATUS['completed']]
+    if len({row.category for row in completed}) > 1:
+        return '这周已经试过好几种练习了，一起把这些收获记下来吧。'
+    if len(completed) >= 2:
+        return '又一起完成了一项练习，慢慢累积也很棒。'
+    return '这周的第一项练习完成啦。'
+
+
+def gains(reward):
+    return tuple((label, value) for label, value in (('成长值', reward.growth), ('经验', reward.experience),
+                                                     ('星砂', reward.sand), ('羁绊', reward.bond)) if value)
+
+
+def reward_line(growth):
+    return f'最多 +{growth} 成长值'
+
+
+def home_line(week):
+    """Makina's one-line greeting on the home picture, chosen from the week's progress only."""
+    if week.available_stages and week.stage >= week.available_stages:
+        return '这周的阶段奖励都拿到了，真厉害。'
+    if week.stage:
+        return f'这周已经走到「{stage_name(week.stage)}」了，接下来也慢慢来就好。'
+    if week.growth:
+        return '这周已经开始积累成长了，慢慢来就好。'
+    return '新的一周，先挑一项想试的练习吧。'
+
+
+def detail_line(row):
+    """Makina's line under a practice card: the row's own feedback first, else a status hint."""
+    message = feedback(row.feedback) if row.feedback != ReasonCode.ACCEPTED else ''
+    if message:
+        return message
+    if not row.started and row.status in (STATUS['offered'], STATUS['accepted']):
+        return START_PENDING
+    return DETAIL_LINES.get(row.status, '这项练习先放在这里，看看其他练习吧。')
+
+
 def notice_text(notice):
     messages = {
         NoticeCode.NONE: '',
         NoticeCode.EXCHANGED: '换好了！去本周练习看看新的选曲吧。',
         NoticeCode.EXCHANGE_EMPTY: '目前没有合适的同类练习可换，本次没有使用次数。',
         NoticeCode.EXCHANGE_LIMIT: '这周的两次替换机会都用过啦，下周可以再换。',
-        NoticeCode.EXCHANGE_ACCEPTED: '这项练习已经约好了。想换的话，请先点「放弃练习」。',
+        NoticeCode.EXCHANGE_ACCEPTED: '这项练习已经固定了。想换的话，请先点「放弃练习」。',
         NoticeCode.INITIALIZED: '本周的练习准备好了，从今天开始一起积累成长。',
         NoticeCode.PRACTICE_NOT_FOUND: MISSING_PRACTICE,
         NoticeCode.ALREADY_HANDLED: '这项练习的状态已经更新，回到计划再看看吧。',
         NoticeCode.ALREADY_ABANDONED: '这项练习已经放下了，看看其他练习吧。',
         NoticeCode.ACCEPTED: '约好了，这项练习会为你保留，换一批推荐也不会被换掉。完成后记得更新成绩。',
-        NoticeCode.ABANDONED: '这项练习先放下了，其他约好的练习会继续为你保留。',
+        NoticeCode.ABANDONED: '这项练习先放下了，其他固定的练习会继续为你保留。',
         NoticeCode.CANNOT_ACCEPT: feedback(notice.reason),
         NoticeCode.SETTLED: (f'这次确认完成 {notice.completed} 项练习。' if notice.completed else
                              '这次还没有确认新的完成记录。游玩并更新成绩后，再来看看吧。'),
