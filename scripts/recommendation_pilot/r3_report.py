@@ -83,8 +83,11 @@ if __name__=='__main__':
     cli.add_argument('targeted',type=Path)
     cli.add_argument('holdout',type=Path)
     cli.add_argument('output',type=Path)
+    cli.add_argument('--later',type=Path)
     args=cli.parse_args()
     results={k:reduce(getattr(args,k)) for k in ('targeted','holdout')}
+    if args.later and any((args.later/'R3-M0').glob('*.json')):
+        results['later']=reduce(args.later)
     document=dict(results,coverage={k:coverage(cases) for k,cases in results.items()})
     args.output.write_text(json.dumps(document,ensure_ascii=False,indent=2)+'\n')
     for key, cases in results.items():

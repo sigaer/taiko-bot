@@ -21,6 +21,8 @@ def verify(root, reference):
         with sqlite3.connect(p.resolve().as_uri()+'?mode=ro',uri=True) as db:
             db.execute('pragma query_only=on')
             db.execute('begin')
+            if not db.execute("select 1 from sqlite_master where type='table' and name='batches'").fetchone():
+                continue
             sheets=db.execute("select 1 from sqlite_master where name='bot_sheet_delivery'").fetchone()
             for bid,snap,fp,mat,baseline in db.execute('select id,snapshot,fingerprint,material,baseline from batches'):
                 if not within(json.loads(mat)['generatedAt']):
