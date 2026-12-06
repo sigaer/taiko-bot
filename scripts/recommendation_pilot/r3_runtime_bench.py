@@ -62,11 +62,9 @@ def hot_materials(snapshots, rounds, assets):
     output = {version: [] for version in snapshots}
     with ExitStack() as stack:
         ledgers = {}
-        for version, snapshot in snapshots.items():
-            db = sqlite3.connect(':memory:')
+        for version, db in snapshots.items():
             stack.callback(db.close)
             db.row_factory = sqlite3.Row
-            db.deserialize(snapshot)
             ledgers[version] = db
         for i in range(rounds + 1):
             versions = list(ledgers)
@@ -157,7 +155,9 @@ def benchmark(args):
                 assert anchor.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
                 assert not anchor.execute('PRAGMA foreign_key_check').fetchall()
                 if args.held_rounds:
-                    snapshots[version] = anchor.serialize()
+                    snapshot = open_db(':memory:')
+                    anchor.backup(snapshot)
+                    snapshots[version] = snapshot
             print(json.dumps(dict(label=label, version=version, rows=len(current['songs']),
                                   cards=len(first['displayActions']), timing=times),ensure_ascii=False),flush=True)
         if snapshots:

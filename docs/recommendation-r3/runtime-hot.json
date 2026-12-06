@@ -987,5 +987,168 @@
       "成就": -2.74,
       "MakinaCombined": 0.93
     }
+  },
+  "generatedMaterialPaired": {
+    "run": "qa-e556f0c36e50",
+    "cardsPerArm": 16,
+    "sourceRows": 585,
+    "samplesPerArm": 12,
+    "scope": "held projection query from the actual generated pool + PNG; otherwise same in-memory harness; no grant on this isolated component",
+    "summary": {
+      "0.40.1": {
+        "sqlRead": {
+          "p50": 0.0044,
+          "p95": 0.0065
+        },
+        "pngAndProjection": {
+          "p50": 0.4221,
+          "p95": 0.4792
+        },
+        "total": {
+          "p50": 0.4269,
+          "p95": 0.4855
+        }
+      },
+      "r3-v1": {
+        "sqlRead": {
+          "p50": 0.005,
+          "p95": 0.0056
+        },
+        "pngAndProjection": {
+          "p50": 0.4254,
+          "p95": 0.4501
+        },
+        "total": {
+          "p50": 0.4303,
+          "p95": 0.4551
+        }
+      }
+    },
+    "samples": {
+      "0.40.1": [
+        {
+          "sqlRead": 0.004158481955528259,
+          "pngAndProjection": 0.39910800382494926,
+          "total": 0.4032664857804775
+        },
+        {
+          "sqlRead": 0.004457544535398483,
+          "pngAndProjection": 0.42827966064214706,
+          "total": 0.43273720517754555
+        },
+        {
+          "sqlRead": 0.00486166775226593,
+          "pngAndProjection": 0.4220527745783329,
+          "total": 0.42691444233059883
+        },
+        {
+          "sqlRead": 0.004439864307641983,
+          "pngAndProjection": 0.42890650406479836,
+          "total": 0.43334636837244034
+        },
+        {
+          "sqlRead": 0.004456702619791031,
+          "pngAndProjection": 0.4760417640209198,
+          "total": 0.48049846664071083
+        },
+        {
+          "sqlRead": 0.00441327691078186,
+          "pngAndProjection": 0.4191894754767418,
+          "total": 0.42360275238752365
+        },
+        {
+          "sqlRead": 0.005858398973941803,
+          "pngAndProjection": 0.42416005954146385,
+          "total": 0.43001845851540565
+        },
+        {
+          "sqlRead": 0.004159107804298401,
+          "pngAndProjection": 0.44963906705379486,
+          "total": 0.45379817485809326
+        },
+        {
+          "sqlRead": 0.006546996533870697,
+          "pngAndProjection": 0.4058528542518616,
+          "total": 0.41239985078573227
+        },
+        {
+          "sqlRead": 0.004359815269708633,
+          "pngAndProjection": 0.3995869681239128,
+          "total": 0.40394678339362144
+        },
+        {
+          "sqlRead": 0.004153098911046982,
+          "pngAndProjection": 0.41128478571772575,
+          "total": 0.41543788462877274
+        },
+        {
+          "sqlRead": 0.006269078701734543,
+          "pngAndProjection": 0.4791926108300686,
+          "total": 0.48546168953180313
+        }
+      ],
+      "r3-v1": [
+        {
+          "sqlRead": 0.004999946802854538,
+          "pngAndProjection": 0.4201601594686508,
+          "total": 0.42516010627150536
+        },
+        {
+          "sqlRead": 0.005007188767194748,
+          "pngAndProjection": 0.42145510762929916,
+          "total": 0.4264622963964939
+        },
+        {
+          "sqlRead": 0.004918847233057022,
+          "pngAndProjection": 0.43730465322732925,
+          "total": 0.4422235004603863
+        },
+        {
+          "sqlRead": 0.004814840853214264,
+          "pngAndProjection": 0.415800541639328,
+          "total": 0.42061538249254227
+        },
+        {
+          "sqlRead": 0.005583282560110092,
+          "pngAndProjection": 0.42607302218675613,
+          "total": 0.4316563047468662
+        },
+        {
+          "sqlRead": 0.004960685968399048,
+          "pngAndProjection": 0.42538877949118614,
+          "total": 0.4303494654595852
+        },
+        {
+          "sqlRead": 0.004985276609659195,
+          "pngAndProjection": 0.4373292736709118,
+          "total": 0.442314550280571
+        },
+        {
+          "sqlRead": 0.005376588553190231,
+          "pngAndProjection": 0.41276033595204353,
+          "total": 0.41813692450523376
+        },
+        {
+          "sqlRead": 0.005272272974252701,
+          "pngAndProjection": 0.4290202222764492,
+          "total": 0.4342924952507019
+        },
+        {
+          "sqlRead": 0.004900678992271423,
+          "pngAndProjection": 0.4080454930663109,
+          "total": 0.4129461720585823
+        },
+        {
+          "sqlRead": 0.005621962249279022,
+          "pngAndProjection": 0.44054392352700233,
+          "total": 0.44616588577628136
+        },
+        {
+          "sqlRead": 0.005054391920566559,
+          "pngAndProjection": 0.4500575549900532,
+          "total": 0.45511194691061974
+        }
+      ]
+    }
   }
 }
