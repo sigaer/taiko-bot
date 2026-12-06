@@ -61,7 +61,7 @@ def prepare(root, player, publication, fingerprint, current, songs, observed_at,
                   accepted_portfolio(descriptor), player, observed_at, ambiguous, deep, issues)
 
 
-def compose(data, arm='R3-M3', specialist_arm=None):
+def compose(data, arm='R3-M3'):
     from sakura_taiko_core import __version__ as core_version
     from . import r3_special, r3_quality
 
@@ -74,7 +74,7 @@ def compose(data, arm='R3-M3', specialist_arm=None):
     special_counts = {}
     trainings = r3_special.generate(s, data.current, data.songs, data.index, data.profile, data.families,
                                     data.descriptor, data.ambiguous, data.deep,
-                                    arm=specialist_arm or ('S5' if expand else 'S0'), diagnostics=special_counts)
+                                    arm='S5' if expand else 'S0', diagnostics=special_counts)
     families_by_source = special_counts.pop('qualifiedFamilies')
     diagnostics['specialist'] = dict(special_counts, uniquePersonalFamilies=len(set().union(*families_by_source.values())))
     # S0 returns original deep actions. Freeze observations on an arm-owned
@@ -98,7 +98,8 @@ def compose(data, arm='R3-M3', specialist_arm=None):
         elif readiness in ('ready_now', 'reasonable_stretch'):
             details['classification'] = dict(group='B', reason=a['reason'], readiness=readiness,
                                              contractRef='B4/Worth-Improving')
-    return dict(candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=POLICY,
+    version = POLICY if arm == 'R3-M3' else 'experiment/' + arm
+    return dict(candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
                 cohortRevision='unavailable', coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},
                 modelVersions=dict(policy=POLICY, arm=arm, facts=r3_facts.VERSION, v2Dataset=data.profile[3]['revision'],
                                    pb='pb-r3.1', flag='flag-r3.1', specialist='specialist-r3.1', crown='crown-r3.1',
@@ -106,9 +107,9 @@ def compose(data, arm='R3-M3', specialist_arm=None):
                 r3Diagnostics=dict(sourceIssues=data.issues, quality=diagnostics))
 
 
-def generate(root, player, publication, fingerprint, current, songs, observed_at, *, as_of=None, arm='R3-M3'):
+def generate(root, player, publication, fingerprint, current, songs, observed_at, *, as_of=None):
     from taiko_bot.runtime.player.center.recommendation_support.score_line import published_scorelines
     with published_scorelines():
         data = prepare(root, player, publication, fingerprint, current, songs, observed_at,
                        as_of or datetime.now(timezone.utc))
-        return compose(data, arm)
+        return compose(data)

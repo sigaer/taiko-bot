@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 import sys
-from time import perf_counter
+from time import perf_counter, sleep, time
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT),str(ROOT/'tests/makina'),str(ROOT/'packages/taiko-application/src')]
@@ -57,13 +57,16 @@ def run(public, material):
         v1.validate(detail(b['batchId'],project_detail(a)))
         v2.validate(project_evidence_detail(a,meta))
     assert fx.store.held_sheet() is None
+    w.now=int(time())+1
+    sleep(max(0,w.now-time()))
     w.deliver()
     sync_sheet_delivery(fx.reader, fx.actor, fx.player, w.engine, w.now)
     for a in rows:
         w.rows.append(dict(song_no=int(a['chart_id'].split(':')[1]), level=a['course'],high_score=600000,
                            stage_cnt=1, clear_cnt=0,full_combo_cnt=0,dondaful_combo_cnt=0,best_score_rank=1,
-                           update_datetime=iso(w.now+10)))
-    w.now+=20
+                           update_datetime=iso(w.now+1)))
+    w.now+=2
+    sleep(max(0,w.now-time()))
     w.publish(w.now)
     start=perf_counter()
     service.query(fx.batches,fx.player,fx.publication,fx.current,fx.songs,w.now,operation='publication')
