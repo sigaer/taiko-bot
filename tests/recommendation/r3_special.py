@@ -74,6 +74,27 @@ class SpecialistTests(unittest.TestCase):
                 records[key] = {'stage_cnt': 1}
                 self.assertEqual(choose()[0]['evidence']['details']['playState'], 'played')
 
+    def test_shared_v2_results_match_independent_command_at_all_reference_sizes(self):
+        from sakura_taiko_core.models.calculation import V2SongData
+        from sakura_taiko_core.score.v2 import compute_all_v2_from_userdata_records
+        from taiko_bot.portfolio.specialist_p2_profile import PROFILE, V2_AXES
+
+        songs = {(i, 4): V2SongData(i, 4, f'chart {i}', 100, 8, 8, 8, 8, 8, 8, 8, 8)
+                 for i in range(1, 46)}
+        for size in (0, 1, 3, 5, 10, 19, 20):
+            records = [dict(song_no=i, level=4, good_cnt=99, ok_cnt=1, ng_cnt=0)
+                       for i in range(1, size+1)]
+            stats = compute_all_v2_from_userdata_records(records, song_map=songs, profile=PROFILE)
+            self.assertEqual(len(stats), size)
+            for label, _ in V2_AXES.values():
+                args = (records, songs, set(songs), {}, PROFILE, label)
+                command = spec.v2.candidates(*args)
+                shared = spec.v2.candidates(*args, results=stats)
+                self.assertEqual(shared, command)
+                rows = spec.v2.select(shared, 6, spec.v2.window_for(label)).rows
+                self.assertEqual(len(rows), 6 if size else 0)
+                self.assertTrue(all(row['song_id'] > size for row in rows))
+
     def test_fusion_keeps_alternative_goals_and_source_balance(self):
         def row(i, axis):
             return dict(chart_id=str(i), family=str(i), goal=axis, reason=axis,
