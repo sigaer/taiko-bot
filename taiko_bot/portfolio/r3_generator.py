@@ -77,6 +77,10 @@ def compose(data, arm='R3-M3', specialist_arm=None):
                                     arm=specialist_arm or ('S5' if expand else 'S0'), diagnostics=special_counts)
     families_by_source = special_counts.pop('qualifiedFamilies')
     diagnostics['specialist'] = dict(special_counts, uniquePersonalFamilies=len(set().union(*families_by_source.values())))
+    # S0 returns original deep actions. Freeze observations on an arm-owned
+    # evidence dictionary so replay order cannot change another arm's inputs.
+    trainings = [dict(a, evidence=dict(a['evidence'], details=dict(a['evidence']['details'])))
+                 for a in trainings]
     for a in trainings:
         freeze_parser_observation(a, data.index[a['chart_id']])
     pool = [*scores, *trainings]
