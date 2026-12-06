@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 from . import copy
-from .controls import PRACTICE_PAGE_SIZE, listed_practices, controls_for
+from .controls import PRACTICE_PAGE_SIZE, controls_for
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
@@ -14,7 +14,60 @@ def _labels(text):
     for old, new in (('本周练习', '持续练习'), ('本周计划', '本周额度'), ('本周委托', '持续练习'),
                      ('任务强度', '练习强度')):
         text = text.replace(old, new)
-    return text
+    return text.replace('持续练习记录', '本周练习记录')
+
+
+SECTIONS = {
+    'practices': ('当前推荐', '任务'), 'commissions': ('当前推荐', '任务'),
+    'practice_buttons': ('当前推荐', '任务'), 'pinned': ('长期关注', '长期关注'),
+    'archived_practices': ('历史练习', '历史练习'),
+}
+
+
+def _pages(command, screen, total, size):
+    nav = []
+    if screen.page_index > 1:
+        nav.append(('上一页', f'makina {command} {screen.page_index-1}'))
+    if screen.page_index * size < total:
+        nav.append(('下一页', f'makina {command} {screen.page_index+1}'))
+    return nav
+
+
+def _chart_cards(screen, budget):
+    title, command = SECTIONS[screen.page]
+    groups = {}
+    for row in screen.practices:
+        groups.setdefault(row.group or row.number, []).append(row)
+    panels, controls = [], []
+    for goals in groups.values():
+        head = goals[0]
+        lines = []
+        for row in goals:
+            label = row.progress_label or row.status
+            if row.status == copy.STATUS['abandoned']:
+                label = row.status
+            identifier = f' · 练习 {row.number}' if row.number > 0 else ''
+            lines.append(f'{row.category}{identifier} · {label}')
+            lines.append(' · '.join(filter(None, (row.goal, row.measurement))))
+        if head.group_size > len(goals):
+            lines.append(f'另有 {head.group_size-len(goals)} 个目标，点「同谱目标」查看。')
+        done = sum(row.progress_label == '已达成目标' for row in goals)
+        panels.append(Panel(head.weekly_reward, copy.chart_line(head.chart), '\n'.join(lines),
+                            f'已达成 {done} 项' if done else '', bool(done)))
+        selectable = next((r for r in goals if r.number > 0), None)
+        if selectable:
+            number = selectable.number
+            if head.group_size > 1:
+                controls.append((f'同谱目标 {number}', f'makina 同谱目标 {number}'))
+            else:
+                controls.append((f'查看练习详情 {number}', f'makina 详情 {number}'))
+    if not panels:
+        panels.append(Panel('', '这一页没有练习'))
+    controls += _pages(command, screen, screen.practice_total, PRACTICE_PAGE_SIZE)
+    controls += [(name, 'makina '+cmd) for name, cmd in (('当前推荐','任务'), ('长期关注','长期关注'),
+                 ('本周练习记录','本周练习记录'), ('历史练习','历史练习')) if cmd != command]
+    controls.append(('返回主页','makina'))
+    return Card('持续练习 · '+title, f'第 {screen.page_index} 页 · 共 {screen.practice_total} 张谱面 · {budget}', tuple(panels)), controls
 
 
 def render(screen):
@@ -24,34 +77,46 @@ def render(screen):
     page, notice = screen.page, copy.notice_text(screen.notice)
     caption = ''
     scene, original_card = None, None
-    if page in ('practices', 'practice_buttons', 'commissions'):
-        rows = listed_practices(replace(screen, page='practices'))
-        start = (screen.page_index-1)*PRACTICE_PAGE_SIZE
-        shown = rows[start:start+PRACTICE_PAGE_SIZE]
-        text = f'持续练习 · 第 {screen.page_index} 页 · 共 {len(rows)} 项\n' + budget
-        text += '\n\n' + '\n\n'.join(_practice(row) for row in shown)
-        if not shown:
-            text += '\n' + copy.EMPTY_PRACTICES
-        controls = [(f'查看练习详情 {r.number}', f'makina 详情 {r.number}') for r in shown]
-        if screen.page_index > 1:
-            controls.append(('上一页', f'makina 任务 {screen.page_index-1}'))
-        if start+PRACTICE_PAGE_SIZE < len(rows):
-            controls.append(('下一页', f'makina 任务 {screen.page_index+1}'))
-        controls += NAV[1:]
-        text += '\n\n' + NOTE
+    if page in SECTIONS:
+        original_card, controls = _chart_cards(screen, budget)
+        text = original_card.transcript()
+    elif page == 'chart_goals':
+        panels = tuple(Panel(f'练习 {row.number} · {row.category}', row.goal,
+                             '\n'.join(filter(None, (row.measurement, row.weekly_reward))),
+                             row.progress_label or row.status, row.progress_label == '已达成目标')
+                       for row in screen.practices)
+        title = copy.chart_line(screen.practices[0].chart) if panels else '同谱目标'
+        original_card = Card(title, f'同谱目标 · 第 {screen.page_index} 页', panels or (Panel('', '这一页没有目标'),))
+        text = original_card.transcript()
+        controls = [(f'查看练习详情 {row.number}', f'makina 详情 {row.number}') for row in screen.practices]
+        controls += _pages(f'同谱目标 {screen.selected_practice}', screen, screen.practice_total, PRACTICE_PAGE_SIZE)
+        controls += list(NAV)
+    elif page == 'week_records':
+        panels = tuple(Panel(row.date, copy.chart_line(row.chart) if row.chart else '练习记录', row.description)
+                       for row in screen.history)
+        original_card = Card('本周练习记录', budget, panels or (Panel('', '本周尚无练习记录'),), timeline=True)
+        text = original_card.transcript()
+        controls = _pages('本周练习记录', screen, screen.history_total, 6) + list(NAV)
     elif page == 'week':
         text = '真希奈 · 本周额度\n' + _week(screen.week) + '\n' + budget + '\n' + NOTE
         text += '\n周一零时恢复新周额度，未用次数不结转；延迟更新按实际游玩周结算。'
         controls = NAV
     elif page in ('detail', 'accept', 'abandon', 'replace'):
         row = next((r for r in screen.practices if r.number == screen.selected_practice), None)
-        text = _practice(row) + '\n' + row.condition if row else '没有找到这项持续练习。'
-        text += '\n同谱多种成长行为共享一个奖励机会，目标不在周一到期。\n' + budget
         if row:
-            text += '\n' + copy.detail_line(row)
+            panel = Panel(f'练习 {row.number} · {row.category}', copy.chart_line(row.chart),
+                          '\n'.join(filter(None, (row.goal, row.measurement, row.condition, row.weekly_reward))),
+                          row.status if row.status == copy.STATUS['abandoned'] else row.progress_label or row.status,
+                          row.progress_label == '已达成目标')
+            original_card = Card('练习详情', budget + ' · 目标不在周一到期', (panel,))
+            text = original_card.transcript()
+        else:
+            text = '没有找到这项持续练习。'
         if notice:
             text += '\n' + notice
         controls = [c for c in controls_for(screen) if not c[0].startswith('替换练习')]
+        if row and row.status == copy.STATUS['offered']:
+            controls.insert(0, ('固定到长期关注', f'makina 接受 {row.number}'))
     elif page in ('preferences', 'focus', 'intensity'):
         text = f'真希奈 · 练习偏好\n练习方向 · {screen.focus}　练习强度 · {screen.intensity}'
         text += '\n偏好调整不结束已有目标，也不重置周奖励额度。'

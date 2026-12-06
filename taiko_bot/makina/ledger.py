@@ -8,6 +8,7 @@ import stat
 from threading import Lock
 
 from .schema import migrate
+from taiko_bot.runtime.request_timing import phase, trace_sqlite
 
 
 def encode(value):
@@ -71,17 +72,41 @@ class Ledger:
                 raise ValueError('无效的 Makina 数据库路径')
 
     @contextmanager
+    def snapshot(self):
+        """Hold a consistent read snapshot without reserving a SQLite writer."""
+        if not self.path.exists():
+            yield None
+            return
+        self._prepare()
+        conn = sqlite3.connect(self.path.absolute().as_uri() + '?mode=ro', uri=True,
+                               isolation_level=None, timeout=15)
+        conn.row_factory = sqlite3.Row
+        try:
+            trace_sqlite(conn)
+            conn.execute('BEGIN')
+            from .schema import APPLICATION_ID, VERSION
+            ready = (conn.execute('PRAGMA application_id').fetchone()[0] == APPLICATION_ID
+                     and conn.execute('PRAGMA user_version').fetchone()[0] == VERSION
+                     and conn.execute("SELECT 1 FROM sqlite_master WHERE name='practice_sync_cursor'").fetchone())
+            yield conn if ready else None
+        finally:
+            conn.close()
+
+    @contextmanager
     def transaction(self):
         self._prepare()
         conn = sqlite3.connect(self.path.absolute().as_uri() + '?mode=rw', uri=True,
                                isolation_level=None, timeout=15)
         conn.row_factory = sqlite3.Row
         try:
+            trace_sqlite(conn)
             conn.execute('PRAGMA foreign_keys=ON')
-            conn.execute('BEGIN IMMEDIATE')
-            migrate(conn)
-            yield conn
-            conn.commit()
+            with phase('sqlite.write_lock_wait'):
+                conn.execute('BEGIN IMMEDIATE')
+            with phase('sqlite.write_lock_held'):
+                migrate(conn)
+                yield conn
+                conn.commit()
         finally:
             # SQLite also rolls back on close after process loss or BaseException.
             conn.close()

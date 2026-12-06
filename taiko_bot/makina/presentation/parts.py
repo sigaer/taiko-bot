@@ -16,10 +16,16 @@ _PLATES = {'owned': (TEAL, WHITE, GOLD), 'open': (MINT, TEAL, TEAL), 'locked': (
 
 
 @lru_cache(maxsize=1)
+def _portrait(path, revision):
+    with Image.open(path) as image:
+        return image.convert('RGBA')
+
+
 def makina():
+    path = Path(__file__).with_name('assets') / 'makina.png'
     try:
-        with Image.open(Path(__file__).with_name('assets') / 'makina.png') as image:
-            return image.convert('RGBA')
+        stat = path.stat()
+        return _portrait(path, (stat.st_dev, stat.st_ino, stat.st_ctime_ns))
     except OSError:
         return None
 

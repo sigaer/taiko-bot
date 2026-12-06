@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from experience import World, iso
 from taiko_bot.makina.engine import GrowthEngine, week_start
 from taiko_bot.makina.reward_policy import RewardPolicy
-from taiko_bot.makina.service import settle_for_sheet
+from taiko_bot.makina.service import settle_for_sheet, sync_sheet_delivery
 
 DAY = 86400
 WEEK = 7 * DAY
@@ -129,7 +129,7 @@ class WeekContinuityTests(unittest.TestCase):
         w.deliver()
         self.play()
         # Another existing observation can advance before recovery of this receipt.
-        with patch('taiko_bot.makina.engine.recover', return_value=set()):
+        with patch('taiko_bot.makina.growth_sync.recover', return_value=set()):
             self.sheet()
         before = self.sql('SELECT * FROM reward ORDER BY id')
         cursor = self.sql('SELECT * FROM practice_observation ORDER BY chart')
@@ -283,6 +283,56 @@ class WeekContinuityTests(unittest.TestCase):
         self.play()
         # Receipt history normally recovers the intermediate play, including its original week.
         self.sheet()
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM practice_event WHERE kind='play'"), [(18,)])
+        self.assertEqual(self.slots(), [(self.first_week, 9)])
+
+    def test_browsing_new_scores_defers_economy_and_hot_pages_take_no_write_lock(self):
+        w = self.world()
+        self.sheet()
+        self.play()
+        with patch.object(w.engine.ledger, 'transaction', side_effect=AssertionError('view took a write lock')):
+            for page in ('商店', '背包', '成就详情'):
+                with w.fx.reader.grant(w.fx.actor) as grant:
+                    state = w.engine.execute(grant, now=w.now, validate=grant.verify, page_name=page)
+                self.assertEqual(state['settled'], 0)
+                self.assertEqual(state['missions'], [])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
+        self.assertTrue(self.sheet())
+        before = self.sql('SELECT * FROM reward ORDER BY id')
+        with patch.object(w.engine.ledger, 'transaction', side_effect=AssertionError('hot view took a write lock')):
+            self.sheet()
+        self.assertEqual(self.sql('SELECT * FROM reward ORDER BY id'), before)
+
+    def test_first_sheet_ack_starts_goals_without_settling_or_rewriting_first_observation(self):
+        w = self.world()
+        sync_sheet_delivery(w.fx.reader, w.fx.actor, w.fx.player, w.engine, w.now)
+        baseline = json.loads(self.sql('SELECT snapshot FROM practice_first_grant')[0][0])
+        self.assertGreater(self.sql('SELECT COUNT(*) FROM practice_target')[0][0], 0)
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM weekly_reward_budget'), [(0,)])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
+        self.play()
+        self.assertTrue(self.sheet())
+        kind, raw = self.sql('SELECT baseline_kind,baseline FROM legacy_profile')[0]
+        self.assertEqual(kind, 'first_makina_observation')
+        self.assertEqual(json.loads(raw), baseline)
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_first_grant'), [(0,)])
+
+    def test_restored_archive_backfills_old_week_without_double_spending(self):
+        w = self.world()
+        self.sheet()
+        self.play()
+        commit = w.fx.publication['commitId']
+        archive = w.fx.userdata / '.taiko-publications' / w.fx.player / 'commits' / (commit + '.json')
+        self.play()
+        raw = archive.read_bytes()
+        archive.unlink()
+        self.assertFalse(self.sheet())
+        self.assertGreater(self.sql('SELECT COUNT(*) FROM practice_evidence_gap')[0][0], 0)
+        with patch.object(w.engine.ledger, 'transaction', side_effect=AssertionError('unchanged archive retried')):
+            self.assertFalse(self.sheet())
+        archive.write_bytes(raw)
+        self.assertTrue(self.sheet())
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_evidence_gap'), [(0,)])
         self.assertEqual(self.sql("SELECT COUNT(*) FROM practice_event WHERE kind='play'"), [(18,)])
         self.assertEqual(self.slots(), [(self.first_week, 9)])
 

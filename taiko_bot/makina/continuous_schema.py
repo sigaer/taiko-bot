@@ -55,6 +55,18 @@ def migrate_continuous(conn):
     conn.execute('CREATE TABLE IF NOT EXISTS practice_target_exposure ('
                  'target INTEGER NOT NULL REFERENCES practice_target, delivery INTEGER NOT NULL,'
                  'action TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(target,delivery,action))')
+    conn.execute('CREATE INDEX IF NOT EXISTS practice_exposure_delivery ON practice_target_exposure(delivery,action,target)')
+    conn.execute('CREATE INDEX IF NOT EXISTS practice_event_chart ON practice_event(player,chart,kind)')
+    conn.execute("CREATE TABLE IF NOT EXISTS practice_evidence_gap (player TEXT NOT NULL REFERENCES player, "
+                 "chart TEXT NOT NULL, end_publication TEXT NOT NULL, end_sequence INTEGER NOT NULL, "
+                 "started_at INTEGER NOT NULL, observation TEXT NOT NULL, PRIMARY KEY(player,chart,end_publication))")
+    conn.execute("CREATE TABLE IF NOT EXISTS practice_first_grant (player TEXT PRIMARY KEY REFERENCES player, "
+                 "snapshot TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS practice_pending_goal (player TEXT NOT NULL REFERENCES player, "
+                 "target INTEGER NOT NULL REFERENCES practice_target, PRIMARY KEY(player,target))")
+    conn.execute("CREATE TABLE IF NOT EXISTS practice_sync_cursor (player TEXT PRIMARY KEY REFERENCES player, "
+                 "version TEXT NOT NULL, week INTEGER NOT NULL, evaluated_at INTEGER NOT NULL, "
+                 "next_grace INTEGER, delivery INTEGER NOT NULL, counts TEXT NOT NULL, retry_scope TEXT NOT NULL)")
     for table in ('practice_event', 'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action',
                   'practice_delivery_sync', 'practice_target_exposure'):
         for operation in ('UPDATE', 'DELETE'):

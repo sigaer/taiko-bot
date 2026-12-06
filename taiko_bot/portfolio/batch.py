@@ -9,6 +9,8 @@ import sqlite3
 import stat
 from uuid import uuid4
 
+from .acceptance import digest
+from taiko_bot.runtime.request_timing import trace_sqlite
 from .batch_selection import select, select_display, shortfalls
 from .contracts import QUOTAS
 
@@ -102,6 +104,7 @@ class BatchStore:
             raise ValueError('invalid player batch path')
         mode = 'ro' if read else 'rw'
         db = sqlite3.connect(self.path.absolute().as_uri() + '?mode=' + mode, uri=True, timeout=900)
+        trace_sqlite(db)
         db.row_factory = sqlite3.Row
         try:
             db.execute('BEGIN' if read else 'BEGIN IMMEDIATE')
@@ -175,23 +178,31 @@ class BatchStore:
         return True
 
     @staticmethod
-    def _choose_display(pool, state):
-        actions = select_display(pool, state)
+    def _choose_display(pool, state, previous_families=()):
+        selector_state = state
+        if previous_families:
+            # Across Publications the last internal display may never have reached
+            # the player. Translate the acknowledged families to this frozen pool.
+            last = state.setdefault('lastShown', {})
+            last.update(dict.fromkeys(previous_families, state['index']))
+            previous_ids = [a['actionId'] for a in pool if a['family'] in previous_families]
+            selector_state = dict(state, displayIds=previous_ids)
+        actions = select_display(pool, selector_state)
         state['displayIds'] = [a['actionId'] for a in actions]
         state.setdefault('lastShown', {}).update({a['family']: state['index'] for a in actions})
         state['assignedIds'] = sorted(set(state['assignedIds']) | set(state['displayIds']))
         return actions
 
-    def _rotate(self, db, row, pool, state, timestamp):
+    def _rotate(self, db, row, pool, state, timestamp, previous_families):
         state['index'] += 1
-        actions = self._choose_display(pool, state)
+        actions = self._choose_display(pool, state, previous_families)
         rotation_id = f"{row['id']}/rotation/{state['index']}"
         for action in actions:
             payload = dict(rotation=state['index'], sourcePublication=row['snapshot'], selected=True)
             _record(db, self._event(row['id'], action, 'RecommendationBatchRotated',
                                     rotation_id, timestamp, payload))
 
-    def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior):
+    def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families):
         from .outcomes import carry_counter_epochs, observe
 
         result = build()
@@ -206,13 +217,13 @@ class BatchStore:
         batch_id = uuid4().hex
         row = dict(id=batch_id, snapshot=snapshot, fingerprint=fingerprint)
         state['activeIds'] = [a['actionId'] for a in select(pool, set(state['invalidated']))]
-        self._choose_display(pool, state)
+        self._choose_display(pool, state, previous_families)
         db.execute('INSERT INTO batches VALUES(?,?,?,?,?,?,?)',
                    (batch_id, snapshot, fingerprint, sequence, _json(material), _json(baseline), _json(state)))
         return self._view(db, row, material, state)
 
     def query(self, snapshot_id, fingerprint, current, build, *, operation='query', eligible=None,
-              verify=None, sequence=None):
+              verify=None, sequence=None, previous_families=()):
         """Generate on first use or a new Publication only. A publication for an untracked account does no I/O."""
         if operation not in ('query', 'rotate', 'refresh', 'publication'):
             raise ValueError('unknown batch operation')
@@ -237,7 +248,7 @@ class BatchStore:
                 if row is not None:
                     self._settle(db, row, current, snapshot_id, timestamp, sequence)
                 prior = json.loads(row['baseline']) if row is not None else {}
-                result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior)
+                result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families)
             else:
                 material, state = json.loads(row['material']), json.loads(row['state'])
                 pool = material['candidatePool']
@@ -246,7 +257,7 @@ class BatchStore:
                     self._choose_display(pool, state)
                 changed = self._invalidate(db, row, pool, state, eligible, timestamp) or upgrade
                 if operation == 'rotate':
-                    self._rotate(db, row, pool, state, timestamp)
+                    self._rotate(db, row, pool, state, timestamp, previous_families)
                     changed = True
                 if changed:
                     db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
@@ -347,41 +358,49 @@ class BatchStore:
 
     def makina_action_status(self, grant, action):
         """Check original assignment even when the owner has since rotated or changed batches."""
+        return self.makina_action_statuses(grant, [action])[digest(action)]
+
+    def makina_action_statuses(self, grant, actions):
+        """Validate original scope and immutable card content under a single native lease."""
         from taiko_bot.makina.native import NativeGrant
+        from taiko_bot.makina.display_receipts import read_display
 
         if not isinstance(grant, NativeGrant):
             raise PermissionError("missing native Makina grant")
         grant.verify(self.player_id)
+        unique = {digest(action): action for action in actions}
+        statuses = dict.fromkeys(unique, 'missing')
+        if not unique:
+            return statuses
         try:
             mode = self.path.lstat().st_mode
         except FileNotFoundError:
-            return 'missing'
+            return statuses
         if not stat.S_ISREG(mode):
             raise ValueError('invalid player batch path')
-        # OS/driver/read failures propagate, rolling back a settlement. Clear
-        # absence of the original scoped assignment is a system invalidation.
         with self._transaction(read=True) as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='batches' AND type='table'").fetchone():
-                return 'missing'
-            row = db.execute("""
-                SELECT EXISTS (SELECT 1 FROM json_each(state,'$.invalidated') WHERE value=?)
-                FROM batches
-                WHERE id=? AND snapshot=? AND sequence=? AND fingerprint=?
-                  AND json_extract(material,'$.catalogRevision')=?
+                return statuses
+            ids = json.dumps(sorted({action['batchId'] for action in unique.values()}))
+            assignments = {}
+            for row in db.execute("""
+                SELECT id,snapshot,sequence,fingerprint,json_extract(material,'$.catalogRevision'),
+                       json_extract(state,'$.assignedIds'),json_extract(state,'$.invalidated')
+                FROM batches WHERE id IN (SELECT value FROM json_each(?))
                   AND json_type(state,'$.assignedIds')='array'
                   AND json_type(state,'$.invalidated')='array'
                   AND json_type(state,'$.displayIds')='array'
-                  AND EXISTS (SELECT 1 FROM json_each(state,'$.assignedIds') WHERE value=?)
-            """, (action['actionId'], action['batchId'], action['publicationId'], action['sequence'],
-                  action['fingerprint'], action['catalogRevision'], action['actionId'])).fetchone()
+            """, (ids,)):
+                assignments[tuple(row[:5])] = set(json.loads(row[5])), set(json.loads(row[6]))
+            for key, action in unique.items():
+                scope = tuple(action[name] for name in ('batchId','publicationId','sequence','fingerprint','catalogRevision'))
+                assigned = assignments.get(scope)
+                if assigned and action['actionId'] in assigned[0]:
+                    original = read_display(self.makina_root, self.player_id, action, action['actionId'])
+                    if original == action:
+                        statuses[key] = 'revoked' if action['actionId'] in assigned[1] else 'available'
         grant.verify(self.player_id)
-        if row is None:
-            return 'missing'
-        from taiko_bot.makina.display_receipts import read_display
-        original = read_display(self.makina_root, self.player_id, action, action['actionId'])
-        if original != action:
-            return 'missing'
-        return 'revoked' if row[0] else 'available'
+        return statuses
 
     def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None):
         """Collapsed Viewer projection for a caller with a verified visibility grant."""
@@ -390,13 +409,28 @@ class BatchStore:
         batch = self._current_display_batch(snapshot_id, fingerprint, eligible, sequence=sequence)
         return project_viewer(batch) if batch is not None else None
 
+    def held_receipt(self, *, growth=True):
+        """The last confirmed whole Bot sheet, including its immutable growth context."""
+        from .sheet_history import receipt
+        if self.exists():
+            with self._transaction(read=True) as db:
+                return receipt(db, growth=growth)
+        return None
+
+    def held_sheet(self):
+        from .sheet_history import held
+        if self.exists():
+            with self._transaction(read=True) as db:
+                return held(db)
+        return None
+
     def current_bot_display(self, snapshot_id, fingerprint, eligible):
         from .presentation import project_bot
 
         batch = self._current_display_batch(snapshot_id, fingerprint, eligible)
         return project_bot(batch) if batch is not None else None
 
-    def growth_deliveries(self):
+    def growth_deliveries(self, after=0):
         """Only immutable, acknowledged full sheets can authorize practice creation."""
         if not self.exists():
             return []
@@ -405,7 +439,7 @@ class BatchStore:
                 return []
             if 'growth' not in {r[1] for r in db.execute('PRAGMA table_info(bot_sheet_delivery)')}:
                 return []
-            return [dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery WHERE growth IS NOT NULL ORDER BY id')]
+            return [dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery WHERE growth IS NOT NULL AND id>? ORDER BY id', (after,))]
 
     def legacy_delivery_time(self, action):
         """Historical exposure proof; assignment alone is never delivery."""

@@ -29,7 +29,7 @@ def calculate(root, player, publication, fingerprint, current, songs, observed_a
     return json.loads(result.stdout)
 
 
-def query(root, player, publication, current, songs, observed_at, operation='query', verify=None):
+def query(root, player, publication, current, songs, observed_at, operation='query', verify=None, previous_families=()):
     store = BatchStore(root,player)
     if operation=='publication' and store.cursor() is None:
         return None
@@ -37,4 +37,4 @@ def query(root, player, publication, current, songs, observed_at, operation='que
     def build():
         return calculate(root,player,publication['commitId'],fingerprint,current,songs,observed_at)
     return store.query(publication['commitId'],fingerprint,current,build,operation=operation,
-                       sequence=publication['sequence'],eligible=shelf(songs),verify=verify)
+                       sequence=publication['sequence'],eligible=shelf(songs),verify=verify,previous_families=previous_families)

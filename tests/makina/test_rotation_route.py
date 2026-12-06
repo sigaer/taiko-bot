@@ -55,7 +55,6 @@ class RotationRoute(unittest.TestCase):
         self.stack.enter_context(patch.object(route, 'locations', lambda:(self.store.path.parent,root/'userdata',root/'songs')))
         self.stack.enter_context(patch.object(route, '_verify_publication', lambda *args:self.verify()))
         self.stack.enter_context(patch.object(route, 'catch_up', lambda *args, **kw:None))
-        self.stack.enter_context(patch.object(route, 'shelf', lambda _:self.eligible))
         self.stack.enter_context(patch.object(route, 'query', self.query))
         self.stack.enter_context(patch.object(route, 'render_image', self.render))
         self.settle_patch = patch.object(route, '_settle_makina', self.settle)
@@ -86,10 +85,10 @@ class RotationRoute(unittest.TestCase):
         if not self.allowed:
             raise PermissionError('binding changed')
 
-    def query(self, root, player, publication, current, songs, observed, *, operation, verify):
+    def query(self, root, player, publication, current, songs, observed, *, operation, verify, previous_families):
         self.trace.append('query/'+operation)
         return self.store.query(publication['commitId'], digest(current), current, self.material,
-                                operation=operation, verify=verify, sequence=publication['sequence'])
+                                operation=operation, verify=verify, sequence=publication['sequence'], previous_families=previous_families)
 
     def render(self, sheet):
         self.rendered.append(sheet)
@@ -101,7 +100,8 @@ class RotationRoute(unittest.TestCase):
         return ()
 
     def call(self, operation='rotate', *, owner=True):
-        private = SimpleNamespace(authorized_target=SimpleNamespace(actor='owner', principal='owner' if owner else 'other',
+        actor = self.fake_entry.helpers.get_identity_key()
+        private = SimpleNamespace(authorized_target=SimpleNamespace(actor=actor, principal=actor if owner else 'other',
                                   user_id=self.player), current_failure=None, current=self.current)
         self.provider.recommendation_publication = self.publication
         self.provider.recommendation_observed_at = 1
@@ -116,6 +116,17 @@ class RotationRoute(unittest.TestCase):
         ids = [a['actionId'] for a in batch['displayActions']]
         self.store.deliver(batch['batchId'], ids, record_sheet=True)
         return batch, ids
+
+    def test_rotate_excludes_the_held_families_across_publications(self):
+        self.seed()
+        self.call('rotate')
+        previous = {a['family'] for a in self.store.held_sheet()['displayActions']}
+        self.publication = dict(commitId='pub2', sequence=2)
+        self.store.query('pub2', digest(self.current), self.current, self.material, sequence=2)
+        self.call('rotate')
+        new = {a['family'] for a in self.store.held_sheet()['displayActions']}
+        self.assertEqual(len(new), len(previous))
+        self.assertTrue(new.isdisjoint(previous))
 
     def test_both_transports_send_settlement_then_rotate_then_new(self):
         for official in (False, True):
@@ -165,6 +176,48 @@ class RotationRoute(unittest.TestCase):
         self.seed()
         self.call('query')
         self.assertEqual(self.sent, [b'new'])
+        self.assertFalse(any(e.startswith('query/') or e == 'makina' for e in self.trace))
+
+    def test_held_view_defers_score_read_to_a_verified_native_lease(self):
+        from test_native import _Connection
+        from taiko_bot.runtime.player.center.tinfo_provider import TinfoHostProvider
+        from taiko_store.reader import ScoreReadView
+
+        world = self.native_world()
+        self.call('query')
+        fx = world.fx
+        provider = TinfoHostProvider(connection_factory=lambda: _Connection(fx.state), userdata_root=fx.userdata)
+        with patch.object(ScoreReadView, 'current_raw', side_effect=AssertionError('duplicate raw read')), \
+                patch.object(ScoreReadView, 'decoded', side_effect=AssertionError('duplicate decode')):
+            scope = provider.prepare(fx.actor, fx.actor, recommendation_command=True,
+                                     held_recommendation=self.route.has_held_sheet)
+        self.assertIsNone(scope.current)
+        self.assertIsNone(scope.current_failure)
+        self.assertEqual(provider.recommendation_publication, {k: fx.publication[k] for k in ('sequence', 'commitId')})
+        provider.verify(scope)
+
+    def test_query_after_publication_reads_held_goals_without_settling(self):
+        world = self.native_world()
+        self.call('query')
+        original = [(c.action_id, c.chart_id) for s in self.rendered[-1].sections for c in s.cards]
+        receipt = self.store.held_receipt()
+        world.play()
+        self.current, self.publication = world.fx.current, world.fx.publication
+        # Background material may move to a new Publication before the player returns.
+        self.store.query(self.publication['commitId'], digest(self.current), self.current, self.material,
+                         sequence=self.publication['sequence'])
+        events = self.store.events()
+        self.trace.clear()
+        self.call('query')
+        cards = [c for s in self.rendered[-1].sections for c in s.cards]
+        self.assertEqual([(c.action_id, c.chart_id) for c in cards], original)
+        self.assertTrue(any(c.done and '970,000 → 900,000' in c.lines for c in cards))
+        self.assertTrue(all(c.reward_status == '本周奖励机会尚未计入' for c in cards if c.done))
+        self.assertEqual(self.store.held_receipt(), receipt)
+        self.assertEqual(self.store.events(), events)
+        self.assertFalse(any(e.startswith('query/') or e == 'makina' for e in self.trace))
+        with sqlite3.connect(world.path) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM weekly_reward_opportunity').fetchone()[0], 0)
 
     def test_generated_but_unsent_rotation_and_makina_page_do_not_become_last_sheet(self):
         from taiko_bot.portfolio.sheet_history import last
@@ -228,6 +281,7 @@ class RotationRoute(unittest.TestCase):
 
     def test_failed_new_sheet_creates_no_targets_baselines_or_fake_receipt(self):
         world = self.native_world()
+        asyncio.run(world.command('我的Makina'))
         self.fail_at = 1
         with self.assertRaises(TimeoutError):
             self.call('query')
@@ -237,15 +291,9 @@ class RotationRoute(unittest.TestCase):
                 self.assertEqual(conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0], 0)
 
     def test_acknowledged_sheet_recovers_after_domain_sync_failure(self):
-        from taiko_bot.makina.engine import GrowthEngine
         world = self.native_world()
-        original, calls = GrowthEngine.execute, []
-        def interrupted(engine, *args, **kwargs):
-            calls.append(1)
-            if len(calls) == 2:  # post-ACK sync, after pre-send settlement
-                raise RuntimeError('synthetic transaction interruption')
-            return original(engine, *args, **kwargs)
-        with patch.object(GrowthEngine, 'execute', interrupted):
+        asyncio.run(world.command('我的Makina'))
+        with patch.object(self.route, '_sync_makina', side_effect=RuntimeError('interrupted after receipt')):
             self.call('query')
         self.assertEqual(self.sent, [b'new'])
         self.assertEqual(len(world.fx.store.growth_deliveries()), 1)
@@ -340,7 +388,7 @@ class RotationRoute(unittest.TestCase):
         result = self.rendered[-2]
         cards = [c for section in result.sections for c in section.cards]
         self.assertEqual(sum(c.done for c in cards), 3)
-        self.assertEqual(sum(bool(c.progress) for c in cards), 2)
+        self.assertEqual(sum(c.progress == '有进展' for c in cards), 2)
         self.assertTrue(all(not c.rewarded for c in cards if c.progress))
         self.assertEqual(self.sent[-2:], [b'settlement', b'new'])
         with sqlite3.connect(world.path) as conn:

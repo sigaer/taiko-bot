@@ -13,6 +13,7 @@ PAGES = {'履历': 'legacy', '履历详情': 'legacy_detail', '履历成就': 'l
          '试戴': 'equip_prompt', '准备卸下': 'unequip_prompt', '成就': 'achievements', '成就详情': 'achievement_detail', '商店': 'shop', '商品': 'product',
          '兑换': 'purchase_result', '确认兑换': 'purchase_result', '背包': 'inventory', '称号': 'titles',
          '装备': 'wear_result', '卸下称号': 'wear_result', '选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
+         '同谱目标': 'chart_goals', '长期关注': 'pinned', '历史练习': 'archived_practices', '本周练习记录': 'week_records',
          '任务': 'practices', '委托': 'commissions', '详情': 'detail', '接受': 'accept', '放弃': 'abandon',
          '结算': 'settle', '奖励': 'rewards', '历史': 'history'}
 FEEDBACK = {
@@ -68,12 +69,12 @@ EVENTS = {
 HELP = '''真希奈 · 一起练习
 发送「makina」打开主页，点「查看持续练习」可以看到每项练习的详情。
 持续目标来自「推荐歌曲」里的歌，发出时就开始记录，不用接受，直接去游玩。
-更新成绩后，查看推荐歌曲或打开任意真希奈页面，完成的练习都会自动核验并发放奖励。
+更新成绩后，「推荐歌曲」可查看原目标进度，打开真希奈主页或点「核验进度」可核验并结算成长。
 「makina 偏好」保存练习方向与强度；已有目标和周奖励额度不会因此重置。
 「makina 成长」「makina 羁绊」查看一路积累的成长。
 「makina 履历」「makina 履历详情」「makina 履历成就」查看太鼓成绩收藏与永久里程碑。
 「makina 共同成长」查看与真希奈一起留下的成长。
-「makina 任务」分页查看持续练习，点图下的编号查看详情。
+「makina 任务」查看当前推荐，也可切换到长期关注、本周练习记录和历史练习。
 「makina 详情 编号」「makina 放弃 编号」也可以直接发送。
 有效目标在换一批和跨周后仍会保留；「makina 接受 编号」可以固定某一项。
 「makina 结算」查看练习进度，「makina 奖励」「makina 历史」查看收获。
@@ -88,8 +89,8 @@ WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现�
 HOME_HINT = '点下方按钮，看看本周练习吧。'
 CONTINUOUS_NOTE = '目标持续保留；同谱每周至多奖励一次。超出额度仍记录成长、皇冠与成就。'
 PRACTICES_HINT = '点图片下方的编号按钮，查看每项练习的目标。'
-DETAIL_LINES = {STATUS['offered']: '已经开始记录啦，直接去游玩吧。更新成绩后，查看推荐歌曲或任意真希奈页面就会自动核验。',
-                STATUS['accepted']: '这项练习已固定，换一批推荐也会保留。游玩并更新成绩后，查看推荐歌曲或任意真希奈页面就会自动核验。',
+DETAIL_LINES = {STATUS['offered']: '已经开始记录啦，直接去游玩吧。更新成绩后，打开真希奈主页或点「核验进度」即可核验。',
+                STATUS['accepted']: '这项练习已固定，换一批推荐也会保留。游玩并更新成绩后，打开真希奈主页或点「核验进度」即可核验。',
                 STATUS['completed']: '这项练习已经完成啦，辛苦了。'}
 START_PENDING = '这项练习的成绩起点还没能确认，更新成绩后再来看看。'
 ACHIEVEMENTS_HINT = '点下方的主题按钮，查看每项成就的阶段。'

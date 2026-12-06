@@ -26,6 +26,7 @@ from taiko_bot.makina.presentation.models import RenderedReply
 from taiko_store.publication import PublicationError
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
 from .makina_keyboard import build_keyboard
+from ..request_timing import phase, player_trace
 
 
 class DeliveryFailed(RuntimeError):
@@ -41,7 +42,8 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
         center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
         reply = reply or RenderedReply(text, controls)
         try:
-            card = await asyncio.to_thread(render_text_image, reply, available_font(center))
+            with phase("render.worker_total"):
+                card = await asyncio.to_thread(render_text_image, reply, available_font(center))
         except UnsafeCopy:
             raise
         except Exception as error:
@@ -74,9 +76,14 @@ def install(entry):
 
     @matcher.handle()
     async def makina_handle(matcher: Matcher, event: Event):
+        command = parse(entry.helpers.extract_plain_text(event))
+        page = command.page_name if command else 'unparsed'
+        with player_trace(entry.helpers.get_platform_kind(event=event), page):
+            await handle(matcher, event, page)
+
+    async def handle(matcher, event, page):
         helpers = entry.helpers
         actor_ref = 'unresolved'
-        page = 'unparsed'
         delivered = False
 
         async def send_rendered(reply, verify):
@@ -105,9 +112,7 @@ def install(entry):
         try:
             actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
             text = helpers.extract_plain_text(event)
-            command = parse(text)
             actor_ref = sha256(actor.encode()).hexdigest()[:16]
-            page = command.page_name if command else 'unparsed'
             logger.info('Makina received actor={} command={}', actor_ref, page)
             center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
             userdata = Path(os.getenv('TAIKO_USERDATA_DIR') or center / 'userdata')

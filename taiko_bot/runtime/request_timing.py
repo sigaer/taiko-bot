@@ -58,7 +58,9 @@ class RequestTrace:
         self.command = {}
         self.spans, self.pending = [], {}
         self.dropped = 0
+        self.counts = {}
         self.send_ack = None
+        self.send_acks = []
         self.lock = Lock()
 
     def select(self, command):
@@ -101,6 +103,10 @@ class RequestTrace:
             started = self.pending.pop((api, id(data)), None)
             if started is not None and api in SEND_APIS and error is None:
                 self.send_ack = max(self.send_ack or ended, ended)
+                # Keep both rotation acknowledgements even when diagnostic spans fill.
+                if len(self.send_acks) < 4:
+                    self.send_acks.append(dict(api=api, elapsed_ms=round((ended-self.started)/1e6, 3),
+                                               api_ms=round((ended-started)/1e6, 3)))
         if started is not None:
             self.record("api."+api, started, ended, _outcome(error))
 
@@ -141,6 +147,10 @@ class RequestTrace:
                        dispatch_to_send_ack_ms=round((self.send_ack-self.started)/1e6, 3) if self.send_ack else None,
                        spans=sorted(self.spans, key=lambda span: span["start_ms"]),
                        dropped_spans=self.dropped, unfinished_api_calls=len(self.pending))
+            if self.send_acks:
+                row["send_acks"] = list(self.send_acks)
+            if self.counts:
+                row["counts"] = dict(self.counts)
             self.pending.clear()
         try:
             self.emit(row)
@@ -156,6 +166,40 @@ def phase(name):
     else:
         with trace.phase(name):
             yield
+
+
+def record_queue(name, started_ns):
+    trace = _current.get()
+    if trace is not None:
+        trace.record(name, started_ns, trace.clock())
+
+
+def count(name, amount=1):
+    trace = _current.get()
+    if trace is not None:
+        with trace.lock:
+            trace.counts[name] = trace.counts.get(name, 0) + amount
+
+
+def trace_sqlite(connection):
+    if _current.get() is not None:
+        # Never retain statement text, bound values, paths or account identifiers.
+        connection.set_trace_callback(lambda _: count("sqlite.statements"))
+
+
+@contextmanager
+def player_trace(platform, command):
+    from nonebot.log import logger
+
+    def emit(row):
+        logger.info("Taiko Makina timing: {}", json.dumps(row, separators=(",", ":")))
+
+    trace = RequestTrace(platform=platform, profile="center", emit=emit)
+    if trace.boundary == "b30_handler":
+        trace.boundary = "player_handler"
+    trace.command = {"page": command}
+    with trace.scope():
+        yield trace
 
 
 def measured(name):

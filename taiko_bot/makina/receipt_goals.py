@@ -1,0 +1,43 @@
+"""Visible goals without a verified practice baseline remain on their acknowledged sheet."""
+
+from taiko_bot.portfolio.makina_display import card
+from . import evidence
+from .weekly_budget import week_value
+
+
+def missing(grant, batch, ids, week, conn, *, full=None):
+    if not ids:
+        return {}
+    sheet = grant._batch.held_sheet()
+    if not sheet or sheet['batchId'] != batch:
+        raise ValueError('推荐清单已更新，请重新查看')
+    selected = [a for a in sheet['displayActions'] if a['actionId'] in ids]
+    if {a['actionId'] for a in selected} != set(ids):
+        raise ValueError('送达目标不完整')
+    observations = evidence.capture_many(grant, {a['chart_id'] for a in selected})
+    slots = {}
+    if conn and conn.execute("SELECT 1 FROM sqlite_master WHERE name='weekly_reward_budget'").fetchone():
+        if conn.execute('SELECT 1 FROM weekly_reward_budget WHERE player=? AND week=?', (grant.player_id, week)).fetchone():
+            if full is None:
+                policy, used, _ = week_value(conn, grant.player_id, week)
+                full = used >= policy.opportunities
+            slots = dict(conn.execute('SELECT chart,slot FROM weekly_reward_opportunity WHERE player=? AND week=?',
+                                      (grant.player_id, week)))
+    result = {}
+    for action in selected:
+        a = card(action)
+        module, chart = a['module'], a['chartId']
+        category = {'crown':'crown','pb':'score_growth','flag':'score_growth','specialist':'specialist'}[module]
+        spec = dict(category=category, behavior_category=category, predicate=dict(module=module,kind=a['kind'],
+                    lifecycle=a['lifecycle']), kind=a['kind'], chart=chart, action=a, goal=a['goal'])
+        current = observations[chart]
+        value = None
+        if evidence._complete_counters(current):
+            if module == 'crown':
+                value = evidence.crown_stage(current)
+            elif module in ('flag','pb'):
+                value = current['record']['best_score_rank' if module == 'flag' else 'high_score']
+        reward = 'counted' if slots.get(chart) is not None else 'full' if full else 'open'
+        result[a['actionId']] = (spec, dict(state='unknown' if chart in grant.eligible else 'invalid',
+                                             current=value, reward=reward))
+    return result

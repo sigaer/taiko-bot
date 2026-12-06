@@ -1,4 +1,5 @@
 """Center-only, request-local native grant. All business state stays with its owner."""
+from collections import defaultdict
 from contextlib import contextmanager, ExitStack
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -7,6 +8,7 @@ import json
 from pathlib import Path
 from types import MappingProxyType
 
+from taiko_bot.runtime.request_timing import count, measured, phase
 from taiko_bot.catalog_identity import canonical_song_id, load_identity_map, normalize_score_payload
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
@@ -83,7 +85,9 @@ def _chart_identities(raw, aliases):
     return frozenset(duplicates), MappingProxyType(identities)
 
 
+@measured("makina.score_object")
 def _scores(view, aliases):
+    count("score_objects")
     raw = json.loads(view.current_raw())
     if not isinstance(raw, dict) or not isinstance(raw.get("songs"), list):
         raise NativeReadError("unavailable")
@@ -126,6 +130,7 @@ class NativeGrant:
     _batch: BatchStore | None = field(repr=False)
     _issuer: object = field(repr=False)
     _series: EvidenceSeries = field(default_factory=EvidenceSeries, init=False, repr=False)
+    _score_rows: MappingProxyType | None = field(default=None, init=False, repr=False)
     _captured_actions: tuple | None = field(default=None, init=False, repr=False)
 
     @property
@@ -133,6 +138,7 @@ class NativeGrant:
         return self._view.manifest["files"]["current"]["sha256"]
 
     def verify(self, player_id=None):
+        count("grant_verifications")
         # The lease registers this exact issued instance. A dataclass copy
         # carrying an altered fingerprint or shelf cannot inherit the grant.
         if (self._issuer is not _ISSUER or player_id not in (None, self.player_id)
@@ -160,6 +166,21 @@ class NativeGrant:
         if player_id is None and digest(self.current) != self.fingerprint:
             raise NativeReadError("changed")
 
+    def chart_input(self, chart_ids):
+        """Index one authorized score object once, retaining duplicate rows for evidence."""
+        if self._score_rows is None:
+            from taiko_bot.portfolio.outcomes import row_chart_id
+            self.verify()
+            rows = defaultdict(list)
+            for index, row in enumerate(self.current['songs']):
+                chart = row_chart_id(row)
+                if chart:
+                    rows[chart].append(index)
+            object.__setattr__(self, '_score_rows', MappingProxyType({chart: tuple(items) for chart, items in rows.items()}))
+        return dict(_meta=self.current.get('_meta'),
+                    songs=[self.current['songs'][index] for chart in chart_ids
+                           for index in self._score_rows.get(chart, ())])
+
     def actions(self):
         if self._captured_actions is None:
             from .recommendations import actions
@@ -182,6 +203,12 @@ class NativeGrant:
             return "missing"
         return self._batch.makina_action_status(self, action)
 
+    def action_statuses(self, actions):
+        if self._batch:
+            return self._batch.makina_action_statuses(self, actions)
+        self.verify(self.player_id)
+        return {digest(action): "missing" for action in actions}
+
     def deliver(self, batch_id, action_ids):
         """Transport must have confirmed this exact subset from actions()."""
         self.verify()
@@ -203,18 +230,21 @@ class NativeReader:
     @contextmanager
     def grant(self, actor):
         # The adapter's authenticated actor is the only identity input.
-        binding = self.provider.native_binding(actor)
+        with phase("makina.binding"):
+            binding = self.provider.native_binding(actor)
         with ExitStack() as stack:
             try:
                 store = PublicationStore(self.userdata, binding.player_id, read_only=True, lock_timeout=2)
                 stack.enter_context(store.shared())
-                view = store.reader()
+                with phase("makina.publication"):
+                    view = store.reader()
                 publication = view.publication
                 if publication is None:
                     raise NativeReadError("unavailable")
                 if "dependencyHash" in view.manifest:
                     raise NativeReadError("merged")
-                catalog_revision = revision(self.songs)
+                with phase("makina.catalog"):
+                    catalog_revision = revision(self.songs)
                 object_signature = _object_signature(view)
                 aliases = _decoder_aliases(self.userdata, self.songs)
                 current, duplicates, raw_chart_ids = _scores(view, aliases)

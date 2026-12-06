@@ -53,19 +53,40 @@ def _goal(spec):
     return '练习目标暂时无法显示', '先查看其他练习，稍后再来看看这项目标。', False
 
 
-def _practice(row, catalog):
+PROGRESS = {'pending': '待游玩', 'played': '已游玩 · 尚未达标', 'progressed': '有进展',
+            'achieved': '已达成目标', 'unknown': '暂时无法确认', 'invalid': '目标已失效'}
+REWARD = {'open': '本周奖励机会尚未计入', 'counted': '本周奖励机会已计入', 'full': '本周额度已满'}
+
+
+def _measurement(spec, progress):
+    value = progress.get('current')
+    module = (spec.get('predicate') or {}).get('module')
+    if type(value) is int:
+        if module == 'pb':
+            return f'当前最佳 {value:,} 分'
+        if module == 'flag':
+            return '当前徽章 · ' + ({0: '无徽章', 1: '无徽章', **BADGES}.get(value, '暂时无法确认'))
+        if module == 'crown' and 0 <= value <= 3:
+            return '当前皇冠 · ' + ('无皇冠', '通关', '全连', '全良')[value]
+    return ''
+
+
+def _practice(row, catalog, group=0):
     spec = row['spec']
     chart = catalog.get(spec['chart'], ChartDisplay())
     goal, condition, known_goal = _goal(spec)
     feedback = reason_code(row.get('reason'))
     if feedback == ReasonCode.VERIFIED and row['status'] != 'completed':
         feedback = ReasonCode.COUNTER_UNKNOWN
+    progress = row.get('progress') or {}
     return PracticeDisplay(row['id'], copy.TRACKS.get(spec['category'], '本周练习'),
         copy.STATUS.get(row['status'], '暂时无法继续'), chart, goal, condition,
         bool(spec.get('action')), row['base_points'], feedback,
         bool(known_goal and chart.name and chart.difficulty and chart.stars
              and (spec.get('behavior_category') or spec['category']) not in ('replay', 'discovery')), copy.LEVELS[level(spec)],
-        started=row.get('accepted_at') is not None, reward_opportunity=row.get('reward_opportunity', False))
+        started=row.get('accepted_at') is not None, reward_opportunity=row.get('reward_opportunity', False),
+        group=group, group_size=row.get('goals', 0), progress_label=PROGRESS.get(progress.get('state'), ''),
+        measurement=_measurement(spec, progress), weekly_reward=REWARD.get(progress.get('reward'), ''))
 
 
 def _record_chart(row, catalog):
@@ -80,6 +101,10 @@ def _reward(row, catalog):
     if row.get('tier'):
         prefix = '补上的阶段奖励' if row['kind'] == 'CompensationTier' else '阶段奖励'
         label = prefix + ' · ' + copy.stage_name(row['tier'])
+    elif row['kind'] == 'PracticeReward':
+        label = '实际游玩 · 本周奖励机会已计入'
+        for target, spec in row.get('goals', ()):
+            label += f'\n练习 {target} · 已达成目标 · ' + _goal(spec)[0]
     elif row.get('mission_id'):
         label = '补记的练习成长' if row['kind'] == 'CompensationMission' else '练习成长'
     elif row.get('bond'):
@@ -88,6 +113,34 @@ def _reward(row, catalog):
         label = '成长收获'
     return RewardDisplay(_day(row['at']), label, row.get('raw', 0), row.get('exp', 0),
                          row.get('sand', 0), row.get('bond', 0), _record_chart(row, catalog))
+
+
+def _history(row, catalog):
+    if 'credited_event' in row:
+        kind = row['kind']
+        if kind == 'goal':
+            label = f"练习 {row['target_id']} · 已达成目标 · " + _goal(row['practice_spec'])[0]
+        elif kind == 'play':
+            label = '已核验实际游玩'
+        else:
+            label = {'growth-pb': '个人最佳成绩提升', 'growth-flag': '成绩徽章提升',
+                     'growth-crown': '皇冠提升'}.get(kind, '已记录成长')
+        if row.get('slot') is not None:
+            label += ' · 本周奖励机会已计入'
+            if row['id'] == row['credited_event']:
+                label += f" · 成长值 +{row['growth']}"
+        elif row['credited_event'] is not None:
+            label += ' · 本周额度已满'
+        else:
+            label += ' · 本周奖励机会尚未计入'
+    else:
+        label = copy.EVENTS.get(row['kind'], '成长记录已更新。')
+    date = _day(row['at'])
+    if row.get('interval_start') is not None and row.get('occurred_at') is None:
+        lower = _day(row['interval_start'])
+        if lower != date:
+            date = lower + ' 至 ' + date
+    return HistoryDisplay(date, label, _record_chart(row, catalog))
 
 
 def project(command, data, catalog):
@@ -103,13 +156,13 @@ def project(command, data, catalog):
     if not isinstance(notice, Notice):
         raise TypeError('business notice must be a Notice DTO')
     focus, intensity = data.get('preferences', ('均衡', '均衡'))
+    groups = {}
     return ScreenDisplay(copy.PAGES.get(command.page_name, 'help'), command.page, notice.replacement_number or command.number,
-        profile, week, tuple(_practice(row, catalog) for row in data['missions']),
+        profile, week, tuple(_practice(row, catalog, groups.setdefault(row['spec']['chart'], row['id'])) for row in data['missions']),
         tuple(_reward(row, catalog) for row in data['rewards']),
-        tuple(HistoryDisplay(_day(row['at']), copy.EVENTS.get(row['kind'], '成长记录已更新。'), _record_chart(row, catalog))
-              for row in data['history']),
+        tuple(_history(row, catalog) for row in data['history']),
         data['rewards_total'], data['history_total'], NoticeDisplay(notice.code, notice.reason, notice.completed),
         focus if focus in CONFIG['focus'] else '均衡', intensity if intensity in CONFIG['intensities'] else '均衡',
         0, command.preference is not None,
         project_collection(data, catalog), project_legacy(data),
-        data.get('continuous', False), data.get('opportunities_used', 0), data.get('opportunities_limit', 12))
+        data.get('continuous', False), data.get('opportunities_used', 0), data.get('opportunities_limit', 12), data.get('practice_total', 0))

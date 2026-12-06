@@ -61,7 +61,7 @@ class CommissionSourceTests(unittest.TestCase):
     def test_owner_read_error_rolls_back_and_original_assignment_survives_new_batch(self):
         w, mid, old = self.accept()
         w.fx.offer(w.pool())
-        with patch.object(BatchStore, 'makina_action_status', side_effect=sqlite3.OperationalError('busy')):
+        with patch.object(BatchStore, 'makina_action_statuses', side_effect=sqlite3.OperationalError('busy')):
             with self.assertRaises(sqlite3.OperationalError):
                 asyncio.run(w.command('真希奈 结算'))
         with sqlite3.connect(w.path) as db:

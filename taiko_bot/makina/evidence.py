@@ -16,7 +16,9 @@ def source_time(value):
 
 def capture_many(grant, chart_ids):
     """Extract the minimum counters needed for a mission from an authorized lease."""
-    observations = observe(grant.current, chart_ids, require_unique=True)
+    chart_ids = frozenset(chart_ids)
+    current = grant.chart_input(chart_ids) if hasattr(grant, 'chart_input') else grant.current
+    observations = observe(current, chart_ids, require_unique=True)
     for chart, item in observations.items():
         proof = grant.chart_proofs.get(chart) if grant.source == 'hiroba' else None
         if proof:
