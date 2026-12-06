@@ -1,0 +1,991 @@
+{
+  "protocol": "same locked host, authorized current Publication sequence 30, 16 held actions, per-account in-memory ledger, native read + actual PNG, no QQ transport; nearest rank",
+  "initialSequential": {
+    "m0": {
+      "run": "qa-440dea27ffca",
+      "makinaP50": 0.6155,
+      "makinaP95": 0.7513,
+      "pages": {
+        "推荐歌曲": {
+          "n": 5,
+          "totalSeconds": [
+            0.8128,
+            0.8282,
+            0.8708,
+            0.9263,
+            0.9828
+          ],
+          "p50": 0.8708,
+          "p95": 0.9828,
+          "drawAndFenceP50": 0.5076,
+          "callCounts": {
+            "sqlite": [
+              26
+            ],
+            "verify": [
+              6
+            ],
+            "execute": [
+              14
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.3182,
+            "execute": 0.0063,
+            "_scores": 0.0148,
+            "evidence_series": 0
+          }
+        },
+        "练习": {
+          "n": 5,
+          "totalSeconds": [
+            0.882,
+            0.7448,
+            0.7513,
+            0.6855,
+            0.747
+          ],
+          "p50": 0.747,
+          "p95": 0.882,
+          "drawAndFenceP50": 0.5353,
+          "callCounts": {
+            "sqlite": [
+              24
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2887,
+            "execute": 0.0059,
+            "_scores": 0.0156,
+            "evidence_series": 0
+          }
+        },
+        "商店": {
+          "n": 5,
+          "totalSeconds": [
+            0.5255,
+            0.5175,
+            0.5118,
+            0.5468,
+            0.5848
+          ],
+          "p50": 0.5255,
+          "p95": 0.5848,
+          "drawAndFenceP50": 0.2892,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.264,
+            "execute": 0.0056,
+            "_scores": 0.0172,
+            "evidence_series": 0
+          }
+        },
+        "背包": {
+          "n": 5,
+          "totalSeconds": [
+            0.5657,
+            0.6503,
+            0.5694,
+            0.6015,
+            0.6757
+          ],
+          "p50": 0.6015,
+          "p95": 0.6757,
+          "drawAndFenceP50": 0.3528,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2559,
+            "execute": 0.0055,
+            "_scores": 0.0146,
+            "evidence_series": 0
+          }
+        },
+        "主页": {
+          "n": 5,
+          "totalSeconds": [
+            0.6305,
+            0.6407,
+            0.6692,
+            0.6155,
+            0.6326
+          ],
+          "p50": 0.6326,
+          "p95": 0.6692,
+          "drawAndFenceP50": 0.3962,
+          "callCounts": {
+            "sqlite": [
+              26
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2746,
+            "execute": 0.0055,
+            "_scores": 0.0155,
+            "evidence_series": 0
+          }
+        },
+        "成就": {
+          "n": 5,
+          "totalSeconds": [
+            0.5461,
+            0.6107,
+            0.5992,
+            0.6338,
+            0.5337
+          ],
+          "p50": 0.5992,
+          "p95": 0.6338,
+          "drawAndFenceP50": 0.3507,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2552,
+            "execute": 0.0059,
+            "_scores": 0.0147,
+            "evidence_series": 0
+          }
+        }
+      }
+    },
+    "r3": {
+      "run": "qa-0f56a790c122",
+      "makinaP50": 0.6379,
+      "makinaP95": 0.8598,
+      "pages": {
+        "推荐歌曲": {
+          "n": 5,
+          "totalSeconds": [
+            0.8438,
+            1.0091,
+            0.9305,
+            0.847,
+            0.9393
+          ],
+          "p50": 0.9305,
+          "p95": 1.0091,
+          "drawAndFenceP50": 0.5175,
+          "callCounts": {
+            "sqlite": [
+              26
+            ],
+            "verify": [
+              6
+            ],
+            "execute": [
+              14
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.3207,
+            "execute": 0.0068,
+            "_scores": 0.0212,
+            "evidence_series": 0
+          }
+        },
+        "练习": {
+          "n": 5,
+          "totalSeconds": [
+            0.7247,
+            1.0772,
+            0.8598,
+            0.7046,
+            0.7625
+          ],
+          "p50": 0.7625,
+          "p95": 1.0772,
+          "drawAndFenceP50": 0.5267,
+          "callCounts": {
+            "sqlite": [
+              24
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2847,
+            "execute": 0.0056,
+            "_scores": 0.0177,
+            "evidence_series": 0
+          }
+        },
+        "商店": {
+          "n": 5,
+          "totalSeconds": [
+            0.5668,
+            0.6733,
+            0.5904,
+            0.5029,
+            0.5657
+          ],
+          "p50": 0.5668,
+          "p95": 0.6733,
+          "drawAndFenceP50": 0.3239,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.303,
+            "execute": 0.0061,
+            "_scores": 0.0174,
+            "evidence_series": 0
+          }
+        },
+        "背包": {
+          "n": 5,
+          "totalSeconds": [
+            0.5896,
+            0.8241,
+            0.7385,
+            0.5866,
+            0.6202
+          ],
+          "p50": 0.6202,
+          "p95": 0.8241,
+          "drawAndFenceP50": 0.3738,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2625,
+            "execute": 0.0059,
+            "_scores": 0.0243,
+            "evidence_series": 0
+          }
+        },
+        "主页": {
+          "n": 5,
+          "totalSeconds": [
+            0.6379,
+            0.7136,
+            0.7076,
+            0.6401,
+            0.6218
+          ],
+          "p50": 0.6401,
+          "p95": 0.7136,
+          "drawAndFenceP50": 0.4217,
+          "callCounts": {
+            "sqlite": [
+              26
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2629,
+            "execute": 0.0056,
+            "_scores": 0.0173,
+            "evidence_series": 0
+          }
+        },
+        "成就": {
+          "n": 5,
+          "totalSeconds": [
+            0.606,
+            0.6286,
+            0.6263,
+            0.5356,
+            0.6816
+          ],
+          "p50": 0.6263,
+          "p95": 0.6816,
+          "drawAndFenceP50": 0.3784,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2853,
+            "execute": 0.0056,
+            "_scores": 0.0171,
+            "evidence_series": 0
+          }
+        }
+      }
+    }
+  },
+  "alternatingPaired": {
+    "run": "qa-ab215a518dc5",
+    "m0": {
+      "makinaP50": 0.6025,
+      "makinaP95": 0.75,
+      "pages": {
+        "推荐歌曲": {
+          "n": 12,
+          "totalSeconds": [
+            0.8075,
+            0.8192,
+            0.8489,
+            0.7867,
+            0.8569,
+            0.8444,
+            0.9186,
+            0.8232,
+            0.809,
+            0.8377,
+            0.8507,
+            0.9247
+          ],
+          "p50": 0.8377,
+          "p95": 0.9247,
+          "drawAndFenceP50": 0.491,
+          "callCounts": {
+            "sqlite": [
+              26
+            ],
+            "verify": [
+              6
+            ],
+            "execute": [
+              14
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2845,
+            "execute": 0.0062,
+            "_scores": 0.0156,
+            "evidence_series": 0
+          }
+        },
+        "练习": {
+          "n": 12,
+          "totalSeconds": [
+            0.75,
+            0.7077,
+            0.6712,
+            0.8289,
+            0.7352,
+            0.7745,
+            0.7073,
+            0.684,
+            0.7151,
+            0.6996,
+            0.7283,
+            0.7504
+          ],
+          "p50": 0.7151,
+          "p95": 0.8289,
+          "drawAndFenceP50": 0.4749,
+          "callCounts": {
+            "sqlite": [
+              24
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.266,
+            "execute": 0.0055,
+            "_scores": 0.0162,
+            "evidence_series": 0
+          }
+        },
+        "商店": {
+          "n": 12,
+          "totalSeconds": [
+            0.5135,
+            0.4884,
+            0.5393,
+            0.5074,
+            0.5057,
+            0.5216,
+            0.6665,
+            0.5277,
+            0.6465,
+            0.5033,
+            0.5475,
+            0.5175
+          ],
+          "p50": 0.5175,
+          "p95": 0.6665,
+          "drawAndFenceP50": 0.2953,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2536,
+            "execute": 0.0056,
+            "_scores": 0.0145,
+            "evidence_series": 0
+          }
+        },
+        "背包": {
+          "n": 12,
+          "totalSeconds": [
+            0.5352,
+            0.573,
+            0.5853,
+            0.5447,
+            0.5855,
+            0.6018,
+            0.5922,
+            0.612,
+            0.5636,
+            0.6025,
+            0.6056,
+            0.6444
+          ],
+          "p50": 0.5855,
+          "p95": 0.6444,
+          "drawAndFenceP50": 0.3479,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2639,
+            "execute": 0.0054,
+            "_scores": 0.0148,
+            "evidence_series": 0
+          }
+        },
+        "主页": {
+          "n": 12,
+          "totalSeconds": [
+            0.6028,
+            0.6219,
+            0.6275,
+            0.6515,
+            0.5895,
+            0.625,
+            0.6081,
+            0.7489,
+            0.6506,
+            0.6403,
+            0.7135,
+            0.6097
+          ],
+          "p50": 0.625,
+          "p95": 0.7489,
+          "drawAndFenceP50": 0.3908,
+          "callCounts": {
+            "sqlite": [
+              26
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2574,
+            "execute": 0.0054,
+            "_scores": 0.0145,
+            "evidence_series": 0
+          }
+        },
+        "成就": {
+          "n": 12,
+          "totalSeconds": [
+            0.643,
+            0.5484,
+            0.5209,
+            0.5704,
+            0.6415,
+            0.5247,
+            0.5295,
+            0.568,
+            0.5706,
+            0.551,
+            0.5655,
+            0.5565
+          ],
+          "p50": 0.5565,
+          "p95": 0.643,
+          "drawAndFenceP50": 0.3202,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2683,
+            "execute": 0.0055,
+            "_scores": 0.0151,
+            "evidence_series": 0
+          }
+        }
+      }
+    },
+    "r3": {
+      "makinaP50": 0.6,
+      "makinaP95": 0.757,
+      "pages": {
+        "推荐歌曲": {
+          "n": 12,
+          "totalSeconds": [
+            0.7854,
+            0.8628,
+            0.7641,
+            0.8012,
+            0.8057,
+            0.7773,
+            0.7918,
+            0.8116,
+            0.7918,
+            0.7873,
+            0.914,
+            0.8854
+          ],
+          "p50": 0.7918,
+          "p95": 0.914,
+          "drawAndFenceP50": 0.4775,
+          "callCounts": {
+            "sqlite": [
+              26
+            ],
+            "verify": [
+              6
+            ],
+            "execute": [
+              14
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2668,
+            "execute": 0.0062,
+            "_scores": 0.0148,
+            "evidence_series": 0
+          }
+        },
+        "练习": {
+          "n": 12,
+          "totalSeconds": [
+            0.7694,
+            0.7224,
+            0.7376,
+            0.7035,
+            0.6821,
+            0.7824,
+            0.7076,
+            0.7004,
+            0.757,
+            0.7941,
+            0.6946,
+            0.7302
+          ],
+          "p50": 0.7224,
+          "p95": 0.7941,
+          "drawAndFenceP50": 0.4788,
+          "callCounts": {
+            "sqlite": [
+              24
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2601,
+            "execute": 0.0056,
+            "_scores": 0.0149,
+            "evidence_series": 0
+          }
+        },
+        "商店": {
+          "n": 12,
+          "totalSeconds": [
+            0.4929,
+            0.4971,
+            0.5326,
+            0.5703,
+            0.4896,
+            0.5252,
+            0.6003,
+            0.4988,
+            0.521,
+            0.5687,
+            0.5497,
+            0.5054
+          ],
+          "p50": 0.521,
+          "p95": 0.6003,
+          "drawAndFenceP50": 0.2893,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2634,
+            "execute": 0.0056,
+            "_scores": 0.0148,
+            "evidence_series": 0
+          }
+        },
+        "背包": {
+          "n": 12,
+          "totalSeconds": [
+            0.5578,
+            0.6,
+            0.5476,
+            0.5651,
+            0.6432,
+            0.6065,
+            0.568,
+            0.7087,
+            0.5728,
+            0.6234,
+            0.5638,
+            0.5905
+          ],
+          "p50": 0.5728,
+          "p95": 0.7087,
+          "drawAndFenceP50": 0.3501,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2532,
+            "execute": 0.0054,
+            "_scores": 0.0147,
+            "evidence_series": 0
+          }
+        },
+        "主页": {
+          "n": 12,
+          "totalSeconds": [
+            0.6721,
+            0.5995,
+            0.6252,
+            0.59,
+            0.6176,
+            0.6403,
+            0.6036,
+            0.6258,
+            0.6524,
+            0.7053,
+            0.6177,
+            0.598
+          ],
+          "p50": 0.6177,
+          "p95": 0.7053,
+          "drawAndFenceP50": 0.3921,
+          "callCounts": {
+            "sqlite": [
+              26
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2559,
+            "execute": 0.0055,
+            "_scores": 0.0153,
+            "evidence_series": 0
+          }
+        },
+        "成就": {
+          "n": 12,
+          "totalSeconds": [
+            0.6035,
+            0.5927,
+            0.5447,
+            0.5745,
+            0.537,
+            0.5511,
+            0.5281,
+            0.6225,
+            0.6254,
+            0.5776,
+            0.5859,
+            0.6011
+          ],
+          "p50": 0.5776,
+          "p95": 0.6254,
+          "drawAndFenceP50": 0.3299,
+          "callCounts": {
+            "sqlite": [
+              17
+            ],
+            "verify": [
+              5
+            ],
+            "execute": [
+              12
+            ],
+            "_scores": [
+              1
+            ],
+            "evidence_series": [
+              0
+            ]
+          },
+          "componentSecondsP50": {
+            "verify": 0.2534,
+            "execute": 0.0054,
+            "_scores": 0.0153,
+            "evidence_series": 0
+          }
+        }
+      }
+    },
+    "p95DeltaPercent": {
+      "推荐歌曲": -1.16,
+      "练习": -4.2,
+      "商店": -9.93,
+      "背包": 9.98,
+      "主页": -5.82,
+      "成就": -2.74,
+      "MakinaCombined": 0.93
+    }
+  }
+}
