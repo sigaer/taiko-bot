@@ -85,10 +85,10 @@ class RotationRoute(unittest.TestCase):
         if not self.allowed:
             raise PermissionError('binding changed')
 
-    def query(self, root, player, publication, current, songs, observed, *, operation, verify):
+    def query(self, root, player, publication, current, songs, observed, *, operation, verify, previous_families):
         self.trace.append('query/'+operation)
         return self.store.query(publication['commitId'], digest(current), current, self.material,
-                                operation=operation, verify=verify, sequence=publication['sequence'])
+                                operation=operation, verify=verify, sequence=publication['sequence'], previous_families=previous_families)
 
     def render(self, sheet):
         self.rendered.append(sheet)
@@ -116,6 +116,17 @@ class RotationRoute(unittest.TestCase):
         ids = [a['actionId'] for a in batch['displayActions']]
         self.store.deliver(batch['batchId'], ids, record_sheet=True)
         return batch, ids
+
+    def test_rotate_excludes_the_held_families_across_publications(self):
+        self.seed()
+        self.call('rotate')
+        previous = {a['family'] for a in self.store.held_sheet()['displayActions']}
+        self.publication = dict(commitId='pub2', sequence=2)
+        self.store.query('pub2', digest(self.current), self.current, self.material, sequence=2)
+        self.call('rotate')
+        new = {a['family'] for a in self.store.held_sheet()['displayActions']}
+        self.assertEqual(len(new), len(previous))
+        self.assertTrue(new.isdisjoint(previous))
 
     def test_both_transports_send_settlement_then_rotate_then_new(self):
         for official in (False, True):

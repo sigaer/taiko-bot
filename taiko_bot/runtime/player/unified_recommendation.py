@@ -202,6 +202,8 @@ async def _handle(operation, private, provider, matcher, event, monitor):
     verify = partial(_verify_publication, private, publication)
     actor = target.actor if owner else None
 
+    previous_families = frozenset()
+
     @measured("recommendation.load")
     def load():
         verify()
@@ -219,7 +221,7 @@ async def _handle(operation, private, provider, matcher, event, monitor):
         current = thaw(private.current)
         catch_up(root, userdata, songs, player, through=publication['sequence'])
         batch = query(root, player, publication, current, songs, provider.recommendation_observed_at,
-                      operation=operation, verify=verify)
+                      operation=operation, verify=verify, previous_families=previous_families)
         return project_bot(batch), batch['batchId']
 
     if owner and operation == 'rotate':
@@ -229,8 +231,9 @@ async def _handle(operation, private, provider, matcher, event, monitor):
                 held = batches.held_sheet() or dict(displayActions=[])
                 paid = _settle_makina(actor, player, root, userdata, songs)
                 facts = _held_progress(actor, player, root, userdata, songs, held) if held['displayActions'] else {}
-                return project_held(held, facts, paid=paid, settlement=True)
-            previous = await asyncio.to_thread(previous_result)
+                return (project_held(held, facts, paid=paid, settlement=True),
+                        frozenset(action['family'] for action in held['displayActions']))
+            previous, previous_families = await asyncio.to_thread(previous_result)
             with phase("recommendation.render"):
                 previous_image = await asyncio.to_thread(render_image, previous)
             verify()

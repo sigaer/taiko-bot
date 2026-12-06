@@ -178,23 +178,31 @@ class BatchStore:
         return True
 
     @staticmethod
-    def _choose_display(pool, state):
-        actions = select_display(pool, state)
+    def _choose_display(pool, state, previous_families=()):
+        selector_state = state
+        if previous_families:
+            # Across Publications the last internal display may never have reached
+            # the player. Translate the acknowledged families to this frozen pool.
+            last = state.setdefault('lastShown', {})
+            last.update(dict.fromkeys(previous_families, state['index']))
+            previous_ids = [a['actionId'] for a in pool if a['family'] in previous_families]
+            selector_state = dict(state, displayIds=previous_ids)
+        actions = select_display(pool, selector_state)
         state['displayIds'] = [a['actionId'] for a in actions]
         state.setdefault('lastShown', {}).update({a['family']: state['index'] for a in actions})
         state['assignedIds'] = sorted(set(state['assignedIds']) | set(state['displayIds']))
         return actions
 
-    def _rotate(self, db, row, pool, state, timestamp):
+    def _rotate(self, db, row, pool, state, timestamp, previous_families):
         state['index'] += 1
-        actions = self._choose_display(pool, state)
+        actions = self._choose_display(pool, state, previous_families)
         rotation_id = f"{row['id']}/rotation/{state['index']}"
         for action in actions:
             payload = dict(rotation=state['index'], sourcePublication=row['snapshot'], selected=True)
             _record(db, self._event(row['id'], action, 'RecommendationBatchRotated',
                                     rotation_id, timestamp, payload))
 
-    def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior):
+    def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families):
         from .outcomes import carry_counter_epochs, observe
 
         result = build()
@@ -209,13 +217,13 @@ class BatchStore:
         batch_id = uuid4().hex
         row = dict(id=batch_id, snapshot=snapshot, fingerprint=fingerprint)
         state['activeIds'] = [a['actionId'] for a in select(pool, set(state['invalidated']))]
-        self._choose_display(pool, state)
+        self._choose_display(pool, state, previous_families)
         db.execute('INSERT INTO batches VALUES(?,?,?,?,?,?,?)',
                    (batch_id, snapshot, fingerprint, sequence, _json(material), _json(baseline), _json(state)))
         return self._view(db, row, material, state)
 
     def query(self, snapshot_id, fingerprint, current, build, *, operation='query', eligible=None,
-              verify=None, sequence=None):
+              verify=None, sequence=None, previous_families=()):
         """Generate on first use or a new Publication only. A publication for an untracked account does no I/O."""
         if operation not in ('query', 'rotate', 'refresh', 'publication'):
             raise ValueError('unknown batch operation')
@@ -240,7 +248,7 @@ class BatchStore:
                 if row is not None:
                     self._settle(db, row, current, snapshot_id, timestamp, sequence)
                 prior = json.loads(row['baseline']) if row is not None else {}
-                result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior)
+                result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families)
             else:
                 material, state = json.loads(row['material']), json.loads(row['state'])
                 pool = material['candidatePool']
@@ -249,7 +257,7 @@ class BatchStore:
                     self._choose_display(pool, state)
                 changed = self._invalidate(db, row, pool, state, eligible, timestamp) or upgrade
                 if operation == 'rotate':
-                    self._rotate(db, row, pool, state, timestamp)
+                    self._rotate(db, row, pool, state, timestamp, previous_families)
                     changed = True
                 if changed:
                     db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
