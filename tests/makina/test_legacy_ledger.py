@@ -33,7 +33,7 @@ class LegacyLedger(unittest.TestCase):
         self.ledger = Ledger(self.path)
         self.grant = SimpleNamespace(player_id='p', publication_id='p1', sequence=1, fingerprint='f1',
                                      source='wahlap', lineage=('wahlap','p',()), catalog_revision='c1',
-                                     previous_publication_id=None)
+                                     previous_publication_id=None, binding_observation="verified")
         self.latest = sample(self.grant)
         self.engine = GrowthEngine(self.path)
         self.addCleanup(patch.stopall)
@@ -203,9 +203,8 @@ class LegacyLedger(unittest.TestCase):
             checks.append(True)
             if len(checks) == 2:
                 raise PermissionError('account changed')
-        with patch('taiko_bot.makina.engine.candidates.list_candidates',return_value=[]):
-            with self.assertRaises(PermissionError):
-                self.engine.execute(self.grant,now=100,validate=validate)
+        with self.assertRaises(PermissionError):
+            self.engine.execute(self.grant,now=100,validate=validate)
         with sqlite3.connect(self.path) as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM sqlite_master').fetchone()[0],0)
 
@@ -222,8 +221,7 @@ class NativeLegacyTransaction(unittest.TestCase):
                                  songs=[dict(song_no=i,level=4,stage_cnt=2,high_score=800000,
                                              full_combo_cnt=1) for i in range(1,amount+1)]))
         def execute():
-            with fixture.reader.grant(fixture.actor) as grant, \
-                 patch('taiko_bot.makina.engine.candidates.list_candidates',return_value=[]):
+            with fixture.reader.grant(fixture.actor) as grant:
                 return GrowthEngine(path).execute(grant,now=1796212800,validate=grant.verify)
         publish(12)
         first = execute()

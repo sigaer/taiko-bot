@@ -67,14 +67,14 @@ class RegisteredRoute(unittest.TestCase):
                 await message('真希奈 委托')
                 self.assertTrue(any(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()))
                 await message('真希奈 任务')
-                mid = re.search(r'^练习 (\d+) ', replies[-1], re.M)[1]
+                mid = re.search(r'练习 (\d+) ·', replies[-1], re.M)[1]
                 await message(f'真希奈 接受 {mid}')
                 self.assertIn('约好了', replies[-1])
                 world.play()
                 await message('真希奈 结算')
                 self.assertRegex(replies[-1], r'完成 [1-9]\d* 项')
                 await message(f'真希奈 详情 {mid}')
-                self.assertIn('已完成', replies[-1])
+                self.assertIn('已达成目标', replies[-1])
                 self.assertNotIn('证据 A', replies[-1])
                 self.assertNotIn('证据 A', ''.join(bot.sent))
 
@@ -121,9 +121,4 @@ class RegisteredRoute(unittest.TestCase):
             asyncio.run(world.command('真希奈 委托', send))
             self.assertEqual(len(proactive), 1)
             self.assertIn('合成曲', proactive[0])
-            from taiko_bot.makina.service import _prepare
-            from taiko_bot.makina.qq import parse
-            with world.fx.reader.grant(world.fx.actor) as grant:
-                expected = {action for _, action in _prepare(world.engine, grant, parse('makina 委托'), world.now).shown}
-            self.assertTrue(expected)
-            self.assertTrue(expected <= {e['actionId'] for e in world.fx.store.events() if e['eventType']=='RecommendationDelivered'})
+            self.assertEqual(world.fx.store.events(), before)

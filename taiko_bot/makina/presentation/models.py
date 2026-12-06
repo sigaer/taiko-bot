@@ -25,6 +25,11 @@ class PracticeDisplay:
     level: str = '成长训练'
     started: bool = False
     reward_opportunity: bool = False
+    group: int = 0
+    group_size: int = 0
+    progress_label: str = ''
+    measurement: str = ''
+    weekly_reward: str = ''
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +183,7 @@ class ScreenDisplay:
     continuous: bool = False
     opportunities_used: int = 0
     opportunities_limit: int = 12
+    practice_total: int = 0
 
 
 @dataclass(frozen=True, slots=True)

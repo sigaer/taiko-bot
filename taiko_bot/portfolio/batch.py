@@ -9,6 +9,8 @@ import sqlite3
 import stat
 from uuid import uuid4
 
+from .acceptance import digest
+from taiko_bot.runtime.request_timing import trace_sqlite
 from .batch_selection import select, select_display, shortfalls
 from .contracts import QUOTAS
 
@@ -102,6 +104,7 @@ class BatchStore:
             raise ValueError('invalid player batch path')
         mode = 'ro' if read else 'rw'
         db = sqlite3.connect(self.path.absolute().as_uri() + '?mode=' + mode, uri=True, timeout=900)
+        trace_sqlite(db)
         db.row_factory = sqlite3.Row
         try:
             db.execute('BEGIN' if read else 'BEGIN IMMEDIATE')
@@ -347,41 +350,49 @@ class BatchStore:
 
     def makina_action_status(self, grant, action):
         """Check original assignment even when the owner has since rotated or changed batches."""
+        return self.makina_action_statuses(grant, [action])[digest(action)]
+
+    def makina_action_statuses(self, grant, actions):
+        """Validate original scope and immutable card content under a single native lease."""
         from taiko_bot.makina.native import NativeGrant
+        from taiko_bot.makina.display_receipts import read_display
 
         if not isinstance(grant, NativeGrant):
             raise PermissionError("missing native Makina grant")
         grant.verify(self.player_id)
+        unique = {digest(action): action for action in actions}
+        statuses = dict.fromkeys(unique, 'missing')
+        if not unique:
+            return statuses
         try:
             mode = self.path.lstat().st_mode
         except FileNotFoundError:
-            return 'missing'
+            return statuses
         if not stat.S_ISREG(mode):
             raise ValueError('invalid player batch path')
-        # OS/driver/read failures propagate, rolling back a settlement. Clear
-        # absence of the original scoped assignment is a system invalidation.
         with self._transaction(read=True) as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='batches' AND type='table'").fetchone():
-                return 'missing'
-            row = db.execute("""
-                SELECT EXISTS (SELECT 1 FROM json_each(state,'$.invalidated') WHERE value=?)
-                FROM batches
-                WHERE id=? AND snapshot=? AND sequence=? AND fingerprint=?
-                  AND json_extract(material,'$.catalogRevision')=?
+                return statuses
+            ids = json.dumps(sorted({action['batchId'] for action in unique.values()}))
+            assignments = {}
+            for row in db.execute("""
+                SELECT id,snapshot,sequence,fingerprint,json_extract(material,'$.catalogRevision'),
+                       json_extract(state,'$.assignedIds'),json_extract(state,'$.invalidated')
+                FROM batches WHERE id IN (SELECT value FROM json_each(?))
                   AND json_type(state,'$.assignedIds')='array'
                   AND json_type(state,'$.invalidated')='array'
                   AND json_type(state,'$.displayIds')='array'
-                  AND EXISTS (SELECT 1 FROM json_each(state,'$.assignedIds') WHERE value=?)
-            """, (action['actionId'], action['batchId'], action['publicationId'], action['sequence'],
-                  action['fingerprint'], action['catalogRevision'], action['actionId'])).fetchone()
+            """, (ids,)):
+                assignments[tuple(row[:5])] = set(json.loads(row[5])), set(json.loads(row[6]))
+            for key, action in unique.items():
+                scope = tuple(action[name] for name in ('batchId','publicationId','sequence','fingerprint','catalogRevision'))
+                assigned = assignments.get(scope)
+                if assigned and action['actionId'] in assigned[0]:
+                    original = read_display(self.makina_root, self.player_id, action, action['actionId'])
+                    if original == action:
+                        statuses[key] = 'revoked' if action['actionId'] in assigned[1] else 'available'
         grant.verify(self.player_id)
-        if row is None:
-            return 'missing'
-        from taiko_bot.makina.display_receipts import read_display
-        original = read_display(self.makina_root, self.player_id, action, action['actionId'])
-        if original != action:
-            return 'missing'
-        return 'revoked' if row[0] else 'available'
+        return statuses
 
     def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None):
         """Collapsed Viewer projection for a caller with a verified visibility grant."""
@@ -390,13 +401,28 @@ class BatchStore:
         batch = self._current_display_batch(snapshot_id, fingerprint, eligible, sequence=sequence)
         return project_viewer(batch) if batch is not None else None
 
+    def held_receipt(self, *, growth=True):
+        """The last confirmed whole Bot sheet, including its immutable growth context."""
+        from .sheet_history import receipt
+        if self.exists():
+            with self._transaction(read=True) as db:
+                return receipt(db, growth=growth)
+        return None
+
+    def held_sheet(self):
+        from .sheet_history import held
+        if self.exists():
+            with self._transaction(read=True) as db:
+                return held(db)
+        return None
+
     def current_bot_display(self, snapshot_id, fingerprint, eligible):
         from .presentation import project_bot
 
         batch = self._current_display_batch(snapshot_id, fingerprint, eligible)
         return project_bot(batch) if batch is not None else None
 
-    def growth_deliveries(self):
+    def growth_deliveries(self, after=0):
         """Only immutable, acknowledged full sheets can authorize practice creation."""
         if not self.exists():
             return []
@@ -405,7 +431,7 @@ class BatchStore:
                 return []
             if 'growth' not in {r[1] for r in db.execute('PRAGMA table_info(bot_sheet_delivery)')}:
                 return []
-            return [dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery WHERE growth IS NOT NULL ORDER BY id')]
+            return [dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery WHERE growth IS NOT NULL AND id>? ORDER BY id', (after,))]
 
     def legacy_delivery_time(self, action):
         """Historical exposure proof; assignment alone is never delivery."""

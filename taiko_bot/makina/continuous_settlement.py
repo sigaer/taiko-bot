@@ -3,12 +3,14 @@ from collections import defaultdict
 import json
 
 from . import candidates, evidence
+from .settlement_inputs import read_histories
 from .continuous_evidence import achievement, after_start, attendance, growth_facts
-from .continuous_targets import rows, ACTIVE
+from .continuous_targets import rows, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
 from .reward_weeks import week_start
 from .weekly_budget import ensure_week, spend, award_weeks
 from taiko_bot.portfolio.acceptance import digest
+from taiko_bot.runtime.request_timing import count, measured, phase
 
 
 def _event(conn, grant, target, kind, spec, proof, now, previous, current, baseline=None):
@@ -35,17 +37,18 @@ def _play_spec(goals, previous, current, play):
                 kind='first' if first else 'basic' if training else 'play')
 
 
-def _recover_goals(conn, grant, now, recovered):
-    """Replay a delayed delivered goal from its own baseline, never rewind chart attendance."""
+def _recover_goals(conn, grant, now, recovered, targets, histories):
+    """Replay delayed delivery from its own baseline without rewinding chart attendance."""
     confirmed = set()
-    for target in rows(conn, grant.player_id):
-        if target['id'] not in recovered or target['status'] not in ACTIVE:
+    for target in targets:
+        if target['id'] not in recovered:
             continue
         spec, previous = target['spec'], json.loads(target['baseline'])
-        if candidates.invalid_reason(spec, grant) is not None or previous['publication'] == grant.publication_id:
+        series = histories.get((previous['sequence'], previous['publication']))
+        if series is None and previous['publication'] != grant.publication_id:
             continue
-        series = grant.evidence_series(previous['sequence'], previous['publication'], {spec['chart']})
-        if series is None:
+        conn.execute('DELETE FROM practice_pending_goal WHERE player=? AND target=?', (grant.player_id, target['id']))
+        if not series:
             continue
         for snapshot in series:
             current = snapshot[spec['chart']]
@@ -57,77 +60,144 @@ def _recover_goals(conn, grant, now, recovered):
                 if fact:
                     conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
                                  (now, '已验证目标', proof['grade'], target['id']))
+                    target['status'] = 'completed'
                     confirmed.add((spec['chart'], current['publication']))
                 break
             previous = evidence.advance(previous, current)
     return confirmed
 
 
-def settle(conn, grant, now, rules, policy, *, recovered=()):
-    confirmed = _recover_goals(conn, grant, now, recovered)
+def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous, samples,
+             confirmed, credited, changed_weeks):
+    for current in samples:
+        play = attendance(previous, current, started_at, now)
+        if play is not None:
+            play_spec = _play_spec(goals, previous, current, play)
+            play_event = _event(conn, grant, None, 'play', play_spec, play, now, previous, current)
+            behaviors = {play_spec['behavior_category']}
+            if play_event is not None:
+                confirmed.add((chart, current['publication']))
+                if play['reward_week'] is not None:
+                    ensure_week(conn, grant, play['reward_week'], now, rules, policy)
+                activity(conn, grant.player_id, play['reward_week'] if play['reward_week'] is not None else week_start(now),
+                         'PracticeVerified', now, '已核验真实练习，奖励以独立周账本为准',
+                         encode(dict(event=play_event['id'], reward_week=play['reward_week'], spec=play_spec)))
+            for kind, spec, proof in growth_facts(play_spec, previous, current, started_at, play):
+                _event(conn, grant, None, kind, spec, proof, now, previous, current)
+                if proof['reward_week'] == play['reward_week']:
+                    behaviors.add(spec['behavior_category'])
+            for target in goals:
+                if target['status'] not in ACTIVE:
+                    continue
+                proof = achievement(target['spec'], json.loads(target['baseline']), previous, current,
+                                    target['started_at'], play)
+                if proof is None:
+                    continue
+                fact = _event(conn, grant, target['id'], 'goal', target['spec'], proof, now,
+                              previous, current, json.loads(target['baseline']))
+                if fact is not None:
+                    target['status'] = 'completed'
+                    conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
+                                 (now, '已验证目标', proof['grade'], target['id']))
+                    confirmed.add((chart, current['publication']))
+                    if proof['reward_week'] == play['reward_week']:
+                        behaviors.add(target['spec']['behavior_category'])
+            if play_event is not None:
+                result = spend(conn, grant, play_event, now, rules, policy, behaviors)
+                if result and result['credited']:
+                    credited.add(chart)
+                    changed_weeks.add(result['week'])
+        previous = evidence.advance(previous, current)
+    return previous
+
+
+@measured("makina.fact_reward_settlement")
+def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, prepared=None):
+    targets = [row for row in rows(conn, grant.player_id) if row['status'] in (*ACTIVE, 'completed') and row['baseline']]
+    count('targets_checked', len(targets))
+    count('distinct_charts', len({t['spec']['chart'] for t in targets}))
+    with phase('makina.action_validity'):
+        statuses = candidates.action_statuses(grant, (target['spec'].get('action') for target in targets))
     by_chart = defaultdict(list)
-    for target in rows(conn, grant.player_id):
-        if (target['status'] in (*ACTIVE, 'completed') and target['baseline'] is not None
-                and candidates.invalid_reason(target['spec'], grant) is None):
-            by_chart[target['spec']['chart']].append(target)
-    credited = set()
-    for chart, goals in by_chart.items():
-        observation = conn.execute('SELECT * FROM practice_observation WHERE player=? AND chart=?',
-                                   (grant.player_id, chart)).fetchone()
-        if observation is None:
+    anchors = defaultdict(set)
+    replay = []
+    for target in targets:
+        reason = candidates.invalid_reason(target['spec'], grant, statuses)
+        if reason:
+            if reason in TERMINAL_REASONS and target['status'] in ACTIVE:
+                conn.execute("UPDATE practice_target SET status='invalid',reason=? WHERE id=?", (reason, target['id']))
             continue
-        previous = json.loads(observation['observation'])
-        if previous['publication'] == grant.publication_id:
+        chart = target['spec']['chart']
+        by_chart[chart].append(target)
+        if target['id'] in recovered and target['status'] in ACTIVE:
+            baseline = json.loads(target['baseline'])
+            replay.append(target)
+            if baseline['publication'] != grant.publication_id:
+                anchors[baseline['sequence'], baseline['publication']].add(chart)
+    if recovered:
+        conn.execute("DELETE FROM practice_pending_goal WHERE player=? AND target IN "
+                     "(SELECT id FROM practice_target WHERE player=? AND status NOT IN ('offered','accepted'))",
+                     (grant.player_id, grant.player_id))
+    observations = {}
+    for observation in conn.execute('SELECT * FROM practice_observation WHERE player=?', (grant.player_id,)):
+        chart = observation['chart']
+        if chart in by_chart:
+            previous = json.loads(observation['observation'])
+            if previous['publication'] != grant.publication_id:
+                observations[chart] = (observation['started_at'], previous)
+                if previous['sequence'] + 1 < grant.sequence:
+                    anchors[previous['sequence'], previous['publication']].add(chart)
+    gaps = []
+    for gap in conn.execute('SELECT * FROM practice_evidence_gap WHERE player=? ORDER BY end_sequence',
+                            (grant.player_id,)):
+        if gap['chart'] not in by_chart:
             continue
+        previous = json.loads(gap['observation'])
+        anchors[previous['sequence'], previous['publication']].add(gap['chart'])
+        gaps.append((gap, previous))
+    ready_histories, latest = prepared or ({}, {})
+    with phase('makina.historical_evidence'):
+        histories = {anchor: ready_histories[anchor][1] for anchor, charts in anchors.items()
+                     if anchor in ready_histories and charts <= ready_histories[anchor][0]}
+        histories.update(read_histories(grant, {anchor: charts for anchor, charts in anchors.items()
+                                                if anchor not in histories}))
+    confirmed = _recover_goals(conn, grant, now, recovered, replay, histories)
+    current_charts = {chart for chart, (_, prev) in observations.items()
+                      if not histories.get((prev['sequence'], prev['publication']))
+                      or chart not in histories[prev['sequence'], prev['publication']][-1]}
+    with phase('makina.score_projection'):
+        missing = current_charts - latest.keys()
+        if missing:
+            latest.update(evidence.capture_many(grant, missing))
+    credited, changed_weeks = set(), set()
+    for gap, previous in gaps:
+        chart = gap['chart']
+        series = histories.get((previous['sequence'], previous['publication']))
+        if series is None:
+            continue
+        samples = [snapshot[chart] for snapshot in series if snapshot[chart]['sequence'] <= gap['end_sequence']]
+        if samples and samples[-1]['publication'] == gap['end_publication']:
+            _consume(conn, grant, now, rules, policy, chart, by_chart[chart], gap['started_at'], previous,
+                     samples, confirmed, credited, changed_weeks)
+            conn.execute('DELETE FROM practice_evidence_gap WHERE player=? AND chart=? AND end_publication=?',
+                         (grant.player_id, chart, gap['end_publication']))
+    for chart, (started_at, previous) in observations.items():
+        goals = by_chart[chart]
         if previous['sequence'] + 1 < grant.sequence:
-            series = grant.evidence_series(previous['sequence'], previous['publication'], {chart})
+            series = histories.get((previous['sequence'], previous['publication']))
             if series is None:
-                current = evidence.capture(goals[0]['spec'], grant)
+                conn.execute('INSERT OR IGNORE INTO practice_evidence_gap VALUES(?,?,?,?,?,?)',
+                             (grant.player_id, chart, grant.publication_id, grant.sequence, started_at, encode(previous)))
                 conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
-                             (encode(evidence.advance(previous, current)), grant.player_id, chart))
-                continue  # a missing chain cannot manufacture a play or reward
+                             (encode(evidence.advance(previous, latest[chart])), grant.player_id, chart))
+                continue
             samples = [snapshot[chart] for snapshot in series]
         else:
-            samples = [evidence.capture(goals[0]['spec'], grant)]
-        for current in samples:
-            play = attendance(previous, current, observation['started_at'], now)
-            if play is not None:
-                play_spec = _play_spec(goals, previous, current, play)
-                play_event = _event(conn, grant, None, 'play', play_spec, play, now, previous, current)
-                behaviors = {play_spec['behavior_category']}
-                if play_event is not None:
-                    confirmed.add((chart, current['publication']))
-                    if play['reward_week'] is not None:
-                        ensure_week(conn, grant, play['reward_week'], now, rules, policy)
-                    activity(conn, grant.player_id, play['reward_week'] if play['reward_week'] is not None else week_start(now),
-                             'PracticeVerified', now, '已核验真实练习，奖励以独立周账本为准',
-                             encode(dict(event=play_event['id'], reward_week=play['reward_week'], spec=play_spec)))
-                for kind, spec, proof in growth_facts(play_spec, previous, current, observation['started_at'], play):
-                    _event(conn, grant, None, kind, spec, proof, now, previous, current)
-                    if proof['reward_week'] == play['reward_week']:
-                        behaviors.add(spec['behavior_category'])
-                for target in goals:
-                    if target['status'] not in ACTIVE:
-                        continue
-                    proof = achievement(target['spec'], json.loads(target['baseline']), previous, current,
-                                        target['started_at'], play)
-                    if proof is None:
-                        continue
-                    fact = _event(conn, grant, target['id'], 'goal', target['spec'], proof, now,
-                                  previous, current, json.loads(target['baseline']))
-                    if fact is not None:
-                        target['status'] = 'completed'
-                        conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
-                                     (now, '已验证目标', proof['grade'], target['id']))
-                        confirmed.add((chart, current['publication']))
-                        if proof['reward_week'] == play['reward_week']:
-                            behaviors.add(target['spec']['behavior_category'])
-                if play_event is not None:
-                    result = spend(conn, grant, play_event, now, rules, policy, behaviors)
-                    if result and result['credited']:
-                        credited.add(chart)
-            previous = evidence.advance(previous, current)
+            series = histories.get((previous['sequence'], previous['publication']))
+            samples = [series[-1][chart] if series and chart in series[-1] else latest[chart]]
+        previous = _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous, samples,
+                            confirmed, credited, changed_weeks)
         conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                      (encode(previous), grant.player_id, chart))
-    award_weeks(conn, grant, now, rules)
+    award_weeks(conn, grant, now, rules, changed=changed_weeks, since=award_since)
     return dict(confirmed=len(confirmed), credited=credited)

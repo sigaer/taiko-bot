@@ -1,6 +1,8 @@
 """Issue chart-level opportunities using native observations and displayed contracts."""
 from collections import Counter
 
+from taiko_bot.portfolio.acceptance import digest
+
 from taiko_bot.portfolio.crown import FIELDS as CROWN_FIELDS
 from .evidence import accept_reason, capture_many, crown_stage, known_unplayed
 
@@ -18,7 +20,14 @@ def _spec(item, category, kind, title, family, goal, predicate=None, action=None
                 source=item['source'], behavior_category=_BEHAVIORS[action['module']] if category == 'commission' else category)
 
 
-def _display_contract(card, grant):
+def action_statuses(grant, actions):
+    actions = [a for a in actions if a]
+    if hasattr(grant, 'action_statuses'):
+        return grant.action_statuses(actions)
+    return {digest(a): grant.action_status(a) for a in actions}
+
+
+def _display_contract(card, grant, statuses):
     if ((card.get('publicationId'), card.get('sequence'), card.get('fingerprint'))
             != (grant.publication_id, grant.sequence, grant.fingerprint)):
         return None
@@ -26,7 +35,7 @@ def _display_contract(card, grant):
     if (module not in _BEHAVIORS or not all(card.get(k) for k in ('actionId', 'batchId', 'chartId', 'kind', 'goal'))
             or card['chartId'] not in grant.eligible
             or not isinstance(card.get('catalogRevision'), str) or not card['catalogRevision']
-            or grant.action_status(card) != 'available'):
+            or statuses[digest(card)] != 'available'):
         return None
     stage = card.get('trainingStage')
     if module == 'specialist':
@@ -57,7 +66,10 @@ def _commission_kind(action):
 def list_candidates(grant, *, cards=None, observations=None):
     # Owner orders cards as displayed. The frozen goal and lifecycle travel
     # together, including after its batch is rotated away.
-    cards = tuple(card for card in (grant.actions() if cards is None else cards) if _display_contract(card, grant))
+    cards = tuple(grant.actions() if cards is None else cards)
+    statuses = action_statuses(grant, cards)
+    kinds = {digest(card): _display_contract(card, grant, statuses) for card in cards}
+    cards = tuple(card for card in cards if kinds[digest(card)])
     displayed = {c['chartId'] for c in cards}
     charts = grant.eligible.intersection(displayed)
     chart_cards = {chart: next(card for card in cards if card['chartId'] == chart) for chart in charts}
@@ -74,7 +86,7 @@ def list_candidates(grant, *, cards=None, observations=None):
         counts[key[:2]] += 1
 
     for card in cards:
-        kind = _display_contract(card, grant)
+        kind = kinds[digest(card)]
         item = observations.get(card.get('chartId'))
         if not kind or item is None:
             continue
@@ -105,15 +117,18 @@ def list_candidates(grant, *, cards=None, observations=None):
     return pool
 
 
-def invalid_reason(candidate, grant):
+def invalid_reason(candidate, grant, statuses=None):
     if candidate['chart'] not in grant.eligible:
         return '谱面已下架'
+    raw_chart = grant.raw_chart_ids.get(candidate['chart'])
+    if raw_chart and candidate.get('raw_chart') and raw_chart != candidate['raw_chart']:
+        return '谱面来源标识已变化'
     source = grant.lineage[0]
     if source in ('wahlap', 'hiroba', 'manual') and source != candidate['source']:
         return '证据来源已变更'
     action = candidate.get('action')
     if action:
-        status = grant.action_status(action)
+        status = grant.action_status(action) if statuses is None else statuses[digest(action)]
         if status == 'revoked':
             return '原推荐动作已撤销'
         if status != 'available':

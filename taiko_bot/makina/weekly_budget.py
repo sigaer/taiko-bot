@@ -72,9 +72,12 @@ def spend(conn, grant, event, now, rules, policy, behaviors):
     return dict(week=week, chart=chart, credited=slot is not None, growth=growth)
 
 
-def award_weeks(conn, grant, now, rules):
+def award_weeks(conn, grant, now, rules, *, changed=(), since=None):
     player = grant.player_id
-    for budget in conn.execute('SELECT * FROM weekly_reward_budget WHERE player=? ORDER BY week', (player,)).fetchall():
+    due = conn.execute("SELECT b.* FROM weekly_reward_budget b JOIN cycle c USING(player,week) WHERE b.player=? "
+                       "AND (? IS NULL OR b.week IN (SELECT value FROM json_each(?)) OR c.grace_end>? AND c.grace_end<=?) "
+                       "ORDER BY b.week", (player, since, encode(sorted(changed)), since, now))
+    for budget in due.fetchall():
         week = budget['week']
         # Adoption and a profile query cannot revalue old payouts. A newly verified
         # opportunity is required before the candidate can award this week's tiers.
@@ -85,8 +88,10 @@ def award_weeks(conn, grant, now, rules):
         cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
         frozen_rules = json.loads(cycle['rules'])
         credited = dict(frozen_rules, version=policy.version, normalization_version='fixed-weekly-opportunities/1')
+        paid_tiers = {r[0] for r in conn.execute('SELECT tier FROM reward WHERE player=? AND week=? AND tier IS NOT NULL',
+                                                 (player, week))}
         for tier, award in enumerate(frozen_rules['tiers'], 1):
-            if growth < award['growth']:
+            if tier in paid_tiers or growth < award['growth']:
                 continue
             amounts = conn.execute('SELECT COALESCE(SUM(exp),0),COALESCE(SUM(sand),0) FROM reward '
                                    'WHERE player=? AND week=?', (player, week)).fetchone()

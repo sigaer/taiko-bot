@@ -36,7 +36,7 @@ def _grant_milestones(conn, player, current, now, source):
     return added
 
 
-def reconcile(conn, grant, now, *, new_player):
+def reconcile(conn, grant, now, *, new_player, initial=None):
     """Called after observe_player, before the existing final grant validation."""
     player = grant.player_id
     row = conn.execute('SELECT * FROM legacy_profile WHERE player=?', (player,)).fetchone()
@@ -48,17 +48,17 @@ def reconcile(conn, grant, now, *, new_player):
             anchor = json.loads(first)
         except (ValueError, TypeError):
             anchor = None
-        baseline = latest if new_player else recover(grant, anchor)
+        baseline = (initial or latest) if new_player else recover(grant, anchor)
         kind = ('first_makina_observation' if new_player else
                 'makina_first_publication' if baseline is not None else 'r1_3_adoption')
         # Historical achievement time is deliberately absent. This is the
         # time R1.3 established this archive, including restored snapshots.
-        baseline = dict(baseline if baseline is not None else latest, observed_at=now)
+        baseline_at = initial['observed_at'] if initial else now
+        baseline = dict(baseline if baseline is not None else latest, observed_at=baseline_at)
         conn.execute('INSERT INTO legacy_profile VALUES(?,?,?,?,?,?)',
-                     (player, kind, now, encode(baseline), encode(latest), RULE_VERSION))
+                     (player, kind, baseline_at, encode(baseline), encode(latest), RULE_VERSION))
         added += _grant_milestones(conn, player, baseline, now, 'legacy_baseline')
         added += _grant_milestones(conn, player, latest, now, 'legacy_baseline')
-        baseline_at = now
     else:
         baseline, latest = json.loads(row['baseline']), json.loads(row['latest'])
         kind, baseline_at = row['baseline_kind'], row['baseline_at']
@@ -71,6 +71,16 @@ def reconcile(conn, grant, now, *, new_player):
             conn.execute('UPDATE legacy_profile SET latest=?,rule_version=? WHERE player=?',
                          (encode(latest), RULE_VERSION, player))
             added += _grant_milestones(conn, player, latest, now, 'legacy_observation')
+    return _projection(conn, player, kind, baseline_at, baseline, latest, added, row is None)
+
+
+def read(conn, player):
+    row = conn.execute('SELECT * FROM legacy_profile WHERE player=?', (player,)).fetchone()
+    return _projection(conn, player, row['baseline_kind'], row['baseline_at'],
+                       json.loads(row['baseline']), json.loads(row['latest']), 0, False)
+
+
+def _projection(conn, player, kind, baseline_at, baseline, latest, added, adopted):
     unlocked = {r[0] for r in conn.execute('SELECT milestone_id FROM legacy_milestone WHERE player=?', (player,))}
     milestones = [dict(asdict(m), unlocked=m.id in unlocked,
                        value=latest['metrics'][m.metric], coverage=latest['coverage'][m.metric]) for m in MILESTONES]
@@ -79,4 +89,4 @@ def reconcile(conn, grant, now, *, new_player):
     return dict(baseline_kind=kind, baseline_at=baseline_at,
                 baseline=json.loads(encode(baseline)), latest=json.loads(encode(latest)),
                 comparable=comparable(baseline, latest), milestones=milestones,
-                new_milestones=added, adopted=row is None)
+                new_milestones=added, adopted=adopted)

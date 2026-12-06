@@ -1,4 +1,5 @@
 """Recommendation entry in the existing player plugin, for both host profiles."""
+import asyncio
 import os
 import re
 import sqlite3
@@ -14,6 +15,7 @@ from taiko_application.commands.recommendation import (
 )
 from taiko_application.private_input import thaw
 from . import entry
+from ..request_timing import phase
 
 PROFILE = entry.profile()
 UNIFIED = None
@@ -86,16 +88,28 @@ def prepare_result(request, private, provider):
 
 @taikorec.handle()
 async def taikorec_handle(matcher: Matcher, event: Event):
+    unified_request = (unified_recommendation.parse_request(entry.helpers.extract_plain_text(event), ALIASES)
+                       if UNIFIED is not None else None)
+    if unified_request is not None:
+        from ..request_timing import player_trace
+        with player_trace(entry.helpers.get_platform_kind(event=event),
+                          'rotate' if unified_request == 'rotate' else 'recommendation'):
+            return await _handle(matcher, event, unified_request)
+    return await _handle(matcher, event, None)
+
+
+async def _handle(matcher, event, unified_request):
     actor = entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event))
     principal, _ = entry.helpers._resolve_requested_identity_key(event)
     provider = entry.create_provider()
-    unified_request = (unified_recommendation.parse_request(entry.helpers.extract_plain_text(event), ALIASES)
-                       if UNIFIED is not None else None)
     try:
         if unified_request is None:
             private = provider.prepare(actor, principal)
         else:
-            private = provider.prepare(actor, principal, recommendation_command=True)
+            with phase('recommendation.authorized_scores'):
+                held_check = unified_recommendation.has_held_sheet if unified_request == 'query' else None
+                private = await asyncio.to_thread(provider.prepare, actor, principal, recommendation_command=True,
+                                                  held_recommendation=held_check)
     except entry.TinfoDenied as error:
         if error.status == 404:
             await entry.helpers._finish_text_reply(matcher, event, entry.helpers._taiko_bind_usage_message(event))

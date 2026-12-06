@@ -1,18 +1,18 @@
 """The sole Makina engine: continuous goals and independent weekly rewards."""
-from . import achievements, candidates, collection, legacy, memories
+from taiko_bot.runtime.request_timing import measured
+from . import collection, growth_sync, memories
+from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
 from .continuous_schema import migrate_continuous
-from .continuous_targets import adopt, command
-from .sheet_delivery import recover
-from .continuous_settlement import settle
+from .continuous_targets import command
 from .continuous_views import read_model
 from .economy import load_rules
-from .ledger import Ledger, balances, observe_player
+from .ledger import Ledger, balances, encode, observe_player
+from .legacy_snapshot import snapshot
 from .notices import Notice
 from .plan_state import set_preference
 from .reason_codes import NoticeCode
-from .reward_weeks import SHANGHAI, week_start
-from .weekly_budget import ensure_week
+from .reward_weeks import week_start
 
 
 class GrowthEngine:
@@ -39,7 +39,36 @@ class GrowthEngine:
             validate()
         return totals
 
-    def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8):
+    def sync_sheet_delivery(self, grant, *, now):
+        """Establish delivered targets. The score settlement cursor is independent."""
+        grant.verify()
+        with self.ledger.transaction() as conn:
+            migrate_continuous(conn)
+            new = not conn.execute("SELECT 1 FROM player WHERE player=?", (grant.player_id,)).fetchone()
+            observe_player(conn, grant, now)
+            if new:
+                conn.execute('INSERT INTO practice_first_grant VALUES(?,?)',
+                             (grant.player_id, encode(dict(snapshot(grant), observed_at=now))))
+            growth_sync.receive(conn, grant, now)
+            grant.verify()
+
+    @measured("makina.page_model")
+    def _page(self, conn, grant, mission_id, now, page, page_size, page_name, state, notice, outcome=''):
+        player = grant.player_id
+        result = read_model(conn, player, week_start(now), now, notice, self.rules, page, page_size,
+                            page_name=page_name, number=mission_id, publication=grant.publication_id, grant=grant)
+        inventory, equipped = collection.holdings(conn, player)
+        paid = ()
+        if page_name in (None, '结算'):
+            paid = conn.execute('SELECT chart FROM weekly_reward_opportunity WHERE player=? AND slot IS NOT NULL '
+                                'AND settled_publication=?', (player, grant.publication_id))
+        result.update(state, settled_charts=sorted(row[0] for row in paid), inherited=[],
+                      memories=memories.album(conn, player), inventory=inventory, equipped=equipped,
+                      collection_outcome=outcome, available_sand=collection.available_sand(conn, player))
+        return result
+
+    def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8,
+                page_name=None):
         if verb not in ('view', 'accept', 'abandon', 'settle', 'focus', 'intensity', 'replace',
                         'quote', 'purchase', 'equip', 'unequip'):
             raise ValueError('未知养成操作')
@@ -47,34 +76,44 @@ class GrowthEngine:
             raise ValueError('无效的时间或页码')
         validate()
         week, player = week_start(now), grant.player_id
+        # Static collection views can browse committed state while new score
+        # evidence is pending. The first visit in a new week creates its budget.
+        browse = page_name in ('商店','背包','称号','成就','成就主题','成就详情','试戴','准备卸下','回忆','回忆详情')
+        plan = None
+        with self.ledger.snapshot() as conn:
+            current = growth_sync.cursor(conn, player) if conn is not None else None
+            if current:
+                if verb == 'view' and ((browse and current['week'] == week)
+                                       or not growth_sync.due(conn, grant, current, now, week)):
+                    state = growth_sync.cached(conn, player, current, page_name)
+                    result = self._page(conn, grant, mission_id, now, page, page_size, page_name, state, Notice())
+                    validate()
+                    return result
+                if current['version'] != growth_sync.version(grant) or current['retry_scope']:
+                    plan = select_inputs(conn, grant)
+        prepared = prepare_evidence(grant, plan) if plan else None
+
         with self.ledger.transaction() as conn:
             migrate_continuous(conn)
-            new = not conn.execute('SELECT 1 FROM player WHERE player=?', (player,)).fetchone()
-            observe_player(conn, grant, now)
-            legacy_state = legacy.reconcile(conn, grant, now, new_player=new)
-            ensure_week(conn, grant, week, now, self.rules, self.policy)
-            adopt(conn, grant, now)
-            recovered = recover(conn, grant, now)
-            settled = settle(conn, grant, now, self.rules, self.policy, recovered=recovered)
-            notice = Notice(NoticeCode.SETTLED, completed=settled['confirmed']) if verb == 'settle' or settled['confirmed'] else Notice()
+            current = growth_sync.cursor(conn, player)
+            if growth_sync.due(conn, grant, current, now, week):
+                state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy, prepared=prepared)
+            else:
+                state = growth_sync.cached(conn, player, current, page_name)
+            notice = Notice(NoticeCode.SETTLED, completed=state['settled']) if verb == 'settle' or state['settled'] else Notice()
             if verb in ('focus', 'intensity'):
                 set_preference(conn, player, week, verb, preference, now)
             if verb in ('accept', 'abandon', 'replace'):
                 notice = command(conn, grant, verb, mission_id, now)
-            counts, unlocked, added = achievements.reconcile(conn, player, week, now, self.rules, legacy=new)
-            previously_worn = memories.remember_equipped(conn, player)
+            previously_worn = memories.remember_equipped(conn, player) if verb in ('equip', 'unequip') else False
             outcome = collection.act(conn, player, verb, mission_id, now)
-            new_memories = memories.reconcile(conn, player, counts, self.rules, new_evidence=bool(settled['confirmed']))
+            if outcome == 'purchased':
+                state['new_memories'].extend(memories.reconcile(conn, player, state['achievement_counts'], self.rules))
             if previously_worn or (outcome == 'equipped' and memories.remember_equipped(conn, player, now)):
-                new_memories.append('equip')
-            result = read_model(conn, player, week, now, notice, self.rules, page, page_size)
-            inventory, equipped = collection.holdings(conn, player)
-            paid = conn.execute('SELECT chart FROM weekly_reward_opportunity WHERE player=? AND slot IS NOT NULL '
-                                'AND settled_publication=?', (player, grant.publication_id))
-            result.update(settled=settled['confirmed'], settled_charts=sorted(row[0] for row in paid),
-                legacy=legacy_state, memories=memories.album(conn, player), new_memories=new_memories,
-                achievement_counts=counts, unlocked=unlocked, inherited=[], added=added,
-                inventory=inventory, equipped=equipped, collection_outcome=outcome,
-                available_sand=collection.available_sand(conn, player))
+                state['new_memories'].append('equip')
             validate()
+        # Page assembly no longer holds the write reservation. Read all page
+        # fields from one committed snapshot, including concurrent equipment.
+        with self.ledger.snapshot() as conn:
+            result = self._page(conn, grant, mission_id, now, page, page_size, page_name, state, notice, outcome)
         return result

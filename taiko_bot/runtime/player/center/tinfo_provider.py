@@ -77,7 +77,7 @@ class TinfoHostProvider:
             options["max_file_bytes"] = MAX_BYTES
         return PublicationStore(self._root, identity, **options)
 
-    def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False, recommendation_command=False):
+    def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False, recommendation_command=False, held_recommendation=None):
         rows, entry, observation = self._snapshot(actor, principal)
         self._initial = (actor, principal, observation)
         virtual = entry["current_slot"] == 0
@@ -130,8 +130,15 @@ class TinfoHostProvider:
                 raw = b""
                 try:
                     with phase("data.current"):
-                        raw = view.current_raw()
-                        current = view.decoded()
+                        # A held Bot sheet projects the current scores under its own
+                        # native grant. This prepared object only authorizes that read.
+                        if (recommendation_command and not virtual and actor == principal
+                                and view.manifest and held_recommendation and held_recommendation(identity)):
+                            current = None
+                        else:
+                            if not recommendation_command or view.manifest is None:
+                                raw = view.current_raw()
+                            current = view.decoded()
                     if summary_command:
                         from datetime import datetime
                         self.summary_utime = str(datetime.fromtimestamp(round(view.file_times("current")["ctime"])))
@@ -183,7 +190,7 @@ class TinfoHostProvider:
                     self.recommendation_publication = publication
                     self.recommendation_observed_at = (view.manifest.get('fileMtimes', {}).get('current')
                                                        if publication else None)
-                    if publication and failure is None and self.recommendation_observed_at is None:
+                    if publication and current is not None and failure is None and self.recommendation_observed_at is None:
                         self.recommendation_observed_at = view.file_times('current')['mtime']
                 provenance = Provenance(
                     "native-publication" if publication else "native-legacy",

@@ -4,9 +4,12 @@ Layouts place shapes and text in logical 1040-wide pixels. Every string that
 reaches the picture is collected so the caller can run the visible-copy guard
 over exactly what the player will see.
 """
+from functools import lru_cache
 from io import BytesIO
+from threading import local
 from pathlib import Path
 import re
+from taiko_bot.runtime.request_timing import phase
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -28,6 +31,18 @@ _CHECK = ((-7, 0), (-2, 5), (7, -5))
 _STROKE = {'medium': 0.0, 'bold': 0.022, 'heavy': 0.032}
 
 
+_thread_fonts = local()
+
+
+def _load_font(file, revision, size):
+    # Keep each FreeType face on one rendering thread. Only public font
+    # resources enter this bounded cache, keyed by their filesystem version.
+    if not hasattr(_thread_fonts, 'load'):
+        _thread_fonts.load = lru_cache(maxsize=24)(
+            lambda path, version, pixels: ImageFont.truetype(str(path), pixels))
+    return _thread_fonts.load(file, revision, size)
+
+
 class Fonts:
     def __init__(self, path):
         path = Path(path)
@@ -39,6 +54,10 @@ class Fonts:
                     self._files[weight] = sibling
                     break
         self._cache = {}
+        self._versions = {}
+        for file in self._files.values():
+            stat = file.stat()
+            self._versions[file] = (stat.st_dev, stat.st_ino, stat.st_ctime_ns)
 
     def get(self, size, weight):
         key = (size, weight)
@@ -49,7 +68,7 @@ class Fonts:
             elif file is None:
                 file, ratio = self._files['medium'], _STROKE[weight]
             stroke = max(1, round(size * ratio)) if ratio else 0
-            self._cache[key] = (ImageFont.truetype(str(file), size), stroke)
+            self._cache[key] = (_load_font(file, self._versions[file], size), stroke)
         return self._cache[key]
 
 
@@ -193,6 +212,7 @@ class Canvas:
         if scale != 1:
             picture = picture.resize((WIDTH, height), Image.LANCZOS)
         output = BytesIO()
-        picture.save(output, format='PNG')
+        with phase('render.png_encode'):
+            picture.save(output, format='PNG')
         output.seek(0)
         return output

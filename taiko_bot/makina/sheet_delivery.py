@@ -3,6 +3,7 @@ from datetime import datetime
 import json
 
 from taiko_bot.portfolio.acceptance import digest
+from taiko_bot.runtime.request_timing import count
 from . import candidates, evidence
 from .continuous_targets import synchronize
 
@@ -21,16 +22,25 @@ def prepare(grant, batch, action_ids):
                 pool=pool, observations=observations)
 
 
-def recover(conn, grant, now):
+def pending_deliveries(conn, grant):
+    if not getattr(grant, '_batch', None):
+        return []
+    after = conn.execute('SELECT COALESCE(MAX(delivery),0) FROM practice_delivery_sync WHERE player=?',
+                         (grant.player_id,)).fetchone()[0]
+    return grant._batch.growth_deliveries(after)
+
+
+def recover(conn, grant, now, receipts=None):
     """The receipt and its source observations survive an interrupted post-send sync."""
     if getattr(grant, '_batch', None) is None:
         return set()
-    before = {r[0] for r in conn.execute('SELECT id FROM practice_target WHERE player=?', (grant.player_id,))}
+    added = set()
+    receipts = pending_deliveries(conn, grant) if receipts is None else receipts
+    count("unprocessed_receipts", len(receipts))
+    if not receipts:
+        return added
     grant.verify()
-    for receipt in grant._batch.growth_deliveries():
-        if conn.execute('SELECT 1 FROM practice_delivery_sync WHERE player=? AND delivery=?',
-                        (grant.player_id, receipt['id'])).fetchone():
-            continue
+    for receipt in receipts:
         context = json.loads(receipt['growth'])
         ids = json.loads(receipt['actions'])
         if (context['version'] != 1 or context['player'] != grant.player_id
@@ -44,9 +54,10 @@ def recover(conn, grant, now):
             start = int(datetime.fromisoformat(receipt['at']).timestamp())
             if start > now:
                 raise ValueError('送达时间晚于当前核验时间')
-            pool = [s for s in context['pool'] if candidates.invalid_reason(s, grant) is None]
-            synchronize(conn, grant, pool, start, baselines=context['observations'], delivery=receipt['id'])
+            statuses = candidates.action_statuses(grant, (s.get('action') for s in context['pool']))
+            pool = [s for s in context['pool'] if candidates.invalid_reason(s, grant, statuses) is None]
+            added.update(synchronize(conn, grant, pool, start, baselines=context['observations'], delivery=receipt['id']))
         conn.execute('INSERT INTO practice_delivery_sync VALUES(?,?,?,?,?)',
                      (grant.player_id, receipt['id'], digest(context), reason, now))
     grant.verify()
-    return {r[0] for r in conn.execute('SELECT id FROM practice_target WHERE player=?', (grant.player_id,))} - before
+    return added

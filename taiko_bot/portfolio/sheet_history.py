@@ -17,6 +17,35 @@ def save(db, batch, ids, timestamp, growth=None):
                (batch, json.dumps(list(ids)), timestamp, json.dumps(growth) if growth is not None else None))
 
 
+def receipt(db, *, growth=False):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='bot_sheet_delivery'").fetchone():
+        return None
+    fields = 'id,batch,actions,at'
+    if growth:
+        fields += ',growth' if 'growth' in {r[1] for r in db.execute('PRAGMA table_info(bot_sheet_delivery)')} else ',NULL AS growth'
+    row = db.execute(f'SELECT {fields} FROM bot_sheet_delivery ORDER BY id DESC LIMIT 1').fetchone()
+    return dict(row) if row else None
+
+
+def held(db):
+    delivery = receipt(db)
+    if delivery is None:
+        return None
+    ids = json.loads(delivery['actions'])
+    # Material can contain thousands of candidates. Return only acknowledged actions.
+    rows = db.execute("""
+        SELECT candidate.value FROM batches, json_each(material,'$.candidatePool') candidate
+        WHERE batches.id=? AND json_extract(candidate.value,'$.actionId') IN (SELECT value FROM json_each(?))
+    """, (delivery['batch'], delivery['actions']))
+    actions = {}
+    for (value,) in rows:
+        action = json.loads(value)
+        actions[action['actionId']] = action
+    if any(key not in actions for key in ids):
+        raise ValueError('acknowledged sheet has missing candidates')
+    return dict(batchId=delivery['batch'], displayActions=[actions[key] for key in ids])
+
+
 def last(db):
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='bot_sheet_delivery'").fetchone():
         row = db.execute('SELECT batch,actions,at FROM bot_sheet_delivery ORDER BY id DESC LIMIT 1').fetchone()

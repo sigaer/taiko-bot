@@ -189,13 +189,12 @@ class PresentationTests(unittest.TestCase):
             rows = [dict(id=9, song_name='中文の歌', shelf_status=0, level_4=9)]
             for name in ('song_data.json', 'song_data_raw.json'):
                 Path(root, name).write_text(json.dumps(rows))
-            for category, expected in (('replay', ()), ('score_growth', (('private-batch', 'private-action'),))):
+            for category in ('replay', 'score_growth'):
                 data = state(category)
                 engine = SimpleNamespace(execute=lambda *args, **kwargs: data)
                 grant = SimpleNamespace(_songs=root, verify=lambda: None,
-                                        actions=lambda: (data['missions'][0]['spec']['action'],))
+                                        actions=lambda: self.fail("practice view read a new display batch"))
                 prepared = _prepare(engine, grant, Command('详情', number=16), 1796193055)
-                self.assertEqual(prepared.shown, expected)
                 self.clean(prepared.reply)
                 self.assertNotIn('private-action', prepared.reply.text)
 
@@ -222,32 +221,6 @@ class PresentationTests(unittest.TestCase):
             self.assertLessEqual(len(buttons), 10)
             seen.extend(int(c.split()[-1]) for _, c in buttons if c.startswith('makina 详情 '))
         self.assertEqual(seen, list(range(1, 18)))
-
-    def test_receipts_cover_full_image_and_only_visible_commissions(self):
-        from copy import deepcopy
-        with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
-            rows = [dict(id=9, song_name='中文の歌', shelf_status=0, level_4=9)]
-            for name in ('song_data.json', 'song_data_raw.json'):
-                Path(root, name).write_text(json.dumps(rows))
-            data = state('score_growth')
-            template = data['missions'][0]
-            data['missions'] = []
-            for number in range(1, 10):
-                row = deepcopy(template)
-                row['id'] = number
-                row['spec']['action']['actionId'] = f'private-action-{number}'
-                data['missions'].append(row)
-            engine = SimpleNamespace(execute=lambda *args, **kwargs: data)
-            grant = SimpleNamespace(_songs=root, verify=lambda: None,
-                actions=lambda: tuple(row['spec']['action'] for row in data['missions']))
-            prepared = _prepare(engine, grant, Command('任务', page=2), 1796193055)
-            self.assertEqual(prepared.shown, tuple(('private-batch', f'private-action-{n}') for n in range(1, 10)))
-            for row in data['missions']:
-                row['spec']['category'] = 'commission'
-            page = _prepare(engine, grant, Command('委托', page=2), 1796193055)
-            self.assertEqual(page.shown, tuple(('private-batch', f'private-action-{n}') for n in (4, 5, 6)))
-            picker = _prepare(engine, grant, Command('选择练习', page=2), 1796193055)
-            self.assertEqual(picker.shown, ())
 
     def test_all_low_level_reason_literals_have_stable_codes(self):
         base = Path(__file__).resolve().parents[2] / 'taiko_bot/makina'

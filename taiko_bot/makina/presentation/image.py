@@ -1,5 +1,6 @@
 """Makina pictures: one guarded entry point over the shared canvas and page layouts."""
 from pathlib import Path
+from taiko_bot.runtime.request_timing import measured
 
 from . import chronicle, copy, gallery, journal, layouts
 from .canvas import Canvas, Fonts
@@ -27,6 +28,7 @@ def practice_card(text):
     return Card(title, '', tuple(panels))
 
 
+@measured("render.layout_draw_encode")
 def render_text_image(reply, font_path):
     if not isinstance(reply, RenderedReply):
         raise TypeError('Makina image requires a RenderedReply DTO')

@@ -63,34 +63,43 @@ def adopt(conn, grant, now):
 
 def synchronize(conn, grant, pool, now, *, baselines, delivery):
     """New displayed goals may join; rotation or an empty sheet cannot expire old ones."""
-    for row in rows(conn, grant.player_id):
-        if row['status'] in ACTIVE:
-            reason = candidates.invalid_reason(row['spec'], grant)
-            if reason in TERMINAL_REASONS:
+    existing = rows(conn, grant.player_id)
+    found_targets = {row['goal_key']: row['id'] for row in existing}
+    statuses = candidates.action_statuses(grant, (row['spec'].get('action') for row in existing
+                                                    if row['status'] in (*ACTIVE, 'completed')))
+    watched = set()
+    for row in existing:
+        if row['status'] in (*ACTIVE, 'completed'):
+            reason = candidates.invalid_reason(row['spec'], grant, statuses)
+            if reason is None:
+                watched.add(row['spec']['chart'])
+            elif row['status'] in ACTIVE and reason in TERMINAL_REASONS:
                 conn.execute("UPDATE practice_target SET status='invalid',reason=? WHERE id=?", (reason, row['id']))
+    number = conn.execute('SELECT MAX(COALESCE((SELECT MAX(id) FROM mission),0),'
+                          'COALESCE((SELECT MAX(id) FROM practice_target),0))').fetchone()[0]
+    added = set()
     for spec in pool:
         if spec['category'] == 'commission':
-            continue  # one real goal, not a duplicate task paying for the same action
-        found = conn.execute('SELECT id,status FROM practice_target WHERE player=? AND goal_key=?',
-                             (grant.player_id, key(spec))).fetchone()
-        if found:
-            # Exposure is append-only; the original goal, source and baseline are frozen.
+            continue
+        goal = key(spec)
+        if goal in found_targets:
             conn.execute('INSERT OR IGNORE INTO practice_target_exposure VALUES(?,?,?,?)',
-                         (found['id'], delivery, spec['action']['actionId'], now))
+                         (found_targets[goal], delivery, spec['action']['actionId'], now))
             continue
         baseline = baselines[spec['chart']]
         if evidence.accept_reason(spec, baseline):
             continue
-        number = conn.execute('SELECT COALESCE(MAX(id),0)+1 FROM ('
-                              'SELECT id FROM mission UNION ALL SELECT id FROM practice_target)').fetchone()[0]
-        watched = any(row['spec']['chart'] == spec['chart'] and row['status'] in (*ACTIVE, 'completed')
-                      and candidates.invalid_reason(row['spec'], grant) is None for row in rows(conn, grant.player_id))
+        number += 1
+        found_targets[goal] = number
+        added.add(number)
         conn.execute('INSERT INTO practice_target(id,player,goal_key,spec,status,started_at,baseline,created_at,reason) '
                      "VALUES(?,?,?,?,'offered',?,?,?,?)", (number, grant.player_id, key(spec), encode(spec),
                      now, encode(baseline), now, '已建立独立基线，等待新的成绩版本'))
-        _chart(conn, grant.player_id, spec['chart'], now, baseline, baseline, reset=not watched)
+        _chart(conn, grant.player_id, spec['chart'], now, baseline, baseline, reset=spec['chart'] not in watched)
+        watched.add(spec['chart'])
         conn.execute('INSERT INTO practice_target_exposure VALUES(?,?,?,?)',
                      (number, delivery, spec['action']['actionId'], now))
+    return added
 
 
 def command(conn, grant, verb, number, now):

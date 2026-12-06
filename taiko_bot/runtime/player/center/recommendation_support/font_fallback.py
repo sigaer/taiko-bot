@@ -22,7 +22,7 @@ FALLBACK_FONT_PATHS = (
 )
 
 @lru_cache(maxsize=64)
-def _font_codepoints(path: str, index: int) -> Optional[frozenset[int]]:
+def _font_codepoints(path: str, index: int, version=None) -> Optional[frozenset[int]]:
     if TTFont is None:
         return None
     loaded_font = None
@@ -40,7 +40,7 @@ def font_supports_char(font: ImageFont.ImageFont, char: str) -> bool:
         return True
     path = str(getattr(font, "path", "") or "")
     if path:
-        codepoints = _font_codepoints(path, int(getattr(font, "index", 0) or 0))
+        codepoints = _font_codepoints(path, int(getattr(font, "index", 0) or 0), getattr(font, "taiko_file_version", None))
         if codepoints is not None:
             return ord(char) in codepoints
     try:

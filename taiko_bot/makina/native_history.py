@@ -9,7 +9,7 @@ from taiko_store.publication import PublicationError
 from .evidence import capture_many
 
 MAX_PUBLICATIONS = 32
-MAX_CHARTS = 64
+MAX_CHARTS = 1024  # bounded chart projections, including long-running accounts
 MAX_SCORE_BYTES = 64 * 1024**2
 MAX_RECEIPT_BYTES = 8 * 1024**2
 MAX_SECONDS = 5

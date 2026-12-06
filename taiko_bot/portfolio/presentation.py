@@ -64,7 +64,8 @@ def _badge_change(status, goal):
 class BotCard(ChartCard):
     done: bool = False  # achieved since the previous sheet; shown stamped and never delivered again
     progress: str | None = None  # a measurable advance on a goal that is still open
-    rewarded: bool = False  # Makina paid for this chart when the scores were updated
+    rewarded: bool = False
+    reward_status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -175,6 +176,39 @@ def _sections(batch, make_card):
 def project_bot(batch):
     """A new recommendation contains only its own goals, at most four per module."""
     return BotSheet(tuple(BotSection(s.module, s.cards) for s in _sections(batch, _bot_card)))
+
+
+_STATES = dict(pending='待游玩', played='已游玩 · 目标未达成', progressed='有进展',
+               achieved='✓ 已达成目标', unknown='暂时无法确认', invalid='目标已失效')
+_REWARDS = dict(open='本周奖励机会尚未计入', counted='本周奖励机会已计入', full='本周额度已满')
+_BADGES = ('无徽章', '无徽章', '白粹', '铜粹', '银粹', '金雅', '粉雅', '紫雅', '极')
+_CROWNS = ('未通关', '已通关', '已全连', '已全良')
+
+
+def project_held(batch, facts, *, settlement=False, paid=()):
+    """Keep the acknowledged order and goal. The native fact projection owns its status."""
+    groups = {module: [] for module in QUOTAS}
+    for action in batch['displayActions']:
+        fact = facts.get(action['actionId'], {})
+        state = fact.get('state', 'unknown')
+        if settlement and state not in ('achieved', 'progressed', 'played'):
+            continue
+        card = _bot_card(action)
+        current, module = fact.get('current'), action['module']
+        line, = card.lines
+        if module == 'pb':
+            best = f'{current:,}' if type(current) is int else '待确认'
+            line = f"{best} → {action['target']:,}"
+        elif module in ('flag', 'crown'):
+            labels = _BADGES if module == 'flag' else _CROWNS
+            before = labels[current] if type(current) is int and 0 <= current < len(labels) else '待确认'
+            line = before + ' → ' + line.partition(' → ')[2]
+        elif state == 'achieved':
+            line = line.partition(' · ')[0] + ' · 已游玩1次'
+        groups[module].append(replace(card, lines=(line,), done=state == 'achieved',
+                              progress=_STATES[state], reward_status=_REWARDS.get(fact.get('reward'))))
+    return BotSheet(tuple(BotSection(module, tuple(cards)) for module, cards in groups.items()),
+                    rewards=len(paid), settlement=settlement)
 
 
 def _progress_label(change):

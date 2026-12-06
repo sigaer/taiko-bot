@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 from taiko_application.commands import CommandContext
 from taiko_application.commands.recommendation import RecommendationRequest, prepare_recommendation
 from taiko_bot.portfolio.contracts import QUOTAS
-from taiko_bot.portfolio.presentation import BotCard, parse_request, project_bot, project_settlement, project_viewer, render_image
+from taiko_bot.portfolio.presentation import BotCard, parse_request, project_bot, project_held, project_settlement, project_viewer, render_image
 from taiko_bot.portfolio.viewer_detail import project_detail
 from taiko_bot.portfolio import sheet_image
 from taiko_bot.runtime.player.center.recommendation_support.aliases import DIM_MAP
@@ -152,6 +152,27 @@ class PresentationTests(unittest.TestCase):
             render_image(project_bot(b))
         texts = Counter(c.args[2] for c in draw.call_args_list)
         self.assertEqual((texts['未知档 → 神秘档'], texts['粉雅 → 紫雅'], texts['鬼★9'], texts['★9']), (1, 0, 0, 16))
+
+    def test_held_sheet_keeps_goal_order_and_draws_actual_progress_and_week_slot_separately(self):
+        b = batch()
+        states = ('played', 'pending', 'achieved', 'invalid', 'progressed', 'unknown')
+        reward = ('counted', 'counted', 'open', 'full')
+        facts = {}
+        for index, a in enumerate(b['displayActions']):
+            value = dict(pb=907000, flag=7, crown=2, specialist=None)[a['module']]
+            facts[a['actionId']] = dict(state=states[index % len(states)], current=value, reward=reward[index % 4])
+        sheet = project_held(b, facts)
+        for section in sheet.sections:
+            self.assertEqual([c.action_id for c in section.cards],
+                             [a['actionId'] for a in b['displayActions'] if a['module'] == section.module])
+        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
+                patch.object(sheet_image, '_icon', return_value=None):
+            render_image(sheet)
+        visible = {c.args[2] for c in draw.call_args_list}
+        for label in ('已游玩 · 目标未达成', '待游玩', '✓ 已达成目标', '目标已失效', '有进展', '暂时无法确认',
+                      '本周奖励机会尚未计入', '本周奖励机会已计入', '本周额度已满', '当前 907,000', '910,000',
+                      '紫雅 → 紫雅', '已全连 → 全连'):
+            self.assertIn(label, visible)
 
     def test_settlement_and_new_sheet_never_combine_old_and_new_rows(self):
         b = batch()

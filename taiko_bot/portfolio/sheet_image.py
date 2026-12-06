@@ -17,6 +17,8 @@ from taiko_bot.runtime.player.center.recommendation_support.font_fallback import
 from taiko_bot.runtime.player.center.recommendation_support.paths import ROOT
 from .batch_selection import DISPLAY_LIMIT
 from .bot import LABELS
+from .inputs import stamp
+from taiko_bot.runtime.request_timing import phase
 
 WIDTH, MARGIN, PAD = 1080, 40, 36
 HEADER, BAND, ROW, DONE_ROW, GAP, FOOTER = 150, 92, 116, 84, 52, 140
@@ -46,20 +48,38 @@ CROWN_ICONS = {'未通关': None, '已通关': 'crown/clear', '通关': 'crown/c
 STATE_ICONS = {'flag': BADGE_ICONS, 'crown': CROWN_ICONS}
 
 
+def _file_version(path):
+    try:
+        return stamp(path)
+    except FileNotFoundError:
+        return None
+
+
 @lru_cache(maxsize=24)
+def _load_font(path, size, index, version):
+    font = ImageFont.truetype(str(path), size, index=index)
+    font.taiko_file_version = version
+    return font
+
+
 def _font(size, bold=False):
     weight = 'Bold' if bold else 'Regular'
     fonts = ((Path(f'/usr/share/fonts/opentype/noto/NotoSansCJK-{weight}.ttc'), 2),
              (ROOT / 'assets/fonts/DDFont.ttf', 0),
              (Path('/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'), 0))
     for path, index in fonts:
-        if path.is_file():
-            return ImageFont.truetype(str(path), size, index=index)
+        version = _file_version(path)
+        if version:
+            return _load_font(path, size, index, version)
     raise OSError('Chinese recommendation font unavailable')
 
 
-@lru_cache(maxsize=64)
 def _icon(path, size, ghost=False, trim=False):
+    return _load_icon(path, size, ghost, trim, _file_version(path))
+
+
+@lru_cache(maxsize=64)
+def _load_icon(path, size, ghost, trim, version):
     """Fit an icon in a square. A missing one returns None so the row falls back to its text."""
     try:
         with Image.open(path) as source:
@@ -115,11 +135,16 @@ def _round(image, box, radius, fill, *, alpha=255, scale=3):
     image.paste(fill, (left, top), mask.reduce(scale))
 
 
-@lru_cache(maxsize=8)
 def _pattern(assets, name, size, colour):
+    path = assets / f'templates/{name}.png'
+    return _load_pattern(path, size, colour, _file_version(path))
+
+
+@lru_cache(maxsize=8)
+def _load_pattern(path, size, colour, version):
     """The top of a genre tile at panel width. The flat module colour stands in if it is absent."""
     try:
-        with Image.open(assets / f'templates/{name}.png') as source:
+        with Image.open(path) as source:
             tile = source.convert('RGB')
     except OSError:
         return Image.new('RGB', size, colour)
@@ -221,18 +246,25 @@ def _rewarded(image, draw, right, cy):
 
 def _meta(image, draw, x, cy, card):
     """Song ID for looking the chart up, then how far an open goal has moved."""
-    if card.song_id:
+    if card.song_id and not card.reward_status:
         x += _write(draw, x, cy, f'ID {card.song_id}', _font(22), TEXT_SUB, box='0') + 16
     if card.progress:
         font = _font(20, True)
-        width = round(_width(card.progress, font)) + 42
-        _round(image, (x, cy - 15, x + width, cy + 15), 15, ADVANCE)
-        draw.polygon(((x + 12, cy + 5), (x + 18, cy - 6), (x + 24, cy + 5)), fill=WHITE)
-        _write(draw, x + 30, cy, card.progress, font, WHITE)
+        moving = card.done or card.progress.startswith('有进展')
+        colour = ADVANCE if moving else '#5C6770'
+        width = round(_width(card.progress, font)) + 24
+        _round(image, (x, cy - 15, x + width, cy + 15), 15, colour)
+        _write(draw, x + 12, cy, card.progress, font, WHITE)
+        if card.reward_status:
+            _write(draw, x + width + 12, cy, card.reward_status, _font(20), TEXT_SUB)
+
+
+def _row_height(card):
+    return DONE_ROW if card.done and not card.progress else ROW
 
 
 def _height(section):
-    rows = sum(DONE_ROW if getattr(card, 'done', False) else ROW for card in section.cards)
+    rows = sum(_row_height(card) for card in section.cards)
     return BAND + (rows or ROW) + 2 * INSET
 
 
@@ -245,7 +277,7 @@ def _panel(image, draw, assets, section, y, heading, *, settlement=False):
     body = Image.new('RGB', inner, PAPER)
     body.paste(_pattern(assets, MODULE_TILES[module], (inner[0], BAND - EDGE), MODULE_COLORS[module]))
     wash = ImageDraw.Draw(body, 'RGBA')
-    if done:  # achieved rows share one tinted block under the banner
+    if done and all(not c.progress for c in done):
         wash.rectangle((0, BAND, inner[0], BAND + INSET - EDGE + len(done) * DONE_ROW - 1),
                        fill=(*ImageColor.getrgb(MODULE_COLORS[module]), 22))
     wash.rectangle((0, BAND - EDGE, inner[0], BAND - 1), fill=BLACK)
@@ -256,8 +288,9 @@ def _panel(image, draw, assets, section, y, heading, *, settlement=False):
     band = y + BAND / 2
     _write(draw, left + PAD, band, MODULE_LABELS[module], heading, WHITE, stroke=5)
     more = getattr(section, 'more', 0)
-    notes = ([f'已完成 {len(done)} · 有进展 {len(cards)-len(done)}'] if settlement else
-             ['候选不足'] if len(cards) - len(done) < DISPLAY_LIMIT else [])
+    other_label = '其余记录' if any(c.reward_status for c in cards) else '有进展'
+    notes = ([f'已完成 {len(done)} · {other_label} {len(cards)-len(done)}'] if settlement else
+             ['候选不足'] if len(cards) < DISPLAY_LIMIT else [])
     if more:
         notes.append(f'另有 {more} 首记录' if settlement else f'另有 {more} 首达成')
     note = ' · '.join(notes) or MODULE_NOTES[module]
@@ -269,12 +302,12 @@ def _panel(image, draw, assets, section, y, heading, *, settlement=False):
     title_x = left + PAD + TAG_WIDTH + TITLE_GAP
     for index, card in enumerate(cards):
         finished = getattr(card, 'done', False)
-        cy = top + (DONE_ROW if finished else ROW) // 2
+        cy = top + _row_height(card) // 2
         if index:  # rules start at the title, so the difficulty tags read as one unbroken column
             draw.line((title_x if index > len(done) else left + PAD, top, right - PAD, top), fill=RULE, width=2)
         _tag(image, draw, assets, left + PAD, cy, card)
         line, = card.lines
-        if finished:
+        if finished and not card.progress:
             goal = _achieved(image, draw, assets, module, line, right - PAD, cy)
             if getattr(card, 'rewarded', False):
                 goal = _rewarded(image, draw, goal - 18, cy)
@@ -287,7 +320,7 @@ def _panel(image, draw, assets, section, y, heading, *, settlement=False):
             _write(draw, title_x, cy - 17 if detailed else cy, title, font, TEXT_MAIN)
             if detailed:
                 _meta(image, draw, title_x, cy + 28, card)
-        top += DONE_ROW if finished else ROW
+        top += _row_height(card)
     return y + height
 
 
@@ -296,14 +329,15 @@ def render_image(sheet, *, assets=None):
     rewards = getattr(sheet, 'rewards', 0)
     footer = FOOTER + (56 if rewards else 0)
     height = HEADER + GAP + sum(_height(section) + GAP for section in sheet.sections) + footer - GAP
-    display = str(assets / 'fonts/FZPW_GBK.ttf')
+    display = assets / 'fonts/FZPW_GBK.ttf'
+    version = _file_version(display)
     with Image.new('RGB', (WIDTH, height), PAGE) as image:
         draw = ImageDraw.Draw(image, 'RGBA')
         image.paste(_pattern(assets, 'original-bg', (WIDTH, HEADER), '#FF7A33'))
         draw.rectangle((0, HEADER - EDGE, WIDTH, HEADER - 1), fill=BLACK)
-        _write(draw, WIDTH / 2, (HEADER - EDGE) / 2, '推荐歌曲 · 结算' if getattr(sheet, 'settlement', False) else '推荐歌曲', ImageFont.truetype(display, 70 if getattr(sheet, 'settlement', False) else 84), WHITE,
+        _write(draw, WIDTH / 2, (HEADER - EDGE) / 2, '推荐歌曲 · 结算' if getattr(sheet, 'settlement', False) else '推荐歌曲', _load_font(display, 70 if getattr(sheet, 'settlement', False) else 84, 0, version), WHITE,
                align='centre', stroke=6)
-        heading = ImageFont.truetype(display, 50)
+        heading = _load_font(display, 50, 0, version)
         y = HEADER + GAP
         for section in sheet.sections:
             y = _panel(image, draw, assets, section, y, heading, settlement=getattr(sheet, 'settlement', False)) + GAP
@@ -315,5 +349,6 @@ def render_image(sheet, *, assets=None):
         _round(image, (WIDTH // 2 - half, cy - 34, WIDTH // 2 + half, cy + 34), 34, TEXT_MAIN)
         _write(draw, WIDTH / 2, cy, hint, font, WHITE, align='centre')
         with BytesIO() as data:
-            image.save(data, format='PNG')
+            with phase('image.encode_png'):
+                image.save(data, format='PNG')
             return data.getvalue()

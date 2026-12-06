@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ...request_timing import measured
+
 import logging
 from taiko_bot.runtime.qq_images import build_qq_image_reply, authorize_image_publication
 from io import BytesIO
@@ -525,7 +527,7 @@ async def _send_reply(
             authorize_image_publication(matcher_or_bot)
             message = build_qq_image_reply(
                 event, image_bytes, text=markdown_text if markdown_text is not None else text,
-                cache_image=cache_markdown_image_url, prefix=markdown_image_name,
+                cache_image=measured("image.publish")(cache_markdown_image_url), prefix=markdown_image_name,
                 keyboard=keyboard if keyboard is not None else (_build_qq_quick_action_keyboard() if quick_actions else None),
             )
             should_use_markdown_reply = bool(message["markdown"])
