@@ -144,6 +144,7 @@ def generate_recommend_image(
     left_margin: float = 0.012,
     top_margin_axes: float = 0.975,
     max_rows: Optional[int] = None,  # 可选：限制最多显示多少行（例如 30）
+    legend_text: Optional[str] = None,
 ) -> BytesIO:
     """
     将推荐结果 recs（list[dict]）渲染成图片并返回 BytesIO。
@@ -268,7 +269,7 @@ def generate_recommend_image(
             va="top",
             transform=subtitle_transform,
         )
-    legend_text = (
+    legend_text = legend_text or (
         "说明：用户中位数=你在当前维度 best20 的谱面指标中位数；谱面指标=该曲用于匹配的维度值。\n"
         "指标偏差=(谱面指标-用户中位数)/用户中位数；* 表示谱面指标在用户中位数的 90%~105% 严格区间。"
     )

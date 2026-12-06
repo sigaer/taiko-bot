@@ -13,7 +13,7 @@ from taiko_application.commands.recommendation import (
     PreparedRecommendationCommand, execute_recommendation, prepare_recommendation,
 )
 from taiko_application.private_input import thaw
-from . import entry
+from . import dimension_rec, entry
 
 PROFILE = entry.profile()
 UNIFIED = None
@@ -31,11 +31,16 @@ def support():
 
 
 def parse(text):
+    pattern = re.compile(rf'^(?:{ALIASES})\s*(.*)$', re.IGNORECASE)
+    match = pattern.match(text.strip())
+    versioned = dimension_rec.parse_v2(match[1]) if match else None
+    if versioned is not None:
+        return versioned
     aliases = import_module(f'.{PROFILE}.recommendation_support.aliases', __package__)
     # Target parsing is Core-owned, matching the frozen host profile.
     target = import_module('sakura_taiko_core.recommendation.' + PROFILE)
     ports = SimpleNamespace(DIM_MAP=aliases.DIM_MAP,
-        TAIKOREC_COMMAND_EXTRACT_RE=re.compile(rf'^(?:{ALIASES})\s*(.*)$', re.IGNORECASE),
+        TAIKOREC_COMMAND_EXTRACT_RE=pattern,
         parse_target_recommendation_request=target.parse_target_recommendation_request,
         target_recommendation_displays=target.target_recommendation_displays)
     return prepare_recommendation(CommandContext(text=text, profile=PROFILE), ports)
@@ -55,6 +60,10 @@ def prepare_result(request, private, provider):
             target = import_module(f'.{PROFILE}.recommendation_support.target_recommend', __package__)
             result = target.compute_target_recommendations_from_userdata(current, request.target_key,
                                                                           star_filter=request.star_filter)
+        elif isinstance(request, dimension_rec.DimensionRequest):
+            rows = dimension_rec.recommend(current['songs'], request, PROFILE)
+            if not rows:
+                return PreparedRecommendationCommand(request, target_message="当前成绩和可用曲库中没有匹配该 V2 维度的候选谱面。")
         else:
             rows = module.compute_recommendations_from_records(current['songs'],
                 best_key=request.basis, limit=request.limit)
@@ -76,6 +85,10 @@ def prepare_result(request, private, provider):
         kwargs = dict(title='以下是可供参考的推荐歌曲',
                       subtitle=f'维度：{request.dimension}  数量：{request.limit}',
                       font_path='assets/fonts/DDFont.ttf')
+        if isinstance(request, dimension_rec.DimensionRequest):
+            kwargs['subtitle'] = f'V2 {request.dimension} · {len(rows)} 首'
+            if PROFILE == 'client':
+                kwargs['legend_text'] = "谱面指标按个人参考准确率和不良率试算。用户中位数取自该维度前 20 张谱面。"
         if PROFILE == 'center':
             kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
         image = module.generate_recommend_image(rows, **kwargs)
@@ -150,7 +163,10 @@ async def taikorec_handle(matcher: Matcher, event: Event):
             if not ok:
                 await entry.helpers._finish_text_reply(delivery, event, message)
         request = parse(entry.helpers.extract_plain_text(event))
-        prepared = prepare_result(request, private, provider)
+        if PROFILE == "center" and isinstance(request, dimension_rec.DimensionRequest):
+            prepared = await asyncio.to_thread(prepare_result, request, private, provider)
+        else:
+            prepared = prepare_result(request, private, provider)
         result = execute_recommendation(prepared)
         provider.verify(private)
         await entry.deliver(delivery, event, result)
