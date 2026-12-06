@@ -101,3 +101,41 @@ def test_badge_support_requires_multiple_successful_comparable_families():
     assert support['demonstratedThreshold'] == 800000
     assert local_badge_support(own,[own,*peers,reference(5,None),reference(6,3)],step) is None
     assert local_badge_support(own,peers,(5,'jinya',825000)) is None
+
+
+@pytest.mark.parametrize('metadata,changes,expected', [
+    ({}, {}, True),
+    ({'branching': True}, {}, False),
+    ({'branching': None}, {}, False),
+    ({}, {'error': 'branch_route_unspecified'}, False),
+    ({}, {'routes': {'N': {}}}, False),
+    ({}, {'noteSignature': ''}, False),
+    ({}, {'timing': {'sourceHash': 'other', 'notes': 300}}, False),
+    ({}, {'notes': 299}, False),
+])
+def test_local_pb_route_evidence(metadata, changes, expected):
+    from taiko_bot.portfolio.r3_quality_scores import single_route
+    structure = dict(notes=300, sourceHash='hash', noteSignature='signature',
+                     timing=dict(notes=300, sourceHash='hash'))
+    assert single_route(dict(max_combo=300, **metadata), dict(structure, **changes)) is expected
+
+
+def test_parser_bound_pb_uses_same_peer_count_value_and_expiry(monkeypatch):
+    from taiko_bot.portfolio import r3_quality_scores as rules
+    monkeypatch.setattr(rules, 'score_ceiling', lambda raw: 1_000_000)
+    charts = [chart(song, pb, update_datetime=NOW.isoformat()) for song, pb in
+              ((1, 780000), (2, 820000), (3, 830000), (4, 840000))]
+    metadata = {c.chart_id: dict(max_combo=300) for c in charts}
+    index = {c.chart_id: dict(notes=300, sourceHash=c.chart_id, noteSignature='signature',
+                              timing=dict(sourceHash=c.chart_id, notes=300, whole=dict(peak4sHz=4.5)))
+             for c in charts}
+    def evaluate():
+        entries = rules.local_rows(charts, metadata, index, NOW)[2, 3]
+        return rules.local_support(entries[0], entries)
+    support = evaluate()
+    action = rules.local_pb(charts[0], support, True)
+    assert action.target == 800000 and not action.evidence.b4
+    assert support['independentFamilies'] == 3
+    assert support['evidenceValidUntil'] == (NOW + timedelta(days=90)).isoformat()
+    index[charts[-1].chart_id]['error'] = 'branch_route_unspecified'
+    assert evaluate() is None

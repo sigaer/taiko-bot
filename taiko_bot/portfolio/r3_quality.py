@@ -59,18 +59,28 @@ def _generate(snapshot, current, songs, index, profile, families, cohort, rhythm
         if 'local' not in cache:
             # Hiroba's update_datetime is scraper time, not proof of recent practice.
             groups = scores.local_rows(scored.charts, sources, index, as_of) if source == 'wahlap' else {}
-            local, badges = {}, {}
+            local, badges, badge_local = {}, {}, {}
             for (course, stars), entries in groups.items():
                 peers = entries + groups.get((course, stars + 1), [])
+                badge_peers = [e for e in peers if sources[e[0].chart_id].get('branching') is False]
                 for entry in entries:
                     chart = entry[0]
                     cid = chart.chart_id
                     if support := scores.local_support(entry, peers):
                         local[cid] = support
+                    if sources[cid].get('branching') is not False:
+                        continue
+                    # Badge transfers retain their own, explicit route metadata requirement.
+                    if len(badge_peers) == len(peers):
+                        badge_support = local.get(cid)
+                    else:
+                        badge_support = scores.local_support(entry, badge_peers)
+                    if badge_support:
+                        badge_local[cid] = badge_support
                     step = scores.next_badge(chart.record, sources[cid], source)
-                    if support := scores.local_badge_support(entry, peers, step):
+                    if support := scores.local_badge_support(entry, badge_peers, step):
                         badges[cid] = support
-            cache.update(local=local, badges=badges)
+            cache.update(local=local, badges=badges, badge_local=badge_local)
         local = cache['local']
         for cid, support in local.items():
             chart = charts[cid]
@@ -85,7 +95,7 @@ def _generate(snapshot, current, songs, index, profile, families, cohort, rhythm
                 continue
             step = scores.next_badge(chart.record, raw, source)
             if step:
-                support = cache['badges'].get(chart.chart_id) or local.get(chart.chart_id)
+                support = cache['badges'].get(chart.chart_id) or cache['badge_local'].get(chart.chart_id)
                 action = scores.badge_action(chart, raw, step, support, strict, as_of)
                 if action:
                     flags[chart.chart_id] = action

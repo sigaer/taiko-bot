@@ -107,6 +107,12 @@ def replay(args):
             if arm=='R3-M3':
                 from scripts.recommendation_pilot.r3_checks import validate
                 checks = validate(prepared, pool, shown, tiers, batch_selection.readiness)
+            if arm == 'R3-M3' and args.pb_audit:
+                from scripts.recommendation_pilot.r3_pb_audit import trace
+                audit_dir = args.out / 'pb-audit'
+                audit_dir.mkdir(mode=0o700, exist_ok=True)
+                rows = trace(prepared, pool, shown)
+                (audit_dir / (label+'.json')).write_text(json.dumps(rows, ensure_ascii=False, indent=2))
             prior = {a['family'] for a in shown}
             rotated = batch_selection.select_display(pool, dict(state, displayIds=[a['actionId'] for a in shown],
                                                                   lastShown={family:1 for family in prior}))
@@ -127,6 +133,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('cases','state','data','out'):
         parser.add_argument('--'+key, required=True, type=Path)
+    parser.add_argument('--pb-audit', action='store_true', help='write private per-chart PB decisions')
     parser.add_argument('--labels', nargs='*')
     parser.add_argument('--time',required=True,type=datetime.fromisoformat)
     parser.add_argument('--arms', nargs='+', choices=tuple('R3-M'+str(i) for i in range(4)), required=True)

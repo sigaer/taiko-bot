@@ -10,7 +10,7 @@ from .catalog_material import load_material
 from .cn_shelf import reconciled_stars
 from .contracts import PlayerSnapshot
 from .inputs import accepted_portfolio, action_row, player_inputs, read
-from .policy import R3 as POLICY
+from .policy import PB_MODEL, R3 as POLICY
 from .specialist_p2_profile import _v2_profile
 from .viewer_facts import freeze_parser_observation
 
@@ -102,7 +102,7 @@ def compose(data, arm='R3-M3'):
     return dict(candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
                 cohortRevision='unavailable', coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},
                 modelVersions=dict(policy=POLICY, arm=arm, facts=r3_facts.VERSION, v2Dataset=data.profile[3]['revision'],
-                                   pb='pb-r3.1', flag='flag-r3.1', specialist='specialist-r3.1', crown='crown-r3.1',
+                                   pb=PB_MODEL, flag='flag-r3.1', specialist='specialist-r3.1', crown='crown-r3.1',
                                    scoreCore=core_version, scoreSource='current-core'),
                 r3Diagnostics=dict(sourceIssues=data.issues, quality=diagnostics))
 

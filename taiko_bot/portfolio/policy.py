@@ -8,6 +8,7 @@ from .inputs import player_inputs, read, stamp
 
 LEGACY = '0.40.1'
 R3 = 'r3-v1'
+PB_MODEL = 'pb-r3.2'
 
 
 def selected():
@@ -38,7 +39,7 @@ def material_key(root, player, songs):
             return stamp(path)
         except FileNotFoundError:
             return None
-    return digest([R3, __version__, ROLL_SPEED_IPS, facts_version,
+    return digest([R3, __version__, ROLL_SPEED_IPS, facts_version, PB_MODEL,
                    [(str(path), revision(path)) for path in paths]])
 
 

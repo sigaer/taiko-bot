@@ -82,24 +82,44 @@ def valid_pb(action, chart, ceiling):
             and (action.challenge is None or action.target < action.challenge <= ceiling))
 
 
+def single_route(raw, structure):
+    """Some score tables omit route metadata. A bound, successful TJA extraction can establish it."""
+    if 'branching' in raw:
+        return raw['branching'] is False
+    timing = structure.get('timing') or {}
+    return bool(not structure.get('error') and not structure.get('routes')
+                and structure.get('noteSignature') and structure.get('sourceHash')
+                and timing.get('sourceHash') == structure['sourceHash']
+                and timing.get('notes') == structure.get('notes') == raw['max_combo'])
+
+
+def local_entry(chart, raw, structure, as_of):
+    if not raw or not chart.current_pb:
+        return None, 'missing_score_or_metadata'
+    if structure.get('error') or not single_route(raw, structure):
+        return None, 'unverified_single_route_or_structure'
+    timing = structure.get('timing') or {}
+    peak = (timing.get('whole') or {}).get('peak4sHz')
+    if (timing.get('sourceHash') != structure['sourceHash']
+            or type(peak) not in (float, int) or peak <= 0):
+        return None, 'missing_bound_peak_density'
+    cutoff = source_time(chart.record.get('update_datetime'))
+    if not cutoff or not as_of - timedelta(days=90) <= cutoff <= as_of:
+        return None, 'outside_personal_time_window'
+    ceiling = score_ceiling(raw)
+    if type(ceiling) is not int or not 0 < chart.current_pb <= ceiling:
+        return None, 'invalid_score_or_ceiling'
+    return (chart, ceiling, raw['max_combo'], peak, cutoff), None
+
+
 def local_rows(charts, sources, structures, as_of):
     """One entry per direct PB with a current, unambiguous chart and practice time."""
     groups = defaultdict(list)
-    for c in charts:
-        raw = sources.get(c.chart_id)
-        if not raw or raw.get('branching') is not False or not c.current_pb:
-            continue
-        structure = structures[c.chart_id]
-        timing = structure.get('timing') or {}
-        peak = (timing.get('whole') or {}).get('peak4sHz')
-        cutoff = source_time(c.record.get('update_datetime'))
-        if (not cutoff or not as_of - timedelta(days=90) <= cutoff <= as_of or structure.get('error')
-                or timing.get('sourceHash') != structure['sourceHash']
-                or type(peak) not in (float, int) or peak <= 0):
-            continue
-        ceiling = score_ceiling(raw)
-        if type(ceiling) is int and 0 < c.current_pb <= ceiling:
-            groups[c.course, c.stars].append((c, ceiling, raw['max_combo'], peak, cutoff))
+    for chart in charts:
+        cid = chart.chart_id
+        entry, _ = local_entry(chart, sources.get(cid), structures[cid], as_of)
+        if entry:
+            groups[chart.course, chart.stars].append(entry)
     return groups
 
 
