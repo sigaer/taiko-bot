@@ -1,0 +1,886 @@
+{
+  "calibration": {
+    "players": 32,
+    "skipped": 0,
+    "input_hash": "4a9adfab47ad0b38d2ab4628aba2808248a49eb1b2bfebc64906c9b2400c8c8e",
+    "catalog": "551533bad5b6fddb629db678ed23a9a96dd8238337dae2acc2a6e31f7421dfb7",
+    "summary": {
+      "v1": {
+        "体力": {
+          "rows": 516,
+          "new": 316,
+          "full_lists": 24,
+          "empty_lists": 6
+        },
+        "手速": {
+          "rows": 515,
+          "new": 319,
+          "full_lists": 24,
+          "empty_lists": 5
+        },
+        "精度": {
+          "rows": 502,
+          "new": 318,
+          "full_lists": 22,
+          "empty_lists": 5
+        },
+        "节奏": {
+          "rows": 383,
+          "new": 178,
+          "full_lists": 16,
+          "empty_lists": 9
+        },
+        "复合": {
+          "rows": 381,
+          "new": 179,
+          "full_lists": 15,
+          "empty_lists": 7
+        }
+      },
+      "tight": {
+        "体力": {
+          "rows": 121,
+          "new": 74,
+          "full_lists": 1,
+          "empty_lists": 7
+        },
+        "手速": {
+          "rows": 156,
+          "new": 81,
+          "full_lists": 3,
+          "empty_lists": 13
+        },
+        "爆发": {
+          "rows": 182,
+          "new": 97,
+          "full_lists": 4,
+          "empty_lists": 12
+        },
+        "精度": {
+          "rows": 384,
+          "new": 238,
+          "full_lists": 18,
+          "empty_lists": 7
+        },
+        "节奏": {
+          "rows": 106,
+          "new": 72,
+          "full_lists": 0,
+          "empty_lists": 14
+        },
+        "复合": {
+          "rows": 187,
+          "new": 112,
+          "full_lists": 2,
+          "empty_lists": 16
+        }
+      },
+      "middle": {
+        "体力": {
+          "rows": 340,
+          "new": 196,
+          "full_lists": 6,
+          "empty_lists": 6
+        },
+        "手速": {
+          "rows": 290,
+          "new": 158,
+          "full_lists": 10,
+          "empty_lists": 11
+        },
+        "爆发": {
+          "rows": 272,
+          "new": 173,
+          "full_lists": 8,
+          "empty_lists": 8
+        },
+        "精度": {
+          "rows": 428,
+          "new": 288,
+          "full_lists": 19,
+          "empty_lists": 7
+        },
+        "节奏": {
+          "rows": 245,
+          "new": 153,
+          "full_lists": 5,
+          "empty_lists": 11
+        },
+        "复合": {
+          "rows": 303,
+          "new": 159,
+          "full_lists": 13,
+          "empty_lists": 14
+        }
+      },
+      "wide": {
+        "体力": {
+          "rows": 426,
+          "new": 267,
+          "full_lists": 18,
+          "empty_lists": 6
+        },
+        "手速": {
+          "rows": 334,
+          "new": 193,
+          "full_lists": 15,
+          "empty_lists": 9
+        },
+        "爆发": {
+          "rows": 351,
+          "new": 230,
+          "full_lists": 13,
+          "empty_lists": 7
+        },
+        "精度": {
+          "rows": 448,
+          "new": 306,
+          "full_lists": 21,
+          "empty_lists": 7
+        },
+        "节奏": {
+          "rows": 321,
+          "new": 193,
+          "full_lists": 13,
+          "empty_lists": 9
+        },
+        "复合": {
+          "rows": 325,
+          "new": 181,
+          "full_lists": 15,
+          "empty_lists": 14
+        }
+      },
+      "selected": {
+        "体力": {
+          "rows": 426,
+          "new": 267,
+          "full_lists": 18,
+          "empty_lists": 6
+        },
+        "手速": {
+          "rows": 334,
+          "new": 193,
+          "full_lists": 15,
+          "empty_lists": 9
+        },
+        "爆发": {
+          "rows": 351,
+          "new": 230,
+          "full_lists": 13,
+          "empty_lists": 7
+        },
+        "精度": {
+          "rows": 428,
+          "new": 288,
+          "full_lists": 19,
+          "empty_lists": 7
+        },
+        "节奏": {
+          "rows": 321,
+          "new": 193,
+          "full_lists": 13,
+          "empty_lists": 9
+        },
+        "复合": {
+          "rows": 303,
+          "new": 159,
+          "full_lists": 13,
+          "empty_lists": 14
+        }
+      }
+    },
+    "examples": {
+      "tight": {
+        "体力": {
+          "新": [
+            "今天是太鼓日",
+            4
+          ],
+          "旧": [
+            "樱花烂漫",
+            4
+          ]
+        },
+        "手速": {
+          "新": [
+            "KAZE NO FANTASY",
+            4
+          ],
+          "旧": [
+            "须佐之男",
+            4
+          ]
+        },
+        "爆发": {
+          "新": [
+            "隔壁的龙猫",
+            4
+          ],
+          "旧": [
+            "亲亲卡农",
+            4
+          ]
+        },
+        "精度": {
+          "新": [
+            "今天是太鼓日",
+            4
+          ],
+          "旧": [
+            "像神一样啊",
+            4
+          ]
+        },
+        "节奏": {
+          "新": [
+            "We Are!",
+            4
+          ],
+          "旧": [
+            "花音反拍子",
+            4
+          ]
+        },
+        "复合": {
+          "新": [
+            "MATSURI D/A",
+            4
+          ],
+          "旧": [
+            "M.S.S.Planet",
+            4
+          ]
+        }
+      },
+      "middle": {
+        "体力": {
+          "新": [
+            "Dramaturgy",
+            4
+          ],
+          "旧": [
+            "樱花烂漫",
+            4
+          ]
+        },
+        "手速": {
+          "新": [
+            "I wonder",
+            4
+          ],
+          "旧": [
+            "Kyu-kurarin",
+            4
+          ]
+        },
+        "爆发": {
+          "新": [
+            "崖上的波妞",
+            4
+          ],
+          "旧": [
+            "Time Traveler",
+            4
+          ]
+        },
+        "精度": {
+          "新": [
+            "SHINAKO WORLD",
+            4
+          ],
+          "旧": [
+            "像神一样啊",
+            4
+          ]
+        },
+        "节奏": {
+          "新": [
+            "SHINAKO WORLD",
+            4
+          ],
+          "旧": [
+            "虹色·梦色·太鼓色",
+            4
+          ]
+        },
+        "复合": {
+          "新": [
+            "KOKODOKO? 或许是DOKKA岛呢!",
+            4
+          ],
+          "旧": [
+            "Watashino Ichiban Kawaii Tokoro",
+            4
+          ]
+        }
+      },
+      "wide": {
+        "体力": {
+          "新": [
+            "Dramaturgy",
+            4
+          ],
+          "旧": [
+            "樱花烂漫",
+            4
+          ]
+        },
+        "手速": {
+          "新": [
+            "I wonder",
+            4
+          ],
+          "旧": [
+            "Kyu-kurarin",
+            4
+          ]
+        },
+        "爆发": {
+          "新": [
+            "崖上的波妞",
+            4
+          ],
+          "旧": [
+            "Time Traveler",
+            4
+          ]
+        },
+        "精度": {
+          "新": [
+            "SHINAKO WORLD",
+            4
+          ],
+          "旧": [
+            "像神一样啊",
+            4
+          ]
+        },
+        "节奏": {
+          "新": [
+            "SHINAKO WORLD",
+            4
+          ],
+          "旧": [
+            "虹色·梦色·太鼓色",
+            4
+          ]
+        },
+        "复合": {
+          "新": [
+            "KOKODOKO? 或许是DOKKA岛呢!",
+            4
+          ],
+          "旧": [
+            "Watashino Ichiban Kawaii Tokoro",
+            4
+          ]
+        }
+      },
+      "selected": {
+        "体力": {
+          "新": [
+            "Dramaturgy",
+            4
+          ],
+          "旧": [
+            "樱花烂漫",
+            4
+          ]
+        },
+        "手速": {
+          "新": [
+            "I wonder",
+            4
+          ],
+          "旧": [
+            "Kyu-kurarin",
+            4
+          ]
+        },
+        "爆发": {
+          "新": [
+            "崖上的波妞",
+            4
+          ],
+          "旧": [
+            "Time Traveler",
+            4
+          ]
+        },
+        "精度": {
+          "新": [
+            "SHINAKO WORLD",
+            4
+          ],
+          "旧": [
+            "像神一样啊",
+            4
+          ]
+        },
+        "节奏": {
+          "新": [
+            "SHINAKO WORLD",
+            4
+          ],
+          "旧": [
+            "虹色·梦色·太鼓色",
+            4
+          ]
+        },
+        "复合": {
+          "新": [
+            "KOKODOKO? 或许是DOKKA岛呢!",
+            4
+          ],
+          "旧": [
+            "Watashino Ichiban Kawaii Tokoro",
+            4
+          ]
+        }
+      }
+    }
+  },
+  "previous_review": {
+    "players": 16,
+    "skipped": 32,
+    "input_hash": "00a2537c98afad63cc323407dcaf9e2a6ea1194fb16ca58c7254f2b76e8c4601",
+    "catalog": "551533bad5b6fddb629db678ed23a9a96dd8238337dae2acc2a6e31f7421dfb7",
+    "summary": {
+      "v1": {
+        "体力": {
+          "rows": 300,
+          "new": 174,
+          "full_lists": 15,
+          "empty_lists": 1
+        },
+        "手速": {
+          "rows": 293,
+          "new": 170,
+          "full_lists": 14,
+          "empty_lists": 1
+        },
+        "精度": {
+          "rows": 289,
+          "new": 183,
+          "full_lists": 14,
+          "empty_lists": 1
+        },
+        "节奏": {
+          "rows": 250,
+          "new": 109,
+          "full_lists": 9,
+          "empty_lists": 1
+        },
+        "复合": {
+          "rows": 258,
+          "new": 124,
+          "full_lists": 11,
+          "empty_lists": 1
+        }
+      },
+      "tight": {
+        "体力": {
+          "rows": 82,
+          "new": 69,
+          "full_lists": 0,
+          "empty_lists": 1
+        },
+        "手速": {
+          "rows": 98,
+          "new": 59,
+          "full_lists": 3,
+          "empty_lists": 3
+        },
+        "爆发": {
+          "rows": 102,
+          "new": 71,
+          "full_lists": 2,
+          "empty_lists": 3
+        },
+        "精度": {
+          "rows": 237,
+          "new": 148,
+          "full_lists": 11,
+          "empty_lists": 1
+        },
+        "节奏": {
+          "rows": 43,
+          "new": 38,
+          "full_lists": 0,
+          "empty_lists": 3
+        },
+        "复合": {
+          "rows": 73,
+          "new": 47,
+          "full_lists": 0,
+          "empty_lists": 6
+        }
+      },
+      "middle": {
+        "体力": {
+          "rows": 233,
+          "new": 172,
+          "full_lists": 6,
+          "empty_lists": 1
+        },
+        "手速": {
+          "rows": 168,
+          "new": 111,
+          "full_lists": 5,
+          "empty_lists": 3
+        },
+        "爆发": {
+          "rows": 166,
+          "new": 117,
+          "full_lists": 4,
+          "empty_lists": 2
+        },
+        "精度": {
+          "rows": 269,
+          "new": 172,
+          "full_lists": 11,
+          "empty_lists": 1
+        },
+        "节奏": {
+          "rows": 134,
+          "new": 105,
+          "full_lists": 1,
+          "empty_lists": 2
+        },
+        "复合": {
+          "rows": 162,
+          "new": 111,
+          "full_lists": 5,
+          "empty_lists": 4
+        }
+      },
+      "wide": {
+        "体力": {
+          "rows": 276,
+          "new": 190,
+          "full_lists": 13,
+          "empty_lists": 1
+        },
+        "手速": {
+          "rows": 213,
+          "new": 143,
+          "full_lists": 9,
+          "empty_lists": 1
+        },
+        "爆发": {
+          "rows": 202,
+          "new": 142,
+          "full_lists": 8,
+          "empty_lists": 2
+        },
+        "精度": {
+          "rows": 283,
+          "new": 182,
+          "full_lists": 14,
+          "empty_lists": 1
+        },
+        "节奏": {
+          "rows": 198,
+          "new": 134,
+          "full_lists": 7,
+          "empty_lists": 1
+        },
+        "复合": {
+          "rows": 202,
+          "new": 135,
+          "full_lists": 8,
+          "empty_lists": 3
+        }
+      },
+      "selected": {
+        "体力": {
+          "rows": 276,
+          "new": 190,
+          "full_lists": 13,
+          "empty_lists": 1
+        },
+        "手速": {
+          "rows": 213,
+          "new": 143,
+          "full_lists": 9,
+          "empty_lists": 1
+        },
+        "爆发": {
+          "rows": 202,
+          "new": 142,
+          "full_lists": 8,
+          "empty_lists": 2
+        },
+        "精度": {
+          "rows": 269,
+          "new": 172,
+          "full_lists": 11,
+          "empty_lists": 1
+        },
+        "节奏": {
+          "rows": 198,
+          "new": 134,
+          "full_lists": 7,
+          "empty_lists": 1
+        },
+        "复合": {
+          "rows": 162,
+          "new": 111,
+          "full_lists": 5,
+          "empty_lists": 4
+        }
+      }
+    },
+    "examples": {
+      "tight": {
+        "体力": {
+          "新": [
+            "phony",
+            4
+          ],
+          "旧": [
+            "Angel Dream",
+            5
+          ]
+        },
+        "手速": {
+          "新": [
+            "On-Party!",
+            4
+          ],
+          "旧": [
+            "天狗配乐",
+            4
+          ]
+        },
+        "爆发": {
+          "新": [
+            "Dramaturgy",
+            4
+          ],
+          "旧": [
+            "MAO-u",
+            4
+          ]
+        },
+        "精度": {
+          "新": [
+            "Dance Hall",
+            4
+          ],
+          "旧": [
+            "Mezase Pokémon Master -20th Anniversary-",
+            4
+          ]
+        },
+        "节奏": {
+          "新": [
+            "今天是太鼓日",
+            4
+          ],
+          "旧": [
+            "踊",
+            4
+          ]
+        },
+        "复合": {
+          "新": [
+            "软软战车",
+            4
+          ],
+          "旧": [
+            "再怎么吃再怎么吃",
+            4
+          ]
+        }
+      },
+      "middle": {
+        "体力": {
+          "新": [
+            "phony",
+            4
+          ],
+          "旧": [
+            "Angel Dream",
+            5
+          ]
+        },
+        "手速": {
+          "新": [
+            "On-Party!",
+            4
+          ],
+          "旧": [
+            "太阳系DISCO",
+            4
+          ]
+        },
+        "爆发": {
+          "新": [
+            "Dramaturgy",
+            4
+          ],
+          "旧": [
+            "大多罗捌伍伍壹",
+            4
+          ]
+        },
+        "精度": {
+          "新": [
+            "Dance Hall",
+            4
+          ],
+          "旧": [
+            "Mezase Pokémon Master -20th Anniversary-",
+            4
+          ]
+        },
+        "节奏": {
+          "新": [
+            "今天是太鼓日",
+            4
+          ],
+          "旧": [
+            "Kyu-kurarin",
+            4
+          ]
+        },
+        "复合": {
+          "新": [
+            "软软战车",
+            4
+          ],
+          "旧": [
+            "再怎么吃再怎么吃",
+            4
+          ]
+        }
+      },
+      "wide": {
+        "体力": {
+          "新": [
+            "月隐於丛云花散於风",
+            4
+          ],
+          "旧": [
+            "愿望便是希望者",
+            4
+          ]
+        },
+        "手速": {
+          "新": [
+            "On-Party!",
+            4
+          ],
+          "旧": [
+            "太阳系DISCO",
+            4
+          ]
+        },
+        "爆发": {
+          "新": [
+            "Dramaturgy",
+            4
+          ],
+          "旧": [
+            "大多罗捌伍伍壹",
+            4
+          ]
+        },
+        "精度": {
+          "新": [
+            "Dance Hall",
+            4
+          ],
+          "旧": [
+            "Mezase Pokémon Master -20th Anniversary-",
+            4
+          ]
+        },
+        "节奏": {
+          "新": [
+            "今天是太鼓日",
+            4
+          ],
+          "旧": [
+            "Hai Yorokonde",
+            5
+          ]
+        },
+        "复合": {
+          "新": [
+            "软软战车",
+            4
+          ],
+          "旧": [
+            "SHINING☆ABRACADABRA",
+            4
+          ]
+        }
+      },
+      "selected": {
+        "体力": {
+          "新": [
+            "月隐於丛云花散於风",
+            4
+          ],
+          "旧": [
+            "愿望便是希望者",
+            4
+          ]
+        },
+        "手速": {
+          "新": [
+            "On-Party!",
+            4
+          ],
+          "旧": [
+            "太阳系DISCO",
+            4
+          ]
+        },
+        "爆发": {
+          "新": [
+            "Dramaturgy",
+            4
+          ],
+          "旧": [
+            "大多罗捌伍伍壹",
+            4
+          ]
+        },
+        "精度": {
+          "新": [
+            "Dance Hall",
+            4
+          ],
+          "旧": [
+            "Mezase Pokémon Master -20th Anniversary-",
+            4
+          ]
+        },
+        "节奏": {
+          "新": [
+            "今天是太鼓日",
+            4
+          ],
+          "旧": [
+            "Hai Yorokonde",
+            5
+          ]
+        },
+        "复合": {
+          "新": [
+            "软软战车",
+            4
+          ],
+          "旧": [
+            "再怎么吃再怎么吃",
+            4
+          ]
+        }
+      }
+    }
+  }
+}

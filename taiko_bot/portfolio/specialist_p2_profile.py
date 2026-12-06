@@ -57,13 +57,16 @@ def diagnose(v1_axes, v2_axes):
     return result
 
 
-def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_complex=False):
+def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_complex=False, prepared=None):
     from sakura_taiko_core.parser.v2_dataset import parse_v2_dataset_csv
     from sakura_taiko_core.rating import v2
     from sakura_taiko_core.score.v2 import compute_all_v2_from_userdata_records
-    dataset = parse_v2_dataset_csv(Path(v2_csv).read_text(encoding='utf-8-sig'),loaded_at_monotonic=0)
-    stats = compute_all_v2_from_userdata_records(current['songs'], song_map=dataset.song_map,
-                                                  profile=PROFILE, default_ids=defaults)
+    if prepared is not None:
+        dataset, stats = prepared.dataset, prepared.stats
+    else:
+        dataset = parse_v2_dataset_csv(Path(v2_csv).read_text(encoding='utf-8-sig'),loaded_at_monotonic=0)
+        stats = compute_all_v2_from_userdata_records(current['songs'], song_map=dataset.song_map,
+                                                      profile=PROFILE, default_ids=defaults)
     # Native Top20 below the compensation threshold is exactly weighted A.
     # Above it use Core's full-score reference on the published constants index.
     # Avoid evaluating that complete reference when the player's axes cannot use it.
@@ -78,8 +81,9 @@ def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_co
         official=v2.compute_dim_topN_means_v2(stats,full_score_refs=refs)
         overall = v2.aggregate_topN_value_v2(stats, 'AI_rating', 20, full_score_refs=refs)
     reference = sorted(stats, key=lambda s:s.AI_rating, reverse=True)[:20]
+    extra = {'singleAxisInputs': prepared} if prepared is not None else {}
     if len(reference)<20:
-        return {}, {}, {}, dict(revision=dataset.revision, official=official, ratingV2=overall)
+        return {}, {}, {}, dict(revision=dataset.revision, official=official, ratingV2=overall, **extra)
     reference_accuracy = median(s.accuracy for s in reference)
     reference_bad = median(s.bad_rate for s in reference)
     stat_map = {(s.song_id,s.level):s for s in stats}
@@ -129,7 +133,7 @@ def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_co
     return center_gaps(axes,official,{d:p[0] for d,p in V2_AXES.items()}),rows,ranked,dict(
         revision=dataset.revision, official=official, ratingV2=overall, nativeProfile=PROFILE, nativeResultCount=len(stats),
         referenceAccuracy=reference_accuracy, referenceBadRate=reference_bad,
-        specialist='原生 V2 单谱六轴，以个人 Top20 实绩建立逐轴练习需求检索；手速与爆发独立。')
+        **extra, specialist='原生 V2 单谱六轴，以个人 Top20 实绩建立逐轴练习需求检索；手速与爆发独立。')
 
 
 def profiles(current, rating_path, v2_csv, charts, legacy, changes):

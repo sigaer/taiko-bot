@@ -34,7 +34,7 @@ def window_for(dimension):
     return MIDDLE if dimension in ("精度", "复合") else WIDE
 
 
-def candidates(records, songs, available, defaults, profile, dimension):
+def candidates(records, songs, available, defaults, profile, dimension, *, results=None):
     attr = V2_COL_TO_ATTR[dimension]
 
     def identity(key):
@@ -47,10 +47,11 @@ def candidates(records, songs, available, defaults, profile, dimension):
             played.add(identity((int(record["song_no"]), int(record["level"]))))
         except (TypeError, ValueError, KeyError):
             continue
-    results = compute_all_v2_from_userdata_records(
-        records, song_map=songs, default_ids=defaults, profile=profile
-    )
-    results.sort(key=lambda r: (-getattr(r, attr), r.song_id, r.level))
+    if results is None:
+        results = compute_all_v2_from_userdata_records(
+            records, song_map=songs, default_ids=defaults, profile=profile
+        )
+    results = sorted(results, key=lambda r: (-getattr(r, attr), r.song_id, r.level))
     top = results[:20]
     if not top:
         return RecommendationResult([], EmptyReason.NO_SCORES)
