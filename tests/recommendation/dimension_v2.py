@@ -29,6 +29,7 @@ def smoke(root, profile):
         for item in merged:
             row = dict.fromkeys(REQUIRED_DATASET_FIELDS, 8)
             writer.writerow(dict(row, id=item['id'], title=item['song_name'], difficulty='oni', totalNotes=100))
+        writer.writerow(dict(row, id=146, title="Zero complex", difficulty="hard", totalNotes=100, complex=0))
     records = [dict(song_no=i, level=4, good_cnt=99 if i < 120 else 83, ng_cnt=1)
                for i in range(100, 125)]
     import nonebot
@@ -48,19 +49,26 @@ def smoke(root, profile):
     with patch.object(taikob_v2_data, 'load_v2_snapshot', return_value=snapshot):
         for axis in V2_DIM_COLUMNS:
             request = bot.parse(f'推荐歌曲 v2 {axis} 6')
-            rows = bot.dimension_rec.recommend(records, request, profile)
+            rows = bot.dimension_rec.recommend(records, request, profile).rows
             assert len(rows) == 6 and sum(r['is_unplayed'] for r in rows) == 3, axis
             assert all(r['song_id'] >= 120 for r in rows)
             if axis == '爆发':
                 prepared = bot.prepare_result(request, private, None)
                 assert bot.execute_recommendation(prepared).payload.startswith(b'\x89PNG')
         private.current = {'songs': []}
-        assert bot.execute_recommendation(bot.prepare_result(request, private, None)).kind == 'text'
+        reply = bot.execute_recommendation(bot.prepare_result(request, private, None))
+        assert (reply.kind, reply.payload) == ('text', '还没有能计入 V2 的成绩。')
+        private.current = {'songs': [dict(song_no=146, level=3, good_cnt=78, ng_cnt=5)]}
+        reply = bot.execute_recommendation(bot.prepare_result(request, private, None))
+        assert (reply.kind, reply.payload) == ('text', '从这些成绩还看不出你的复合水平。')
+        private.current = {'songs': [dict(song_no=i, level=4, good_cnt=100) for i in range(100, 145)]}
+        reply = bot.execute_recommendation(bot.prepare_result(request, private, None))
+        assert (reply.kind, reply.payload) == ('text', '暂时没有复合难度相近的谱面。')
     # An unrateable play must not reappear as a discovery under its duplicate ID.
     pool = candidates(records + [dict(song_no=200, level=4)], snapshot.song_map,
                       {(126, 4), (127, 4)}, {200: 126, 126: 126},
                       'v2-center-20261010', '体力')
-    assert [r['song_id'] for r in select(pool, 50, WIDE)] == [127]
+    assert [r['song_id'] for r in select(pool, 50, WIDE).rows] == [127]
 
 
 if __name__ == '__main__':

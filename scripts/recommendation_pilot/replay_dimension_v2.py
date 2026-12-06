@@ -65,7 +65,7 @@ def run(root, count, skip=0):
                 record('v1', axis, old)
             pool = candidates(records, dataset.song_map, available, defaults, "v2-center-20261010", axis)
             for name, window in {**WINDOWS, "selected": window_for(axis)}.items():
-                rows = select(pool, 20, window)
+                rows = select(pool, 20, window).rows
                 record(name, axis, rows)
                 sample = examples.setdefault(name, {}).setdefault(axis, {})
                 for row in rows:

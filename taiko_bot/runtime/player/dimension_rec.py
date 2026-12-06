@@ -5,12 +5,20 @@ import re
 from sakura_taiko_core.rating.v2 import V2_DIM_COLUMNS
 from taiko_application.commands import CommandResult
 from taiko_application.commands.recommendation import RecommendationRequest
-from taiko_bot.dimension_recommendation import candidates, select, window_for
+from taiko_bot.dimension_recommendation import EmptyReason, candidates, select, window_for
 
 
 @dataclass(frozen=True)
 class DimensionRequest(RecommendationRequest):
     """A recommendation explicitly requested on a native V2 axis."""
+
+
+def empty_message(reason, dimension):
+    return {
+        EmptyReason.NO_SCORES: "还没有能计入 V2 的成绩。",
+        EmptyReason.NO_REFERENCE: f"从这些成绩还看不出你的{dimension}水平。",
+        EmptyReason.NO_MATCH: f"暂时没有{dimension}难度相近的谱面。",
+    }[reason]
 
 
 def parse_v2(tail):

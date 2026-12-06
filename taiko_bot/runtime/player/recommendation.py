@@ -61,9 +61,11 @@ def prepare_result(request, private, provider):
             result = target.compute_target_recommendations_from_userdata(current, request.target_key,
                                                                           star_filter=request.star_filter)
         elif isinstance(request, dimension_rec.DimensionRequest):
-            rows = dimension_rec.recommend(current['songs'], request, PROFILE)
-            if not rows:
-                return PreparedRecommendationCommand(request, target_message="当前成绩和可用曲库中没有匹配该 V2 维度的候选谱面。")
+            result = dimension_rec.recommend(current['songs'], request, PROFILE)
+            if result.empty_reason is not None:
+                message = dimension_rec.empty_message(result.empty_reason, request.dimension)
+                return PreparedRecommendationCommand(request, target_message=message)
+            rows = result.rows
         else:
             rows = module.compute_recommendations_from_records(current['songs'],
                 best_key=request.basis, limit=request.limit)

@@ -1,9 +1,22 @@
 """Explicit V2 dimension recommendations at the player's reference performance."""
 from dataclasses import dataclass
+from enum import Enum
 from statistics import median
 
 from sakura_taiko_core.rating.v2 import V2_COL_TO_ATTR, _calculate_v2_from_chart
 from sakura_taiko_core.score.v2 import compute_all_v2_from_userdata_records
+
+
+class EmptyReason(Enum):
+    NO_SCORES = "no_scores"
+    NO_REFERENCE = "no_reference"
+    NO_MATCH = "no_match"
+
+
+@dataclass(frozen=True)
+class RecommendationResult:
+    rows: list[dict]
+    empty_reason: EmptyReason | None = None
 
 
 @dataclass(frozen=True)
@@ -40,7 +53,7 @@ def candidates(records, songs, available, defaults, profile, dimension):
     results.sort(key=lambda r: (-getattr(r, attr), r.song_id, r.level))
     top = results[:20]
     if not top:
-        return []
+        return RecommendationResult([], EmptyReason.NO_SCORES)
     reference_acc = median(r.accuracy for r in top)
     reference_bad = median(r.bad_rate for r in top)
 
@@ -52,7 +65,7 @@ def candidates(records, songs, available, defaults, profile, dimension):
     reference = median(getattr(r, attr) for r in refs)
     overall = median(r.AI_rating for r in refs)
     if reference <= 0 or overall <= 0:
-        return []
+        return RecommendationResult([], EmptyReason.NO_REFERENCE)
     excluded = {identity((r.song_id, r.level)) for r in top}
     actual = {identity((r.song_id, r.level)): r for r in results}
     rows = []
@@ -75,14 +88,18 @@ def candidates(records, songs, available, defaults, profile, dimension):
                          song_indicator=indicator, reference_indicator=reference,
                          indicator_deviation_percent=deviation, overall_ratio=result.AI_rating / overall,
                          recommend_score=abs(deviation) - min(headroom, .05)))
-    return rows
+    return RecommendationResult(rows)
 
 
-def select(rows, limit, window):
-    eligible = sorted((r for r in rows if -window.below <= r["indicator_deviation_percent"]
+def select(pool, limit, window):
+    if pool.empty_reason is not None:
+        return pool
+    eligible = sorted((r for r in pool.rows if -window.below <= r["indicator_deviation_percent"]
                        <= window.above and r["overall_ratio"] <= 1 + window.overall_above),
                       key=lambda r: (r["recommend_score"], r["song_id"], r["level"]))
+    if not eligible:
+        return RecommendationResult([], EmptyReason.NO_MATCH)
     new = [r for r in eligible if r["is_unplayed"]]
     old = [r for r in eligible if not r["is_unplayed"]]
     take_new = min(len(new), max((limit + 1) // 2, limit - len(old)))
-    return new[:take_new] + old[:limit - take_new]
+    return RecommendationResult(new[:take_new] + old[:limit - take_new])
