@@ -61,6 +61,7 @@ class SpecialistTests(unittest.TestCase):
             with patch.object(spec, '_structure', return_value='局部高速段'):
                 action, = choose()
                 self.assertEqual(action['evidence']['confidence'], '有限')
+                self.assertEqual(action['kind'], 'train_high_speed_processing')
                 target['stars'] = 10
                 self.assertEqual(choose(), [])
                 target['stars'] = 7

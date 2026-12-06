@@ -52,6 +52,8 @@ def _v1_references(stats, axis, model, table, index, families, records, as_of):
 def _single(source, source_rows, ref, axis, label, charts, index, history, inputs, families):
     if not ref:
         return []
+    legacy_kind = 'train_' + axis
+    kind = 'train_high_speed_processing' if source == 'v1' and axis == 'speed' else legacy_kind
     results = []
     for rank, row in enumerate(source_rows, 1):
         song, level = row['song_id'], row['level']
@@ -69,7 +71,7 @@ def _single(source, source_rows, ref, axis, label, charts, index, history, input
         if source == 'v1' and (not row['is_in_strict_range'] or
                 (not row['is_unplayed'] and row['accuracy'] >= ref['medianAccuracy'])):
             continue
-        if any(h['kind'] == 'train_' + axis and h['status'] == 'REJECT' for h in history.get(cid, ())):
+        if any(h['kind'] in (kind, legacy_kind) and h['status'] == 'REJECT' for h in history.get(cid, ())):
             continue
         load = 1 + row['indicator_deviation_percent']
         if ref['families'] < 5 and (load > 1 or ref['accuracyMAD'] > .08):
@@ -100,7 +102,7 @@ def _single(source, source_rows, ref, axis, label, charts, index, history, input
                        originalRank=rank, originalScore=row['recommend_score'], referenceIndicator=row['reference_indicator'],
                        playState=play_state,
                        evidenceType='same-chart' if not row['is_unplayed'] else 'same-course-reference')
-        action = RecommendationAction('specialist', cid, 'train_' + axis,
+        action = RecommendationAction('specialist', cid, kind,
                                       '本谱有成绩记录' if not row['is_unplayed'] else '本次快照无对应实绩',
                                       '练习' + label + ' · ' + stage, reason,
                                       EvidenceBundle(ref['confidence'], '按个人单维参考表现匹配的专项练习', details))
