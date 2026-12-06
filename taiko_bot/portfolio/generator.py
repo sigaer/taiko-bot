@@ -8,6 +8,7 @@ from . import achievement_p2, flag, flag_fit, pb
 from .acceptance import digest
 from .catalog_material import load_material
 from .catalog_projection import current_structures
+from .cn_shelf import offered_stars
 from .composer import completed
 from .contracts import ChartContext, PlayerSnapshot
 from .crown import _count
@@ -33,10 +34,10 @@ def _records(current):
     return {c:r for c,r in rows.items() if c not in conflicts}, conflicts
 
 
-def _charts(index, catalog, records):
+def _charts(index, catalog, records, *, availability=offered_stars):
     from taiko_bot.recommendation_pilot.chart_identity_r19 import merge_family_ids
     from taiko_bot.runtime.player.center.recommendation_support.taiko_domain_adapter import identity_inputs
-    index = current_structures(index, catalog)
+    index = current_structures(index, catalog, availability=availability)
     for row in index.values():
         row.pop('routes', None)
         timing = row.get('timing', {})

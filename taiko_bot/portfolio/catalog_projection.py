@@ -3,9 +3,9 @@ from .cn_shelf import offered_stars
 from .inputs import read
 
 
-def charts_for(merged, raw):
+def charts_for(merged, raw, *, availability=offered_stars):
     metadata = {int(row['id']): row for row in merged}
-    for cid, stars in offered_stars(merged, raw).items():
+    for cid, stars in availability(merged, raw).items():
         _, song, _, course = cid.split(':')
         song, course = int(song), int(course)
         meta = metadata[song]
@@ -16,11 +16,11 @@ def charts_for(merged, raw):
                    path=meta.get('tja_path') or '')
 
 
-def current_structures(index, songs):
+def current_structures(index, songs, *, availability=offered_stars):
     """Withdraw only charts whose known semantics changed; never compare catalog hashes."""
     merged, raw = (read(songs / name) for name in ('song_data.json', 'song_data_raw.json'))
     result = {}
-    for chart in charts_for(merged, raw):
+    for chart in charts_for(merged, raw, availability=availability):
         row = index.get(chart['id'])
         if row is None or any(row.get(k) != chart[k] for k in ('song', 'course', 'stars')):
             continue
