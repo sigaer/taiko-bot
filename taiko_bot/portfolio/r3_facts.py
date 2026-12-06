@@ -9,8 +9,17 @@ VERSION = 'publication-facts-r3.1'
 ICONS = {'played': 0, 'silver': 1, 'gold': 2, 'dondaful': 3, 'donderfull': 3}
 
 
+def conflicting(raw, source):
+    if 'song_no' in raw and 'song_id' in raw and _count(raw,'song_id') != _count(raw,'song_no'):
+        return True
+    return (source == 'wahlap' and _count(raw, 'stage_cnt') == 0
+            and any((_count(raw, k) or 0) > 0 for k in SCORE_FIELDS))
+
+
 def record(raw, source):
     """Preserve independent measurements. Missing native facts remain absent."""
+    if conflicting(raw, source):
+        return {k:raw[k] for k in ('song_no', 'song_id', 'level') if k in raw}
     values = {k: _count(raw, k) for k in SCORE_FIELDS}
     rank = values['best_score_rank']
     if source != 'wahlap' and values['high_score'] == 0:
@@ -73,17 +82,13 @@ def project(current, player, at):
         duplicate = cid in seen and seen[cid] != raw
         seen[cid] = raw
         dates = [source_time(raw.get(k)) for k in ('highscore_datetime','update_datetime')]
-        mismatched = 'song_id' in raw and 'song_no' in raw and _count(raw,'song_id') != _count(raw,'song_no')
-        if duplicate or mismatched or any(t and t > at for t in dates):
+        if duplicate or conflicting(raw, source) or any(t and t > at for t in dates):
             conflicts.add(cid)
     normalized = {}
     for cid, raw in seen.items():
         if cid in conflicts:
             continue
         row = record(raw, source)
-        if source == 'wahlap' and row.get('stage_cnt') == 0 and any(row.get(k,0)>0 for k in SCORE_FIELDS):
-            conflicts.add(cid)
-            continue
         if 'song_no' not in row:
             row['song_no'] = _count(raw, 'song_id')
         normalized[cid] = row

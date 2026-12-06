@@ -36,6 +36,14 @@ class SourceFacts(unittest.TestCase):
         self.assertEqual(record(row,'wahlap')['clear_cnt'],0)
         self.assertNotIn('best_score_rank',record(row,'wahlap'))
 
+    def test_contradictory_row_has_no_achievement_fact(self):
+        row = dict(song_no=1, level=3, high_score=800000, stage_cnt=0)
+        self.assertNotIn('high_score', record(row, 'wahlap'))
+        current = dict(songs=[row], _meta={'source':'wahlap'})
+        rows, bad, _ = project(current, 'p', datetime.now(timezone.utc))
+        self.assertFalse(rows)
+        self.assertEqual(bad, {'song:1:course:3'})
+
     def test_catalog_courses(self):
         raw = [dict(id=2, shelf_status=0, level_1=1, level_2=3,level_5=10)]
         merged = [dict(raw[0],arcade_availability={'cn':{'status':'available','levels':{'1':1,'2':4}}})]
