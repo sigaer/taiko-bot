@@ -81,6 +81,9 @@ def replay(args):
                     material = r3_generator.compose(prepared, arm)
             elapsed = perf_counter() - started
             pool = material['candidatePool']
+            if arm == 'R3-M3':
+                from taiko_bot.portfolio.policy import current_evidence
+                pool, _ = current_evidence(pool, args.time.isoformat())
             active = batch_selection.select(pool, set())
             state = dict(activeIds=[a['actionId'] for a in active], invalidated=[])
             if arm == 'R3-M3':

@@ -1,0 +1,56 @@
+"""Reduce paired replay outputs to publishable counts, excluding account and Publication identifiers."""
+import argparse
+from collections import Counter
+from pathlib import Path
+import json
+
+ARMS = tuple(f'R3-M{i}' for i in range(4))
+MODULES = ('pb','flag','specialist','crown')
+
+
+def reduce(directory):
+    arms = {arm:{p.stem:json.loads(p.read_bytes()) for p in (directory/arm).glob('*.json')} for arm in ARMS}
+    labels = set(arms['R3-M0'])
+    if not labels or any(set(rows)!=labels for rows in arms.values()):
+        raise ValueError('incomplete paired arms')
+    out = {}
+    for label in sorted(labels):
+        cases = [arms[a][label] for a in ARMS]
+        if len({tuple(c[k] for k in ('fingerprint','decision','catalog')) for c in cases})!=1:
+            raise ValueError('paired inputs differ')
+        out[label]={}
+        for arm, case in zip(ARMS,cases):
+            out[label][arm] = {k:case[k] for k in ('portrait','modules','diagnostics','readyInA','repeatFamilies','checked')}
+        base, candidate = cases[0]['examples'],cases[3]['examples']
+        key=lambda a:(a['family'],a['module'],a['kind'],a['target'])
+        old, new = set(map(key,base)),set(map(key,candidate))
+        for name, rows, previous in [('removed',base,new),('added',candidate,old)]:
+            out[label]['R3-M3'][name]=dict(Counter(a['module']+'/'+a['kind'] for a in rows if key(a) not in previous))
+    return out
+
+
+def table(samples):
+    lines=['|画像|快照数|有练习 M0→M3|PB 个性化|FLAG 个性化|专项个性化|皇冠个性化|',
+           '|---|---:|---:|---:|---:|---:|---:|']
+    for group in ('完全新','初级','低活跃','成长','成熟','高阶'):
+        rows=[v for label,v in samples.items() if label.startswith(group)]
+        if not rows:
+            continue
+        def pair(metric):
+            return ' → '.join(f'{sum(metric(c[a]) for c in rows)}/{len(rows)}' for a in ('R3-M0','R3-M3'))
+        cells=[group,str(len(rows)),pair(lambda d:any(m['shown'] for m in d['modules'].values()))]
+        cells += [pair(lambda d:d['modules'][module]['personal']>0) for module in MODULES]
+        lines.append('| '+' | '.join(cells)+' |')
+    return '\n'.join(lines)
+
+
+if __name__=='__main__':
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('targeted',type=Path)
+    cli.add_argument('holdout',type=Path)
+    cli.add_argument('output',type=Path)
+    args=cli.parse_args()
+    results={k:reduce(getattr(args,k)) for k in ('targeted','holdout')}
+    args.output.write_text(json.dumps(results,ensure_ascii=False,indent=2)+'\n')
+    for key, cases in results.items():
+        print(key, table(cases), sep='\n')
