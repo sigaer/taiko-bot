@@ -1,0 +1,1489 @@
+{
+  "初级": {
+    "arms": {
+      "S0": {
+        "candidates": 0,
+        "families": 0,
+        "personalized": 0,
+        "adequateFamilies": false,
+        "sources": {},
+        "evidence": {},
+        "display": 0,
+        "displaySources": {},
+        "displayAxes": {},
+        "displayPracticeHistory": {},
+        "displayExamples": [],
+        "generationSeconds": 0.0009,
+        "shortlisted": {},
+        "qualified": {},
+        "qualifiedFamilies": {
+          "deep": 0
+        }
+      },
+      "S1": {
+        "candidates": 0,
+        "families": 0,
+        "personalized": 0,
+        "adequateFamilies": false,
+        "sources": {},
+        "evidence": {},
+        "display": 0,
+        "displaySources": {},
+        "displayAxes": {},
+        "displayPracticeHistory": {},
+        "displayExamples": [],
+        "generationSeconds": 0.0239,
+        "shortlisted": {},
+        "qualified": {},
+        "qualifiedFamilies": {
+          "v1": 0
+        }
+      },
+      "S2": {
+        "candidates": 0,
+        "families": 0,
+        "personalized": 0,
+        "adequateFamilies": false,
+        "sources": {},
+        "evidence": {},
+        "display": 0,
+        "displaySources": {},
+        "displayAxes": {},
+        "displayPracticeHistory": {},
+        "displayExamples": [],
+        "generationSeconds": 0.0014,
+        "shortlisted": {},
+        "qualified": {},
+        "qualifiedFamilies": {
+          "v2": 0
+        }
+      },
+      "S3": {
+        "candidates": 0,
+        "families": 0,
+        "personalized": 0,
+        "adequateFamilies": false,
+        "sources": {},
+        "evidence": {},
+        "display": 0,
+        "displaySources": {},
+        "displayAxes": {},
+        "displayPracticeHistory": {},
+        "displayExamples": [],
+        "generationSeconds": 0.0082,
+        "shortlisted": {},
+        "qualified": {},
+        "qualifiedFamilies": {
+          "v1": 0,
+          "v2": 0
+        }
+      },
+      "S4": {
+        "candidates": 0,
+        "families": 0,
+        "personalized": 0,
+        "adequateFamilies": false,
+        "sources": {},
+        "evidence": {},
+        "display": 0,
+        "displaySources": {},
+        "displayAxes": {},
+        "displayPracticeHistory": {},
+        "displayExamples": [],
+        "generationSeconds": 0.0086,
+        "shortlisted": {},
+        "qualified": {},
+        "qualifiedFamilies": {
+          "deep": 0,
+          "v1": 0,
+          "v2": 0
+        }
+      },
+      "S5": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 0,
+        "adequateFamilies": false,
+        "sources": {
+          "public": 24
+        },
+        "evidence": {
+          "有限": 24
+        },
+        "display": 4,
+        "displaySources": {
+          "public": 4
+        },
+        "displayAxes": {
+          "complex": 3,
+          "rhythm": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 4
+        },
+        "displayExamples": [
+          {
+            "title": "OK I'm blue rat",
+            "goal": "练习基础复合",
+            "course": 4
+          },
+          {
+            "title": "诗讴兔摇荡兔",
+            "goal": "练习基础复合",
+            "course": 4
+          },
+          {
+            "title": "咯咯咯鬼太郎",
+            "goal": "练习基础节奏",
+            "course": 5
+          },
+          {
+            "title": "Ka.Ma.Se",
+            "goal": "练习基础复合",
+            "course": 5
+          }
+        ],
+        "generationSeconds": 0.2167,
+        "shortlisted": {},
+        "qualified": {},
+        "qualifiedFamilies": {
+          "deep": 0,
+          "v1": 0,
+          "v2": 0
+        }
+      }
+    },
+    "distinctFamilies": {
+      "S0+S1": 0,
+      "S0+S2": 0,
+      "S1+S2": 0
+    }
+  },
+  "成熟": {
+    "arms": {
+      "S0": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "deep": 24
+        },
+        "evidence": {
+          "中": 18,
+          "有限": 6
+        },
+        "display": 4,
+        "displaySources": {
+          "deep": 4
+        },
+        "displayAxes": {
+          "burst": 1,
+          "complex": 1,
+          "rhythm": 1,
+          "stamina": 1
+        },
+        "displayPracticeHistory": {
+          "direct": 3,
+          "similar": 1
+        },
+        "displayExamples": [
+          {
+            "title": "CYBERgenicALICE",
+            "goal": "练习爆发 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "快埼玉2000",
+            "goal": "练习复合 · 突破",
+            "course": 4
+          },
+          {
+            "title": "KAGUTSUCHI",
+            "goal": "练习节奏 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "Blue Rose Ruin",
+            "goal": "练习体力 · 进阶",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.0014,
+        "shortlisted": {},
+        "qualified": {
+          "deep:burst": 1,
+          "deep:complex": 11,
+          "deep:rhythm": 1,
+          "deep:stamina": 9,
+          "deep:speed": 2
+        },
+        "qualifiedFamilies": {
+          "deep": 24
+        }
+      },
+      "S1": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "v1": 24
+        },
+        "evidence": {
+          "中": 24
+        },
+        "display": 4,
+        "displaySources": {
+          "v1": 4
+        },
+        "displayAxes": {
+          "complex": 1,
+          "speed": 1,
+          "stamina": 1,
+          "accuracy_power": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 2,
+          "played": 2
+        },
+        "displayExamples": [
+          {
+            "title": "SHOUYU de Show you!",
+            "goal": "练习复合处理 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "Solitude Star",
+            "goal": "练习高速处理 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "冲破穹顶",
+            "goal": "练习体力 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "狂澜怒涛",
+            "goal": "练习精度力 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.0827,
+        "shortlisted": {
+          "v1:stamina": 50,
+          "v1:speed": 50,
+          "v1:accuracy_power": 50,
+          "v1:rhythm": 50,
+          "v1:complex": 50
+        },
+        "qualified": {
+          "v1:stamina": 19,
+          "v1:speed": 1,
+          "v1:accuracy_power": 19,
+          "v1:rhythm": 2,
+          "v1:complex": 15
+        },
+        "qualifiedFamilies": {
+          "v1": 51
+        }
+      },
+      "S2": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "v2": 24
+        },
+        "evidence": {
+          "中": 24
+        },
+        "display": 4,
+        "displaySources": {
+          "v2": 4
+        },
+        "displayAxes": {
+          "speed": 1,
+          "rhythm": 1,
+          "accuracy_power": 1,
+          "burst": 1
+        },
+        "displayPracticeHistory": {
+          "played": 2,
+          "unknown": 2
+        },
+        "displayExamples": [
+          {
+            "title": "Solitude Star",
+            "goal": "练习手速 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "红茶店「雨天」",
+            "goal": "练习节奏 · 巩固",
+            "course": 5
+          },
+          {
+            "title": "Honey Heartbeat ～10 Stars Mix～",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "Usseewa",
+            "goal": "练习爆发 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.2207,
+        "shortlisted": {
+          "v2:stamina": 50,
+          "v2:speed": 50,
+          "v2:burst": 50,
+          "v2:accuracy_power": 50,
+          "v2:rhythm": 48,
+          "v2:complex": 50
+        },
+        "qualified": {
+          "v2:stamina": 50,
+          "v2:speed": 2,
+          "v2:burst": 22,
+          "v2:accuracy_power": 22,
+          "v2:rhythm": 3,
+          "v2:complex": 50
+        },
+        "qualifiedFamilies": {
+          "v2": 143
+        }
+      },
+      "S3": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "v1": 12,
+          "v2": 12
+        },
+        "evidence": {
+          "中": 24
+        },
+        "display": 4,
+        "displaySources": {
+          "v1": 2,
+          "v2": 2
+        },
+        "displayAxes": {
+          "complex": 1,
+          "speed": 1,
+          "stamina": 1,
+          "accuracy_power": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 2,
+          "played": 2
+        },
+        "displayExamples": [
+          {
+            "title": "SHOUYU de Show you!",
+            "goal": "练习复合处理 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "Solitude Star",
+            "goal": "练习手速 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "冲破穹顶",
+            "goal": "练习体力 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "Violence Trigger",
+            "goal": "练习精度 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.3022,
+        "shortlisted": {
+          "v1:stamina": 50,
+          "v1:speed": 50,
+          "v1:accuracy_power": 50,
+          "v1:rhythm": 50,
+          "v1:complex": 50,
+          "v2:stamina": 50,
+          "v2:speed": 50,
+          "v2:burst": 50,
+          "v2:accuracy_power": 50,
+          "v2:rhythm": 48,
+          "v2:complex": 50
+        },
+        "qualified": {
+          "v1:stamina": 19,
+          "v1:speed": 1,
+          "v1:accuracy_power": 19,
+          "v1:rhythm": 2,
+          "v1:complex": 15,
+          "v2:stamina": 50,
+          "v2:speed": 2,
+          "v2:burst": 22,
+          "v2:accuracy_power": 22,
+          "v2:rhythm": 3,
+          "v2:complex": 50
+        },
+        "qualifiedFamilies": {
+          "v1": 51,
+          "v2": 143
+        }
+      },
+      "S4": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "deep": 8,
+          "v1": 8,
+          "v2": 8
+        },
+        "evidence": {
+          "中": 23,
+          "有限": 1
+        },
+        "display": 4,
+        "displaySources": {
+          "deep": 2,
+          "v1": 1,
+          "v2": 1
+        },
+        "displayAxes": {
+          "complex": 1,
+          "stamina": 1,
+          "speed": 1,
+          "rhythm": 1
+        },
+        "displayPracticeHistory": {
+          "direct": 2,
+          "unknown": 1,
+          "played": 1
+        },
+        "displayExamples": [
+          {
+            "title": "快埼玉2000",
+            "goal": "练习复合 · 突破",
+            "course": 4
+          },
+          {
+            "title": "冲破穹顶",
+            "goal": "练习体力 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "Solitude Star",
+            "goal": "练习手速 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "KAGUTSUCHI",
+            "goal": "练习节奏 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.3028,
+        "shortlisted": {
+          "v1:stamina": 50,
+          "v1:speed": 50,
+          "v1:accuracy_power": 50,
+          "v1:rhythm": 50,
+          "v1:complex": 50,
+          "v2:stamina": 50,
+          "v2:speed": 50,
+          "v2:burst": 50,
+          "v2:accuracy_power": 50,
+          "v2:rhythm": 48,
+          "v2:complex": 50
+        },
+        "qualified": {
+          "deep:burst": 1,
+          "deep:complex": 11,
+          "deep:rhythm": 1,
+          "deep:stamina": 9,
+          "deep:speed": 2,
+          "v1:stamina": 19,
+          "v1:speed": 1,
+          "v1:accuracy_power": 19,
+          "v1:rhythm": 2,
+          "v1:complex": 15,
+          "v2:stamina": 50,
+          "v2:speed": 2,
+          "v2:burst": 22,
+          "v2:accuracy_power": 22,
+          "v2:rhythm": 3,
+          "v2:complex": 50
+        },
+        "qualifiedFamilies": {
+          "deep": 24,
+          "v1": 51,
+          "v2": 143
+        }
+      },
+      "S5": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "deep": 8,
+          "v1": 8,
+          "v2": 8
+        },
+        "evidence": {
+          "中": 23,
+          "有限": 1
+        },
+        "display": 4,
+        "displaySources": {
+          "deep": 2,
+          "v1": 1,
+          "v2": 1
+        },
+        "displayAxes": {
+          "complex": 1,
+          "stamina": 1,
+          "speed": 1,
+          "rhythm": 1
+        },
+        "displayPracticeHistory": {
+          "direct": 2,
+          "unknown": 1,
+          "played": 1
+        },
+        "displayExamples": [
+          {
+            "title": "快埼玉2000",
+            "goal": "练习复合 · 突破",
+            "course": 4
+          },
+          {
+            "title": "冲破穹顶",
+            "goal": "练习体力 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "Solitude Star",
+            "goal": "练习手速 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "KAGUTSUCHI",
+            "goal": "练习节奏 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.3042,
+        "shortlisted": {
+          "v1:stamina": 50,
+          "v1:speed": 50,
+          "v1:accuracy_power": 50,
+          "v1:rhythm": 50,
+          "v1:complex": 50,
+          "v2:stamina": 50,
+          "v2:speed": 50,
+          "v2:burst": 50,
+          "v2:accuracy_power": 50,
+          "v2:rhythm": 48,
+          "v2:complex": 50
+        },
+        "qualified": {
+          "deep:burst": 1,
+          "deep:complex": 11,
+          "deep:rhythm": 1,
+          "deep:stamina": 9,
+          "deep:speed": 2,
+          "v1:stamina": 19,
+          "v1:speed": 1,
+          "v1:accuracy_power": 19,
+          "v1:rhythm": 2,
+          "v1:complex": 15,
+          "v2:stamina": 50,
+          "v2:speed": 2,
+          "v2:burst": 22,
+          "v2:accuracy_power": 22,
+          "v2:rhythm": 3,
+          "v2:complex": 50
+        },
+        "qualifiedFamilies": {
+          "deep": 24,
+          "v1": 51,
+          "v2": 143
+        }
+      }
+    },
+    "distinctFamilies": {
+      "S0+S1": 3,
+      "S0+S2": 12,
+      "S1+S2": 20
+    }
+  },
+  "低活跃": {
+    "arms": {
+      "S0": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "deep": 24
+        },
+        "evidence": {
+          "有限": 20,
+          "中": 4
+        },
+        "display": 4,
+        "displaySources": {
+          "deep": 4
+        },
+        "displayAxes": {
+          "burst": 2,
+          "accuracy_power": 1,
+          "complex": 1
+        },
+        "displayPracticeHistory": {
+          "similar": 3,
+          "direct": 1
+        },
+        "displayExamples": [
+          {
+            "title": "for Q",
+            "goal": "练习爆发 · 进阶",
+            "course": 5
+          },
+          {
+            "title": "Dance Robot Dance",
+            "goal": "练习精度 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "Destr0yer",
+            "goal": "练习爆发 · 进阶",
+            "course": 5
+          },
+          {
+            "title": "NAKED GLOW",
+            "goal": "练习复合 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.0015,
+        "shortlisted": {},
+        "qualified": {
+          "deep:burst": 8,
+          "deep:accuracy_power": 4,
+          "deep:complex": 4,
+          "deep:speed": 4,
+          "deep:stamina": 4
+        },
+        "qualifiedFamilies": {
+          "deep": 24
+        }
+      },
+      "S1": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "v1": 24
+        },
+        "evidence": {
+          "有限": 24
+        },
+        "display": 4,
+        "displaySources": {
+          "v1": 4
+        },
+        "displayAxes": {
+          "speed": 1,
+          "stamina": 1,
+          "complex": 1,
+          "rhythm": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 3,
+          "played": 1
+        },
+        "displayExamples": [
+          {
+            "title": "Aragami",
+            "goal": "练习高速处理 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "野蜂飞舞",
+            "goal": "练习体力 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "脑浆炸裂GIRL",
+            "goal": "练习复合处理 · 进阶",
+            "course": 5
+          },
+          {
+            "title": "咯咯咯鬼太郎",
+            "goal": "练习节奏处理 · 巩固",
+            "course": 5
+          }
+        ],
+        "generationSeconds": 0.0873,
+        "shortlisted": {
+          "v1:stamina": 50,
+          "v1:speed": 50,
+          "v1:accuracy_power": 50,
+          "v1:rhythm": 50,
+          "v1:complex": 50
+        },
+        "qualified": {
+          "v1:stamina": 26,
+          "v1:speed": 2,
+          "v1:accuracy_power": 3,
+          "v1:rhythm": 2,
+          "v1:complex": 25
+        },
+        "qualifiedFamilies": {
+          "v1": 57
+        }
+      },
+      "S2": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "v2": 24
+        },
+        "evidence": {
+          "有限": 24
+        },
+        "display": 4,
+        "displaySources": {
+          "v2": 4
+        },
+        "displayAxes": {
+          "rhythm": 1,
+          "speed": 1,
+          "complex": 1,
+          "burst": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 2,
+          "played": 2
+        },
+        "displayExamples": [
+          {
+            "title": "YURAME",
+            "goal": "练习节奏 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "Mopemope",
+            "goal": "练习手速 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "Crystal Hail",
+            "goal": "练习复合 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "夏龙 ～Karyu～",
+            "goal": "练习爆发 · 巩固",
+            "course": 5
+          }
+        ],
+        "generationSeconds": 0.2195,
+        "shortlisted": {
+          "v2:stamina": 50,
+          "v2:speed": 50,
+          "v2:burst": 50,
+          "v2:accuracy_power": 50,
+          "v2:rhythm": 50,
+          "v2:complex": 36
+        },
+        "qualified": {
+          "v2:stamina": 50,
+          "v2:speed": 6,
+          "v2:burst": 31,
+          "v2:accuracy_power": 1,
+          "v2:rhythm": 4,
+          "v2:complex": 36
+        },
+        "qualifiedFamilies": {
+          "v2": 106
+        }
+      },
+      "S3": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "v1": 12,
+          "v2": 12
+        },
+        "evidence": {
+          "有限": 24
+        },
+        "display": 4,
+        "displaySources": {
+          "v1": 2,
+          "v2": 2
+        },
+        "displayAxes": {
+          "speed": 1,
+          "burst": 1,
+          "complex": 1,
+          "stamina": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 2,
+          "played": 2
+        },
+        "displayExamples": [
+          {
+            "title": "Aragami",
+            "goal": "练习高速处理 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "夏龙 ～Karyu～",
+            "goal": "练习爆发 · 巩固",
+            "course": 5
+          },
+          {
+            "title": "脑浆炸裂GIRL",
+            "goal": "练习复合处理 · 进阶",
+            "course": 5
+          },
+          {
+            "title": "郢曲／晓暗",
+            "goal": "练习体力 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.3012,
+        "shortlisted": {
+          "v1:stamina": 50,
+          "v1:speed": 50,
+          "v1:accuracy_power": 50,
+          "v1:rhythm": 50,
+          "v1:complex": 50,
+          "v2:stamina": 50,
+          "v2:speed": 50,
+          "v2:burst": 50,
+          "v2:accuracy_power": 50,
+          "v2:rhythm": 50,
+          "v2:complex": 36
+        },
+        "qualified": {
+          "v1:stamina": 26,
+          "v1:speed": 2,
+          "v1:accuracy_power": 3,
+          "v1:rhythm": 2,
+          "v1:complex": 25,
+          "v2:stamina": 50,
+          "v2:speed": 6,
+          "v2:burst": 31,
+          "v2:accuracy_power": 1,
+          "v2:rhythm": 4,
+          "v2:complex": 36
+        },
+        "qualifiedFamilies": {
+          "v1": 57,
+          "v2": 106
+        }
+      },
+      "S4": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "deep": 8,
+          "v2": 8,
+          "v1": 8
+        },
+        "evidence": {
+          "有限": 23,
+          "中": 1
+        },
+        "display": 4,
+        "displaySources": {
+          "deep": 2,
+          "v2": 1,
+          "v1": 1
+        },
+        "displayAxes": {
+          "burst": 1,
+          "speed": 1,
+          "complex": 1,
+          "accuracy_power": 1
+        },
+        "displayPracticeHistory": {
+          "similar": 2,
+          "played": 1,
+          "unknown": 1
+        },
+        "displayExamples": [
+          {
+            "title": "for Q",
+            "goal": "练习爆发 · 进阶",
+            "course": 5
+          },
+          {
+            "title": "Mopemope",
+            "goal": "练习手速 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "脑浆炸裂GIRL",
+            "goal": "练习复合处理 · 进阶",
+            "course": 5
+          },
+          {
+            "title": "Dance Robot Dance",
+            "goal": "练习精度 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.3008,
+        "shortlisted": {
+          "v1:stamina": 50,
+          "v1:speed": 50,
+          "v1:accuracy_power": 50,
+          "v1:rhythm": 50,
+          "v1:complex": 50,
+          "v2:stamina": 50,
+          "v2:speed": 50,
+          "v2:burst": 50,
+          "v2:accuracy_power": 50,
+          "v2:rhythm": 50,
+          "v2:complex": 36
+        },
+        "qualified": {
+          "deep:burst": 8,
+          "deep:accuracy_power": 4,
+          "deep:complex": 4,
+          "deep:speed": 4,
+          "deep:stamina": 4,
+          "v1:stamina": 26,
+          "v1:speed": 2,
+          "v1:accuracy_power": 3,
+          "v1:rhythm": 2,
+          "v1:complex": 25,
+          "v2:stamina": 50,
+          "v2:speed": 6,
+          "v2:burst": 31,
+          "v2:accuracy_power": 1,
+          "v2:rhythm": 4,
+          "v2:complex": 36
+        },
+        "qualifiedFamilies": {
+          "deep": 24,
+          "v1": 57,
+          "v2": 106
+        }
+      },
+      "S5": {
+        "candidates": 24,
+        "families": 24,
+        "personalized": 24,
+        "adequateFamilies": true,
+        "sources": {
+          "deep": 8,
+          "v2": 8,
+          "v1": 8
+        },
+        "evidence": {
+          "有限": 23,
+          "中": 1
+        },
+        "display": 4,
+        "displaySources": {
+          "deep": 2,
+          "v2": 1,
+          "v1": 1
+        },
+        "displayAxes": {
+          "burst": 1,
+          "speed": 1,
+          "complex": 1,
+          "accuracy_power": 1
+        },
+        "displayPracticeHistory": {
+          "similar": 2,
+          "played": 1,
+          "unknown": 1
+        },
+        "displayExamples": [
+          {
+            "title": "for Q",
+            "goal": "练习爆发 · 进阶",
+            "course": 5
+          },
+          {
+            "title": "Mopemope",
+            "goal": "练习手速 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "脑浆炸裂GIRL",
+            "goal": "练习复合处理 · 进阶",
+            "course": 5
+          },
+          {
+            "title": "Dance Robot Dance",
+            "goal": "练习精度 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.3028,
+        "shortlisted": {
+          "v1:stamina": 50,
+          "v1:speed": 50,
+          "v1:accuracy_power": 50,
+          "v1:rhythm": 50,
+          "v1:complex": 50,
+          "v2:stamina": 50,
+          "v2:speed": 50,
+          "v2:burst": 50,
+          "v2:accuracy_power": 50,
+          "v2:rhythm": 50,
+          "v2:complex": 36
+        },
+        "qualified": {
+          "deep:burst": 8,
+          "deep:accuracy_power": 4,
+          "deep:complex": 4,
+          "deep:speed": 4,
+          "deep:stamina": 4,
+          "v1:stamina": 26,
+          "v1:speed": 2,
+          "v1:accuracy_power": 3,
+          "v1:rhythm": 2,
+          "v1:complex": 25,
+          "v2:stamina": 50,
+          "v2:speed": 6,
+          "v2:burst": 31,
+          "v2:accuracy_power": 1,
+          "v2:rhythm": 4,
+          "v2:complex": 36
+        },
+        "qualifiedFamilies": {
+          "deep": 24,
+          "v1": 57,
+          "v2": 106
+        }
+      }
+    },
+    "distinctFamilies": {
+      "S0+S1": 2,
+      "S0+S2": 7,
+      "S1+S2": 20
+    }
+  },
+  "成长": {
+    "arms": {
+      "S0": {
+        "candidates": 0,
+        "families": 0,
+        "personalized": 0,
+        "adequateFamilies": false,
+        "sources": {},
+        "evidence": {},
+        "display": 0,
+        "displaySources": {},
+        "displayAxes": {},
+        "displayPracticeHistory": {},
+        "displayExamples": [],
+        "generationSeconds": 0.0015,
+        "shortlisted": {},
+        "qualified": {},
+        "qualifiedFamilies": {
+          "deep": 0
+        }
+      },
+      "S1": {
+        "candidates": 7,
+        "families": 7,
+        "personalized": 7,
+        "adequateFamilies": true,
+        "sources": {
+          "v1": 7
+        },
+        "evidence": {
+          "有限": 7
+        },
+        "display": 4,
+        "displaySources": {
+          "v1": 4
+        },
+        "displayAxes": {
+          "accuracy_power": 3,
+          "complex": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 4
+        },
+        "displayExamples": [
+          {
+            "title": "王妃",
+            "goal": "练习精度力 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "闪亮亮银河",
+            "goal": "练习复合处理 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "喜欢我不就好了吗？",
+            "goal": "练习精度力 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "爱你",
+            "goal": "练习精度力 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.0509,
+        "shortlisted": {
+          "v1:stamina": 6,
+          "v1:speed": 20,
+          "v1:accuracy_power": 17,
+          "v1:rhythm": 8,
+          "v1:complex": 2
+        },
+        "qualified": {
+          "v1:stamina": 0,
+          "v1:speed": 0,
+          "v1:accuracy_power": 7,
+          "v1:rhythm": 0,
+          "v1:complex": 1
+        },
+        "qualifiedFamilies": {
+          "v1": 7
+        }
+      },
+      "S2": {
+        "candidates": 9,
+        "families": 9,
+        "personalized": 9,
+        "adequateFamilies": true,
+        "sources": {
+          "v2": 9
+        },
+        "evidence": {
+          "中": 9
+        },
+        "display": 4,
+        "displaySources": {
+          "v2": 4
+        },
+        "displayAxes": {
+          "accuracy_power": 4
+        },
+        "displayPracticeHistory": {
+          "unknown": 4
+        },
+        "displayExamples": [
+          {
+            "title": "GLORIOUS RO＠D",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "hololive ondo",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "Destr0yer",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "RPG",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.1645,
+        "shortlisted": {
+          "v2:stamina": 19,
+          "v2:speed": 2,
+          "v2:burst": 16,
+          "v2:accuracy_power": 15,
+          "v2:rhythm": 3,
+          "v2:complex": 0
+        },
+        "qualified": {
+          "v2:stamina": 0,
+          "v2:speed": 0,
+          "v2:burst": 0,
+          "v2:accuracy_power": 9,
+          "v2:rhythm": 0,
+          "v2:complex": 0
+        },
+        "qualifiedFamilies": {
+          "v2": 9
+        }
+      },
+      "S3": {
+        "candidates": 16,
+        "families": 16,
+        "personalized": 16,
+        "adequateFamilies": true,
+        "sources": {
+          "v2": 9,
+          "v1": 7
+        },
+        "evidence": {
+          "中": 9,
+          "有限": 7
+        },
+        "display": 4,
+        "displaySources": {
+          "v2": 2,
+          "v1": 2
+        },
+        "displayAxes": {
+          "accuracy_power": 3,
+          "complex": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 4
+        },
+        "displayExamples": [
+          {
+            "title": "GLORIOUS RO＠D",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "闪亮亮银河",
+            "goal": "练习复合处理 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "hololive ondo",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "王妃",
+            "goal": "练习精度力 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.2102,
+        "shortlisted": {
+          "v1:stamina": 6,
+          "v1:speed": 20,
+          "v1:accuracy_power": 17,
+          "v1:rhythm": 8,
+          "v1:complex": 2,
+          "v2:stamina": 19,
+          "v2:speed": 2,
+          "v2:burst": 16,
+          "v2:accuracy_power": 15,
+          "v2:rhythm": 3,
+          "v2:complex": 0
+        },
+        "qualified": {
+          "v1:stamina": 0,
+          "v1:speed": 0,
+          "v1:accuracy_power": 7,
+          "v1:rhythm": 0,
+          "v1:complex": 1,
+          "v2:stamina": 0,
+          "v2:speed": 0,
+          "v2:burst": 0,
+          "v2:accuracy_power": 9,
+          "v2:rhythm": 0,
+          "v2:complex": 0
+        },
+        "qualifiedFamilies": {
+          "v1": 7,
+          "v2": 9
+        }
+      },
+      "S4": {
+        "candidates": 16,
+        "families": 16,
+        "personalized": 16,
+        "adequateFamilies": true,
+        "sources": {
+          "v2": 9,
+          "v1": 7
+        },
+        "evidence": {
+          "中": 9,
+          "有限": 7
+        },
+        "display": 4,
+        "displaySources": {
+          "v2": 2,
+          "v1": 2
+        },
+        "displayAxes": {
+          "accuracy_power": 3,
+          "complex": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 4
+        },
+        "displayExamples": [
+          {
+            "title": "GLORIOUS RO＠D",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "闪亮亮银河",
+            "goal": "练习复合处理 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "hololive ondo",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "王妃",
+            "goal": "练习精度力 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.2107,
+        "shortlisted": {
+          "v1:stamina": 6,
+          "v1:speed": 20,
+          "v1:accuracy_power": 17,
+          "v1:rhythm": 8,
+          "v1:complex": 2,
+          "v2:stamina": 19,
+          "v2:speed": 2,
+          "v2:burst": 16,
+          "v2:accuracy_power": 15,
+          "v2:rhythm": 3,
+          "v2:complex": 0
+        },
+        "qualified": {
+          "v1:stamina": 0,
+          "v1:speed": 0,
+          "v1:accuracy_power": 7,
+          "v1:rhythm": 0,
+          "v1:complex": 1,
+          "v2:stamina": 0,
+          "v2:speed": 0,
+          "v2:burst": 0,
+          "v2:accuracy_power": 9,
+          "v2:rhythm": 0,
+          "v2:complex": 0
+        },
+        "qualifiedFamilies": {
+          "deep": 0,
+          "v1": 7,
+          "v2": 9
+        }
+      },
+      "S5": {
+        "candidates": 16,
+        "families": 16,
+        "personalized": 16,
+        "adequateFamilies": true,
+        "sources": {
+          "v2": 9,
+          "v1": 7
+        },
+        "evidence": {
+          "中": 9,
+          "有限": 7
+        },
+        "display": 4,
+        "displaySources": {
+          "v2": 2,
+          "v1": 2
+        },
+        "displayAxes": {
+          "accuracy_power": 3,
+          "complex": 1
+        },
+        "displayPracticeHistory": {
+          "unknown": 4
+        },
+        "displayExamples": [
+          {
+            "title": "GLORIOUS RO＠D",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "闪亮亮银河",
+            "goal": "练习复合处理 · 巩固",
+            "course": 4
+          },
+          {
+            "title": "hololive ondo",
+            "goal": "练习精度 · 进阶",
+            "course": 4
+          },
+          {
+            "title": "王妃",
+            "goal": "练习精度力 · 巩固",
+            "course": 4
+          }
+        ],
+        "generationSeconds": 0.2126,
+        "shortlisted": {
+          "v1:stamina": 6,
+          "v1:speed": 20,
+          "v1:accuracy_power": 17,
+          "v1:rhythm": 8,
+          "v1:complex": 2,
+          "v2:stamina": 19,
+          "v2:speed": 2,
+          "v2:burst": 16,
+          "v2:accuracy_power": 15,
+          "v2:rhythm": 3,
+          "v2:complex": 0
+        },
+        "qualified": {
+          "v1:stamina": 0,
+          "v1:speed": 0,
+          "v1:accuracy_power": 7,
+          "v1:rhythm": 0,
+          "v1:complex": 1,
+          "v2:stamina": 0,
+          "v2:speed": 0,
+          "v2:burst": 0,
+          "v2:accuracy_power": 9,
+          "v2:rhythm": 0,
+          "v2:complex": 0
+        },
+        "qualifiedFamilies": {
+          "deep": 0,
+          "v1": 7,
+          "v2": 9
+        }
+      }
+    },
+    "distinctFamilies": {
+      "S0+S1": 0,
+      "S0+S2": 0,
+      "S1+S2": 0
+    }
+  }
+}
