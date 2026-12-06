@@ -39,6 +39,13 @@ def _display_contract(card, grant, statuses):
         return None
     stage = card.get('trainingStage')
     if module == 'specialist':
+        if card['kind'] == 'explore_chart':
+            lifecycle = card.get('lifecycle') or {}
+            if (stage is None and card.get('target') is None and card.get('challenge') is None
+                    and card.get('readiness') is None and not lifecycle.get('field')
+                    and lifecycle.get('threshold') is None):
+                return 'explore'
+            return None
         return _STAGES.get(stage)
     predicate = card.get('lifecycle') or {}
     field, threshold = predicate.get('field'), predicate.get('threshold')
@@ -63,7 +70,7 @@ def _commission_kind(action):
     return 'growth'
 
 
-def list_candidates(grant, *, cards=None, observations=None):
+def list_candidates(grant, *, cards=None, observations=None, fact_version=None):
     # Owner orders cards as displayed. The frozen goal and lifecycle travel
     # together, including after its batch is rotated away.
     cards = tuple(grant.actions() if cards is None else cards)
@@ -78,6 +85,8 @@ def list_candidates(grant, *, cards=None, observations=None):
     pool, counts, seen = [], Counter(), set()
 
     def offer(item, spec):
+        if fact_version:
+            spec['factVersion'] = fact_version
         key = (spec['category'], spec['kind'], spec['action']['actionId'])
         if key in seen or counts[key[:2]] >= _FAMILY_POOL_LIMIT or accept_reason(spec, item):
             return
@@ -99,6 +108,10 @@ def list_candidates(grant, *, cards=None, observations=None):
         if module == 'crown' and (before is None or before >= after):
             continue
         args = (title, family, card['goal'], predicate, card)
+        if kind == 'explore':
+            # An attendance goal has no diagnosis, first-play or growth claim.
+            offer(item, _spec(item, 'replay', kind, *args))
+            continue
         offer(item, _spec(item, _BEHAVIORS[module], kind, *args, before, after))
         offer(item, _spec(item, 'commission', _commission_kind(card), *args, before, after))
 
@@ -107,6 +120,8 @@ def list_candidates(grant, *, cards=None, observations=None):
         if item['state'] != 'present':
             continue
         card = chart_cards[chart]
+        if card['kind'] == 'explore_chart':
+            continue
         title = card['title']
         song = chart.partition(':course:')[0]
         family = families.get(song) or song

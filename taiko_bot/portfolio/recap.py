@@ -6,6 +6,7 @@ its actions and baseline are compared with the current scores by the same
 `settle` rules that write its outcome events, without recording anything.
 """
 from .outcomes import observe, settle
+from . import policy
 
 
 def recap(batch, baseline, current, source_id, timestamp):
@@ -18,12 +19,14 @@ def recap(batch, baseline, current, source_id, timestamp):
     the doubt, as it does for every score goal.
     """
     actions = {action['actionId']: action for action in batch['deliveredActions']}
-    after = observe(current, {action['chart_id'] for action in actions.values()})
+    after = observe(current, {action['chart_id'] for action in actions.values()},
+                    r3=batch.get('policyVersion') == policy.R3)
     found = {}
     for event in settle(batch, baseline, after, source_id, timestamp):
         action, kind = actions[event['actionId']], event['eventType']
         played = (kind == 'AttemptRecorded' and action['module'] == 'specialist'
-                  and event['payload'].get('attempted') is not False)
+                  and (event['payload'].get('attempted') is True if batch.get('policyVersion') == policy.R3
+                       else event['payload'].get('attempted') is not False))
         if kind == 'GoalAchieved' or played:
             found[event['actionId']] = dict(action=action, state='achieved', progress=None)
         elif kind == 'GoalProgressed':

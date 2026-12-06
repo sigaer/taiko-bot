@@ -15,7 +15,8 @@ from .presentation.models import (ChartDisplay, HistoryDisplay, NoticeDisplay, P
 ZONE = ZoneInfo('Asia/Shanghai')
 BADGES = {2: '白粹', 3: '铜粹', 4: '银粹', 5: '金雅', 6: '粉雅', 7: '紫雅', 8: '极'}
 DIRECTIONS = {'train_complex': '复合', 'train_stamina': '体力', 'train_burst': '爆发',
-              'train_accuracy_power': '精度', 'train_accuracy': '精度', 'train_speed': '速度'}
+              'train_accuracy_power': '精度', 'train_accuracy': '精度', 'train_speed': '速度',
+              'train_rhythm': '节奏', 'train_high_speed_processing': '高速处理'}
 
 
 def _day(value):
@@ -26,6 +27,8 @@ def _goal(spec):
     category = spec.get('behavior_category') or spec['category']
     predicate = spec.get('predicate') or {}
     rule = predicate.get('lifecycle') or {}
+    if (spec.get('action') or {}).get('kind') == 'explore_chart':
+        return '游玩一次基础练习谱面', '游玩这张谱面一次，更新成绩后自动核验。', True
     if category == 'replay':
         return '再游玩一次这张谱面', '再游玩一次，更新成绩后自动核验。', True
     if category == 'discovery':

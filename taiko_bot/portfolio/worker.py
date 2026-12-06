@@ -1,4 +1,4 @@
-"""One private pipe, one player, one isolated R2 calculation."""
+"""One private pipe, one player, one isolated recommendation calculation."""
 import contextlib
 import json
 import os
@@ -11,7 +11,14 @@ def main():
     from pathlib import Path
     os.environ['TAIKO_CENTER_ROOT'] = str(Path(request['songs']).parent)
     with contextlib.redirect_stdout(sys.stderr):
-        from .generator import generate
+        from . import policy
+        version = request.pop('policy', policy.LEGACY)
+        if version == policy.R3:
+            from .r3_generator import generate
+        elif version == policy.LEGACY:
+            from .generator import generate
+        else:
+            raise ValueError('unknown recommendation policy')
         material = generate(**request)
     json.dump(material,sys.stdout,ensure_ascii=False,allow_nan=False,separators=(',',':'))
 

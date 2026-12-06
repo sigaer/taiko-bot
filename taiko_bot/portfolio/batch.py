@@ -11,8 +11,9 @@ from uuid import uuid4
 
 from .acceptance import digest
 from taiko_bot.runtime.request_timing import trace_sqlite
-from .batch_selection import select, select_display, shortfalls
+from .batch_selection import select, select_display, shortfalls, visible_tiers
 from .contracts import QUOTAS
+from . import policy
 
 _ENV_MAKINA = object()
 _METADATA = ('catalogRevision', 'cohortRevision', 'coreVersion', 'modelVersions', 'scoringAssumption')
@@ -155,7 +156,7 @@ class BatchStore:
                          deliveredActions=delivered,
                          missingPublications=max(0,sequence-row['sequence']-1)
                          if sequence is not None and row['sequence'] is not None else 0)
-            after = observe(current, {a['chart_id'] for a in delivered})
+            after = observe(current, {a['chart_id'] for a in delivered}, r3=material.get('policyVersion') == policy.R3)
             for event in settle(batch, json.loads(row['baseline']), after, source_id, timestamp):
                 _record(db, event)
 
@@ -169,6 +170,9 @@ class BatchStore:
         state['invalidated'] = sorted(previous | removed)
         state['activeIds'] = [k for k in state['activeIds'] if k not in removed]
         state['displayIds'] = [k for k in state['displayIds'] if k not in removed]
+        if state.get('policyVersion') == policy.R3:
+            remaining = set(state['displayIds'])
+            state['displayTiers'] = visible_tiers([a for a in pool if a['actionId'] in remaining])
         delivered = {e['actionId'] for e in self._deliveries(db, row['id'])}
         superseded = removed & delivered
         for action in pool:
@@ -188,6 +192,8 @@ class BatchStore:
             previous_ids = [a['actionId'] for a in pool if a['family'] in previous_families]
             selector_state = dict(state, displayIds=previous_ids)
         actions = select_display(pool, selector_state)
+        if state.get('policyVersion') == policy.R3:
+            state['displayTiers'] = visible_tiers(actions)
         state['displayIds'] = [a['actionId'] for a in actions]
         state.setdefault('lastShown', {}).update({a['family']: state['index'] for a in actions})
         state['assignedIds'] = sorted(set(state['assignedIds']) | set(state['displayIds']))
@@ -202,18 +208,26 @@ class BatchStore:
             _record(db, self._event(row['id'], action, 'RecommendationBatchRotated',
                                     rotation_id, timestamp, payload))
 
-    def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families):
+    def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families,
+                policy_version, material_key):
         from .outcomes import carry_counter_epochs, observe
 
         result = build()
+        if result.get('policyVersion', policy.LEGACY) != policy_version:
+            raise ValueError('frozen pool policy differs from selected policy')
         pool = _pool(result)
         material = {key: result[key] for key in _METADATA}
-        material.update(generatedAt=timestamp, candidatePool=pool, evidenceRevision=evidence_revision(material))
         state = dict(index=0, assignedIds=[], invalidated=[])
+        if policy_version != policy.LEGACY:
+            timestamp = _time()
+            pool, expiry = policy.current_evidence(pool, timestamp)
+            material.update(policyVersion=policy_version, materialKey=material_key, evidenceValidUntil=expiry)
+            state['policyVersion'] = policy_version
+        material.update(generatedAt=timestamp, candidatePool=pool, evidenceRevision=evidence_revision(material))
         if eligible is not None:
             state['invalidated'] = [a['actionId'] for a in pool if a['chart_id'] not in eligible]
         chart_ids = prior.keys() | {a['chart_id'] for a in pool}
-        baseline = carry_counter_epochs(prior, observe(current, chart_ids))
+        baseline = carry_counter_epochs(prior, observe(current, chart_ids, r3=policy_version == policy.R3))
         batch_id = uuid4().hex
         row = dict(id=batch_id, snapshot=snapshot, fingerprint=fingerprint)
         state['activeIds'] = [a['actionId'] for a in select(pool, set(state['invalidated']))]
@@ -223,7 +237,7 @@ class BatchStore:
         return self._view(db, row, material, state)
 
     def query(self, snapshot_id, fingerprint, current, build, *, operation='query', eligible=None,
-              verify=None, sequence=None, previous_families=()):
+              verify=None, sequence=None, previous_families=(), policy_version=policy.LEGACY, material_key=None):
         """Generate on first use or a new Publication only. A publication for an untracked account does no I/O."""
         if operation not in ('query', 'rotate', 'refresh', 'publication'):
             raise ValueError('unknown batch operation')
@@ -244,13 +258,23 @@ class BatchStore:
                 known = db.execute('SELECT 1 FROM batches WHERE snapshot=? LIMIT 1', (snapshot_id,)).fetchone()
                 if known or (sequence is not None and row['sequence'] is not None and sequence <= row['sequence']):
                     raise ValueError('superseded publication')
-            if not same:
-                if row is not None:
-                    self._settle(db, row, current, snapshot_id, timestamp, sequence)
+            material = json.loads(row['material']) if same else {}
+            same_inputs = (same and material.get('policyVersion', policy.LEGACY) == policy_version
+                           and material.get('materialKey') == material_key)
+            expiry = material.get('evidenceValidUntil') if policy_version == policy.R3 else None
+            if same_inputs and expiry and datetime.fromisoformat(timestamp) > datetime.fromisoformat(expiry):
+                same_inputs = False
+            if not same_inputs:
+                if row is not None and not same:
+                    # Policy changes can freeze several independent batches on one
+                    # Publication. Compare each delivered baseline to the next one.
+                    for prior_row in db.execute('SELECT * FROM batches WHERE snapshot=?', (row['snapshot'],)):
+                        self._settle(db, prior_row, current, snapshot_id, timestamp, sequence)
                 prior = json.loads(row['baseline']) if row is not None else {}
-                result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families)
+                result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior,
+                                      previous_families, policy_version, material_key)
             else:
-                material, state = json.loads(row['material']), json.loads(row['state'])
+                state = json.loads(row['state'])
                 pool = material['candidatePool']
                 upgrade = 'displayIds' not in state
                 if upgrade:
@@ -282,6 +306,8 @@ class BatchStore:
                     or sequence is not None and row['sequence'] != sequence):
                 return None
             material = json.loads(row['material'])
+            if callable(eligible):
+                eligible = eligible(material.get('policyVersion', policy.LEGACY))
             pool = material['candidatePool']
             state = json.loads(row['state'])
             if 'displayIds' not in state:
@@ -355,6 +381,14 @@ class BatchStore:
             actions = tuple(c for c in cards if c['chartId'] in grant.eligible)
         grant.verify(self.player_id)
         return actions
+
+    def practice_fact_version(self, batch_id):
+        # Read only while preparing an acknowledged-growth context, after the
+        # native grant has validated the exact batch and all its assignments.
+        with self._transaction(read=True) as db:
+            row = db.execute("SELECT json_extract(material,'$.modelVersions.facts') "
+                             "FROM batches WHERE id=?", (batch_id,)).fetchone()
+        return row[0] if row else None
 
     def makina_action_status(self, grant, action):
         """Check original assignment even when the owner has since rotated or changed batches."""
@@ -471,7 +505,7 @@ class BatchStore:
                     continue
                 payload = dict(baseline=baseline.get(a['chart_id']), sourcePublication=row['snapshot'])
                 _record(db, self._event(batch_id, a, 'RecommendationDelivered', row['snapshot'], timestamp, payload))
-                if latest['id'] != batch_id or a['actionId'] in invalidated:
+                if latest['snapshot'] != row['snapshot'] or a['actionId'] in invalidated:
                     _record(db, self._event(batch_id, a, 'GoalSuperseded', latest['snapshot'], timestamp,
                                             dict(reason='expired_before_delivery', sourcePublication=latest['snapshot'])))
             if record_sheet:

@@ -126,18 +126,37 @@ def known_unplayed(item):
             and all(item['record'][key] == 0 for key in CUMULATIVE))
 
 
+def goal_measurement(spec, item, field):
+    if spec.get('factVersion'):
+        from taiko_bot.portfolio.r3_facts import conflicting
+        if item.get('state') == 'ambiguous' or conflicting(item['record'], item['source']):
+            return None
+    value = item['record'].get(field)
+    if (field == 'best_score_rank' and item['source'] == 'hiroba'
+            and spec.get('factVersion')):
+        from sakura_taiko_core.parser.hiroba import BADGE_NAME_TO_RANK
+        if BADGE_NAME_TO_RANK.get(item.get('sourceBadge')) != value:
+            return None
+    return value
+
+
 def _met(spec, item):
     action = spec['predicate']
     if action['module'] == 'crown':
         stage = crown_stage(item)
         return None if stage is None else stage >= tuple(CROWN_FIELDS).index(action['kind']) + 1
+    field = {'flag': 'best_score_rank', 'pb': 'high_score'}.get(action['module'])
+    if field and goal_measurement(spec, item, field) is None:
+        return None
     return goal_state(action, item['record'])
 
 
 def _training_without_record(candidate, item):
     # A displayed training goal does not require the player to be new to the
     # chart. A future dated native first observation may prove attendance.
-    return (candidate['behavior_category'] == 'specialist' and item['source'] == 'wahlap'
+    practice = (candidate['behavior_category'] == 'specialist'
+                or (candidate.get('action') or {}).get('kind') == 'explore_chart')
+    return (practice and item['source'] == 'wahlap'
             and item['state'] == 'missing' and _identified(item))
 
 
@@ -151,7 +170,7 @@ def accept_reason(candidate, current_capture):
         return '谱面记录或来源不足'
     if candidate['category'] == 'discovery':
         return None if known_unplayed(item) else '未能确认首次游玩的起点'
-    if candidate['behavior_category'] == 'specialist' and known_unplayed(item):
+    if (candidate['behavior_category'] == 'specialist' or candidate['kind'] == 'explore') and known_unplayed(item):
         return None
     if item['record']['stage_cnt'] < 1:
         return '尚无可核验的游玩记录'

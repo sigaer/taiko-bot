@@ -21,7 +21,8 @@ def _targets(conn, grant, receipt, ids, context, now):
     result = []
     for spec in context['pool']:
         action = spec.get('action') or {}
-        if (spec['category'] in ('commission', 'discovery', 'replay') or action.get('actionId') not in ids
+        if (not receipt_goals.is_sheet_goal(spec)
+                or action.get('actionId') not in ids
                 or action.get('batchId') != receipt['batch']):
             continue
         baseline = context['observations'][spec['chart']]

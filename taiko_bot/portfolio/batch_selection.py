@@ -16,7 +16,7 @@ def _band(action):
     return (action['evidence'].get('details', {}).get('flagChallengeFit') or {}).get('band')
 
 
-def _balanced(candidates, quota):
+def _balanced(candidates, quota, *, fill_classified=False):
     # FLAG challenge is a separate fit classification from B4 readiness.
     def stretch_fit(action):
         return action['module'] == 'flag' and _band(action) == 'Stretch'
@@ -58,6 +58,19 @@ def _balanced(candidates, quota):
             families.add(replacement['family'])
             stretch_count += stretch_fit(replacement)
             balance += readiness(replacement) == 'ready_now'
+    if fill_classified and len(selected) < quota:
+        # A receives only its compose_priority subset. Independently classified
+        # B goals can fill a real slot even when there is no matching A reserve.
+        for action in candidates:
+            classification = action['evidence'].get('details', {}).get('classification') or {}
+            if (available(action) and readiness(action) == 'reasonable_stretch'
+                    and classification.get('group') == 'B' and classification.get('reason')
+                    and classification.get('contractRef')):
+                selected.append(action)
+                families.add(action['family'])
+                stretch_count += stretch_fit(action)
+                if len(selected) == quota:
+                    break
     ids = {action['actionId'] for action in selected}
     return [action for action in candidates if action['actionId'] in ids]
 
@@ -87,8 +100,8 @@ def _flag_order(rows):
     return growth[:3] + stretch[:1] + growth[3:] + other + stretch[1:]
 
 
-def _display_group(module, rows, previous):
-    selected = _balanced(rows, DISPLAY_LIMIT)
+def _display_group(module, rows, previous, r3):
+    selected = _balanced(rows, DISPLAY_LIMIT, fill_classified=r3)
     if module != 'flag' or not selected or any(a['stars'] > 8 for a in selected):
         return selected
     # The full ten may all be easy even though the same frozen reserve has
@@ -98,11 +111,28 @@ def _display_group(module, rows, previous):
     if stronger:
         promoted = {a['actionId'] for a in stronger}
         alternate = _balanced(_flag_order(stronger) + [a for a in rows if a['actionId'] not in promoted],
-                              DISPLAY_LIMIT)
+                              DISPLAY_LIMIT, fill_classified=r3)
         if (len(alternate) >= len(selected) and
                 sum(a['family'] in previous for a in alternate) <= sum(a['family'] in previous for a in selected)):
             return alternate
     return selected
+
+
+def _same_score_opportunities(choices):
+    badges = {(a['chart_id'], a['target']): a for a in choices['flag']}
+    def strength(action):
+        return {None: 0, 'reasonable_stretch': 1, 'ready_now': 2}.get(readiness(action), -1)
+    matched = set()
+    for pb in choices['pb']:
+        badge = badges.get((pb['chart_id'], pb['target']))
+        if badge is None or strength(badge) < strength(pb):
+            continue
+        # The badge must attest this specific next step and the same score line.
+        d = badge['evidence']['details']
+        rank = d.get('observedRank')
+        if type(rank) is int and d.get('targetRank') == rank + 1 and d.get('scoreline') == pb['target']:
+            matched.add(pb['actionId'])
+    return matched
 
 
 def select_display(pool, state):
@@ -126,17 +156,53 @@ def select_display(pool, state):
     # or force a repeat. There are just four modules (at most 24 orders).
     previous_ids = set(state.get('displayIds', ()))
     previous = {a['family'] for a in pool if a['actionId'] in previous_ids}
-    best, best_score = [], (-1, 0)
+    from .policy import R3
+    r3 = state.get('policyVersion') == R3
+    shared_scores = _same_score_opportunities(choices) if r3 else set()
+    best, best_score = [], (-1, 0, 0)
     for order in permutations(QUOTAS):
         used, groups = set(), {}
         for module in order:
             rows = [a for a in choices[module] if a['family'] not in used]
-            groups[module] = _display_group(module, rows, previous)
+            groups[module] = _display_group(module, rows, previous, r3)
             used.update(a['family'] for a in groups[module])
-        score = len(used), -len(used & previous)
+        score = len(used), -len(used & previous), -sum(a['actionId'] in shared_scores for a in groups['pb'])
         if score > best_score:
             best = [a for m in QUOTAS for a in groups[m]]
             best_score = score
-        if score == (DISPLAY_LIMIT * len(QUOTAS), 0):
+        if score == (DISPLAY_LIMIT * len(QUOTAS), 0, 0):
             break
     return best
+
+
+def visible_tiers(actions):
+    """Bind A to the B4 result for the actual displayed subset of each module."""
+    from taiko_bot.recommendation_pilot.actionability import compose_priority
+
+    tiers = {}
+    for module in QUOTAS:
+        rows = []
+        for action in actions:
+            if action['module'] != module:
+                continue
+            evidence = action['evidence']
+            key = action['actionId']
+            classification = evidence.get('details', {}).get('classification') or {}
+            tier = classification.get('group')
+            # The generating module supplies non-A training/exploration semantics.
+            # Leave legacy unclassified actions unknown for historical comparisons.
+            if action['kind'] == 'explore_chart':
+                tiers[key] = 'D'
+            elif tier in ('B', 'C', 'D') and classification.get('contractRef') and classification.get('reason'):
+                tiers[key] = tier
+            else:
+                tiers[key] = None
+            b4 = evidence.get('b4') or {}
+            scope = b4.get('action') or {}
+            if (scope.get('canonicalChartId') != action['chart_id']
+                    or module in ('pb', 'flag') and scope.get('target_score') != action['target']):
+                continue
+            rows.append(dict(b4, portfolioActionId=key))
+        for row in compose_priority(rows, limit=len(rows)):
+            tiers[row['portfolioActionId']] = 'A'
+    return tiers

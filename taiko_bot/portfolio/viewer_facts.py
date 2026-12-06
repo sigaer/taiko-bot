@@ -136,12 +136,14 @@ def _specialist(action, raw):
     elif (axis in ('speed', 'burst') and raw.get('model') == 'full-catalog-v2'
           and fit.get('source') == 'direct' and fit.get('demandSource') != 'similar'):
         prerequisite = 'observed_speed_floor'
+    diagnosis = axis in AXES and 'weak_dimensions' in action
+    unassessed = raw.get('model') in ('single-axis-r3', 'public-foundation-r3')
     return dict(noteCount=observed.get('noteCount'), tempoChanges=observed.get('tempoChanges'),
                 shortBursts=bursts, denseSections=dense, stableCoverage=stable/100 if stable is not None else None,
                 mixedCoverage=fit.get('mixedCoverage') if bound and axis == 'complex' else None,
                 loadBasis=fit.get('source'),
-                weakMatch=axis in action['weak_dimensions'] if axis in AXES and 'weak_dimensions' in action else None,
-                prerequisite=prerequisite), {}
+                weakMatch=axis in action['weak_dimensions'] if diagnosis and not unassessed else None,
+                prerequisite=prerequisite), {'weakMatch': 'not_applicable'} if unassessed else {}
 
 
 def project_facts(action, record):
