@@ -170,14 +170,16 @@ class NativeGrant:
         """Index one authorized score object once, retaining duplicate rows for evidence."""
         if self._score_rows is None:
             from taiko_bot.portfolio.outcomes import row_chart_id
+            self.verify()
             rows = defaultdict(list)
-            for row in self.current['songs']:
+            for index, row in enumerate(self.current['songs']):
                 chart = row_chart_id(row)
                 if chart:
-                    rows[chart].append(row)
+                    rows[chart].append(index)
             object.__setattr__(self, '_score_rows', MappingProxyType({chart: tuple(items) for chart, items in rows.items()}))
         return dict(_meta=self.current.get('_meta'),
-                    songs=[row for chart in chart_ids for row in self._score_rows.get(chart, ())])
+                    songs=[self.current['songs'][index] for chart in chart_ids
+                           for index in self._score_rows.get(chart, ())])
 
     def actions(self):
         if self._captured_actions is None:
