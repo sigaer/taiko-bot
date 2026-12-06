@@ -102,6 +102,8 @@ def _single(source, source_rows, ref, axis, label, charts, index, history, input
                        originalRank=rank, originalScore=row['recommend_score'], referenceIndicator=row['reference_indicator'],
                        playState=play_state,
                        evidenceType='same-chart' if not row['is_unplayed'] else 'same-course-reference')
+        if ref['validUntil'] is not None:
+            details['evidenceValidUntil'] = ref['validUntil']
         action = RecommendationAction('specialist', cid, kind,
                                       '本谱有成绩记录' if not row['is_unplayed'] else '本次快照无对应实绩',
                                       '练习' + label + ' · ' + stage, reason,
@@ -208,6 +210,10 @@ def _fuse(groups):
         details = dict(row['evidence']['details'], algorithm=source,
                        alternativeGoals=[dict(source=s, dimension=a, goal=r['goal'], reason=r['reason'],
                                               evidence=r['evidence']['details']) for s,a,_,r in variants if r is not row])
+        expiries = [candidate['evidence']['details']['evidenceValidUntil'] for _, _, _, candidate in variants
+                    if candidate['evidence']['details'].get('evidenceValidUntil')]
+        if expiries:
+            details['evidenceValidUntil'] = min(expiries)
         selected.append(dict(row, evidence=dict(row['evidence'], details=details)))
         used.add(row['family'])
         history[played(row)] += 1

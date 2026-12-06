@@ -26,6 +26,7 @@ class SpecialistTests(unittest.TestCase):
             if n:
                 self.assertEqual(ref['count'], min(20, n))
                 self.assertEqual(ref['confidence'], '中' if n >= 10 else '有限')
+                self.assertEqual(ref['validUntil'], '2027-06-01T00:00:00+08:00' if n >= 10 else None)
                 same = reference(stats, 'score', dict.fromkeys(range(n), 1), records, DECISION)
                 self.assertEqual(same['families'], 1)
                 self.assertEqual(same['confidence'], '有限')

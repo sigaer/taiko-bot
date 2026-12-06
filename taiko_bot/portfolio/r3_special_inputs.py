@@ -1,6 +1,6 @@
 """Personal references shared by the three R3 specialist sources for one decision."""
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
@@ -76,7 +76,8 @@ def reference(stats, attr, families, records, as_of):
     count = len({families.get(r.song_id, r.song_id) for r in top})
     accuracy = median(r.accuracy for r in top)
     dispersion = median(abs(r.accuracy - accuracy) for r in top)
-    cutoff = datetime.fromisoformat(as_of).date()
+    decision = datetime.fromisoformat(as_of)
+    cutoff = decision.date()
     ages = []
     for r in top:
         date = records[(r.song_id, r.level)].get('highscore_datetime')
@@ -100,7 +101,12 @@ def reference(stats, attr, families, records, as_of):
     if age is not None and age > 180:
         cautions.append('historical_reference')
     confidence = '有限' if cautions else '中'
-    return dict(count=len(top), families=count, coverage=scope, cautions=cautions, medianAccuracy=accuracy,
+    valid_until = None
+    if confidence == '中':
+        first_stale_day = cutoff + timedelta(days=int(180 - age) + 1)
+        valid_until = datetime.combine(first_stale_day, time.min, decision.tzinfo).isoformat()
+    return dict(count=len(top), families=count, coverage=scope, cautions=cautions,
+                validUntil=valid_until, medianAccuracy=accuracy,
                 medianBadRate=median(r.bad_rate if hasattr(r, 'bad_rate') else
                                      r.bad / (r.great + r.good + r.bad) for r in top),
                 accuracyMAD=dispersion, courses=sorted({r.level for r in top}),
