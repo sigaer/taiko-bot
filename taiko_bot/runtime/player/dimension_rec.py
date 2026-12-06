@@ -5,6 +5,7 @@ import re
 from sakura_taiko_core.rating.v2 import V2_DIM_COLUMNS
 from taiko_application.commands import CommandResult
 from taiko_application.commands.recommendation import RecommendationRequest
+from taiko_bot.regional_progress import read_catalog
 from taiko_bot.dimension_recommendation import EmptyReason, candidates, select, window_for
 
 
@@ -36,18 +37,18 @@ def parse_v2(tail):
 def recommend(records, request, profile):
     if profile == "center":
         from .center.taikob_v2_data import load_v2_snapshot
-        from .center.recommendation_support.chart_availability import load_cn_available_chart_keys
+        from .center.recommendation_support.duplicate_versions import SONG_DATA_PATH
         from .center.recommendation_support.taiko_domain_adapter import identity_inputs
         songs = load_v2_snapshot().song_map
-        available = load_cn_available_chart_keys()
         defaults, _ = identity_inputs()
+        available = read_catalog(SONG_DATA_PATH, "cn").charts
     else:
         from .client.b30_support.taikob_v2 import _load_v2_song_map
         from .client.recommendation_support import catalog
-        from .client.recommendation_support.score_calculator import load_on_shelf_song_ids
         songs = _load_v2_song_map()
-        visible = catalog.visibility_inputs() & load_on_shelf_song_ids()
-        available = {key for key in songs if key[0] in visible}
         defaults, _, _ = catalog.identity_inputs()
+        visible = catalog.visibility_inputs()
+        available = {key for key in read_catalog(catalog.SONG_DATA_PATH, "cn").charts
+                     if key[0] in visible}
     rows = candidates(records, songs, available, defaults, f"v2-{profile}-20261010", request.dimension)
     return select(rows, request.limit, window_for(request.dimension))

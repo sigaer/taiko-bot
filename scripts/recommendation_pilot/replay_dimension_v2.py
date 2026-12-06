@@ -8,6 +8,7 @@ from pathlib import Path
 from sakura_taiko_core.chart import availability, identity
 from sakura_taiko_core.parser.v2_dataset import parse_v2_dataset_csv
 from sakura_taiko_core.recommendation import candidates as baseline
+from taiko_bot.regional_progress import project_catalog
 from taiko_bot.dimension_recommendation import MIDDLE, WIDE, Window, candidates, select, window_for
 
 AXES = {"体力": "stamina", "手速": "speed", "爆发": None, "精度": "accuracy_power",
@@ -37,6 +38,7 @@ def run(root, count, skip=0):
     raw = json.loads((songs / 'song_data_raw.json').read_bytes())
     merged = json.loads((songs / 'song_data.json').read_bytes())
     available = availability.cn_available_chart_keys(merged, raw)
+    v2_available = project_catalog(merged, raw, "cn").charts
     _, groups, _ = identity.build_group_maps(merged)
     defaults = {song: group.default_id for song, group in groups.items()}
     csv = (songs / 'constants_id_v2.csv').read_bytes()
@@ -63,7 +65,7 @@ def run(root, count, skip=0):
                 old = baseline.recommend_songs(stats, catalog, table, old_key, 20,
                                                default_ids=defaults, cn_available_chart_keys=available)
                 record('v1', axis, old)
-            pool = candidates(records, dataset.song_map, available, defaults, "v2-center-20261010", axis)
+            pool = candidates(records, dataset.song_map, v2_available, defaults, "v2-center-20261010", axis)
             for name, window in {**WINDOWS, "selected": window_for(axis)}.items():
                 rows = select(pool, 20, window).rows
                 record(name, axis, rows)

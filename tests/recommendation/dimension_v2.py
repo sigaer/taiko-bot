@@ -22,6 +22,15 @@ def smoke(root, profile):
     (fonts / 'DDFont.ttf').symlink_to('/usr/share/fonts/truetype/arphic/uming.ttc')
     merged = [dict(id=i, song_name=f'Song {i}', song_name_jp=f'Song {i}', level_4=8)
               for i in range(100, 145)]
+    # Enriched metadata can contain an overseas-only song or an unimplemented course.
+    for song in merged:
+        sid = song['id']
+        cn = {'status': 'available', 'levels': {'4': 8}}
+        if sid == 125:
+            cn = {'status': 'absent', 'levels': {}}
+        elif sid == 126:
+            cn['levels'] = {'3': 6}
+        song['arcade_availability'] = {'cn': cn}
     (root / 'songs/song_data.json').write_text(json.dumps(merged))
     with (root / 'songs/constants_id_v2.csv').open('w') as file:
         writer = csv.DictWriter(file, fieldnames=REQUIRED_DATASET_FIELDS)
@@ -50,6 +59,7 @@ def smoke(root, profile):
         for axis in V2_DIM_COLUMNS:
             request = bot.parse(f'推荐歌曲 v2 {axis} 6')
             rows = bot.dimension_rec.recommend(records, request, profile).rows
+            assert all(r["song_id"] not in (125, 126) for r in rows), axis
             assert len(rows) == 6 and sum(r['is_unplayed'] for r in rows) == 3, axis
             assert all(r['song_id'] >= 120 for r in rows)
             if axis == '爆发':
