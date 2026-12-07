@@ -1,0 +1,785 @@
+[
+  {
+    "group": "locked",
+    "case": "低活跃",
+    "records": 28,
+    "valid": 23,
+    "independentFamilies": 23,
+    "courses": {
+      "4": 22,
+      "5": 1
+    },
+    "qualified": {
+      "pb": 0,
+      "flag": 0,
+      "specialist": 10,
+      "crown": 0
+    },
+    "limit": 4,
+    "shown": {
+      "specialist": 4
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      1758
+    ],
+    "stages": {
+      "巩固": 4
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "3939cc21ae9454c99a038d2ce5b2f8e781e1d3c843e3ac175c657ab5fe455092"
+  },
+  {
+    "group": "locked",
+    "case": "低活跃补充",
+    "records": 579,
+    "valid": 576,
+    "independentFamilies": 431,
+    "courses": {
+      "1": 2,
+      "2": 38,
+      "3": 114,
+      "4": 364,
+      "5": 58
+    },
+    "qualified": {
+      "pb": 2,
+      "flag": 0,
+      "specialist": 24,
+      "crown": 116
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 2,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 2,
+    "size": [
+      1080,
+      2686
+    ],
+    "stages": {
+      "进阶": 3,
+      "巩固": 3
+    },
+    "m0SHA256": "b5d911c842365cbd87378444f1d30acd6b5011c01bfe5b68fc19e85b76e61158",
+    "r3SHA256": "0d3a0a5c4f4315bb369485ea74a1ad22a6abb057db387f8018305fce0f8fd1ea"
+  },
+  {
+    "group": "locked",
+    "case": "初级",
+    "records": 9,
+    "valid": 9,
+    "independentFamilies": 8,
+    "courses": {
+      "1": 5,
+      "2": 3,
+      "3": 1
+    },
+    "qualified": {
+      "pb": 0,
+      "flag": 0,
+      "specialist": 24,
+      "crown": 0
+    },
+    "limit": 4,
+    "shown": {
+      "specialist": 4
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      1758
+    ],
+    "stages": {
+      "explore_chart": 4
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "569637c7595693600194b2c427efe688d0b0b22161522222cc47fc97a1e9e0f4"
+  },
+  {
+    "group": "locked",
+    "case": "完全新实证1",
+    "records": 0,
+    "valid": 0,
+    "independentFamilies": 0,
+    "courses": {},
+    "qualified": {
+      "pb": 0,
+      "flag": 0,
+      "specialist": 24,
+      "crown": 0
+    },
+    "limit": 4,
+    "shown": {
+      "specialist": 4
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      1758
+    ],
+    "stages": {
+      "explore_chart": 4
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "ddab6d2cbc032487389a6cac66b94705d260b35d692e0a44af4d3a3346cbbb61"
+  },
+  {
+    "group": "locked",
+    "case": "完全新实证2",
+    "records": 0,
+    "valid": 0,
+    "independentFamilies": 0,
+    "courses": {},
+    "qualified": {
+      "pb": 0,
+      "flag": 0,
+      "specialist": 24,
+      "crown": 0
+    },
+    "limit": 4,
+    "shown": {
+      "specialist": 4
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      1758
+    ],
+    "stages": {
+      "explore_chart": 4
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "ddab6d2cbc032487389a6cac66b94705d260b35d692e0a44af4d3a3346cbbb61"
+  },
+  {
+    "group": "locked",
+    "case": "成熟",
+    "records": 115,
+    "valid": 115,
+    "independentFamilies": 93,
+    "courses": {
+      "1": 8,
+      "2": 42,
+      "3": 64,
+      "4": 1
+    },
+    "qualified": {
+      "pb": 0,
+      "flag": 0,
+      "specialist": 24,
+      "crown": 0
+    },
+    "limit": 6,
+    "shown": {
+      "specialist": 6
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      1990
+    ],
+    "stages": {
+      "explore_chart": 6
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "11afe7a84ecb125d71cc07cdb0e343b2e8eee40ab95f1c5c98af13bd0aa975ed"
+  },
+  {
+    "group": "locked",
+    "case": "成熟补充",
+    "records": 904,
+    "valid": 891,
+    "independentFamilies": 734,
+    "courses": {
+      "1": 5,
+      "2": 3,
+      "3": 13,
+      "4": 673,
+      "5": 197
+    },
+    "qualified": {
+      "pb": 156,
+      "flag": 297,
+      "specialist": 24,
+      "crown": 194
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 6,
+      "flag": 6,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 12,
+    "readyInA": 12,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      3730
+    ],
+    "stages": {
+      "巩固": 3,
+      "进阶": 3
+    },
+    "m0SHA256": "f00237035b014181aa768e8538ecb8ec44d1312f851a27e4b80f3ca10785a4f0",
+    "r3SHA256": "0d487bf11dabda4194cc1f1c164eb8d69bbc85440dc7a353a268a382a712c2f3"
+  },
+  {
+    "group": "locked",
+    "case": "成长",
+    "records": 51,
+    "valid": 51,
+    "independentFamilies": 36,
+    "courses": {
+      "1": 5,
+      "2": 30,
+      "3": 16
+    },
+    "qualified": {
+      "pb": 1,
+      "flag": 1,
+      "specialist": 24,
+      "crown": 0
+    },
+    "limit": 5,
+    "shown": {
+      "pb": 1,
+      "flag": 1,
+      "specialist": 5
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 2,
+    "size": [
+      1080,
+      1874
+    ],
+    "stages": {
+      "explore_chart": 5
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "e3a7ed0bdcc5e4a41438c8750b8b6703bb95b7b1937a09f73ab294296659000d"
+  },
+  {
+    "group": "locked",
+    "case": "成长补充",
+    "records": 66,
+    "valid": 66,
+    "independentFamilies": 47,
+    "courses": {
+      "1": 5,
+      "2": 21,
+      "3": 32,
+      "4": 6,
+      "5": 2
+    },
+    "qualified": {
+      "pb": 0,
+      "flag": 0,
+      "specialist": 24,
+      "crown": 0
+    },
+    "limit": 6,
+    "shown": {
+      "specialist": 6
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      1990
+    ],
+    "stages": {
+      "explore_chart": 6
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "acde8a0ceee706248ec1b83e702f3bf8b72323e792e6ae642073d9db6b4416fb"
+  },
+  {
+    "group": "locked",
+    "case": "高阶",
+    "records": 585,
+    "valid": 577,
+    "independentFamilies": 473,
+    "courses": {
+      "1": 2,
+      "2": 7,
+      "3": 19,
+      "4": 429,
+      "5": 120
+    },
+    "qualified": {
+      "pb": 97,
+      "flag": 83,
+      "specialist": 24,
+      "crown": 74
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 6,
+      "flag": 6,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 12,
+    "readyInA": 12,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      3730
+    ],
+    "stages": {
+      "进阶": 2,
+      "巩固": 4
+    },
+    "m0SHA256": "d753dc7b5e8da90db32c094cddd1192c83a48e135ff9bcb9db0087dad875ac2b",
+    "r3SHA256": "af8bc3d5feaf9c3c269b7c1b08e550313d80148d88ae094ff593052cf6b779b6"
+  },
+  {
+    "group": "locked",
+    "case": "高阶补充",
+    "records": 788,
+    "valid": 768,
+    "independentFamilies": 638,
+    "courses": {
+      "1": 18,
+      "2": 6,
+      "3": 12,
+      "4": 540,
+      "5": 192
+    },
+    "qualified": {
+      "pb": 67,
+      "flag": 41,
+      "specialist": 24,
+      "crown": 62
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 6,
+      "flag": 6,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 12,
+    "readyInA": 12,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      3770
+    ],
+    "stages": {
+      "巩固": 4,
+      "进阶": 2
+    },
+    "m0SHA256": "f14254522dd0777f65d62d7b8bea064cb6014aa6d9e8f6cd1e150fae938575e6",
+    "r3SHA256": "8f238aeb94019b7b98ff42dfddfb6f8f149b240e688344851384706cbb6e5e98"
+  },
+  {
+    "group": "unseen",
+    "case": "低活跃",
+    "records": 168,
+    "valid": 139,
+    "independentFamilies": 136,
+    "courses": {
+      "4": 88,
+      "5": 51
+    },
+    "qualified": {
+      "pb": 4,
+      "flag": 4,
+      "specialist": 24,
+      "crown": 24
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 4,
+      "flag": 1,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 5,
+    "readyInA": 5,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 5,
+    "size": [
+      1080,
+      2918
+    ],
+    "stages": {
+      "巩固": 2,
+      "进阶": 4
+    },
+    "m0SHA256": "0cd2f27ea42bab7efe2b1c5cca171ddf97c63546dbc93519a0f931c1b66c85c6",
+    "r3SHA256": "0b41c8b6a471072dd5c3dc7e9e4074a89cedc4efe9dcf14f6490769aee5bed58"
+  },
+  {
+    "group": "unseen",
+    "case": "初级",
+    "records": 6,
+    "valid": 6,
+    "independentFamilies": 6,
+    "courses": {
+      "2": 4,
+      "3": 2
+    },
+    "qualified": {
+      "pb": 0,
+      "flag": 0,
+      "specialist": 24,
+      "crown": 0
+    },
+    "limit": 4,
+    "shown": {
+      "specialist": 4
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      1758
+    ],
+    "stages": {
+      "explore_chart": 4
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "0480f5999890947e9eb014609d22eb650b00283863270ff68d7735f71c03eb20"
+  },
+  {
+    "group": "unseen",
+    "case": "成熟",
+    "records": 178,
+    "valid": 177,
+    "independentFamilies": 165,
+    "courses": {
+      "1": 2,
+      "2": 28,
+      "3": 54,
+      "4": 92,
+      "5": 1
+    },
+    "qualified": {
+      "pb": 1,
+      "flag": 5,
+      "specialist": 24,
+      "crown": 6
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 1,
+      "flag": 5,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 5,
+    "readyInA": 5,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 12,
+    "size": [
+      1080,
+      3034
+    ],
+    "stages": {
+      "巩固": 5,
+      "进阶": 1
+    },
+    "m0SHA256": "77782cc3b3e356947aac41c31264e85b09758447ce51e256d642cf67fc0b1631",
+    "r3SHA256": "6562bcd24029ca19535b17a019c7bcfa8a954785f62bcfa802b85dd61915ed7a"
+  },
+  {
+    "group": "unseen",
+    "case": "成长",
+    "records": 83,
+    "valid": 82,
+    "independentFamilies": 57,
+    "courses": {
+      "2": 25,
+      "3": 49,
+      "4": 8
+    },
+    "qualified": {
+      "pb": 2,
+      "flag": 1,
+      "specialist": 18,
+      "crown": 0
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 2,
+      "flag": 1,
+      "specialist": 6
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 3,
+    "size": [
+      1080,
+      2106
+    ],
+    "stages": {
+      "巩固": 6
+    },
+    "m0SHA256": "845fccb3975e63f1ee520081f688a32c297f0ab898d533760b8f89f3477c1444",
+    "r3SHA256": "70fffd4d7827198cc40a38cf77ef89f7f08fb1dbce4103e7ee5551f20fe15258"
+  },
+  {
+    "group": "unseen",
+    "case": "高阶",
+    "records": 630,
+    "valid": 601,
+    "independentFamilies": 548,
+    "courses": {
+      "1": 2,
+      "2": 3,
+      "3": 3,
+      "4": 424,
+      "5": 169
+    },
+    "qualified": {
+      "pb": 67,
+      "flag": 12,
+      "specialist": 24,
+      "crown": 79
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 6,
+      "flag": 6,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 12,
+    "readyInA": 10,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      3730
+    ],
+    "stages": {
+      "进阶": 2,
+      "巩固": 4
+    },
+    "m0SHA256": "6d30c2e378e409aedc951ab1b298551573bfe96eb972aa6833f9e6cf0ce94908",
+    "r3SHA256": "664994f784640cd69aa51135ba66225402eaf17b377b12bf02c3633cd78361f6"
+  },
+  {
+    "group": "later",
+    "case": "低活跃",
+    "records": 339,
+    "valid": 338,
+    "independentFamilies": 309,
+    "courses": {
+      "1": 2,
+      "2": 2,
+      "3": 3,
+      "4": 244,
+      "5": 87
+    },
+    "qualified": {
+      "pb": 22,
+      "flag": 58,
+      "specialist": 24,
+      "crown": 55
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 6,
+      "flag": 6,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 12,
+    "readyInA": 12,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 0,
+    "size": [
+      1080,
+      3770
+    ],
+    "stages": {
+      "进阶": 4,
+      "巩固": 2
+    },
+    "m0SHA256": "89d300ed4bb4b94624ce0861cfffd116357e3d79439caf99d5270d00ace65df1",
+    "r3SHA256": "c27f7df6be89132b7d45cd6529e74ecab6bcdae25cae0fe44056fb1fe8965814"
+  },
+  {
+    "group": "later",
+    "case": "成熟",
+    "records": 233,
+    "valid": 232,
+    "independentFamilies": 179,
+    "courses": {
+      "2": 26,
+      "3": 64,
+      "4": 132,
+      "5": 10
+    },
+    "qualified": {
+      "pb": 7,
+      "flag": 0,
+      "specialist": 24,
+      "crown": 11
+    },
+    "limit": 6,
+    "shown": {
+      "pb": 6,
+      "specialist": 6,
+      "crown": 6
+    },
+    "aCount": 0,
+    "readyInA": 0,
+    "firstFourStable": {
+      "pb": true,
+      "flag": true,
+      "specialist": true,
+      "crown": true
+    },
+    "duplicates": 0,
+    "nextPageRepeatFamilies": 6,
+    "size": [
+      1080,
+      3150
+    ],
+    "stages": {
+      "进阶": 4,
+      "巩固": 2
+    },
+    "m0SHA256": "b119cfb623e41d3a6ce9626746f10e6b33a31c01701f085299f3ad7ac1d3ee18",
+    "r3SHA256": "d5c436cdaceb7572741b2304b2854ff1bd9e86b38574082669d7959b85c939e4"
+  }
+]

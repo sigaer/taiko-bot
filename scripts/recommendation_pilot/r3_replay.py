@@ -88,16 +88,24 @@ def replay(args):
             state = dict(activeIds=[a['actionId'] for a in active], invalidated=[])
             if arm == 'R3-M3':
                 state['policyVersion'] = material['policyVersion']
+                if 'displayPolicy' in material:
+                    state['displayPolicy'] = material['displayPolicy']
             shown = batch_selection.select_display(pool, state)
             if arm=='R3-M3':
                 assert all(a['target'] >= 760000 for a in pool if a['module'] in ('pb','flag'))
                 assert all(a['chart_id'] in prepared.index for a in pool)
             assert len({r['family'] for r in shown}) == len(shown)
             selection = dict(displayActions=shown)
+            if 'displayPolicy' in state:
+                selection['displayPolicy'] = state['displayPolicy']
             image = render_image(project_bot(selection), assets=args.data / 'assets')
             dest = args.out / arm
             dest.mkdir(parents=True, exist_ok=True, mode=0o700)
             (dest / (label + '.png')).write_bytes(image)
+            if args.review_projection and arm == 'R3-M3':
+                frozen_dir = args.out / 'render-inputs'
+                frozen_dir.mkdir(mode=0o700, exist_ok=True)
+                (frozen_dir / (label+'.json')).write_text(json.dumps(selection, ensure_ascii=False))
             def count(rows):
                 return dict(Counter(a['module'] for a in rows))
             def summary(a):
@@ -125,6 +133,13 @@ def replay(args):
                       'fingerprint':digest(current),'decision':args.time.isoformat(),
                       'diagnostics':material.get('r3Diagnostics',{}),
                       'readyInA':sum(tiers.get(a['actionId'])=='A' and batch_selection.readiness(a)=='ready_now' for a in shown)}
+            if 'displayPolicy' in state:
+                public['displayPolicy'] = state['displayPolicy']
+                four = batch_selection.select_display(pool, dict(state, displayPolicy=dict(state['displayPolicy'], limit=4)))
+                public['firstFourStable'] = {
+                    m: [a['actionId'] for a in four if a['module']==m] ==
+                       [a['actionId'] for a in shown if a['module']==m][:4]
+                    for m in ('pb','flag','specialist','crown')}
             (dest / (label+'.json')).write_text(json.dumps(public,ensure_ascii=False,indent=2))
             print(label, arm, count(shown), round(elapsed,2), flush=True)
 
@@ -133,6 +148,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('cases','state','data','out'):
         parser.add_argument('--'+key, required=True, type=Path)
+    parser.add_argument('--review-projection', action='store_true', help='freeze private render inputs for image verification')
     parser.add_argument('--pb-audit', action='store_true', help='write private per-chart PB decisions')
     parser.add_argument('--labels', nargs='*')
     parser.add_argument('--time',required=True,type=datetime.fromisoformat)
