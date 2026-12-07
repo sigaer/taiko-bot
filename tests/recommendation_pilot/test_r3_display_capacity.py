@@ -155,3 +155,15 @@ class DisplayCapacityTests(TestCase):
                                 material_key='new', sequence=1, eligible=allowed)
             self.assertEqual(batch['displayPolicy']['candidateFamilies'], dict.fromkeys(QUOTAS, 2))
             self.assertEqual(batch['rotationState']['displayPolicy'], batch['displayPolicy'])
+
+
+class PanelMaskTests(TestCase):
+    def test_high_resolution_panel_and_small_capsule_have_identical_pixels(self):
+        from PIL import Image
+        from taiko_bot.portfolio.sheet_image import _round, _rounded_mask
+        for size, radius, alpha in [((1000,658),30,64),((990,789),25,255),((97,46),23,255)]:
+            old = Image.new('RGB',size,'white')
+            old.paste('black',(0,0,*size),_rounded_mask(size,radius,alpha,3))
+            new = Image.new('RGB',size,'white')
+            _round(new,(0,0,*size),radius,'black',alpha=alpha)
+            self.assertEqual(new.tobytes(),old.tobytes())

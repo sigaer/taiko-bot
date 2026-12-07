@@ -127,13 +127,36 @@ def _fit(draw, text, width, sizes, bold=True):
     return text[:lo].rstrip() + '…', font
 
 
-def _round(image, box, radius, fill, *, alpha=255, scale=3):
-    """Paste an antialiased rounded shape; `fill` is a colour or an image of the box size."""
-    left, top, right, bottom = map(round, box)
-    size = right - left, bottom - top
+def _rounded_mask(size, radius, alpha, scale):
     mask = Image.new('L', (size[0] * scale, size[1] * scale))
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width - 1, mask.height - 1), radius * scale, fill=alpha)
-    image.paste(fill, (left, top), mask.reduce(scale))
+    return mask.reduce(scale)
+
+
+@lru_cache(maxsize=12)
+def _corners(radius, alpha, scale):
+    # A straight segment between arcs preserves Pillow's rounded_rectangle rasterization.
+    side = 2 * radius + 2
+    mask = _rounded_mask((side, side), radius, alpha, scale)
+    corners = []
+    for x in (0, 1):
+        for y in (0, 1):
+            left, top = x * (side - radius), y * (side - radius)
+            corners.append((x, y, mask.crop((left, top, left + radius, top + radius))))
+    return corners
+
+
+def _round(image, box, radius, fill, *, alpha=255, scale=3):
+    """Supersample only the curved edges of large panels."""
+    left, top, right, bottom = map(round, box)
+    width, height = right - left, bottom - top
+    if min(width, height) >= 2 * radius + 2:
+        mask = Image.new('L', (width, height), alpha)
+        for x, y, corner in _corners(radius, alpha, scale):
+            mask.paste(corner, (x * (width - radius), y * (height - radius)))
+    else:
+        mask = _rounded_mask((width, height), radius, alpha, scale)
+    image.paste(fill, (left, top), mask)
 
 
 def _pattern(assets, name, size, colour):
