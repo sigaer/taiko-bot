@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional, Set, Tuple
 import pymysql
 
 from taiko_store import PublicationStore, PublicationError
+from taiko_store.retention import SCORE_EVIDENCE_GENERATIONS
 
 import ujson as json
 
@@ -115,7 +116,7 @@ def save_userdata(
         publication_store._require_lock(write=True)
         if publication_store.identity != user_id:
             raise PublicationError("Acquisition source does not match its lease")
-        publication_store.collect()
+        publication_store.collect(generations=SCORE_EVIDENCE_GENERATIONS)
         _save_userdata_locked(publication_store, user_id, userdata, source=source, on_commit=on_commit)
         return
 
@@ -123,7 +124,7 @@ def save_userdata(
     with store.exclusive():
         # Collect before the mutation; maintenance failure cannot misreport an
         # already committed score sync as an unsuccessful acquisition.
-        store.collect()
+        store.collect(generations=SCORE_EVIDENCE_GENERATIONS)
         _save_userdata_locked(store, user_id, userdata, source=source, on_commit=on_commit)
 
 def _history_filename(observed_at, existing_names):

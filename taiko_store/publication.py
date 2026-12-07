@@ -24,6 +24,15 @@ class PublicationError(RuntimeError):
     pass
 
 
+# collect() retention. The default pair is what recovery and an immediate
+# retry need. No reader walks more than MAX_GENERATIONS receipts back, or
+# reads more than MAX_ANCESTOR_SCORE_BYTES of ancestor score objects in one
+# walk (taiko_bot.makina.native_history), so keeping more would only cost disk.
+DEFAULT_GENERATIONS = 2
+MAX_GENERATIONS = 32
+MAX_ANCESTOR_SCORE_BYTES = 64 * 1024**2
+
+
 def _identity(value):
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
         raise PublicationError("Invalid score identity")
@@ -540,27 +549,82 @@ class PublicationStore:
         self._recover()
         return current
 
-    def collect(self):
+    def _score_ancestor(self, child):
+        """The parent receipt of a retained generation, if it continues a score chain.
+
+        Checks only what retention uses: the chain pointer and the ``current``
+        reference. Collected long ago, damaged or without a score all end the
+        chain. A reader validates the whole receipt before it trusts one.
+        """
+        parent_id = child.get("previousCommitId")
+        if not parent_id:
+            return None
+        try:
+            parent = self._read_json(self.commits / (parent_id + ".json"))
+        except (OSError, ValueError, PublicationError):
+            return None
+        files = parent.get("files") if isinstance(parent, dict) else None
+        reference = files.get("current") if isinstance(files, dict) else None
+        if (not isinstance(reference, dict) or parent.get("identity") != self.identity
+                or parent.get("commitId") != parent_id or type(parent.get("sequence")) is not int
+                or parent["sequence"] + 1 != child["sequence"]
+                or not re.fullmatch(r"[a-f0-9]{64}", str(reference.get("sha256", "")))
+                or type(reference.get("bytes")) is not int
+                or not 0 <= reference["bytes"] <= self.max_file_bytes
+                or parent.get("previousCommitId") is not None
+                and not re.fullmatch(r"[a-f0-9]{32}", str(parent["previousCommitId"]))):
+            return None
+        return parent
+
+    def collect(self, *, generations=DEFAULT_GENERATIONS):
         """Reclaim orphan stages and older objects under the exclusive fence.
 
-        Keep current + previous committed generations. Readers must hold the
-        shared lease, so collection cannot delete an object being consumed.
-        This is explicit maintenance, never a timer or a cache purge.
+        Keep current + previous committed generations in full. Readers must
+        hold the shared lease, so collection cannot delete an object being
+        consumed. This is explicit maintenance, never a timer or a cache purge.
+
+        A caller may ask for more ``generations`` (clamped to MAX_GENERATIONS)
+        so a bounded ancestor walk can still verify what changed between two
+        of its own visits. Each generation beyond the default pair keeps only
+        its receipt and its ``current`` object: history objects still in use
+        are held by the newer manifests, and a replaced or removed history is
+        not kept alive by it. The extension follows one unbroken chain of
+        receipts that each carry ``current`` and ends at the first that does
+        not, so a tombstone head retains exactly the default pair. Retention
+        is the caller's policy; this store reads no configuration.
         """
         self._require_lock(write=True)
+        if type(generations) is not int:
+            raise PublicationError("Invalid retained generation count")
+        generations = max(DEFAULT_GENERATIONS, min(generations, MAX_GENERATIONS))
         self._recover()
         current = self.view()
         keep_commits = set()
         keep_objects = set()
         if current is not None:
-            generations = [current]
+            retained = [current]
             if current.get("previousCommitId"):
                 previous = self._read_json(self.commits / (current["previousCommitId"] + ".json"))
                 self._validate_manifest(previous)
-                generations.append(previous)
-            for generation in generations:
+                retained.append(previous)
+            for generation in retained:
                 keep_commits.add(generation["commitId"] + ".json")
                 keep_objects.update(value["sha256"] for value in generation["files"].values())
+            oldest = retained[-1]
+            count = len(retained)
+            extend = count == DEFAULT_GENERATIONS and all("current" in generation["files"] for generation in retained)
+            score_bytes = oldest["files"]["current"]["bytes"] if extend else 0
+            while extend and count < generations:
+                parent = self._score_ancestor(oldest)
+                if parent is None:
+                    break
+                score_bytes += parent["files"]["current"]["bytes"]
+                if score_bytes > MAX_ANCESTOR_SCORE_BYTES:
+                    break
+                keep_commits.add(parent["commitId"] + ".json")
+                keep_objects.add(parent["files"]["current"]["sha256"])
+                oldest = parent
+                count += 1
         removed = {"commits": 0, "objects": 0, "stages": 0, "bytes": 0}
         for directory in (self.commits, self.objects, self.base, self.root, self.root / self.identity):
             if not directory.exists():
