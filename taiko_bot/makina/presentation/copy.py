@@ -12,9 +12,9 @@ PAGES = {'履历': 'legacy', '履历详情': 'legacy_detail', '履历成就': 'l
          '共同成长': 'journey', '回忆': 'memories', '回忆详情': 'memory_detail', '成就主题': 'theme',
          '试戴': 'equip_prompt', '准备卸下': 'unequip_prompt', '成就': 'achievements', '成就详情': 'achievement_detail', '商店': 'shop', '商品': 'product',
          '兑换': 'purchase_result', '确认兑换': 'purchase_result', '背包': 'inventory', '称号': 'titles',
-         '装备': 'wear_result', '卸下称号': 'wear_result', '选择练习': 'practice_buttons', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '替换': 'replace', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
-         '同谱目标': 'chart_goals', '长期关注': 'pinned', '历史练习': 'archived_practices', '本周练习记录': 'week_records',
-         '任务': 'practices', '委托': 'commissions', '详情': 'detail', '接受': 'accept', '放弃': 'abandon',
+         '装备': 'wear_result', '卸下称号': 'wear_result', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
+         '历史练习': 'archived_practices', '本周练习记录': 'week_records',
+         '任务': 'practices', '委托': 'commissions',
          '结算': 'settle', '奖励': 'rewards', '历史': 'history'}
 FEEDBACK = {
     ReasonCode.NONE: '',
@@ -73,7 +73,6 @@ HELP = '''真希奈 · 一起练习
 发送「makina」打开主页，点图片下方的按钮查看练习、成长、成就、商店和回忆。
 也可以直接发送：
 「makina 任务」当前练习　「makina 周计划」本周成长与奖励次数
-「makina 详情 编号」查看某一项练习，编号写在练习列表里
 「makina 奖励」本周收获　「makina 历史」成长记录
 「makina 成就」「makina 商店」「makina 背包」「makina 回忆」
 「makina 履历」太鼓成绩收藏与里程碑
@@ -85,9 +84,7 @@ HOME_HINT = '点下方按钮，看看本周练习吧。'
 CONTINUOUS_NOTE = '每张谱面每周奖励一次。次数用完后，成绩、皇冠和成就仍会照常记录。'
 WEEK_RULE = '每周一 0 点重新计算，没用完的次数不累积；隔周才更新的成绩，算在实际游玩的那一周。'
 CONTINUOUS_HINT = '游玩并更新成绩后，进度会自动更新。'
-CONTINUOUS_REPLACE = '持续练习不用单独替换。发送「推荐歌曲 换一批」就能换上新目标，这项练习仍会保留。'
 EMPTY_LISTS = {'practices': ('还没有持续练习', '发送「推荐歌曲」拿到一批目标后，会自动出现在这里。'),
-               'pinned': ('还没有长期关注的练习', '在练习详情里点「固定到长期关注」，换一批后也会一直保留。'),
                'archived_practices': ('还没有历史练习', '换下来的练习会收在这里。')}
 PREFERENCE_PENDING = '偏好会先记下来；现在「推荐歌曲」的选曲还不会随它变化。'
 PRACTICES_HINT = '点图片下方的编号按钮，查看每项练习的目标。'

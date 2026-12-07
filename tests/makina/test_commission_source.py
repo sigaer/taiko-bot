@@ -1,4 +1,4 @@
-"""Settle an accepted QQ commission against the assignment in its issuing batch."""
+"""Settle a goal pinned earlier against the assignment in its issuing batch."""
 import asyncio
 import json
 import os
@@ -20,7 +20,8 @@ class CommissionSourceTests(unittest.TestCase):
         with sqlite3.connect(world.path) as db:
             mid, raw = db.execute("SELECT id,spec FROM practice_target WHERE json_extract(spec,'$.category')='score_growth' "
                                   "ORDER BY id LIMIT 1").fetchone()
-        self.assertIn('约好了', asyncio.run(world.command(f'真希奈 接受 {mid}')))
+            # Pinning is no longer offered; this is a row a player pinned while it was.
+            db.execute("UPDATE practice_target SET status='accepted' WHERE id=?", (mid,))
         world.play()
         return world, mid, json.loads(raw)['action']
 

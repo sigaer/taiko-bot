@@ -1,12 +1,11 @@
-"""Bounded target reads for the active sheet, pinned charts, history and goal details."""
+"""Bounded target reads for the active sheet and the history of earlier goals."""
 import json
 
 from . import candidates, receipt_goals
 from .practice_progress import attach_facts, projection
 
 PAGE_SIZE = 3
-LISTS = ('任务', '委托', '选择练习', '长期关注', '历史练习')
-DETAILS = ('详情', '接受', '替换', '放弃')
+LISTS = ('任务', '委托', '历史练习')
 
 
 def _sheet(conn, player, grant):
@@ -51,37 +50,28 @@ def _current(conn, player, grant, week, page, full):
     return shown, len(charts)
 
 
-def read(conn, player, week, name, number, page, full, publication, grant):
-    if name not in (*LISTS, *DETAILS, '同谱目标', None):
+def read(conn, player, week, name, page, full, publication, grant):
+    if name not in (*LISTS, None):
         return [], 0
-    args = dict(player=player, number=number, offset=(page-1)*PAGE_SIZE, size=PAGE_SIZE)
+    args = dict(player=player, offset=(page-1)*PAGE_SIZE, size=PAGE_SIZE)
     targets, total = None, 0
-    if name in ('任务', '选择练习', '委托'):
+    if name in ('任务', '委托'):
         targets, total = _current(conn, player, grant, week, page, full)
-    elif name == '同谱目标':
-        query = ("SELECT *,COUNT(*) OVER() AS total FROM practice_target WHERE player=:player "
-                 "AND json_extract(spec,'$.chart')=(SELECT json_extract(spec,'$.chart') FROM practice_target "
-                 "WHERE player=:player AND id=:number) ORDER BY id DESC LIMIT :size OFFSET :offset")
-    elif name is None or name in DETAILS:
-        query = 'SELECT * FROM practice_target WHERE player=:player'
-        if name is not None:
-            query += ' AND id=:number'
-        query += ' ORDER BY id'
+    elif name is None:
+        query = 'SELECT * FROM practice_target WHERE player=:player ORDER BY id'
     else:
         _, delivery, actions = _sheet(conn, player, grant)
         args.update(delivery=delivery, actions=json.dumps(actions))
         held = ('WITH held AS (SELECT e.target,MIN(a.key) AS position FROM json_each(:actions) a '
                 'JOIN practice_target_exposure e ON e.action=a.value AND e.delivery=:delivery '
                 'JOIN practice_target t ON t.id=e.target AND t.player=:player GROUP BY e.target), ')
-        section = 'WHERE t.player=:player'
-        if name == '历史练习':
-            section += " AND h.target IS NULL AND t.status!='accepted'"
-        elif name == '长期关注':
-            section += " AND h.target IS NULL AND t.status='accepted'"
+        # Everything off the current sheet, whatever its status: goals pinned while that was
+        # possible are still open and would otherwise be listed nowhere.
+        section = 'WHERE t.player=:player AND h.target IS NULL'
         selected = (held + ' selected AS (SELECT t.id,json_extract(t.spec,\'$.chart\') AS chart,'
                     'COALESCE(h.position,-t.id) AS position FROM practice_target t '
                     'LEFT JOIN held h ON h.target=t.id ' + section + ') ')
-        # Archive and pinned lists fetch only a bounded preview of each chart.
+        # The archive fetches only a bounded preview of each chart.
         query = (selected + ', grouped AS (SELECT chart,MIN(position) AS seq,COUNT(*) OVER() AS total '
                  'FROM selected GROUP BY chart ORDER BY seq,chart LIMIT :size OFFSET :offset), '
                  'ranked AS (SELECT s.*,ROW_NUMBER() OVER(PARTITION BY s.chart ORDER BY s.position,s.id) AS rank,'

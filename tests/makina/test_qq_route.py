@@ -67,13 +67,13 @@ class RegisteredRoute(unittest.TestCase):
                 await message('真希奈 委托')
                 self.assertTrue(any(e['eventType'] == 'RecommendationDelivered' for e in world.fx.store.events()))
                 await message('真希奈 任务')
-                mid = re.search(r'练习 (\d+) ·', replies[-1], re.M)[1]
-                await message(f'真希奈 接受 {mid}')
-                self.assertIn('约好了', replies[-1])
+                self.assertNotRegex(replies[-1], '练习 [0-9]')
                 world.play()
                 await message('真希奈 结算')
                 self.assertRegex(replies[-1], r'新记下了 [1-9]\d* 次游玩')
-                await message(f'真希奈 详情 {mid}')
+                # A button on an older message still sends this; it opens the list.
+                await message('真希奈 详情 1')
+                self.assertIn('持续练习 · 当前推荐', replies[-1])
                 self.assertIn('已达成目标', replies[-1])
                 self.assertNotIn('证据 A', replies[-1])
                 self.assertNotIn('证据 A', ''.join(bot.sent))

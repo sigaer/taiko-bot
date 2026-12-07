@@ -85,7 +85,7 @@ class UnverifiedStandingTests(TestCase):
                 self.assertEqual(c.execute('select * from reward').fetchall(),rewards)
                 self.assertEqual(c.execute('select count(*) from practice_event').fetchone(),(0,))
 
-    def test_practice_details_use_the_same_standing_without_completing_the_goal(self):
+    def test_practice_list_uses_the_same_standing_without_completing_the_goal(self):
         from test_presentation import state, catalog
         from taiko_bot.makina.display_projection import project
         from taiko_bot.makina.presentation import render
@@ -94,16 +94,14 @@ class UnverifiedStandingTests(TestCase):
         data=state('score_growth')
         data.update(continuous=True,practice_total=1)
         data['missions'][0]['progress']=dict(state='unknown',current=980000,met=True,score=980000,reward='open')
-        screen=project(Command('详情',number=16),data,catalog())
+        screen=project(Command('任务'),data,catalog())
         self.assertEqual(screen.practices[0].progress_label,'已达成目标')
         self.assertNotEqual(screen.practices[0].status,'已完成')
         reply=render(screen)
         self.assertIn('已达成目标',reply.text)
         self.assertTrue(reply.card.panels[0].complete)
-        self.assertNotIn('进度会自动更新',reply.text)
         self.assertNotIn('本周奖励',reply.text)
         data['missions'][0]['progress']=dict(state='unknown',current=880000,met=False,score=880000,reward='open')
-        open_goal=render(project(Command('详情',number=16),data,catalog()))
+        open_goal=render(project(Command('任务'),data,catalog()))
         self.assertNotIn('已达成目标',open_goal.text)
         self.assertFalse(open_goal.card.panels[0].complete)
-        self.assertIn('进度会自动更新',open_goal.text)

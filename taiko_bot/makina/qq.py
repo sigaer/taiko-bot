@@ -7,6 +7,8 @@ from .adaptive import CONFIG
 ROUTE = re.compile(r'^/?(?:我的\s*(?:Makina|真希奈)|Makina|真希奈)(?:\s.*)?$', re.I)
 PREFIX = re.compile(r'^/?(?:我的\s*)?(?:Makina|真希奈)', re.I)
 PAGE_SIZE = 6
+# Per-practice pages are gone. Buttons on older messages and typed habits open the list instead.
+RETIRED = re.compile(r'(?:详情|接受|放弃|替换|同谱目标|选择练习|长期关注)(?:\s+\S+){0,2}')
 
 
 @dataclass(frozen=True)
@@ -37,15 +39,11 @@ def parse(text):
     if match:
         verb = {'商品': 'quote', '兑换': 'purchase', '确认兑换': 'purchase', '装备': 'equip'}.get(match[1], 'view')
         return Command(match[1], verb, int(match[2]))
-    match = re.fullmatch(r'同谱目标\s+#?([1-9][0-9]{0,15})(?:\s+([1-9][0-9]{0,5}))?', tail)
-    if match:
-        return Command('同谱目标', number=int(match[1]), page=int(match[2] or 1))
     if tail == '结算':
         return Command(tail, 'settle')
-    match = re.fullmatch(r'(任务|委托|长期关注|本周练习记录|历史练习|奖励|历史|选择练习|成就|回忆|商店|背包|称号|履历成就)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
+    match = re.fullmatch(r'(任务|委托|本周练习记录|历史练习|奖励|历史|成就|回忆|商店|背包|称号|履历成就)(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
     if match:
         return Command('成就主题' if match[1] == '成就' else match[1], page=int(match[2] or 1))
-    match = re.fullmatch(r'(详情|接受|放弃|替换)\s+#?([1-9][0-9]{0,15})', tail)
-    if match:
-        return Command(match[1], {'详情': 'view', '接受': 'accept', '放弃': 'abandon', '替换': 'replace'}[match[1]], int(match[2]))
+    if RETIRED.fullmatch(tail):
+        return Command('任务')
     return Command('用法')

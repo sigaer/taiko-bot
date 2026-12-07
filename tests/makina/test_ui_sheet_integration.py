@@ -28,18 +28,17 @@ class SheetUIIntegrationTests(unittest.TestCase):
         with w.fx.reader.grant(w.fx.actor) as grant:
             return _prepare(w.engine, grant, parse(text), w.now).reply
 
-    def test_sheet_starts_without_accept_and_fixing_keeps_the_same_start(self):
+    def test_sheet_starts_without_accept_and_the_old_accept_button_changes_nothing(self):
         w = self.world
         settle_for_sheet(w.fx.reader, w.fx.actor, w.fx.player, w.engine, w.now)
         with sqlite3.connect(w.path) as db:
             number, start, baseline = db.execute('SELECT id,started_at,baseline FROM practice_target LIMIT 1').fetchone()
         self.assertIsNotNone(start)
-        reply = self.prepare(f'makina 详情 {number}')
-        self.assertIn('进度会自动更新', reply.card.transcript())
-        self.prepare(f'makina 接受 {number}')
+        for command in (f'makina 详情 {number}', f'makina 接受 {number}'):
+            self.assertEqual(self.prepare(command).card.title, '持续练习 · 当前推荐')
         with sqlite3.connect(w.path) as db:
-            self.assertEqual(db.execute('SELECT started_at,baseline FROM practice_target WHERE id=?', (number,)).fetchone(),
-                             (start, baseline))
+            self.assertEqual(db.execute('SELECT status,started_at,baseline FROM practice_target WHERE id=?',
+                                        (number,)).fetchone(), ('offered', start, baseline))
 
     def test_any_picture_page_settles_without_accept_and_repeated_views_do_not_pay_twice(self):
         self.prepare('makina')
