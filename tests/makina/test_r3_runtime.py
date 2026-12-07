@@ -147,6 +147,56 @@ class RuntimeVersionTests(unittest.TestCase):
         self.assertIsNone(goal_measurement(spec, item, 'high_score'))
         self.assertIsNone(_met(spec, item))
 
+    def test_sixth_slot_survives_ack_reopen_settlement_and_rotation(self):
+        from taiko_bot.portfolio.display_capacity import VERSION
+        w = self.world(empty=True)
+        fx = self.fx
+        pool = [training(i, explore=True) for i in range(1, 10)]
+        # Supply the frozen capacity, as a worker would for a sufficiently rich profile.
+        def material():
+            return dict(catalogRevision=revision(fx.songs), coreVersion='qa', cohortRevision='qa',
+                        modelVersions={'facts': r3_facts.VERSION}, scoringAssumption={}, candidatePool=pool,
+                        policyVersion=policy.R3, displayPolicy=dict(version=VERSION, limit=6))
+        def offer(**options):
+            return fx.store.query(fx.publication['commitId'], digest(fx.current), fx.current, material,
+                                  sequence=fx.publication['sequence'], policy_version=policy.R3,
+                                  material_key='six', **options)
+        batch = offer()
+        ids = list(project_bot(batch).action_ids)
+        self.assertEqual(len(ids), 6)
+        self.assertIsNone(fx.store.held_sheet())
+        w.deliver()
+        receipt = fx.store.held_receipt()
+        self.assertEqual(json.loads(receipt['actions']), ids)
+        sync_sheet_delivery(fx.reader, fx.actor, fx.player, w.engine, w.now)
+        sixth = batch['displayActions'][5]
+        self.assertEqual(sixth['actionId'], ids[5])
+        song = int(sixth['family'].split(':')[1])
+        w.rows.append(dict(song_no=song, level=4, high_score=803000, best_score_rank=4,
+                           clear_cnt=1, full_combo_cnt=0, dondaful_combo_cnt=0,
+                           stage_cnt=1, update_datetime=iso(w.now + 10)))
+        w.now += 20
+        w.publish(w.now)
+        next_batch = offer(operation='rotate', previous_families=[a['family'] for a in batch['displayActions']])
+        self.assertNotEqual(batch['batchId'], next_batch['batchId'])
+        self.assertEqual(fx.store.held_receipt(), receipt)
+        settle_for_sheet(fx.reader, fx.actor, fx.player, w.engine, w.now)
+        with fx.reader.grant(fx.actor) as grant:
+            progress = read(grant, w.path, batch['batchId'], ids, w.now)
+        self.assertEqual(set(progress), set(ids))
+        self.assertEqual(progress[ids[5]]['state'], 'achieved')
+        self.assertEqual(sum(p['state'] == 'achieved' for p in progress.values()), 1)
+        w.deliver()
+        self.assertEqual(fx.store.held_sheet()['batchId'], next_batch['batchId'])
+        for _ in range(2):
+            sync_sheet_delivery(fx.reader, fx.actor, fx.player, w.engine, w.now)
+        with sqlite3.connect(w.path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM practice_event WHERE kind='goal'").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM weekly_reward_opportunity "
+                                        "WHERE slot IS NOT NULL").fetchone()[0], 1)
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchone(), ('ok',))
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
     def test_public_and_local_practice_recover_settle_and_display_from_verified_play(self):
         w = self.world(empty=True)
         pool = [training(1, explore=True), training(2)]
