@@ -65,7 +65,12 @@ def prepare_result(request, private, provider):
         elif isinstance(request, dimension_rec.DimensionRequest):
             result = dimension_rec.recommend(current['songs'], request, PROFILE)
             if result.empty_reason is not None:
-                message = dimension_rec.empty_message(result.empty_reason, request.dimension)
+                if isinstance(request, dimension_rec.OverallRatingRequest):
+                    message = ('暂无可用于 V2 综合 Rating 试算的成绩，请先更新成绩。'
+                        if result.empty_reason == dimension_rec.EmptyReason.NO_SCORES else
+                        '按 +0.5／+1／+2 个百分点目标，暂时没有能提升综合 Rating 的国行在架鬼／里旧谱。')
+                else:
+                    message = dimension_rec.empty_message(result.empty_reason, request.dimension)
                 return PreparedRecommendationCommand(request, target_message=message)
             rows = result.rows
         else:
@@ -95,7 +100,12 @@ def prepare_result(request, private, provider):
                 kwargs['legend_text'] = '按你的游玩表现挑选，适合继续练习。'
         if PROFILE == 'center':
             kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
-        image = module.generate_recommend_image(rows, **kwargs)
+        if isinstance(request, dimension_rec.OverallRatingRequest):
+            from taiko_bot.overall_rating_render import render
+            from taiko_bot.settings import get_settings
+            image = render(result, font_path=get_settings().assets_dir / 'fonts/DDFont.ttf')
+        else:
+            image = module.generate_recommend_image(rows, **kwargs)
     if hasattr(image, 'getvalue'):
         image = image.getvalue()
     return PreparedRecommendationCommand(request, image=image)
