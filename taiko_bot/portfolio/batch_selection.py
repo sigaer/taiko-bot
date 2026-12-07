@@ -3,8 +3,7 @@ from collections import Counter
 from itertools import groupby, permutations
 
 from .contracts import QUOTAS
-
-DISPLAY_LIMIT = 4
+from .display_capacity import BASE_LIMIT as DISPLAY_LIMIT, VERSION as DISPLAY_VERSION
 
 
 def readiness(action):
@@ -172,7 +171,52 @@ def select_display(pool, state):
             best_score = score
         if score == (DISPLAY_LIMIT * len(QUOTAS), 0, 0):
             break
+    display = state.get('displayPolicy') or {}
+    if r3 and display.get('version') == DISPLAY_VERSION and display.get('limit') in (5, 6):
+        return _extend(best, choices, previous, shared_scores, display['limit'])
     return best
+
+
+def _extend(base, choices, previous, shared_scores, limit):
+    """Allocate the extra seats without moving or replacing any first-pass card."""
+    occupied = {a['family'] for a in base}
+    groups = {m: [a for a in base if a['module'] == m] for m in QUOTAS}
+    reserves = {m: [a for a in rows if a['family'] not in occupied
+                    and readiness(a) in (None, 'ready_now', 'reasonable_stretch')]
+                for m, rows in choices.items()}
+    vacancies = {m: min(limit, QUOTAS[m]) - len(groups[m]) for m in QUOTAS}
+    modules = [m for m in QUOTAS if vacancies[m] and reserves[m]]
+    maximum = sum(min(vacancies[m], len({a['family'] for a in reserves[m]})) for m in modules)
+    best, best_score = {}, (-1, 0, 0)
+    for order in permutations(modules):
+        used, extra = set(), {}
+        for m in order:
+            added = extra[m] = []
+            stretch = sum(_band(a) == 'Stretch' for a in groups[m]) if m == 'flag' else 0
+            for a in reserves[m]:
+                family = a['family']
+                is_stretch = m == 'flag' and _band(a) == 'Stretch'
+                if family in used or (is_stretch and stretch >= 2):
+                    continue
+                if readiness(a) == 'reasonable_stretch':
+                    classification = a['evidence'].get('details', {}).get('classification') or {}
+                    if not (classification.get('group') == 'B' and classification.get('reason')
+                            and classification.get('contractRef')):
+                        balance = sum((readiness(r) == 'ready_now') - (readiness(r) == 'reasonable_stretch')
+                                      for r in groups[m] + added)
+                        if balance < 1:
+                            continue
+                added.append(a)
+                used.add(family)
+                stretch += is_stretch
+                if len(added) == vacancies[m]:
+                    break
+        score = len(used), -len(used & previous), -sum(a['actionId'] in shared_scores for a in extra.get('pb', ()))
+        if score > best_score:
+            best, best_score = extra, score
+        if score == (maximum, 0, 0):
+            break
+    return [a for m in QUOTAS for a in groups[m] + best.get(m, [])]
 
 
 def visible_tiers(actions):

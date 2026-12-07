@@ -99,7 +99,11 @@ def compose(data, arm='R3-M3'):
             details['classification'] = dict(group='B', reason=a['reason'], readiness=readiness,
                                              contractRef='B4/Worth-Improving')
     version = POLICY if arm == 'R3-M3' else 'experiment/' + arm
-    return dict(candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
+    display = {}
+    if arm == 'R3-M3':
+        from . import display_capacity
+        display['displayPolicy'] = display_capacity.freeze(s.charts, (data.current.get('_meta') or {}).get('source'), pool)
+    return dict(**display, candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
                 cohortRevision='unavailable', coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},
                 modelVersions=dict(policy=POLICY, arm=arm, facts=r3_facts.VERSION, v2Dataset=data.profile[3]['revision'],
                                    pb=PB_MODEL, flag='flag-r3.1', specialist='specialist-r3.1', crown='crown-r3.1',

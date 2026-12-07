@@ -223,6 +223,8 @@ class BatchStore:
             pool, expiry = policy.current_evidence(pool, timestamp)
             material.update(policyVersion=policy_version, materialKey=material_key, evidenceValidUntil=expiry)
             state['policyVersion'] = policy_version
+            if 'displayPolicy' in result:
+                material['displayPolicy'] = state['displayPolicy'] = result['displayPolicy']
         material.update(generatedAt=timestamp, candidatePool=pool, evidenceRevision=evidence_revision(material))
         if eligible is not None:
             state['invalidated'] = [a['actionId'] for a in pool if a['chart_id'] not in eligible]
@@ -324,6 +326,8 @@ class BatchStore:
                         raise ValueError('conflicting frozen evidence revision')
                     extra = dict(evidenceRevision=revision, record=baseline.get('record', {}) if baseline.get('state') == 'present' else {},
                                  modelVersions=material['modelVersions'])
+            if 'displayPolicy' in material:
+                extra['displayPolicy'] = material['displayPolicy']
             return dict(**extra, batchId=row['id'], sourcePublicationId=row['snapshot'], sourceSequence=row['sequence'],
                         fingerprint=row['fingerprint'], generatedAt=material['generatedAt'],
                         catalogRevision=material['catalogRevision'], cohortRevision=material['cohortRevision'],
