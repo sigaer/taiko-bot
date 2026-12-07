@@ -1,0 +1,32 @@
+{
+  "beforeRelease": "/opt/taiko-bot/releases/0.41.1",
+  "afterRelease": "/opt/taiko-bot/releases/0.42.0",
+  "sourceCommit": "823418a8d6bd1f7c9160ec04c9f4d936d1a0ae81",
+  "wheelSha256": "82daa1efc9b6b5248e286284e2de39d08da5a415286fca2b809794bce133ade4",
+  "switchedAt": "2026-12-07T17:21:25.297133+08:00",
+  "deployMode": "full",
+  "botOnly": false,
+  "restartedServices": 4,
+  "syncServiceStartedAfterSwitchSeconds": 0.556,
+  "ledgerTablesCompared": 32,
+  "ledgerRowsAndDigestsUnchanged": true,
+  "preservedReceipts": 86,
+  "integrity": "ok",
+  "connectionsBefore": 15,
+  "connectionsAfter": 15,
+  "nRestarts": 0,
+  "targetedTestsPassed": 60,
+  "retainedScoreReceipts": {
+    "observedAccounts": 2,
+    "perAccount": 3,
+    "publicationSequences": [
+      44,
+      32
+    ],
+    "scoreUpdatesAfterSwitch": 0
+  },
+  "pendingConfirmation": [
+    "retention beyond the default pair after real score updates",
+    "retired buttons tapped in the official QQ client"
+  ]
+}
