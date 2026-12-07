@@ -97,7 +97,7 @@ six==1.17.0
 skia-python==144.0.post2
 soupsieve==2.10
 starlette==1.8.0
-taiko-application==0.9.2
+taiko-application==0.9.3
 taiko-bot==0.40.1
 pypinyin==0.55.0
 text-unidecode==1.3
