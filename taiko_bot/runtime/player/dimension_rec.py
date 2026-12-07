@@ -27,11 +27,13 @@ def parse_v2(tail):
     parts = tail.split()
     if not parts or parts[0].lower() != 'v2':
         return None
+    if len(parts) == 1:
+        parts.append('综合')
     limit = parts[2] if len(parts) == 3 else "20"
     overall = len(parts) >= 2 and parts[1].lower() in ('综合', '综合rating', 'rating')
     if (len(parts) not in (2, 3) or (parts[1] not in V2_DIM_COLUMNS and not overall)
             or not re.fullmatch(r"[1-9][0-9]?", limit) or int(limit) > 50):
-        usage = "用法：推荐歌曲 v2 维度 [数量]。可选综合（提升综合Rating）、体力、手速、爆发、精度、节奏、复合，数量为 1～50，默认 20。"
+        usage = "用法：推荐歌曲 v2，或推荐歌曲 v2 维度 [数量]。默认综合（提升综合Rating），可选体力、手速、爆发、精度、节奏、复合；数量为 1～50，默认 20。"
         return CommandResult("text", usage, delivery="reply")
     if overall:
         return OverallRatingRequest(dimension='综合Rating', limit=int(limit))
