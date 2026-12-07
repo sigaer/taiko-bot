@@ -76,6 +76,8 @@ jobs:
       - name: Check Viewer bridge against snapshot and detail contracts
         run: |
           export QA_RUN_ID=viewer-bridge-ci
+          # Reuse the synthetic font tree prepared by the sheet regression step.
+          export TAIKO_CENTER_ROOT="${RUNNER_TEMP}/sheet-scratch/sheet-center"
           export QA_RUN_TMPDIR="${RUNNER_TEMP}/viewer-bridge-scratch"
           export QA_EVIDENCE_DIR="${RUNNER_TEMP}/viewer-bridge-evidence"
           mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
