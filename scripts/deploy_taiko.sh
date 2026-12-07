@@ -19,6 +19,24 @@ fi
 launch_mode="${3:-systemd}"
 bot_only="${TAIKO_DEPLOY_BOT_ONLY:-0}"
 [[ "$bot_only" == 0 || "$bot_only" == 1 ]] || { echo 'TAIKO_DEPLOY_BOT_ONLY must be 0 or 1' >&2; exit 2; }
+# The Sync Dispatcher and the bridge the Viewer starts publish scores with the
+# installed taiko_store. A Bot-only switch leaves the dispatcher on the old
+# code, and two writers that disagree on retention reclaim each other's
+# generations. A release that changes the store must restart every writer.
+store_digest() {
+  "$1" -I -c 'import hashlib,importlib.util,pathlib
+root=pathlib.Path(importlib.util.find_spec("taiko_store").origin).parent
+digest=hashlib.sha256()
+for path in sorted(root.rglob("*.py")):
+    digest.update(path.relative_to(root).as_posix().encode()+b"\0"+path.read_bytes()+b"\0")
+print(digest.hexdigest())'
+}
+if [[ "$bot_only" == 1 && -x /opt/taiko-bot/current/bin/python ]]; then
+  [[ "$(store_digest "$release/bin/python")" == "$(store_digest /opt/taiko-bot/current/bin/python)" ]] || {
+    echo 'taiko_store differs from the running release: deploy without TAIKO_DEPLOY_BOT_ONLY so every score writer restarts' >&2
+    exit 1
+  }
+fi
 mode_file=/home/sigaer/taiko/runtime/bot-launch-mode
 if [[ $# == 2 && -f "$mode_file" ]]; then launch_mode="$(<"$mode_file")"; fi
 [[ "$launch_mode" == systemd || "$launch_mode" == screen ]] || { echo 'Unknown Bot launch mode' >&2; exit 1; }
