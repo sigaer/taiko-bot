@@ -223,11 +223,16 @@ class BatchStore:
             pool, expiry = policy.current_evidence(pool, timestamp)
             material.update(policyVersion=policy_version, materialKey=material_key, evidenceValidUntil=expiry)
             state['policyVersion'] = policy_version
-            if 'displayPolicy' in result:
-                material['displayPolicy'] = state['displayPolicy'] = result['displayPolicy']
         material.update(generatedAt=timestamp, candidatePool=pool, evidenceRevision=evidence_revision(material))
         if eligible is not None:
             state['invalidated'] = [a['actionId'] for a in pool if a['chart_id'] not in eligible]
+        if policy_version == policy.R3 and 'displayPolicy' in result:
+            from .display_capacity import candidate_depth
+            display = result['displayPolicy']
+            if len(pool) != len(result['candidatePool']) or state['invalidated']:
+                excluded = set(state['invalidated'])
+                display = dict(display, candidateFamilies=candidate_depth(a for a in pool if a['actionId'] not in excluded))
+            material['displayPolicy'] = state['displayPolicy'] = display
         chart_ids = prior.keys() | {a['chart_id'] for a in pool}
         baseline = carry_counter_epochs(prior, observe(current, chart_ids, r3=policy_version == policy.R3))
         batch_id = uuid4().hex

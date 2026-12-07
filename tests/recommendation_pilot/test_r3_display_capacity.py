@@ -140,3 +140,18 @@ class DisplayCapacityTests(TestCase):
         self.assertEqual(len(priority), 2)
         self.assertEqual(sum(batch_selection.readiness(a) == 'ready_now' for a in priority), 1)
         self.assertEqual(Counter(tiers.values()), {'A': 2, 'B': 4, 'D': 6})
+
+    def test_frozen_depth_counts_only_offered_current_families(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from taiko_bot.portfolio.batch import BatchStore
+        from test_batch_r21 import material, score
+        with TemporaryDirectory() as tmp:
+            store = BatchStore(Path(tmp), '7')
+            result = dict(material(), policyVersion=policy.R3)
+            result['displayPolicy'] = display_capacity.freeze([], 'wahlap', result['candidatePool'])
+            allowed = {a['chart_id'] for a in result['candidatePool'][:2]}
+            batch = store.query('pub', 'fp', score(900000), lambda: result, policy_version=policy.R3,
+                                material_key='new', sequence=1, eligible=allowed)
+            self.assertEqual(batch['displayPolicy']['candidateFamilies'], dict.fromkeys(QUOTAS, 2))
+            self.assertEqual(batch['rotationState']['displayPolicy'], batch['displayPolicy'])
