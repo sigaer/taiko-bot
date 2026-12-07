@@ -21,7 +21,7 @@ class ControlsTests(unittest.TestCase):
         state = ScreenDisplay('home', 1, 1, ProfileDisplay(1, 0, 0, 80, 0, 1, 0, 0, 5),
             WeekDisplay('11-30', '12-06', 0, 0, 5, '本周进行中'),
             tuple(PracticeDisplay(i, copy.TRACKS['replay'], copy.STATUS['offered'], ChartDisplay(),
-                '再游玩一次', '游玩一次后更新成绩', False, 2) for i in range(1, 20)), (), (), 0, 0, NoticeDisplay())
+                '再游玩一次', '游玩一次后更新成绩', False) for i in range(1, 20)), (), (), 0, 0, NoticeDisplay())
         for page in ('home', 'week', 'practices', 'commissions', 'detail', 'accept', 'abandon', 'settle', 'rewards', 'history'):
             for index in (1, 2, 3):
                 controls = controls_for(replace(state, page=page, page_index=index))
@@ -48,7 +48,7 @@ class ControlsTests(unittest.TestCase):
         state = ScreenDisplay('practices', 1, 1, ProfileDisplay(1, 0, 0, 80, 0, 1, 0, 0, 5),
             WeekDisplay('11-30', '12-06', 0, 0, 5, '本周进行中'),
             tuple(PracticeDisplay(i, copy.TRACKS['replay'], copy.STATUS['offered'], ChartDisplay(),
-                '再游玩一次', '游玩一次后更新成绩', False, 2) for i in range(1, 14)), (), (), 0, 0, NoticeDisplay())
+                '再游玩一次', '游玩一次后更新成绩', False) for i in range(1, 14)), (), (), 0, 0, NoticeDisplay())
         controls = controls_for(state)
         self.assertIn(('查看练习详情 1', 'makina 详情 1'), controls)
         self.assertIn(('更多练习详情', 'makina 选择练习 2'), controls)

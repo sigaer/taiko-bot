@@ -19,17 +19,14 @@ class PracticeDisplay:
     goal: str
     condition: str
     recommended: bool
-    growth: int
     feedback: ReasonCode = ReasonCode.NONE
     exposure_eligible: bool = False
     level: str = '成长训练'
     started: bool = False
-    reward_opportunity: bool = False
     group: int = 0
     group_size: int = 0
     progress_label: str = ''
     measurement: str = ''
-    weekly_reward: str = ''
 
 
 @dataclass(frozen=True, slots=True)

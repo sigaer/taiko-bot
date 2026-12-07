@@ -20,7 +20,7 @@ class Vertical(unittest.TestCase):
         self.assertIn('累计经验 0', call('我的Makina'))
         self.assertIn('持续练习', call('makina 任务'))
         w.play()
-        self.assertIn('成长', call('makina 结算'))
+        self.assertIn('练习进度', call('makina 结算'))
         before = w.engine.rebuild(w.fx.player)
         for page in ('成长', '奖励', '历史', '周计划', '成就', '回忆'):
             self.assertTrue(call('makina '+page))

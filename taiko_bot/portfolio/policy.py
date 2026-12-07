@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .acceptance import digest
 from .display_capacity import VERSION as DISPLAY_VERSION
+from .foundation_course import VERSION as FOUNDATION_VERSION
 from .bot import PUBLIC_FILES
 from .inputs import player_inputs, read, stamp
 
@@ -40,7 +41,7 @@ def material_key(root, player, songs):
             return stamp(path)
         except FileNotFoundError:
             return None
-    return digest([R3, __version__, ROLL_SPEED_IPS, facts_version, PB_MODEL, DISPLAY_VERSION,
+    return digest([R3, __version__, ROLL_SPEED_IPS, facts_version, PB_MODEL, DISPLAY_VERSION, FOUNDATION_VERSION,
                    [(str(path), revision(path)) for path in paths]])
 
 

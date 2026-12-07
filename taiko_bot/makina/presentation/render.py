@@ -41,7 +41,7 @@ def _practice(row, *, detail=False):
     if detail:
         if row.recommended:
             lines.append(copy.RECOMMENDED + '。')
-        lines.extend((row.condition, f'这项练习最多积累 {row.growth} 点成长值。'))
+        lines.append(row.condition)
         lines.append(copy.detail_line(row))
     return '\n'.join(lines)
 
@@ -107,7 +107,7 @@ def _render(screen):
     if page == 'settle':
         cheer = copy.settle_cheer(screen)
         encouragement = '\n' + cheer if cheer else ''
-        return '真希奈 · 练习进度\n' + copy.notice_text(screen.notice) + encouragement + '\n' + _week(week) + '\n' + _growth(p)
+        return '真希奈 · 练习进度\n' + copy.notice_text(screen.notice) + encouragement
     if page == 'rewards':
         lines = ['真希奈 · 本周收获 · ' + _pages(screen.page_index, screen.rewards_total)]
         for reward in screen.rewards:

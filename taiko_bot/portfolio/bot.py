@@ -69,10 +69,14 @@ def render(bundle, module, page):
     command = '推荐歌曲' + (' ' + LABELS[module] if module else '')
     lines = [f"{command} · {len(cards)} 张谱面 · 第{page}/{pages}页"]
     if not cards:
-        lines.append('当前没有证据充分的推荐。')
+        lines.append('暂时没有适合的练习曲' if module == 'specialist' else '暂时没有合适的目标')
     for card in visible:
         lines.append(f"{_safe_title(card['title'])} · {COURSES[card['course']]} ★{card['stars']}")
         for g in card['goals']:
+            if g['module'] == 'specialist':
+                from .presentation import _practice
+                lines.append('  专项与探索 · ' + _practice(g))
+                continue
             ready = priorities.get((g['module'], card['chart_id']))
             hint = {'ready_now':' · 现在可试', 'reasonable_stretch':' · 进阶目标'}.get(ready, '')
             lines.append(f"  {LABELS[g['module']]} · {g['status']} → {g['goal']}{hint}")
@@ -80,9 +84,6 @@ def render(bundle, module, page):
                 lines.append(f"  正式分数线 {g['target']:,} 分")
             if g.get('challenge') is not None:
                 lines.append(f"  可选挑战 {g['challenge']:,} 分")
-            conf = g['evidence']['confidence']
-            conf = {'high':'高','medium':'中','low':'低','unknown':'待定'}.get(conf.lower(),conf)
-            lines.append(f"  {g['reason']} {g['evidence']['summary']}（信心{conf}）")
     if page < pages:
         lines.append(f"下一页请发送「{command} 第{page+1}页」。")
     if not module:
@@ -93,7 +94,7 @@ def render(bundle, module, page):
 def handle(request, private, current, songs, verify, location):
     verify()
     if private.current_failure or private.provenance.representation != 'native-publication':
-        return '当前账号尚无可用于组合推荐的成绩版本。'
+        return '暂时没有合适的目标'
     path = Path(location)
     principal = private.authorized_target.user_id
     if path.is_dir():
@@ -104,16 +105,16 @@ def handle(request, private, current, songs, verify, location):
         if (bundle['schema'] != SCHEMA or bundle['principal'] != principal or
                 bundle['publication_view'] != private.provenance.current_view or
                 bundle['fingerprint'] != digest(current) or bundle['catalog_revision'] != before):
-            return '当前成绩或曲库暂无匹配的推荐，请在推荐更新后重试。'
+            return '暂时没有合适的目标'
         relevant = [dict(c,goals=[g for g in c['goals'] if not request[0] or g['module']==request[0]])
                     for c in bundle['cards']]
         if not valid_evidence(relevant, datetime.now(timezone.utc)):
-            return '这组推荐的个人证据已过期，请在推荐更新后重试。'
+            return '暂时没有合适的目标'
         message = render(bundle, *request)
         if before != catalog_stamp(songs):
             return '曲库已更新，请重新查询。'
     except (OSError, KeyError, ValueError, TypeError):
-        return '当前账号暂无可用的推荐材料。'
+        return '暂时没有合适的目标'
     verify()
     return message
 

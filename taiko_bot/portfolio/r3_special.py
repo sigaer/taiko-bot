@@ -13,6 +13,7 @@ from .precision_fit import structure_issues
 from .r3_special_inputs import bound, prepare, rating_config, reference
 from .specialist_p2_profile import PROFILE, V2_AXES
 from .specialist_structural_fit import structure_reason
+from .foundation_course import admits, reference as foundation_reference
 
 SOURCES = {'S0': ('deep',), 'S1': ('v1',), 'S2': ('v2',), 'S3': ('v1', 'v2'),
            'S4': ('deep', 'v1', 'v2'), 'S5': ('deep', 'v1', 'v2')}
@@ -148,13 +149,7 @@ def _recall(sources, inputs, songs, snapshot, charts, index, families, history, 
 
 
 def _explore(charts, index, current, ambiguous):
-    observed = [c for c in charts.values() if c.record and c.current_pb and bound(index[c.chart_id])]
-    # Match a returning player's actual course and density when personal ratings are unavailable.
-    familiar = {}
-    for course in {c.course for c in observed}:
-        samples = [c for c in observed if c.course == course]
-        familiar[course] = (median(c.stars for c in samples),
-                            median(index[c.chart_id]['timing']['whole']['peak4sHz'] for c in samples))
+    familiar = foundation_reference(charts, index, ambiguous)
     if (current.get('_r3InputRows', len(current['songs'])) or ambiguous) and not familiar:
         return []
     options = []
@@ -165,13 +160,7 @@ def _explore(charts, index, current, ambiguous):
         timing, whole = entry['timing'], entry['timing']['whole']
         if timing['practiceBars'] < 4 or whole['stable'] < .50:
             continue
-        if familiar:
-            if c.course not in familiar:
-                continue
-            stars, peak = familiar[c.course]
-            if not stars - 1 <= c.stars <= stars or whole['peak4sHz'] > peak:
-                continue
-        elif c.course != 1 or c.stars not in (1, 2) or whole['peak4sHz'] > 4:
+        if not admits(c, whole, familiar):
             continue
         axis = 'complex' if _structure(entry, 'complex') else 'rhythm'
         label = '基础复合' if axis == 'complex' else '基础节奏'
@@ -180,7 +169,8 @@ def _explore(charts, index, current, ambiguous):
                        playState='unknown', fit=dict(evidence=reason), algorithm='public', personalized=False)
         action = RecommendationAction('specialist', cid, 'explore_chart', '谱面基础练习',
                                      '练习' + label, reason, EvidenceBundle('有限', '按谱面结构选取的基础练习', details))
-        options.append(((abs(c.stars-stars) if familiar else c.stars, whole['peak4sHz'], -whole['stable'], cid),
+        options.append(((abs(c.stars-familiar['stars']) if familiar else c.stars,
+                         whole['peak4sHz'], -whole['stable'], -timing['practiceBars'] if familiar else 0, cid),
                         c, action))
     used, out = set(), []
     for _, chart, action in sorted(options, key=lambda option: option[0]):

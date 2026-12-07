@@ -7,7 +7,7 @@ from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
 NOTE = copy.CONTINUOUS_NOTE
-NAV = (('查看持续练习', 'makina 任务'), ('本周额度', 'makina 周计划'), ('返回主页', 'makina'))
+NAV = (('查看持续练习', 'makina 任务'), ('返回主页', 'makina'))
 
 
 def _labels(text):
@@ -33,7 +33,7 @@ def _pages(command, screen, total, size):
     return nav
 
 
-def _chart_cards(screen, budget):
+def _chart_cards(screen):
     title, command = SECTIONS[screen.page]
     groups = {}
     for row in screen.practices:
@@ -52,7 +52,7 @@ def _chart_cards(screen, budget):
         if head.group_size > len(goals):
             lines.append(f'另有 {head.group_size-len(goals)} 个目标，点「同谱目标」查看。')
         done = sum(row.progress_label == '已达成目标' for row in goals)
-        panels.append(Panel(head.weekly_reward, copy.chart_line(head.chart), '\n'.join(lines),
+        panels.append(Panel('', copy.chart_line(head.chart), '\n'.join(lines),
                             f'已达成 {done} 项' if done else '', bool(done)))
         selectable = next((r for r in goals if r.number > 0), None)
         if selectable:
@@ -67,7 +67,7 @@ def _chart_cards(screen, budget):
     controls += [(name, 'makina '+cmd) for name, cmd in (('当前推荐','任务'), ('长期关注','长期关注'),
                  ('本周练习记录','本周练习记录'), ('历史练习','历史练习')) if cmd != command]
     controls.append(('返回主页','makina'))
-    return Card('持续练习 · '+title, f'第 {screen.page_index} 页 · 共 {screen.practice_total} 张谱面 · {budget}', tuple(panels)), controls
+    return Card('持续练习 · '+title, f'第 {screen.page_index} 页 · 共 {screen.practice_total} 张谱面', tuple(panels)), controls
 
 
 def render(screen):
@@ -78,11 +78,11 @@ def render(screen):
     caption = ''
     scene, original_card = None, None
     if page in SECTIONS:
-        original_card, controls = _chart_cards(screen, budget)
+        original_card, controls = _chart_cards(screen)
         text = original_card.transcript()
     elif page == 'chart_goals':
         panels = tuple(Panel(f'练习 {row.number} · {row.category}', row.goal,
-                             '\n'.join(filter(None, (row.measurement, row.weekly_reward))),
+                             row.measurement,
                              row.progress_label or row.status, row.progress_label == '已达成目标')
                        for row in screen.practices)
         title = copy.chart_line(screen.practices[0].chart) if panels else '同谱目标'
@@ -94,7 +94,7 @@ def render(screen):
     elif page == 'week_records':
         panels = tuple(Panel(row.date, copy.chart_line(row.chart) if row.chart else '练习记录', row.description)
                        for row in screen.history)
-        original_card = Card('本周练习记录', budget, panels or (Panel('', '本周尚无练习记录'),), timeline=True)
+        original_card = Card('本周练习记录', '', panels or (Panel('', '本周尚无练习记录'),), timeline=True)
         text = original_card.transcript()
         controls = _pages('本周练习记录', screen, screen.history_total, 6) + list(NAV)
     elif page == 'week':
@@ -105,10 +105,10 @@ def render(screen):
         row = next((r for r in screen.practices if r.number == screen.selected_practice), None)
         if row:
             panel = Panel(f'练习 {row.number} · {row.category}', copy.chart_line(row.chart),
-                          '\n'.join(filter(None, (row.goal, row.measurement, row.condition, row.weekly_reward))),
+                          '\n'.join(filter(None, (row.goal, row.measurement, row.condition))),
                           row.status if row.status == copy.STATUS['abandoned'] else row.progress_label or row.status,
                           row.progress_label == '已达成目标')
-            original_card = Card('练习详情', budget + ' · 目标不在周一到期', (panel,))
+            original_card = Card('练习详情', '目标持续保留', (panel,))
             text = original_card.transcript()
         else:
             text = '没有找到这项持续练习。'
@@ -119,24 +119,29 @@ def render(screen):
             controls.insert(0, ('固定到长期关注', f'makina 接受 {row.number}'))
     elif page in ('preferences', 'focus', 'intensity'):
         text = f'真希奈 · 练习偏好\n练习方向 · {screen.focus}　练习强度 · {screen.intensity}'
-        text += '\n偏好调整不结束已有目标，也不重置周奖励额度。'
+        text += '\n偏好调整后，已有目标继续保留。'
         if screen.preference_saved:
             text += '\n' + copy.PREFERENCE_SAVED
         if page in ('focus', 'intensity'):
             text += '\n' + (copy.FOCUS_PROMPT if page == 'focus' else copy.INTENSITY_PROMPT)
         controls = controls_for(screen)
+    elif page == 'settle':
+        text = '练习进度\n' + notice
+        if screen.practices:
+            text += '\n' + '\n'.join(_practice(row) for row in screen.practices)
+        controls = NAV
     else:
         reply = original(replace(screen, continuous=False))
         text, controls, caption = reply.text, reply.controls, reply.caption
         # The old settlement scene does not draw the independent allowance.
         scene = replace(reply.screen, continuous=True) if reply.screen is not None and page != 'settle' else None
         original_card = reply.card
-        if page in ('home', 'settle'):
+        if page == 'home':
             text += '\n' + budget + '\n' + NOTE
     controls = tuple(dict.fromkeys((_labels(label), command) for label, command in controls
                                   if not label.startswith('查看本周委托')))
     text, caption = _labels(text), _labels(caption)
-    if page in ('practices', 'practice_buttons', 'commissions', 'week', 'detail', 'accept', 'abandon', 'replace',
+    if page in ('practices', 'practice_buttons', 'commissions', 'week', 'detail', 'accept', 'abandon', 'replace', 'settle',
                 'preferences', 'focus', 'intensity'):
         additions = tuple(dict.fromkeys(filter(None, (screen.collection.announcement, screen.legacy.announcement))))
         text += ''.join('\n'+item for item in additions)
@@ -147,7 +152,7 @@ def render(screen):
     if original_card is not None:
         panels = tuple(replace(p, label=_labels(p.label), title=_labels(p.title), body=_labels(p.body))
                        for p in original_card.panels)
-        if page in ('home', 'settle'):
+        if page == 'home':
             panels += (Panel('本周额度', budget, NOTE),)
         card = replace(original_card, title=_labels(original_card.title), subtitle=_labels(original_card.subtitle), panels=panels)
     check_visible(text, controls)

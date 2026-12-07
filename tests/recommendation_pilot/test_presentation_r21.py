@@ -169,9 +169,11 @@ class PresentationTests(unittest.TestCase):
             render_image(sheet)
         visible = {c.args[2] for c in draw.call_args_list}
         for label in ('已游玩 · 目标未达成', '待游玩', '✓ 已达成目标', '目标已失效', '有进展', '暂时无法确认',
-                      '本周奖励机会尚未计入', '本周奖励机会已计入', '本周额度已满', '当前 907,000', '910,000',
+                      '当前 907,000', '910,000',
                       '紫雅 → 紫雅', '已全连 → 全连'):
             self.assertIn(label, visible)
+        for text in ('本周奖励机会尚未计入', '本周奖励机会已计入', '本周额度已满'):
+            self.assertNotIn(text, visible)
 
     def test_settlement_and_new_sheet_never_combine_old_and_new_rows(self):
         b = batch()
@@ -185,7 +187,7 @@ class PresentationTests(unittest.TestCase):
         self.assertTrue(previous.settlement)
         self.assertFalse(new.settlement)
         self.assertTrue(all(len(s.cards)<=4 for s in (*previous.sections, *new.sections)))
-        self.assertFalse(any(c.done or c.progress or c.rewarded for s in new.sections for c in s.cards))
+        self.assertFalse(any(c.done or c.progress for s in new.sections for c in s.cards))
         self.assertCountEqual(new.action_ids, [a['actionId'] for a in actions])
         with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
                 patch.object(sheet_image, '_icon', side_effect=stub_icon):
@@ -195,8 +197,8 @@ class PresentationTests(unittest.TestCase):
         self.assertIn('有进展 · 分数 +2,350', texts)
         progressed = [c for section in previous.sections for c in section.cards if not c.done]
         self.assertEqual([c.action_id for c in progressed], [actions[1]['actionId']])
-        self.assertFalse(progressed[0].rewarded)
-        self.assertIn('已完成 3 · 有进展 1', texts)
+        self.assertFalse(hasattr(progressed[0], 'rewarded'))
+        self.assertIn('已完成 3 · 其余记录 1', texts)
         self.assertNotIn('换歌请发送「推荐歌曲 换一批」', texts)
         if os.environ.get('QA_EVIDENCE_DIR'):
             output = Path(os.environ['QA_EVIDENCE_DIR'])
@@ -215,8 +217,9 @@ class PresentationTests(unittest.TestCase):
         sheet = project_settlement(rows, paid={actions[2]['chart_id'], actions[3]['chart_id']})
         cards = [c for section in sheet.sections for c in section.cards]
         self.assertEqual([c.action_id for c in cards], [actions[2]['actionId'], actions[3]['actionId']])
-        self.assertTrue(cards[0].done and cards[0].rewarded)
-        self.assertFalse(cards[1].done or cards[1].rewarded)
+        self.assertTrue(cards[0].done)
+        self.assertFalse(cards[1].done)
+        self.assertFalse(any(hasattr(c, 'rewarded') for c in cards))
         self.assertEqual(cards[1].progress, '有进展 · 分数 +1')
         self.assertEqual(sheet.action_ids, ())
 
@@ -227,16 +230,16 @@ class PresentationTests(unittest.TestCase):
                 dict(action=actions[12], state='progressed',
                      progress=dict(measure='ng_cnt', before=5, after=2))]
         picture = project_settlement(rows)
-        self.assertEqual(picture.rewards, 0)
+        self.assertFalse(hasattr(picture, 'rewards'))
         with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
                 patch.object(sheet_image, '_icon', return_value=None):
             render_image(picture)
         texts = Counter(c.args[2] for c in draw.call_args_list)
         self.assertIn('有进展 · 分数 +2,350', texts)
         self.assertIn('有进展 · 不可 5 → 2', texts)
-        self.assertIn('已完成 0 · 有进展 1', texts)
+        self.assertIn('已完成 0 · 其余记录 1', texts)
         self.assertNotIn('达成', texts)
-        self.assertNotIn(sheet_image.REWARDED, texts)
+        self.assertNotIn('奖励已发放', texts)
 
     def test_legacy_excess_settlement_records_still_have_at_most_four_rows(self):
         model = batch()['displayActions'][0]
@@ -287,7 +290,7 @@ class PresentationTests(unittest.TestCase):
         self.assertLessEqual(title_x + sheet_image.text_bbox(surface, text, font)[2] + 28, goal)
         self.assertEqual(sheet.action_ids, (item['actionId'],))
         texts = Counter(c.args[2] for c in draw.call_args_list)
-        self.assertEqual((texts['候选不足'], texts['这一类暂时没有合适的歌']), (4, 3))
+        self.assertEqual((texts['候选不足'], texts['暂时没有合适的目标'], texts['暂时没有适合的练习曲']), (0, 2, 1))
         with Image.open(BytesIO(png)) as image:
             self.assertEqual(image.size, (1080, 2802 - 12 * sheet_image.ROW + font.size + 2))
 
@@ -320,7 +323,7 @@ class PresentationTests(unittest.TestCase):
                                   [f'ID {i}' for i in range(1, len(actions)+1)])
             self.assertNotIn('候选不足', texts)
             self.assertIn('基础探索', texts)
-            self.assertIn('基础节奏 · 游玩1次', texts)
+            self.assertIn('游玩1次', texts)
             self.assertIn('进阶 · 游玩1次', texts)
             self.assertIn('换歌请发送「推荐歌曲 换一批」', texts)
             self.assertFalse(any(t in ('D','B4','V1','V2') for t in texts))

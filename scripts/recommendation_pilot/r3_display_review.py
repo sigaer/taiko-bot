@@ -9,15 +9,22 @@ from hashlib import sha256
 from html import escape
 from io import BytesIO
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import sys
+from unittest.mock import patch
 from zipfile import ZipFile, ZIP_DEFLATED
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from PIL import Image
 from taiko_bot.portfolio.presentation import project_bot, render_image
+from taiko_bot.portfolio import sheet_image
+
+FORBIDDEN = ('样本不足', '候选不足', '数据不足', '证据不足', '置信度有限', '未达到样本门槛',
+             '模型无法判断', '未绑定评分数据', '本次快照无对应实绩', '获得真希奈奖励',
+             '本周奖励机会', '本周额度已满', '补记的阶段奖励', '奖励已发放',
+             'V1', 'V2', 'B4', 'Ready-Now', 'Cohort', '训练模型版本', '个人样本', '内部证据')
 
 GROUPS = {'locked': '定向样本', 'unseen': '原独立玩家样本', 'later': '后续时间窗'}
 MODULES = {'pb': 'PB', 'flag': 'FLAG', 'specialist': '专项', 'crown': '皇冠'}
@@ -98,6 +105,8 @@ def build(args):
             for p in sorted((args.original/group/'R3-M0').glob('*.json')):
                 case = p.stem
                 base = read(p)
+                if args.direct_baseline:
+                    base = read(args.direct_baseline/group/'R3-M3'/p.name)
                 cur = read(args.replayed/group/'R3-M3'/p.name)
                 frozen = read(args.replayed/group/'render-inputs'/p.name)
                 assert all(cur[k] == base[k] for k in ('catalog','fingerprint','decision','portrait'))
@@ -106,6 +115,9 @@ def build(args):
                 assert m0 == p.with_suffix('.png').read_bytes()
                 assert m0 == (args.gallery/m0_path).read_bytes()
                 files[m0_path] = m0
+                baseline_path = f'{group}/baseline/{case}.png' if args.direct_baseline else m0_path
+                if args.direct_baseline:
+                    files[baseline_path] = (args.direct_baseline/group/'R3-M3'/p.with_suffix('.png').name).read_bytes()
                 actions = frozen['displayActions']
                 capacity = frozen['displayPolicy']
                 assert capacity == cur['displayPolicy']
@@ -123,7 +135,16 @@ def build(args):
                             assert '基础探索' in line
                         elif stage:
                             assert stage in line, (a['title'],stage,line)
-                files[r3_path] = render_image(projection, assets=args.assets)
+                with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as drawn:
+                    files[r3_path] = render_image(projection, assets=args.assets)
+                visible = [call.args[2] for call in drawn.call_args_list]
+                assert not any(token in text for token in FORBIDDEN for text in visible)
+                prior_root = args.direct_baseline or args.previous
+                before = read(prior_root/group/'render-inputs'/p.name) if prior_root else frozen
+                previous_result = read(prior_root/group/'R3-M3'/p.name) if prior_root else cur
+                assert all(previous_result[k] == cur[k] for k in ('catalog','fingerprint','decision','portrait'))
+                def courses(rows):
+                    return dict(sorted(Counter(str(a['course']) for a in rows if a['kind']=='explore_chart').items()))
                 size = image_size(files[r3_path])
                 a_count = cur['tiers'].get('A',0)
                 assert cur['readyInA']*2 >= a_count
@@ -136,7 +157,21 @@ def build(args):
                            nextPageRepeatFamilies=cur['repeatFamilies'], size=size,
                            stages=dict(Counter(a['evidence']['details'].get('fit',{}).get('stage') or a['kind']
                                                for a in actions if a['module']=='specialist')),
+                           explorationBefore=courses(before['displayActions']), explorationAfter=courses(actions),
+                           inputBindingSHA256=sha256(json.dumps([cur[k] for k in ('catalog','fingerprint','decision')]).encode()).hexdigest(),
+                           visibleStrings=len(visible), forbiddenHits=0,
+                           baselineSHA256=sha256(files[baseline_path]).hexdigest(),
                            m0SHA256=sha256(m0).hexdigest(), r3SHA256=sha256(files[r3_path]).hexdigest())
+                if args.previous_gallery:
+                    previous_png = (args.previous_gallery/r3_path).read_bytes()
+                    old_stats = read(args.previous/'gallery-stats.json')
+                    prior_stat = next(s for s in old_stats if s['group']==group and s['case']==case)
+                    assert sha256(previous_png).hexdigest() == prior_stat['r3SHA256']
+                    row['previousR3SHA256'] = prior_stat['r3SHA256']
+                    historical = read(args.previous/group/'R3-M3'/p.name)
+                    row['previousInputBindingSHA256'] = sha256(json.dumps(
+                        [historical[k] for k in ('catalog','fingerprint','decision')]).encode()).hexdigest()
+                    row['archivedCatalogChanged'] = historical['catalog'] != cur['catalog']
                 stats.append(row)
                 key=f'case-{len(stats)}'
                 title=f'{label} · {case} · {row["records"]} 条成绩'
@@ -145,16 +180,18 @@ def build(args):
                 page.append(f'<section id="{key}"><h2>{escape(title)}</h2>'
                             f'<p>有效实绩 {row["valid"]} 谱 · {row["independentFamilies"]} 曲族 · '
                             f'每模块上限 {row["limit"]} · PB / FLAG / 专项 / 皇冠实际展示 {n}</p>'
-                            '<div class="pair">'+png(m0_path,'0.40.1 · 历史原图')+png(r3_path,'R3 · 新图卡')+'</div>'
+                            '<div class="pair">'+png(baseline_path,'R3 d77649f · 同输入基线' if args.direct_baseline else '0.40.1 · 历史原图')+png(r3_path,'R3 · 新图卡')+'</div>'
                             '<details><summary>逐项推荐清单</summary><div class="pair">'
-                            '<div><h3>0.40.1</h3>'+item_list(base['examples'])+'</div>'
+                            '<div><h3>同输入基线</h3>'+item_list(base['examples'])+'</div>'
                             '<div><h3>R3</h3>'+item_list(actions,lines=lines)+'</div></div></details>'
                             '<p><a href="#cases">返回目录</a></p></section>')
+                files[f'{group}/{case}.html'] = (head(title) +
+                    png(f'R3-M3/{case}.png', 'R3 · 当前推荐') + item_list(actions,lines=lines) + '</body></html>').encode()
         original_audit = audit(args,z,files)
     assert len(stats)==18 and len({(r['group'],r['case']) for r in stats})==18
     html = (head('太鼓达人组合推荐 · 图卡配对复核') +
             '<p>18 组相同玩家快照、成绩指纹、曲目目录与决策时间的离线配对。'
-            '每组左图为原始 0.40.1 文件，右图及清单从同一组已选动作生成。</p>'
+            '每组左图为同输入的基线，右图及清单从同一组已选动作生成。原 0.40.1 文件另作历史存档。</p>'
             '<h2 id="cases">样本目录</h2><nav>'+''.join(nav)+'<a href="#audit">178 条成绩旧页审计</a></nav>'
             +''.join(page)+'<section id="audit">'+original_audit+'</section></body></html>')
     files['图卡对照.html'] = html.encode()
@@ -173,6 +210,11 @@ def build(args):
         assert not z.testzip()
         refs = re.findall(r'(?:href|src)="([^"]+)"',html)
         assert all(link.startswith('#') or link in z.namelist() for link in refs)
+        for name, data in files.items():
+            if name.endswith('.html'):
+                links = re.findall(r'(?:href|src)="([^"]+)"', data.decode())
+                assert all(link.startswith('#') or str(PurePosixPath(name).parent/link) in files
+                           for link in links), name
         assert all(z.read(name)==data for name,data in files.items())
     args.stats.write_text(json.dumps(stats,ensure_ascii=False,indent=2)+'\n')
     print('case count',len(stats),'archive bytes',target.stat().st_size,'SHA256',sha256(target.read_bytes()).hexdigest())
@@ -182,4 +224,7 @@ if __name__ == '__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for key in ('original','old-zip','gallery','pb','replayed','out','assets','stats'):
         p.add_argument('--'+key,type=Path,required=True)
+    p.add_argument('--previous', type=Path)
+    p.add_argument('--previous-gallery', type=Path)
+    p.add_argument('--direct-baseline', type=Path, help='R3 replay at the requested source baseline under the same frozen catalog')
     build(p.parse_args())

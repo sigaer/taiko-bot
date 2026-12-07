@@ -119,16 +119,13 @@ def _meter(c, y, label, level, progress, needed, word, total_label, total, fill=
 
 
 def settle(c, screen):
-    p = screen.profile
-    y = _week_header(c, '练习进度', screen.week) + 40
+    y = parts.header(c, '练习进度', f'{screen.week.start} 至 {screen.week.end}') + 40
     cheer = copy.settle_cheer(screen)
     if cheer:
         y = parts.bubble(c, y, cheer) + 28
     rows = listed_practices(screen)
     count = {key: sum(row.status == copy.STATUS[key] for row in rows) for key in ('completed', 'accepted', 'offered')}
     y = parts.tiles(c, y, tuple((copy.STATUS[key], count[key], '项') for key in count)) + 28
-    y = _stage_card(c, y, screen.week) + 28
-    y = _meter(c, y, '成长等级', p.level, p.progress, p.needed, '本级经验', '累计经验', p.experience)
     return y + MARGIN
 
 

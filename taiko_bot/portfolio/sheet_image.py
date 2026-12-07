@@ -30,11 +30,8 @@ TAG_WIDTH, TITLE_GAP = 130, 22
 PAGE, PAPER = (255, 241, 196), (255, 253, 248)
 RULE = (*TEXT_MAIN, 30)
 ADVANCE = '#2B9A58'
-REWARD = '#F2B211'
-REWARDED = '奖励已发放'
-REWARD_NOTE = '此成绩版本已有 {} 张谱面获得真希奈奖励'
 
-MODULE_LABELS = {**LABELS, 'pb': '刷分', 'specialist': '专项与基础探索'}
+MODULE_LABELS = {**LABELS, 'pb': '刷分', 'specialist': '专项与探索'}
 MODULE_NOTES = {'pb': '刷新自己的最高分', 'flag': '再升一档成绩徽章', 'specialist': '按卡片目标练习', 'crown': '拿下更高一级皇冠'}
 MODULE_TILES = {'pb': 'anime-bg', 'flag': 'gamemusic-bg', 'specialist': 'pop-bg', 'crown': 'classic-bg'}
 MODULE_COLORS = {'pb': '#E8421A', 'flag': '#8A3FD1', 'specialist': '#1479C9', 'crown': '#B07A00'}
@@ -270,7 +267,7 @@ def _goal(draw, assets, module, line):
     return _text_goal(text, font, colour)
 
 
-def _achieved(assets, module, line, rewarded):
+def _achieved(assets, module, line):
     colour = MODULE_COLORS[module]
     stamp = _icon(assets / 'icons/dani/2.png', 66, False, True)
     badge = _icon_goal(stamp) if stamp else _text_goal('达成', _font(28, True), colour)
@@ -282,13 +279,6 @@ def _achieved(assets, module, line, rewarded):
     else:
         earned = _text_goal(line, _font(30, True), colour, '0')
     result = _alongside(earned, badge, 18)
-    if rewarded:
-        font = _font(20, True)
-        width = round(_width(REWARDED, font)) + 28
-        def reward(img, d, x, y):
-            _round(img, (x-width, y-16, x, y+16), 16, REWARD)
-            _write(d, x-width/2, y, REWARDED, font, TEXT_MAIN, align='centre')
-        result = _alongside(Goal(width, reward), result, 18)
     return result
 
 
@@ -303,8 +293,6 @@ def _meta(image, draw, x, cy, card):
         width = round(_width(card.progress, font)) + 24
         _round(image, (x, cy - 15, x + width, cy + 15), 15, colour)
         _write(draw, x + 12, cy, card.progress, font, WHITE)
-        if card.reward_status:
-            _write(draw, x + width + 12, cy, card.reward_status, _font(20), TEXT_SUB)
 
 
 class Row(NamedTuple):
@@ -320,7 +308,7 @@ def _layout(draw, assets, section):
     for card in section.cards:
         line, = card.lines
         if card.done and not card.progress:
-            goal = _achieved(assets, section.module, line, card.rewarded)
+            goal = _achieved(assets, section.module, line)
         else:
             goal = _goal(draw, assets, section.module, line)
         width = PANEL_WIDTH - 2 * PAD - TAG_WIDTH - TITLE_GAP - 28 - goal.width
@@ -355,16 +343,15 @@ def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
     band = y + BAND / 2
     _write(draw, left + PAD, band, MODULE_LABELS[module], heading, WHITE, stroke=5)
     more = getattr(section, 'more', 0)
-    other_label = '其余记录' if any(c.reward_status for c in cards) else '有进展'
-    notes = ([f'已完成 {len(done)} · {other_label} {len(cards)-len(done)}'] if settlement else
-             ['候选不足'] if section.limit is not None and len(cards) < section.limit else [])
+    notes = [f'已完成 {len(done)} · 其余记录 {len(cards)-len(done)}'] if settlement else []
     if more:
         notes.append(f'另有 {more} 首记录' if settlement else f'另有 {more} 首达成')
     note = ' · '.join(notes) or MODULE_NOTES[module]
     _write(draw, right - PAD, band, note, _font(26, True), WHITE, align='right', stroke=3, stroke_fill=TEXT_MAIN)
 
     if not cards:
-        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '本轮暂无完成或新进展' if settlement else '这一类暂时没有合适的歌', _font(28), TEXT_SUB, align='centre')
+        empty = '暂时没有适合的练习曲' if module == 'specialist' else '暂时没有合适的目标'
+        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '本轮暂无完成或新进展' if settlement else empty, _font(28), TEXT_SUB, align='centre')
     top = y + BAND + INSET
     title_x = left + PAD + TAG_WIDTH + TITLE_GAP
     for index, (card, row) in enumerate(zip(cards, rows)):
@@ -389,8 +376,7 @@ def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
 
 def render_image(sheet, *, assets=None):
     assets = ROOT / 'assets' if assets is None else assets
-    rewards = getattr(sheet, 'rewards', 0)
-    footer = FOOTER + (56 if rewards else 0)
+    footer = FOOTER
     measure = ImageDraw.Draw(Image.new("L", (1, 1)))
     layouts = [_layout(measure, assets, section) for section in sheet.sections]
     height = HEADER + sum(_height(rows) + GAP for rows in layouts) + footer
@@ -406,9 +392,6 @@ def render_image(sheet, *, assets=None):
         y = HEADER + GAP
         for section, rows in zip(sheet.sections, layouts):
             y = _panel(image, draw, assets, section, rows, y, heading, settlement=getattr(sheet, 'settlement', False)) + GAP
-        if rewards:
-            _write(draw, WIDTH / 2, y + 22, REWARD_NOTE.format(rewards), _font(28, True), TEXT_MAIN, align='centre')
-            y += 56
         hint, font = ('结算已完成，接下来是新的推荐' if getattr(sheet, 'settlement', False) else '换歌请发送「推荐歌曲 换一批」'), _font(28, True)
         half, cy = round(_width(hint, font) / 2) + 40, y + (height - y) // 2 - 6
         _round(image, (WIDTH // 2 - half, cy - 34, WIDTH // 2 + half, cy + 34), 34, TEXT_MAIN)

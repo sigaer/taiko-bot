@@ -9,7 +9,7 @@ import sys
 from time import perf_counter
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(os.environ.get('TAIKO_R3_REPLAY_SOURCE') or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT))
 
 
@@ -54,7 +54,7 @@ def replay(args):
     for label, (account, commit, portrait) in json.loads(args.cases.read_bytes()).items():
         if args.labels and label not in args.labels:
             continue
-        store = PublicationStore(args.data / 'userdata', account, read_only=True)
+        store = PublicationStore(args.userdata or args.data / 'userdata', account, read_only=True)
         with store.shared():
             manifest = store._read_json(store.commits / (commit + '.json'))
             store._validate_manifest(manifest)
@@ -149,6 +149,7 @@ if __name__ == '__main__':
     for key in ('cases','state','data','out'):
         parser.add_argument('--'+key, required=True, type=Path)
     parser.add_argument('--review-projection', action='store_true', help='freeze private render inputs for image verification')
+    parser.add_argument('--userdata', type=Path, help='existing plain Publication root when public inputs are frozen separately')
     parser.add_argument('--pb-audit', action='store_true', help='write private per-chart PB decisions')
     parser.add_argument('--labels', nargs='*')
     parser.add_argument('--time',required=True,type=datetime.fromisoformat)

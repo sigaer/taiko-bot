@@ -79,7 +79,7 @@ def prepare_result(request, private, provider):
         return PreparedRecommendationCommand(request, failure='calculation')
     if request.target_key:
         if not result.is_enough:
-            return PreparedRecommendationCommand(request, target_message=result.message)
+            return PreparedRecommendationCommand(request, target_message='暂时没有合适的目标')
         renderer = import_module(f'.{PROFILE}.recommendation_support.target_render', __package__)
         image = renderer.render_target_recommendation_image_bytes(
             user_id=private.authorized_target.user_id, userdata=current,
@@ -90,9 +90,9 @@ def prepare_result(request, private, provider):
                       subtitle=f'维度：{request.dimension}  数量：{request.limit}',
                       font_path='assets/fonts/DDFont.ttf')
         if isinstance(request, dimension_rec.DimensionRequest):
-            kwargs['subtitle'] = f'V2 {request.dimension} · {len(rows)} 首'
+            kwargs['subtitle'] = f'{request.dimension} · {len(rows)} 首'
             if PROFILE == 'client':
-                kwargs['legend_text'] = "谱面指标按个人参考准确率和不良率试算。用户中位数取自该维度前 20 张谱面。"
+                kwargs['legend_text'] = '按你的游玩表现挑选，适合继续练习。'
         if PROFILE == 'center':
             kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
         image = module.generate_recommend_image(rows, **kwargs)
