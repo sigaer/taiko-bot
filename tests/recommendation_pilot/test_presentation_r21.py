@@ -101,7 +101,7 @@ class PresentationTests(unittest.TestCase):
         expected = {
             'pb': ['900,000 → 910,000'] * 4,
             'flag': ['粉雅 → 紫雅'] * 4,
-            'specialist': [d + ' · 游玩1次' for d in ('复合', '手速', '爆发', '精度')],
+            'specialist': [d + ' · 游玩1次' for d in ('复合 · 突破', '手速 · 挑战', '爆发 · 进阶', '精度 · 巩固')],
             'crown': ['已全连 → 全良', '未通关 → 通关'] + ['已通关 → 全连'] * 2,
         }
         for section in sheet.sections:
@@ -118,7 +118,7 @@ class PresentationTests(unittest.TestCase):
         for direction in ('复合', '手速', '爆发', '精度'):
             chip, = (c for c in draw.call_args_list if c.args[2] == direction)
             self.assertEqual(chip.args[4], sheet_image.WHITE)
-        self.assertEqual(texts['游玩1次'], 4)
+        self.assertTrue(all(texts[stage + ' · 游玩1次'] == 1 for stage in ('巩固', '进阶', '挑战', '突破')))
 
         # Badges and crowns replace their text. A crown not yet earned is the ghosted clear crown.
         icon = sheet_image.ROOT / 'assets/icons'
@@ -131,8 +131,7 @@ class PresentationTests(unittest.TestCase):
             (icon / 'crown/clear.png', 48, False, True): 2, (icon / 'crown/full.png', 72, False, True): 2}))
         for line in expected['flag'] + expected['crown'] + expected['pb'] + expected['specialist']:
             self.assertNotIn(line, positions)
-        for label in ('16 首', '4 首', 'PB', '稳定', '分数线', '差 ', '可选挑战', '巩固', '进阶',
-                      '挑战', '突破', '920,000', ' FC', ' DF', '候选不足', '鬼', 'ID', '比上次', '达成', '奖励', '另有'):
+        for label in ('16 首', '4 首', 'PB', '稳定', '分数线', '差 ', '可选挑战', '920,000', ' FC', ' DF', '候选不足', '鬼', 'ID', '比上次', '达成', '奖励', '另有'):
             self.assertNotIn(label, ' '.join(positions))
         heading, = (c for c in draw.call_args_list if c.args[2] == '推荐歌曲')
         self.assertAlmostEqual(heading.args[1][0] + sheet_image._width('推荐歌曲', heading.args[3]) / 2,
@@ -290,7 +289,92 @@ class PresentationTests(unittest.TestCase):
         texts = Counter(c.args[2] for c in draw.call_args_list)
         self.assertEqual((texts['候选不足'], texts['这一类暂时没有合适的歌']), (4, 3))
         with Image.open(BytesIO(png)) as image:
-            self.assertEqual(image.size, (1080, 2802 - 12 * sheet_image.ROW))
+            self.assertEqual(image.size, (1080, 2802 - 12 * sheet_image.ROW + font.size + 2))
+
+    def test_expanded_sheet_renders_every_row_two_line_titles_and_footer(self):
+        chinese = '明明低贱如土却想要夺走只属于我的重要之物。'
+        english = 'The ephemeral dances in the primordial'
+        japanese = 'ワールズエンド・ダンスホール ～ダンスフロアの夜～'
+        mixed = '長い曲名の Song Title with Several Words ～スペシャルバージョン～'
+        templates = {r['module']:r for r in batch()['displayActions']}
+        for limit in (4, 5, 6):
+            actions = []
+            for module in QUOTAS:
+                for i in range(limit):
+                    n = len(actions) + 1
+                    row = dict(templates[module], actionId=str(n), chart_id=f'song:{n}:course:4',
+                               title=(chinese, english, japanese, mixed, '光', '回レ！雪月花')[i])
+                    if module == 'specialist':
+                        if i % 2:
+                            row.update(kind='explore_chart', goal='练习基础节奏')
+                        else:
+                            row.update(kind='train_complex', goal='练习复合 · 突破',
+                                       evidence={'details':{'fit':{'stage':'进阶'}}})
+                    actions.append(row)
+            sheet = project_bot(dict(displayActions=actions, displayPolicy={'limit':limit}))
+            with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
+                png = render_image(sheet)
+            texts = [c.args[2] for c in draw.call_args_list]
+            self.assertEqual(sheet.action_ids, tuple(r['actionId'] for r in actions))
+            self.assertCountEqual([t for t in texts if t.startswith('ID ')],
+                                  [f'ID {i}' for i in range(1, len(actions)+1)])
+            self.assertNotIn('候选不足', texts)
+            self.assertIn('基础探索', texts)
+            self.assertIn('基础节奏 · 游玩1次', texts)
+            self.assertIn('进阶 · 游玩1次', texts)
+            self.assertIn('换歌请发送「推荐歌曲 换一批」', texts)
+            self.assertFalse(any(t in ('D','B4','V1','V2') for t in texts))
+            self.assertEqual(sum(t.startswith('明明低贱') for t in texts), 4)
+            combined = ''.join(texts)
+            self.assertEqual(combined.count(chinese), 4)
+            with Image.open(BytesIO(png)) as image:
+                for call in draw.call_args_list:
+                    surface, xy, value, font, *_ = call.args
+                    box = surface.textbbox(xy, value, font=font)
+                    self.assertGreaterEqual(box[0], 0)
+                    self.assertLessEqual(box[2], image.width)
+                    self.assertLessEqual(box[3], image.height)
+                # Each long Chinese title has two lines, separate from its ID and row rules.
+                top = sheet_image.HEADER + sheet_image.GAP
+                measure = ImageDraw.Draw(Image.new('L', (1, 1)))
+                for number, section in enumerate(sheet.sections):
+                    i = number * limit
+                    layout = sheet_image._layout(measure, sheet_image.ROOT/'assets', section)
+                    self.assertGreater(layout[0].height, sheet_image.ROW)
+                    if limit > 4:
+                        self.assertEqual(layout[4].height, sheet_image.ROW)
+                    j = texts.index(f'ID {i+1}')
+                    first, second, meta = draw.call_args_list[j-2:j+1]
+                    row_top = top + sheet_image.BAND + sheet_image.INSET
+                    self.assertEqual(first.args[2]+second.args[2], chinese)
+                    def bounds(call):
+                        surface, xy, value, font, *_ = call.args
+                        return surface.textbbox(xy, value, font=font)
+                    self.assertGreaterEqual(bounds(first)[1], row_top)
+                    self.assertLessEqual(bounds(first)[3], bounds(second)[1])
+                    self.assertLess(bounds(second)[3], bounds(meta)[1])
+                    self.assertLess(bounds(meta)[3], row_top+layout[0].height)
+                    top += sheet_image._height(layout) + sheet_image.GAP
+                if limit == 6 and os.environ.get('QA_EVIDENCE_DIR'):
+                    out = Path(os.environ['QA_EVIDENCE_DIR'])
+                    image.save(out/'recommendation-24-1080.png')
+                    image.crop((0,image.height-500,image.width,image.height)).save(out/'recommendation-24-footer.png')
+                    for width in (720, 390):
+                        image.resize((width, round(width*image.height/image.width)),
+                                     Image.Resampling.LANCZOS).save(out/f'recommendation-24-{width}.png')
+
+    def test_mixed_title_wraps_at_words_and_keeps_terminal_punctuation(self):
+        fonts = [sheet_image._font(32, True)]
+        layout = lambda text, width: sheet_image.title_lines(text, width, fonts, sheet_image._width)[0]
+        for title, width in [('The ephemeral dances in the primordial', 360),
+                             ('明明低贱如土却想要夺走只属于我的重要之物。', 410),
+                             ('日本語の歌名 Special Edition ～夜～', 320)]:
+            lines = layout(title, width)
+            self.assertEqual(len(lines), 2)
+            self.assertEqual(''.join(lines).replace(' ', ''), title.replace(' ', ''))
+            self.assertTrue(all(sheet_image._width(line, fonts[0]) <= width for line in lines))
+        self.assertEqual(' '.join(layout('The ephemeral dances in the primordial', 360)),
+                         'The ephemeral dances in the primordial')
 
     def test_long_title_that_fits_at_the_smallest_size_is_shown_in_full(self):
         title = '精度练习 - Special Edition'
