@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install host and numerical dependencies
-        run: python -m pip install ./packages/sakura-taiko-contract ./packages/sakura-taiko-core ./packages/taiko-application beautifulsoup4 pymysql ujson python-dotenv pillow fonttools requests matplotlib 'nonebot2[fastapi]>=2.4,<3' 'nonebot-adapter-onebot>=2.4,<3' 'nonebot-adapter-qq>=1.6,<2'
+        run: python -m pip install ./packages/sakura-taiko-contract ./packages/sakura-taiko-core ./packages/taiko-application ./packages/python-memory-runtime beautifulsoup4 pymysql ujson python-dotenv pillow fonttools requests matplotlib 'nonebot2[fastapi]>=2.4,<3' 'nonebot-adapter-onebot>=2.4,<3' 'nonebot-adapter-qq>=1.6,<2'
       - name: Install public font for synthetic recommendation images
         run: |
           curl --fail --location --silent --show-error --retry 3 \
