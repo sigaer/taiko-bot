@@ -122,7 +122,7 @@ class PictureLayoutTests(unittest.TestCase):
             self.assertIsNone(reply.card, page)
             self.assertIsNone(reply.screen, page)
         settled = render(self.page('settle', notice=NoticeDisplay(NoticeCode.SETTLED, completed=1)))
-        self.assertEqual(settled.caption, '这次确认完成 1 项练习。')
+        self.assertEqual(settled.caption, '这次新记下了 1 次游玩，成长已经更新。')
         self.assertEqual(settled.text.count(settled.caption), 1)
         self.assertIn(copy.settle_cheer(settled.screen), settled.text)
         saved = render(self.page('focus', preference_saved=True))

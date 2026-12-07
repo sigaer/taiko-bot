@@ -49,7 +49,9 @@ class ContinuousImageTests(unittest.TestCase):
         self.assertNotIn('本周练习', text)
         self.assertNotIn('任务强度', text)
         self.assertNotIn('替换机会', text)
-        self.assertIn('超出额度仍记录成长', ''.join(canvas.strings))
+        # The home card states the allowance; its rules and the unused preference setting live elsewhere.
+        self.assertNotIn('次数用完后', text)
+        self.assertNotIn('练习方向', text)
 
     def test_settlement_picture_only_draws_practice_progress(self):
         reply = self.reply('makina 结算')

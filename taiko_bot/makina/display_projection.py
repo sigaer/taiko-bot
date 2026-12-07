@@ -2,7 +2,7 @@
 from datetime import datetime
 import json
 from zoneinfo import ZoneInfo
-from taiko_bot.practice_status import unverified_label
+from taiko_bot.practice_status import label as standing
 
 from .collection_projection import project_collection
 from .legacy_projection import project_legacy
@@ -29,11 +29,11 @@ def _goal(spec):
     predicate = spec.get('predicate') or {}
     rule = predicate.get('lifecycle') or {}
     if (spec.get('action') or {}).get('kind') == 'explore_chart':
-        return '游玩一次基础练习谱面', '游玩这张谱面一次，更新成绩后自动核验。', True
+        return '游玩一次基础练习谱面', '游玩这张谱面一次并更新成绩后，进度会自动更新。', True
     if category == 'replay':
-        return '再游玩一次这张谱面', '再游玩一次，更新成绩后自动核验。', True
+        return '再游玩一次这张谱面', '再游玩一次并更新成绩后，进度会自动更新。', True
     if category == 'discovery':
-        return '初次游玩这张谱面', '首次游玩这张谱面，更新成绩后自动核验。', True
+        return '初次游玩这张谱面', '首次游玩这张谱面并更新成绩后，进度会自动更新。', True
     if category == 'specialist':
         action = spec.get('action') or {}
         direction = DIRECTIONS.get(action.get('kind'))
@@ -41,24 +41,18 @@ def _goal(spec):
         stage = {s: s for s in ('巩固', '进阶', '挑战', '突破')}.get(action.get('trainingStage'))
         if stage:
             label += ' · ' + stage
-        return label, '游玩这张谱面一次，更新成绩后自动核验。', bool(direction and stage)
+        return label, '游玩这张谱面一次并更新成绩后，进度会自动更新。', bool(direction and stage)
     target = rule.get('threshold')
     if category == 'score_growth' and rule.get('field') == 'high_score' and type(target) is int and target > 0:
-        return (f'将个人最佳成绩提升到 {target:,} 分',
-                f'将这张谱面的个人最佳成绩提升到 {target:,} 分，更新成绩后自动核验。', True)
+        return f'将个人最佳成绩提升到 {target:,} 分', copy.CONTINUOUS_HINT, True
     if category == 'score_growth' and rule.get('field') == 'best_score_rank' and type(target) is int and target in BADGES:
-        return (f'将成绩等级提升到{BADGES[target]}',
-                f'达到{BADGES[target]}，更新成绩后自动核验。', True)
+        return f'将成绩等级提升到{BADGES[target]}', copy.CONTINUOUS_HINT, True
     if category == 'crown':
         goal = {'clear_cnt': '通关皇冠', 'full_combo_cnt': '全连皇冠',
                 'dondaful_combo_cnt': '全良皇冠'}.get(rule.get('field'))
         if goal and type(target) is int and target == 1:
-            return f'获得{goal}', f'获得这张谱面的{goal}，更新成绩后自动核验。', True
+            return f'获得{goal}', copy.CONTINUOUS_HINT, True
     return '练习目标暂时无法显示', '先查看其他练习，稍后再来看看这项目标。', False
-
-
-PROGRESS = {'pending': '待游玩', 'played': '已游玩 · 尚未达标', 'progressed': '有进展',
-            'achieved': '已达成目标', 'unknown': '暂时无法确认', 'invalid': '目标已失效'}
 
 
 def _measurement(spec, progress):
@@ -68,7 +62,7 @@ def _measurement(spec, progress):
         if module == 'pb':
             return f'当前最佳 {value:,} 分'
         if module == 'flag':
-            return '当前徽章 · ' + ({0: '无徽章', 1: '无徽章', **BADGES}.get(value, '暂时无法确认'))
+            return '当前徽章 · ' + ({0: '无徽章', 1: '无徽章', **BADGES}.get(value, '暂未读到'))
         if module == 'crown' and 0 <= value <= 3:
             return '当前皇冠 · ' + ('无皇冠', '通关', '全连', '全良')[value]
     return ''
@@ -82,8 +76,8 @@ def _practice(row, catalog, group=0):
     if feedback == ReasonCode.VERIFIED and row['status'] != 'completed':
         feedback = ReasonCode.COUNTER_UNKNOWN
     progress = row.get('progress') or {}
-    progress_label = (unverified_label(spec.get('predicate') or {}, progress.get('current'))
-                      if progress.get('state') == 'unknown' else PROGRESS.get(progress.get('state'), ''))
+    # The same standing the recommendation sheet prints, from the same fact.
+    progress_label = standing(spec.get('action') or {}, progress) if progress else ''
     return PracticeDisplay(row['id'], copy.TRACKS.get(spec['category'], '本周练习'),
         copy.STATUS.get(row['status'], '暂时无法继续'), chart, goal, condition,
         bool(spec.get('action')), feedback,
@@ -107,9 +101,9 @@ def _reward(row, catalog):
         prefix = '补上的阶段奖励' if row['kind'] == 'CompensationTier' else '阶段奖励'
         label = prefix + ' · ' + copy.stage_name(row['tier'])
     elif row['kind'] == 'PracticeReward':
-        label = '实际游玩'
-        for target, spec in row.get('goals', ()):
-            label += f'\n练习 {target} · 已达成目标 · ' + _goal(spec)[0]
+        label = '游玩奖励'
+        for _, spec in row.get('goals', ()):
+            label += '\n已达成目标 · ' + _goal(spec)[0]
     elif row.get('mission_id'):
         label = '补记的练习成长' if row['kind'] == 'CompensationMission' else '练习成长'
     elif row.get('bond'):
@@ -124,15 +118,15 @@ def _history(row, catalog):
     if 'credited_event' in row:
         kind = row['kind']
         if kind == 'goal':
-            label = f"练习 {row['target_id']} · 已达成目标 · " + _goal(row['practice_spec'])[0]
+            label = '已达成目标 · ' + _goal(row['practice_spec'])[0]
         elif kind == 'play':
-            label = '已核验实际游玩'
+            label = '游玩记录'
         else:
             label = {'growth-pb': '个人最佳成绩提升', 'growth-flag': '成绩徽章提升',
                      'growth-crown': '皇冠提升'}.get(kind, '已记录成长')
     else:
-        label = {'WeeklyTier': '完成了一段练习。', 'CompensationTier': '完成了一段练习。',
-                 'WeeklyBond': '一起留下了练习记录。', 'CompensationBond': '一起留下了练习记录。',
+        label = {'WeeklyTier': '到达了新的成长阶段。', 'CompensationTier': '到达了新的成长阶段。',
+                 'WeeklyBond': '羁绊又近了一些。', 'CompensationBond': '羁绊又近了一些。',
                  'CompensationMission': '完成了一项练习。'}.get(row['kind']) or copy.EVENTS.get(row['kind'], '练习记录已更新。')
     date = _day(row['at'])
     if row.get('interval_start') is not None and row.get('occurred_at') is None:

@@ -72,7 +72,7 @@ class RegisteredRoute(unittest.TestCase):
                 self.assertIn('约好了', replies[-1])
                 world.play()
                 await message('真希奈 结算')
-                self.assertRegex(replies[-1], r'完成 [1-9]\d* 项')
+                self.assertRegex(replies[-1], r'新记下了 [1-9]\d* 次游玩')
                 await message(f'真希奈 详情 {mid}')
                 self.assertIn('已达成目标', replies[-1])
                 self.assertNotIn('证据 A', replies[-1])

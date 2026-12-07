@@ -57,7 +57,9 @@ class LegacyPages(unittest.TestCase):
             text = self.page(f'履历成就 {page}', data).text
             self.assertNotIn('还差', text)
         overview = self.page('履历', data).text
-        self.assertIn('已确认至少 12 张', overview)
+        self.assertIn('至少 12 张', overview)
+        self.assertIn('早期记录可能不全', overview)
+        self.assertNotIn('已核实统计范围完整', overview)
         self.assertIn('暂时无法核实', overview)
         self.assertNotIn('0 张', overview)
         data['legacy']['latest']['coverage']['charts'] = 'complete'
@@ -68,7 +70,7 @@ class LegacyPages(unittest.TestCase):
 
     def test_origin_dates_baseline_and_coverage_change_are_explicit(self):
         for kind, expected in (
-            ('first_makina_observation', '开始使用 Makina 时已拥有'),
+            ('first_makina_observation', '开始与真希奈同行时已拥有'),
             ('makina_first_publication', '开始与真希奈同行时已拥有'),
             ('r1_3_adoption', '从本次开始记录履历'),
         ):
@@ -77,8 +79,8 @@ class LegacyPages(unittest.TestCase):
             data['legacy']['baseline']['metrics']['charts'] = 20
             text = self.page('履历详情', data).text
             self.assertIn(expected, text)
-            self.assertIn('起点 · 已确认至少 20 张', text)
-            self.assertIn('当前 · 已确认至少 120 张', text)
+            self.assertIn('起点 · 至少 20 张', text)
+            self.assertIn('当前 · 至少 120 张', text)
             self.assertIn('不计算增长差额', text)
             self.assertIn('不是成绩取得时间', text)
 
@@ -100,7 +102,7 @@ class LegacyPages(unittest.TestCase):
         self.assertIn('履历里程碑', result.text)
         self.assertIn('称号收录于', result.text)
         self.assertEqual(result.caption.count('整理好了此前的收藏履历'), 1)
-        self.assertIn(('装备曲库藏家', f'makina 试戴 {title.number}'), result.controls)
+        self.assertIn(('装备曲库藏家', f'makina 装备 {title.number}'), result.controls)
         data['legacy'].update(adopted=False, new_milestones=0)
         self.assertNotIn('整理好了', self.page('背包', data).caption)
 

@@ -40,13 +40,16 @@ def missing(grant, batch, ids, week, conn, *, full=None):
         if version:
             spec['factVersion'] = version
         current = observations[chart]
-        value = None
+        value, met, score = None, None, None
         if evidence._complete_counters(current):
             if module == 'crown':
                 value = evidence.crown_stage(current)
             elif module in ('flag','pb'):
                 value = evidence.goal_measurement(spec, current, 'best_score_rank' if module == 'flag' else 'high_score')
+                score = evidence.goal_measurement(spec, current, 'high_score')
+            if module != 'specialist':
+                met = evidence._met(spec, current)
         reward = 'counted' if slots.get(chart) is not None else 'full' if full else 'open'
         result[a['actionId']] = (spec, dict(state='unknown' if chart in grant.eligible else 'invalid',
-                                             current=value, reward=reward))
+                                             current=value, met=met, score=score, reward=reward))
     return result

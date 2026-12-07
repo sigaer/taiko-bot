@@ -125,7 +125,7 @@ def product(screen):
     balance = balance_line(t, sand)
     if t.acquired:
         if not t.equipped:
-            buttons.append(('装备称号', f'makina 试戴 {t.number}'))
+            buttons.append(('装备称号', f'makina 装备 {t.number}'))
     elif sand < t.price:
         caption = balance
     else:
@@ -166,11 +166,11 @@ def inventory(screen):
         panels.append(Panel(source, t.name,
                             f'{t.description}\n{date_label} {t.acquired}', '已装备' if t.equipped else '可装备', t.equipped))
         if not t.equipped:
-            buttons.append((f'装备{t.name}', f'makina 试戴 {t.number}'))
+            buttons.append((f'装备{t.name}', f'makina 装备 {t.number}'))
     if not items:
         panels.append(Panel('收藏', '第一件称号会放在这里', '完成第一项有效练习，就能收下「初见鼓点」。'))
     if equipped:
-        buttons.append(('卸下称号', 'makina 准备卸下'))
+        buttons.append(('卸下称号', 'makina 卸下称号'))
     return picture('我的' + command, f'已收藏 {len(items)} 件　·　{label}', panels,
                    buttons + nav + [TITLES if command == '背包' else BAG, SHOP, HOME])
 

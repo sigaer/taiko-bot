@@ -96,21 +96,29 @@ def _sync_makina(actor, player, root, userdata, songs):
 
 
 def _current_values(actions, observations):
-    """A visible score is independent of evidence that a delivered goal was met."""
-    from taiko_bot.makina.evidence import crown_stage
+    """Goals with no Makina baseline: the standing of the authorized current score alone."""
+    from taiko_bot.makina.evidence import _met, crown_stage, goal_measurement
     values = {}
     for action in actions:
         item = observations[action['chart_id']]
         if item['state'] != 'present':
             continue
         module = action['module']
+        spec = dict(predicate=action)
+        version = ((action.get('evidence') or {}).get('details') or {}).get('factVersion')
+        if version:
+            spec['factVersion'] = version
+        met = score = None
         if module == 'crown':
             current = crown_stage(item)
         else:
             field = {'pb': 'high_score', 'flag': 'best_score_rank'}.get(module)
-            current = item['record'].get(field)
+            current = goal_measurement(spec, item, field) if field else None
+            score = goal_measurement(spec, item, 'high_score') if field else None
         if current is not None:
-            values[action['actionId']] = dict(state='unknown', current=current)
+            if module != 'specialist':
+                met = _met(spec, item)
+            values[action['actionId']] = dict(state='unknown', current=current, met=met, score=score)
     return values
 
 
@@ -136,8 +144,8 @@ def _held_progress(actor, player, root, userdata, songs, held):
         grant.verify(player)
         facts = read(grant, state / 'growth.sqlite3', held['batchId'],
                      [a['actionId'] for a in held['displayActions']], int(time()))
-        # Old deliveries can predate domain receipts. Show the authorized current
-        # score but never infer a completed goal from its value alone.
+        # Old deliveries can predate domain receipts. Their standing comes from
+        # the authorized current score; no completion fact or reward is inferred.
         missing = [a for a in held['displayActions'] if a['actionId'] not in facts]
         if missing:
             from taiko_bot.makina.evidence import _complete_counters, capture_many

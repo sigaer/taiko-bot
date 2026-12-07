@@ -168,12 +168,56 @@ class PresentationTests(unittest.TestCase):
                 patch.object(sheet_image, '_icon', return_value=None):
             render_image(sheet)
         visible = {c.args[2] for c in draw.call_args_list}
-        for label in ('已游玩 · 目标未达成', '待游玩', '✓ 已达成目标', '目标已失效', '有进展', '继续练习',
+        for label in ('已游玩 · 尚未达成', '待游玩', '已达成目标', '目标已失效', '有进展', '继续练习',
                       '当前 907,000', '910,000',
                       '紫雅 → 紫雅', '已全连 → 全连'):
             self.assertIn(label, visible)
+        self.assertNotIn('✓ 已达成目标', visible)  # the tick is drawn, not a glyph a font may lack
         for text in ('本周奖励机会尚未计入', '本周奖励机会已计入', '本周额度已满'):
             self.assertNotIn(text, visible)
+
+    def test_held_goal_met_by_the_valid_score_is_stamped_and_open_goals_show_their_share(self):
+        b = batch()
+        facts = {}
+        for index, a in enumerate(b['displayActions']):
+            module, met = a['module'], index % 2 == 0
+            if module == 'specialist':
+                facts[a['actionId']] = dict(state='achieved' if met else 'pending', current=None)
+                continue
+            score = 912000 if met else 905000
+            value = dict(pb=score, flag=7 if met else 6, crown=2 if met else 1)[module]
+            # History proves none of these: the standing comes from the fact's own verdict.
+            facts[a['actionId']] = dict(state='unknown', current=value, met=met,
+                                        score=None if module == 'crown' else score)
+        sheet = project_held(b, facts)
+        cards = [c for section in sheet.sections for c in section.cards]
+        self.assertEqual([c.done for c in cards], [index % 2 == 0 for index in range(len(cards))])
+        self.assertTrue(all(c.progress == '已达成目标' for c in cards if c.done))
+        open_scores = [c for section in sheet.sections if section.module in ('pb', 'flag')
+                       for c in section.cards if not c.done]
+        self.assertEqual({c.progress for c in open_scores}, {'有进展 · 完成 50%'})
+        self.assertEqual(sheet.action_ids, tuple(c.action_id for c in cards if not c.done))
+        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw,                 patch.object(sheet_image, '_icon', return_value=None):
+            png = render_image(sheet)
+        texts = Counter(c.args[2] for c in draw.call_args_list)
+        self.assertEqual(texts['已达成 2/4'], 4)
+        self.assertEqual(texts['达成'], 8)  # the pass stamp's text stand-in, once per achieved row
+        self.assertEqual((texts['912,000'], texts['目标 910,000']), (2, 2))
+        self.assertIn('发送「推荐歌曲 换一批」结算已达成目标并换歌', texts)
+        self.assertNotIn('换歌请发送「推荐歌曲 换一批」', texts)
+        if os.environ.get('QA_EVIDENCE_DIR'):
+            (Path(os.environ['QA_EVIDENCE_DIR'])/'recommendation-held-standing.png').write_bytes(png)
+        settled = project_held(b, facts, settlement=True)
+        self.assertEqual([c.action_id for s in settled.sections for c in s.cards],
+                         [c.action_id for c in cards if c.done])
+        untouched = project_held(b, {a['actionId']: dict(state='pending', current=None, met=False)
+                                     for a in b['displayActions']})
+        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw,                 patch.object(sheet_image, '_icon', return_value=None):
+            render_image(untouched)
+        texts = Counter(c.args[2] for c in draw.call_args_list)
+        self.assertIn('换歌请发送「推荐歌曲 换一批」', texts)
+        self.assertEqual(texts['已达成 0/4'], 4)
+        self.assertNotIn('达成', texts)
 
     def test_settlement_and_new_sheet_never_combine_old_and_new_rows(self):
         b = batch()
@@ -198,7 +242,7 @@ class PresentationTests(unittest.TestCase):
         progressed = [c for section in previous.sections for c in section.cards if not c.done]
         self.assertEqual([c.action_id for c in progressed], [actions[1]['actionId']])
         self.assertFalse(hasattr(progressed[0], 'rewarded'))
-        self.assertIn('已完成 3 · 其余记录 1', texts)
+        self.assertIn('已达成 3 · 尚未达成 1', texts)
         self.assertNotIn('换歌请发送「推荐歌曲 换一批」', texts)
         if os.environ.get('QA_EVIDENCE_DIR'):
             output = Path(os.environ['QA_EVIDENCE_DIR'])
@@ -237,7 +281,7 @@ class PresentationTests(unittest.TestCase):
         texts = Counter(c.args[2] for c in draw.call_args_list)
         self.assertIn('有进展 · 分数 +2,350', texts)
         self.assertIn('有进展 · 不可 5 → 2', texts)
-        self.assertIn('已完成 0 · 其余记录 1', texts)
+        self.assertIn('已达成 0 · 尚未达成 1', texts)
         self.assertNotIn('达成', texts)
         self.assertNotIn('奖励已发放', texts)
 

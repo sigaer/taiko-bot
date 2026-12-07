@@ -15,7 +15,7 @@ METRICS = (
     ('df', '全良收藏 · DF', '全良收藏', '张'),
 )
 ORIGINS = {
-    'first_makina_observation': '开始使用 Makina 时已拥有',
+    'first_makina_observation': '开始与真希奈同行时已拥有',
     'makina_first_publication': '开始与真希奈同行时已拥有',
     'r1_3_adoption': '从本次开始记录履历',
 }
@@ -44,9 +44,9 @@ def _metrics(snapshot):
     for key, label, _, unit in METRICS:
         value, coverage = _value(snapshot, key)
         if coverage == 'complete':
-            text, note = f'{value:,} {unit}', '已核实统计范围完整'
+            text, note = f'{value:,} {unit}', ''  # a complete count needs no caveat
         elif coverage == 'lower_bound':
-            text, note = f'已确认至少 {value:,} {unit}', '历史记录覆盖可能不完整'
+            text, note = f'至少 {value:,} {unit}', '早期记录可能不全'
         else:
             text, note = '暂时无法核实', '缺失记录不代表未游玩或未获得皇冠'
         result.append(LegacyMetricDisplay(label, text, note))
@@ -69,7 +69,7 @@ def project_legacy(data):
         elif coverage == 'complete':
             status = f'还差 {max(0, row.threshold - value):,} {unit}'
         elif coverage == 'lower_bound':
-            status = f'至少确认 {value:,} {unit}；暂无法判断差额'
+            status = f'至少 {value:,} {unit}，早期记录可能不全'
         else:
             status = '暂时无法核实'
         title = BY_ID[row.item_id].name if row.item_id in BY_ID else ''
