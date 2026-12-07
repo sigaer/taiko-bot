@@ -8,7 +8,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(ROOT), str(ROOT / 'tests/recommendation_pilot'), str(Path(__file__).parent)]
+sys.path[:0] = [str(ROOT), str(ROOT / 'packages/taiko-application/src'),
+               str(ROOT / 'tests/recommendation_pilot'), str(Path(__file__).parent)]
 # Exercise the unchanged Core source bundled at this exact candidate revision.
 spec = importlib.util.spec_from_file_location('sakura_taiko_core', ROOT / 'packages/sakura-taiko-core/core/__init__.py',
     submodule_search_locations=[str(ROOT / 'packages/sakura-taiko-core/core')])
