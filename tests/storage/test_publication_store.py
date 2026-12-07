@@ -275,6 +275,117 @@ class PublicationTests(unittest.TestCase):
             self.assertTrue(self.store.read_object(following["files"]["current"]) == b'{"count":2}', "Current object lost")
         self.assertTrue(archive.read_text() == '{"days":{"old":1}}', "Collection touched measurement archive")
 
+    def publish_scores(self, count, store=None):
+        store = store or self.store
+        views = []
+        with store.exclusive():
+            for index in range(count):
+                views.append(store.commit({
+                    "current": json.dumps({"count": index + 1}).encode(),
+                    "history/data_%04d.json" % index: json.dumps({"delta": index + 1}).encode()}))
+        return views
+
+    def stored(self, store=None):
+        store = store or self.store
+        return (sorted(path.name for path in store.commits.iterdir()),
+                sorted(path.name for path in store.objects.iterdir()))
+
+    def test_default_collection_is_the_explicit_pair_and_nothing_else(self):
+        other_root = tempfile.TemporaryDirectory(prefix="domain-publication-", dir="/var/tmp")
+        self.addCleanup(other_root.cleanup)
+        other = PublicationStore(other_root.name, "synthetic")
+        with other.exclusive():
+            other.commit({"current": b'{"count":0}', "history/data_initial.json": b'{"count":0}'})
+        views = self.publish_scores(6)
+        self.publish_scores(6, other)
+        with self.store.exclusive():
+            default = self.store.collect()
+        with other.exclusive():
+            explicit = other.collect(generations=2)
+        # Receipt bytes differ by their captured times; what was removed does not.
+        for kind in ("commits", "objects", "stages"):
+            self.assertEqual(default[kind], explicit[kind])
+        self.assertEqual((default["commits"], default["objects"]), (6, 4))
+        commits, objects = self.stored()
+        self.assertEqual(commits, sorted(view["commitId"] + ".json" for view in views[-2:]))
+        self.assertEqual(objects, sorted({reference["sha256"] for view in views[-2:]
+                                          for reference in view["files"].values()}))
+        self.assertEqual(self.stored(other)[1], objects)
+        with self.store.exclusive():
+            self.assertEqual(self.store.collect(), {"commits": 0, "objects": 0, "stages": 0, "bytes": 0})
+
+    def test_extended_collection_keeps_each_older_receipt_and_score_but_not_replaced_history(self):
+        views = self.publish_scores(3)
+        with self.store.exclusive():
+            views.append(self.store.commit({"current": b'{"count":4}', "history/data_only.json": b'{"only":4}'},
+                                           replace_history=True))
+            views.append(self.store.commit({"current": b'{"count":5}'}))
+            views.append(self.store.commit({"current": b'{"count":6}'}))
+            self.store.collect(generations=5)
+        commits, objects = self.stored()
+        # Five generations: the newest pair in full, three older ones by receipt + score.
+        self.assertEqual(commits, sorted(view["commitId"] + ".json" for view in views[-5:]))
+        kept = {reference["sha256"] for view in views[-2:] for reference in view["files"].values()}
+        kept |= {view["files"]["current"]["sha256"] for view in views[-5:-2]}
+        self.assertEqual(objects, sorted(kept))
+        replaced = {reference["sha256"] for key, reference in views[2]["files"].items() if key.startswith("history/")}
+        self.assertTrue(replaced and not replaced & set(objects), "Replaced history outlived its generation")
+        with self.store.shared():
+            view = self.store.reader()
+            for expected in (6, 5, 4, 3, 2):
+                self.assertEqual(json.loads(view.current_raw())["count"], expected)
+                parent = view.parent(max_metadata_bytes=8 * 1024**2) if expected > 2 else None
+                view = parent or view
+            with self.assertRaises(FileNotFoundError):
+                view.parent(max_metadata_bytes=8 * 1024**2)
+
+    def test_requested_generations_are_clamped_to_the_bounds(self):
+        from taiko_store.publication import DEFAULT_GENERATIONS, MAX_GENERATIONS
+        views = self.publish_scores(MAX_GENERATIONS + 6)
+        with self.store.exclusive():
+            self.store.collect(generations=10**9)
+        commits, objects = self.stored()
+        self.assertEqual(commits, sorted(view["commitId"] + ".json" for view in views[-MAX_GENERATIONS:]))
+        self.assertTrue({view["files"]["current"]["sha256"] for view in views[-MAX_GENERATIONS:]} <= set(objects))
+        self.assertFalse({view["files"]["current"]["sha256"] for view in views[:-MAX_GENERATIONS]} & set(objects))
+        for below in (1, 0, -5):
+            with self.store.exclusive():
+                self.store.collect(generations=below)
+            self.assertEqual(self.stored()[0], sorted(view["commitId"] + ".json" for view in views[-DEFAULT_GENERATIONS:]))
+        for invalid in (None, True, 2.0, "32"):
+            with self.assertRaisesRegex(PublicationError, "generation count"):
+                with self.store.exclusive():
+                    self.store.collect(generations=invalid)
+        self.assertEqual(self.stored()[0], sorted(view["commitId"] + ".json" for view in views[-DEFAULT_GENERATIONS:]))
+
+    def test_extended_collection_ends_at_a_missing_receipt_a_tombstone_or_the_score_budget(self):
+        views = self.publish_scores(6)
+        (self.store.commits / (views[2]["commitId"] + ".json")).write_bytes(b'{"commitId":')
+        with self.store.exclusive():
+            self.store.collect(generations=32)
+        # The damaged receipt ends the chain and is reclaimed with what lies behind it.
+        self.assertEqual(self.stored()[0], sorted(view["commitId"] + ".json" for view in views[3:]))
+
+        views = views[3:] + self.publish_scores(3)
+        with patch("taiko_store.publication.MAX_ANCESTOR_SCORE_BYTES",
+                   sum(view["files"]["current"]["bytes"] for view in views[-4:-1])):
+            with self.store.exclusive():
+                self.store.collect(generations=32)
+        # The newest is the reader's own view; three ancestor scores fit the budget.
+        self.assertEqual(self.stored()[0], sorted(view["commitId"] + ".json" for view in views[-4:]))
+        with self.store.exclusive():
+            self.assertEqual(self.store.collect(generations=32), {"commits": 0, "objects": 0, "stages": 0, "bytes": 0})
+
+        with self.store.exclusive():
+            removed = self.store.commit({"current": None})
+            self.store.collect(generations=32)
+            self.assertEqual(self.stored()[0], sorted(view["commitId"] + ".json" for view in (views[-1], removed)))
+            restored = self.store.commit({"current": b'{"count":9}'})
+            again = self.store.commit({"current": b'{"count":10}'})
+            self.store.collect(generations=32)
+            # A chain is not followed across the generation that had no score.
+            self.assertEqual(self.stored()[0], sorted(view["commitId"] + ".json" for view in (restored, again)))
+
     def test_collection_never_removes_other_source_projection_stage(self):
         unrelated = self.root / (".stage-other-" + "b" * 32)
         unrelated.write_bytes(b'other writer')

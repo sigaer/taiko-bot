@@ -13,6 +13,7 @@ from contextlib import redirect_stdout
 from datetime import datetime
 
 from .publication import PublicationStore, PublicationError
+from .retention import SCORE_EVIDENCE_GENERATIONS
 
 MAX_MESSAGE_BYTES = 32 * 1024**2
 
@@ -65,7 +66,7 @@ def main():
     try:
         with lease:
             if args.mode == "write":
-                store.collect()
+                store.collect(generations=SCORE_EVIDENCE_GENERATIONS)
             send({"ready": True, "schema": store.schema, "view": store.view()})
             while True:
                 raw = sys.stdin.buffer.readline(MAX_MESSAGE_BYTES + 1)
@@ -140,7 +141,7 @@ def main():
                 elif method == "collect":
                     if staged:
                         raise PublicationError("Cannot collect a staged batch")
-                    send({"collected": store.collect()})
+                    send({"collected": store.collect(generations=SCORE_EVIDENCE_GENERATIONS)})
                 else:
                     raise PublicationError("Unknown publication method")
     except Exception as error:

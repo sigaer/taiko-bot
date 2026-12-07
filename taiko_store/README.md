@@ -78,7 +78,13 @@ metadata/bridge message, 30 s lock deadline. New private directories/files use
 distributed lock or an authorization boundary against the host administrator.
 
 `collect()` is explicit maintenance under the exclusive fence, preserving current
-and previous generations and live read leases. It only deletes protocol-owned
+and previous generations and live read leases. `collect(generations=N)` keeps up
+to N (clamped to 2..32) for a bounded ancestor walk: each generation beyond the
+newest pair keeps only its receipt and its `current` object, along one unbroken
+chain of receipts that carry `current`, within 64 MiB of ancestor score bytes.
+The store reads no configuration. Both score writers, the center Python writer
+and `bridge`, pass `retention.SCORE_EVIDENCE_GENERATIONS`; a writer that asks for
+less reclaims what the other kept. It only deletes protocol-owned
 objects/manifests/stages for this identity. It never deletes daily archives,
 other identities' stages, or unrelated cache data. Staging/failed batches may
 leave orphans until collection. Capacity and admission must be measured before
