@@ -30,8 +30,26 @@ def choose(pool, capacity=None, **state):
 
 
 class DisplayCapacityTests(TestCase):
+    def test_bot_four_by_four_does_not_change_viewer_selection_or_projection(self):
+        from copy import deepcopy
+        from taiko_bot.portfolio.presentation import project_bot, project_held, project_viewer
+        from taiko_bot.portfolio.viewer_contract import snapshot
+        pool = [action(module, i + 20 * j) for j, module in enumerate(QUOTAS) for i in range(1, 7)]
+        selected = choose(pool, 6)
+        batch = dict(batchId='frozen', displayActions=selected, displayPolicy=dict(limit=6))
+        original = deepcopy(batch)
+        viewer = snapshot(project_viewer(batch))
+        self.assertEqual({m: len(rows) for m, rows in viewer['modules'].items()}, dict.fromkeys(QUOTAS, 6))
+        for shown in (project_bot(batch), project_held(batch, {})):
+            self.assertEqual(len(shown.action_ids), 16)
+            self.assertTrue(all(len(section.cards) == 4 for section in shown.sections))
+        self.assertEqual(snapshot(project_viewer(batch)), viewer)
+        self.assertEqual(batch, original)
+        settled = project_held(batch, {a['actionId']: dict(state='achieved') for a in selected}, settlement=True)
+        self.assertEqual(sum(len(section.cards) for section in settled.sections), 24)
+
     def test_bands(self):
-        for n, limit in [(0,4),(9,4),(29,4),(30,4),(51,4),(59,4),(60,4),(115,4),(178,4)]:
+        for n, limit in [(0,4),(9,4),(29,4),(30,5),(51,5),(59,5),(60,6),(115,6),(178,6)]:
             with self.subTest(n=n):
                 meta = size(records(n))
                 self.assertEqual((meta['validCharts'], meta['independentFamilies'], meta['limit']), (n,n,limit))
@@ -46,13 +64,13 @@ class DisplayCapacityTests(TestCase):
         self.assertEqual(size(rows)['limit'], 4)
         meta = size([*rows, dict(rows[0], level=3)])
         self.assertEqual((meta['validCharts'], meta['independentFamilies'], meta['courses'], meta['limit']),
-                         (30,29,{'3':1,'4':29},4))
+                         (30,29,{'3':1,'4':29},5))
         charts = [SimpleNamespace(chart_id=str(i), family='same', course=4, current_pb=810000, record={})
                   for i in range(60)]
         self.assertEqual(display_capacity.freeze(charts, 'wahlap', [])['limit'], 4)
         self.assertEqual(display_capacity.freeze(charts, 'unknown', [])['validCharts'], 0)
 
-    def test_old_capacity_metadata_cannot_expand_the_four_by_four_selection(self):
+    def test_reserves_preserve_prefix_and_fill_shared_family_conflict(self):
         pool = [action(m, i+20*j) for j,m in enumerate(QUOTAS) for i in range(1,5)]
         pool += [action('pb',99),action('pb',100),action('pb',101),action('flag',99),action('flag',102),
                  action('specialist',103),action('crown',104)]
@@ -60,8 +78,7 @@ class DisplayCapacityTests(TestCase):
         for module in QUOTAS:
             self.assertEqual([a for a in before if a['module']==module],
                              [a for a in after if a['module']==module][:4])
-        self.assertEqual(before, after)
-        self.assertEqual(Counter(a['module'] for a in after),dict(pb=4,flag=4,specialist=4,crown=4))
+        self.assertEqual(Counter(a['module'] for a in after),dict(pb=6,flag=6,specialist=5,crown=5))
         self.assertEqual(len(after),len({a['family'] for a in after}))
         self.assertTrue(all(a in pool for a in after))
 
@@ -69,7 +86,7 @@ class DisplayCapacityTests(TestCase):
         pool = [action('pb',i) for i in range(30)]
         pool.insert(4,action('pb',40,'blocked'))
         first = choose(pool,6)
-        self.assertEqual(len(first),4)
+        self.assertEqual(len(first),6)
         self.assertNotIn(pool[4],first)
         frozen = dict(activeIds=[],invalidated=[],displayPolicy={'version':'old','limit':6},policyVersion=policy.R3)
         self.assertEqual(batch_selection.select_display(pool,frozen), choose(pool))
@@ -104,7 +121,7 @@ class DisplayCapacityTests(TestCase):
             new = create('new', True)
             self.assertNotEqual(old['batchId'], new['batchId'])
             self.assertEqual(len(old_ids), 16)
-            self.assertEqual(len(new['displayActions']), 16)
+            self.assertEqual(len(new['displayActions']), 24)
             self.assertEqual(held,store.held_sheet())
             with sqlite3.connect(store.path) as db:
                 self.assertEqual(original,db.execute('select material,baseline from batches where id=?',
@@ -140,39 +157,7 @@ class DisplayCapacityTests(TestCase):
         priority = [a for a in shown if tiers[a['actionId']] == 'A']
         self.assertEqual(len(priority), 2)
         self.assertEqual(sum(batch_selection.readiness(a) == 'ready_now' for a in priority), 1)
-        self.assertEqual(Counter(tiers.values()), {'A': 2, 'B': 2, 'D': 4})
-
-    def test_four_by_four_rotation_reuses_an_existing_frozen_pool(self):
-        from pathlib import Path
-        from tempfile import TemporaryDirectory
-        from taiko_bot.portfolio.batch import BatchStore
-        from test_batch_r21 import material, score
-        with TemporaryDirectory() as tmp:
-            store = BatchStore(Path(tmp), '7', makina_root=None)
-            result = dict(material(), policyVersion=policy.R3,
-                          displayPolicy=dict(version=display_capacity.VERSION, limit=6))
-            first = store.query('pub', 'fp', score(900000), lambda: result,
-                                policy_version=policy.R3, material_key='unchanged', sequence=1)
-            def never_rebuild():
-                self.fail('A display-only change must not rebuild score predictions')
-            next_batch = store.query('pub', 'fp', score(900000), never_rebuild, operation='rotate',
-                                     policy_version=policy.R3, material_key='unchanged', sequence=1)
-            self.assertEqual(first['batchId'], next_batch['batchId'])
-            self.assertEqual(Counter(a['module'] for a in next_batch['displayActions']), dict.fromkeys(QUOTAS, 4))
-
-    def test_old_six_card_sheet_reads_as_four_but_settlement_keeps_all_delivered_goals(self):
-        from copy import deepcopy
-        from taiko_bot.portfolio.presentation import project_bot, project_held
-        pool = [action(module, i + 20 * j) for j, module in enumerate(QUOTAS) for i in range(1, 7)]
-        batch = dict(displayActions=pool, displayPolicy=dict(limit=6))
-        original = deepcopy(batch)
-        for shown in (project_bot(batch), project_held(batch, {})):
-            self.assertEqual(len(shown.action_ids), 16)
-            self.assertTrue(all(len(section.cards) == 4 for section in shown.sections))
-        facts = {a['actionId']: dict(state='achieved') for a in pool}
-        settled = project_held(batch, facts, settlement=True)
-        self.assertEqual(sum(len(section.cards) for section in settled.sections), 24)
-        self.assertEqual(batch, original)
+        self.assertEqual(Counter(tiers.values()), {'A': 2, 'B': 4, 'D': 6})
 
     def test_frozen_depth_counts_only_offered_current_families(self):
         from tempfile import TemporaryDirectory

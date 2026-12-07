@@ -1,4 +1,4 @@
-"""Four cards per module; retain catalog-bound capacity metadata for auditing."""
+"""R3 display capacity over a normalized, catalog-bound Publication."""
 from collections import Counter
 from .contracts import QUOTAS
 
@@ -20,6 +20,7 @@ def freeze(charts, source, pool):
         valid = {c.chart_id: c for c in charts if c.current_pb or c.record.get('stage_cnt', 0) > 0}
     families = {c.family for c in valid.values()}
     courses = Counter(c.course for c in valid.values())
+    limit = BASE_LIMIT + (len(valid) >= 30) + (len(valid) >= 60)
     return dict(version=VERSION, validCharts=len(valid), independentFamilies=len(families),
                 courses={str(course): courses[course] for course in sorted(courses)},
-                limit=BASE_LIMIT, candidateFamilies=candidate_depth(pool))
+                limit=min(limit, max(BASE_LIMIT, len(families))), candidateFamilies=candidate_depth(pool))
