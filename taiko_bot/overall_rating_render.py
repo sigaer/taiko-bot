@@ -1,37 +1,41 @@
-"""Total-Rating table data, using each host's existing recommendation UI."""
+"""Compact overall recommendations in the hosts' existing recommendation UI."""
 from taiko_application.score import RecommendationRenderer
 
 COURSES = {4: '鬼', 5: '里'}
-CLIENT_HEADERS = ('No', 'ID', '曲名', '难度', '当前准确率', '目标准确率',
-                  '提分档位', '综合提升', '达到后Rating')
-CLIENT_WIDTHS = (.052, .065, .30, .075, .10, .10, .08, .11, .118)
+CLIENT_HEADERS = ('No', 'ID', '曲名', '难度', '精度', '推荐指数')
+CLIENT_WIDTHS = (.052, .078, .44, .12, .14, .17)
 
 
-def display_row(row):
-    return dict(current_accuracy=f"{row['accuracy'] * 100:.3f}%",
-        target_accuracy=f"{row['target_accuracy'] * 100:.3f}%",
-        tier=f"+{row['accuracy_step'] * 100:g} 百分点",
-        gain=f"+{row['rating_gain']:.6f}", after=f"{row['target_rating']:.6f}",
-        course=f"{COURSES[row['level']]} {row['stars']}星")
+def display_row(row, *, index, count):
+    # Preserve the selected order, including its preference for smaller steps.
+    # The displayed index is a relative priority, not a success probability.
+    score = 100. if count <= 1 else 100. * (count - 1 - index) / (count - 1)
+    return dict(current_accuracy=f"{row['accuracy'] * 100:.2f}%",
+                recommendation_index=f'{score:.1f}',
+                course=f"{COURSES[row['level']]} {row['stars']}星")
 
 
 def client_values(row):
-    return [row['no'], row['song_id'], row['name'], row['course'], row['current_accuracy'],
-            row['target_accuracy'], row['tier'], row['gain'], row['after']]
+    return [row['no'], row['song_id'], row['name'], row['course'],
+            row['current_accuracy'], row['recommendation_index']]
 
 
 class OverallRatingRenderer(RecommendationRenderer):
-    """Only columns/values differ; background, profile, icons and drawing are shared."""
+    """Use the shared drawing pipeline with a compact recommendation table."""
+
+    def __init__(self, context):
+        super().__init__(context)
+        self._positions = {id(row): i for i, row in enumerate(context.recommendations)}
 
     def _columns(self):
-        return [('难度', 96), ('ID', 92), ('星级', 92), ('曲名', 440),
-                ('当前准确率', 160), ('目标准确率', 160), ('提分档位', 140),
-                ('综合提升', 180), ('达到后Rating', 248)]
+        return [('难度', 96), ('ID', 92), ('星级', 92), ('曲名', 800),
+                ('精度', 240), ('推荐指数', 288)]
 
     def _row_values(self, row, *, title_text, star_text, recommend_index):
-        values = display_row(row)
-        return [str(row['song_id']), str(star_text), title_text, values['current_accuracy'],
-                values['target_accuracy'], values['tier'], values['gain'], values['after']]
+        values = display_row(row, index=self._positions[id(row)],
+                             count=len(self.context.recommendations))
+        return [str(row['song_id']), str(star_text), title_text,
+                values['current_accuracy'], values['recommendation_index']]
 
     def _cell_color(self, col_offset, **_):
-        return (32, 116, 85, 255) if col_offset == 7 else (59, 62, 66, 248)
+        return (59, 62, 66, 248)

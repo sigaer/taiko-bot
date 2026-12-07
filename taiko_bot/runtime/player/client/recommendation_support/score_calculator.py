@@ -231,7 +231,7 @@ def generate_recommend_image(
         )
         if overall:
             from taiko_bot.overall_rating_render import display_row
-            display_rows[-1].update(display_row(r))
+            display_rows[-1].update(display_row(r, index=idx - 1, count=n))
         max_name_len = max(max_name_len, len(name))
 
     # -------- 动态计算画布大小 --------
@@ -353,10 +353,7 @@ def generate_recommend_image(
         cell.set_facecolor(UNPLAYED_BG if row["is_unplayed"] else "#FFFFFF")
         cell.get_text().set_ha("center")
 
-        if overall and col_idx == 7:
-            cell.get_text().set_color(POSITIVE_COLOR)
-            cell.get_text().set_weight("bold")
-        elif not overall and col_idx == 6:
+        if not overall and col_idx == 6:
             if row["dev"] < 0:
                 cell.get_text().set_color(POSITIVE_COLOR)
             elif row["dev"] > 0:

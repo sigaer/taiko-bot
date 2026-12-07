@@ -89,7 +89,7 @@ def smoke(root, profile):
                 assert bot.execute_recommendation(prepared).payload.startswith(b'\x89PNG')
         private.current = {'songs': []}
         overall_empty = bot.execute_recommendation(bot.prepare_result(overall, private, None))
-        assert (overall_empty.kind, overall_empty.payload) == ('text', '暂无可用于 V2 综合 Rating 试算的成绩，请先更新成绩。')
+        assert (overall_empty.kind, overall_empty.payload) == ('text', '暂时没有适合的练习曲')
         reply = bot.execute_recommendation(bot.prepare_result(request, private, None))
         assert (reply.kind, reply.payload) == ('text', '暂时没有适合的练习曲')
         private.current = {'songs': [dict(song_no=146, level=3, good_cnt=78, ng_cnt=5)]}
@@ -97,7 +97,7 @@ def smoke(root, profile):
         assert (reply.kind, reply.payload) == ('text', '暂时没有适合的练习曲')
         private.current = {'songs': [dict(song_no=i, level=4, good_cnt=100) for i in range(100, 145)]}
         overall_empty = bot.execute_recommendation(bot.prepare_result(overall, private, None))
-        assert overall_empty.kind == 'text' and '暂时没有能提升综合 Rating' in overall_empty.payload
+        assert (overall_empty.kind, overall_empty.payload) == ('text', '暂时没有适合的练习曲')
         reply = bot.execute_recommendation(bot.prepare_result(request, private, None))
         assert (reply.kind, reply.payload) == ('text', '暂时没有适合的练习曲')
     # An unrateable play must not reappear as a discovery under its duplicate ID.

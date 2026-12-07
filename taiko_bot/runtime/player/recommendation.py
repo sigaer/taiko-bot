@@ -65,12 +65,7 @@ def prepare_result(request, private, provider):
         elif isinstance(request, dimension_rec.DimensionRequest):
             result = dimension_rec.recommend(current['songs'], request, PROFILE)
             if result.empty_reason is not None:
-                if isinstance(request, dimension_rec.OverallRatingRequest):
-                    message = ('暂无可用于 V2 综合 Rating 试算的成绩，请先更新成绩。'
-                        if result.empty_reason == dimension_rec.EmptyReason.NO_SCORES else
-                        '按 +0.5／+1／+2 个百分点目标，暂时没有能提升综合 Rating 的国行在架鬼／里旧谱。')
-                else:
-                    message = dimension_rec.empty_message(result.empty_reason, request.dimension)
+                message = dimension_rec.empty_message(result.empty_reason, request.dimension)
                 return PreparedRecommendationCommand(request, target_message=message)
             rows = result.rows
         else:
@@ -101,10 +96,7 @@ def prepare_result(request, private, provider):
         if PROFILE == 'center':
             kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
         if isinstance(request, dimension_rec.OverallRatingRequest):
-            kwargs.update(overall=True, title='提升综合 Rating · V2',
-                subtitle=f'当前 {result.current_rating:.6f} · 先小档位，再按收益排序 · 单首独立试算，提升不可相加')
-            if PROFILE == 'client':
-                kwargs['legend_text'] = '准确率目标按 +0.5／+1／+2 个百分点逐档试算并向上取可实现刻度。\n目标是练习参考，不代表达成概率。'
+            kwargs['overall'] = True
         image = module.generate_recommend_image(rows, **kwargs)
     if hasattr(image, 'getvalue'):
         image = image.getvalue()
