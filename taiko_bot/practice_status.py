@@ -1,25 +1,42 @@
-"""Player-facing standing when a goal's historical completion cannot be certified.
+"""Player-facing standing of a delivered goal, read from its domain fact.
 
-This is a display projection, never a completion fact or reward entitlement.
+The fact comes from the Makina fact projection: `state` is what the verified
+history proves, `met` is whether the valid current score satisfies the frozen
+goal, `score` is the valid current best. Nothing here compares a score with a
+threshold again, and a standing is never a completion fact or a reward entitlement.
 """
 
+REACHED = '已达成目标'
+INVALID = '目标已失效'
+ADVANCED = '有进展'
+_OPEN = dict(pending='待游玩', played='已游玩 · 尚未达成')
 
-def unverified_label(goal, current):
-    """Describe only a trusted current measurement against the frozen goal."""
-    if type(current) is not int or current < 0:
-        return '继续练习'
-    rule = goal.get('lifecycle') or {}
-    field, threshold = rule.get('field'), rule.get('threshold')
-    if type(threshold) is not int or threshold <= 0:
-        return '继续练习'
-    module = goal.get('module')
-    if module == 'pb' and field == 'high_score':
-        reached = current >= threshold
-    elif module == 'flag' and field == 'best_score_rank' and 2 <= threshold <= 8 and current <= 8:
-        reached = current >= threshold
-    elif module == 'crown' and threshold == 1 and current <= 3:
-        target = {'clear_cnt': 1, 'full_combo_cnt': 2, 'dondaful_combo_cnt': 3}.get(field)
-        reached = target is not None and current >= target
-    else:
-        reached = False
-    return '当前已达标' if reached else '继续练习'
+
+def reached(fact):
+    """The goal stands achieved: proven by history, or satisfied by the valid current score."""
+    return fact.get('state') != 'invalid' and (fact.get('state') == 'achieved' or fact.get('met') is True)
+
+
+def closed(action, fact):
+    """Percent of the score gap frozen at delivery that the valid current best has closed."""
+    start, target, score = fact.get('start'), action.get('target'), fact.get('score')
+    if type(start) is not int:  # no frozen baseline yet: the score printed on the delivered card
+        start = action.get('currentScore')
+    if (action.get('module') not in ('pb', 'flag') or any(type(v) is not int for v in (start, target, score))
+            or not 0 <= start < target or score <= start):
+        return None
+    return min(99, (score - start) * 100 // (target - start))
+
+
+def label(action, fact):
+    state = fact.get('state', 'unknown')
+    if state == 'invalid':
+        return INVALID
+    if reached(fact):
+        return REACHED
+    share = closed(action, fact)
+    if share:
+        return f'{ADVANCED} · 完成 {share}%'
+    if state == 'progressed':
+        return ADVANCED
+    return _OPEN.get(state, '继续练习')

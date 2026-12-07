@@ -47,8 +47,8 @@ COLLECTION_FEEDBACK = {
     'unowned': '还没有收藏这个称号，可以先去看看获得条件。',
 }
 EVENTS = {
-    'PracticeVerified': '已核验新的真实练习，成长记录已保存。',
-    'LegacyAchievement': '根据此前已验证的成长记录解锁了永久成就。',
+    'PracticeVerified': '记下了一次练习。',
+    'LegacyAchievement': '根据之前的成长记录解锁了永久成就。',
     'AchievementUnlocked': '解锁了新的永久成就。',
     'PlayerExchange': '一起换了一项本周练习。',
     'PreferencesUpdated': '更新了练习偏好。',
@@ -67,30 +67,32 @@ EVENTS = {
     'CompensationBond': '之前练习带来的羁绊成长也已记下。',
 }
 HELP = '''真希奈 · 一起练习
-发送「makina」打开主页，点「查看持续练习」可以看到每项练习的详情。
-持续目标来自「推荐歌曲」里的歌，发出时就开始记录，不用接受，直接去游玩。
-更新成绩后，「推荐歌曲」可查看原目标进度，打开真希奈主页或点「核验进度」可核验并结算成长。
-「makina 偏好」保存练习方向与强度；已有目标和周奖励额度不会因此重置。
-「makina 成长」「makina 羁绊」查看一路积累的成长。
-「makina 履历」「makina 履历详情」「makina 履历成就」查看太鼓成绩收藏与永久里程碑。
-「makina 共同成长」查看与真希奈一起留下的成长。
-「makina 任务」查看当前推荐，也可切换到长期关注、本周练习记录和历史练习。
-「makina 详情 编号」「makina 放弃 编号」也可以直接发送。
-有效目标在换一批和跨周后仍会保留；「makina 接受 编号」可以固定某一项。
-「makina 结算」查看练习进度，「makina 奖励」「makina 历史」查看收获。
-「makina 成就」「makina 成就详情 编号」查看目标与进度。
-「makina 商店」「makina 商品 编号」查看价格，再发「makina 兑换 编号」确认。
-「makina 背包」「makina 称号」查看收藏；「makina 装备 编号」「makina 卸下称号」更换称号。
-「makina 回忆」「makina 回忆详情 编号」翻看一起经历的成长。
-每周一零时刷新奖励额度，目标不会到期；奖励归入实际游玩周，超额后仍记录真实成长。'''
+发送「推荐歌曲」拿到一批目标，直接去游玩，不用另外接受。
+更新成绩后再发「推荐歌曲」，能看到每个目标是否已达成、完成了多少。
+发送「推荐歌曲 换一批」时结算这一批，并换上新的目标。
+发送「makina」打开主页，点图片下方的按钮查看练习、成长、成就、商店和回忆。
+也可以直接发送：
+「makina 任务」当前练习　「makina 周计划」本周成长与奖励次数
+「makina 详情 编号」查看某一项练习，编号写在练习列表里
+「makina 奖励」本周收获　「makina 历史」成长记录
+「makina 成就」「makina 商店」「makina 背包」「makina 回忆」
+「makina 履历」太鼓成绩收藏与里程碑
+每张谱面每周奖励一次，每周一 0 点重新计算；目标不会过期。'''
 STEPS = ('开始记录', '去游玩', '更新成绩', '自动核验')
 RECOMMENDED = '来自本周为你挑选的歌曲'
 WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
 HOME_HINT = '点下方按钮，看看本周练习吧。'
-CONTINUOUS_NOTE = '目标持续保留；同谱每周至多奖励一次。超出额度仍记录成长、皇冠与成就。'
+CONTINUOUS_NOTE = '每张谱面每周奖励一次。次数用完后，成绩、皇冠和成就仍会照常记录。'
+WEEK_RULE = '每周一 0 点重新计算，没用完的次数不累积；隔周才更新的成绩，算在实际游玩的那一周。'
+CONTINUOUS_HINT = '游玩并更新成绩后，进度会自动更新。'
+CONTINUOUS_REPLACE = '持续练习不用单独替换。发送「推荐歌曲 换一批」就能换上新目标，这项练习仍会保留。'
+EMPTY_LISTS = {'practices': ('还没有持续练习', '发送「推荐歌曲」拿到一批目标后，会自动出现在这里。'),
+               'pinned': ('还没有长期关注的练习', '在练习详情里点「固定到长期关注」，换一批后也会一直保留。'),
+               'archived_practices': ('还没有历史练习', '换下来的练习会收在这里。')}
+PREFERENCE_PENDING = '偏好会先记下来；现在「推荐歌曲」的选曲还不会随它变化。'
 PRACTICES_HINT = '点图片下方的编号按钮，查看每项练习的目标。'
-DETAIL_LINES = {STATUS['offered']: '已经开始记录啦，直接去游玩吧。更新成绩后，打开真希奈主页或点「核验进度」即可核验。',
-                STATUS['accepted']: '这项练习已固定，换一批推荐也会保留。游玩并更新成绩后，打开真希奈主页或点「核验进度」即可核验。',
+DETAIL_LINES = {STATUS['offered']: '已经开始记录啦，直接去游玩吧。更新成绩后，打开真希奈主页或点「刷新进度」就能看到。',
+                STATUS['accepted']: '这项练习已固定，换一批推荐也会保留。游玩并更新成绩后，打开真希奈主页或点「刷新进度」就能看到。',
                 STATUS['completed']: '这项练习已经完成啦，辛苦了。'}
 START_PENDING = '这项练习的成绩起点还没能确认，更新成绩后再来看看。'
 ACHIEVEMENTS_HINT = '点下方的主题按钮，查看每项成就的阶段。'
@@ -110,7 +112,7 @@ INTENSITY_NOTES = {'轻松': '以日常陪伴为主', '均衡': '陪伴和训练
 BOND_LINE = '一起练习的日子，会慢慢积累成我们的羁绊。'
 REWARDS_EMPTY = '这一周还没有新的收获，慢慢练习就好。'
 HISTORY_EMPTY = '从接下来的练习开始，一起留下成长记录吧。'
-INHERITED = '根据此前已验证的成长记录解锁。'
+INHERITED = '根据之前的成长记录解锁。'
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'
 MISSING_PRACTICE = '没找到这项本周练习，回到本周计划再看看吧。'
@@ -197,8 +199,8 @@ def notice_text(notice):
         NoticeCode.ACCEPTED: '约好了，这项练习会为你保留，换一批推荐也不会被换掉。完成后记得更新成绩。',
         NoticeCode.ABANDONED: '这项练习先放下了，其他固定的练习会继续为你保留。',
         NoticeCode.CANNOT_ACCEPT: feedback(notice.reason),
-        NoticeCode.SETTLED: (f'这次确认完成 {notice.completed} 项练习。' if notice.completed else
-                             '这次还没有确认新的完成记录。游玩并更新成绩后，再来看看吧。'),
+        NoticeCode.SETTLED: (f'这次新记下了 {notice.completed} 次游玩，成长已经更新。' if notice.completed else
+                             '这次没有新的游玩记录。游玩并更新成绩后，再来看看吧。'),
     }
     return messages.get(notice.code, GENERIC_ERROR)
 

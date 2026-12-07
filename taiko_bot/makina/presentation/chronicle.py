@@ -27,7 +27,8 @@ def _metric_tiles(c, y, rows):
     """Two collection counts side by side. Their values are sentences, so they wrap instead of scaling."""
     width = (INNER - 28) / 2
     inner = width - 64
-    blocks = [(c.wrap(row.value, 36, 'bold', inner, 2), c.wrap(row.note, 26, 'medium', inner, 2)) for row in rows]
+    blocks = [(c.wrap(row.value, 36, 'bold', inner, 2), c.wrap(row.note, 26, 'medium', inner, 2) if row.note else [])
+              for row in rows]
     notes = 80 + 50 * max(len(value) for value, _ in blocks) + 8
     height = notes + 38 * max(len(note) for _, note in blocks) + 32
     for index, (row, (value, note)) in enumerate(zip(rows, blocks)):
@@ -56,7 +57,7 @@ def _metric_rows(c, y, rows):
         else:
             y += c.paragraph(x, y, row.name, 30, INK, 'bold', inner, line=44)
             y += c.paragraph(x, y, row.value, 30, BODY, width=inner, line=44)
-        y += c.paragraph(x, y, row.note, 26, MUTED, width=inner, line=38) + 24
+        y += (c.paragraph(x, y, row.note, 26, MUTED, width=inner, line=38) if row.note else 0) + 24
     y += 12
     parts.card(c, mark, top, y, 32)
     return y
@@ -119,7 +120,7 @@ def detail(c, screen):
             for number, line in enumerate(lines):
                 c.text(left, y + number * 44, line, 30, color, 'bold', line=44)
         y += 44 * max(map(len, columns)) + 8
-        y += c.paragraph(x, y, latest.note, 26, MUTED, width=right - x, line=38) + 32
+        y += (c.paragraph(x, y, latest.note, 26, MUTED, width=right - x, line=38) if latest.note else 0) + 32
         parts.card(c, mark, top, y)
     y = parts.section(c, y + 40, '记录范围') + 20
     return parts.note(c, y, data.source, data.comparison + '\n' + legacy.KEPT_NOTE) + MARGIN
@@ -137,7 +138,7 @@ def milestones(c, screen):
         if row.unlocked:
             side = c.pill(right, y, '已达成', TEAL, TRACK, right=True, icon='check')
         else:
-            side = c.pill(right, y, '待确认', BODY, NEUTRAL, right=True)
+            side = c.pill(right, y, '未达成', BODY, NEUTRAL, right=True)
         y += c.text(x, y, c.wrap(row.name, 36, 'bold', right - side - 20 - x, 1)[0], 36, INK, 'bold', line=48)
         y += c.paragraph(x, y, f'{row.family} · {row.goal}', 26, MUTED, width=right - x, line=38)
         if row.title:

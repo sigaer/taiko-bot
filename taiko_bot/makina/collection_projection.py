@@ -34,7 +34,7 @@ def project_collection(data, catalog):
             notices.append(f'{lead} · {text}' + (f' 等 {len(stages)} 项' if len(stages) > 3 else ''))
             earned = list(dict.fromkeys(BY_ID[s.item_id].name for s in stages if s.item_id))
             if earned:
-                notices.append('称号入包 · ' + '、'.join(earned))
+                notices.append('获得称号 · ' + '、'.join(earned))
     new = [ENTRIES[k][1] for k in data.get('new_memories', ()) if k in ENTRIES]
     if new:
         notices.append('回忆解锁 · ' + '、'.join(new[:2]) + (f' 等 {len(new)} 段' if len(new) > 2 else ''))

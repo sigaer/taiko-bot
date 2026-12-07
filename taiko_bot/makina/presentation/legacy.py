@@ -26,7 +26,8 @@ def overview(screen):
     panels = [Panel('履历起点', data.origin, f'履历建立于 {data.established}')]
     for row in data.metrics[:2]:
         panels.append(Panel(row.name, row.value, row.note))
-    crowns = '\n'.join(f'{row.name}　{row.value}\n{row.note}' for row in data.metrics[2:])
+    crowns = '\n'.join(f'{row.name}　{row.value}' + ('\n' + row.note if row.note else '')
+                       for row in data.metrics[2:])
     panels.append(Panel('皇冠收藏', '通关 · 全连 · 全良', crowns))
     count = sum(m.unlocked for m in data.milestones)
     families = tuple(dict.fromkeys(m.family for m in data.milestones))
@@ -43,7 +44,7 @@ def detail(screen):
     panels = [Panel('履历起点', data.origin, f'履历建立于 {data.established}\n' + DATES_NOTE)]
     for before, latest in zip(data.baseline_metrics, data.metrics):
         panels.append(Panel(latest.name, f'当前 · {latest.value}',
-                            f'起点 · {before.value}\n{latest.note}'))
+                            f'起点 · {before.value}' + ('\n' + latest.note if latest.note else '')))
     panels.append(Panel('记录范围', data.source, data.comparison + '\n' + KEPT_NOTE))
     return picture('履历起点与当前', f'当前成绩观察于 {data.observed}', panels, [LEGACY, MILESTONES, JOURNEY, HOME])
 
@@ -52,7 +53,7 @@ def milestones(screen):
     rows, label, nav = paginate(screen.legacy.milestones, screen.page_index, 5, '履历成就')
     panels = [Panel(f'{row.family} · {row.goal}', row.name,
                     ('纪念称号 · ' + row.title + '\n' if row.title else '') + row.status,
-                    '已达成' if row.unlocked else '待确认', row.unlocked) for row in rows]
+                    '已达成' if row.unlocked else '未达成', row.unlocked) for row in rows]
     if not panels:
         panels.append(Panel('履历里程碑', EMPTY_MILESTONES))
     return picture('太鼓履历里程碑', f'{label}　·　{MILESTONE_NOTE}', panels,

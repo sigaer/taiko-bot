@@ -6,7 +6,7 @@ from .models import ScreenDisplay
 PRACTICE_PAGE_SIZE = 3
 
 HOME = (('查看本周练习', 'makina 任务'), ('查看本周计划', 'makina 周计划'),
-        ('查看本周委托', 'makina 委托'), ('核验进度', 'makina 结算'),
+        ('查看本周委托', 'makina 委托'), ('刷新进度', 'makina 结算'),
         ('查看成长记录', 'makina 历史'), ('成长档案', 'makina 成长'),
         ('练习偏好', 'makina 偏好'), ('查看羁绊', 'makina 羁绊'), ('查看奖励', 'makina 奖励'), ('返回主页', 'makina'))
 
@@ -72,7 +72,7 @@ def controls_for(screen):
             result.append(('查看练习详情', f'makina 详情 {row.number}'))
         # A practice starts when it is issued, so there is nothing to accept.
         if row and row.status in (copy.STATUS['offered'], copy.STATUS['accepted']):
-            result.append(('核验进度', 'makina 结算'))
+            result.append(('刷新进度', 'makina 结算'))
         if row and row.status in (copy.STATUS['offered'], copy.STATUS['accepted']):
             result.append(('放弃练习', f'makina 放弃 {row.number}'))
         if row and row.status in (copy.STATUS['offered'], copy.STATUS['abandoned']):

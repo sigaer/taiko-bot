@@ -33,7 +33,7 @@ class PracticePages(unittest.TestCase):
         world.publish(world.now - 5)
         current = self.reply('makina 任务')
         first, second = current.card.panels[:2]
-        self.assertIn('已游玩 · 尚未达标', first.body)
+        self.assertIn('已游玩 · 尚未达成', first.body)
         self.assertIn('当前最佳 820,000', first.body)
         self.assertIn('回访练习', first.body)
         self.assertIn('已达成目标', second.body)
@@ -60,7 +60,8 @@ class PracticePages(unittest.TestCase):
             grant._batch.deliver(batch, ids, timestamp=iso(world.now), record_sheet=True)
             progress = read(grant, world.path, batch, ids, world.now)
             self.assertEqual(set(progress), set(ids))
-            self.assertEqual(progress[ids[0]], dict(state='unknown', current=820000, reward='open'))
+            self.assertEqual(progress[ids[0]], dict(state='unknown', current=820000, met=False, score=820000,
+                                                    reward='open'))
         current = self.reply('makina 任务')
         self.assertIn('900,000', current.text)
         self.assertIn('820,000', current.text)

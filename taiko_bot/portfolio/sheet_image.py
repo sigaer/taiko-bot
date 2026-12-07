@@ -3,8 +3,9 @@
 Each module is a banner cut from the game's genre pattern followed by one row
 per song. A row reads left to right: difficulty tag, title over its song ID,
 then the goal drawn with the game's own score badges and crowns where the card
-line names them. Goals achieved since the previous sheet lead their module as
-shorter stamped rows; an open goal that has advanced carries a green marker.
+line names them. A goal that stands achieved is a tinted row carrying the pass
+stamp and a green ticked marker; an open goal that has advanced carries a green
+marker with the share of its score gap already closed.
 """
 from functools import lru_cache
 from io import BytesIO
@@ -268,31 +269,43 @@ def _goal(draw, assets, module, line):
 
 
 def _achieved(assets, module, line):
+    """What the player now holds, then the pass stamp. A held card names both sides of its goal."""
     colour = MODULE_COLORS[module]
     stamp = _icon(assets / 'icons/dani/2.png', 66, False, True)
     badge = _icon_goal(stamp) if stamp else _text_goal('达成', _font(28, True), colour)
-    icon = _state(assets, module, line, 48)
+    before, arrow, after = line.partition(' → ')
+    held = after if arrow and before == '待确认' else before
+    icon = _state(assets, module, held, 56 if arrow else 48)
     if icon:
         earned = _icon_goal(icon)
     elif module == 'specialist':
-        earned = _pill_goal(line, colour, 24, 40)
+        earned = _pill_goal(held.removesuffix(' · 已游玩1次'), colour, 24, 40)
+    elif arrow and module == 'pb':
+        best = _text_goal(held, _font(36, True), colour, '0')
+        target = _text_goal(f'目标 {after}', _font(22), TEXT_SUB, '0')
+        def score(img, d, x, y):
+            best.paint(img, d, x, y - 13)
+            target.paint(img, d, x, y + 24)
+        earned = Goal(max(best.width, target.width), score)
     else:
-        earned = _text_goal(line, _font(30, True), colour, '0')
-    result = _alongside(earned, badge, 18)
-    return result
+        earned = _text_goal(held, _font(30, True), colour, '0')
+    return _alongside(earned, badge, 18)
 
 
 def _meta(image, draw, x, cy, card):
-    """Song ID for looking the chart up, then how far an open goal has moved."""
+    """Song ID for looking the chart up, then where a held goal stands."""
     if card.song_id:
         x += _write(draw, x, cy, f'ID {card.song_id}', _font(22), TEXT_SUB, box='0') + 16
     if card.progress:
         font = _font(20, True)
         moving = card.done or card.progress.startswith('有进展')
         colour = ADVANCE if moving else '#5C6770'
-        width = round(_width(card.progress, font)) + 24
+        tick = 22 if card.done else 0  # drawn, so it never depends on a font carrying the glyph
+        width = round(_width(card.progress, font)) + 24 + tick
         _round(image, (x, cy - 15, x + width, cy + 15), 15, colour)
-        _write(draw, x + 12, cy, card.progress, font, WHITE)
+        if tick:
+            draw.line(((x + 12, cy), (x + 18, cy + 6), (x + 28, cy - 6)), fill=WHITE, width=4, joint='curve')
+        _write(draw, x + 12 + tick, cy, card.progress, font, WHITE)
 
 
 class Row(NamedTuple):
@@ -307,7 +320,7 @@ def _layout(draw, assets, section):
     fonts = [_font(size, True) for size in (38, 34, 30)]
     for card in section.cards:
         line, = card.lines
-        if card.done and not card.progress:
+        if card.done:
             goal = _achieved(assets, section.module, line)
         else:
             goal = _goal(draw, assets, section.module, line)
@@ -332,9 +345,13 @@ def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
     body = Image.new('RGB', inner, PAPER)
     body.paste(_pattern(assets, MODULE_TILES[module], (inner[0], BAND - EDGE), MODULE_COLORS[module]))
     wash = ImageDraw.Draw(body, 'RGBA')
-    if done and all(not c.progress for c in done):
-        wash.rectangle((0, BAND, inner[0], BAND + INSET - EDGE + sum(row.height for row in rows[:len(done)]) - 1),
-                       fill=(*ImageColor.getrgb(MODULE_COLORS[module]), 22))
+    edge = BAND + INSET - EDGE
+    for index, (card, row) in enumerate(zip(cards, rows)):
+        if getattr(card, 'done', False):  # the first and last rows also take the panel's inner margin
+            wash.rectangle((0, edge if index else BAND, inner[0],
+                            edge + row.height - 1 if index < len(rows) - 1 else inner[1]),
+                           fill=(*ImageColor.getrgb(MODULE_COLORS[module]), 22))
+        edge += row.height
     wash.rectangle((0, BAND - EDGE, inner[0], BAND - 1), fill=BLACK)
     _round(image, (left, y + 10, right, y + height + 10), RADIUS, TEXT_MAIN, alpha=64)
     _round(image, (left, y, right, y + height), RADIUS, BLACK)
@@ -343,7 +360,12 @@ def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
     band = y + BAND / 2
     _write(draw, left + PAD, band, MODULE_LABELS[module], heading, WHITE, stroke=5)
     more = getattr(section, 'more', 0)
-    notes = [f'已完成 {len(done)} · 其余记录 {len(cards)-len(done)}'] if settlement else []
+    notes = []
+    if settlement:
+        rest = len(cards) - len(done)
+        notes.append(f'已达成 {len(done)}' + (f' · 尚未达成 {rest}' if rest else ''))
+    elif any(card.progress for card in cards):  # a held sheet: how much of this module is done
+        notes.append(f'已达成 {len(done)}/{len(cards)}')
     if more:
         notes.append(f'另有 {more} 首记录' if settlement else f'另有 {more} 首达成')
     note = ' · '.join(notes) or MODULE_NOTES[module]
@@ -358,7 +380,8 @@ def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
         finished = getattr(card, 'done', False)
         cy = top + row.height // 2
         if index:  # rules start at the title, so the difficulty tags read as one unbroken column
-            draw.line((title_x if index > len(done) else left + PAD, top, right - PAD, top), fill=RULE, width=2)
+            beside = finished or getattr(cards[index - 1], 'done', False)
+            draw.line((left + PAD if beside else title_x, top, right - PAD, top), fill=RULE, width=2)
         _tag(image, draw, assets, left + PAD, cy, card)
         row.goal.paint(image, draw, right - PAD, cy - (12 if card.progress else 0))
         lines, font = row.lines, row.font
@@ -392,7 +415,10 @@ def render_image(sheet, *, assets=None):
         y = HEADER + GAP
         for section, rows in zip(sheet.sections, layouts):
             y = _panel(image, draw, assets, section, rows, y, heading, settlement=getattr(sheet, 'settlement', False)) + GAP
-        hint, font = ('结算已完成，接下来是新的推荐' if getattr(sheet, 'settlement', False) else '换歌请发送「推荐歌曲 换一批」'), _font(28, True)
+        reached = any(getattr(card, 'done', False) for section in sheet.sections for card in section.cards)
+        hint = ('结算已完成，接下来是新的推荐' if getattr(sheet, 'settlement', False)
+                else '发送「推荐歌曲 换一批」结算已达成目标并换歌' if reached else '换歌请发送「推荐歌曲 换一批」')
+        font = _font(28, True)
         half, cy = round(_width(hint, font) / 2) + 40, y + (height - y) // 2 - 6
         _round(image, (WIDTH // 2 - half, cy - 34, WIDTH // 2 + half, cy + 34), 34, TEXT_MAIN)
         _write(draw, WIDTH / 2, cy, hint, font, WHITE, align='centre')

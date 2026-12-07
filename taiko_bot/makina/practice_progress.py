@@ -47,9 +47,9 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
     reward = 'counted' if row.get('slot') is not None else 'full' if full else 'open'
     if grant and baseline and (baseline['player'], baseline['binding'], baseline['authority']) != (
             grant.player_id, grant.binding_observation, grant.source):
-        return dict(state='unknown', current=None, reward=reward)
+        return dict(state='unknown', current=None, met=None, score=None, start=None, reward=reward)
     facts = row.get('facts', set())
-    state, value = 'unknown', None
+    state, value, met, score, start = 'unknown', None, None, None, None
     comparable = (current and baseline and evidence._same_player(current, baseline)
                   and (publication is None or current['publication'] == publication))
     if comparable and evidence._complete_counters(current):
@@ -58,7 +58,15 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
             value = evidence.goal_measurement(spec, current, field)
         elif module == 'crown':
             value = evidence.crown_stage(current)
-        uncertain = (module in ('pb','flag','crown') and evidence._met(spec, current) is not False)
+        if module in ('pb', 'flag', 'crown'):
+            # The valid current score against the frozen goal. Whether history
+            # proves when it was reached is a separate question, answered by `state`.
+            met = evidence._met(spec, current)
+        if field:
+            score = evidence.goal_measurement(spec, current, 'high_score')
+            if evidence._complete_counters(baseline):
+                start = baseline['record']['high_score']
+        uncertain = module in ('pb','flag','crown') and met is not False
         if not uncertain and not row.get('missing_chain'):
             state = 'played' if 'play' in facts else 'pending'
             improved_score = (module in ('pb', 'flag') and evidence._complete_counters(baseline)
@@ -73,7 +81,7 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
         state = 'achieved'
     if validity or row['status'] in ('invalid', 'abandoned', 'replaced'):
         state = 'invalid' if not validity or validity in TERMINAL_REASONS else 'unknown'
-    return dict(state=state, current=value, reward=reward)
+    return dict(state=state, current=value, met=met, score=score, start=start, reward=reward)
 
 
 def advance_rows(grant, targets, now):

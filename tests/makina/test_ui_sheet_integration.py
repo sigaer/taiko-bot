@@ -35,7 +35,7 @@ class SheetUIIntegrationTests(unittest.TestCase):
             number, start, baseline = db.execute('SELECT id,started_at,baseline FROM practice_target LIMIT 1').fetchone()
         self.assertIsNotNone(start)
         reply = self.prepare(f'makina 详情 {number}')
-        self.assertIn('自动核验', reply.card.transcript())
+        self.assertIn('进度会自动更新', reply.card.transcript())
         self.prepare(f'makina 接受 {number}')
         with sqlite3.connect(w.path) as db:
             self.assertEqual(db.execute('SELECT started_at,baseline FROM practice_target WHERE id=?', (number,)).fetchone(),
