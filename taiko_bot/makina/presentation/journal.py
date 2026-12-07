@@ -10,7 +10,7 @@ _DROPPED = (copy.STATUS['replaced'], copy.STATUS['invalid'], copy.STATUS['abando
 
 
 def preferences(c, screen):
-    y = parts.header(c, '练习偏好', copy.PREFERENCES_NOTE, '本周替换机会', str(screen.exchanges_left), '次')
+    y = parts.header(c, '练习偏好', copy.PREFERENCES_NOTE)
     y = parts.section(c, y + 40, '练习方向') + 4
     names = tuple(CONFIG['focus'])
     column = max((c.measure(name, 34, 'bold') for name in names), default=0) + 28
@@ -95,7 +95,7 @@ def week(c, screen):
     parts.card(c, mark, top, y, 32)
     y += 28
     left = MARGIN
-    for text in (f'练习方向 · {screen.focus}', f'任务强度 · {screen.intensity}', f'替换机会 · {screen.exchanges_left} 次'):
+    for text in (f'练习方向 · {screen.focus}', f'任务强度 · {screen.intensity}'):
         left += c.pill(left, y, text, TEAL, MINT, h=52, pad=22) + 16
     return parts.footer(c, y + 52, copy.HOME_HINT)
 

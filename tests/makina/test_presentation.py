@@ -71,7 +71,7 @@ class PresentationTests(unittest.TestCase):
                 data['missions'] = []
                 data['cycle']['cycle_quality'] = 'insufficient'
                 self.clean(render(project(Command(name, number=16, page=page), data, {})))
-        self.assertGreater(checks, 2000)
+        self.assertGreater(checks, 400)
         print(f'copy_branch_combinations={checks}')
         self.clean(help_reply())
         self.assertIsNone(parse('other command'))
@@ -125,7 +125,7 @@ class PresentationTests(unittest.TestCase):
         for raw in (*REASONS, 'Unknown fingerprint ' + CHART, ''):
             data = state()
             data['missions'][0]['reason'] = raw
-            data['notice'] = Notice(NoticeCode.CANNOT_ACCEPT, reason_code(raw))
+            data['notice'] = Notice(NoticeCode.NONE, reason_code(raw))
             self.clean(render(project(Command('任务'), data, catalog())))
         for code in ReasonCode:
             self.clean(SimpleNamespace(text=copy.feedback(code), controls=()))

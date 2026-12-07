@@ -77,8 +77,6 @@ HELP = '''真希奈 · 一起练习
 「makina 成就」「makina 商店」「makina 背包」「makina 回忆」
 「makina 履历」太鼓成绩收藏与里程碑
 每张谱面每周奖励一次，每周一 0 点重新计算；目标不会过期。'''
-STEPS = ('开始记录', '去游玩', '更新成绩', '自动核验')
-RECOMMENDED = '来自本周为你挑选的歌曲'
 WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
 HOME_HINT = '点下方按钮，看看本周练习吧。'
 CONTINUOUS_NOTE = '每张谱面每周奖励一次。次数用完后，成绩、皇冠和成就仍会照常记录。'
@@ -87,11 +85,6 @@ CONTINUOUS_HINT = '游玩并更新成绩后，进度会自动更新。'
 EMPTY_LISTS = {'practices': ('还没有持续练习', '发送「推荐歌曲」拿到一批目标后，会自动出现在这里。'),
                'archived_practices': ('还没有历史练习', '换下来的练习会收在这里。')}
 PREFERENCE_PENDING = '偏好会先记下来；现在「推荐歌曲」的选曲还不会随它变化。'
-PRACTICES_HINT = '点图片下方的编号按钮，查看每项练习的目标。'
-DETAIL_LINES = {STATUS['offered']: '已经开始记录啦，直接去游玩吧。更新成绩后，打开真希奈主页或点「刷新进度」就能看到。',
-                STATUS['accepted']: '这项练习已固定，换一批推荐也会保留。游玩并更新成绩后，打开真希奈主页或点「刷新进度」就能看到。',
-                STATUS['completed']: '这项练习已经完成啦，辛苦了。'}
-START_PENDING = '这项练习的成绩起点还没能确认，更新成绩后再来看看。'
 ACHIEVEMENTS_HINT = '点下方的主题按钮，查看每项成就的阶段。'
 THEME_HINT = '点下方按钮，查看每项成就的各个阶段。'
 SHOP_HINT = '点下方按钮查看称号详情，确认后再兑换。'
@@ -112,7 +105,6 @@ HISTORY_EMPTY = '从接下来的练习开始，一起留下成长记录吧。'
 INHERITED = '根据之前的成长记录解锁。'
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'
-MISSING_PRACTICE = '没找到这项本周练习，回到本周计划再看看吧。'
 GENERIC_ERROR = '暂时没能打开你的成长记录，请稍后再来找我。'
 
 
@@ -172,34 +164,11 @@ def home_line(week):
     return '新的一周，先挑一项想试的练习吧。'
 
 
-def detail_line(row):
-    """Makina's line under a practice card: the row's own feedback first, else a status hint."""
-    message = feedback(row.feedback) if row.feedback != ReasonCode.ACCEPTED else ''
-    if message:
-        return message
-    if not row.started and row.status in (STATUS['offered'], STATUS['accepted']):
-        return START_PENDING
-    return DETAIL_LINES.get(row.status, '这项练习先放在这里，看看其他练习吧。')
-
-
 def notice_text(notice):
-    messages = {
-        NoticeCode.NONE: '',
-        NoticeCode.EXCHANGED: '换好了！去本周练习看看新的选曲吧。',
-        NoticeCode.EXCHANGE_EMPTY: '目前没有合适的同类练习可换，本次没有使用次数。',
-        NoticeCode.EXCHANGE_LIMIT: '这周的两次替换机会都用过啦，下周可以再换。',
-        NoticeCode.EXCHANGE_ACCEPTED: '这项练习已经固定了。想换的话，请先点「放弃练习」。',
-        NoticeCode.INITIALIZED: '本周的练习准备好了，从今天开始一起积累成长。',
-        NoticeCode.PRACTICE_NOT_FOUND: MISSING_PRACTICE,
-        NoticeCode.ALREADY_HANDLED: '这项练习的状态已经更新，回到计划再看看吧。',
-        NoticeCode.ALREADY_ABANDONED: '这项练习已经放下了，看看其他练习吧。',
-        NoticeCode.ACCEPTED: '约好了，这项练习会为你保留，换一批推荐也不会被换掉。完成后记得更新成绩。',
-        NoticeCode.ABANDONED: '这项练习先放下了，其他固定的练习会继续为你保留。',
-        NoticeCode.CANNOT_ACCEPT: feedback(notice.reason),
-        NoticeCode.SETTLED: (f'这次新记下了 {notice.completed} 次游玩，成长已经更新。' if notice.completed else
-                             '这次没有新的游玩记录。游玩并更新成绩后，再来看看吧。'),
-    }
-    return messages.get(notice.code, GENERIC_ERROR)
+    if notice.code != NoticeCode.SETTLED:
+        return '' if notice.code == NoticeCode.NONE else GENERIC_ERROR
+    return (f'这次新记下了 {notice.completed} 次游玩，成长已经更新。' if notice.completed else
+            '这次没有新的游玩记录。游玩并更新成绩后，再来看看吧。')
 
 
 def unsupported_button(command):

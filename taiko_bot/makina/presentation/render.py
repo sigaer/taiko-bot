@@ -1,7 +1,6 @@
 """Pure, guarded QQ rendering. Only explicit display DTOs are accepted."""
 from collections import Counter
 from itertools import groupby
-from ..reason_codes import NoticeCode
 
 from . import collection, copy, legacy
 from .controls import HOME, PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
@@ -10,7 +9,7 @@ from .safety import check_visible
 
 # Pages with their own picture layout; presentation.image.PAGES holds the layouts.
 PICTURES = frozenset((
-    'home', 'practices', 'detail', 'commissions', 'achievements', 'theme', 'achievement_detail', 'shop', 'product',
+    'home', 'practices', 'commissions', 'achievements', 'theme', 'achievement_detail', 'shop', 'product',
     'inventory', 'titles', 'memories', 'memory_detail', 'preferences', 'focus', 'intensity', 'week', 'settle',
     'growth', 'bond', 'history', 'rewards', 'legacy', 'legacy_detail', 'legacy_milestones', 'journey'))
 # Of those, the pages whose reply is plain text: the text stays as the transcript and the fallback.
@@ -36,21 +35,15 @@ def _week(week):
 _pages, _chart = copy.pages_label, copy.chart_line
 
 
-def _practice(row, *, detail=False):
-    lines = [f'练习 {row.number} · {row.level} · {row.category} · {row.status}', _chart(row.chart), row.goal]
-    if detail:
-        if row.recommended:
-            lines.append(copy.RECOMMENDED + '。')
-        lines.append(row.condition)
-        lines.append(copy.detail_line(row))
-    return '\n'.join(lines)
+def _practice(row):
+    return '\n'.join((f'练习 {row.number} · {row.level} · {row.category} · {row.status}', _chart(row.chart), row.goal))
 
 
 def _render(screen):
     p, week, page = screen.profile, screen.week, screen.page
     prefs = f'练习方向 · {screen.focus}　任务强度 · {screen.intensity}'
     if page in ('preferences', 'focus', 'intensity'):
-        lines = ['真希奈 · 练习偏好', prefs, f'本周还可以替换 {screen.exchanges_left} 次练习。']
+        lines = ['真希奈 · 练习偏好', prefs]
         if screen.preference_saved:
             lines.append(copy.PREFERENCE_SAVED)
         if page == 'focus':
@@ -73,8 +66,6 @@ def _render(screen):
         lines.extend(label + (' · ' + str(counts[label]) + ' 项' if counts[label] else ' · 暂无适合的练习')
                      for label in copy.LEVELS.values())
         return '\n'.join(lines)
-    if page == 'practice_buttons':
-        return '选择图中对应的练习编号，查看目标和完成条件。'
     if page == 'practices':
         rows = practice_page(screen)
         blocks = [f'本周练习 · {len(rows)} 项']
@@ -92,18 +83,6 @@ def _render(screen):
         if not rows:
             lines.append(copy.EMPTY_PRACTICES)
         return '\n\n'.join(lines)
-    if page in ('detail', 'accept', 'abandon', 'replace'):
-        row = next((row for row in screen.practices if row.number == screen.selected_practice), None)
-        if page == 'replace' and screen.notice.code == NoticeCode.EXCHANGED:
-            lines = [f'新的练习 {row.number} · {row.level}' if row else copy.MISSING_PRACTICE]
-        else:
-            lines = [_practice(row, detail=page == 'detail') if row else copy.MISSING_PRACTICE]
-        if page in ('detail', 'replace'):
-            lines.append(f'本周剩余替换次数 · {screen.exchanges_left}')
-        notice = copy.notice_text(screen.notice)
-        if notice and notice != lines[0]:
-            lines.append(notice)
-        return '\n'.join(lines)
     if page == 'settle':
         cheer = copy.settle_cheer(screen)
         encouragement = '\n' + cheer if cheer else ''
@@ -144,22 +123,12 @@ def render(screen):
                         f'\n练习方向 · {screen.focus}　任务强度 · {screen.intensity}', progress=(week.growth, 100)),
                   Panel('太鼓履历与共同成长', '已有收藏　·　一起走过的旅程',
                         '太鼓履历收录可确认的成绩与皇冠，纪念称号永久保留。\n共同成长继续记录练习、成就和回忆。')]
-        reply = collection.picture('真希奈 · 一起练习吧', '', panels, controls_for(screen),
-            copy.notice_text(screen.notice) if screen.notice.code == NoticeCode.INITIALIZED else '')
+        reply = collection.picture('真希奈 · 一起练习吧', '', panels, controls_for(screen))
     elif screen.page == 'purchase_result':
         receipt = collection.product(screen)
         reply = RenderedReply(receipt.caption or receipt.text, receipt.controls)
     elif screen.page == 'wear_result':
         reply = RenderedReply('', (collection.TITLES, collection.BAG, collection.HOME))
-    elif screen.page == 'detail' and any(row.number == screen.selected_practice for row in screen.practices):
-        # The practice card is a picture; a pending notice stays as its short caption.
-        text = _render(screen)
-        notice = copy.notice_text(screen.notice)
-        caption = notice if notice and text.endswith('\n' + notice) else ''
-        body = text[:-len(caption) - 1] if caption else text
-        title, *rest = body.splitlines()
-        card = Card(title, '', (Panel('', rest[0] if rest else '', '\n'.join(rest[1:])),))
-        reply = RenderedReply(body, controls_for(screen), card, caption)
     else:
         reply = page(screen) if page else RenderedReply(_render(screen), controls_for(screen))
     embedded = False

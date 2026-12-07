@@ -109,7 +109,6 @@ def example():
 # name, page, selected number, extra fields
 PAGES = (
     ('01-home', 'home', None, {}), ('02-practices', 'practices', None, {}),
-    ('03-detail-accepted', 'detail', 4, {}), ('04-detail-offered', 'detail', 6, {}),
     ('05-commissions', 'commissions', None, {}), ('06-week', 'week', None, {}),
     ('07-settle', 'settle', None, {'notice': NoticeDisplay(NoticeCode.SETTLED, completed=1)}),
     ('08-preferences', 'preferences', None, {}), ('09-growth', 'growth', None, {}), ('10-bond', 'bond', None, {}),

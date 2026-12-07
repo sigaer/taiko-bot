@@ -139,12 +139,11 @@ class PictureLayoutTests(unittest.TestCase):
         for status in copy.STATUS.values():
             for level in copy.LEVELS.values():
                 rows = (replace(row, status=status, level=level, chart=ChartDisplay()),)
-                for page in ('practices', 'detail', 'week', 'settle'):
+                for page in ('practices', 'week', 'settle'):
                     self.picture(replace(self.base, page=page, practices=rows))
         many = tuple(replace(row, number=number, goal='将个人最佳成绩提升到 1,000,000 分 ' * 3) for number in range(100, 117))
         self.picture(replace(self.base, page='practices', practices=many))
         self.picture(replace(self.base, page='practices', practices=()))
-        self.assertIsNone(render(replace(self.base, page='detail', selected_practice=999)).card)
         for page in ('product', 'achievement_detail', 'memory_detail'):
             self.assertIsNone(render(replace(self.base, page=page, selected_practice=999)).screen, page)
 
@@ -186,11 +185,12 @@ class PictureLayoutTests(unittest.TestCase):
         from dataclasses import replace
         from taiko_bot.makina.presentation import render
         from taiko_bot.makina.presentation.render import PICTURES
-        for page in sorted(PICTURES):
+        # The preference pictures draw configured option names only: no field of the screen reaches them as text.
+        for page in sorted(PICTURES - {'preferences', 'focus', 'intensity'}):
             reply = render(self.page(page))
             screen, kit = reply.screen, reply.screen.collection
             unsafe = replace(
-                screen, exchanges_left='publicationId',
+                screen,
                 week=replace(screen.week, start='chartId', phase='actionId'),
                 profile=replace(screen.profile, level='chartId', bond_level='actionId'),
                 practices=tuple(replace(row, goal='raw reason') for row in screen.practices),

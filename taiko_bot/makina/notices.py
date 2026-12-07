@@ -8,4 +8,3 @@ class Notice:
     code: NoticeCode = NoticeCode.NONE
     reason: ReasonCode = ReasonCode.NONE
     completed: int = 0
-    replacement_number: int | None = None
