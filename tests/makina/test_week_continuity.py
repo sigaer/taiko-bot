@@ -165,11 +165,11 @@ class WeekContinuityTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT COUNT(*) FROM mission'), [(0,)])
         self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
 
-    def test_acceptance_is_a_persistent_preference_not_a_weekly_start(self):
+    def test_a_goal_pinned_earlier_keeps_its_status_and_baseline_across_weeks(self):
         w = self.world()
         self.sheet()
         number, baseline = self.sql('SELECT id,baseline FROM practice_target LIMIT 1')[0]
-        asyncio.run(w.command(f'真希奈 接受 {number}'))
+        self.sql("UPDATE practice_target SET status='accepted' WHERE id=?", number)
         w.now += WEEK
         self.sheet()
         self.assertEqual(self.sql('SELECT status,baseline FROM practice_target WHERE id=?', number), [('accepted', baseline)])
@@ -443,12 +443,14 @@ class WeekContinuityTests(unittest.TestCase):
         self.assertIn('持续练习', text)
         self.assertNotIn('本周奖励机会', text)
         self.assertNotIn('本周练习', text)
-        self.assertLessEqual(len(re.findall(r'^练习 [0-9]+', text, re.M)), 3)
+        self.assertNotRegex(text, '练习 [0-9]')
+        self.assertNotIn('积累 1 点', text)
+        self.assertNotIn('替换次数', text)
         number = self.sql('SELECT id FROM practice_target LIMIT 1')[0][0]
-        detail = asyncio.run(w.command(f'真希奈 详情 {number}'))
-        self.assertNotIn('积累 1 点', detail)
-        self.assertNotIn('替换次数', detail)
-        self.assertIn('目标持续保留', detail)
+        # The old detail command opens the same list; only the first view carries the one-time note.
+        again = asyncio.run(w.command(f'真希奈 详情 {number}'))
+        self.assertIn('持续练习 · 当前推荐', again)
+        self.assertTrue(text.startswith(again))
 
     def test_real_growth_and_crown_after_the_cap_are_recorded_without_more_economy(self):
         w = self.world(spare=True)
@@ -507,7 +509,7 @@ class WeekContinuityTests(unittest.TestCase):
         from taiko_bot.makina.service import _prepare
         from taiko_bot.makina.presentation.image import available_font, render_text_image
         w = self.world()
-        for command in ('真希奈 任务', '真希奈 周计划', '真希奈 详情 1'):
+        for command in ('真希奈 任务', '真希奈 周计划', '真希奈 历史练习'):
             with w.fx.reader.grant(w.fx.actor) as grant:
                 reply = _prepare(w.engine, grant, parse(command), w.now).reply
             self.assertNotIn('本周练习', reply.card.transcript())

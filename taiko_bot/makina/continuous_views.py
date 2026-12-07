@@ -41,12 +41,12 @@ def _rewards(conn, player, week, page, size):
     return items, total
 
 
-def read_model(conn, player, week, now, notice, rules, page, page_size, *, page_name=None, number=None,
+def read_model(conn, player, week, now, notice, rules, page, page_size, *, page_name=None,
                publication=None, grant=None):
     cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
     policy, used, growth = week_value(conn, player, week)
     paid = conn.execute('SELECT COUNT(tier) FROM reward WHERE player=? AND week=?', (player, week)).fetchone()[0]
-    cards, total = practice_page(conn, player, week, page_name, number, page, used >= policy.opportunities,
+    cards, total = practice_page(conn, player, week, page_name, page, used >= policy.opportunities,
                                  publication, grant)
     result = dict(profile=profile_view(conn, player, rules), missions=cards, practice_total=total, notice=notice,
         cycle=dict(start=week, end=cycle['end_at'], grace_end=cycle['grace_end'], status='open',

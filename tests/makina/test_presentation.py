@@ -54,7 +54,7 @@ class PresentationTests(unittest.TestCase):
             self.assertNotRegex(value, r'\b(?:PB|T[1-5])\b')
 
     def test_every_page_notice_status_and_empty_branch(self):
-        names = ('主页', '成长', '羁绊', '周计划', '状态', '任务', '委托', '详情', '接受', '放弃', '结算', '奖励', '历史')
+        names = ('主页', '成长', '羁绊', '周计划', '状态', '任务', '委托', '结算', '奖励', '历史')
         checks = 0
         for name in names:
             for phase in ('open', 'grace', 'closed'):
@@ -87,19 +87,20 @@ class PresentationTests(unittest.TestCase):
             self.assertEqual(actual[CHART], ChartDisplay('琥珀之光', '鬼谱', 9))
             self.assertEqual(actual['song:10:course:5'], ChartDisplay('インベーダーインベーダー', '里谱', 10))
             self.assertEqual(set(copy.DIFFICULTIES.values()), {'简单谱', '普通谱', '困难谱', '鬼谱', '里谱'})
-            reply = render(project(Command('详情', number=16), state(), actual))
+            reply = render(project(Command('任务'), state(), actual))
             self.assertIn('琥珀之光 · 鬼谱 · 9★', reply.text)
             self.clean(reply)
-            missing = render(project(Command('详情', number=16), state(), {}))
+            missing = render(project(Command('任务'), state(), {}))
             self.assertIn(copy.MISSING_CHART, missing.text)
             self.clean(missing)
 
     def test_replay_and_discovery_do_not_require_the_source_score_goal(self):
         for category in ('replay', 'discovery'):
-            reply = render(project(Command('详情', number=16), state(category), catalog()))
-            self.assertIn('来自本周为你挑选的歌曲', reply.text)
+            screen = project(Command('任务'), state(category), catalog())
+            self.assertTrue(screen.practices[0].recommended)
+            reply = render(screen)
             self.assertNotIn('970,300', reply.text)
-            self.assertIn('首次游玩' if category == 'discovery' else '再游玩一次', reply.text)
+            self.assertIn('初次游玩' if category == 'discovery' else '再游玩一次', reply.text)
             self.clean(reply)
 
     def test_goals_are_derived_from_frozen_predicates_not_raw_copy(self):
@@ -112,20 +113,20 @@ class PresentationTests(unittest.TestCase):
             ('specialist', '', None, '专项练习')):
             data = state(category, field=field, threshold=target)
             data['missions'][0]['spec']['goal'] = 'Unknown lifecycle Publication raw_cap'
-            self.assertIn(expected, render(project(Command('详情', number=16), data, catalog())).text)
-            self.clean(render(project(Command('详情', number=16), data, catalog())))
+            self.assertIn(expected, render(project(Command('任务'), data, catalog())).text)
+            self.clean(render(project(Command('任务'), data, catalog())))
         for behavior in ('score_growth', 'specialist', 'crown'):
             data = state(behavior, field='high_score' if behavior == 'score_growth' else 'full_combo_cnt',
                          threshold=970300 if behavior == 'score_growth' else 1)
             data['missions'][0]['spec'].update(category='commission', behavior_category=behavior)
-            self.clean(render(project(Command('详情', number=16), data, catalog())))
+            self.clean(render(project(Command('任务'), data, catalog())))
 
     def test_every_diagnostic_error_reward_event_and_old_history_is_safe(self):
         for raw in (*REASONS, 'Unknown fingerprint ' + CHART, ''):
             data = state()
             data['missions'][0]['reason'] = raw
             data['notice'] = Notice(NoticeCode.CANNOT_ACCEPT, reason_code(raw))
-            self.clean(render(project(Command('详情', number=16), data, catalog())))
+            self.clean(render(project(Command('任务'), data, catalog())))
         for code in ReasonCode:
             self.clean(SimpleNamespace(text=copy.feedback(code), controls=()))
         for code in copy.NATIVE_ERRORS.values():
@@ -147,7 +148,7 @@ class PresentationTests(unittest.TestCase):
     def test_strict_dto_boundary_and_final_guard_reject_raw_objects(self):
         data = state()
         original = deepcopy(data)
-        screen = project(Command('详情', number=16), data, catalog())
+        screen = project(Command('任务'), data, catalog())
         self.assertEqual(data, original)
         with self.assertRaises(TypeError):
             render(data)
@@ -173,16 +174,18 @@ class PresentationTests(unittest.TestCase):
         for token in FORBIDDEN:
             self.assertEqual(safe_name(token), '')
         data = state('score_growth')
-        view = project(Command('详情', number=16), data, {})
+        view = project(Command('任务'), data, {})
         self.assertFalse(view.practices[0].exposure_eligible)
         self.clean(render(view))
 
     def test_a_diagnostic_alone_never_claims_a_practice_is_complete(self):
         data = state(status='accepted')
         data['missions'][0]['reason'] = '已验证目标'
-        reply = render(project(Command('详情', number=16), data, catalog()))
-        self.assertNotIn('已经完成', reply.text)
-        self.assertIn('暂时无法确认', reply.text)
+        screen = project(Command('任务'), data, catalog())
+        row = screen.practices[0]
+        self.assertEqual(row.status, copy.STATUS['accepted'])
+        self.assertIn('暂时无法确认', copy.feedback(row.feedback))
+        self.assertNotIn(copy.STATUS['completed'], render(screen).text)
 
     def test_recommendation_receipts_stay_private_and_attendance_is_not_target_exposure(self):
         with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
@@ -194,11 +197,11 @@ class PresentationTests(unittest.TestCase):
                 engine = SimpleNamespace(execute=lambda *args, **kwargs: data)
                 grant = SimpleNamespace(_songs=root, verify=lambda: None,
                                         actions=lambda: self.fail("practice view read a new display batch"))
-                prepared = _prepare(engine, grant, Command('详情', number=16), 1796193055)
+                prepared = _prepare(engine, grant, Command('任务'), 1796193055)
                 self.clean(prepared.reply)
                 self.assertNotIn('private-action', prepared.reply.text)
 
-    def test_weekly_image_and_detail_buttons_cover_all_practices(self):
+    def test_weekly_image_covers_all_practices(self):
         from copy import deepcopy
         from taiko_bot.makina.presentation.controls import practice_page
         data = state()
@@ -215,12 +218,6 @@ class PresentationTests(unittest.TestCase):
         for n in range(1, 18):
             self.assertIn(f'练习 {n} ·', reply.text)
         self.assertEqual(render(project(Command('任务', page=2), data, catalog())).text, reply.text)
-        seen = []
-        for index in range(1, 4):
-            buttons = render(project(Command('选择练习', page=index), data, catalog())).controls
-            self.assertLessEqual(len(buttons), 10)
-            seen.extend(int(c.split()[-1]) for _, c in buttons if c.startswith('makina 详情 '))
-        self.assertEqual(seen, list(range(1, 18)))
 
     def test_all_low_level_reason_literals_have_stable_codes(self):
         base = Path(__file__).resolve().parents[2] / 'taiko_bot/makina'

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from experience import World, iso
+from taiko_bot.makina.presentation import copy
 from taiko_bot.makina.qq import parse
 from taiko_bot.makina.service import _prepare
 
@@ -40,9 +41,10 @@ class PracticePages(unittest.TestCase):
         self.assertIn('965,000', second.body)
         self.assertEqual(first.label, '')
         self.assertLessEqual(len(current.controls), 10)
-        chart = self.reply(current.controls[0][1])
-        self.assertIn('同谱目标', chart.card.subtitle)
-        self.assertTrue(all(action.startswith('makina 详情') for _, action in chart.controls[:2]))
+        # The list is the whole surface: no per-practice number, button or page.
+        self.assertNotRegex(current.text, '练习 [0-9]')
+        self.assertEqual([label for label, _ in current.controls],
+                         ['下一页', '本周练习记录', '历史练习', '返回主页'])
         records = self.reply('makina 本周练习记录')
         self.assertEqual(records.card.title, '本周练习记录')
         self.assertIn('已达成目标', records.text)
@@ -67,7 +69,7 @@ class PracticePages(unittest.TestCase):
         self.assertIn('820,000', current.text)
         self.assertIn('继续练习', current.text)
         self.assertNotIn('暂时无法确认', current.text)
-        self.assertFalse(any('详情 -' in cmd for _, cmd in current.controls))
+        self.assertFalse(any('详情' in cmd for _, cmd in current.controls))
 
     def test_hundred_old_goals_are_read_only_on_the_requested_archive_page(self):
         world = self.world
@@ -88,10 +90,12 @@ class PracticePages(unittest.TestCase):
         archive = self.reply('makina 历史练习 2')
         self.assertEqual(len(archive.card.panels), 3)
         self.assertIn('共 24 张谱面', archive.card.subtitle)
-        self.assertTrue(all('另有 2 个目标' in p.body for p in archive.card.panels))
-        related = self.reply(archive.controls[0][1])
-        self.assertEqual(len(related.card.panels), 3)
-        more = self.reply(next(cmd for title, cmd in related.controls if title == '下一页'))
-        self.assertEqual(len(more.card.panels), 2)
-        pinned = self.reply('makina 长期关注')
-        self.assertIn('共 1 张谱面', pinned.card.subtitle)
+        self.assertTrue(all(p.body.endswith('另有 2 个更早的目标') for p in archive.card.panels))
+        self.assertNotIn('同谱目标', archive.text)
+        self.assertEqual([label for label, _ in archive.controls],
+                         ['上一页', '下一页', '当前推荐', '本周练习记录', '返回主页'])
+        # The goal pinned earlier is off the current sheet, so the archive is where it shows.
+        newest = self.reply('makina 历史练习').card.panels[0]
+        self.assertIn('另有 2 个更早的目标', newest.body)
+        self.assertNotIn(copy.STATUS['accepted'], newest.body)
+        self.assertEqual(self.reply('makina 长期关注').card.title, '持续练习 · 当前推荐')

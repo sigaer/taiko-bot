@@ -5,8 +5,6 @@ from datetime import datetime
 from . import candidates, evidence
 from .adaptive import goal_key
 from .ledger import encode
-from .notices import Notice
-from .reason_codes import NoticeCode
 from taiko_bot.portfolio.acceptance import digest
 
 ACTIVE = ('offered', 'accepted')
@@ -100,18 +98,3 @@ def synchronize(conn, grant, pool, now, *, baselines, delivery):
         conn.execute('INSERT INTO practice_target_exposure VALUES(?,?,?,?)',
                      (number, delivery, spec['action']['actionId'], now))
     return added
-
-
-def command(conn, grant, verb, number, now):
-    row = conn.execute('SELECT * FROM practice_target WHERE player=? AND id=?', (grant.player_id, number)).fetchone()
-    if row is None:
-        return Notice(NoticeCode.PRACTICE_NOT_FOUND)
-    if row['status'] not in ACTIVE:
-        return Notice(NoticeCode.ALREADY_ABANDONED if row['status'] == 'abandoned' else NoticeCode.ALREADY_HANDLED)
-    if verb == 'replace':
-        return Notice(NoticeCode.EXCHANGE_EMPTY)  # every valid displayed goal is already available
-    status = 'abandoned' if verb == 'abandon' else 'accepted'
-    conn.execute('UPDATE practice_target SET status=? WHERE id=?', (status, row['id']))
-    conn.execute('INSERT INTO continuous_target_action(player,target_id,kind,at,publication) VALUES(?,?,?,?,?)',
-                 (grant.player_id, row['id'], verb, now, grant.publication_id))
-    return Notice(NoticeCode.ABANDONED if verb == 'abandon' else NoticeCode.ACCEPTED)
