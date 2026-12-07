@@ -28,14 +28,17 @@ def revision(songs):
 
 
 @lru_cache(maxsize=2)
-def _shelf(songs, stamps):
-    from .cn_shelf import offered_stars
+def _shelf(songs, stamps, reconciled):
+    from .cn_shelf import offered_stars, reconciled_stars
     merged, raw = (read(songs/name) for name in PUBLIC_FILES[:2])
-    return frozenset(offered_stars(merged, raw))
+    return frozenset(reconciled_stars(merged, raw) if reconciled else offered_stars(merged, raw))
 
 
-def shelf(songs):
-    return _shelf(songs, tuple(stamp(songs/name) for name in PUBLIC_FILES[:2]))
+def shelf(songs, policy_version=None):
+    from . import policy
+    if policy_version is None:
+        policy_version = policy.selected()
+    return _shelf(songs, tuple(stamp(songs/name) for name in PUBLIC_FILES[:2]), policy_version == policy.R3)
 
 
 def player_inputs(root, player):

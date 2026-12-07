@@ -77,11 +77,17 @@ def _chart_identities(raw, aliases):
             continue
         course = int(level)
         chart = f"song:{aliases.get(physical, physical)}:course:{course}"
+        if 'song_id' in row and 'song_no' in row:
+            other = canonical_song_id(row['song_id'], {})
+            if other != physical:
+                duplicates.add(chart)
+                if type(other) is int:
+                    duplicates.add(f"song:{aliases.get(other, other)}:course:{course}")
         if chart in identities:
             duplicates.add(chart)
         identities[chart] = f"song:{physical}:course:{course}"
     for chart in duplicates:
-        del identities[chart]
+        identities.pop(chart, None)
     return frozenset(duplicates), MappingProxyType(identities)
 
 

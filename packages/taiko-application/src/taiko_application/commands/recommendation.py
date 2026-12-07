@@ -109,8 +109,7 @@ def execute_recommendation(context, ports=None):
             return context.request
         if context.failure:
             message = context.missing_hint if context.failure == "missing" else (
-                ("目标推荐" if context.request.target_key else "推荐")
-                + "计算失败，请检查曲库/数据匹配是否正常"
+                '暂时没有合适的目标'
             )
             return CommandResult("text", message, delivery="reply")
         if context.target_message is not None:
@@ -137,11 +136,11 @@ def execute_recommendation(context, ports=None):
             (ports.report_target_error or ports.print)(e)
             return CommandResult(
                 "text",
-                "目标推荐计算失败，请检查曲库/数据匹配是否正常",
+                '暂时没有合适的目标',
                 delivery="reply",
             )
         if not result.is_enough:
-            return CommandResult("text", result.message, delivery="reply")
+            return CommandResult("text", '暂时没有合适的目标', delivery="reply")
         img_buf = ports.render_target_recommendation_image_bytes(
             user_id=taiko_id,
             userdata=result.userdata,
@@ -163,7 +162,7 @@ def execute_recommendation(context, ports=None):
     except Exception as e:
         ports.print(e)
         return CommandResult(
-            "text", "推荐计算失败，请检查曲库/数据匹配是否正常", delivery="reply"
+            "text", '暂时没有适合的练习曲', delivery="reply"
         )
     subtitle = f"维度：{request.dimension}  数量：{request.limit}"
     img_buf = ports.generate_recommend_image(

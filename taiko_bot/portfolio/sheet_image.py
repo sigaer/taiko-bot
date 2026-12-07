@@ -9,15 +9,16 @@ shorter stamped rows; an open goal that has advanced carries a green marker.
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from taiko_application.dani.common import BLACK, TEXT_MAIN, TEXT_SUB, WHITE
 from taiko_bot.runtime.player.center.recommendation_support.font_fallback import draw_text, font_runs, text_bbox
 from taiko_bot.runtime.player.center.recommendation_support.paths import ROOT
-from .batch_selection import DISPLAY_LIMIT
 from .bot import LABELS
 from .inputs import stamp
+from .sheet_title import title_lines
 from taiko_bot.runtime.request_timing import phase
 
 WIDTH, MARGIN, PAD = 1080, 40, 36
@@ -29,12 +30,9 @@ TAG_WIDTH, TITLE_GAP = 130, 22
 PAGE, PAPER = (255, 241, 196), (255, 253, 248)
 RULE = (*TEXT_MAIN, 30)
 ADVANCE = '#2B9A58'
-REWARD = '#F2B211'
-REWARDED = '奖励已发放'
-REWARD_NOTE = '此成绩版本已有 {} 张谱面获得真希奈奖励'
 
-MODULE_LABELS = {**LABELS, 'pb': '刷分'}
-MODULE_NOTES = {'pb': '刷新自己的最高分', 'flag': '再升一档成绩徽章', 'specialist': '针对一项能力练习', 'crown': '拿下更高一级皇冠'}
+MODULE_LABELS = {**LABELS, 'pb': '刷分', 'specialist': '专项与探索'}
+MODULE_NOTES = {'pb': '刷新自己的最高分', 'flag': '再升一档成绩徽章', 'specialist': '按卡片目标练习', 'crown': '拿下更高一级皇冠'}
 MODULE_TILES = {'pb': 'anime-bg', 'flag': 'gamemusic-bg', 'specialist': 'pop-bg', 'crown': 'classic-bg'}
 MODULE_COLORS = {'pb': '#E8421A', 'flag': '#8A3FD1', 'specialist': '#1479C9', 'crown': '#B07A00'}
 COURSE_COLORS = {'简单': '#F0502A', '普通': '#6FA51B', '困难': '#2B86AC', '鬼': '#E0338F', '里': '#6C3BDC'}
@@ -126,13 +124,36 @@ def _fit(draw, text, width, sizes, bold=True):
     return text[:lo].rstrip() + '…', font
 
 
-def _round(image, box, radius, fill, *, alpha=255, scale=3):
-    """Paste an antialiased rounded shape; `fill` is a colour or an image of the box size."""
-    left, top, right, bottom = map(round, box)
-    size = right - left, bottom - top
+def _rounded_mask(size, radius, alpha, scale):
     mask = Image.new('L', (size[0] * scale, size[1] * scale))
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width - 1, mask.height - 1), radius * scale, fill=alpha)
-    image.paste(fill, (left, top), mask.reduce(scale))
+    return mask.reduce(scale)
+
+
+@lru_cache(maxsize=12)
+def _corners(radius, alpha, scale):
+    # A straight segment between arcs preserves Pillow's rounded_rectangle rasterization.
+    side = 2 * radius + 2
+    mask = _rounded_mask((side, side), radius, alpha, scale)
+    corners = []
+    for x in (0, 1):
+        for y in (0, 1):
+            left, top = x * (side - radius), y * (side - radius)
+            corners.append((x, y, mask.crop((left, top, left + radius, top + radius))))
+    return corners
+
+
+def _round(image, box, radius, fill, *, alpha=255, scale=3):
+    """Supersample only the curved edges of large panels."""
+    left, top, right, bottom = map(round, box)
+    width, height = right - left, bottom - top
+    if min(width, height) >= 2 * radius + 2:
+        mask = Image.new('L', (width, height), alpha)
+        for x, y, corner in _corners(radius, alpha, scale):
+            mask.paste(corner, (x * (width - radius), y * (height - radius)))
+    else:
+        mask = _rounded_mask((width, height), radius, alpha, scale)
+    image.paste(fill, (left, top), mask)
 
 
 def _pattern(assets, name, size, colour):
@@ -193,60 +214,77 @@ def _chip(image, draw, centre, cy, text, colour, size, height):
     return 2 * half
 
 
-def _goal(image, draw, assets, module, line, right, cy):
-    """Draw the card line as a goal and return the left edge it occupies."""
+class Goal(NamedTuple):
+    width: float
+    paint: Callable
+
+
+def _text_goal(text, font, colour, box='国'):
+    return Goal(_width(text, font), lambda img, d, x, y:
+                _write(d, x, y, text, font, colour, align='right', box=box))
+
+
+def _icon_goal(icon):
+    return Goal(icon.width, lambda img, d, x, y:
+                img.paste(icon, (round(x - icon.width), y - icon.height // 2), icon))
+
+
+def _alongside(left, right, gap):
+    def paint(img, d, x, y):
+        left.paint(img, d, x - right.width - gap, y)
+        right.paint(img, d, x, y)
+    return Goal(left.width + gap + right.width, paint)
+
+
+def _pill_goal(text, colour, size, height):
+    width = round(_width(text, _font(size, True))) + height - 4
+    return Goal(width, lambda img, d, x, y: _chip(img, d, x - width/2, y, text, colour, size, height))
+
+
+def _goal(draw, assets, module, line):
     colour = MODULE_COLORS[module]
     before, arrow, after = line.partition(' → ')
     if arrow and module in STATE_ICONS:
         small, large = _state(assets, module, before, 48, True), _state(assets, module, after, 72)
         if small and large:
-            return _step(image, draw, right, cy, small, large)
+            return Goal(small.width + large.width + 38, lambda img, d, x, y: _step(img, d, x, y, small, large))
     if arrow and module == 'pb':
-        target = _write(draw, right, cy - 14, after, _font(40, True), colour, align='right', box='0')
-        current = _write(draw, right, cy + 27, f'当前 {before}', _font(24), TEXT_SUB, align='right', box='0')
-        return right - max(target, current)
+        target = _text_goal(after, _font(40, True), colour, '0')
+        current = _text_goal(f'当前 {before}', _font(24), TEXT_SUB, '0')
+        def score(img, d, x, y):
+            target.paint(img, d, x, y - 14)
+            current.paint(img, d, x, y + 27)
+        return Goal(max(target.width, current.width), score)
     head, dot, tail = line.partition(' · ')
     if head and dot and module == 'specialist':
         small = _font(24)
         block = max(round(_width(head, _font(32, True))) + 48, round(_width(tail, small)))
-        _chip(image, draw, right - block // 2, cy - 15, head, colour, 32, 52)
-        _write(draw, right - block // 2, cy + 33, tail, small, TEXT_SUB, align='centre')
-        return right - block
+        def practice(img, d, x, y):
+            _chip(img, d, x - block/2, y - 15, head, colour, 32, 52)
+            _write(d, x - block/2, y + 33, tail, small, TEXT_SUB, align='centre')
+        return Goal(block, practice)
     text, font = _fit(draw, line, PANEL_WIDTH // 2, range(32, 23, -1))
-    return right - _write(draw, right, cy, text, font, colour, align='right')
+    return _text_goal(text, font, colour)
 
 
-def _achieved(image, draw, assets, module, line, right, cy):
-    """The stamp, then what was earned at a smaller size than an open goal."""
+def _achieved(assets, module, line):
     colour = MODULE_COLORS[module]
     stamp = _icon(assets / 'icons/dani/2.png', 66, False, True)
-    if stamp:
-        image.paste(stamp, (right - stamp.width, cy - stamp.height // 2), stamp)
-        right -= stamp.width + 18
+    badge = _icon_goal(stamp) if stamp else _text_goal('达成', _font(28, True), colour)
+    icon = _state(assets, module, line, 48)
+    if icon:
+        earned = _icon_goal(icon)
+    elif module == 'specialist':
+        earned = _pill_goal(line, colour, 24, 40)
     else:
-        right -= round(_write(draw, right, cy, '达成', _font(28, True), colour, align='right')) + 18
-    earned = _state(assets, module, line, 48)
-    if earned:
-        image.paste(earned, (right - earned.width, cy - earned.height // 2), earned)
-        return right - earned.width
-    if module == 'specialist':
-        width = round(_width(line, _font(24, True))) + 36
-        return right - _chip(image, draw, right - width // 2, cy, line, colour, 24, 40)
-    return right - _write(draw, right, cy, line, _font(30, True), colour, align='right', box='0')
-
-
-def _rewarded(image, draw, right, cy):
-    """Mark an achieved row that Makina has paid for; returns the left edge."""
-    font = _font(20, True)
-    width = round(_width(REWARDED, font)) + 28
-    _round(image, (right - width, cy - 16, right, cy + 16), 16, REWARD)
-    _write(draw, right - width / 2, cy, REWARDED, font, TEXT_MAIN, align='centre')
-    return right - width
+        earned = _text_goal(line, _font(30, True), colour, '0')
+    result = _alongside(earned, badge, 18)
+    return result
 
 
 def _meta(image, draw, x, cy, card):
     """Song ID for looking the chart up, then how far an open goal has moved."""
-    if card.song_id and not card.reward_status:
+    if card.song_id:
         x += _write(draw, x, cy, f'ID {card.song_id}', _font(22), TEXT_SUB, box='0') + 16
     if card.progress:
         font = _font(20, True)
@@ -255,30 +293,47 @@ def _meta(image, draw, x, cy, card):
         width = round(_width(card.progress, font)) + 24
         _round(image, (x, cy - 15, x + width, cy + 15), 15, colour)
         _write(draw, x + 12, cy, card.progress, font, WHITE)
-        if card.reward_status:
-            _write(draw, x + width + 12, cy, card.reward_status, _font(20), TEXT_SUB)
 
 
-def _row_height(card):
-    return DONE_ROW if card.done and not card.progress else ROW
+class Row(NamedTuple):
+    goal: Goal
+    lines: tuple
+    font: ImageFont.FreeTypeFont
+    height: int
 
 
-def _height(section):
-    rows = sum(_row_height(card) for card in section.cards)
-    return BAND + (rows or ROW) + 2 * INSET
+def _layout(draw, assets, section):
+    rows = []
+    fonts = [_font(size, True) for size in (38, 34, 30)]
+    for card in section.cards:
+        line, = card.lines
+        if card.done and not card.progress:
+            goal = _achieved(assets, section.module, line)
+        else:
+            goal = _goal(draw, assets, section.module, line)
+        width = PANEL_WIDTH - 2 * PAD - TAG_WIDTH - TITLE_GAP - 28 - goal.width
+        lines, font = title_lines(card.title, width, fonts, _width)
+        base = DONE_ROW if card.done and not (card.song_id or card.progress) else ROW
+        height = base + (len(lines) - 1) * (font.size + 2) + (36 if card.progress else 0)
+        rows.append(Row(goal, lines, font, height))
+    return rows
 
 
-def _panel(image, draw, assets, section, y, heading, *, settlement=False):
+def _height(rows):
+    return BAND + (sum(row.height for row in rows) or ROW) + 2 * INSET
+
+
+def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
     module, cards = section.module, section.cards
     left, right = MARGIN, WIDTH - MARGIN
-    height = _height(section)
+    height = _height(rows)
     done = [card for card in cards if getattr(card, 'done', False)]
     inner = PANEL_WIDTH - 2 * EDGE, height - 2 * EDGE
     body = Image.new('RGB', inner, PAPER)
     body.paste(_pattern(assets, MODULE_TILES[module], (inner[0], BAND - EDGE), MODULE_COLORS[module]))
     wash = ImageDraw.Draw(body, 'RGBA')
     if done and all(not c.progress for c in done):
-        wash.rectangle((0, BAND, inner[0], BAND + INSET - EDGE + len(done) * DONE_ROW - 1),
+        wash.rectangle((0, BAND, inner[0], BAND + INSET - EDGE + sum(row.height for row in rows[:len(done)]) - 1),
                        fill=(*ImageColor.getrgb(MODULE_COLORS[module]), 22))
     wash.rectangle((0, BAND - EDGE, inner[0], BAND - 1), fill=BLACK)
     _round(image, (left, y + 10, right, y + height + 10), RADIUS, TEXT_MAIN, alpha=64)
@@ -288,47 +343,43 @@ def _panel(image, draw, assets, section, y, heading, *, settlement=False):
     band = y + BAND / 2
     _write(draw, left + PAD, band, MODULE_LABELS[module], heading, WHITE, stroke=5)
     more = getattr(section, 'more', 0)
-    other_label = '其余记录' if any(c.reward_status for c in cards) else '有进展'
-    notes = ([f'已完成 {len(done)} · {other_label} {len(cards)-len(done)}'] if settlement else
-             ['候选不足'] if len(cards) < DISPLAY_LIMIT else [])
+    notes = [f'已完成 {len(done)} · 其余记录 {len(cards)-len(done)}'] if settlement else []
     if more:
         notes.append(f'另有 {more} 首记录' if settlement else f'另有 {more} 首达成')
     note = ' · '.join(notes) or MODULE_NOTES[module]
     _write(draw, right - PAD, band, note, _font(26, True), WHITE, align='right', stroke=3, stroke_fill=TEXT_MAIN)
 
     if not cards:
-        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '本轮暂无完成或新进展' if settlement else '这一类暂时没有合适的歌', _font(28), TEXT_SUB, align='centre')
+        empty = '暂时没有适合的练习曲' if module == 'specialist' else '暂时没有合适的目标'
+        _write(draw, WIDTH / 2, y + BAND + INSET + ROW / 2, '本轮暂无完成或新进展' if settlement else empty, _font(28), TEXT_SUB, align='centre')
     top = y + BAND + INSET
     title_x = left + PAD + TAG_WIDTH + TITLE_GAP
-    for index, card in enumerate(cards):
+    for index, (card, row) in enumerate(zip(cards, rows)):
         finished = getattr(card, 'done', False)
-        cy = top + _row_height(card) // 2
+        cy = top + row.height // 2
         if index:  # rules start at the title, so the difficulty tags read as one unbroken column
             draw.line((title_x if index > len(done) else left + PAD, top, right - PAD, top), fill=RULE, width=2)
         _tag(image, draw, assets, left + PAD, cy, card)
-        line, = card.lines
-        if finished and not card.progress:
-            goal = _achieved(image, draw, assets, module, line, right - PAD, cy)
-            if getattr(card, 'rewarded', False):
-                goal = _rewarded(image, draw, goal - 18, cy)
-            title, font = _fit(draw, card.title, goal - 28 - title_x, range(32, 27, -2))
-            _write(draw, title_x, cy, title, font, TEXT_SUB)
-        else:
-            goal = _goal(image, draw, assets, module, line, right - PAD, cy)
-            title, font = _fit(draw, card.title, goal - 28 - title_x, range(38, 29, -2))
-            detailed = bool(card.song_id or getattr(card, 'progress', None))
-            _write(draw, title_x, cy - 17 if detailed else cy, title, font, TEXT_MAIN)
-            if detailed:
-                _meta(image, draw, title_x, cy + 28, card)
-        top += _row_height(card)
+        row.goal.paint(image, draw, right - PAD, cy - (12 if card.progress else 0))
+        lines, font = row.lines, row.font
+        meta = bool(card.song_id or card.progress)
+        centre = cy - (17 if meta else 0)
+        shade = TEXT_SUB if finished and not card.progress else TEXT_MAIN
+        for i, title in enumerate(lines):
+            _write(draw, title_x, centre + (i - (len(lines) - 1)/2) * (font.size + 2),
+                   title, font, shade)
+        if meta:
+            _meta(image, draw, title_x, top + row.height - 19, card)
+        top += row.height
     return y + height
 
 
 def render_image(sheet, *, assets=None):
     assets = ROOT / 'assets' if assets is None else assets
-    rewards = getattr(sheet, 'rewards', 0)
-    footer = FOOTER + (56 if rewards else 0)
-    height = HEADER + GAP + sum(_height(section) + GAP for section in sheet.sections) + footer - GAP
+    footer = FOOTER
+    measure = ImageDraw.Draw(Image.new("L", (1, 1)))
+    layouts = [_layout(measure, assets, section) for section in sheet.sections]
+    height = HEADER + sum(_height(rows) + GAP for rows in layouts) + footer
     display = assets / 'fonts/FZPW_GBK.ttf'
     version = _file_version(display)
     with Image.new('RGB', (WIDTH, height), PAGE) as image:
@@ -339,16 +390,13 @@ def render_image(sheet, *, assets=None):
                align='centre', stroke=6)
         heading = _load_font(display, 50, 0, version)
         y = HEADER + GAP
-        for section in sheet.sections:
-            y = _panel(image, draw, assets, section, y, heading, settlement=getattr(sheet, 'settlement', False)) + GAP
-        if rewards:
-            _write(draw, WIDTH / 2, y + 22, REWARD_NOTE.format(rewards), _font(28, True), TEXT_MAIN, align='centre')
-            y += 56
+        for section, rows in zip(sheet.sections, layouts):
+            y = _panel(image, draw, assets, section, rows, y, heading, settlement=getattr(sheet, 'settlement', False)) + GAP
         hint, font = ('结算已完成，接下来是新的推荐' if getattr(sheet, 'settlement', False) else '换歌请发送「推荐歌曲 换一批」'), _font(28, True)
         half, cy = round(_width(hint, font) / 2) + 40, y + (height - y) // 2 - 6
         _round(image, (WIDTH // 2 - half, cy - 34, WIDTH // 2 + half, cy + 34), 34, TEXT_MAIN)
         _write(draw, WIDTH / 2, cy, hint, font, WHITE, align='centre')
         with BytesIO() as data:
             with phase('image.encode_png'):
-                image.save(data, format='PNG')
+                image.save(data, format='PNG', compress_level=3)
             return data.getvalue()

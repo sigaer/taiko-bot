@@ -67,13 +67,13 @@ def smoke(root, profile):
                 assert bot.execute_recommendation(prepared).payload.startswith(b'\x89PNG')
         private.current = {'songs': []}
         reply = bot.execute_recommendation(bot.prepare_result(request, private, None))
-        assert (reply.kind, reply.payload) == ('text', '还没有能计入 V2 的成绩。')
+        assert (reply.kind, reply.payload) == ('text', '暂时没有适合的练习曲')
         private.current = {'songs': [dict(song_no=146, level=3, good_cnt=78, ng_cnt=5)]}
         reply = bot.execute_recommendation(bot.prepare_result(request, private, None))
-        assert (reply.kind, reply.payload) == ('text', '从这些成绩还看不出你的复合水平。')
+        assert (reply.kind, reply.payload) == ('text', '暂时没有适合的练习曲')
         private.current = {'songs': [dict(song_no=i, level=4, good_cnt=100) for i in range(100, 145)]}
         reply = bot.execute_recommendation(bot.prepare_result(request, private, None))
-        assert (reply.kind, reply.payload) == ('text', '暂时没有复合难度相近的谱面。')
+        assert (reply.kind, reply.payload) == ('text', '暂时没有适合的练习曲')
     # An unrateable play must not reappear as a discovery under its duplicate ID.
     pool = candidates(records + [dict(song_no=200, level=4)], snapshot.song_map,
                       {(126, 4), (127, 4)}, {200: 126, 126: 126},

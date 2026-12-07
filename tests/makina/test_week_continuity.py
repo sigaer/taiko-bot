@@ -441,14 +441,14 @@ class WeekContinuityTests(unittest.TestCase):
         w = self.world()
         text = asyncio.run(w.command('真希奈 任务'))
         self.assertIn('持续练习', text)
-        self.assertIn('本周奖励机会 0/12', text)
+        self.assertNotIn('本周奖励机会', text)
         self.assertNotIn('本周练习', text)
         self.assertLessEqual(len(re.findall(r'^练习 [0-9]+', text, re.M)), 3)
         number = self.sql('SELECT id FROM practice_target LIMIT 1')[0][0]
         detail = asyncio.run(w.command(f'真希奈 详情 {number}'))
         self.assertNotIn('积累 1 点', detail)
         self.assertNotIn('替换次数', detail)
-        self.assertIn('不在周一到期', detail)
+        self.assertIn('目标持续保留', detail)
 
     def test_real_growth_and_crown_after_the_cap_are_recorded_without_more_economy(self):
         w = self.world(spare=True)

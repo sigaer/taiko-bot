@@ -1,0 +1,118 @@
+{
+  "run": "qa-91a8df8951bb",
+  "decision": "2026-12-06T18:45:00+08:00",
+  "methodology": "one independent JSON worker per arm and input; same pinned read-only native scores and catalog, same clock in baseline and candidate; no QQ transport; memory-only SQLite baseline and assigned actions",
+  "pairs": [
+    {
+      "label": "完全新实证1",
+      "version": "0.40.1",
+      "rows": 0,
+      "cards": 0,
+      "timing": {
+        "fullGenerator": 9.973037835210562,
+        "jsonWorkerSeconds": 9.973363760858774,
+        "peakRSSKiB": 848500,
+        "coldWorkerRoundTrip": 10.484945096075535,
+        "freezeAndSelect": 0.009749043732881546,
+        "firstRender": 0.7454551123082638,
+        "settlementReadAndDraw": 0.1914462149143219,
+        "rotateSelection": 0.0009387657046318054,
+        "rotateRender": 0.20926110446453094
+      }
+    },
+    {
+      "label": "完全新实证1",
+      "version": "r3-v1",
+      "rows": 0,
+      "cards": 4,
+      "timing": {
+        "sharedPreparation": 7.755516804754734,
+        "scoresAndCrowns": 1.0892748832702637e-05,
+        "specialistRetrievalAndFusion": 0.0211685448884964,
+        "fullGeneratorR3": 7.823587361723185,
+        "jsonWorkerSeconds": 7.8255623914301395,
+        "peakRSSKiB": 848656,
+        "coldWorkerRoundTrip": 8.247397899627686,
+        "freezeAndSelect": 0.003718852996826172,
+        "firstRender": 0.2543882429599762,
+        "settlementReadAndDraw": 0.194065909832716,
+        "rotateSelection": 0.0018686950206756592,
+        "rotateRender": 0.24506809562444687
+      }
+    },
+    {
+      "label": "初级",
+      "version": "0.40.1",
+      "rows": 9,
+      "cards": 0,
+      "timing": {
+        "fullGenerator": 9.727538462728262,
+        "jsonWorkerSeconds": 9.727877970784903,
+        "peakRSSKiB": 848456,
+        "coldWorkerRoundTrip": 10.258691981434822,
+        "freezeAndSelect": 0.0012885406613349915,
+        "firstRender": 0.18096747994422913,
+        "settlementReadAndDraw": 0.21300581470131874,
+        "rotateSelection": 0.0009705126285552979,
+        "rotateRender": 0.18553097173571587
+      }
+    },
+    {
+      "label": "初级",
+      "version": "r3-v1",
+      "rows": 9,
+      "cards": 4,
+      "timing": {
+        "sharedPreparation": 8.142339147627354,
+        "scoresAndCrowns": 1.6048448756337166,
+        "specialistRetrievalAndFusion": 0.052505992352962494,
+        "fullGeneratorR3": 9.85033393651247,
+        "jsonWorkerSeconds": 9.852962512522936,
+        "peakRSSKiB": 848768,
+        "coldWorkerRoundTrip": 10.384124901145697,
+        "freezeAndSelect": 0.0022586509585380554,
+        "firstRender": 0.2492566853761673,
+        "settlementReadAndDraw": 0.2115301452577114,
+        "rotateSelection": 0.0018481351435184479,
+        "rotateRender": 0.24303309246897697
+      }
+    },
+    {
+      "label": "高阶",
+      "version": "0.40.1",
+      "rows": 585,
+      "cards": 16,
+      "timing": {
+        "fullGenerator": 31.08489340171218,
+        "jsonWorkerSeconds": 31.126393284648657,
+        "peakRSSKiB": 849224,
+        "coldWorkerRoundTrip": 31.631740733981133,
+        "freezeAndSelect": 0.018248356878757477,
+        "firstRender": 0.4245118200778961,
+        "settlementReadAndDraw": 0.22296219319105148,
+        "rotateSelection": 0.012697719037532806,
+        "rotateRender": 0.45228806883096695
+      }
+    },
+    {
+      "label": "高阶",
+      "version": "r3-v1",
+      "rows": 585,
+      "cards": 16,
+      "timing": {
+        "sharedPreparation": 9.490975853055716,
+        "scoresAndCrowns": 24.197993278503418,
+        "specialistRetrievalAndFusion": 0.48450612649321556,
+        "fullGeneratorR3": 34.29352257028222,
+        "jsonWorkerSeconds": 34.34229960665107,
+        "peakRSSKiB": 849164,
+        "coldWorkerRoundTrip": 34.917493384331465,
+        "freezeAndSelect": 0.025183063000440598,
+        "firstRender": 0.3967166431248188,
+        "settlementReadAndDraw": 0.21884536743164062,
+        "rotateSelection": 0.041702963411808014,
+        "rotateRender": 0.393363319337368
+      }
+    }
+  ]
+}

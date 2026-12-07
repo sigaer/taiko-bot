@@ -64,18 +64,16 @@ def _badge_change(status, goal):
 class BotCard(ChartCard):
     done: bool = False  # achieved since the previous sheet; shown stamped and never delivered again
     progress: str | None = None  # a measurable advance on a goal that is still open
-    rewarded: bool = False
-    reward_status: str | None = None
 
 
 @dataclass(frozen=True)
 class BotSection(Section):
     more: int = 0  # settlement records beyond the ones shown
+    limit: int | None = None
 
 
 @dataclass(frozen=True)
 class BotSheet(Sheet):
-    rewards: int = 0  # Makina practices paid at this score version
     settlement: bool = False
 
     @property
@@ -87,6 +85,21 @@ def _crown_goal(goal):
     return goal.removesuffix(' FC').removesuffix(' DF')
 
 
+def _practice(action):
+    original_label, _, original_stage = _text(action['goal']).removeprefix('练习').partition(' · ')
+    if action.get('kind') == 'explore_chart':
+        return '基础探索'
+    label = {'train_burst': '爆发', 'train_stamina': '体力', 'train_speed': '手速',
+             'train_accuracy': '精度', 'train_accuracy_power': '精度', 'train_rhythm': '节奏',
+             'train_complex': '复合', 'train_high_speed_processing': '高速处理'}.get(action.get('kind'))
+    if not label:
+        label = original_label if original_label in ('爆发', '体力', '手速', '精度', '节奏', '复合', '高速处理') else '专项练习'
+    fit = (action.get('evidence', {}).get('details') or {}).get('fit') or {}
+    stage = fit.get('stage') or original_stage
+    stage = stage if stage in ('巩固', '进阶', '挑战', '突破') else None
+    return f'{label} · {stage}' if stage else label
+
+
 def _bot_card(action):
     module = action['module']
     status, goal = _text(action['status']), _text(action['goal'])
@@ -95,8 +108,7 @@ def _bot_card(action):
     elif module == 'flag':
         line = _badge_change(status, goal)
     elif module == 'specialist':
-        direction = goal.removeprefix('练习').partition(' · ')[0]
-        line = f'{direction} · 游玩1次'
+        line = _practice(action) + ' · 游玩1次'
     else:
         line = f'{status} → {_crown_goal(goal)}'
     return BotCard(**_identity(action), lines=(line,))
@@ -110,7 +122,7 @@ def _done_card(action):
     elif module == 'flag':
         line = goal.removeprefix('取得')
     elif module == 'specialist':
-        line = goal.removeprefix('练习').partition(' · ')[0]
+        line = _practice(action)
     else:
         line = _crown_goal(goal)
     return BotCard(**_identity(action), lines=(line,), done=True)
@@ -145,9 +157,11 @@ def viewer_card(action):
         else:
             lines = (_badge_change(status, goal), f'分数线 {target:,} · 差 {gap:,}')
     elif module == 'specialist':
-        training = goal.removeprefix('练习')
+        training = _practice(action)
         stage = training.partition(' · ')[2] or None
         lines = (training,)
+        status = '待游玩'
+        goal = training
     else:
         lines = (f'{status} → {goal}',)
     return ViewerCard(**_identity(action), lines=lines, module=module, kind=action['kind'],
@@ -174,13 +188,13 @@ def _sections(batch, make_card):
 
 
 def project_bot(batch):
-    """A new recommendation contains only its own goals, at most four per module."""
-    return BotSheet(tuple(BotSection(s.module, s.cards) for s in _sections(batch, _bot_card)))
+    """Project precisely the goals selected for this delivery in their frozen module order."""
+    limit = (batch.get('displayPolicy') or {}).get('limit', DISPLAY_LIMIT)
+    return BotSheet(tuple(BotSection(s.module, s.cards, limit=limit) for s in _sections(batch, _bot_card)))
 
 
 _STATES = dict(pending='待游玩', played='已游玩 · 目标未达成', progressed='有进展',
                achieved='✓ 已达成目标', unknown='暂时无法确认', invalid='目标已失效')
-_REWARDS = dict(open='本周奖励机会尚未计入', counted='本周奖励机会已计入', full='本周额度已满')
 _BADGES = ('无徽章', '无徽章', '白粹', '铜粹', '银粹', '金雅', '粉雅', '紫雅', '极')
 _CROWNS = ('未通关', '已通关', '已全连', '已全良')
 
@@ -204,11 +218,11 @@ def project_held(batch, facts, *, settlement=False, paid=()):
             before = labels[current] if type(current) is int and 0 <= current < len(labels) else '待确认'
             line = before + ' → ' + line.partition(' → ')[2]
         elif state == 'achieved':
-            line = line.partition(' · ')[0] + ' · 已游玩1次'
+            line = _practice(action) + ' · 已游玩1次'
         groups[module].append(replace(card, lines=(line,), done=state == 'achieved',
-                              progress=_STATES[state], reward_status=_REWARDS.get(fact.get('reward'))))
+                              progress=_STATES[state]))
     return BotSheet(tuple(BotSection(module, tuple(cards)) for module, cards in groups.items()),
-                    rewards=len(paid), settlement=settlement)
+                    settlement=settlement)
 
 
 def _progress_label(change):
@@ -225,16 +239,16 @@ def project_settlement(rows, *, paid=()):
     for row in rows:
         action = row['action']
         if row['state'] == 'achieved':
-            card = replace(_done_card(action), rewarded=action['chart_id'] in paid)
+            card = _done_card(action)
         elif row['state'] == 'progressed':
             card = replace(_bot_card(action), progress=_progress_label(row['progress']))
         else:
             continue
         groups[action['module']].append(card)
     for cards in groups.values():
-        cards.sort(key=lambda card: (not card.done, not card.rewarded))
+        cards.sort(key=lambda card: not card.done)
     return BotSheet(tuple(BotSection(module, tuple(cards[:DISPLAY_LIMIT]), more=max(0, len(cards)-DISPLAY_LIMIT)) for module, cards in groups.items()),
-                    rewards=len(paid), settlement=True)
+                    settlement=True)
 
 
 def project_viewer(batch):

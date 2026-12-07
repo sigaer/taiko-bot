@@ -212,7 +212,7 @@ class RotationRoute(unittest.TestCase):
         cards = [c for s in self.rendered[-1].sections for c in s.cards]
         self.assertEqual([(c.action_id, c.chart_id) for c in cards], original)
         self.assertTrue(any(c.done and '970,000 → 900,000' in c.lines for c in cards))
-        self.assertTrue(all(c.reward_status == '本周奖励机会尚未计入' for c in cards if c.done))
+        self.assertTrue(all(not hasattr(c, 'reward_status') for c in cards))
         self.assertEqual(self.store.held_receipt(), receipt)
         self.assertEqual(self.store.events(), events)
         self.assertFalse(any(e.startswith('query/') or e == 'makina' for e in self.trace))
@@ -272,7 +272,7 @@ class RotationRoute(unittest.TestCase):
         self.call()
         first = world.engine.rebuild(world.fx.player)
         self.assertGreater(first['exp'], 0)
-        self.assertGreater(self.rendered[-2].rewards, 0)
+        self.assertFalse(hasattr(self.rendered[-2], 'rewards'))
         self.call()
         self.assertEqual(world.engine.rebuild(world.fx.player), first)
         with sqlite3.connect(world.path) as conn:
@@ -389,7 +389,7 @@ class RotationRoute(unittest.TestCase):
         cards = [c for section in result.sections for c in section.cards]
         self.assertEqual(sum(c.done for c in cards), 3)
         self.assertEqual(sum(c.progress == '有进展' for c in cards), 2)
-        self.assertTrue(all(not c.rewarded for c in cards if c.progress))
+        self.assertTrue(all(not hasattr(c, 'rewarded') for c in cards))
         self.assertEqual(self.sent[-2:], [b'settlement', b'new'])
         with sqlite3.connect(world.path) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity').fetchone()[0], 3)

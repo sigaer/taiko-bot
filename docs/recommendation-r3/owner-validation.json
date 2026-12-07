@@ -1,0 +1,254 @@
+{
+  "baseline": "d77649f4598dad4cc1d3de868d31ee8efbcee5bf",
+  "tests": {
+    "regression": {
+      "qaRun": "qa-440c43878285",
+      "summary": [
+        "Ran 304 tests in 91.812s",
+        "OK"
+      ]
+    },
+    "quality": {
+      "qaRun": "qa-a28574057157",
+      "summary": [
+        "29 passed in 0.18s"
+      ]
+    },
+    "compat": {
+      "qaRun": "qa-d592b88ef8d6",
+      "summary": []
+    },
+    "dimension-center": {
+      "qaRun": "qa-ab8a3103d269",
+      "summary": [
+        "center six-axis smoke passed"
+      ]
+    },
+    "dimension-client": {
+      "qaRun": "qa-10da6cbb800c",
+      "summary": [
+        "client six-axis smoke passed"
+      ]
+    },
+    "package": {
+      "qaRun": "qa-e5840614435f",
+      "summary": [
+        "case count 18 archive bytes 33173455 SHA256 bcfed0a410b2b739b5657b24d0c38cd754384745b0cfbdaf205090209707e91c"
+      ]
+    },
+    "baseline-locked": {
+      "qaRun": "qa-6db42602bc38",
+      "summary": []
+    },
+    "baseline-unseen": {
+      "qaRun": "qa-035144811e5b",
+      "summary": []
+    },
+    "baseline-later": {
+      "qaRun": "qa-7314336d4ebc",
+      "summary": []
+    },
+    "locked": {
+      "qaRun": "qa-58e41b8a0b87",
+      "summary": []
+    },
+    "unseen": {
+      "qaRun": "qa-1b7ac53be083",
+      "summary": []
+    },
+    "later": {
+      "qaRun": "qa-8be8b97d5d6d",
+      "summary": []
+    }
+  },
+  "publicInputs": {
+    "constants_id_v2.csv": "985741322f611a2f96b145faf04c510992081c973d1a551247f0cdca58dd5be5",
+    "song_data.json": "dce34ae00113267607227cfff9c8659fcae1d7c27ef7b9c7dd6b4686b47cb8a9",
+    "taiko_goku_onis.json": "23b9d171c79d977c8a293a68bd020d9184ff117ca495f47a139975fa86c9f0d4",
+    "song_data_raw.json": "5c0ab78fe7141c2006dfccf73918e34ca6d6f5013d57ff61f54cbc4afaa7593c",
+    "rating_structured_with_ids.json": "da918c646cd2f37722c717acac03a3db033af8e6e4c09474633dfe3c60c3fe77"
+  },
+  "indexSHA256": "8db7735241f66e9f1e0bf846669a0d9e69e6a7977801817386b4be70e8f8921f",
+  "unchangedImplementations": {
+    "taiko_bot/portfolio/r3_quality.py": "9bb21b4326833697a502001856a6ca25fb91b3042962e6f63ad41a6f638bc604",
+    "taiko_bot/portfolio/r3_quality_scores.py": "7f051b1f40cfc445130c396f980c7ad62bb3f341ca23b02c729d6c6cf03cf503",
+    "taiko_bot/portfolio/r3_quality_crown.py": "ea9544aff79dceb26875b26fbab17bd16ff782a2257f4e3d121d21a696503a84",
+    "taiko_bot/portfolio/r3_special_inputs.py": "e3fdc2a774b76ea28b5848927620139282c84470e0aa6b97ab4bdc0630ca15c6",
+    "taiko_bot/portfolio/specialist_p2_profile.py": "d5a4eea0273c911ff06d1400910d3b130f3b9147e6f10c803461696bad86f341",
+    "taiko_bot/portfolio/specialist_p2_fit.py": "47e3dfa3eebab80dcafa1f8edbcf8c8b6826a71e698e9de5d1b71062fa2bfaa4",
+    "taiko_bot/portfolio/full_specialist.py": "289aba834e3090373d402277708c24953c410e92817dba450197d270af2c19b9",
+    "taiko_bot/portfolio/batch_selection.py": "117e23c83b6be00771dfa63319387cf43eb3b26ed3caf9964f51057a1f6b7b98",
+    "taiko_bot/portfolio/display_capacity.py": "ea237008b9ae26faef66a0196c697c36f221dffa3fb4b4e7b7ef0e0f97409f71",
+    "taiko_bot/makina/practice_pages.py": "5dea34cd1e942ca34df62cd1bf267d5c1f554dbabadbf9b970de8b9a294e7977",
+    "taiko_bot/makina/practice_progress.py": "d061135fcd7402618e1fae01ac8e72ffdfee578fc59aa70fdec62fac2feaa748",
+    "taiko_bot/makina/held_progress.py": "c06aaab299b54ea59d06549262513e95588aa4e6875fc4c9e72c145691ee543c",
+    "taiko_bot/makina/continuous_targets.py": "8b6a5dc9a1b08e0afe377721c494dc27502b38a6eb28948e5d0f0cfd992fc9e3",
+    "taiko_bot/makina/weekly_budget.py": "413a48901b7b70937d1fc98c0a816e1f85ac23df77b65d0c3eeecd7fa14335e0",
+    "taiko_bot/makina/reward_weeks.py": "aa2fc3718ddba4a5234134a0bc2f28cd0c32f4c9e56bf7f722caf10465c5e20e",
+    "taiko_bot/makina/schema.py": "8f4daf1938d7869b21d985bc103c66f5f2566aff166fb9a9c90995d8a78d4326",
+    "taiko_bot/makina/continuous_schema.py": "0c0178b72aba1c058dcd4bf933280ab496cbeadee31670f19682c61bb334d8ac",
+    "taiko_bot/makina/sheet_delivery.py": "a3a358147ccefb8a5922523d9efc6b66e8fe79c58fe8525852f95a4dc4c376e6",
+    "taiko_bot/makina/receipt_goals.py": "ab6d140074897ae696bc99630331b3813d3be5591f1035dfbab915cf61c82c70",
+    "taiko_bot/makina/reason_codes.py": "2b5969d8ab4cabeaf49e3ad5e31b62ec243f55dc3966cada44574b5447e77f04",
+    "taiko_bot/makina/legacy_metrics.py": "0de9ff5ca7f751007c760624a23c6f28d9c2846e5f112ff17c654475992f0058",
+    "taiko_bot/makina/display_catalog.py": "aa933dd677fe6bc20444d6cbae9b8a1c4e074ae8ea1089c24c205cd7efa01953",
+    "taiko_bot/makina/native_history.py": "a01e22c2f625e32eba0f12fa9af01d88f015fc555abdf723fb1044bacc6a7dfb",
+    "taiko_bot/makina/views.py": "14ba5051b5fcfbdf7be16d733587df7400c962a810f55e5a26f3d81b382ddcd7",
+    "taiko_bot/makina/legacy_snapshot.py": "caf31cad705967281a0042e30df2f1b704b643503e2c171860c112e0ff2b5d9f",
+    "taiko_bot/makina/evidence.py": "1136fd7688afd9ac396c5c5b8bb4461bf88743477ebc51cb70ebea7f11ac7723",
+    "taiko_bot/makina/continuous_evidence.py": "b2c3595f83827fe807bf754e171f070d261ab825e1ddbb411f0bd8e011775b9b",
+    "taiko_bot/makina/memory_projection.py": "aa65072697682bdde7939340b0a65f6cebf41dc4ca67159702dc1a19ad408e3e",
+    "taiko_bot/makina/engine.py": "bd3086bccd10fbfaf4bbbdae8171084e29128a4edd7c7309f3ea2465b617af9e",
+    "taiko_bot/makina/legacy.py": "6e3d8355d032d060cc90cb8f434636b8bdb9abaed7df7128299fd741b093fd63",
+    "taiko_bot/makina/display_receipts.py": "019fdbc98f21443e4646657c89a59438003bbfedc80cb4809f8cfb07b24541f8",
+    "taiko_bot/makina/achievements.py": "cf5158212a249736facf485c3e4a628e290c55eea473ba2dded81894d7944cae",
+    "taiko_bot/makina/growth_sync.py": "804858b5eb5ded805e66ce873d325c47c64dc053e034be001d9e001188818a8e",
+    "taiko_bot/makina/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "taiko_bot/makina/legacy_history.py": "72934e95659a85a0a2170105f0363f44ef2253a46b2ce08972d867e39dd35617",
+    "taiko_bot/makina/legacy_projection.py": "f3431553709c583bfa7a8c68a11f7a0d4b943cf1ee8f910aaf241cb83eedfcee",
+    "taiko_bot/makina/legacy_catalog.py": "4039148df7e30f4421574f04061afdaff96ee588fad1d0036665d9615a2a85a8",
+    "taiko_bot/makina/collection_schema.py": "8c125956337d65822940a4dd24ab4ce10938f0c8d9783d2e54219223c130b27e",
+    "taiko_bot/makina/candidates.py": "97125f0c1d00c273a59cdb54772db7f0d82fd95d5d02467452dd89156e2cc3d7",
+    "taiko_bot/makina/recommendations.py": "ead857514ab39491d13f348e3b678e8b749b27eef82bcd461f4082532433a47c",
+    "taiko_bot/makina/collection.py": "8eae9245ea58990fc893422e50ba1aecb92e0e96249b563a9c52dec279260623",
+    "taiko_bot/makina/continuous_settlement.py": "7710da992d7f5f9ed6e161f5ad321177372c850cb64ba40e4264c0ce99fb0223",
+    "taiko_bot/makina/native.py": "37852bbdb39b88598760e61e72cd5418ffe16a97142af9d8ddc20703ad777e3e",
+    "taiko_bot/makina/hiroba_receipts.py": "6a24bf25e56d9ce08aeea35b86e9bf2640220d76e89dff02f3d70e36576397ef",
+    "taiko_bot/makina/memories.py": "f37d772ba1fea9d6551524b773d2387c0570a588088077bc35d504e2437b434b",
+    "taiko_bot/makina/qq.py": "03f96df0ee755151127d7b29082d938c58c22a2cfb4be40c8e573b8505c3a2e6",
+    "taiko_bot/makina/continuous_history.py": "036a92a752ff9affbf7052d8d73f4dcfcb692101d538102dee6b9644d6b98b9a",
+    "taiko_bot/makina/ledger.py": "7806eddde461e3b01059513a4df0782e26803711d2179c954abb76253afc982b",
+    "taiko_bot/makina/economy.py": "cc1b3dbd3a0531acb620b462a9a675a9d2ca61c18f7733d1be6488adf71a0040",
+    "taiko_bot/makina/collection_projection.py": "e469bc401ff26d2daffb8788ece4240dfd8c3b7e29e2b3e321d9d1a133f3801a",
+    "taiko_bot/makina/adaptive.py": "67424b60608cba7dc71eb785377e1af349a345fb6b719d58900eacd1938dc4d4",
+    "taiko_bot/makina/collection_catalog.py": "6cbef28ffa24b63564b8ceac50a9a11289e0aa2cd7d91cc611bb8057a8527a07",
+    "taiko_bot/makina/diagnostics.py": "1bebc3b9b32cff80b6666bd5bc22a9d08b6498162fae63a98cf8b789022b1679",
+    "taiko_bot/makina/continuous_views.py": "23994766abd1fa2725e4f0073bc061559463a01a7b61d2e57c90a16b342116c0",
+    "taiko_bot/makina/settlement_inputs.py": "e9d6df8b875530aa8ef7473a8f07cdcbceeda30253b58af4082187b6bdd03814",
+    "taiko_bot/makina/legacy_schema.py": "40143e8bf2f23952338ad1a19a715552ab6c829f715e43f808d0229d1401946e",
+    "taiko_bot/makina/reward_policy.py": "534a7154bad306e722e5c75b4517d601c0b4311e70d941d169a9decfe6ce7273",
+    "taiko_bot/makina/notices.py": "872ffb833684b4f3684fa199a9173819af5ea9b46fc8a7d02a9af11cde96fa69",
+    "taiko_bot/makina/plan_state.py": "8c325ec2ec205ee34e57a29479f797329c3b939801616e8898bd279345668212",
+    "taiko_bot/makina/service.py": "64350f26fb8585da077c324275ec2d3dd810527faf42f27faf220864d4f48285"
+  },
+  "displayedOtherModulesUnchanged": {
+    "locked/高阶": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/完全新实证2": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/初级": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/成长补充": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/高阶补充": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/低活跃": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/成长": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/成熟": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/低活跃补充": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/完全新实证1": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "locked/成熟补充": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "unseen/高阶": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "unseen/初级": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "unseen/低活跃": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "unseen/成长": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "unseen/成熟": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "later/低活跃": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    },
+    "later/成熟": {
+      "pb": true,
+      "flag": true,
+      "crown": true,
+      "personalSpecialist": true
+    }
+  },
+  "cases": 18,
+  "forbiddenHits": 0,
+  "drawnStrings": 1159,
+  "prefixChecks": 72,
+  "aReady": 68,
+  "aCount": 70,
+  "gallerySHA256": "bcfed0a410b2b739b5657b24d0c38cd754384745b0cfbdaf205090209707e91c",
+  "productionDefault": "0.40.1",
+  "merged": false,
+  "deployed": false
+}

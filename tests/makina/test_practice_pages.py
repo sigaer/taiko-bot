@@ -38,7 +38,7 @@ class PracticePages(unittest.TestCase):
         self.assertIn('回访练习', first.body)
         self.assertIn('已达成目标', second.body)
         self.assertIn('965,000', second.body)
-        self.assertEqual(first.label, '本周奖励机会已计入')
+        self.assertEqual(first.label, '')
         self.assertLessEqual(len(current.controls), 10)
         chart = self.reply(current.controls[0][1])
         self.assertIn('同谱目标', chart.card.subtitle)
@@ -46,9 +46,9 @@ class PracticePages(unittest.TestCase):
         records = self.reply('makina 本周练习记录')
         self.assertEqual(records.card.title, '本周练习记录')
         self.assertIn('已达成目标', records.text)
-        self.assertIn('本周奖励机会已计入', records.text)
+        self.assertNotIn('本周奖励机会', records.text)
         rewards = self.reply('makina 奖励')
-        self.assertIn('本周奖励机会已计入', rewards.text)
+        self.assertNotIn('本周奖励机会', rewards.text)
         self.assertIn('已达成目标', rewards.text)
 
     def test_previous_full_sheet_without_growth_context_keeps_original_goals(self):

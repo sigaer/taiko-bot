@@ -51,7 +51,7 @@ class ContinuousImageTests(unittest.TestCase):
         self.assertNotIn('替换机会', text)
         self.assertIn('超出额度仍记录成长', ''.join(canvas.strings))
 
-    def test_settlement_picture_actually_draws_allowance_and_continuous_note(self):
+    def test_settlement_picture_only_draws_practice_progress(self):
         reply = self.reply('makina 结算')
         drawn, original = [], Canvas.render
         def capture(canvas, *args, **kwargs):
@@ -59,8 +59,9 @@ class ContinuousImageTests(unittest.TestCase):
             return original(canvas, *args, **kwargs)
         with patch.object(Canvas, 'render', capture):
             self.assertTrue(render_text_image(reply, self.font).getvalue())
-        self.assertIn('本周奖励机会 0/12', ''.join(drawn))
-        self.assertIn('超出额度仍记录成长、皇冠与成就', ''.join(drawn))
+        self.assertNotIn('本周奖励机会', ''.join(drawn))
+        self.assertNotIn('额度', ''.join(drawn))
+        self.assertIn('练习进度', ''.join(drawn))
 
     def test_unchanged_growth_and_shop_pages_keep_their_own_layouts(self):
         for command, page in (('makina 成长', 'growth'), ('makina 商店', 'shop')):

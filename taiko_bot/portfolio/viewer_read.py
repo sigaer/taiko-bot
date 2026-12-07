@@ -79,7 +79,8 @@ class ViewerReader:
             store = BatchStore(self.batch_root, player_id)
             if not store.exists() or store.cursor() is None:
                 raise ViewerReadError(404, 'BATCH_NOT_FOUND', 'No recommendation batch exists.')
-            eligible = shelf(self.songs_root)
+            def eligible(policy_version):
+                return shelf(self.songs_root, policy_version)
             sheet = store.current_display(grant.publication_id, grant.fingerprint, eligible,
                                           sequence=grant.sequence)
             if sheet is None:

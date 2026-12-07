@@ -177,7 +177,7 @@ def generate_recommend_image(
         ax.text(
             left_margin,
             0.55,
-            "暂无可推荐曲目（可能曲库匹配失败或数据不足）",
+            '暂时没有适合的练习曲',
             fontproperties=fp,
             fontsize=fontsize_body,
             va="top",

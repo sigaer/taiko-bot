@@ -55,7 +55,7 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
     if comparable and evidence._complete_counters(current):
         field = {'pb': 'high_score', 'flag': 'best_score_rank'}.get(module)
         if field:
-            value = current['record'][field]
+            value = evidence.goal_measurement(spec, current, field)
         elif module == 'crown':
             value = evidence.crown_stage(current)
         uncertain = (module in ('pb','flag','crown') and evidence._met(spec, current) is not False)

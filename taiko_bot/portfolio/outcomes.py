@@ -33,7 +33,7 @@ def row_chart_id(row):
     return f'song:{song}:course:{level}' if song and level else None
 
 
-def observe(current, chart_ids, *, require_unique=False):
+def observe(current, chart_ids, *, require_unique=False, r3=False):
     """Project only requested chart keys; absence and conflicting duplicates stay unknown."""
     meta = current.get('_meta') or {}
     account = str(meta.get('source_account') or meta.get('sourceAccount') or '')
@@ -48,6 +48,9 @@ def observe(current, chart_ids, *, require_unique=False):
         chart = observations.get(row_chart_id(row))
         if chart is None or chart['state'] == 'ambiguous':
             continue
+        if r3:
+            from .r3_facts import record as verified_record
+            row = verified_record(row, provenance['source'])
         record = {key: _count(row, key) for key in SCORE_FIELDS}
         last = row.get('update_datetime')
         if chart['state'] == 'present' and (require_unique or
@@ -55,8 +58,14 @@ def observe(current, chart_ids, *, require_unique=False):
             chart.update(state='ambiguous', record={}, lastPlayAt=None)
         else:
             chart.update(state='present', record=record, lastPlayAt=last)
+            if require_unique:
+                from .r3_facts import conflicting
+                if conflicting(row, provenance['source']):
+                    chart.update(state='ambiguous', record={}, lastPlayAt=None)
             if require_unique and provenance['source'] == 'hiroba':
                 chart['sourceCrown'] = row.get('_hiroba_crown')
+                badge = row.get('_hiroba_badge')
+                chart['sourceBadge'] = badge if isinstance(badge, str) else None
     return observations
 
 

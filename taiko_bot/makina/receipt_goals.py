@@ -5,6 +5,10 @@ from . import evidence
 from .weekly_budget import week_value
 
 
+def is_sheet_goal(spec):
+    return (spec.get('kind') == 'explore' or spec['category'] not in ('commission', 'discovery', 'replay'))
+
+
 def missing(grant, batch, ids, week, conn, *, full=None):
     if not ids:
         return {}
@@ -28,15 +32,20 @@ def missing(grant, batch, ids, week, conn, *, full=None):
         a = card(action)
         module, chart = a['module'], a['chartId']
         category = {'crown':'crown','pb':'score_growth','flag':'score_growth','specialist':'specialist'}[module]
+        if a['kind'] == 'explore_chart':
+            category = 'replay'
         spec = dict(category=category, behavior_category=category, predicate=dict(module=module,kind=a['kind'],
                     lifecycle=a['lifecycle']), kind=a['kind'], chart=chart, action=a, goal=a['goal'])
+        version = action['evidence'].get('details', {}).get('factVersion')
+        if version:
+            spec['factVersion'] = version
         current = observations[chart]
         value = None
         if evidence._complete_counters(current):
             if module == 'crown':
                 value = evidence.crown_stage(current)
             elif module in ('flag','pb'):
-                value = current['record']['best_score_rank' if module == 'flag' else 'high_score']
+                value = evidence.goal_measurement(spec, current, 'best_score_rank' if module == 'flag' else 'high_score')
         reward = 'counted' if slots.get(chart) is not None else 'full' if full else 'open'
         result[a['actionId']] = (spec, dict(state='unknown' if chart in grant.eligible else 'invalid',
                                              current=value, reward=reward))

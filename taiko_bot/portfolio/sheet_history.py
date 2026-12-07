@@ -70,11 +70,13 @@ def summarize(db, player, current, publication, timestamp, eligible):
     row = db.execute('SELECT * FROM batches WHERE id=?', (batch_id,)).fetchone()
     if row is None:
         return []
-    pool = {a['actionId']: a for a in json.loads(row['material'])['candidatePool']}
+    material = json.loads(row['material'])
+    pool = {a['actionId']: a for a in material['candidatePool']}
     invalidated = set(json.loads(row['state'])['invalidated'])
     actions = [dict(pool[key], deliveredAt=sent_at) for key in ids if key in pool]
     valid = [a for a in actions if a['actionId'] not in invalidated and a['chart_id'] in eligible]
-    evidence = dict(playerId=player, batchId=batch_id, playerSnapshotId=row['snapshot'], deliveredActions=valid)
+    evidence = dict(playerId=player, batchId=batch_id, playerSnapshotId=row['snapshot'], deliveredActions=valid,
+                    policyVersion=material.get('policyVersion'))
     outcomes = {r['action']['actionId']: r for r in recap(evidence, json.loads(row['baseline']), current, publication, timestamp)}
     return [outcomes.get(a['actionId'], dict(action=a, state='pending' if a in valid else 'unavailable', progress=None))
             for a in actions]

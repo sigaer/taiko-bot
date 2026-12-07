@@ -135,15 +135,13 @@ def _practice(c, y, row, badge_fill, badge_text):
     c.circle(x + 36, top + 68, 36, badge_fill)
     c.text(x + 36, top + 32, number, 34 if len(number) < 3 else 28 if len(number) == 3 else 22, badge_text, 'heavy',
            anchor='m', line=72)
-    reward = copy.reward_line(row.growth)
-    side = max(_status(c, right, top + 32, row.status), c.measure(reward, 26, 'bold'))
+    side = _status(c, right, top + 32, row.status)
     tx = x + 96
     width = right - side - 24 - tx
     y = top + 32
     y += c.text(tx, y, c.wrap(row.chart.name or copy.MISSING_CHART, 40, 'bold', width, 1)[0], 40, INK, 'bold', line=52)
     y += c.text(tx, y, c.wrap(_meta(row.chart, row.category), 26, 'medium', width, 1)[0], 26, MUTED, line=38) + 16
     y += c.paragraph(tx, y, row.goal, 30, BODY, width=width, line=44, max_lines=2)
-    c.text(right, y - 40, reward, 26, SAND_TEXT, 'bold', anchor='r', line=36)
     y += 32
     _card(c, mark, top, y)
     return y
@@ -218,14 +216,6 @@ def detail(c, screen):
         done = len(copy.STEPS) if row.status == copy.STATUS['completed'] else int(row.started)
         y = _steps(c, x, y + 32, inner, done)
     y += 32
-    half = (inner - 20) / 2
-    c.rect(x, y, half, 124, SAND_TINT, 24)
-    c.text(x + 28, y + 20, '完成奖励', 26, SAND_INK, line=36)
-    c.text(x + 28, y + 56, copy.reward_line(row.growth), 36, SAND_INK, 'bold', line=48)
-    c.rect(x + half + 20, y, half, 124, GROUND, 24)
-    c.text(x + half + 48, y + 20, '本周替换机会', 26, MUTED, line=36)
-    c.text(x + half + 48, y + 56, f'还剩 {screen.exchanges_left} 次', 36, INK, 'bold', line=48)
-    y += 124
     if row.recommended:
         y += 28 + c.text(x, y + 28, copy.RECOMMENDED, 26, MUTED, line=38)
     y += 48

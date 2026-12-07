@@ -15,7 +15,8 @@ def prepare(grant, batch, action_ids):
     if {c['actionId'] for c in cards} != ids:
         raise ValueError('推荐送达清单与当前授权不一致')
     observations = evidence.capture_many(grant, {c['chartId'] for c in cards})
-    pool = candidates.list_candidates(grant, cards=cards, observations=observations)
+    fact_version = grant._batch.practice_fact_version(batch) if getattr(grant, '_batch', None) else None
+    pool = candidates.list_candidates(grant, cards=cards, observations=observations, fact_version=fact_version)
     grant.verify()
     return dict(version=1, player=grant.player_id, source=grant.source, binding=grant.binding_observation,
                 batch=batch, actions=list(action_ids), publication=grant.publication_id, sequence=grant.sequence,

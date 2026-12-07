@@ -30,7 +30,7 @@ def _current(conn, player, grant, week, page, full):
                             'JOIN practice_target t ON t.id=e.target WHERE e.delivery=? AND t.player=? ORDER BY t.id',
                             (delivery, player)):
         by_action.setdefault(row['exposed'], []).append(dict(row, spec=json.loads(row['spec'])))
-    missing_ids = {action for action in ids if not any(t['spec']['category'] not in ('replay','discovery')
+    missing_ids = {action for action in ids if not any(receipt_goals.is_sheet_goal(t['spec'])
                    for t in by_action.get(action, ()))}
     fallback = receipt_goals.missing(grant, batch, missing_ids, week, conn, full=full)
     charts = {}
