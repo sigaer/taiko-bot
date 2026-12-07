@@ -1,0 +1,20 @@
+{
+  "beforeRelease": "/opt/taiko-bot/releases/0.41.0",
+  "afterRelease": "/opt/taiko-bot/releases/0.41.1",
+  "policy": "r3-v1",
+  "preservedRows": {
+    "practice_target": 1631,
+    "reward": 15,
+    "practice_event": 43,
+    "weekly_reward_budget": 42,
+    "inventory_entitlement": 163,
+    "legacy_milestone": 967,
+    "mission": 72
+  },
+  "preservedReceipts": 86,
+  "integrity": "ok",
+  "connectionsBefore": 15,
+  "connectionsAfter": 15,
+  "otherServicesUnchanged": true,
+  "nRestarts": 0
+}
