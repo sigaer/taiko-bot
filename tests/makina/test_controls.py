@@ -22,14 +22,13 @@ class ControlsTests(unittest.TestCase):
             WeekDisplay('11-30', '12-06', 0, 0, 5, '本周进行中'),
             tuple(PracticeDisplay(i, copy.TRACKS['replay'], copy.STATUS['offered'], ChartDisplay(),
                 '再游玩一次', '游玩一次后更新成绩', False) for i in range(1, 20)), (), (), 0, 0, NoticeDisplay())
-        for page in ('home', 'week', 'practices', 'commissions', 'detail', 'accept', 'abandon', 'settle', 'rewards', 'history'):
+        for page in ('home', 'week', 'practices', 'commissions', 'settle', 'rewards', 'history'):
             for index in (1, 2, 3):
                 controls = controls_for(replace(state, page=page, page_index=index))
                 self.assertLessEqual(len(controls), 10)
                 for _, command in controls:
                     self.assertTrue(command == 'makina' or command.startswith('makina '))
                     self.assertNotEqual(parse(command).page_name, '用法')
-        self.assertIn(('查看本周练习', 'makina 任务'), controls_for(replace(state, page='detail')))
         self.assertNotIn('「真希奈 ', copy.HELP)
         self.assertNotIn('我的Makina', copy.HELP)
         for command in ('makina', 'makina 成长', 'makina 羁绊', 'makina 周计划', 'makina 任务 2',
@@ -43,26 +42,23 @@ class ControlsTests(unittest.TestCase):
             with self.assertRaises(UnsafeCopy):
                 build_keyboard(controls)
 
-    def test_contextual_pages_and_acceptance_use_only_normal_commands(self):
+    def test_no_page_offers_a_per_practice_command(self):
         from dataclasses import replace
         state = ScreenDisplay('practices', 1, 1, ProfileDisplay(1, 0, 0, 80, 0, 1, 0, 0, 5),
             WeekDisplay('11-30', '12-06', 0, 0, 5, '本周进行中'),
             tuple(PracticeDisplay(i, copy.TRACKS['replay'], copy.STATUS['offered'], ChartDisplay(),
                 '再游玩一次', '游玩一次后更新成绩', False) for i in range(1, 14)), (), (), 0, 0, NoticeDisplay())
-        controls = controls_for(state)
-        self.assertIn(('查看练习详情 1', 'makina 详情 1'), controls)
-        self.assertIn(('更多练习详情', 'makina 选择练习 2'), controls)
-        self.assertLessEqual(len(controls), 10)
-        state = replace(state, page='detail')
-        details = controls_for(state)
-        self.assertNotIn('makina 接受 1', [command for _, command in details])
-        self.assertIn(('刷新进度', 'makina 结算'), details)
-        self.assertIn(('放弃练习', 'makina 放弃 1'), details)
-        self.assertIn(('替换练习', 'makina 替换 1'), details)
-        state = replace(state, practices=(replace(state.practices[0], status=copy.STATUS['accepted']),))
-        kept = controls_for(state)
-        self.assertIn(('刷新进度', 'makina 结算'), kept)
-        self.assertNotIn(('替换练习', 'makina 替换 1'), kept)
+        # No page offers a per-practice command any more, whatever state the practices are in.
+        retired = ('详情', '接受', '放弃', '替换', '同谱目标', '选择练习', '长期关注')
+        for status in copy.STATUS.values():
+            rows = tuple(replace(row, status=status) for row in state.practices)
+            for page in ('home', 'practices', 'commissions', 'week', 'settle', 'detail', 'accept', 'abandon', 'replace'):
+                for index in (1, 2, 5):
+                    controls = controls_for(replace(state, page=page, page_index=index, practices=rows))
+                    self.assertLessEqual(len(controls), 10)
+                    for label, command in controls:
+                        self.assertFalse(any(word in command.split() for word in retired), command)
+                        self.assertNotIn('详情', label)
 
     def test_keyboard_and_markdown_are_one_reply_without_a_second_send(self):
         captured = []

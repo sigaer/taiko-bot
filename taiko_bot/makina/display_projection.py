@@ -150,12 +150,12 @@ def project(command, data, catalog):
         raise TypeError('business notice must be a Notice DTO')
     focus, intensity = data.get('preferences', ('均衡', '均衡'))
     groups = {}
-    return ScreenDisplay(copy.PAGES.get(command.page_name, 'help'), command.page, notice.replacement_number or command.number,
+    return ScreenDisplay(copy.PAGES.get(command.page_name, 'help'), command.page, command.number,
         profile, week, tuple(_practice(row, catalog, groups.setdefault(row['spec']['chart'], row['id'])) for row in data['missions']),
         tuple(_reward(row, catalog) for row in data['rewards']),
         tuple(_history(row, catalog) for row in data['history']),
         data['rewards_total'], data['history_total'], NoticeDisplay(notice.code, notice.reason, notice.completed),
         focus if focus in CONFIG['focus'] else '均衡', intensity if intensity in CONFIG['intensities'] else '均衡',
-        0, command.preference is not None,
+        command.preference is not None,
         project_collection(data, catalog), project_legacy(data),
         data.get('continuous', False), data.get('opportunities_used', 0), data.get('opportunities_limit', 12), data.get('practice_total', 0))

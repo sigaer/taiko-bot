@@ -5,9 +5,8 @@ from . import copy
 from .canvas import (BODY, CARD, CORAL, CORAL_INK, CORAL_TINT, GROUND, HERO_MUTED, HERO_TEXT, INK, INNER, MARGIN,
                      MINT, MUTED, NEUTRAL, RULE, SAND_INK, SAND_TEXT, SAND_TINT, TEAL, TEAL_SOFT, TRACK, WIDTH)
 from .controls import PRACTICE_PAGE_SIZE, listed_practices, practice_page
-from .parts import (WHITE, bubble as _bubble, card as _card, crumb as _crumb, footer as _footer, header as _header,
-                    makina as _makina, meta as _meta, note as _note, section as _section, stages as _stages,
-                    status as _status)
+from .parts import (WHITE, card as _card, footer as _footer, header as _header, makina as _makina, meta as _meta,
+                    note as _note, section as _section, stages as _stages, status as _status)
 
 # section dot, number badge fill, number colour, chip text, chip fill
 LEVELS = {
@@ -15,8 +14,6 @@ LEVELS = {
     copy.LEVELS['growth']: (TEAL, TEAL, WHITE, TEAL, MINT),
     copy.LEVELS['stretch']: (CORAL, CORAL_TINT, CORAL_INK, CORAL_INK, CORAL_TINT),
 }
-_ACTIVE = (copy.STATUS['offered'], copy.STATUS['accepted'])
-
 
 def generic(c, card):
     """Every page without its own layout: a titled column of cards."""
@@ -162,7 +159,7 @@ def _practice_list(c, y, rows, empty):
 def practices(c, screen):
     rows, week = practice_page(screen), screen.week
     y = _header(c, '本周练习', f'{week.start} 至 {week.end} · 共 {len(rows)} 项', '本周成长', str(week.growth), '/ 100')
-    return _footer(c, _practice_list(c, y, rows, copy.EMPTY_PRACTICES), copy.PRACTICES_HINT)
+    return _footer(c, _practice_list(c, y, rows, copy.EMPTY_PRACTICES), '')
 
 
 def commissions(c, screen):
@@ -170,58 +167,7 @@ def commissions(c, screen):
     label = copy.pages_label(screen.page_index, total, PRACTICE_PAGE_SIZE)
     y = _header(c, '本周委托', label, '本周成长', str(screen.week.growth), '/ 100')
     y = _practice_list(c, y, rows, label if total else copy.EMPTY_PRACTICES)
-    return _footer(c, y, copy.PRACTICES_HINT if rows else '')
+    return _footer(c, y, '')
 
 
-def _steps(c, x, y, width, done):
-    column = width / len(copy.STEPS)
-    for index, label in enumerate(copy.STEPS):
-        cx, cy = x + index * column + 22, y + 22
-        if index < len(copy.STEPS) - 1:
-            c.rect(cx + 22, cy - 2, column - 44, 4, TEAL if index < done else TRACK)
-        if index < done:
-            c.circle(cx, cy, 22, TEAL)
-            c.check(cx, cy, 26, WHITE)
-        else:
-            current = index == done
-            c.circle(cx, cy, 22, WHITE, TEAL if current else '#B9CEC6', 4)
-            c.text(cx, y, str(index + 1), 24, TEAL if current else BODY, 'bold', anchor='m', line=44)
-        c.text(x + index * column, y + 56, label, 26, TEAL if index < done else BODY,
-               'bold' if index < done else 'medium', line=38)
-    return y + 94
-
-
-def detail(c, screen):
-    row = next(row for row in screen.practices if row.number == screen.selected_practice)
-    chip_text, chip_fill = LEVELS.get(row.level, LEVELS[copy.LEVELS['growth']])[3:]
-    y = _crumb(c, f'本周练习 · 练习 {row.number}')
-    mark, top = len(c.ops), y
-    x, right = MARGIN + 48, WIDTH - MARGIN - 48
-    inner = right - x
-    y += 48
-    used = c.pill(x, y, row.level, chip_text, chip_fill, h=52, pad=22, icon='dot')
-    c.pill(x + used + 14, y, row.category, TEAL, MINT, h=52, pad=22)
-    _status(c, right, y, row.status, 52)
-    y += 76
-    y += c.paragraph(x, y, row.chart.name or copy.MISSING_CHART, 56, INK, 'heavy', inner, line=72, max_lines=2) + 8
-    if _meta(row.chart):
-        y += c.text(x, y, _meta(row.chart), 30, MUTED, line=44)
-    y += 32
-    c.rect(x, y, inner, 2, '#E3EAE6')
-    y += 34
-    y += c.text(x, y, '完成条件', 26, MUTED, line=38) + 8
-    y += c.paragraph(x, y, row.goal, 40, INK, 'bold', inner, line=56, max_lines=3) + 12
-    y += c.paragraph(x, y, row.condition, 28, BODY, width=inner, line=42)
-    if row.status in (*_ACTIVE, copy.STATUS['completed']):
-        done = len(copy.STEPS) if row.status == copy.STATUS['completed'] else int(row.started)
-        y = _steps(c, x, y + 32, inner, done)
-    y += 32
-    if row.recommended:
-        y += 28 + c.text(x, y + 28, copy.RECOMMENDED, 26, MUTED, line=38)
-    y += 48
-    _card(c, mark, top, y, 36)
-
-    return _bubble(c, y + 28, copy.detail_line(row)) + MARGIN
-
-
-PAGES = {'home': home, 'practices': practices, 'detail': detail, 'commissions': commissions}
+PAGES = {'home': home, 'practices': practices, 'commissions': commissions}

@@ -173,7 +173,6 @@ class ScreenDisplay:
     notice: NoticeDisplay
     focus: str = '均衡'
     intensity: str = '均衡'
-    exchanges_left: int = 2
     preference_saved: bool = False
     collection: CollectionDisplay = CollectionDisplay()
     legacy: LegacyDisplay = LegacyDisplay()
