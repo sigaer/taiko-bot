@@ -69,7 +69,6 @@ class SheetRoundProgressTests(unittest.TestCase):
         self.redeliver()
         self.settle()
         self.assertTrue(all(f['state'] == 'pending' for f in self.progress().values()))
-
     def test_new_play_after_redelivery_completes_the_sheet_before_and_after_settlement(self):
         w = self.world
         w.play()
@@ -95,4 +94,3 @@ class SheetRoundProgressTests(unittest.TestCase):
         w.publish(w.now - 5)
         self.settle()
         self.assertTrue(all(f['state'] == 'pending' for f in self.progress().values()))
-

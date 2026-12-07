@@ -338,7 +338,7 @@ class PresentationTests(unittest.TestCase):
         with Image.open(BytesIO(png)) as image:
             self.assertEqual(image.size, (1080, 2802 - 12 * sheet_image.ROW + font.size + 2))
 
-    def test_expanded_sheet_renders_every_row_two_line_titles_and_footer(self):
+    def test_four_by_four_clamps_old_capacity_and_renders_titles_and_footer(self):
         chinese = '明明低贱如土却想要夺走只属于我的重要之物。'
         english = 'The ephemeral dances in the primordial'
         japanese = 'ワールズエンド・ダンスホール ～ダンスフロアの夜～'
@@ -362,9 +362,10 @@ class PresentationTests(unittest.TestCase):
             with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
                 png = render_image(sheet)
             texts = [c.args[2] for c in draw.call_args_list]
-            self.assertEqual(sheet.action_ids, tuple(r['actionId'] for r in actions))
+            selected = [row for module in QUOTAS for row in [a for a in actions if a['module'] == module][:4]]
+            self.assertEqual(sheet.action_ids, tuple(r['actionId'] for r in selected))
             self.assertCountEqual([t for t in texts if t.startswith('ID ')],
-                                  [f'ID {i}' for i in range(1, len(actions)+1)])
+                                  [f"ID {r['chart_id'].split(':')[1]}" for r in selected])
             self.assertNotIn('候选不足', texts)
             self.assertIn('基础探索', texts)
             self.assertIn('游玩1次', texts)
@@ -388,8 +389,7 @@ class PresentationTests(unittest.TestCase):
                     i = number * limit
                     layout = sheet_image._layout(measure, sheet_image.ROOT/'assets', section)
                     self.assertGreater(layout[0].height, sheet_image.ROW)
-                    if limit > 4:
-                        self.assertEqual(layout[4].height, sheet_image.ROW)
+                    self.assertEqual(len(layout), 4)
                     j = texts.index(f'ID {i+1}')
                     first, second, meta = draw.call_args_list[j-2:j+1]
                     row_top = top + sheet_image.BAND + sheet_image.INSET
@@ -404,11 +404,11 @@ class PresentationTests(unittest.TestCase):
                     top += sheet_image._height(layout) + sheet_image.GAP
                 if limit == 6 and os.environ.get('QA_EVIDENCE_DIR'):
                     out = Path(os.environ['QA_EVIDENCE_DIR'])
-                    image.save(out/'recommendation-24-1080.png')
-                    image.crop((0,image.height-500,image.width,image.height)).save(out/'recommendation-24-footer.png')
+                    image.save(out/'recommendation-16-1080.png')
+                    image.crop((0,image.height-500,image.width,image.height)).save(out/'recommendation-16-footer.png')
                     for width in (720, 390):
                         image.resize((width, round(width*image.height/image.width)),
-                                     Image.Resampling.LANCZOS).save(out/f'recommendation-24-{width}.png')
+                                     Image.Resampling.LANCZOS).save(out/f'recommendation-16-{width}.png')
 
     def test_mixed_title_wraps_at_words_and_keeps_terminal_punctuation(self):
         fonts = [sheet_image._font(32, True)]
