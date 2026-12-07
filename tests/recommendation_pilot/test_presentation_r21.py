@@ -168,7 +168,7 @@ class PresentationTests(unittest.TestCase):
                 patch.object(sheet_image, '_icon', return_value=None):
             render_image(sheet)
         visible = {c.args[2] for c in draw.call_args_list}
-        for label in ('已游玩 · 目标未达成', '待游玩', '✓ 已达成目标', '目标已失效', '有进展', '暂时无法确认',
+        for label in ('已游玩 · 目标未达成', '待游玩', '✓ 已达成目标', '目标已失效', '有进展', '继续练习',
                       '当前 907,000', '910,000',
                       '紫雅 → 紫雅', '已全连 → 全连'):
             self.assertIn(label, visible)

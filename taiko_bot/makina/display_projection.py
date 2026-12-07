@@ -2,6 +2,7 @@
 from datetime import datetime
 import json
 from zoneinfo import ZoneInfo
+from taiko_bot.practice_status import unverified_label
 
 from .collection_projection import project_collection
 from .legacy_projection import project_legacy
@@ -81,13 +82,15 @@ def _practice(row, catalog, group=0):
     if feedback == ReasonCode.VERIFIED and row['status'] != 'completed':
         feedback = ReasonCode.COUNTER_UNKNOWN
     progress = row.get('progress') or {}
+    progress_label = (unverified_label(spec.get('predicate') or {}, progress.get('current'))
+                      if progress.get('state') == 'unknown' else PROGRESS.get(progress.get('state'), ''))
     return PracticeDisplay(row['id'], copy.TRACKS.get(spec['category'], '本周练习'),
         copy.STATUS.get(row['status'], '暂时无法继续'), chart, goal, condition,
         bool(spec.get('action')), feedback,
         bool(known_goal and chart.name and chart.difficulty and chart.stars
              and (spec.get('behavior_category') or spec['category']) not in ('replay', 'discovery')), copy.LEVELS[level(spec)],
         started=row.get('accepted_at') is not None,
-        group=group, group_size=row.get('goals', 0), progress_label=PROGRESS.get(progress.get('state'), ''),
+        group=group, group_size=row.get('goals', 0), progress_label=progress_label,
         measurement=_measurement(spec, progress))
 
 

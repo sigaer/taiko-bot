@@ -64,7 +64,8 @@ class PracticePages(unittest.TestCase):
         current = self.reply('makina 任务')
         self.assertIn('900,000', current.text)
         self.assertIn('820,000', current.text)
-        self.assertIn('暂时无法确认', current.text)
+        self.assertIn('继续练习', current.text)
+        self.assertNotIn('暂时无法确认', current.text)
         self.assertFalse(any('详情 -' in cmd for _, cmd in current.controls))
 
     def test_hundred_old_goals_are_read_only_on_the_requested_archive_page(self):

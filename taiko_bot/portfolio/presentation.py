@@ -6,6 +6,7 @@ from .batch_selection import DISPLAY_LIMIT
 from .bot import COURSES
 from .contracts import QUOTAS
 from .sheet_image import render_image
+from taiko_bot.practice_status import unverified_label
 
 __all__ = ['parse_request', 'project_bot', 'project_viewer', 'project_settlement', 'render_image']
 
@@ -219,8 +220,8 @@ def project_held(batch, facts, *, settlement=False, paid=()):
             line = before + ' → ' + line.partition(' → ')[2]
         elif state == 'achieved':
             line = _practice(action) + ' · 已游玩1次'
-        groups[module].append(replace(card, lines=(line,), done=state == 'achieved',
-                              progress=_STATES[state]))
+        label = unverified_label(action, current) if state == 'unknown' else _STATES[state]
+        groups[module].append(replace(card, lines=(line,), done=state == 'achieved', progress=label))
     return BotSheet(tuple(BotSection(module, tuple(cards)) for module, cards in groups.items()),
                     settlement=settlement)
 
