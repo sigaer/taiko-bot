@@ -105,10 +105,24 @@ class RetainedEvidenceTests(unittest.TestCase):
         self.assertEqual((paid, self.sql('SELECT kind,entitlement,tier,raw,exp,sand,bond,reason FROM reward ORDER BY id')),
                          self.paid_for_one_update())
 
-    def test_as_many_updates_as_the_reader_can_walk_still_pay_once(self):
+    def test_as_many_updates_as_the_writers_retain_still_pay_once(self):
+        # N retained generations prove a play N + 1 updates back, as the default pair proves three.
+        self.start()
+        for index in range(SCORE_EVIDENCE_GENERATIONS + 1):
+            self.update(played=not index, generations=SCORE_EVIDENCE_GENERATIONS)
+        self.assert_paid_once()
+
+    def test_one_update_past_the_writers_retention_pays_nothing(self):
+        self.start()
+        for index in range(SCORE_EVIDENCE_GENERATIONS + 2):
+            self.update(played=not index, generations=SCORE_EVIDENCE_GENERATIONS)
+        self.assertEqual(self.next_sheet(), frozenset())
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
+
+    def test_the_longest_walk_a_reader_accepts_still_pays_once_when_retained(self):
         self.start()
         for index in range(native_history.MAX_PUBLICATIONS):
-            self.update(played=not index, generations=SCORE_EVIDENCE_GENERATIONS)
+            self.update(played=not index, generations=publication.MAX_GENERATIONS)
         self.assert_paid_once()
 
     def test_the_default_pair_still_proves_a_play_three_updates_back(self):

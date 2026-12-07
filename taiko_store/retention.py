@@ -6,6 +6,9 @@ one asking for less reclaims what the other meant to keep. This is a constant
 shared by those two callers; the store itself never reads it.
 """
 
-# The longest ancestor walk a reader accepts (publication.MAX_GENERATIONS), so
-# retention is never what cuts a chain short. A larger value is clamped.
-SCORE_EVIDENCE_GENERATIONS = 32
+# A play stays provable for this many score updates plus one before the player
+# next opens the recommendation sheet or Makina. Disk grows by one ``current``
+# object and one receipt per generation beyond the default pair, so this is a
+# capacity choice; the store clamps it to publication.MAX_GENERATIONS (32),
+# the longest ancestor walk a reader accepts.
+SCORE_EVIDENCE_GENERATIONS = 8
