@@ -39,7 +39,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install text transport and source reader dependencies
-        run: python -m pip install ./packages/sakura-taiko-contract ./packages/sakura-taiko-core beautifulsoup4 pymysql ujson python-dotenv pillow fonttools numpy==2.4.6 'nonebot2>=2.4,<3' 'nonebot-adapter-onebot>=2.4,<3' 'nonebot-adapter-qq>=1.6,<2'
+        run: python -m pip install ./packages/sakura-taiko-contract ./packages/sakura-taiko-core beautifulsoup4 pymysql ujson python-dotenv pillow fonttools numpy==2.4.6 jsonschema==4.26.0 httpx fastapi 'nonebot2>=2.4,<3' 'nonebot-adapter-onebot>=2.4,<3' 'nonebot-adapter-qq>=1.6,<2'
       - name: Install the font Makina cards are drawn with
         # available_font() looks for this file first, as on the deployed host.
         run: |
@@ -73,6 +73,13 @@ jobs:
           mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR" "$QA_RUN_DIR"
           TMPDIR="$QA_RUN_TMPDIR" python -I -B scripts/recommendation_pilot/run_qa.py --r19-only
           TMPDIR="$QA_RUN_TMPDIR" python -I -B scripts/recommendation_pilot/run_qa.py --display-capacity-only
+      - name: Check Viewer bridge against snapshot and detail contracts
+        run: |
+          export QA_RUN_ID=viewer-bridge-ci
+          export QA_RUN_TMPDIR="${RUNNER_TEMP}/viewer-bridge-scratch"
+          export QA_EVIDENCE_DIR="${RUNNER_TEMP}/viewer-bridge-evidence"
+          mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
+          TMPDIR="$QA_RUN_TMPDIR" python -I -B scripts/recommendation_pilot/test_viewer_bridge.py
       - name: Upload reproduced economic reports
         uses: actions/upload-artifact@v4
         with:

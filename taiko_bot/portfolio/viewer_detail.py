@@ -31,6 +31,10 @@ def project_detail(action):
         details.update(_fields(raw.get('flagChallengeFit') or {}, ('band', 'scoreGap', 'overallLoad')))
     elif module == 'specialist':
         details.update(_fields(raw, ('dimension',)))
+        # V1 high-speed processing is a distinct practice focus. Its internal
+        # speed axis is not the public goal type expected by Viewer's decoder.
+        if action['kind'] == 'train_high_speed_processing' and details.get('dimension') == 'speed':
+            details.pop('dimension')
         details.update(_fields(raw.get('fit') or {}, ('stage', 'trainingMode', 'load', 'referenceLoad', 'demand', 'actual')))
     elif module == 'crown':
         details.update(_fields(raw.get('core') or {}, ('kind', 'gap', 'index')))

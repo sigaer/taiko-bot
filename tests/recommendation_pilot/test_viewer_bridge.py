@@ -139,6 +139,46 @@ class ViewerBridgeTests(unittest.TestCase):
             self.assertNotIn(key, first.text)
         self.validate(result, 'recommendation-portfolio-snapshot-v1.schema.json')
 
+    def test_high_speed_processing_details_do_not_mislabel_the_public_goal(self):
+        from taiko_bot.services.viewer_bridge import ACTION_V2
+        action = next(a for a in self.batch['displayActions'] if a['module'] == 'specialist')
+        with sqlite3.connect(self.store.path) as db:
+            material = json.loads(db.execute('SELECT material FROM batches WHERE id=?', (self.batch['batchId'],)).fetchone()[0])
+            frozen = next(a for a in material['candidatePool'] if a['actionId'] == action['actionId'])
+            frozen['kind'] = 'train_high_speed_processing'
+            frozen['evidence']['details']['dimension'] = 'speed'
+            db.execute('UPDATE batches SET material=? WHERE id=?', (json.dumps(material), self.batch['batchId']))
+        before = tree_hash(self.root)
+        for accept in ('application/json', ACTION_V2):
+            response = self.get(self.action_path(action['actionId']), headers={**AUTH, 'Accept': accept})
+            self.assertEqual(response.status_code, 200)
+            result = response.json()
+            self.assertEqual(result['card']['kind'], 'train_high_speed_processing')
+            self.assertNotIn('dimension', result['evidenceDetails'])
+        self.assertEqual(tree_hash(self.root), before)
+
+    def test_six_card_frozen_pool_obeys_viewer_contract_and_hides_extra_details(self):
+        material = frozen_material()
+        shown = [a for group, module in enumerate(('pb', 'flag', 'specialist', 'crown'))
+                 for a in [a for a in material['candidatePool'] if a['module'] == module][group * 6:group * 6 + 6]]
+        with sqlite3.connect(self.store.path) as db:
+            state = json.loads(db.execute('SELECT state FROM batches WHERE id=?', (self.batch['batchId'],)).fetchone()[0])
+            state['displayIds'] = [a['actionId'] for a in shown]
+            state['assignedIds'] = sorted(set(state['assignedIds']) | set(state['displayIds']))
+            db.execute('UPDATE batches SET state=? WHERE id=?', (json.dumps(state), self.batch['batchId']))
+        before = tree_hash(self.root)
+        response = self.get()
+        self.assertEqual(response.status_code, 200)
+        schema = json.loads((ROOT/'docs/recommendation-r22/viewer-bridge/recommendation-portfolio-snapshot-v1.schema.json').read_text())
+        Draft202012Validator(schema, format_checker=FormatChecker()).validate(response.json())
+        for module, cards in response.json()['modules'].items():
+            group = [a for a in shown if a['module'] == module]
+            self.assertEqual([c['actionId'] for c in cards], [a['actionId'] for a in group[:4]])
+            self.assertEqual(self.get(self.action_path(group[0]['actionId'])).status_code, 200)
+            for extra in group[4:]:
+                self.assertEqual(self.get(self.action_path(extra['actionId'])).status_code, 404)
+        self.assertEqual(tree_hash(self.root), before)
+
     def test_details_for_all_visible_actions_use_existing_allowlist_without_writes(self):
         before = tree_hash(self.root)
         with patch.object(BatchStore, 'deliver', side_effect=AssertionError('delivery')):
