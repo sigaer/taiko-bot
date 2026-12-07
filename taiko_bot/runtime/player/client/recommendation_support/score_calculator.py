@@ -145,6 +145,7 @@ def generate_recommend_image(
     top_margin_axes: float = 0.975,
     max_rows: Optional[int] = None,  # 可选：限制最多显示多少行（例如 30）
     legend_text: Optional[str] = None,
+    overall: bool = False,
 ) -> BytesIO:
     """
     将推荐结果 recs（list[dict]）渲染成图片并返回 BytesIO。
@@ -228,6 +229,9 @@ def generate_recommend_image(
                 "score_text": f"{rec_index:6.1f}",
             }
         )
+        if overall:
+            from taiko_bot.overall_rating_render import display_row
+            display_rows[-1].update(display_row(r))
         max_name_len = max(max_name_len, len(name))
 
     # -------- 动态计算画布大小 --------
@@ -288,8 +292,10 @@ def generate_recommend_image(
         color="#374151",
     )
 
+    if overall:
+        from taiko_bot.overall_rating_render import CLIENT_HEADERS, CLIENT_WIDTHS, client_values
     table = ax.table(
-        cellText=[
+        cellText=[client_values(row) for row in display_rows] if overall else [
             [
                 row["no"],
                 row["song_id"],
@@ -303,7 +309,7 @@ def generate_recommend_image(
             ]
             for row in display_rows
         ],
-        colLabels=[
+        colLabels=CLIENT_HEADERS if overall else [
             "No",
             "ID",
             "曲名",
@@ -316,7 +322,7 @@ def generate_recommend_image(
         ],
         colLoc="center",
         cellLoc="center",
-        colWidths=[
+        colWidths=CLIENT_WIDTHS if overall else [
             0.052,
             0.078,
             0.332,
@@ -347,7 +353,10 @@ def generate_recommend_image(
         cell.set_facecolor(UNPLAYED_BG if row["is_unplayed"] else "#FFFFFF")
         cell.get_text().set_ha("center")
 
-        if col_idx == 6:
+        if overall and col_idx == 7:
+            cell.get_text().set_color(POSITIVE_COLOR)
+            cell.get_text().set_weight("bold")
+        elif not overall and col_idx == 6:
             if row["dev"] < 0:
                 cell.get_text().set_color(POSITIVE_COLOR)
             elif row["dev"] > 0:

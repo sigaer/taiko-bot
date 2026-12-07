@@ -19,7 +19,7 @@
 
 - `overall_rating_recommendation.py`：独立纯计算模块，Core 继续拥有 Rating 公式。替换一谱时仅需原 Top21 与目标场景即可得到完整 Top20；没有另造评分权重。
 - `runtime/player/dimension_rec.py`：现有 V2 入口增加明确的综合目标请求，按同一请求快照获取定数、曲库、身份映射和满分参考。
-- `overall_rating_render.py`：独立结果图，目标和总 Rating 提升分列，附可实现判定组合与独立试算说明。字体使用当前 assets 配置。
+- `overall_rating_render.py`：仅提供综合表格的列、数值和收益颜色；中心端复用 RecommendationRenderer 的完整绘图流程，客户端复用现有 Matplotlib 推荐表格。背景、个人信息区、难度图标和字体使用各端原有实现。
 - `runtime/player/recommendation.py`：在现有授权与准备/执行边界内接入，不创建新的数据访问或发送通道。
 
 统一 4×4 推荐、Viewer 主页及桥接契约不使用这一入口，没有新增 Viewer 字段或调整其展示数量。
@@ -37,6 +37,8 @@
 `qa-7df3ccdd49e1` 完成最初七项源代码测试与双端烟测；`qa-0b15223733aa` 完成冻结 M0 对照、真实只读完整重算与安装版测试；`qa-d0e05ca433cc` 完成最终双端烟测、候选重建、安装源码一致性及七项安装版检查。
 
 ## 发布与运行
+
+0.43.1 将综合图统一到各端原有推荐 UI，仅替换数据列；推荐算法、目标、顺序及默认命令保持 0.43.0 规则。共享展示包升级为 taiko-application 0.9.4，原有维度的默认图片已与 0.9.3 做逐字节对照，空列表和正常列表完全一致。具体记录见 [0.43.1 发布记录](releases/0.43.1-recommendation-ui.md)。
 
 功能版本为 0.43.0，锁文件同步。用户确认上线并要求 V2 不带参数时默认综合后，已完成默认入口、显式综合和六维命令验证，并使用现有 `scripts/deploy_taiko.sh 0.43.0 0` 切换生产。Bot-only 模式核对 taiko_store 摘要相同，未搬动业务数据。
 

@@ -101,11 +101,11 @@ def prepare_result(request, private, provider):
         if PROFILE == 'center':
             kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
         if isinstance(request, dimension_rec.OverallRatingRequest):
-            from taiko_bot.overall_rating_render import render
-            from taiko_bot.settings import get_settings
-            image = render(result, font_path=get_settings().assets_dir / 'fonts/DDFont.ttf')
-        else:
-            image = module.generate_recommend_image(rows, **kwargs)
+            kwargs.update(overall=True, title='提升综合 Rating · V2',
+                subtitle=f'当前 {result.current_rating:.6f} · 先小档位，再按收益排序 · 单首独立试算，提升不可相加')
+            if PROFILE == 'client':
+                kwargs['legend_text'] = '准确率目标按 +0.5／+1／+2 个百分点逐档试算并向上取可实现刻度。\n目标是练习参考，不代表达成概率。'
+        image = module.generate_recommend_image(rows, **kwargs)
     if hasattr(image, 'getvalue'):
         image = image.getvalue()
     return PreparedRecommendationCommand(request, image=image)

@@ -10,6 +10,7 @@ on:
       - 'tests/recommendation/test_overall_rating*.py'
       - 'scripts/recommendation_pilot/test_overall_rating.py'
       - 'packages/sakura-taiko-core/**'
+      - 'packages/taiko-application/**'
       - '.github/workflows/recommendation-overall-v2.yml'
 permissions:
   contents: read

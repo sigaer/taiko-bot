@@ -76,6 +76,8 @@ def smoke(root, profile):
         assert default_image.payload.startswith(b'\x89PNG')
         prepared = bot.prepare_result(overall, private, None)
         assert bot.execute_recommendation(prepared).payload.startswith(b'\x89PNG')
+        if os.environ.get('QA_EVIDENCE_DIR'):
+            (Path(os.environ['QA_EVIDENCE_DIR']) / f'overall-rating-{profile}.png').write_bytes(prepared.image)
         for axis in V2_DIM_COLUMNS:
             request = bot.parse(f'推荐歌曲 v2 {axis} 6')
             rows = bot.dimension_rec.recommend(records, request, profile).rows
