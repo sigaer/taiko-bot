@@ -392,5 +392,5 @@ def render_image(sheet, *, assets=None):
         _write(draw, WIDTH / 2, cy, hint, font, WHITE, align='centre')
         with BytesIO() as data:
             with phase('image.encode_png'):
-                image.save(data, format='PNG')
+                image.save(data, format='PNG', compress_level=3)
             return data.getvalue()
