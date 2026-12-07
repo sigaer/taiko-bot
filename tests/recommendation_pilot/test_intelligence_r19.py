@@ -34,6 +34,39 @@ def fixture():
 
 
 class IntelligenceR19Tests(unittest.TestCase):
+    def test_prepared_neighbors_equal_original_distances_order_and_explanations(self):
+        import random
+        from taiko_bot.recommendation_pilot.neighbor_index_r19 import NeighborIndex
+        data = observations()
+        data += [dict(data[0], canonicalChartId='alias:1'), dict(data[1], familyId='song:1')]
+        random_values = random.Random(19)
+        for i, item in enumerate(data):
+            item['features'] = {key: random_values.uniform(-100, 100) for key in GENERAL_FEATURES}
+            if i % 7 == 0:
+                item['features']['density'] = None
+            if i % 11 == 0:
+                item['features']['bpm'] = float('nan')
+            if i % 13 == 0:
+                item['features']['ceiling'] = True
+        scale = scales(data, GENERAL_FEATURES)
+        index = NeighborIndex(data, scale)
+        self.assertTrue(index.vectorized)
+        for target in data[:15]:
+            for limit in (12, 24, 48, 12, 60):
+                self.assertEqual(index.nearest(target, limit), nearest(target, data, scale, limit))
+        target = data[1]
+        result = index.nearest(target)
+        result[0][2].clear()
+        self.assertEqual(index.nearest(target), nearest(target, data, scale))
+        for i in range(index.CACHE_LIMIT + 10):
+            index.nearest(dict(target, familyId=f'new:{i}'))
+        self.assertLessEqual(len(index.cache), index.CACHE_LIMIT)
+        huge = deepcopy(data)
+        huge[0]['features']['density'] = 2 ** 60 + 1
+        exact = NeighborIndex(huge, scale)
+        self.assertFalse(exact.vectorized)
+        self.assertEqual(exact.nearest(target), nearest(target, huge, scale))
+
     def test_duplicate_family_graph_is_transitive_before_splitting(self):
         from taiko_bot.recommendation_pilot.chart_identity_r19 import merge_family_ids
         result=merge_family_ids({101:1,201:2},[['song:101:course:4','song:2:course:4'],['song:201:course:5','song:3:course:5']])

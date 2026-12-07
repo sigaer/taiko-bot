@@ -190,8 +190,8 @@ def _sections(batch, make_card):
 
 def project_bot(batch):
     """Project precisely the goals selected for this delivery in their frozen module order."""
-    limit = (batch.get('displayPolicy') or {}).get('limit', DISPLAY_LIMIT)
-    return BotSheet(tuple(BotSection(s.module, s.cards, limit=limit) for s in _sections(batch, _bot_card)))
+    limit = DISPLAY_LIMIT
+    return BotSheet(tuple(BotSection(s.module, s.cards[:limit], limit=limit) for s in _sections(batch, _bot_card)))
 
 
 _BADGES = ('无徽章', '无徽章', '白粹', '铜粹', '银粹', '金雅', '粉雅', '紫雅', '极')
@@ -223,7 +223,8 @@ def project_held(batch, facts, *, settlement=False, paid=()):
         elif done:
             line = _practice(action) + ' · 已游玩1次'
         groups[module].append(replace(card, lines=(line,), done=done, progress=label(action, fact)))
-    return BotSheet(tuple(BotSection(module, tuple(cards)) for module, cards in groups.items()),
+    return BotSheet(tuple(BotSection(module, tuple(cards if settlement else cards[:DISPLAY_LIMIT]))
+                          for module, cards in groups.items()),
                     settlement=settlement)
 
 

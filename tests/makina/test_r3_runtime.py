@@ -148,21 +148,26 @@ class RuntimeVersionTests(unittest.TestCase):
         self.assertIsNone(_met(spec, item))
 
     def test_sixth_slot_survives_ack_reopen_settlement_and_rotation(self):
-        from taiko_bot.portfolio.display_capacity import VERSION
         w = self.world(empty=True)
         fx = self.fx
         pool = [training(i, explore=True) for i in range(1, 10)]
-        # Supply the frozen capacity, as a worker would for a sufficiently rich profile.
+        # An already acknowledged six-card legacy sheet must still settle all
+        # its goals, although every new selection now has at most four cards.
         def material():
             return dict(catalogRevision=revision(fx.songs), coreVersion='qa', cohortRevision='qa',
                         modelVersions={'facts': r3_facts.VERSION}, scoringAssumption={}, candidatePool=pool,
-                        policyVersion=policy.R3, displayPolicy=dict(version=VERSION, limit=6))
+                        policyVersion=policy.R3, displayPolicy=dict(version='display-r3.2', limit=6))
         def offer(**options):
             return fx.store.query(fx.publication['commitId'], digest(fx.current), fx.current, material,
                                   sequence=fx.publication['sequence'], policy_version=policy.R3,
                                   material_key='six', **options)
         batch = offer()
-        ids = list(project_bot(batch).action_ids)
+        ids = [a['actionId'] for a in pool[:6]]
+        with fx.store._transaction() as db:
+            state = json.loads(db.execute('SELECT state FROM batches WHERE id=?', (batch['batchId'],)).fetchone()[0])
+            state.update(displayIds=ids, assignedIds=sorted(set(state['assignedIds']) | set(ids)))
+            db.execute('UPDATE batches SET state=? WHERE id=?', (json.dumps(state), batch['batchId']))
+        batch = dict(batch, displayActions=pool[:6])
         self.assertEqual(len(ids), 6)
         self.assertIsNone(fx.store.held_sheet())
         w.deliver()
@@ -178,6 +183,7 @@ class RuntimeVersionTests(unittest.TestCase):
         w.now += 20
         w.publish(w.now)
         next_batch = offer(operation='rotate', previous_families=[a['family'] for a in batch['displayActions']])
+        self.assertLessEqual(len(next_batch['displayActions']), 4)
         self.assertNotEqual(batch['batchId'], next_batch['batchId'])
         self.assertEqual(fx.store.held_receipt(), receipt)
         settle_for_sheet(fx.reader, fx.actor, fx.player, w.engine, w.now)

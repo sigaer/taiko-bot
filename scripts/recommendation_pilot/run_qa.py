@@ -117,6 +117,9 @@ if '--r191-only' in sys.argv:
     patterns = ('test_acceptance_r191.py', 'test_intelligence_r19.py',
                 'test_baseline.py', 'test_actionability_r11.py')
     sys.argv.append('--r18-only')
+if '--display-capacity-only' in sys.argv:
+    patterns = ('test_r3_display_capacity.py',)
+    sys.argv.append('--r18-only')
 if '--report-only' not in sys.argv:
     for pattern in patterns:
         suite.addTests(unittest.defaultTestLoader.discover(str(ROOT / 'tests/recommendation_pilot'), pattern=pattern))
