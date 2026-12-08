@@ -1,0 +1,47 @@
+{
+  "version": "0.43.5",
+  "code_sha": "a3b33aa14aeac899d5285faa28b264c332831778",
+  "merge_sha": "057817b2fdabd20d8335ef9a315bee077c45d6e0",
+  "pr": 29,
+  "wheel_sha256": "a5c531c1d072f291d387c6557f40852c3320b29f28e26405d343733b69b0082d",
+  "synthetic": {
+    "makina": 264,
+    "installed": 64,
+    "source_modules_matched": 640,
+    "external_access_violations": 0
+  },
+  "deployed_at": "2026-12-08T23:04:51+08:00",
+  "bot_only": true,
+  "taiko_store_unchanged_from": "0.43.4",
+  "original_sheet": {
+    "targets": 16,
+    "before": {
+      "offered": 16
+    },
+    "after": {
+      "completed": 6,
+      "offered": 10
+    },
+    "goal_events": 6,
+    "reward_opportunities": 6,
+    "rewards": {
+      "rows": 8,
+      "exp": 25,
+      "sand": 20,
+      "bond": 0
+    },
+    "duplicate_rewards": 0,
+    "duplicate_opportunities": 0
+  },
+  "recovery_repeated_no_changes": true,
+  "source_unchanged": true,
+  "frozen_goals_unchanged": true,
+  "delivery_receipt_unchanged": true,
+  "integrity": "ok",
+  "foreign_key_violations": 0,
+  "policy": "r3-v1",
+  "bot_connections": 15,
+  "service_restarts": 0,
+  "viewer_restart": false,
+  "log_error_lines": 0
+}
