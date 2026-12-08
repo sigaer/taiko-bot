@@ -20,10 +20,24 @@ def _fact(previous, current, *, occurred=None, lower=None, upper=None, grade='A'
 
 def attendance(previous, current, started_at, now):
     """Confirm at least one new play. A latest-play clock never dates all plays."""
+    if not evidence._child(previous, current):
+        return None
+    return endpoint_attendance(previous, current, started_at, now)
+
+
+def endpoint_attendance(previous, current, started_at, now):
+    """Two durable native observations can prove attendance without intermediate receipts.
+
+    Source clocks, monotone counters and identity still have to prove a new play;
+    this never invents a parent edge or dates a multi-play goal by its last play.
+    """
+    if (type(previous.get('sequence')) is not int or type(current.get('sequence')) is not int
+            or previous['sequence'] >= current['sequence'] or previous['publication'] == current['publication']):
+        return None
     first = (previous.get('state') == 'missing' and previous.get('source') == 'wahlap'
              and evidence._identified(previous) and current['record'].get('stage_cnt') == 1)
     if (not evidence._complete_counters(current) or not evidence._same_player(previous, current)
-            or not evidence._child(previous, current) or previous['fingerprint'] == current['fingerprint']
+            or previous['fingerprint'] == current['fingerprint']
             or not (first or evidence._complete_counters(previous))):
         return None
     start, end = _stamp(previous['syncedAt']), _stamp(current['syncedAt'])

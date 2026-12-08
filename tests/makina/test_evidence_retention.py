@@ -112,12 +112,11 @@ class RetainedEvidenceTests(unittest.TestCase):
             self.update(played=not index, generations=SCORE_EVIDENCE_GENERATIONS)
         self.assert_paid_once()
 
-    def test_one_update_past_the_writers_retention_pays_nothing(self):
+    def test_one_update_past_the_writers_retention_uses_durable_facts(self):
         self.start()
         for index in range(SCORE_EVIDENCE_GENERATIONS + 2):
             self.update(played=not index, generations=SCORE_EVIDENCE_GENERATIONS)
-        self.assertEqual(self.next_sheet(), frozenset())
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
+        self.assert_paid_once()
 
     def test_the_longest_walk_a_reader_accepts_still_pays_once_when_retained(self):
         self.start()
@@ -131,17 +130,13 @@ class RetainedEvidenceTests(unittest.TestCase):
             self.update(played=not index)
         self.assert_paid_once()
 
-    def test_the_default_pair_has_reclaimed_the_proof_by_the_fourth_update(self):
-        # Unchanged default behaviour, and the gap the writers' retention closes:
-        # the receipt of the update that held the play is gone, so nothing is
-        # certified and nothing is paid, however the current scores stand.
+    def test_default_pair_collection_cannot_reclaim_practice_facts(self):
+        # Live receipts may be reclaimed; scoped facts independently survive.
         self.start()
         for index in range(4):
             self.update(played=not index)
-        self.assertEqual(self.next_sheet(), frozenset())
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
-        self.assertEqual(self.sql("SELECT COUNT(*) FROM practice_target WHERE status='completed'"), [(0,)])
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_event'), [(0,)])
+        self.assert_paid_once()
+        self.assertGreater(self.sql("SELECT COUNT(*) FROM practice_target WHERE status='completed'")[0][0], 0)
 
 
 class WriterRetentionTests(unittest.TestCase):
