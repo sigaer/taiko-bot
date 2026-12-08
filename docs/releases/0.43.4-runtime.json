@@ -1,0 +1,58 @@
+{
+  "version": "0.43.4",
+  "code_sha": "c68e3420633d8b9869475dcf9a9f31cde8d59993",
+  "merge_sha": "5639a06280ef3a09dd4e21fc6e60d5254d4dcc21",
+  "pr": 28,
+  "wheel_sha256": "a3958f826c925990403a0f49ececcefff73a4d22f0abb7715737986423394387",
+  "synthetic": {
+    "makina": 262,
+    "durable_final": 16,
+    "source_service": 25,
+    "installed": 63,
+    "source_modules_matched": 640,
+    "external_access_violations": 0
+  },
+  "enrollment": {
+    "players": 50,
+    "physical_charts": 1084,
+    "skipped": 0
+  },
+  "original_sheet": {
+    "targets": 16,
+    "before": {
+      "offered": 16
+    },
+    "after": {
+      "completed": 6,
+      "offered": 10
+    },
+    "goal_events": 6,
+    "reward_opportunities": 6,
+    "rewards": {
+      "rows": 8,
+      "exp": 25,
+      "sand": 20,
+      "bond": 0
+    },
+    "duplicate_rewards": 0,
+    "duplicate_opportunities": 0
+  },
+  "repeated_apply_no_changes": true,
+  "source_unchanged": true,
+  "frozen_goals_unchanged": true,
+  "delivery_receipt_unchanged": true,
+  "integrity": "ok",
+  "foreign_key_violations": 0,
+  "policy": "r3-v1",
+  "viewer_restart": false,
+  "bot_connections": 15,
+  "retained_original_rows": {
+    "reward": 18,
+    "practice_event": 46,
+    "weekly_reward_budget": 54,
+    "weekly_reward_opportunity": 13,
+    "practice_target_exposure": 2977,
+    "practice_delivery_sync": 104,
+    "frozen_targets": 2123
+  }
+}
