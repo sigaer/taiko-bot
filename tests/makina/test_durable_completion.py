@@ -253,3 +253,26 @@ class DurableCompletionTests(unittest.TestCase):
             self.assertEqual(practice_evidence._path(store).read_bytes(),before)
             restore_source_backup(store,'b'*32,transaction_id='c'*32)
             self.assertEqual(practice_evidence._path(store).read_bytes(),before)
+
+    def test_old_endpoint_cannot_bridge_an_observed_reset_then_restore(self):
+        self.sheet()
+        row = self.w.rows[1]
+        for stage,score in ((9,850000),(1,970000),(9,970000)):
+            self.w.now += 100
+            row.update(stage_cnt=stage,high_score=score,clear_cnt=1,full_combo_cnt=0,
+                       update_datetime=iso(self.w.now-20))
+            self.w.publish(self.w.now-5)
+        self.sheet()
+        self.assertEqual(self.sql("SELECT count(*) FROM practice_target WHERE status='completed' "
+                                 "AND json_extract(spec,'$.chart')='song:2:course:4' "
+                                 "AND json_extract(spec,'$.predicate.module')='pb'"),[(0,)])
+        observation = json.loads(self.sql("SELECT observation FROM practice_observation WHERE chart='song:2:course:4'")[0][0])
+        self.assertGreater(observation['counterResetSequence'],0)
+        # A real new improvement after the reset is still provable normally.
+        self.w.now += 100
+        row.update(stage_cnt=10,high_score=980000,update_datetime=iso(self.w.now-20))
+        self.w.publish(self.w.now-5)
+        self.sheet()
+        self.assertEqual(self.sql("SELECT count(*) FROM practice_target WHERE status='completed' "
+                                 "AND json_extract(spec,'$.chart')='song:2:course:4' "
+                                 "AND json_extract(spec,'$.predicate.module')='pb'"),[(1,)])

@@ -15,7 +15,16 @@ def recover(conn, grant, now, rules, policy, by_chart, latest, consume, event,
         latest.update(evidence.capture_many(grant, missing))
     for chart in sorted(charts):
         current = latest[chart]
-        targets = active[chart]
+        cursor = conn.execute('SELECT observation FROM practice_observation WHERE player=? AND chart=?',
+                              (grant.player_id, chart)).fetchone()
+        reset = json.loads(cursor[0]).get('counterResetSequence', 0) if cursor else 0
+        fresh = conn.execute(
+            "SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play' "
+            "AND json_extract(detail,'$.previous_observation.sequence')>=? "
+            "AND json_extract(detail,'$.current_observation.binding')=?",
+            (grant.player_id,chart,current['publication'],reset,grant.binding_observation)).fetchone() if reset else None
+        targets = [target for target in active[chart]
+                   if json.loads(target['baseline'])['sequence'] >= reset or fresh]
         anchors = {}
         for target in targets:
             baseline = json.loads(target['baseline'])

@@ -13,7 +13,7 @@ from .weekly_budget import ensure_week
 
 
 def version(grant):
-    return encode([publication(grant), grant.binding_observation, 'durable-goals/1'])
+    return encode([publication(grant), grant.binding_observation, 'durable-goals/2'])
 
 
 def cursor(conn, player):

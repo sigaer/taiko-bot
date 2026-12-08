@@ -21,3 +21,7 @@ Makina 从这个事实日志核验相邻变化，包括超过 32 次成绩更新
 - 日志是持久业务事实，和用户数据及 Makina 账本一起保留、备份；不能当缓存删除。代码发布不重建或搬移这些文件。
 - 默认只读预览：`python -I -m taiko_bot.cli.repair_practice --userdata ... --songs ... --batch-root ... --makina-root ... --enroll-existing --actors-file PRIVATE_JSON`。明确添加 `--apply` 才登记旧目标并通过正式引擎恢复所选账号，不发送 QQ 消息。
 - 新旧常驻写入方必须同时切换到新 `taiko_store`。使用完整 `scripts/deploy_taiko.sh VERSION 0`，不能 Bot-only 部署。Viewer 每次写入的新 bridge 使用统一安装包，无需改变 Viewer 协议。
+
+## 计数回退保护（0.43.5）
+
+持久观察同时记录最近一次已观察到的累计计数回退所在发布。即使之后计数恢复原高水位，旧基线也不能跨过回退直接补认目标。回退后需要新的可信游玩事实才能重新确认当前达标；冻结目标和已有完成事实不被改写。
