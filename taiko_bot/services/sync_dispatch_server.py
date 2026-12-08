@@ -288,6 +288,8 @@ def write_local_snapshot(userid: str, parsed: dict[str, Any], *, publication_sto
         store._require_lock(write=True)
         if store.identity != userid:
             raise PublicationError("Snapshot Source does not match its lease")
+        from taiko_store.score_baseline import ensure_legacy_history_baseline
+        ensure_legacy_history_baseline(store)
         view = store.reader()
         snapshot_ts = get_snapshot_timestamp()
         previous = _previous_in_view(view)

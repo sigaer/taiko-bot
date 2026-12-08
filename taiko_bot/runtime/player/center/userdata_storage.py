@@ -16,6 +16,7 @@ import pymysql
 
 from taiko_store import PublicationStore, PublicationError
 from taiko_store.retention import SCORE_EVIDENCE_GENERATIONS
+from taiko_store.score_baseline import ensure_legacy_history_baseline, has_full_history
 
 import ujson as json
 
@@ -139,6 +140,7 @@ def _history_filename(observed_at, existing_names):
 
 
 def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=None):
+    ensure_legacy_history_baseline(store)
     reader = store.reader()
 
     now = datetime.now()
@@ -219,25 +221,6 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
             song_map[_song_key(s)] = s
         return song_map
 
-    def _has_full_snapshot() -> bool:
-        for name in reader.history_names():
-            try:
-                snap = json.loads(reader.history_raw(name))
-            except (ValueError, FileNotFoundError):
-                continue
-            meta = snap.get("_meta", {}) if isinstance(snap, dict) else {}
-            if meta.get("full"):
-                return True
-            if (
-                isinstance(snap, dict)
-                and "songs" in snap
-                and "profile" in snap
-                and "achievement" in snap
-                and not meta
-            ):
-                return True
-        return False
-
     snapshot_meta = {
         "full": False,
         "ts": ts,
@@ -249,7 +232,7 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
     }
     delta_snapshot: Dict[str, Any] = {"_meta": snapshot_meta}
     if prev_data and isinstance(prev_data, dict):
-        if not _has_full_snapshot():
+        if not has_full_history(reader):
             delta_snapshot = {
                 "_meta": {**snapshot_meta, "full": True},
                 "profile": panel_data,
