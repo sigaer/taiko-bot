@@ -21,14 +21,14 @@ class EvidenceSeries:
         self.score_bytes = 0
         self.deadline = None
 
-    def _capture(self, grant, view, charts):
+    def _capture(self, grant, view, charts, *, durable=False):
         from .native import NativeReadError, _chart_proofs, _decoder_aliases, _lineage, _scores
 
         publication = view.publication
         cached = self.captures.setdefault(publication["commitId"], {})
         missing = charts - cached.keys()
         if missing:
-            if len(cached) + len(missing) > MAX_CHARTS:
+            if not durable and len(cached) + len(missing) > MAX_CHARTS:
                 return None
             if publication["commitId"] == grant.publication_id:
                 snapshot = grant
@@ -37,7 +37,7 @@ class EvidenceSeries:
                 if "dependencyHash" in manifest or "current" not in manifest["files"]:
                     return None
                 self.score_bytes += manifest["files"]["current"]["bytes"]
-                if self.score_bytes > MAX_SCORE_BYTES:
+                if not durable and self.score_bytes > MAX_SCORE_BYTES:
                     return None
                 aliases = _decoder_aliases(view.store.root, grant._songs)
                 current, duplicates, raw_chart_ids = _scores(view, aliases)
@@ -57,6 +57,17 @@ class EvidenceSeries:
         return {chart: deepcopy(cached[chart]) for chart in charts}
 
     def read(self, grant, view, anchor_seq, anchor_pub, charts):
+        charts = frozenset(charts)
+        if type(anchor_seq) is not int or anchor_seq < 0 or not isinstance(anchor_pub, str) or not re.fullmatch(r"[a-f0-9]{32}", anchor_pub):
+            return None
+        if anchor_seq < grant.sequence and charts:
+            from .durable_history import read
+            durable = read(self, grant, view, anchor_seq, anchor_pub, charts)
+            if durable is not None:
+                return durable
+        return self._live(grant, view, anchor_seq, anchor_pub, charts)
+
+    def _live(self, grant, view, anchor_seq, anchor_pub, charts):
         from .native import NativeReadError
 
         if (type(anchor_seq) is not int or anchor_seq < 0 or not isinstance(anchor_pub, str)

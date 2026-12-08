@@ -33,7 +33,7 @@ def capture_many(grant, chart_ids):
             item['state'] = 'ambiguous'
         item.update(chart=chart, player=grant.player_id, binding=grant.binding_observation,
                     authority=grant.source, publication=grant.publication_id, sequence=grant.sequence,
-                    parent=grant.previous_publication_id, fingerprint=grant.fingerprint,
+                    parent=grant.previous_publication_id, fingerprint=getattr(grant, 'score_object', None) or grant.fingerprint,
                     catalog=grant.catalog_revision, scoreObject=getattr(grant, 'score_object', None),
                     rawChart=grant.raw_chart_ids.get(chart))
     return observations
@@ -83,7 +83,7 @@ def advance(previous, current):
     # updates. Extend the original observation only along a direct edge whose
     # exact native score-object bytes (including its source timing) match.
     same_capture = bool(previous.get('scoreObject') and previous['scoreObject'] == new.get('scoreObject')
-                        and previous['fingerprint'] == new['fingerprint'] and _child(previous, new)
+                        and _child(previous, new)
                         and _same_player(previous, new))
     if same_capture and previous.get('captureStart'):
         new.update(captureStart=previous['captureStart'], verifiedCounters=previous['verifiedCounters'])

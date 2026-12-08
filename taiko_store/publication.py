@@ -599,6 +599,8 @@ class PublicationStore:
         generations = max(DEFAULT_GENERATIONS, min(generations, MAX_GENERATIONS))
         self._recover()
         current = self.view()
+        from .practice_evidence import checkpoint
+        checkpoint(self, current)
         keep_commits = set()
         keep_objects = set()
         if current is not None:

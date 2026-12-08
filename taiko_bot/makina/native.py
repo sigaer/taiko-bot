@@ -196,6 +196,10 @@ class NativeGrant:
             self.verify()
         return deepcopy(self._captured_actions)
 
+    def retain_practice(self, charts):
+        from .durable_history import enroll
+        enroll(self, charts)
+
     def evidence_series(self, anchor_seq, anchor_publication, charts):
         self.verify()
         try:

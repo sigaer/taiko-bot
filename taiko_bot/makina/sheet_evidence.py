@@ -3,7 +3,7 @@ import json
 from collections import defaultdict
 
 from . import evidence
-from .continuous_evidence import achievement, attendance, change_proof
+from .continuous_evidence import achievement, attendance, endpoint_attendance, change_proof
 
 
 def attach(conn, grant, rows, now):
@@ -28,7 +28,8 @@ def attach(conn, grant, rows, now):
                 continue
             if not evidence._same_player(baseline, current):
                 continue
-            play = attendance(previous, current, start, now)
+            check = endpoint_attendance if detail.get('evidence') == 'durable_source_endpoints' else attendance
+            play = check(previous, current, start, now)
             if play is None:
                 continue
             row['facts'].add('play')

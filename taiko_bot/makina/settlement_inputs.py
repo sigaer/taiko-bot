@@ -5,7 +5,6 @@ import json
 from taiko_bot.runtime.request_timing import measured
 from . import evidence
 
-from .native_history import MAX_PUBLICATIONS
 
 
 def read_histories(grant, anchors):
@@ -14,7 +13,7 @@ def read_histories(grant, anchors):
     # Several targets may start at different points in the same chain. A
     # verified chain proves any suffix whose exact anchor pointer matches.
     ordered = sorted(anchors)
-    eligible = [a for a in ordered if 0 < grant.sequence - a[0] <= MAX_PUBLICATIONS]
+    eligible = [a for a in ordered if 0 < grant.sequence - a[0]]
     results = dict.fromkeys(ordered)
     while eligible:
         start = eligible.pop(0)
