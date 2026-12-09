@@ -1,0 +1,50 @@
+{
+  "version": "0.43.6",
+  "services": {
+    "taiko-bot": {
+      "MainPID": "919551",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 16:39:51 CST",
+      "error_lines": 0
+    },
+    "taiko-public-api": {
+      "MainPID": "919426",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 16:39:51 CST",
+      "error_lines": 0
+    },
+    "taiko-sync-receiver": {
+      "MainPID": "919430",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 16:39:51 CST",
+      "error_lines": 0
+    },
+    "taiko-viewer-bridge": {
+      "MainPID": "919421",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 16:39:50 CST",
+      "error_lines": 0
+    },
+    "taiko-song-update": {
+      "MainPID": "919434",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 16:39:51 CST",
+      "error_lines": 0
+    }
+  },
+  "bot_pool": {
+    "service": "taiko",
+    "count": 15,
+    "generated_at": "2026-12-09T16:40:40.852266+08:00"
+  }
+}
