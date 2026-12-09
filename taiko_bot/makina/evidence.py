@@ -33,7 +33,7 @@ def capture_many(grant, chart_ids):
             item['state'] = 'ambiguous'
         item.update(chart=chart, player=grant.player_id, binding=grant.binding_observation,
                     authority=grant.source, publication=grant.publication_id, sequence=grant.sequence,
-                    parent=grant.previous_publication_id, fingerprint=grant.fingerprint,
+                    parent=grant.previous_publication_id, fingerprint=getattr(grant, 'score_object', None) or grant.fingerprint,
                     catalog=grant.catalog_revision, scoreObject=getattr(grant, 'score_object', None),
                     rawChart=grant.raw_chart_ids.get(chart))
     return observations
@@ -79,11 +79,20 @@ def advance(previous, current):
     """Persist the next baseline even on unknown intervals; never lose a counter floor."""
     new = current.copy()
     carry_counter_epochs({new['chart']: previous}, {new['chart']: new})
+    if _same_player(previous, new):
+        # Returning to a previous high water does not erase an observed reset.
+        # Old endpoint baselines cannot bridge it; fresh adjacent facts can.
+        reset = previous.get('counterResetSequence', 0)
+        if any(type(previous['record'].get(field)) is int and type(new['record'].get(field)) is int
+               and new['record'][field] < previous['record'][field] for field in CUMULATIVE):
+            reset = new['sequence']
+        if reset:
+            new['counterResetSequence'] = reset
     # An archive-only Publication can intervene between two real score
     # updates. Extend the original observation only along a direct edge whose
     # exact native score-object bytes (including its source timing) match.
     same_capture = bool(previous.get('scoreObject') and previous['scoreObject'] == new.get('scoreObject')
-                        and previous['fingerprint'] == new['fingerprint'] and _child(previous, new)
+                        and _child(previous, new)
                         and _same_player(previous, new))
     if same_capture and previous.get('captureStart'):
         new.update(captureStart=previous['captureStart'], verifiedCounters=previous['verifiedCounters'])

@@ -95,6 +95,8 @@ def prepare_result(request, private, provider):
                 kwargs['legend_text'] = '按你的游玩表现挑选，适合继续练习。'
         if PROFILE == 'center':
             kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
+        if isinstance(request, dimension_rec.OverallRatingRequest):
+            kwargs['overall'] = True
         image = module.generate_recommend_image(rows, **kwargs)
     if hasattr(image, 'getvalue'):
         image = image.getvalue()

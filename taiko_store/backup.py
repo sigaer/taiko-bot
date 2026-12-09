@@ -92,7 +92,7 @@ def verify_source_backup(store, key):
     base = _location(store, key)
     _plain_directory(base)
     metadata = store._read_json(base / "backup.json")
-    if (not isinstance(metadata, dict) or set(metadata) != {"schema", "identity", "backupKey", "source", "archives"}
+    if (not isinstance(metadata, dict) or set(metadata) - {"practiceEvidence"} != {"schema", "identity", "backupKey", "source", "archives"}
             or type(metadata.get("schema")) is not int or metadata["schema"] != 1 or metadata.get("identity") != store.identity
             or metadata.get("backupKey") != key or not isinstance(metadata.get("archives"), dict)
             or len(metadata["archives"]) > MAX_ARCHIVES):
@@ -105,6 +105,9 @@ def verify_source_backup(store, key):
         if not isinstance(name, str) or not DAILY_NAME.fullmatch(name):
             raise PublicationError("Invalid daily backup namespace")
         _verify_file(base / store.identity / name, reference, MAX_ARCHIVE_BYTES)
+    if 'practiceEvidence' in metadata:
+        reference = metadata['practiceEvidence']
+        _verify_file(base / 'practice-evidence.sqlite3', reference, store.max_file_bytes)
     return metadata
 
 
@@ -121,6 +124,8 @@ def export_source_backup(store, key):
         return verify_source_backup(store, key)
     collect_source_backup_stages(store)
     source = store.view() or store._adopt()
+    from .practice_evidence import checkpoint, _path as evidence_path
+    checkpoint(store, source)
     history = store.root / store.identity
     _directory(history)
     names = sorted(path.name for path in history.iterdir() if DAILY_NAME.fullmatch(path.name))
@@ -149,6 +154,9 @@ def export_source_backup(store, key):
                 archives[name] = _copy_verified(path, staging / store.identity / name, MAX_ARCHIVE_BYTES)
         store.fault("backup.archives-complete")
         metadata = {"schema": 1, "identity": store.identity, "backupKey": key, "source": source, "archives": archives}
+        if evidence_path(store).is_file():
+            metadata['practiceEvidence'] = _copy_verified(evidence_path(store), staging / 'practice-evidence.sqlite3',
+                                                        store.max_file_bytes)
         _atomic_bytes(staging / "backup.json", _json(metadata))
         _fsync_directory(staging / store.identity)
         _fsync_directory(staging)
@@ -205,6 +213,9 @@ def purge_backup_archives(store, key):
     for name in names:
         with _archive_lock(store, history / name):
             _verify_file(history / name, metadata["archives"][name], MAX_ARCHIVE_BYTES)
+    journal = store.base / 'practice-evidence.sqlite3'
+    if journal.exists() and 'practiceEvidence' in metadata:
+        _verify_file(journal, metadata['practiceEvidence'], store.max_file_bytes)
     removed = 0
     for name, reference in metadata["archives"].items():
         path = history / name
@@ -215,6 +226,9 @@ def purge_backup_archives(store, key):
                 _fsync_directory(history)
                 removed += 1
                 store.fault("delete.archive-removed")
+    if 'practiceEvidence' in metadata and journal.exists():
+        journal.unlink()
+        _fsync_directory(store.base)
     return {"removed": removed}
 
 
@@ -265,6 +279,23 @@ def restore_source_backup(store, key, *, transaction_id):
                 raise PublicationError("Source restore object hash mismatch")
         times = {field: metadata["source"][field] for field in ("fileMtimes", "fileCtimes") if field in metadata["source"]}
         current = store.publish(staged, replace_history=True, transaction_id=transaction_id, filesystem_times=times)
+    if 'practiceEvidence' in metadata:
+        journal = store.base / 'practice-evidence.sqlite3'
+        reference = metadata['practiceEvidence']
+        if journal.exists() or journal.is_symlink():
+            _verify_file(journal, reference, store.max_file_bytes)
+        else:
+            temporary = store.base / ('.restore-' + transaction_id + '-practice-evidence.sqlite3')
+            if temporary.exists() or temporary.is_symlink():
+                if not stat.S_ISREG(temporary.lstat().st_mode) or temporary.is_symlink():
+                    raise PublicationError('Invalid practice evidence restore stage')
+                temporary.unlink()
+            try:
+                _copy_verified(base / 'practice-evidence.sqlite3', temporary, store.max_file_bytes, reference)
+                os.replace(temporary, journal)
+                _fsync_directory(store.base)
+            finally:
+                temporary.unlink(missing_ok=True)
     store.restore_projections()
     store.fault("restore.source-committed")
     for name, reference in metadata["archives"].items():

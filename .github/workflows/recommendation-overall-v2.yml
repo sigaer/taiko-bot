@@ -1,0 +1,48 @@
+name: V2 overall Rating recommendation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'taiko_bot/overall_rating_*.py'
+      - 'taiko_bot/runtime/player/dimension_rec.py'
+      - 'taiko_bot/runtime/player/recommendation.py'
+      - 'tests/recommendation/dimension_v2.py'
+      - 'tests/recommendation/test_overall_rating*.py'
+      - 'scripts/recommendation_pilot/test_overall_rating.py'
+      - 'packages/sakura-taiko-core/**'
+      - 'packages/taiko-application/**'
+      - '.github/workflows/recommendation-overall-v2.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-scenarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install host and numerical dependencies
+        run: python -m pip install ./packages/sakura-taiko-contract ./packages/sakura-taiko-core ./packages/taiko-application ./packages/python-memory-runtime beautifulsoup4 pymysql ujson python-dotenv pillow fonttools requests matplotlib 'nonebot2[fastapi]>=2.4,<3' 'nonebot-adapter-onebot>=2.4,<3' 'nonebot-adapter-qq>=1.6,<2'
+      - name: Install public font for synthetic recommendation images
+        run: |
+          curl --fail --location --silent --show-error --retry 3 \
+            --output "${RUNNER_TEMP}/SourceHanSansCN-Medium.otf" \
+            https://github.com/adobe-fonts/source-han-sans/raw/2.004R/SubsetOTF/CN/SourceHanSansCN-Medium.otf
+          sudo install -m 644 "${RUNNER_TEMP}/SourceHanSansCN-Medium.otf" /usr/share/fonts/SourceHanSansCN-Medium.otf
+      - name: Check total-Rating scenarios and both hosts without production access
+        run: |
+          export QA_RUN_ID=overall-rating-ci
+          export QA_RUN_TMPDIR="${RUNNER_TEMP}/overall-rating-scratch"
+          export QA_EVIDENCE_DIR="${RUNNER_TEMP}/overall-rating-evidence"
+          mkdir -m 700 "$QA_RUN_TMPDIR" "$QA_EVIDENCE_DIR"
+          python -I -B scripts/recommendation_pilot/test_overall_rating.py unit
+          python -I -B scripts/recommendation_pilot/test_overall_rating.py center
+          python -I -B scripts/recommendation_pilot/test_overall_rating.py client
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2-overall-rating-synthetic
+          path: ${{ runner.temp }}/overall-rating-evidence/overall-rating-synthetic.png
+          if-no-files-found: error
+          retention-days: 14

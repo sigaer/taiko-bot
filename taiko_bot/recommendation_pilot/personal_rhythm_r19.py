@@ -1,8 +1,9 @@
 """Continuous, family-isolated rhythm residual associations for each model."""
 from statistics import median
-from .intelligence_r19 import GENERAL_FEATURES, family_summary, nearest, number, quantile, scales
+from .intelligence_r19 import GENERAL_FEATURES, family_summary, number, quantile, scales
 from .rhythm_features_r19 import RHYTHM_FEATURES
 from .residual_r19 import correction
+from .neighbor_index_r19 import NeighborIndex
 
 GROUPS = ('ordinary_16', 'continuous_12', 'continuous_24', 'mixed_12_24', 'other_mixed')
 
@@ -16,16 +17,18 @@ class RhythmProfile:
                 structure = rhythm.get(row['canonicalChartId'], {})
                 if not structure.get('eligibleForProfile') or not structure.get('features'):
                     continue
-                bias = correction(row, calibration.fit, calibration.scale, calibration.mode)
+                bias = correction(row, calibration.fit, calibration.scale, calibration.mode, index=calibration.fit_index)
                 if bias is None: continue
                 result.append(dict(row, features=dict(row['features'], **structure['features']),
                     adjustedResidual=row['normalizedResidual']-bias, groups=structure['groups']))
             return result
         self.train = observed(calibration.fit); self.audit = observed(calibration.audit)
         self.scale = scales(self.train, GENERAL_FEATURES+RHYTHM_FEATURES)
+        self.train_index = NeighborIndex(self.train, self.scale)
+        self.audit_index = NeighborIndex(self.audit, self.scale)
         radii = []
         for row in self.audit:
-            near = nearest(row, self.train, self.scale, 12)
+            near = self.train_index.nearest(row, 12)
             if len(near) >= 5: radii.append(near[4][0])
         self.radius = quantile(radii, .9)
 
@@ -63,8 +66,8 @@ class RhythmProfile:
         if not structure.get('eligibleForProfile') or not structure.get('features'):
             return dict(status='Unknown', reason='real_rhythm_features_unavailable', normalizedAdjustment=0, matches=[])
         item = dict(target, features=dict(target['features'], **structure['features']))
-        train = nearest(item, self.train, self.scale, 24)
-        audit = nearest(item, self.audit, self.scale, 24)
+        train = self.train_index.nearest(item, 24)
+        audit = self.audit_index.nearest(item, 24)
         if self.radius is None:
             return dict(status='Unknown', reason='rhythm_reference_insufficient', normalizedAdjustment=0, matches=[])
         train = [p for p in train if p[0] <= self.radius]

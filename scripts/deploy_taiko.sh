@@ -59,6 +59,8 @@ if [[ "$legacy_pid" != 0 ]]; then
 fi
 ln -s "$release" /opt/taiko-bot/current.next
 mv -T /opt/taiko-bot/current.next /opt/taiko-bot/current
+bridge_active=0
+if systemctl is-active --quiet taiko-viewer-bridge.service; then bridge_active=1; fi
 install -m 644 "$root/deploy/services/taiko-bot.service" /etc/systemd/system/
 if [[ "$bot_only" == 0 ]]; then
 install -m 644 "$root/deploy/services/taiko-public-api.service" /etc/systemd/system/
@@ -76,6 +78,12 @@ install -m 644 "$root/deploy/services/taiko-storage-maintenance.service" /etc/sy
 install -m 644 "$root/deploy/offline/taiko_admin_backup.cron" /etc/cron.d/taiko-admin-backup
 fi
 systemctl daemon-reload
+# This long-running reader imports the same Bot package. Switching the pointer
+# alone leaves its projection and contract code on the previous release.
+if [[ "$bridge_active" == 1 ]]; then
+  systemctl restart taiko-viewer-bridge.service
+  systemctl is-active --quiet taiko-viewer-bridge.service
+fi
 if [[ "$bot_only" == 0 ]]; then
 for service in taiko-public-api taiko-sync-receiver taiko-song-update; do
   systemctl restart "$service"

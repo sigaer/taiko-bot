@@ -1,4 +1,4 @@
-"""Prepare in memory; create targets only by consuming durable QQ acknowledgements."""
+"""Freeze delivery inputs and enroll scoped evidence; only QQ acknowledgements create targets."""
 from datetime import datetime
 import json
 
@@ -17,6 +17,8 @@ def prepare(grant, batch, action_ids):
     observations = evidence.capture_many(grant, {c['chartId'] for c in cards})
     fact_version = grant._batch.practice_fact_version(batch) if getattr(grant, '_batch', None) else None
     pool = candidates.list_candidates(grant, cards=cards, observations=observations, fact_version=fact_version)
+    if hasattr(grant, 'retain_practice'):
+        grant.retain_practice(observations)
     grant.verify()
     return dict(version=1, player=grant.player_id, source=grant.source, binding=grant.binding_observation,
                 batch=batch, actions=list(action_ids), publication=grant.publication_id, sequence=grant.sequence,

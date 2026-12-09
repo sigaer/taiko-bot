@@ -89,7 +89,7 @@ class ViewerReader:
             if batch_id is None:
                 result = sheet
             else:
-                if sheet.batch_id != batch_id:
+                if sheet.batch_id != batch_id or action_id not in sheet.action_ids:
                     raise ViewerReadError(404, 'ACTION_NOT_VISIBLE', 'No such current visible batch action.')
                 try:
                     result = store.viewer_detail(batch_id, action_id, grant=grant, eligible=eligible, evidence=evidence)

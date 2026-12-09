@@ -8,7 +8,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(ROOT), str(ROOT / 'tests/recommendation_pilot'), str(Path(__file__).parent)]
+sys.path[:0] = [str(ROOT), str(ROOT / 'packages/taiko-application/src'),
+               str(ROOT / 'tests/recommendation_pilot'), str(Path(__file__).parent)]
 # Exercise the unchanged Core source bundled at this exact candidate revision.
 spec = importlib.util.spec_from_file_location('sakura_taiko_core', ROOT / 'packages/sakura-taiko-core/core/__init__.py',
     submodule_search_locations=[str(ROOT / 'packages/sakura-taiko-core/core')])
@@ -116,6 +117,9 @@ if '--r19-only' in sys.argv:
 if '--r191-only' in sys.argv:
     patterns = ('test_acceptance_r191.py', 'test_intelligence_r19.py',
                 'test_baseline.py', 'test_actionability_r11.py')
+    sys.argv.append('--r18-only')
+if '--display-capacity-only' in sys.argv:
+    patterns = ('test_r3_display_capacity.py',)
     sys.argv.append('--r18-only')
 if '--report-only' not in sys.argv:
     for pattern in patterns:

@@ -148,21 +148,26 @@ class RuntimeVersionTests(unittest.TestCase):
         self.assertIsNone(_met(spec, item))
 
     def test_sixth_slot_survives_ack_reopen_settlement_and_rotation(self):
-        from taiko_bot.portfolio.display_capacity import VERSION
         w = self.world(empty=True)
         fx = self.fx
         pool = [training(i, explore=True) for i in range(1, 10)]
-        # Supply the frozen capacity, as a worker would for a sufficiently rich profile.
+        # An already acknowledged six-card legacy sheet must still settle all
+        # its goals, although every new selection now has at most four cards.
         def material():
             return dict(catalogRevision=revision(fx.songs), coreVersion='qa', cohortRevision='qa',
                         modelVersions={'facts': r3_facts.VERSION}, scoringAssumption={}, candidatePool=pool,
-                        policyVersion=policy.R3, displayPolicy=dict(version=VERSION, limit=6))
+                        policyVersion=policy.R3, displayPolicy=dict(version='display-r3.2', limit=6))
         def offer(**options):
             return fx.store.query(fx.publication['commitId'], digest(fx.current), fx.current, material,
                                   sequence=fx.publication['sequence'], policy_version=policy.R3,
                                   material_key='six', **options)
         batch = offer()
-        ids = list(project_bot(batch).action_ids)
+        ids = [a['actionId'] for a in pool[:6]]
+        with fx.store._transaction() as db:
+            state = json.loads(db.execute('SELECT state FROM batches WHERE id=?', (batch['batchId'],)).fetchone()[0])
+            state.update(displayIds=ids, assignedIds=sorted(set(state['assignedIds']) | set(ids)))
+            db.execute('UPDATE batches SET state=? WHERE id=?', (json.dumps(state), batch['batchId']))
+        batch = dict(batch, displayActions=pool[:6])
         self.assertEqual(len(ids), 6)
         self.assertIsNone(fx.store.held_sheet())
         w.deliver()
@@ -178,6 +183,7 @@ class RuntimeVersionTests(unittest.TestCase):
         w.now += 20
         w.publish(w.now)
         next_batch = offer(operation='rotate', previous_families=[a['family'] for a in batch['displayActions']])
+        self.assertLessEqual(len(project_bot(next_batch).action_ids), 4)
         self.assertNotEqual(batch['batchId'], next_batch['batchId'])
         self.assertEqual(fx.store.held_receipt(), receipt)
         settle_for_sheet(fx.reader, fx.actor, fx.player, w.engine, w.now)
@@ -196,6 +202,30 @@ class RuntimeVersionTests(unittest.TestCase):
                                         "WHERE slot IS NOT NULL").fetchone()[0], 1)
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchone(), ('ok',))
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
+    def test_bot_acknowledges_only_four_of_six_viewer_cards(self):
+        from taiko_bot.makina.sheet_delivery import prepare
+        from taiko_bot.portfolio.display_capacity import VERSION
+        w = self.world(empty=True)
+        fx = self.fx
+        pool = [training(i, explore=True) for i in range(1, 10)]
+        batch = fx.store.query(fx.publication['commitId'], digest(fx.current), fx.current,
+            lambda: dict(catalogRevision=revision(fx.songs), coreVersion='qa', cohortRevision='qa',
+                         modelVersions={'facts': r3_facts.VERSION}, scoringAssumption={}, candidatePool=pool,
+                         policyVersion=policy.R3, displayPolicy=dict(version=VERSION, limit=6)),
+            sequence=fx.publication['sequence'], policy_version=policy.R3, material_key='shared-six')
+        self.assertEqual(len(batch['displayActions']), 6)
+        ids = list(project_bot(batch).action_ids)
+        self.assertEqual(len(ids), 4)
+        with fx.reader.grant(fx.actor) as grant:
+            context = prepare(grant, batch['batchId'], ids)
+            self.assertEqual({s['action']['actionId'] for s in context['pool']}, set(ids))
+            grant._batch.deliver(batch['batchId'], ids, record_sheet=True, growth=context, timestamp=iso(w.now))
+        sync_sheet_delivery(fx.reader, fx.actor, fx.player, w.engine, w.now)
+        self.assertEqual(json.loads(fx.store.held_receipt()['actions']), ids)
+        with sqlite3.connect(w.path) as db:
+            actual = {row[0] for row in db.execute('SELECT DISTINCT action FROM practice_target_exposure')}
+        self.assertEqual(actual, set(ids))
 
     def test_public_and_local_practice_recover_settle_and_display_from_verified_play(self):
         w = self.world(empty=True)

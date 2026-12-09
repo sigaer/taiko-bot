@@ -13,7 +13,7 @@ from .weekly_budget import ensure_week
 
 
 def version(grant):
-    return encode([publication(grant), grant.binding_observation])
+    return encode([publication(grant), grant.binding_observation, 'durable-goals/2'])
 
 
 def cursor(conn, player):
@@ -30,7 +30,7 @@ def _archive_scope(grant):
     view = getattr(grant, '_view', None)
     if not view:
         return ''
-    paths = [view.store.commits, view.store.objects]
+    paths = [view.store.commits, view.store.objects, view.store.base / 'practice-evidence.sqlite3']
     if grant._batch:
         paths.append(grant._batch.path)
     if grant._makina_root and grant.source == 'hiroba':
@@ -62,6 +62,12 @@ def receive(conn, grant, now):
     # independent goal replay queue survives a crash before the next settlement.
     adopt(conn, grant, now)
     added = recover(conn, grant, now)
+    if hasattr(grant, 'retain_practice'):
+        charts = {row[0] for row in conn.execute(
+            "SELECT json_extract(spec,'$.chart') FROM practice_target WHERE player=? "
+            "AND status IN ('offered','accepted','completed')", (grant.player_id,))}
+        if charts:
+            grant.retain_practice(charts)
     conn.executemany('INSERT INTO practice_pending_goal VALUES(?,?)',
                      ((grant.player_id, number) for number in added))
 

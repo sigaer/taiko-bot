@@ -145,6 +145,59 @@ class RecommendationRenderer(RenderResources):
             draw, (text_x, text_y), text, font=font, fill=fill
         )
 
+    def _columns(self):
+        return [
+            ("难度", 96),
+            ("ID", 92),
+            ("星级", 92),
+            ("曲名", 440),
+            ("未游玩", 112),
+            ("谱面指标", 150),
+            ("用户中位数", 150),
+            ("指标偏差", 170),
+            ("精度", 150),
+            ("推荐指数", 156),
+        ]
+
+    def _row_values(self, row, *, title_text, star_text, recommend_index):
+        song_id = int(row.get("song_id", 0) or 0)
+        is_unplayed = bool(row.get("is_unplayed", False))
+        deviation = float(row.get("indicator_deviation_percent", 0.0) or 0.0) * 100.0
+        accuracy = float(row.get("accuracy", 0.0) or 0.0) * 100.0
+        song_indicator = float(row.get("song_indicator", 0.0) or 0.0)
+        reference_indicator = float(row.get("reference_indicator", 0.0) or 0.0)
+        return [
+            str(song_id or "-"),
+            str(star_text),
+            title_text,
+            "是" if is_unplayed else "否",
+            f"{song_indicator:.2f}",
+            f"{reference_indicator:.2f}",
+            f"{deviation:+.2f}%",
+            "-" if is_unplayed else f"{accuracy:.2f}%",
+            f"{recommend_index:.1f}",
+        ]
+
+    def _cell_color(self, col_offset, *, deviation, recommend_index, is_unplayed):
+        if col_offset == 6:
+            if deviation < 0:
+                return (32, 116, 85, 255)
+            elif deviation > 0:
+                return (146, 67, 67, 255)
+            else:
+                return (59, 62, 66, 248)
+        elif col_offset == 8:
+            if recommend_index >= 80:
+                return (32, 116, 85, 255)
+            elif recommend_index >= 60:
+                return (126, 91, 31, 255)
+            else:
+                return (146, 67, 67, 255)
+        elif col_offset == 4 and is_unplayed:
+            return (52, 92, 148, 255)
+        else:
+            return (59, 62, 66, 248)
+
     def _render(self):
         recs = self.context.recommendations
         title = self.context.title
@@ -201,18 +254,7 @@ class RecommendationRenderer(RenderResources):
         header_font = self._load_font(font_path, 24)
         row_font = self._load_font(font_path, 24)
         value_font = self._load_font(font_path, 22)
-        cols = [
-            ("难度", 96),
-            ("ID", 92),
-            ("星级", 92),
-            ("曲名", 440),
-            ("未游玩", 112),
-            ("谱面指标", 150),
-            ("用户中位数", 150),
-            ("指标偏差", 170),
-            ("精度", 150),
-            ("推荐指数", 156),
-        ]
+        cols = self._columns()
         col_starts: List[int] = []
         cursor_x = panel_x + 2
         for _, col_width in cols:
@@ -342,17 +384,8 @@ class RecommendationRenderer(RenderResources):
             reference_indicator = float(row.get("reference_indicator", 0.0) or 0.0)
             raw_score = float(row.get("recommend_score", 0.0) or 0.0)
             recommend_index = (score_max - raw_score) / score_denominator * 100.0
-            cell_values = [
-                str(song_id or "-"),
-                str(star_text),
-                title_text,
-                "是" if is_unplayed else "否",
-                f"{song_indicator:.2f}",
-                f"{reference_indicator:.2f}",
-                f"{deviation:+.2f}%",
-                "-" if is_unplayed else f"{accuracy:.2f}%",
-                f"{recommend_index:.1f}",
-            ]
+            cell_values = self._row_values(row, title_text=title_text,
+                star_text=star_text, recommend_index=recommend_index)
             for col_offset, value in enumerate(cell_values, start=1):
                 cell_x = col_starts[col_offset]
                 cell_w = cols[col_offset][1]
@@ -362,24 +395,8 @@ class RecommendationRenderer(RenderResources):
                         draw, box, value, font=row_font, fill=(44, 49, 53, 245)
                     )
                     continue
-                if col_offset == 6:
-                    if deviation < 0:
-                        fill_color = (32, 116, 85, 255)
-                    elif deviation > 0:
-                        fill_color = (146, 67, 67, 255)
-                    else:
-                        fill_color = (59, 62, 66, 248)
-                elif col_offset == 8:
-                    if recommend_index >= 80:
-                        fill_color = (32, 116, 85, 255)
-                    elif recommend_index >= 60:
-                        fill_color = (126, 91, 31, 255)
-                    else:
-                        fill_color = (146, 67, 67, 255)
-                elif col_offset == 4 and is_unplayed:
-                    fill_color = (52, 92, 148, 255)
-                else:
-                    fill_color = (59, 62, 66, 248)
+                fill_color = self._cell_color(col_offset, deviation=deviation,
+                    recommend_index=recommend_index, is_unplayed=is_unplayed)
                 self._draw_cell_text(
                     draw,
                     box,

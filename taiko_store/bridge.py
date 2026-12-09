@@ -14,6 +14,7 @@ from datetime import datetime
 
 from .publication import PublicationStore, PublicationError
 from .retention import SCORE_EVIDENCE_GENERATIONS
+from .score_baseline import ensure_legacy_history_baseline
 
 MAX_MESSAGE_BYTES = 32 * 1024**2
 
@@ -109,8 +110,10 @@ def main():
                     staged[key] = None
                     send({"staged": True})
                 elif method == "publish":
-                    before = store.view()
                     has_current = staged.get('current') is not None
+                    if has_current and message.get("replaceHistory") is not True:
+                        ensure_legacy_history_baseline(store)
+                    before = store.view()
                     view = store.publish(staged, replace_history=message.get("replaceHistory") is True,
                                          transaction_id=message.get("transactionId"))
                     staged.clear()

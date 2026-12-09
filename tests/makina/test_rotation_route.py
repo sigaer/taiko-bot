@@ -279,6 +279,25 @@ class RotationRoute(unittest.TestCase):
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM mission').fetchone()[0], 0)
             self.assertEqual(conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity').fetchone()[0], 9)
 
+    def test_repeated_training_goal_needs_a_new_play_after_each_delivered_sheet(self):
+        from experience import World
+        world = self.native_world(pool=[World.pool()[4]])
+        self.call('query')
+        world.play()
+        self.current, self.publication = world.fx.current, world.fx.publication
+        self.call('rotate')
+        self.assertTrue(any(c.done for s in self.rendered[-2].sections for c in s.cards))
+        previous = world.engine.rebuild(world.fx.player)
+        for _ in range(3):
+            world.now += 60
+            self.call('rotate')
+            self.assertFalse(any(s.cards for s in self.rendered[-2].sections))
+            self.assertEqual(world.engine.rebuild(world.fx.player), previous)
+        world.play()
+        self.current, self.publication = world.fx.current, world.fx.publication
+        self.call('rotate')
+        self.assertTrue(any(c.done for s in self.rendered[-2].sections for c in s.cards))
+
     def test_failed_new_sheet_creates_no_targets_baselines_or_fake_receipt(self):
         world = self.native_world()
         asyncio.run(world.command('我的Makina'))

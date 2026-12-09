@@ -30,6 +30,25 @@ def choose(pool, capacity=None, **state):
 
 
 class DisplayCapacityTests(TestCase):
+    def test_four_card_transport_does_not_change_the_complete_shared_selection(self):
+        from copy import deepcopy
+        from taiko_bot.portfolio.presentation import project_bot, project_held, project_viewer
+        from taiko_bot.portfolio.viewer_contract import snapshot
+        pool = [action(module, i + 20 * j) for j, module in enumerate(QUOTAS) for i in range(1, 7)]
+        selected = choose(pool, 6)
+        batch = dict(batchId='frozen', displayActions=selected, displayPolicy=dict(limit=6))
+        original = deepcopy(batch)
+        self.assertEqual(Counter(a['module'] for a in selected), dict.fromkeys(QUOTAS, 6))
+        viewer = snapshot(project_viewer(batch))
+        self.assertEqual({m: len(rows) for m, rows in viewer['modules'].items()}, dict.fromkeys(QUOTAS, 4))
+        for shown in (project_bot(batch), project_held(batch, {})):
+            self.assertEqual(len(shown.action_ids), 16)
+            self.assertTrue(all(len(section.cards) == 4 for section in shown.sections))
+        self.assertEqual(snapshot(project_viewer(batch)), viewer)
+        self.assertEqual(batch, original)
+        settled = project_held(batch, {a['actionId']: dict(state='achieved') for a in selected}, settlement=True)
+        self.assertEqual(sum(len(section.cards) for section in settled.sections), 24)
+
     def test_bands(self):
         for n, limit in [(0,4),(9,4),(29,4),(30,5),(51,5),(59,5),(60,6),(115,6),(178,6)]:
             with self.subTest(n=n):

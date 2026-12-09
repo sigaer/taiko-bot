@@ -4,7 +4,7 @@ import json
 
 from . import candidates, evidence
 from .settlement_inputs import read_histories
-from .continuous_evidence import achievement, after_start, attendance, growth_facts
+from .continuous_evidence import achievement, after_start, attendance, endpoint_attendance, growth_facts
 from .continuous_targets import rows, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
 from .reward_weeks import week_start
@@ -68,12 +68,17 @@ def _recover_goals(conn, grant, now, recovered, targets, histories):
 
 
 def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous, samples,
-             confirmed, credited, changed_weeks):
+             confirmed, credited, changed_weeks, *, endpoints=False):
     for current in samples:
-        play = attendance(previous, current, started_at, now)
+        play = (endpoint_attendance if endpoints else attendance)(previous, current, started_at, now)
+        if play is not None and endpoints:
+            play = dict(play, evidence='durable_source_endpoints')
         if play is not None:
             play_spec = _play_spec(goals, previous, current, play)
-            play_event = _event(conn, grant, None, 'play', play_spec, play, now, previous, current)
+            existing_play = endpoints and conn.execute(
+                "SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play'",
+                (grant.player_id, chart, current['publication'])).fetchone()
+            play_event = None if existing_play else _event(conn, grant, None, 'play', play_spec, play, now, previous, current)
             behaviors = {play_spec['behavior_category']}
             if play_event is not None:
                 confirmed.add((chart, current['publication']))
@@ -82,7 +87,7 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
                 activity(conn, grant.player_id, play['reward_week'] if play['reward_week'] is not None else week_start(now),
                          'PracticeVerified', now, '已核验真实练习，奖励以独立周账本为准',
                          encode(dict(event=play_event['id'], reward_week=play['reward_week'], spec=play_spec)))
-            for kind, spec, proof in growth_facts(play_spec, previous, current, started_at, play):
+            for kind, spec, proof in (() if existing_play else growth_facts(play_spec, previous, current, started_at, play)):
                 _event(conn, grant, None, kind, spec, proof, now, previous, current)
                 if proof['reward_week'] == play['reward_week']:
                     behaviors.add(spec['behavior_category'])
@@ -199,5 +204,10 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, p
                             confirmed, credited, changed_weeks)
         conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                      (encode(previous), grant.player_id, chart))
+    # Permanent target baselines remain usable after live receipt GC, cursor
+    # reanchoring, delayed acknowledgements and upgrades from the old engine.
+    from .endpoint_recovery import recover
+    recover(conn, grant, now, rules, policy, by_chart, latest, _consume, _event,
+            confirmed, credited, changed_weeks)
     award_weeks(conn, grant, now, rules, changed=changed_weeks, since=award_since)
     return dict(confirmed=len(confirmed), credited=credited)

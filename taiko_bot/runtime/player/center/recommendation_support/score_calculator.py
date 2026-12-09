@@ -92,6 +92,7 @@ def generate_recommend_image(
     left_margin: float = 0.012,
     top_margin_axes: float = 0.975,
     max_rows: Optional[int] = None,  # 可选：限制最多显示多少行（例如 30）
+    overall: bool = False,
 ) -> BytesIO:
     _ = (
         dpi,
@@ -111,6 +112,7 @@ def generate_recommend_image(
         user_id=user_id,
         userdata=userdata,
         font_path=font_path,
+        overall=overall,
     )
 
 def recommend_songs(all_stats, songs_cfg, const_table, best_key="rating", limit=20):

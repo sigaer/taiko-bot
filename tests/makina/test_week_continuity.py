@@ -326,14 +326,15 @@ class WeekContinuityTests(unittest.TestCase):
         self.play()
         raw = archive.read_bytes()
         archive.unlink()
-        self.assertFalse(self.sheet())
+        self.assertTrue(self.sheet())  # durable endpoints already prove the latest play
+        before = self.sql('SELECT * FROM reward ORDER BY id')
         self.assertGreater(self.sql('SELECT COUNT(*) FROM practice_evidence_gap')[0][0], 0)
         with patch.object(w.engine.ledger, 'transaction', side_effect=AssertionError('unchanged archive retried')):
-            self.assertFalse(self.sheet())
+            self.assertTrue(self.sheet())
         archive.write_bytes(raw)
         self.assertTrue(self.sheet())
         self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_evidence_gap'), [(0,)])
-        self.assertEqual(self.sql("SELECT COUNT(*) FROM practice_event WHERE kind='play'"), [(18,)])
+        self.assertEqual(self.sql('SELECT * FROM reward ORDER BY id'), before)
         self.assertEqual(self.slots(), [(self.first_week, 9)])
 
     def test_budget_and_events_are_immutable(self):
@@ -400,18 +401,19 @@ class WeekContinuityTests(unittest.TestCase):
         self.sheet()
         self.assertEqual(self.slots(), [(self.first_week, 9), (self.first_week+WEEK, 9)])
 
-    def test_unavailable_history_chain_reanchors_without_reward(self):
+    def test_unavailable_history_chain_recovers_durable_endpoints_once(self):
         from taiko_bot.makina.native import NativeGrant
         self.world()
         self.sheet()
         self.play()
         self.play()
         with patch.object(NativeGrant, 'evidence_series', return_value=None):
-            self.assertFalse(self.sheet())
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM practice_event'), [(0,)])
-        self.assertEqual(self.sql('SELECT COUNT(*) FROM reward'), [(0,)])
+            self.assertTrue(self.sheet())
+        self.assertGreater(self.sql("SELECT COUNT(*) FROM practice_target WHERE status='completed'")[0][0], 0)
+        before = self.sql('SELECT * FROM reward ORDER BY id')
         self.play()
-        self.assertTrue(self.sheet())
+        self.sheet()
+        self.assertEqual(self.sql('SELECT * FROM reward ORDER BY id'), before)
 
     def test_default_engine_is_continuous_even_with_a_retired_model_env(self):
         w = self.world()

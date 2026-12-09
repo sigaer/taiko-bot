@@ -105,6 +105,7 @@ def render_recommend_image_bytes(
     userdata: Dict[str, Any] | None = None,
     assets_base: str | Path = BASE / "assets",
     font_path: str | None = DEFAULT_PROGRESS_FONT_PATH,
+    overall: bool = False,
 ) -> io.BytesIO:
     font_path = font_path or DEFAULT_PROGRESS_FONT_PATH
     userdata = userdata or {}
@@ -120,7 +121,11 @@ def render_recommend_image_bytes(
             title=title,
             subtitle=subtitle,
         )
-        return RecommendationRenderer(context).render()
+        renderer = RecommendationRenderer
+        if overall:
+            from taiko_bot.overall_rating_render import OverallRatingRenderer
+            renderer = OverallRatingRenderer
+        return renderer(context).render()
     finally:
         profile_panel.close()
 

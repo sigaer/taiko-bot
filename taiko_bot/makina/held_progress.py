@@ -7,9 +7,9 @@ import sqlite3
 
 from taiko_bot.runtime.request_timing import phase, trace_sqlite
 
-from . import candidates, receipt_goals
+from . import candidates, receipt_goals, sheet_evidence
 from .continuous_targets import key
-from .practice_progress import advance_rows, attach_facts, projection
+from .practice_progress import advance_rows, projection
 from .reward_weeks import week_start
 from .weekly_budget import week_value
 
@@ -32,24 +32,14 @@ def _targets(conn, grant, receipt, ids, context, now):
         return result
     by_key = {row['goal_key']: row for row in result}
     marks = ','.join('?' for _ in by_key)
-    persisted = []
     for found in conn.execute(f'SELECT * FROM practice_target WHERE player=? AND goal_key IN ({marks})',
                               (grant.player_id, *by_key)):
         row = by_key[found['goal_key']]
-        # The same goal can appear on multiple sheets. Its frozen baseline
-        # and original start survive a later exposure.
-        row.update(dict(found))
-        row['spec'] = json.loads(row['spec'])
-        persisted.append(row)
-    attach_facts(conn, grant.player_id, week_start(now), persisted)
-    if persisted and conn.execute("SELECT 1 FROM sqlite_master WHERE name='practice_pending_goal'").fetchone():
-        pending = {item[0] for item in conn.execute('SELECT target FROM practice_pending_goal WHERE player=?',
-                                                    (grant.player_id,))}
-        for row in persisted:
-            if row['id'] in pending:
-                row['observation'] = row['baseline']
-    # A newly delivered target may have no Makina row yet. Its observation
-    # must start at its delivery baseline, even if that chart already paid.
+        # Continuous goals retain their original baselines in the ledger.
+        # This sheet owns its delivery baseline and must prove new attendance.
+        if found['status'] in ('invalid', 'abandoned', 'replaced'):
+            row['status'] = found['status']
+    sheet_evidence.attach(conn, grant, result, now)
     slots = dict(conn.execute('SELECT chart,slot FROM weekly_reward_opportunity WHERE player=? AND week=?',
                               (grant.player_id, week_start(now))))
     for row in result:

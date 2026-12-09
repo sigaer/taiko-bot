@@ -2,15 +2,17 @@
 from statistics import median
 from .intelligence_r19 import (GENERAL_FEATURES, bucket, family_summary, metrics,
                                nearest, number, quantile, scales)
+from .neighbor_index_r19 import NeighborIndex
 
 
-def correction(target, training, scale, mode):
+def correction(target, training, scale, mode, *, index=None):
     usable = [r for r in training if r['familyId'] != target['familyId'] and r.get('valid')]
     if mode == 'identity':
         return 0.0
     if mode == 'global':
         return family_summary(usable)['median']
-    neighbors = nearest(target, usable, scale, int(mode.split('-')[1]))
+    limit = int(mode.split('-')[1])
+    neighbors = index.nearest(target, limit) if index is not None else nearest(target, usable, scale, limit)
     return median(r['normalizedResidual'] for _, r, _ in neighbors) if len(neighbors) >= 5 else None
 
 
@@ -23,11 +25,12 @@ class ResidualCalibration:
         self.select = [r for r in self.rows if bucket(r['familyId'], 'r19-calibration-role', 5) == 3]
         self.audit = [r for r in self.rows if bucket(r['familyId'], 'r19-calibration-role', 5) == 4]
         self.scale = scales(self.fit, GENERAL_FEATURES)
+        self.fit_index = NeighborIndex(self.fit, self.scale)
         self.selection = {}
         for mode in ('identity', 'global', 'local-12', 'local-24', 'local-48'):
             errors = []
             for row in self.select:
-                bias = correction(row, self.fit, self.scale, mode)
+                bias = correction(row, self.fit, self.scale, mode, index=self.fit_index)
                 if bias is not None:
                     errors.append(dict(row, absoluteError=abs(row['normalizedResidual']-bias)))
             summary = family_summary(errors, 'absoluteError')
@@ -37,7 +40,7 @@ class ResidualCalibration:
         self.mode = min(eligible)[2] if eligible else 'identity'
         self.errors = []
         for row in self.audit:
-            bias = correction(row, self.fit, self.scale, self.mode)
+            bias = correction(row, self.fit, self.scale, self.mode, index=self.fit_index)
             if bias is not None:
                 self.errors.append(dict(row, adjustedResidual=row['normalizedResidual']-bias,
                                         bias=bias, absoluteError=abs(row['normalizedResidual']-bias)))
@@ -45,8 +48,9 @@ class ResidualCalibration:
         self.thresholds = dict(strongError=quantile(absolute, .5), poorError=quantile(absolute, .75))
         # OOD boundary is learned from distances of genuinely separate audit families.
         distances = []
+        self.error_index = NeighborIndex(self.errors, self.scale)
         for row in self.errors:
-            near = nearest(row, self.errors, self.scale, 12)
+            near = self.error_index.nearest(row, 12)
             if len(near) >= 5:
                 distances.append(near[min(4, len(near)-1)][0])
         self.radius = quantile(distances, .95)
@@ -62,7 +66,7 @@ class ResidualCalibration:
             notSuccessProbability=True)
 
     def apply(self, target):
-        near = nearest(target, self.errors, self.scale, 24)
+        near = self.error_index.nearest(target, 24)
         families = len(near)
         base = dict(status='unknown', familyCount=families, selectedMode=self.mode,
             correctedPB=None, interval=None, medianAbsoluteNormalizedError=None,
@@ -76,7 +80,7 @@ class ResidualCalibration:
         if (len({r['familyId'] for r in self.fit}) < 5 or families < 5
                 or self.radius is None or near[min(4, families-1)][0] > self.radius):
             base['reason'] = 'independent_residual_families_or_similarity_insufficient'; return base
-        bias = correction(target, self.fit, self.scale, self.mode)
+        bias = correction(target, self.fit, self.scale, self.mode, index=self.fit_index)
         if bias is None:
             base['reason'] = 'calibration_fit_insufficient'; return base
         errors = [r['adjustedResidual'] for _, r, _ in near]
