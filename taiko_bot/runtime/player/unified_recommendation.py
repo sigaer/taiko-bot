@@ -17,9 +17,11 @@ from taiko_store.publication import PublicationError
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
 from taiko_bot.portfolio.monitor import PublicationMonitor
-from taiko_bot.portfolio.presentation import parse_request, project_bot, project_held, render_image
+from taiko_bot.portfolio.presentation import (
+    named, parse_request, player_name, project_bot, project_held, render_image,
+)
 from taiko_bot.portfolio.publications import catch_up
-from taiko_bot.portfolio.service import query
+from taiko_bot.portfolio.service import interactive, query
 from ..request_timing import measured, phase
 from taiko_bot.makina.native import NativeReadError
 from . import entry
@@ -135,13 +137,15 @@ def _visible_scores(private, held):
 
 @measured("recommendation.held_progress")
 def _held_progress(actor, player, root, userdata, songs, held):
+    """The held goals' standing, and the player's name from the same authorized read."""
     state = _makina_state(actor)
     if state is None:
-        return {}
+        return {}, ''
     from taiko_bot.makina.held_progress import read
     reader = _makina_reader(root, userdata, songs, state)
     with reader.grant(actor) as grant:
         grant.verify(player)
+        name = player_name(grant.current)
         facts = read(grant, state / 'growth.sqlite3', held['batchId'],
                      [a['actionId'] for a in held['displayActions']], int(time()))
         # Old deliveries can predate domain receipts. Their standing comes from
@@ -151,7 +155,7 @@ def _held_progress(actor, player, root, userdata, songs, held):
             from taiko_bot.makina.evidence import _complete_counters, capture_many
             observed = capture_many(grant, {a['chart_id'] for a in missing})
             facts.update(_current_values([a for a in missing if _complete_counters(observed[a['chart_id']])], observed))
-        return facts
+        return facts, name
 
 
 def _prepare_makina(actor, player, root, userdata, songs, batch, ids):
@@ -219,18 +223,22 @@ async def _handle(operation, private, provider, matcher, event, monitor):
             with phase("recommendation.restore_sheet"):
                 held = batches.held_sheet()
             if held is not None:
-                facts = (_held_progress(actor, player, root, userdata, songs, held) if _makina_state(actor)
-                         else _visible_scores(private, held))
-                return project_held(held, facts), None
+                # An owner's held read skips decoding scores in the provider; the
+                # Makina grant has them. Visitors always carry decoded scores.
+                facts, name = (_held_progress(actor, player, root, userdata, songs, held) if _makina_state(actor)
+                               else (_visible_scores(private, held), player_name(private.current)))
+                return named(project_held(held, facts), name), None
         if not owner:
             return None, None
         if private.current is None or provider.recommendation_observed_at is None:
             raise ValueError('missing scores for new sheet')
         current = thaw(private.current)
-        catch_up(root, userdata, songs, player, through=publication['sequence'])
-        batch = query(root, player, publication, current, songs, provider.recommendation_observed_at,
-                      operation=operation, verify=verify, previous_families=previous_families)
-        return project_bot(batch), batch['batchId']
+        # The player is waiting: any cold build here goes ahead of background catch-up.
+        with interactive():
+            catch_up(root, userdata, songs, player, through=publication['sequence'])
+            batch = query(root, player, publication, current, songs, provider.recommendation_observed_at,
+                          operation=operation, verify=verify, previous_families=previous_families)
+        return named(project_bot(batch), player_name(current)), batch['batchId']
 
     if owner and operation == 'rotate':
         try:
@@ -238,8 +246,8 @@ async def _handle(operation, private, provider, matcher, event, monitor):
                 verify()
                 held = batches.held_sheet() or dict(displayActions=[])
                 paid = _settle_makina(actor, player, root, userdata, songs)
-                facts = _held_progress(actor, player, root, userdata, songs, held) if held['displayActions'] else {}
-                return (project_held(held, facts, paid=paid, settlement=True),
+                facts = _held_progress(actor, player, root, userdata, songs, held)[0] if held['displayActions'] else {}
+                return (named(project_held(held, facts, paid=paid, settlement=True), player_name(private.current)),
                         frozenset(action['family'] for action in held['displayActions']))
             previous, previous_families = await asyncio.to_thread(previous_result)
             with phase("recommendation.render"):
