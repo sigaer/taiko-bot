@@ -1,4 +1,5 @@
 """Compact Bot sheets and detailed, initially collapsed Viewer cards."""
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 import re
 
@@ -8,7 +9,9 @@ from .contracts import QUOTAS
 from .sheet_image import render_image
 from taiko_bot.practice_status import label, reached
 
-__all__ = ['parse_request', 'project_bot', 'project_viewer', 'project_settlement', 'render_image']
+__all__ = ['named', 'parse_request', 'player_name', 'project_bot', 'project_viewer', 'project_settlement',
+           'render_image']
+NAME_LIMIT = 32
 
 
 @dataclass(frozen=True)
@@ -76,10 +79,25 @@ class BotSection(Section):
 @dataclass(frozen=True)
 class BotSheet(Sheet):
     settlement: bool = False
+    player: str = ''  # in-game name printed in the banner, so sheets in one chat can be told apart
 
     @property
     def action_ids(self):
         return () if self.settlement else tuple(card.action_id for section in self.sections for card in section.cards if not card.done)
+
+
+def player_name(userdata):
+    """The in-game name other score images show; empty when the scores carry none."""
+    profile = userdata.get('profile') if isinstance(userdata, Mapping) else None
+    if not isinstance(profile, Mapping):
+        return ''
+    costume = profile.get('gameCostume')
+    name = (costume.get('mydon_name') if isinstance(costume, Mapping) else None) or profile.get('mydon_name')
+    return _text(name)[:NAME_LIMIT] if isinstance(name, str) else ''
+
+
+def named(sheet, name):
+    return replace(sheet, player=name) if name else sheet
 
 
 def _crown_goal(goal):

@@ -1,6 +1,10 @@
 """Selection-time material identity. Held-sheet reads never consult the policy."""
+from functools import lru_cache
+import gzip
+from hashlib import sha256
 import os
 from pathlib import Path
+import zlib
 
 from .acceptance import digest
 from .display_capacity import VERSION as DISPLAY_VERSION
@@ -21,7 +25,7 @@ def selected():
 
 
 def material_key(root, player, songs):
-    """Cheap revision stamps cover the mutable inputs of the isolated worker."""
+    """Content revisions cover the mutable inputs of the isolated worker."""
     from sakura_taiko_core import __version__
     from taiko_bot.recommendation_pilot.scoring_r18 import ROLL_SPEED_IPS
     from .r3_facts import VERSION as facts_version
@@ -38,11 +42,33 @@ def material_key(root, player, songs):
 
     def revision(path):
         try:
-            return stamp(path)
+            return content_revision(path, stamp(path))
         except FileNotFoundError:
             return None
     return digest([R3, __version__, ROLL_SPEED_IPS, facts_version, PB_MODEL, DISPLAY_VERSION, FOUNDATION_VERSION,
                    [(str(path), revision(path)) for path in paths]])
+
+
+@lru_cache(maxsize=64)
+def content_revision(path, file_stamp):
+    """What the worker reads, hashed once per file version.
+
+    The daily catalog jobs rewrite these files even when nothing changed, which
+    gives them a new inode and mtime. Keying on content keeps the frozen pool, so
+    a rewrite alone no longer forces every player through a cold rebuild.
+    Gzip headers carry a write time, so compressed inputs hash their payload.
+    """
+    hasher = sha256()
+    try:
+        with (gzip.open if path.suffix == '.gz' else open)(path, 'rb') as stream:
+            for block in iter(lambda: stream.read(1 << 20), b''):
+                hasher.update(block)
+    except FileNotFoundError:
+        raise
+    except (OSError, EOFError, zlib.error):
+        # An unreadable file keeps the old behaviour: any rewrite changes the key.
+        return ['unreadable', list(file_stamp)]
+    return 'sha256:' + hasher.hexdigest()
 
 
 def current_evidence(pool, selected_at):

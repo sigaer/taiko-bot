@@ -219,6 +219,26 @@ class RotationRoute(unittest.TestCase):
         with sqlite3.connect(world.path) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM weekly_reward_opportunity').fetchone()[0], 0)
 
+    def test_every_sheet_names_its_player(self):
+        self.current = dict(self.current, profile=dict(gameCostume=dict(mydon_name='鼓手 A')))
+        self.seed()
+        self.call('query')
+        self.call('rotate')
+        self.call('query', owner=False)
+        self.assertEqual([(s.settlement, s.player) for s in self.rendered],
+                         [(False, '鼓手 A'), (True, '鼓手 A'), (False, '鼓手 A'), (False, '鼓手 A')])
+
+    def test_native_held_sheet_names_its_player_from_the_lease(self):
+        world = self.native_world()
+        publish = world.fx.publish
+        world.fx.publish = lambda payload, *args, **kw: publish(
+            dict(payload, profile=dict(gameCostume=dict(mydon_name='鼓手 B'))), *args, **kw)
+        world.publish(world.now - 20)
+        self.current, self.publication = world.fx.current, world.fx.publication
+        self.call('query')
+        self.call('query')  # held: the provider skipped decoding, the native lease has the name
+        self.assertEqual([s.player for s in self.rendered], ['鼓手 B', '鼓手 B'])
+
     def test_generated_but_unsent_rotation_and_makina_page_do_not_become_last_sheet(self):
         from taiko_bot.portfolio.sheet_history import last
         batch, ids = self.seed()

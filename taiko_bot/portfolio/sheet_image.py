@@ -28,6 +28,7 @@ INSET = 10  # air between a banner or the panel edge and its first or last row
 PANEL_WIDTH = WIDTH - 2 * MARGIN
 RADIUS, EDGE = 30, 5
 TAG_WIDTH, TITLE_GAP = 130, 22
+NAME_SIZES = (34, 30, 26)
 PAGE, PAPER = (255, 241, 196), (255, 253, 248)
 RULE = (*TEXT_MAIN, 30)
 ADVANCE = '#2B9A58'
@@ -409,8 +410,17 @@ def render_image(sheet, *, assets=None):
         draw = ImageDraw.Draw(image, 'RGBA')
         image.paste(_pattern(assets, 'original-bg', (WIDTH, HEADER), '#FF7A33'))
         draw.rectangle((0, HEADER - EDGE, WIDTH, HEADER - 1), fill=BLACK)
-        _write(draw, WIDTH / 2, (HEADER - EDGE) / 2, '推荐歌曲 · 结算' if getattr(sheet, 'settlement', False) else '推荐歌曲', _load_font(display, 70 if getattr(sheet, 'settlement', False) else 84, 0, version), WHITE,
-               align='centre', stroke=6)
+        settlement, player = getattr(sheet, 'settlement', False), getattr(sheet, 'player', '')
+        title = '推荐歌曲 · 结算' if settlement else '推荐歌曲'
+        if player:
+            # Several players share one chat; the name under the title says whose sheet this is.
+            _write(draw, WIDTH / 2, 56, title, _load_font(display, 60 if settlement else 72, 0, version), WHITE,
+                   align='centre', stroke=6)
+            name, font = _fit(draw, player, PANEL_WIDTH, NAME_SIZES)
+            _write(draw, WIDTH / 2, 116, name, font, WHITE, align='centre', stroke=4)
+        else:
+            _write(draw, WIDTH / 2, (HEADER - EDGE) / 2, title, _load_font(display, 70 if settlement else 84, 0, version),
+                   WHITE, align='centre', stroke=6)
         heading = _load_font(display, 50, 0, version)
         y = HEADER + GAP
         for section, rows in zip(sheet.sections, layouts):
