@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "baselineSHA": "14d889f875add6c905ebe338649a9f5ddc7a439b",
+  "decisionTime": "2026-12-10T07:27:44.649232+00:00",
+  "candidateSHA": "203670cd7655c7bc596b505ebc3c27e22900741e",
+  "baselineExecution": "reusable worker",
+  "candidateExecution": "reusable worker",
+  "comparison": "all material fields, order, first sheet, held view and two rotations",
+  "inputStorage": "sealed anonymous memory files; player scores in pipes only",
+  "rawPlayerDataExported": false,
+  "productionWrites": false,
+  "measurements": [
+    {
+      "case": 1,
+      "rows": 302,
+      "round": 1,
+      "arm": "M0",
+      "seconds": 18.2263,
+      "cpuSeconds": 18.92,
+      "candidates": 167,
+      "materialSHA256": "e0e1f03d82030ac63833f8d28b918f71c4226126573bc1f10c52fa1afed9bc28",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 1,
+      "rows": 302,
+      "round": 1,
+      "arm": "candidate",
+      "seconds": 18.5824,
+      "cpuSeconds": 19.16,
+      "candidates": 167,
+      "materialSHA256": "e0e1f03d82030ac63833f8d28b918f71c4226126573bc1f10c52fa1afed9bc28",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 2,
+      "rows": 1469,
+      "round": 1,
+      "arm": "M0",
+      "seconds": 56.9531,
+      "cpuSeconds": 56.84,
+      "candidates": 767,
+      "materialSHA256": "b5b91e9ac8b30e151fe2bc09f044cb57b25bd6155138f3dd98d54ed058fb665f",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 2,
+      "rows": 1469,
+      "round": 1,
+      "arm": "candidate",
+      "seconds": 51.321,
+      "cpuSeconds": 51.27,
+      "candidates": 767,
+      "materialSHA256": "b5b91e9ac8b30e151fe2bc09f044cb57b25bd6155138f3dd98d54ed058fb665f",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 2,
+      "rows": 1469,
+      "round": 2,
+      "arm": "candidate",
+      "seconds": 48.9592,
+      "cpuSeconds": 48.91,
+      "candidates": 767,
+      "materialSHA256": "b5b91e9ac8b30e151fe2bc09f044cb57b25bd6155138f3dd98d54ed058fb665f",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 2,
+      "rows": 1469,
+      "round": 2,
+      "arm": "M0",
+      "seconds": 54.2516,
+      "cpuSeconds": 54.2,
+      "candidates": 767,
+      "materialSHA256": "b5b91e9ac8b30e151fe2bc09f044cb57b25bd6155138f3dd98d54ed058fb665f",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 1,
+      "rows": 302,
+      "round": 2,
+      "arm": "candidate",
+      "seconds": 7.6818,
+      "cpuSeconds": 7.67,
+      "candidates": 167,
+      "materialSHA256": "e0e1f03d82030ac63833f8d28b918f71c4226126573bc1f10c52fa1afed9bc28",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 1,
+      "rows": 302,
+      "round": 2,
+      "arm": "M0",
+      "seconds": 8.899,
+      "cpuSeconds": 8.9,
+      "candidates": 167,
+      "materialSHA256": "e0e1f03d82030ac63833f8d28b918f71c4226126573bc1f10c52fa1afed9bc28",
+      "exact": true,
+      "replayExact": true
+    }
+  ],
+  "qa": {
+    "wrapperExitCode": 0,
+    "childrenStopped": true,
+    "cleanup": "REMOVED_OWNED_SCRATCH_ONLY",
+    "resourceLimits": false
+  }
+}

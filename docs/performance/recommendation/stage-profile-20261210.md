@@ -10,6 +10,9 @@
 [公共材料复用验收报告](material-reuse-20261210.md)及其
 [8 次对照数据](material-reuse-20261210.json)。
 
+后续 NumPy 最近邻优化的整合结果、边界修复及独立同输入对照见
+[最近邻优化验收](nearest-numpy-20261210.md)和[原始匿名数据](nearest-numpy-20261210.json)。
+
 ## 测量条件
 
 - 分析日期为 2026-12-10，时间使用 Asia/Shanghai；精确采集开始时间记录在 JSON。
