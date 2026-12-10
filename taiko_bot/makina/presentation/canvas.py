@@ -73,8 +73,9 @@ class Fonts:
 
 
 class Canvas:
-    def __init__(self, fonts):
+    def __init__(self, fonts, player=''):
         self.fonts = fonts
+        self.player = player  # whose picture this is; drawn on the top line by parts.eyebrow
         self.ops = []
         self.strings = []
 

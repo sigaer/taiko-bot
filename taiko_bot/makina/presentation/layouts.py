@@ -5,7 +5,8 @@ from . import copy
 from .canvas import (BODY, CARD, CORAL, CORAL_INK, CORAL_TINT, GROUND, HERO_MUTED, HERO_TEXT, INK, INNER, MARGIN,
                      MINT, MUTED, NEUTRAL, RULE, SAND_INK, SAND_TEXT, SAND_TINT, TEAL, TEAL_SOFT, TRACK, WIDTH)
 from .controls import PRACTICE_PAGE_SIZE, listed_practices, practice_page
-from .parts import (WHITE, card as _card, footer as _footer, header as _header, makina as _makina, meta as _meta,
+from .parts import (WHITE, card as _card, eyebrow as _eyebrow, footer as _footer, header as _header,
+                    makina as _makina, meta as _meta,
                     note as _note, section as _section, stages as _stages, status as _status)
 
 # section dot, number badge fill, number colour, chip text, chip fill
@@ -61,7 +62,8 @@ def home(c, screen):
     c.circle(866, 260, 150, MINT)
     if _makina() is not None:
         c.image(770, 96, 192, 312, _makina())
-    c.spaced(MARGIN, 48, 'MY MAKINA', 26, HERO_MUTED, line=34)
+    # The name stays clear of the outer ring and the portrait on the right.
+    _eyebrow(c, 48, 600 - MARGIN, color=HERO_MUTED, name_color=WHITE, rule=TEAL_SOFT)
     c.text(MARGIN, 90, '真希奈', 76, WHITE, 'heavy', line=92)
     y = 202
     if equipped:

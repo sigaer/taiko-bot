@@ -214,3 +214,5 @@ class RenderedReply:
     caption: str = ''
     # Set when the page has its own picture layout; the card stays as its text transcript.
     screen: ScreenDisplay | None = None
+    # The player's in-game name, printed on the picture's top line only.
+    player: str = ''

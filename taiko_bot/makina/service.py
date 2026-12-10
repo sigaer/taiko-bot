@@ -1,7 +1,7 @@
 """One QQ request owns one native grant, transaction and delivery receipt."""
 import asyncio
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import perf_counter_ns, time
 
 from taiko_bot.runtime.request_timing import phase, record_queue
@@ -9,7 +9,7 @@ from taiko_bot.runtime.request_timing import phase, record_queue
 from .qq import Command, PAGE_SIZE, parse
 from .diagnostics import command_diagnostics
 from .presentation import render
-from .display_projection import project
+from .display_projection import player_name, project
 from .display_catalog import load_catalog
 from .presentation.models import RenderedReply
 from .presentation.render import help_reply
@@ -42,7 +42,9 @@ def _prepare(engine, grant, command: Command, now):
                            page_name=command.page_name)
     with phase('makina.screen_dto'):
         screen = project(command, state, load_catalog(grant._songs))
-        reply = render(screen)
+        # Several players share one chat; the picture says whose it is. The name
+        # is cosmetic, so a grant without scores simply draws none.
+        reply = replace(render(screen), player=player_name(getattr(grant, 'current', None)))
     return PreparedReply(reply, command_diagnostics(state))
 
 
