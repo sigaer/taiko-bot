@@ -40,9 +40,10 @@ def _charts(index, catalog, records, *, availability=offered_stars):
     index = current_structures(index, catalog, availability=availability)
     for row in index.values():
         row.pop('routes', None)
-        timing = row.get('timing', {})
-        timing.pop('allTimingTransitions', None)
-        timing.pop('transitionPositions', None)
+        if 'timing' in row:
+            timing = row['timing'] = dict(row['timing'])
+            timing.pop('allTimingTransitions', None)
+            timing.pop('transitionPositions', None)
     defaults, _ = identity_inputs(catalog/'song_data.json')
     duplicates = defaultdict(list)
     for cid,r in index.items():

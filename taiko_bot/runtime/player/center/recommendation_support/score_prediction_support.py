@@ -10,8 +10,6 @@ from sakura_taiko_core.recommendation import entries as domain_entries
 
 from .taiko_domain_adapter import identity_inputs
 
-import json
-
 import os
 
 
@@ -22,6 +20,7 @@ from typing import Any, Dict, List, Tuple
 from .chart_availability import load_cn_available_chart_keys, load_on_shelf_song_ids
 
 from .score_calculator import build_const_table, load_rating_config
+from taiko_bot.portfolio.public_materials import read_json, load as load_public
 
 BASE = _ROOT
 
@@ -34,8 +33,7 @@ RATING_PATH = BASE / "songs" / "rating_structured_with_ids.json"
 SONG_DATA_PATH = BASE / "songs" / "song_data.json"
 
 def load_json(path: str | Path) -> Any:
-    with Path(path).open("r", encoding="utf-8") as f:
-        return json.load(f)
+    return read_json(path)
 
 
 def build_best_entry_map(records, *, song_data_path=SONG_DATA_PATH):
@@ -88,6 +86,17 @@ def load_song_star_map(song_data_path: str | Path=SONG_DATA_PATH) -> Dict[Tuple[
     return domain_catalog_inputs.song_star_map(payload)
 
 def load_candidate_charts(scoreline_path: str | Path=SCORELINE_PATH, song_data_path: str | Path=SONG_DATA_PATH) -> List[Dict[str, Any]]:
+    from .score_line import _ensure_scoreline_dataset_current
+    if Path(scoreline_path) == SCORELINE_PATH:
+        _ensure_scoreline_dataset_current()
+    paths = (scoreline_path, song_data_path, Path(song_data_path).with_name('song_data_raw.json'))
+    # The raw shelf is optional, and appearing/disappearing changes this key.
+    paths = tuple(path for path in paths if Path(path).exists())
+    return load_public('candidate_charts', paths,
+                       lambda: _load_candidate_charts(scoreline_path, song_data_path))
+
+
+def _load_candidate_charts(scoreline_path, song_data_path):
     from .score_line import load_scoreline_data
     from .duplicate_versions import _group_cache
     _, by_id, by_title = _group_cache(song_data_path)

@@ -96,9 +96,9 @@ def _decisions(rows, sessions, scope, cutoff, now, features, rhythm, reviewed):
 
 
 def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, cutoff):
-    from sakura_taiko_core.parser.v2_dataset import parse_v2_dataset_csv
+    from .r3_special_inputs import _dataset
     from taiko_bot.runtime.player.center.recommendation_support import score_calculator, score_estimator
-    from .inputs import read
+    from .inputs import stamp
     from .contracts import plain
     rows = [dict(canonicalChartId=c.chart_id,song_id=int(c.chart_id.split(':')[1]),level=c.course,
                  title=c.title,star=c.stars,currentPB=c.current_pb,familyId=c.family,
@@ -112,12 +112,13 @@ def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, c
     ceilings = {key:score_ceiling(meta) for key,meta in metadata.items()}
     for row in rows:
         row['scoreCeiling'] = ceilings.get((row['song_id'],row['level']))
-    dataset = parse_v2_dataset_csv((songs/'constants_id_v2.csv').read_text(encoding='utf-8-sig'),loaded_at_monotonic=0)
+    path = songs / 'constants_id_v2.csv'
+    dataset = _dataset(path, stamp(path))
     v2 = GroupedV2Session(rows,dataset=dataset,metadata=metadata,ceilings=ceilings,default_ids=families,
                           input_revision=snapshot.fingerprint)
     scope = dict(profile=snapshot.fingerprint,region='CN',catalogRevision=snapshot.catalog_revision,
                  scoreRevision=snapshot.fingerprint,portfolioRevision=snapshot.publication)
-    features = {(int(r['id']),int(r['level'])):r for r in read(songs/'rating_structured_with_ids.json')['songs'].values()
+    features = {(int(r['id']),int(r['level'])):r for r in score_calculator.load_rating_config(songs/'rating_structured_with_ids.json')['songs'].values()
                 if r.get('id') and r.get('level')}
     decisions = _decisions(rows,{'V1':v1,'V2':v2},scope,cutoff,datetime.fromisoformat(snapshot.as_of),
                            features,rhythm,set(reviewed))

@@ -62,11 +62,27 @@ class GroupedCoreSession(CorePBSession):
 
 
 class GroupedV2Session(V2PBSession):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._pool_families = {r['family'] for r in self.training}
+        self._pools = {}
+
     def restrict(self, families):
         # Restore all eligible observations before applying this exact split;
         # R1.8's historical hash split does not define R1.9 training membership.
         self.training = sorted((r for r in self.items.values() if r['family'] in families
             and r['vector'] and type(r['pb']) is int and 0 < r['pb'] <= r['ceiling']), key=lambda r: r['chart'])
+        self._pool_families = {r['family'] for r in self.training}
+        self._pools = {}
+
+    def _training_pool(self, target):
+        family = target['family']
+        key = target['course'], family if family in self._pool_families else None
+        if key not in self._pools:
+            self._pools[key] = super()._training_pool(target)
+        unique, scales = self._pools[key]
+        # Returned predictions own their explanation arrays.
+        return unique, list(scales)
 
     def predict(self, chart, **kwargs):
         result = super().predict(chart, **kwargs)

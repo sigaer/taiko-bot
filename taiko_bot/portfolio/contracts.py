@@ -3,16 +3,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass
 from types import MappingProxyType
 from typing import Protocol
+from .frozen_mapping import freeze
 
 QUOTAS = MappingProxyType({"pb": 10, "flag": 10, "specialist": 6, "crown": 6})
-
-
-def freeze(value):
-    if isinstance(value, Mapping):
-        return MappingProxyType({k: freeze(v) for k, v in value.items()})
-    if isinstance(value, (list, tuple)):
-        return tuple(freeze(v) for v in value)
-    return value
 
 
 def plain(value):

@@ -4,18 +4,16 @@ from .paths import ROOT as _ROOT
 
 from sakura_taiko_core.chart import availability as domain_availability
 
-import json
-
 from pathlib import Path
 
 from typing import Any, Optional
+from taiko_bot.portfolio.public_materials import read_json
 
 def _load_song_data(
     song_data_path: str | Path,
 ) -> Optional[list[dict[str, Any]]]:
     try:
-        with Path(song_data_path).open("r", encoding="utf-8") as f:
-            payload = json.load(f)
+        payload = read_json(song_data_path)
     except Exception:
         return None
     if not isinstance(payload, list):

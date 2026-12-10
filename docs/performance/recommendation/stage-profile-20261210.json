@@ -1,0 +1,415 @@
+{
+  "schema": 1,
+  "analyzedCommit": "4eb52e57a237bc17b75a693c57e085f5c311ed14",
+  "measuredAt": "2026-12-10T11:11:19.661801+08:00",
+  "timezone": "Asia/Shanghai",
+  "method": "perf_counter wrappers in a reusable isolated calculation interpreter",
+  "spanSemantics": "inclusive and nested; do not sum all raw spans",
+  "inputStorage": "sealed anonymous memory files; player scores stay in memory and pipes",
+  "sampling": "independent profiling sample; one cold small request followed by one warm large request",
+  "overheadCalibrated": false,
+  "rawPlayerDataExported": false,
+  "productionWrites": false,
+  "qa": {
+    "wrapperExitCode": 0,
+    "childrenStopped": true,
+    "cleanup": "REMOVED_OWNED_SCRATCH_ONLY",
+    "resourceLimits": false
+  },
+  "measurements": [
+    {
+      "phase": "cold_warmup",
+      "workerRoundTripSeconds": 21.2875,
+      "sourceSHA256": "d99a51f14d93ae8499f821ed615593c18a72bb8def799964d8965342c02ddb7b",
+      "rows": 302,
+      "candidates": 167,
+      "totalSeconds": 19.73244,
+      "scoredCharts": 270,
+      "spans": {
+        "publicMaterial": {
+          "calls": 1,
+          "seconds": 7.85974
+        },
+        "catalogProjection": {
+          "calls": 1,
+          "seconds": 1.6896
+        },
+        "specialistInputs": {
+          "calls": 1,
+          "seconds": 0.13784
+        },
+        "v2Profile": {
+          "calls": 1,
+          "seconds": 0.10232
+        },
+        "deepSpecialist": {
+          "calls": 1,
+          "seconds": 1.32023
+        },
+        "sharedPreparation": {
+          "calls": 1,
+          "seconds": 11.13001
+        },
+        "scoreContextFreeze": {
+          "calls": 2,
+          "seconds": 0.00408
+        },
+        "coreProfiles": {
+          "calls": 21,
+          "seconds": 0.04468
+        },
+        "coreNeighbors": {
+          "calls": 1485,
+          "seconds": 0.26831
+        },
+        "coreScoreTolerance": {
+          "calls": 14773,
+          "seconds": 0.11889
+        },
+        "coreRequiredDimensions": {
+          "calls": 14771,
+          "seconds": 0.22618
+        },
+        "corePrecisionPenalty": {
+          "calls": 11151,
+          "seconds": 0.17988
+        },
+        "coreLikelihoodFormula": {
+          "calls": 10902,
+          "seconds": 0.15976
+        },
+        "coreTargetLikelihood": {
+          "calls": 14549,
+          "seconds": 1.24007
+        },
+        "coreEstimate": {
+          "calls": 774,
+          "seconds": 1.66852
+        },
+        "v1Predict": {
+          "calls": 774,
+          "seconds": 2.05034
+        },
+        "v2Predict": {
+          "calls": 774,
+          "seconds": 0.15702
+        },
+        "observationPasses": {
+          "calls": 20,
+          "seconds": 2.22936
+        },
+        "calibrationDistances": {
+          "calls": 2670,
+          "seconds": 0.38111
+        },
+        "calibrationNeighbors": {
+          "calls": 3163,
+          "seconds": 2.13747
+        },
+        "calibrationFit": {
+          "calls": 8,
+          "seconds": 0.15049
+        },
+        "rhythmFit": {
+          "calls": 8,
+          "seconds": 0.22042
+        },
+        "calibrationApply": {
+          "calls": 540,
+          "seconds": 0.26904
+        },
+        "rhythmMatch": {
+          "calls": 540,
+          "seconds": 1.6767
+        },
+        "selectTargets": {
+          "calls": 270,
+          "seconds": 0.04636
+        },
+        "refineTargets": {
+          "calls": 270,
+          "seconds": 0.37552
+        },
+        "decisions": {
+          "calls": 1,
+          "seconds": 5.05444
+        },
+        "scoreEvidenceFreeze": {
+          "calls": 271,
+          "seconds": 1.44617
+        },
+        "scoreCharts": {
+          "calls": 1,
+          "seconds": 7.09143
+        },
+        "flagFit": {
+          "calls": 1,
+          "seconds": 0.0041
+        },
+        "flagPrepare": {
+          "calls": 1,
+          "seconds": 0.26281
+        },
+        "pbGenerate": {
+          "calls": 1,
+          "seconds": 0.01804
+        },
+        "flagGenerate": {
+          "calls": 1,
+          "seconds": 0.00735
+        },
+        "protectAccepted": {
+          "calls": 1,
+          "seconds": 0.0
+        },
+        "crownPrepare": {
+          "calls": 1,
+          "seconds": 0.05082
+        },
+        "scorePreparation": {
+          "calls": 1,
+          "seconds": 8.07832
+        },
+        "crownPool": {
+          "calls": 1,
+          "seconds": 0.00227
+        },
+        "scoresAndCrowns": {
+          "calls": 1,
+          "seconds": 8.14329
+        },
+        "specialistRecall": {
+          "calls": 1,
+          "seconds": 0.4129
+        },
+        "compose": {
+          "calls": 1,
+          "seconds": 8.55901
+        }
+      }
+    },
+    {
+      "phase": "warm_large_sample",
+      "workerRoundTripSeconds": 59.8678,
+      "sourceSHA256": "fdfa8c4f0137d66a1742eb34d940233a49a78c780dc9ddb8016232b638a68a14",
+      "rows": 1469,
+      "candidates": 767,
+      "totalSeconds": 59.75725,
+      "scoredCharts": 1368,
+      "spans": {
+        "publicMaterial": {
+          "calls": 1,
+          "seconds": 0.00675
+        },
+        "catalogProjection": {
+          "calls": 1,
+          "seconds": 0.20875
+        },
+        "specialistInputs": {
+          "calls": 1,
+          "seconds": 0.06345
+        },
+        "v2Profile": {
+          "calls": 1,
+          "seconds": 0.1159
+        },
+        "deepSpecialist": {
+          "calls": 1,
+          "seconds": 1.04129
+        },
+        "sharedPreparation": {
+          "calls": 1,
+          "seconds": 1.48698
+        },
+        "scoreContextFreeze": {
+          "calls": 2,
+          "seconds": 0.02091
+        },
+        "coreProfiles": {
+          "calls": 21,
+          "seconds": 0.10927
+        },
+        "coreNeighbors": {
+          "calls": 7484,
+          "seconds": 5.6741
+        },
+        "coreScoreTolerance": {
+          "calls": 76339,
+          "seconds": 0.57991
+        },
+        "coreRequiredDimensions": {
+          "calls": 76337,
+          "seconds": 1.08695
+        },
+        "corePrecisionPenalty": {
+          "calls": 68316,
+          "seconds": 1.00045
+        },
+        "coreLikelihoodFormula": {
+          "calls": 64793,
+          "seconds": 0.88822
+        },
+        "coreTargetLikelihood": {
+          "calls": 75087,
+          "seconds": 6.49907
+        },
+        "coreEstimate": {
+          "calls": 3813,
+          "seconds": 11.29004
+        },
+        "v1Predict": {
+          "calls": 3813,
+          "seconds": 16.35381
+        },
+        "v2Predict": {
+          "calls": 3813,
+          "seconds": 2.96577
+        },
+        "observationPasses": {
+          "calls": 20,
+          "seconds": 19.46519
+        },
+        "calibrationDistances": {
+          "calls": 15498,
+          "seconds": 4.72015
+        },
+        "calibrationNeighbors": {
+          "calls": 17249,
+          "seconds": 18.81372
+        },
+        "calibrationFit": {
+          "calls": 8,
+          "seconds": 3.08966
+        },
+        "rhythmFit": {
+          "calls": 8,
+          "seconds": 2.83805
+        },
+        "calibrationApply": {
+          "calls": 2736,
+          "seconds": 5.771
+        },
+        "rhythmMatch": {
+          "calls": 2736,
+          "seconds": 9.4743
+        },
+        "selectTargets": {
+          "calls": 1368,
+          "seconds": 0.22459
+        },
+        "refineTargets": {
+          "calls": 1368,
+          "seconds": 2.78154
+        },
+        "decisions": {
+          "calls": 1,
+          "seconds": 44.18256
+        },
+        "scoreEvidenceFreeze": {
+          "calls": 1369,
+          "seconds": 10.54351
+        },
+        "scoreCharts": {
+          "calls": 1,
+          "seconds": 55.18317
+        },
+        "flagFit": {
+          "calls": 1,
+          "seconds": 0.01823
+        },
+        "flagPrepare": {
+          "calls": 1,
+          "seconds": 1.62706
+        },
+        "pbGenerate": {
+          "calls": 1,
+          "seconds": 0.10913
+        },
+        "flagGenerate": {
+          "calls": 1,
+          "seconds": 0.03404
+        },
+        "protectAccepted": {
+          "calls": 1,
+          "seconds": 0.0
+        },
+        "crownPrepare": {
+          "calls": 1,
+          "seconds": 0.21737
+        },
+        "scorePreparation": {
+          "calls": 1,
+          "seconds": 57.2195
+        },
+        "crownPool": {
+          "calls": 1,
+          "seconds": 0.01234
+        },
+        "scoresAndCrowns": {
+          "calls": 1,
+          "seconds": 57.57722
+        },
+        "specialistRecall": {
+          "calls": 1,
+          "seconds": 0.4262
+        },
+        "compose": {
+          "calls": 1,
+          "seconds": 58.00857
+        }
+      }
+    }
+  ],
+  "largeSamplePartition": [
+    {
+      "name": "calibration_and_rhythm",
+      "spanKeys": [
+        "calibrationFit",
+        "rhythmFit",
+        "calibrationApply",
+        "rhythmMatch"
+      ],
+      "seconds": 21.17301,
+      "percent": 35.4317
+    },
+    {
+      "name": "v1_prediction",
+      "spanKeys": [
+        "v1Predict"
+      ],
+      "seconds": 16.35381,
+      "percent": 27.3671
+    },
+    {
+      "name": "evidence_freezing",
+      "spanKeys": [
+        "scoreEvidenceFreeze"
+      ],
+      "seconds": 10.54351,
+      "percent": 17.6439
+    },
+    {
+      "name": "v2_prediction",
+      "spanKeys": [
+        "v2Predict"
+      ],
+      "seconds": 2.96577,
+      "percent": 4.963
+    },
+    {
+      "name": "target_selection_and_refinement",
+      "spanKeys": [
+        "selectTargets",
+        "refineTargets"
+      ],
+      "seconds": 3.00613,
+      "percent": 5.0306
+    },
+    {
+      "name": "other",
+      "spanKeys": [],
+      "seconds": 5.71502,
+      "percent": 9.5637
+    }
+  ]
+}

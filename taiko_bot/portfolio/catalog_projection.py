@@ -1,6 +1,6 @@
 """Project last-good structures onto current public chart availability and metadata."""
 from .cn_shelf import offered_stars
-from .inputs import read
+from .public_materials import read_json as read
 
 
 def charts_for(merged, raw, *, availability=offered_stars):

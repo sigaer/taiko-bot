@@ -78,16 +78,10 @@ class V2PBSession:
         if not target['vector']:
             base['reasonCodes'] = ['v2_chart_or_scoring_metadata_missing_or_inconsistent']; return base
         # Holdout labels never enter training, even when another holdout is the target.
-        pool = [r for r in self.training if r['family'] != family and r['course'] == target['course']]
-        # Deduplicate before scale estimation. Choice depends only on chart identity,
-        # never on a neighbor's unusually high PB.
-        unique = {}
-        for r in pool: unique.setdefault(r['family'], r)
+        unique, scales = self._training_pool(target)
         pool = list(unique.values())
         if len(pool) < 20:
             base['reasonCodes'] = ['v2_training_family_insufficient']; return base
-        scales = [quantile([r['vector'][i] for r in pool], .75)-quantile([r['vector'][i] for r in pool], .25)
-                  for i in range(len(FEATURES))]
         def distance(r):
             return max(abs(a-b)/s if s > 0 else 0 if a == b else float('inf')
                        for a,b,s in zip(target['vector'], r['vector'], scales))
@@ -127,6 +121,17 @@ class V2PBSession:
         base.update(status='available',stableScoreEstimate=stable,predictedPB=pb,reliability=reliability,
             dataSufficiency='ok',provenance=provenance,evidence=evidence)
         return base
+
+    def _training_pool(self, target):
+        # Deduplicate before scale estimation; preserve the original chart order.
+        unique = {}
+        for row in self.training:
+            if row['family'] != target['family'] and row['course'] == target['course']:
+                unique.setdefault(row['family'], row)
+        pool = list(unique.values())
+        scales = ([quantile([r['vector'][i] for r in pool], .75)-quantile([r['vector'][i] for r in pool], .25)
+                   for i in range(len(FEATURES))] if len(pool) >= 20 else [])
+        return unique, scales
 
 
 def holdout_report(predictions, rhythm):
