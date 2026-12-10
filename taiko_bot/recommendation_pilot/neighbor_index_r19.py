@@ -89,6 +89,8 @@ class NeighborIndex:
         if code is not None:
             eligible &= self.family != code
         rows = np.flatnonzero(eligible)
+        if not len(rows):
+            return []
         near = distances[rows]
         if np.isnan(near).any():  # NaN has no place in the original comparison sort; let it decide
             return None

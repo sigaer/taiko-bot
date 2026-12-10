@@ -163,18 +163,24 @@ def measure(args, cases, at, baseline_sha):
     references, displays, rows = {}, {}, []
 
     class Candidate(CalculationWorker):
-        def command(self):
-            return command(args.candidate, at, songs.parent, serve=True)
+        def __init__(self, source):
+            super().__init__()
+            self.source = source
 
-    worker = Candidate()
+        def command(self):
+            return command(self.source, at, songs.parent, serve=True)
+
+    worker = Candidate(args.candidate)
+    baseline_worker = Candidate(args.baseline) if args.reuse_baseline_worker else None
     try:
         for round_index in range(args.rounds):
             for case_index in (range(len(cases)) if round_index % 2 == 0 else reversed(range(len(cases)))):
                 request = cases[case_index]
                 for arm in (('M0', 'candidate') if round_index % 2 == 0 else ('candidate', 'M0')):
-                    cpu_before = child_cpu() if arm == 'M0' else worker_cpu(worker)
+                    active_worker = baseline_worker if arm == 'M0' else worker
+                    cpu_before = child_cpu() if active_worker is None else worker_cpu(active_worker)
                     started = perf_counter()
-                    if arm == 'M0':
+                    if active_worker is None:
                         result = subprocess.run(command(args.baseline, at, songs.parent),
                             input=json.dumps(request, ensure_ascii=False, allow_nan=False).encode(),
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
@@ -182,9 +188,9 @@ def measure(args, cases, at, baseline_sha):
                             raise RuntimeError('M0 worker failed; private stderr was not exported')
                         material = json.loads(result.stdout)
                     else:
-                        material = worker.calculate(request, timeout=180)
+                        material = active_worker.calculate(request, timeout=180)
                     seconds = perf_counter() - started
-                    cpu = (child_cpu() if arm == 'M0' else worker_cpu(worker)) - cpu_before
+                    cpu = (child_cpu() if active_worker is None else worker_cpu(active_worker)) - cpu_before
                     if case_index not in references:
                         references[case_index] = material
                         displays[case_index] = replay(material, request['current'], at)
@@ -204,7 +210,12 @@ def measure(args, cases, at, baseline_sha):
                     print(json.dumps(row), flush=True)
     finally:
         worker.close()
+        if baseline_worker is not None:
+            baseline_worker.close()
     report = dict(schema=1, baselineSHA=baseline_sha, decisionTime=at.isoformat(),
+                  candidateSHA=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=args.candidate, text=True).strip(),
+                  baselineExecution='reusable worker' if baseline_worker is not None else 'one-shot worker',
+                  candidateExecution='reusable worker',
                   comparison='all material fields, order, first sheet, held view and two rotations',
                   inputStorage='sealed anonymous memory files; player scores in pipes only',
                   rawPlayerDataExported=False, productionWrites=False, measurements=rows)
@@ -220,4 +231,6 @@ if __name__ == '__main__':
     parser.add_argument('--service', default='taiko-bot.service')
     parser.add_argument('--samples', type=int, choices=(1, 2, 3), default=3)
     parser.add_argument('--rounds', type=int, choices=(1, 2, 3), default=2)
+    parser.add_argument('--reuse-baseline-worker', action='store_true',
+                        help='compare neighbor changes with both interpreters retaining public material')
     benchmark(parser.parse_args())
