@@ -13,7 +13,8 @@ from taiko_bot.makina.qq import parse
 from taiko_bot.makina.service import _prepare
 from taiko_bot.makina.presentation.canvas import Canvas, Fonts, TEAL
 from taiko_bot.makina.presentation.image import available_font, render_text_image
-from taiko_bot.makina.presentation.layouts import home
+from taiko_bot.makina.presentation.layouts import generic, home
+from taiko_bot.makina.presentation.models import Card, Panel
 
 
 class ContinuousImageTests(unittest.TestCase):
@@ -71,3 +72,17 @@ class ContinuousImageTests(unittest.TestCase):
             self.assertIsNotNone(reply.screen)
             self.assertEqual(reply.screen.page, page)
             self.assertTrue(render_text_image(reply, self.font).getvalue())
+
+    def test_week_records_draw_a_picture_with_no_or_one_entry(self):
+        # A lone timeline entry once drew a zero-height rail, which PIL refuses, so the page fell back to text.
+        reply = self.reply('makina 本周练习记录')
+        self.assertFalse(reply.card.timeline)  # the empty note is a plain card
+        self.assertTrue(render_text_image(reply, self.font).getvalue())
+        for count in (1, 3):
+            canvas = Canvas(Fonts(self.font))
+            panels = tuple(Panel(f'12-0{i + 1}', '练习记录', '游玩记录') for i in range(count))
+            height = generic(canvas, Card('本周练习记录', '', panels, timeline=True))
+            rails = [op for op in canvas.ops if op[0] == 'rect' and op[3] - op[1] == 4]
+            self.assertEqual(len(rails), int(count > 1))
+            self.assertEqual(sum(op[0] == 'ellipse' for op in canvas.ops), count)
+            self.assertTrue(canvas.render(height).getvalue())

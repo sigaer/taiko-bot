@@ -1,6 +1,8 @@
 """One-way conversion from business read models to whitelisted display DTOs."""
+from collections.abc import Mapping
 from datetime import datetime
 import json
+import re
 from zoneinfo import ZoneInfo
 from taiko_bot.practice_status import label as standing
 
@@ -12,12 +14,31 @@ from .reason_codes import ReasonCode, reason_code
 from .presentation import copy
 from .presentation.models import (ChartDisplay, HistoryDisplay, NoticeDisplay, PracticeDisplay, ProfileDisplay,
                      RewardDisplay, ScreenDisplay, WeekDisplay)
+from .presentation.safety import safe_name
 
 ZONE = ZoneInfo('Asia/Shanghai')
 BADGES = {2: '白粹', 3: '铜粹', 4: '银粹', 5: '金雅', 6: '粉雅', 7: '紫雅', 8: '极'}
 DIRECTIONS = {'train_complex': '复合', 'train_stamina': '体力', 'train_burst': '爆发',
               'train_accuracy_power': '精度', 'train_accuracy': '精度', 'train_speed': '手速',
               'train_rhythm': '节奏', 'train_high_speed_processing': '高速处理'}
+
+
+NAME_LIMIT = 32
+
+
+def player_name(current):
+    """The in-game name the score pictures show, so pictures in one chat can be told apart.
+
+    Empty when the scores carry none or the name would trip the visible-copy guard.
+    """
+    profile = current.get('profile') if isinstance(current, Mapping) else None
+    if not isinstance(profile, Mapping):
+        return ''
+    costume = profile.get('gameCostume')
+    name = (costume.get('mydon_name') if isinstance(costume, Mapping) else None) or profile.get('mydon_name')
+    if not isinstance(name, str):
+        return ''
+    return safe_name(re.sub(r'[\x00-\x1f\x7f]', ' ', name))[:NAME_LIMIT].strip()
 
 
 def _day(value):

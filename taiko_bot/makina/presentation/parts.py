@@ -11,6 +11,7 @@ from .canvas import (BODY, CARD, INK, INNER, MARGIN, MINT, MUTED, NEUTRAL, RULE,
 
 WHITE = '#FFFFFF'
 GOLD = '#F2C766'
+EYEBROW = 'MY MAKINA'
 # nameplate fill, name colour, sparkle colour
 _PLATES = {'owned': (TEAL, WHITE, GOLD), 'open': (MINT, TEAL, TEAL), 'locked': (NEUTRAL, BODY, '#7C918A')}
 
@@ -35,14 +36,33 @@ def card(c, mark, top, bottom, radius=28, left=MARGIN, fill=CARD):
     c.ops.insert(mark, ('rect', left, top, WIDTH - MARGIN, bottom, radius, fill, None, 0))
 
 
+def eyebrow(c, y, width, line=34, color=TEAL, name_color=INK, rule=RULE):
+    """The 'MY MAKINA' top line, followed by the player's name when known.
+
+    Several players use Makina in one chat, so every picture names whose it is.
+    width is the room from the left margin the line may use.
+    """
+    c.spaced(MARGIN, y, EYEBROW, 26, color, line=line)
+    if not c.player:
+        return
+    x = MARGIN + sum(c.measure(char, 26, 'bold') + 5 for char in EYEBROW) + 11
+    room = MARGIN + width - (x + 18)
+    if room < 80:
+        return
+    c.rect(x, y + line / 2 - 11, 2, 22, rule, 1)
+    c.text(x + 18, y, c.wrap(c.player, 26, 'bold', room, 1)[0], 26, name_color, 'bold', line=line)
+
+
 def header(c, title, subtitle='', label='', value='', unit='', icon=False):
     y = MARGIN
-    y += c.spaced(MARGIN, y, 'MY MAKINA', 26, TEAL, line=34)
     reserved = 0
     if value:
         unit_width = c.measure(unit, 30) + 8 if unit else 0
         value_width = c.measure(value, 56, 'heavy')
         reserved = max(value_width + unit_width + (56 if icon else 0), c.measure(label, 26)) + 32
+    eyebrow(c, y, INNER - reserved)
+    y += 34
+    if value:
         c.text(WIDTH - MARGIN, y + 12, label, 26, MUTED, anchor='r', line=36)
         c.text(WIDTH - MARGIN - unit_width, y + 48, value, 56, INK, 'heavy', anchor='r', line=64)
         if unit:
@@ -58,7 +78,7 @@ def header(c, title, subtitle='', label='', value='', unit='', icon=False):
 
 def crumb(c, text):
     """The compact top line of a single-card page; returns the y below it."""
-    c.spaced(MARGIN, MARGIN, 'MY MAKINA', 26, TEAL, line=38)
+    eyebrow(c, MARGIN, INNER - c.measure(text, 26) - 32, line=38)
     c.text(WIDTH - MARGIN, MARGIN, text, 26, MUTED, anchor='r', line=38)
     return MARGIN + 58
 

@@ -40,7 +40,7 @@ def render_text_image(reply, font_path):
     if len(transcript) > 12000:
         raise ValueError('Makina image exceeds its text budget')
 
-    canvas = Canvas(Fonts(font_path))
+    canvas = Canvas(Fonts(font_path), reply.player)
     layout = PAGES.get(reply.screen.page) if reply.screen is not None else None
     height = layout(canvas, reply.screen) if layout else layouts.generic(canvas, card)
     # Fail closed on exactly what was drawn, not only on the transcript.
