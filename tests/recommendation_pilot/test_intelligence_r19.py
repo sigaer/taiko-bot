@@ -67,6 +67,38 @@ class IntelligenceR19Tests(unittest.TestCase):
         self.assertFalse(exact.vectorized)
         self.assertEqual(exact.nearest(target), nearest(target, huge, scale))
 
+    def test_numpy_ordering_matches_the_list_sort_bit_for_bit(self):
+        # The numpy path replaces the list sort, family deduplication and explanations;
+        # with ordering keys switched off the index takes the original list path (M0).
+        import random
+        import struct
+        from taiko_bot.recommendation_pilot.neighbor_index_r19 import NeighborIndex
+
+        def bits(result):
+            return [(struct.pack('<d', d), id(r), [(n, struct.pack('<d', v)) for n, v in diffs])
+                    for d, r, diffs in result]
+
+        names = [f'f{i}' for i in range(37)]
+        for seed in range(40):
+            rng = random.Random(seed)
+            coarse = seed % 2 == 0  # values in 0..3: many exactly equal distances and explanations
+            data = [dict(canonicalChartId=f'song:{rng.randrange(60)}:course:{rng.randint(1, 5)}',
+                         familyId=f'family:{rng.randrange(rng.choice((5, 40, 400)))}',
+                         features={n: None if rng.random() < .15 else
+                                   float(rng.randint(0, 3)) if coarse else
+                                   rng.choice((rng.uniform(-100, 100), rng.randint(-50, 50))) for n in names})
+                    for _ in range(rng.choice((40, 200)))]
+            scale = scales(data, names)
+            fast, slow = NeighborIndex(data, scale), NeighborIndex(data, scale)
+            self.assertTrue(fast.vectorized and fast.ordered)
+            slow.ordered = False
+            for target in data[:6] + [dict(data[0], familyId='family:new'), dict(data[1], features={})]:
+                for limit in (12, 24, 48, 60):
+                    self.assertEqual(bits(fast.nearest(target, limit)), bits(slow.nearest(target, limit)))
+        mixed = deepcopy(data)
+        mixed[0]['canonicalChartId'] = 7  # ids that do not compare keep the list sort
+        self.assertFalse(NeighborIndex(mixed, scale).ordered)
+
     def test_duplicate_family_graph_is_transitive_before_splitting(self):
         from taiko_bot.recommendation_pilot.chart_identity_r19 import merge_family_ids
         result=merge_family_ids({101:1,201:2},[['song:101:course:4','song:2:course:4'],['song:201:course:5','song:3:course:5']])

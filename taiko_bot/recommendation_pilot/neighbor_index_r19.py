@@ -26,6 +26,28 @@ class NeighborIndex:
                                      for _, values in self.rows], dtype=np.float64).T.copy()
             self.valid = np.array([[v is not None for v in values]
                                    for _, values in self.rows], dtype=bool).T.copy()
+            self.names = [name for name, _ in self.scale]
+            self.widths = np.array([width for _, width in self.scale], dtype=np.float64)
+            self.ordered = self._prepare_order()
+
+    def _prepare_order(self):
+        """Integer keys that reproduce the original sort and family deduplication in numpy.
+
+        rank is each row's place in a stable sort by canonicalChartId, so equal ids keep
+        row order exactly as the original stable list sort does. Equal family ids (by
+        hash and ==, as the original seen-set compares them) share one code.
+        """
+        ids = [row['canonicalChartId'] for row, _ in self.rows]
+        try:
+            by_id = sorted(range(len(ids)), key=ids.__getitem__)
+        except TypeError:  # ids that do not compare: keep the original sort, which decides per pair
+            return False
+        self.rank = np.empty(len(ids), dtype=np.int64)
+        self.rank[by_id] = np.arange(len(ids), dtype=np.int64)
+        self.family_codes = {}
+        self.family = np.array([self.family_codes.setdefault(row['familyId'], len(self.family_codes))
+                                for row, _ in self.rows], dtype=np.int64)
+        return True
 
     def _values(self, features):
         return tuple(value if number(value := features.get(key)) else None for key, _ in self.scale)
@@ -35,18 +57,11 @@ class NeighborIndex:
         key = target['familyId'], values
         cached = self.cache.get(key)
         if cached is None or limit > self.NEIGHBORS:
-            found = self._distances(values, target['familyId'])
-            found.sort(key=lambda item: (item[0], item[1]['canonicalChartId']))
-            cached, seen = [], set()
-            for distance, row, other in found:
-                if row['familyId'] not in seen:
-                    diffs = [(name, abs(left - right) / width)
-                             for (name, width), left, right in zip(self.scale, values, other)
-                             if left is not None and right is not None]
-                    cached.append((distance, row, sorted(diffs, key=lambda item: -item[1])[:4]))
-                    seen.add(row['familyId'])
-                if len(cached) >= max(limit, self.NEIGHBORS):
-                    break
+            want = max(limit, self.NEIGHBORS)
+            cached = self._chosen(values, target['familyId'], want)
+            if cached is None:
+                cached = [(distance, row, self._explain(values, other))
+                          for distance, row, other in self._chosen_by_list(values, target['familyId'], want)]
             if limit <= self.NEIGHBORS:
                 self.cache[key] = cached
                 self.cache.move_to_end(key)
@@ -57,18 +72,83 @@ class NeighborIndex:
         # Callers may edit their explanation without mutating later predictions.
         return [(distance, row, list(diffs)) for distance, row, diffs in cached[:limit]]
 
+    def _explain(self, values, other):
+        diffs = [(name, abs(left - right) / width)
+                 for (name, width), left, right in zip(self.scale, values, other)
+                 if left is not None and right is not None]
+        return sorted(diffs, key=lambda item: -item[1])[:4]
+
+    def _chosen(self, values, family, want):
+        """The first want rows, one per family, in (distance, canonicalChartId) order; None to use the list path."""
+        vector = self._vector(values)
+        if vector is None or not self.ordered:
+            return None
+        distances, count = vector
+        eligible = count >= self.minimum
+        code = self.family_codes.get(family)
+        if code is not None:
+            eligible &= self.family != code
+        rows = np.flatnonzero(eligible)
+        near = distances[rows]
+        if np.isnan(near).any():  # NaN has no place in the original comparison sort; let it decide
+            return None
+        rows = rows[np.lexsort((self.rank[rows], near))]
+        _, first = np.unique(self.family[rows], return_index=True)
+        first.sort()
+        chosen = rows[first[:want]]
+        return [(distance, self.rows[i][0], diffs) for distance, i, diffs
+                in zip(distances[chosen].tolist(), chosen.tolist(), self._explain_many(values, chosen))]
+
+    def _explain_many(self, values, chosen):
+        """_explain for every chosen row at once, with the same values and the same stable order.
+
+        Within the vectorized range (integers up to 2**52) each difference and quotient
+        is exact or rounded once, exactly as in Python. Features a row lacks sort last.
+        """
+        present = np.array([left is not None for left in values])
+        left = np.array([0.0 if v is None else v for v in values], dtype=np.float64)
+        usable = self.valid[:, chosen] & present[:, None]
+        with np.errstate(over='ignore', under='ignore', invalid='ignore', divide='ignore'):
+            diffs = np.abs(left[:, None] - self.columns[:, chosen]) / self.widths[:, None]
+        order = np.argsort(np.where(usable, -diffs, np.inf), axis=0, kind='stable')[:4]
+        kept = np.minimum(usable.sum(axis=0), 4).tolist()
+        top = np.take_along_axis(diffs, order, axis=0).T.tolist()
+        return [[(self.names[f], value) for f, value in zip(features[:n], scores[:n])]
+                for features, scores, n in zip(order.T.tolist(), top, kept)]
+
+    def _chosen_by_list(self, values, family, want):
+        found = self._distances(values, family)
+        found.sort(key=lambda item: (item[0], item[1]['canonicalChartId']))
+        chosen, seen = [], set()
+        for item in found:
+            if item[1]['familyId'] not in seen:
+                chosen.append(item)
+                seen.add(item[1]['familyId'])
+            if len(chosen) >= want:
+                break
+        return chosen
+
+    def _vector(self, values):
+        if not (self.vectorized and all(v is None or type(v) is float or abs(v) <= 2 ** 52 for v in values)):
+            return None
+        used = [i for i, left in enumerate(values) if left is not None]
+        if not used:
+            return np.full(len(self.rows), np.nan), np.zeros(len(self.rows), dtype=np.int64)
+        left = np.array([values[i] for i in used], dtype=np.float64)
+        valid = self.valid[used]
+        with np.errstate(over='ignore', under='ignore', invalid='ignore', divide='ignore'):
+            diff = np.abs(left[:, None] - self.columns[used]) / self.widths[used][:, None]
+            # cumsum adds one feature at a time in feature order, exactly like the original
+            # per-feature loop; a sum() reduction could pair terms and move tie distances.
+            total = np.cumsum(np.where(valid, diff * diff, 0.0), axis=0)[-1]
+            count = valid.sum(axis=0)
+            return np.sqrt(total / count), count
+
     def _distances(self, values, family):
-        if self.vectorized and all(v is None or type(v) is float or abs(v) <= 2 ** 52 for v in values):
-            total = np.zeros(len(self.rows), dtype=np.float64)
-            count = np.zeros(len(self.rows), dtype=np.int64)
-            with np.errstate(over='ignore', under='ignore', invalid='ignore', divide='ignore'):
-                for i, ((_, width), left) in enumerate(zip(self.scale, values)):
-                    if left is not None:
-                        diff = np.abs(left - self.columns[i]) / width
-                        total += np.where(self.valid[i], diff * diff, 0.0)
-                        count += self.valid[i]
-                distances = np.sqrt(total / count).tolist()
-            return [(d, row, other) for d, n, (row, other) in zip(distances, count, self.rows)
+        vector = self._vector(values)
+        if vector is not None:
+            distances, count = vector
+            return [(d, row, other) for d, n, (row, other) in zip(distances.tolist(), count, self.rows)
                     if n >= self.minimum and row['familyId'] != family]
         found = []
         for row, other in self.rows:
