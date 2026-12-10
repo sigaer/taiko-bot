@@ -1,0 +1,112 @@
+{
+  "version": "0.43.7",
+  "checkedAt": "2026-12-10T16:06:10.322170+08:00",
+  "sourceCommit": "5dbe77a319608e09a2bf55b83b3c68c9adcb07f3",
+  "wheelSHA256": "a499224bd470c2707fb47a74a4d26986880ca54406aab366f1cdc29f77d49c9b",
+  "release": "/opt/taiko-bot/releases/0.43.7",
+  "deploymentMode": "bot-only",
+  "recommendationPolicy": "r3-v1",
+  "logWindowStart": "Thu 2026-12-10 16:05:27 CST",
+  "services": {
+    "taiko-bot": {
+      "MainPID": "2200318",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Thu 2026-12-10 16:05:27 CST",
+      "errorLines": 0,
+      "processChanged": true
+    },
+    "taiko-viewer-bridge": {
+      "MainPID": "2200161",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Thu 2026-12-10 16:05:26 CST",
+      "errorLines": 0,
+      "processChanged": true
+    },
+    "taiko-public-api": {
+      "MainPID": "919426",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 16:39:51 CST",
+      "errorLines": 0,
+      "processChanged": false
+    },
+    "taiko-sync-receiver": {
+      "MainPID": "919430",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 16:39:51 CST",
+      "errorLines": 0,
+      "processChanged": false
+    },
+    "taiko-song-update": {
+      "MainPID": "919434",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 16:39:51 CST",
+      "errorLines": 0,
+      "processChanged": false
+    },
+    "taiko-viewer": {
+      "MainPID": "734714",
+      "NRestarts": "0",
+      "ActiveState": "active",
+      "SubState": "running",
+      "ActiveEnterTimestamp": "Wed 2026-12-09 11:38:16 CST",
+      "errorLines": 0,
+      "processChanged": false
+    }
+  },
+  "botPool": {
+    "service": "taiko",
+    "count": 15,
+    "sameConnectedSet": true,
+    "generatedAt": "2026-12-10T16:06:10.320735+08:00"
+  },
+  "configurationUnchanged": true,
+  "configurationFilesChecked": 4,
+  "entrypointVerified": true,
+  "validation": {
+    "installedPythonModules": 649,
+    "unchangedDependencyPackages": 118,
+    "unchangedDependencyPayloadFiles": 8792,
+    "storageUnchanged": true,
+    "applicationUnchanged": true,
+    "recommendationTests": 172,
+    "makinaTests": 38,
+    "makinaExternalAccessViolations": 0
+  },
+  "qaEvidence": {
+    "build": {
+      "run": "qa-7e965af689e7",
+      "exitCode": 0,
+      "outputSHA256": "0d21b6a8544c32f88f46bf373f4b4997ca5c20185348f7bb8541709836462233"
+    },
+    "installedCheck": {
+      "run": "qa-e6e225722cf5",
+      "exitCode": 0,
+      "outputSHA256": "0d8daeeb9d4b72dbd8bba768ec81ae4dba863e73c02f4dbfb2c89b0cf69f62eb"
+    },
+    "recommendation": {
+      "run": "qa-a5fb19b0ee62",
+      "exitCode": 0,
+      "outputSHA256": "af6526b36f404b9eaea4b6791e91f0f6a1972c3c63aadf6f93fb1aeca9ee7019"
+    },
+    "makina": {
+      "run": "qa-5db8b100f427",
+      "exitCode": 0,
+      "outputSHA256": "483751c2abbe73d651c26e7af1ba2b374a858c015b1e22e11165509cd3f59e37"
+    },
+    "deploy": {
+      "run": "qa-895328c0cbfb",
+      "exitCode": 0,
+      "outputSHA256": "8f1d32aa3620cb5e6db869bd7907a0bb6ae3e397168bf91346e4bd7e8dfb08c5"
+    }
+  }
+}
