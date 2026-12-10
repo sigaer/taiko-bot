@@ -45,7 +45,8 @@ def generic(c, card):
         dots.append(top + 52)
         y += 20
     if card.timeline and dots:
-        c.rect(MARGIN + 14, dots[0], 4, dots[-1] - dots[0], RULE, 2)
+        if len(dots) > 1:  # a single entry has nothing to connect; a zero-height rail cannot be drawn
+            c.rect(MARGIN + 14, dots[0], 4, dots[-1] - dots[0], RULE, 2)
         for center in dots:
             c.circle(MARGIN + 16, center, 12, TEAL, GROUND, 3)
     return y - 20 + MARGIN

@@ -87,7 +87,8 @@ def render(screen):
     elif page == 'week_records':
         panels = tuple(Panel(row.date, copy.chart_line(row.chart) if row.chart else '练习记录', row.description)
                        for row in screen.history)
-        original_card = Card('本周练习记录', '', panels or (Panel('', '本周尚无练习记录'),), timeline=True)
+        # The empty note is a plain card, not a dated entry.
+        original_card = Card('本周练习记录', '', panels or (Panel('', '本周尚无练习记录'),), timeline=bool(panels))
         text = original_card.transcript()
         controls = _pages('本周练习记录', screen, screen.history_total, 6) + list(NAV)
     elif page == 'week':
