@@ -22,6 +22,9 @@
 
 本次保留原有全局计算排队规则。首次启动仍需加载公共材料；收益主要体现在后续计算。
 
+大样本剩余约 60 秒的具体分布与调用次数见
+[分阶段耗时报告](stage-profile-20261210.md)和[匿名计时数据](stage-profile-20261210.json)。
+
 ## 相同输入对照
 
 `scripts/recommendation_pilot/benchmark_material_reuse.py` 从最多 12 个已登记账号中
