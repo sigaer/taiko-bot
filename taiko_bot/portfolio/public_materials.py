@@ -1,0 +1,84 @@
+"""Process-local parsed public inputs; enabled only in the calculation worker.
+
+Cached values are borrowed for reading. Consumers copy the branches they change.
+Player inputs and prediction results must never be passed to this cache.
+"""
+from collections import OrderedDict
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import lru_cache
+import gzip
+from hashlib import sha256
+import json
+from pathlib import Path
+import zlib
+
+
+_active = ContextVar('recommendation_public_materials', default=None)
+
+
+def file_stamp(path):
+    stat = Path(path).stat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+@lru_cache(maxsize=64)
+def content_revision(path, stamp):
+    """Hash once per file identity; gzip headers do not change parsed content."""
+    hasher = sha256()
+    try:
+        with (gzip.open if path.suffix == '.gz' else open)(path, 'rb') as stream:
+            for block in iter(lambda: stream.read(1 << 20), b''):
+                hasher.update(block)
+    except FileNotFoundError:
+        raise
+    except (OSError, EOFError, zlib.error):
+        return ['unreadable', list(stamp)]
+    return 'sha256:' + hasher.hexdigest()
+
+
+def revision(path):
+    return content_revision(path, file_stamp(path))
+
+
+class PublicMaterials:
+    def __init__(self):
+        self.entries = OrderedDict()
+
+    @contextmanager
+    def activate(self):
+        token = _active.set(self)
+        try:
+            yield self
+        finally:
+            _active.reset(token)
+
+    def load(self, kind, paths, reader):
+        paths = tuple(Path(path).absolute() for path in paths)
+        key = kind, paths
+        revisions = tuple(revision(path) for path in paths)
+        entry = self.entries.get(key)
+        if entry is None or entry[0] != revisions:
+            value = reader()
+            if revisions != tuple(revision(path) for path in paths):
+                raise ValueError('public recommendation input changed while reading')
+            self.entries[key] = revisions, value
+        self.entries.move_to_end(key)
+        while len(self.entries) > 24:
+            self.entries.popitem(last=False)
+        return self.entries[key][1]
+
+
+def load(kind, paths, reader):
+    cache = _active.get()
+    return reader() if cache is None else cache.load(kind, paths, reader)
+
+
+def read_json(path):
+    path = Path(path)
+
+    def read():
+        with path.open(encoding='utf-8') as stream:
+            return json.load(stream)
+
+    return load('json', (path,), read)

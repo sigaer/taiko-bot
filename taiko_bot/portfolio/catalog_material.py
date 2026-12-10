@@ -14,6 +14,7 @@ import zlib
 from .catalog_projection import charts_for
 from .catalog_structure import OFFICIAL, read_index
 from .inputs import read
+from .public_materials import load, read_json
 
 LOG = logging.getLogger(__name__)
 INDEX_ERRORS = (OSError, ValueError, EOFError, KeyError, TypeError, zlib.error)
@@ -29,6 +30,10 @@ def authority_errors(header):
 
 
 def read_complete(path):
+    return load('structure', (path,), lambda: _read_complete(path))
+
+
+def _read_complete(path):
     header, rows = read_index(path)
     errors = authority_errors(header)
     if errors:
@@ -40,7 +45,7 @@ def compatible_rhythm(config, seed_header, seed, header, rows):
     if not config.get('rhythm'):
         return {}
     try:
-        rhythm = read(config['rhythm'])
+        rhythm = read_json(config['rhythm'])
         if (rhythm['catalogRevision'] != seed_header['catalogRevision']
                 or seed_header['algorithm'] != header['algorithm']):
             return {}

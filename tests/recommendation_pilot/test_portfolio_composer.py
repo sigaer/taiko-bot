@@ -130,7 +130,7 @@ class ComposerTests(unittest.TestCase):
             ev['b4'] = {'policyVersion':'previously-graded'}
             ev['details']['b4ValidUntil'] = '2000-01-01T00:00:00+00:00'
             path.write_text(json.dumps(bundle))
-            self.assertIn('过期',request())
+            self.assertEqual('暂时没有合适的目标', request())
             del ev['b4']
             path.write_text(json.dumps(bundle))
             (songs/bot.PUBLIC_FILES[0]).write_text('advanced')

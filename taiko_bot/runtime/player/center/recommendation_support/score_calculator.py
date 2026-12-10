@@ -13,8 +13,6 @@ from sakura_taiko_core.recommendation import candidates as domain_candidates
 from .taiko_domain_adapter import identity_inputs
 
 
-import json
-
 import os
 
 from pathlib import Path
@@ -26,6 +24,7 @@ from io import BytesIO
 from .chart_availability import load_cn_available_chart_keys, load_on_shelf_song_ids
 
 from .duplicate_versions import build_duplicate_song_groups
+from taiko_bot.portfolio.public_materials import read_json
 
 if os.environ.get("TAIKO_COMPUTE_ONLY") != "1":
     from .recommend_image import render_recommend_image_bytes
@@ -43,8 +42,7 @@ def load_rating_config(json_path: str | Path) -> dict:
     }
     """
     json_path = Path(json_path)
-    with json_path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    return read_json(json_path)
 
 def compute_all_from_userdata_records(
     userdata_records: List[Dict[str, Any]],

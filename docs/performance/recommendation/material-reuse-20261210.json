@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "baselineSHA": "ff154acba767bf9739251667e92df2a37ee53075",
+  "decisionTime": "2026-12-10T02:59:44.520409+00:00",
+  "comparison": "all material fields, order, first sheet, held view and two rotations",
+  "inputStorage": "sealed anonymous memory files; player scores in pipes only",
+  "rawPlayerDataExported": false,
+  "productionWrites": false,
+  "measurements": [
+    {
+      "case": 1,
+      "rows": 302,
+      "round": 1,
+      "arm": "M0",
+      "seconds": 20.751,
+      "cpuSeconds": 21.3839,
+      "candidates": 167,
+      "materialSHA256": "af86082a3f723b066f05a8d2b134d4aefbbdec5a06932db67432c170b150cae7",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 1,
+      "rows": 302,
+      "round": 1,
+      "arm": "candidate",
+      "seconds": 20.1556,
+      "cpuSeconds": 20.62,
+      "candidates": 167,
+      "materialSHA256": "af86082a3f723b066f05a8d2b134d4aefbbdec5a06932db67432c170b150cae7",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 2,
+      "rows": 1469,
+      "round": 1,
+      "arm": "M0",
+      "seconds": 69.354,
+      "cpuSeconds": 69.949,
+      "candidates": 767,
+      "materialSHA256": "e287c88882b526a6903f87e39fc92c0a3affed2613ec3ffc7eb3f29c82424408",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 2,
+      "rows": 1469,
+      "round": 1,
+      "arm": "candidate",
+      "seconds": 69.4678,
+      "cpuSeconds": 69.37,
+      "candidates": 767,
+      "materialSHA256": "e287c88882b526a6903f87e39fc92c0a3affed2613ec3ffc7eb3f29c82424408",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 2,
+      "rows": 1469,
+      "round": 2,
+      "arm": "candidate",
+      "seconds": 63.1106,
+      "cpuSeconds": 63.05,
+      "candidates": 767,
+      "materialSHA256": "e287c88882b526a6903f87e39fc92c0a3affed2613ec3ffc7eb3f29c82424408",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 2,
+      "rows": 1469,
+      "round": 2,
+      "arm": "M0",
+      "seconds": 89.6497,
+      "cpuSeconds": 89.7403,
+      "candidates": 767,
+      "materialSHA256": "e287c88882b526a6903f87e39fc92c0a3affed2613ec3ffc7eb3f29c82424408",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 1,
+      "rows": 302,
+      "round": 2,
+      "arm": "candidate",
+      "seconds": 8.2141,
+      "cpuSeconds": 8.2,
+      "candidates": 167,
+      "materialSHA256": "af86082a3f723b066f05a8d2b134d4aefbbdec5a06932db67432c170b150cae7",
+      "exact": true,
+      "replayExact": true
+    },
+    {
+      "case": 1,
+      "rows": 302,
+      "round": 2,
+      "arm": "M0",
+      "seconds": 21.3413,
+      "cpuSeconds": 21.9434,
+      "candidates": 167,
+      "materialSHA256": "af86082a3f723b066f05a8d2b134d4aefbbdec5a06932db67432c170b150cae7",
+      "exact": true,
+      "replayExact": true
+    }
+  ]
+}
