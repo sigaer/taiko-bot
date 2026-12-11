@@ -275,9 +275,8 @@ def project_settlement(rows, *, paid=()):
 
 
 def project_viewer(batch):
-    """The collapsed sheet contains goals. Reasons are fetched only on expansion."""
-    limits = batch.get('displayLimits') or {}
-    sections = tuple(Section(section.module, section.cards[:limits.get(section.module, DISPLAY_LIMIT)])
+    """Viewer v1 always caps each of its four modules at four original goals."""
+    sections = tuple(Section(section.module, section.cards[:DISPLAY_LIMIT])
                      for section in _sections(batch, viewer_card))
     return ViewerSheet(sections, batch['batchId'],
                        *(batch.get(key) for key in ('sourcePublicationId', 'sourceSequence', 'fingerprint',

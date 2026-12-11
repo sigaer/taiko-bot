@@ -118,8 +118,10 @@ class PreferenceSelectionTests(unittest.TestCase):
                 if focus in ('探索', '专项'):
                     self.assertTrue(all((a['kind'] == 'explore_chart') == (focus == '探索') for a in specialist))
                 batch = dict(batchId='qa', displayActions=chosen, displayLimits=limits)
-                for projected in (project_bot(batch), project_held(batch, {}), project_viewer(batch)):
+                for projected in (project_bot(batch), project_held(batch, {})):
                     self.assertEqual({s.module: len(s.cards) for s in projected.sections}, limits)
+                self.assertEqual({s.module: len(s.cards) for s in project_viewer(batch).sections},
+                                 {module: min(4, limit) for module, limit in limits.items()})
 
     def test_intensity_changes_stages_without_rewriting_actions(self):
         original = pool()
