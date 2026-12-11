@@ -10,7 +10,8 @@ _DROPPED = (copy.STATUS['replaced'], copy.STATUS['invalid'], copy.STATUS['abando
 
 
 def preferences(c, screen):
-    y = parts.header(c, '练习偏好', copy.PREFERENCES_NOTE)
+    note = copy.PREFERENCE_SAVED if screen.continuous and screen.preference_saved else copy.PREFERENCES_NOTE
+    y = parts.header(c, '练习偏好', note)
     y = parts.section(c, y + 40, '练习方向') + 4
     names = tuple(CONFIG['focus'])
     column = max((c.measure(name, 34, 'bold') for name in names), default=0) + 28
@@ -25,7 +26,7 @@ def preferences(c, screen):
         c.text(MARGIN + 32 + column, y, text, 28, BODY, line=104)
         y += 104
 
-    y = parts.section(c, y + 40, '任务强度') + 20
+    y = parts.section(c, y + 40, '练习强度') + 20
     options = tuple(CONFIG['intensities'].items())
     width = (INNER - 20 * (len(options) - 1)) / len(options)
     notes = [c.wrap(copy.INTENSITY_NOTES.get(name, ''), 26, 'medium', width - 56, 3) for name, _ in options]

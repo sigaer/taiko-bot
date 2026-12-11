@@ -2,7 +2,7 @@
 from pathlib import Path
 from taiko_bot.runtime.request_timing import measured
 
-from . import chronicle, copy, gallery, journal, layouts
+from . import chronicle, continuous_journal, copy, gallery, journal, layouts
 from .canvas import Canvas, Fonts
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
@@ -42,6 +42,8 @@ def render_text_image(reply, font_path):
 
     canvas = Canvas(Fonts(font_path), reply.player)
     layout = PAGES.get(reply.screen.page) if reply.screen is not None else None
+    if reply.screen is not None and reply.screen.continuous:
+        layout = continuous_journal.PAGES.get(reply.screen.page, layout)
     height = layout(canvas, reply.screen) if layout else layouts.generic(canvas, card)
     # Fail closed on exactly what was drawn, not only on the transcript.
     check_visible('\n'.join(canvas.strings))

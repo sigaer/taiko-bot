@@ -80,6 +80,7 @@ def render(screen):
     page, notice = screen.page, copy.notice_text(screen.notice)
     caption = ''
     scene, original_card = None, None
+    text_only = False
     if page in SECTIONS:
         original_card, controls = _chart_cards(screen)
         text = original_card.transcript()
@@ -91,9 +92,11 @@ def render(screen):
         text = original_card.transcript()
         controls = _pages('本周练习记录', screen, screen.history_total, 6) + list(NAV)
     elif page == 'week':
+        scene = screen
         text = '真希奈 · 本周成长\n' + _week(screen.week) + '\n' + budget + '\n' + NOTE + '\n' + copy.WEEK_RULE
         controls = NAV
     elif page in ('preferences', 'focus', 'intensity'):
+        scene = screen
         text = f'真希奈 · 练习偏好\n练习方向 · {screen.focus}　练习强度 · {screen.intensity}'
         text += '\n' + (copy.PREFERENCE_SAVED if screen.preference_saved else copy.PREFERENCE_PENDING)
         if page in ('preferences', 'focus'):
@@ -104,14 +107,15 @@ def render(screen):
             text += '\n' + (copy.FOCUS_PROMPT if page == 'focus' else copy.INTENSITY_PROMPT)
         controls = controls_for(screen)
     elif page == 'settle':
+        scene = screen
         text = '练习进度\n' + notice
         controls = NAV
     else:
         reply = original(replace(screen, continuous=False))
         text, controls, caption = reply.text, reply.controls, reply.caption
-        # The old settlement scene does not draw the independent allowance.
-        scene = replace(reply.screen, continuous=True) if reply.screen is not None and page != 'settle' else None
+        scene = replace(reply.screen, continuous=True) if reply.screen is not None else None
         original_card = reply.card
+        text_only = reply.card is None
         if page == 'home':
             text += '\n' + budget
             text += '\n' + copy.PREFERENCE_PENDING
@@ -130,7 +134,7 @@ def render(screen):
         caption = '\n'.join(additions)
     title, _, body = text.partition('\n')
     # Rendering precisely this DTO copy keeps the image and text fallback consistent.
-    card = None if page in ('purchase_result', 'wear_result') else Card(title, '', (Panel('', '', body),))
+    card = None if text_only else Card(title, '', (Panel('', '', body),))
     if original_card is not None:
         panels = tuple(replace(p, label=_labels(p.label), title=_labels(p.title), body=_labels(p.body))
                        for p in original_card.panels)
