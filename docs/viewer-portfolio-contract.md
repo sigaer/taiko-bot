@@ -39,8 +39,8 @@ node --experimental-transform-types scripts/makina/verify_viewer_contract.mjs \
   /var/tmp/taiko-makina-qa-vault/runs/qa-8e44404794fe/evidence/viewer-preferences-contract.json
 ```
 
-所有验证输入均为合成数据，没有读写真实成绩、推荐批次或业务配置。生产仍为 0.43.9，
-0.44.2 候选未部署。
+所有验证输入均为合成数据，没有读写真实成绩、推荐批次或业务配置。
+0.44.2 已于北京时间 2026-12-11 16:24 上线，见 [上线验收](releases/0.44.2-makina-preferences-specialist-viewer.md)。
 
 ## 安装包
 
