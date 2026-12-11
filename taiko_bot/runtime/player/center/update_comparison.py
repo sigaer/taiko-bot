@@ -55,7 +55,7 @@ def _dojo_marks(dojo: dict) -> dict[int, int]:
 
 
 def dan_promotion(previous, current):
-    """Return the highest newly passed grade or red-to-gold upgrade this update."""
+    """Return a new highest grade or a gold upgrade of the highest passed grade."""
     dojo = current.get("dojo") if isinstance(current, dict) else None
     if not isinstance(dojo, dict):
         return None
@@ -67,7 +67,7 @@ def dan_promotion(previous, current):
     highest = max((grade for grade, mark in old.items() if mark > 0), default=0)
     for grade, mark in sorted(_dojo_marks(dojo).items(), reverse=True):
         new_highest = mark > 0 and grade > highest
-        upgraded_to_gold = old.get(grade) in (1, 2, 3) and mark >= 4
+        upgraded_to_gold = grade == highest and old.get(grade) in (1, 2, 3) and mark >= 4
         if new_highest or upgraded_to_gold:
             return {"grade": grade, "gold": mark >= 4}
     return None

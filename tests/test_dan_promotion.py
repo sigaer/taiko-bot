@@ -14,7 +14,7 @@ def snapshot(marks, version="2026"):
     ([6], [6, 0, 3], "恭喜取得三级合格！"),
     ([1, 0], [4, 6], "恭喜取得四级金合格！"),
     ([3], [4], "恭喜取得五级金合格！"),
-    ([1, 4], [4, 4], "恭喜取得五级金合格！"),
+    ([1, 4], [4, 4], ""),
     ([0, 1], [4, 1], ""),
     ([1], [3], ""),
     ([4], [6], ""),
@@ -28,6 +28,23 @@ def test_update_message(old, new, line):
     assert with_dan_promotion("更新成功！", {"danPromotion": promotion}) == (
         "更新成功！" + ("\n" + line if line else "")
     )
+
+
+@pytest.mark.parametrize("red", [1, 2, 3])
+@pytest.mark.parametrize("gold", [4, 5, 6])
+def test_ninth_dan_only_congratulates_highest_grade_gold_upgrade(red, gold):
+    before = [-1] * 19
+    before[10] = red  # 六段
+    before[13] = red  # 九段
+    after = before.copy()
+    after[10] = gold
+    assert dan_promotion(snapshot(before), snapshot(after)) is None
+
+    after[13] = gold
+    assert dan_promotion(snapshot(before), snapshot(after)) == {"grade": 14, "gold": True}
+
+    after[14] = 1  # 十段 takes precedence over lower gold upgrades.
+    assert dan_promotion(snapshot(before), snapshot(after)) == {"grade": 15, "gold": False}
 
 
 def test_new_dojo_version_has_its_own_first_pass():
