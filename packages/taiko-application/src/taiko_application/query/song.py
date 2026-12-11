@@ -115,6 +115,11 @@ def query_music(context: SongQueryContext):
     hits = _alias_hits(context.aliases, query_key, id_to_title, normalize_song_query)
     if hits:
         return _collapse(context, hits), "exact_alias"
+    # Literal title fragments take precedence over spelling recovery.
+    if context.allow_partial:
+        hits = _name_hits(context.songs, query_key, normalize_song_query, partial=True)
+        if hits:
+            return _collapse(context, hits), "partial_name"
     phonetic = _dedupe_by_id(
         [sid, title, 90]
         for sid, title, value in _fuzzy_candidates(context, id_to_title)
@@ -124,10 +129,6 @@ def query_music(context: SongQueryContext):
         # Preserve every distinct song instead of letting catalog order decide
         # between homophones. Existing callers display the candidate list.
         return _collapse(context, phonetic), "fuzzy"
-    if context.allow_partial:
-        hits = _name_hits(context.songs, query_key, normalize_song_query, partial=True)
-        if hits:
-            return _collapse(context, hits), "partial_name"
     if not context.allow_fuzzy:
         return [], None
 

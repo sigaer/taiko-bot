@@ -10,6 +10,7 @@ from sakura_taiko_core.chart import identity
 from sakura_taiko_core.score import scoreline
 from taiko_application.query import SongQueryContext, query_music
 from taiko_application.query.song_phonetics import same_pronunciation
+from taiko_application.query.song_index import build_song_index
 from taiko_bot.runtime.player.scoreline_query import resolve_scoreline_query
 
 
@@ -28,10 +29,10 @@ sys.modules[_client_spec.name] = client_scoreline
 _client_spec.loader.exec_module(client_scoreline)
 
 
-def query(text, *, songs=SONGS, aliases=ALIASES, **kwargs):
+def query(text, *, songs=SONGS, aliases=ALIASES, indexed=False, **kwargs):
     _, by_id, by_title = identity.build_group_maps(songs)
     return query_music(SongQueryContext(songs, aliases, by_id, by_title, fuzz.ratio,
-                                       query=text, **kwargs))
+                                       query=text, index=build_song_index(songs, aliases, collapse_versions=True) if indexed else None, **kwargs))
 
 
 @pytest.mark.parametrize('text,sid', [('哥', 993), ('歌', 993), ('幽宣', 1)])
@@ -49,10 +50,28 @@ def test_exact_names_aliases_and_ids_still_win():
     assert query('哥', songs=songs) == ([[2, '哥']], 'exact_name')
 
 
-def test_full_pronunciation_outranks_a_fragment_of_a_long_title():
+@pytest.mark.parametrize('indexed', [False, True])
+def test_title_fragment_precedes_homophone_recovery(indexed):
     songs = SONGS + [{'id': 2, 'song_name_jp': '晚餐歌'}]
-    assert query('歌', songs=songs)[0] == [[993, '彁', 90]]
-    assert query('歌', songs=songs, allow_fuzzy=False) == ([[2, '晚餐歌']], 'partial_name')
+    assert query('歌', songs=songs, indexed=indexed) == ([[2, '晚餐歌']], 'partial_name')
+    assert query('歌', songs=songs, indexed=indexed, allow_fuzzy=False) == ([[2, '晚餐歌']], 'partial_name')
+    assert query('歌', songs=songs, indexed=indexed, allow_partial=False) == ([[993, '彁', 90]], 'fuzzy')
+
+
+@pytest.mark.parametrize('indexed', [False, True])
+@pytest.mark.parametrize('text', ['六华', '六華'])
+def test_rokka_fragment_and_exact_alias_ownership(indexed, text):
+    songs = [
+        {'id': 1154, 'song_name_jp': '六華の舞', 'song_name': '六华之舞'},
+        {'id': 100009, 'song_name_jp': 'INSIDE IDENTITY'},
+    ]
+    aliases = [{'id': 100009, 'aliases': ['六花']}]
+    assert query(text, songs=songs, aliases=aliases, indexed=indexed) == ([[1154, '六華の舞']], 'partial_name')
+    assert query('六花', songs=songs, aliases=aliases, indexed=indexed) == ([[100009, 'INSIDE IDENTITY']], 'exact_alias')
+    # Preserve all literal candidates when a fragment identifies multiple songs.
+    songs.append({'id': 3, 'song_name_jp': '六華と六华'})
+    assert query(text, songs=songs, aliases=aliases, indexed=indexed) == (
+        [[1154, '六華の舞'], [3, '六華と六华']], 'partial_name')
 
 
 def test_homophone_aliases_are_searchable_and_ambiguous_songs_are_preserved():

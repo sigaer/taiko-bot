@@ -61,6 +61,12 @@ class SongIndex:
             rows = table.get(key)
             if rows:
                 return self._collapse(rows), mode
+        # Literal title fragments take precedence over spelling recovery.
+        if context.allow_partial:
+            rows = _dedupe_by_id([sid, title] for sid, title, names in self.names
+                                 if any(normalized in name for name in names))
+            if rows:
+                return self._collapse(rows), 'partial_name'
         if context.allow_fuzzy and any(map(_is_han, normalized)):
             tokens = _tokens(normalized)
             rows = _dedupe_by_id(
@@ -69,11 +75,6 @@ class SongIndex:
                 if all(left & right for left, right in zip(tokens, candidate)))
             if rows:
                 return self._collapse(rows), 'fuzzy'
-        if context.allow_partial:
-            rows = _dedupe_by_id([sid, title] for sid, title, names in self.names
-                                 if any(normalized in name for name in names))
-            if rows:
-                return self._collapse(rows), 'partial_name'
         if not context.allow_fuzzy:
             return [], None
         scores, best = {}, None
