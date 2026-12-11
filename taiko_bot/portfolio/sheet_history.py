@@ -1,5 +1,6 @@
 """The last acknowledged Bot sheet, independently of generated batches or Makina pages."""
 import json
+from collections import Counter
 
 from .recap import recap
 
@@ -43,7 +44,10 @@ def held(db):
         actions[action['actionId']] = action
     if any(key not in actions for key in ids):
         raise ValueError('acknowledged sheet has missing candidates')
-    return dict(batchId=delivery['batch'], displayActions=[actions[key] for key in ids])
+    # The receipt is the authority for the actual sheet size. Later rotations
+    # on the same batch may have entirely different saved preferences.
+    counts = Counter(actions[key]['module'] for key in ids)
+    return dict(batchId=delivery['batch'], displayActions=[actions[key] for key in ids], displayLimits=dict(counts))
 
 
 def last(db):

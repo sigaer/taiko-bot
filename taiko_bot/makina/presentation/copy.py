@@ -76,6 +76,8 @@ HELP = '''真希奈 · 一起练习
 「makina 奖励」本周收获　「makina 历史」成长记录
 「makina 成就」「makina 商店」「makina 背包」「makina 回忆」
 「makina 履历」太鼓成绩收藏与里程碑
+「makina 偏好」练习方向　「makina 强度」练习强度
+偏好修改后，下次发送「推荐歌曲 换一批」生效；当前目标和进度保留。
 每张谱面每周奖励一次，每周一 0 点重新计算；目标不会过期。'''
 WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
 HOME_HINT = '点下方按钮，看看本周练习吧。'
@@ -84,16 +86,16 @@ WEEK_RULE = '每周一 0 点重新计算，没用完的次数不累积；隔周�
 CONTINUOUS_HINT = '游玩并更新成绩后，进度会自动更新。'
 EMPTY_LISTS = {'practices': ('还没有持续练习', '发送「推荐歌曲」拿到一批目标后，会自动出现在这里。'),
                'archived_practices': ('还没有历史练习', '换下来的练习会收在这里。')}
-PREFERENCE_PENDING = '偏好会先记下来；现在「推荐歌曲」的选曲还不会随它变化。'
+PREFERENCE_PENDING = '下次「推荐歌曲 换一批」时使用这里的偏好，当前目标和进度保留。'
 ACHIEVEMENTS_HINT = '点下方的主题按钮，查看每项成就的阶段。'
 THEME_HINT = '点下方按钮，查看每项成就的各个阶段。'
 SHOP_HINT = '点下方按钮查看称号详情，确认后再兑换。'
 INVENTORY_HINT = '点下方按钮换上喜欢的称号。'
 MEMORIES_HINT = '点下方按钮，翻开每一段回忆。'
 MEMORIES_EMPTY = '游玩本周练习并更新成绩后，查看推荐歌曲或真希奈页面，就能一起留下成长回忆。'
-PREFERENCES_NOTE = '只影响尚未固定的练习'
+PREFERENCES_NOTE = '下次换一批生效 · 当前目标和进度保留'
 PREFERENCES_HINT = '点下方按钮，换一种练习的节奏。'
-PREFERENCE_SAVED = '记下啦。已有目标会继续保留。'
+PREFERENCE_SAVED = '记下啦。下次「推荐歌曲 换一批」生效，当前目标和进度保留。'
 FOCUS_PROMPT = '想往哪个方向练习？选一个你感兴趣的方向吧。'
 INTENSITY_PROMPT = '想轻松一些，还是试着往前走一步？'
 FOCUS_NOTES = {'均衡': '每种练习都安排一些', '探索': '多安排一些没玩过的新谱', '成绩': '多安排一些成绩提升的目标',

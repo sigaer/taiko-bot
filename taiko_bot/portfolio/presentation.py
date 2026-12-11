@@ -208,8 +208,9 @@ def _sections(batch, make_card):
 
 def project_bot(batch):
     """Project precisely the goals selected for this delivery in their frozen module order."""
-    limit = DISPLAY_LIMIT
-    return BotSheet(tuple(BotSection(s.module, s.cards[:limit], limit=limit) for s in _sections(batch, _bot_card)))
+    limits = batch.get('displayLimits') or {}
+    return BotSheet(tuple(BotSection(s.module, s.cards[:limits.get(s.module, DISPLAY_LIMIT)],
+                                    limit=limits.get(s.module, DISPLAY_LIMIT)) for s in _sections(batch, _bot_card)))
 
 
 _BADGES = ('无徽章', '无徽章', '白粹', '铜粹', '银粹', '金雅', '粉雅', '紫雅', '极')
@@ -241,7 +242,8 @@ def project_held(batch, facts, *, settlement=False, paid=()):
         elif done:
             line = _practice(action) + ' · 已游玩1次'
         groups[module].append(replace(card, lines=(line,), done=done, progress=label(action, fact)))
-    return BotSheet(tuple(BotSection(module, tuple(cards if settlement else cards[:DISPLAY_LIMIT]))
+    limits = batch.get('displayLimits') or {}
+    return BotSheet(tuple(BotSection(module, tuple(cards if settlement else cards[:limits.get(module, DISPLAY_LIMIT)]))
                           for module, cards in groups.items()),
                     settlement=settlement)
 
@@ -274,7 +276,8 @@ def project_settlement(rows, *, paid=()):
 
 def project_viewer(batch):
     """The collapsed sheet contains goals. Reasons are fetched only on expansion."""
-    sections = tuple(Section(section.module, section.cards[:DISPLAY_LIMIT])
+    limits = batch.get('displayLimits') or {}
+    sections = tuple(Section(section.module, section.cards[:limits.get(section.module, DISPLAY_LIMIT)])
                      for section in _sections(batch, viewer_card))
     return ViewerSheet(sections, batch['batchId'],
                        *(batch.get(key) for key in ('sourcePublicationId', 'sourceSequence', 'fingerprint',

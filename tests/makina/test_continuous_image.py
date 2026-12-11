@@ -50,9 +50,12 @@ class ContinuousImageTests(unittest.TestCase):
         self.assertNotIn('本周练习', text)
         self.assertNotIn('任务强度', text)
         self.assertNotIn('替换机会', text)
-        # The home card states the allowance; its rules and the unused preference setting live elsewhere.
+        # The home shows saved preferences and their effective time beside the allowance.
         self.assertNotIn('次数用完后', text)
-        self.assertNotIn('练习方向', text)
+        self.assertIn('练习方向 · 均衡', text)
+        self.assertIn('练习强度 · 均衡', text)
+        self.assertIn('下次', text)
+        self.assertIn('当前目标和进度保留', text)
 
     def test_settlement_picture_only_draws_practice_progress(self):
         reply = self.reply('makina 结算')

@@ -11,7 +11,6 @@ from .safety import check_visible
 
 NOTE = copy.CONTINUOUS_NOTE
 NAV = (('查看持续练习', 'makina 任务'), ('返回主页', 'makina'))
-PREFERENCE_PAGES = ('preferences', 'focus', 'intensity')
 
 
 def _labels(text):
@@ -96,7 +95,11 @@ def render(screen):
         controls = NAV
     elif page in ('preferences', 'focus', 'intensity'):
         text = f'真希奈 · 练习偏好\n练习方向 · {screen.focus}　练习强度 · {screen.intensity}'
-        text += '\n' + ('记下啦。' if screen.preference_saved else '') + copy.PREFERENCE_PENDING
+        text += '\n' + (copy.PREFERENCE_SAVED if screen.preference_saved else copy.PREFERENCE_PENDING)
+        if page in ('preferences', 'focus'):
+            text += '\n' + '\n'.join(f'{name} · {note}' for name, note in copy.FOCUS_NOTES.items())
+        if page in ('preferences', 'intensity'):
+            text += '\n' + '\n'.join(f'{name} · {note}' for name, note in copy.INTENSITY_NOTES.items())
         if page in ('focus', 'intensity'):
             text += '\n' + (copy.FOCUS_PROMPT if page == 'focus' else copy.INTENSITY_PROMPT)
         controls = controls_for(screen)
@@ -110,20 +113,16 @@ def render(screen):
         scene = replace(reply.screen, continuous=True) if reply.screen is not None and page != 'settle' else None
         original_card = reply.card
         if page == 'home':
-            # The legacy home card prints the stored preferences; nothing reads them yet.
-            stale = f'\n练习方向 · {screen.focus}　任务强度 · {screen.intensity}'
-            text = text.replace(stale, '')
-            original_card = replace(original_card, panels=tuple(replace(p, body=p.body.replace(stale, ''))
-                                                                 for p in original_card.panels))
             text += '\n' + budget
+            text += '\n' + copy.PREFERENCE_PENDING
+            original_card = replace(original_card, panels=original_card.panels +
+                                    (Panel('推荐偏好', '', copy.PREFERENCE_PENDING),))
             # Opening the home page can settle new plays; say so instead of dropping the result.
             if screen.notice.code == NoticeCode.SETTLED and screen.notice.completed:
                 text += '\n' + notice
                 caption = '\n'.join(filter(None, (caption, notice)))
-    # Preferences are stored but nothing reads them yet, so no page advertises the setting.
     controls = tuple(dict.fromkeys((_labels(label), command) for label, command in controls
-                                  if not label.startswith('查看本周委托')
-                                  and (label != '练习偏好' or page in PREFERENCE_PAGES)))
+                                  if not label.startswith('查看本周委托')))
     text, caption = _labels(text), _labels(caption)
     if page in ('practices', 'commissions', 'week', 'settle', 'preferences', 'focus', 'intensity'):
         additions = tuple(dict.fromkeys(filter(None, (screen.collection.announcement, screen.legacy.announcement))))

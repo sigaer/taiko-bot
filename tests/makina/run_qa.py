@@ -55,7 +55,7 @@ def main():
             shutil.copyfile('/usr/share/fonts/SourceHanSansCN-Medium.otf', fonts / name)
         os.environ['TAIKO_CENTER_ROOT'] = str(center)
         suite = unittest.TestSuite()
-        for pattern in ('test_batch_r21.py', 'test_presentation_r21.py', 'test_recap_r21.py'):
+        for pattern in ('test_batch_r21.py', 'test_presentation_r21.py', 'test_recap_r21.py', 'test_r3_display_capacity.py'):
             suite.addTests(unittest.defaultTestLoader.discover(str(root / 'tests/recommendation_pilot'), pattern=pattern))
     elif patterns:
         suite = unittest.TestSuite()

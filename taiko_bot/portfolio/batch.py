@@ -11,9 +11,10 @@ from uuid import uuid4
 
 from .acceptance import digest
 from taiko_bot.runtime.request_timing import trace_sqlite
-from .batch_selection import select, select_display, shortfalls, visible_tiers
+from .batch_selection import DISPLAY_LIMIT, select, select_display, shortfalls, visible_tiers
 from .contracts import QUOTAS
 from . import policy
+from . import practice_preferences
 
 _ENV_MAKINA = object()
 _METADATA = ('catalogRevision', 'cohortRevision', 'coreVersion', 'modelVersions', 'scoringAssumption')
@@ -141,7 +142,8 @@ class BatchStore:
                     playerFingerprint=row['fingerprint'], activeActions=actions, shortfalls=shortfalls(actions),
                     displayActions=[by_id[k] for k in state['displayIds']],
                     rotationState=state, displayedHistory=[dict(actionId=e['actionId'], timestamp=e['timestamp'])
-                                                           for e in deliveries])
+                                                           for e in deliveries],
+                    displayLimits=state.get('displayLimits', {}))
 
     def _settle(self, db, row, current, source_id, timestamp, sequence):
         from .outcomes import observe, settle
@@ -192,6 +194,9 @@ class BatchStore:
             previous_ids = [a['actionId'] for a in pool if a['family'] in previous_families]
             selector_state = dict(state, displayIds=previous_ids)
         actions = select_display(pool, selector_state)
+        preferences = state.get('practicePreferences', practice_preferences.DEFAULT)
+        state['displayLimits'] = (practice_preferences.limits(preferences, DISPLAY_LIMIT)
+                                  if preferences != practice_preferences.DEFAULT else {})
         if state.get('policyVersion') == policy.R3:
             state['displayTiers'] = visible_tiers(actions)
         state['displayIds'] = [a['actionId'] for a in actions]
@@ -209,7 +214,7 @@ class BatchStore:
                                     rotation_id, timestamp, payload))
 
     def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families,
-                policy_version, material_key):
+                policy_version, material_key, preferences):
         from .outcomes import carry_counter_epochs, observe
 
         result = build()
@@ -217,7 +222,8 @@ class BatchStore:
             raise ValueError('frozen pool policy differs from selected policy')
         pool = _pool(result)
         material = {key: result[key] for key in _METADATA}
-        state = dict(index=0, assignedIds=[], invalidated=[])
+        state = dict(index=0, assignedIds=[], invalidated=[], practicePreferences=preferences,
+                     preferenceVersion=practice_preferences.VERSION)
         if policy_version != policy.LEGACY:
             timestamp = _time()
             pool, expiry = policy.current_evidence(pool, timestamp)
@@ -256,6 +262,11 @@ class BatchStore:
             verify()
         with self._transaction(create=True) as db:
             row = _latest(db)
+            # Only an explicit rotation consumes newly saved settings. A new
+            # Publication/background build inherits the last applied snapshot.
+            preferences = (practice_preferences.saved(self.makina_root, self.player_id)
+                           if row is None or operation == 'rotate' else
+                           json.loads(row['state']).get('practicePreferences', dict(practice_preferences.DEFAULT)))
             timestamp = _time()
             same = row is not None and row['snapshot'] == snapshot_id
             if same and (row['fingerprint'] != fingerprint or
@@ -279,7 +290,7 @@ class BatchStore:
                         self._settle(db, prior_row, current, snapshot_id, timestamp, sequence)
                 prior = json.loads(row['baseline']) if row is not None else {}
                 result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior,
-                                      previous_families, policy_version, material_key)
+                                      previous_families, policy_version, material_key, preferences)
             else:
                 state = json.loads(row['state'])
                 pool = material['candidatePool']
@@ -288,6 +299,8 @@ class BatchStore:
                     self._choose_display(pool, state)
                 changed = self._invalidate(db, row, pool, state, eligible, timestamp) or upgrade
                 if operation == 'rotate':
+                    state['practicePreferences'] = preferences
+                    state['preferenceVersion'] = practice_preferences.VERSION
                     self._rotate(db, row, pool, state, timestamp, previous_families)
                     changed = True
                 if changed:
@@ -333,6 +346,7 @@ class BatchStore:
                                  modelVersions=material['modelVersions'])
             if 'displayPolicy' in material:
                 extra['displayPolicy'] = material['displayPolicy']
+            extra['displayLimits'] = state.get('displayLimits', {})
             return dict(**extra, batchId=row['id'], sourcePublicationId=row['snapshot'], sourceSequence=row['sequence'],
                         fingerprint=row['fingerprint'], generatedAt=material['generatedAt'],
                         catalogRevision=material['catalogRevision'], cohortRevision=material['cohortRevision'],

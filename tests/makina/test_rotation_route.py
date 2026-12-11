@@ -128,6 +128,32 @@ class RotationRoute(unittest.TestCase):
         self.assertEqual(len(new), len(previous))
         self.assertTrue(new.isdisjoint(previous))
 
+    def test_saved_preferences_reach_the_acknowledged_sheet_only_on_rotation(self):
+        from test_recommendation_preferences import pool
+        self.pool = pool()
+        self.store.makina_root = self.root / 'makina'
+        self.store.makina_root.mkdir()
+        self.call('query')
+        held = self.store.held_sheet()
+        with sqlite3.connect(self.store.makina_root / 'growth.sqlite3') as db:
+            db.execute('CREATE TABLE practice_preferences(player TEXT PRIMARY KEY, practice_focus TEXT, '
+                       'challenge_intensity TEXT, preference_updated_at INTEGER)')
+            db.execute("INSERT INTO practice_preferences VALUES('7','皇冠','挑战',1)")
+        self.call('query')
+        self.assertEqual(self.store.held_sheet(), held)
+        def render(sheet):
+            self.rendered.append(sheet)
+            return b'settlement' if sheet.settlement else b'new'
+        # This route uses the real projection and receipt, allowing six crown
+        # cards instead of the unchanged default four-card assertion above.
+        with patch.object(self.route, 'render_image', render):
+            self.call('rotate')
+        new = self.store.held_sheet()
+        self.assertEqual(len(new['displayActions']), 16)
+        self.assertEqual(sum(a['module'] == 'crown' for a in new['displayActions']), 6)
+        self.assertEqual(len(self.rendered[-1].action_ids), 16)
+        self.assertNotEqual(new, held)
+
     def test_both_transports_send_settlement_then_rotate_then_new(self):
         for official in (False, True):
             self.official = official

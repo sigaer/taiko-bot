@@ -33,12 +33,13 @@ def controls_for(screen):
     if screen.page == 'home':
         return (HOME[0], ('共同成长', 'makina 共同成长'), ('太鼓履历', 'makina 履历'),
                 collection.ACHIEVEMENTS, collection.BAG, collection.SHOP, collection.MEMORIES,
-                HOME[1], HOME[3], HOME[6])
+                HOME[1], HOME[6], ('练习强度', 'makina 强度'))
     if screen.page == 'preferences':
         return (('练习方向', 'makina 方向'), ('任务强度', 'makina 强度'), ('返回主页', 'makina'))
     if screen.page in ('focus', 'intensity'):
         label, options = ('方向', CONFIG['focus']) if screen.page == 'focus' else ('强度', CONFIG['intensities'])
-        return tuple((v, f'makina {label} {v}') for v in options) + (
+        current = screen.focus if screen.page == 'focus' else screen.intensity
+        return tuple((v + ('（已选）' if v == current else ''), f'makina {label} {v}') for v in options) + (
             ('练习偏好', 'makina 偏好'), ('查看本周练习', 'makina 任务'), ('返回主页', 'makina'))
     if screen.page == 'practices':
         return (('查看本周计划', 'makina 周计划'), ('返回主页', 'makina'))
