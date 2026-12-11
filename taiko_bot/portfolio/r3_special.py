@@ -14,6 +14,7 @@ from .r3_special_inputs import bound, prepare, rating_config, reference
 from .specialist_p2_profile import PROFILE, V2_AXES
 from .specialist_structural_fit import structure_reason
 from .foundation_course import admits, reference as foundation_reference
+from .specialist_direction import resolve
 
 SOURCES = {'S0': ('deep',), 'S1': ('v1',), 'S2': ('v2',), 'S3': ('v1', 'v2'),
            'S4': ('deep', 'v1', 'v2'), 'S5': ('deep', 'v1', 'v2')}
@@ -182,29 +183,21 @@ def _explore(charts, index, current, ambiguous):
     return out
 
 
-def _fuse(groups):
-    # Quota follows qualified sources and axes, so adding many near ties cannot dominate a page.
+def _fuse(groups, index=None, profile=None):
+    # Resolve intent before balancing the chosen charts into a pool. Quotas
+    # may choose another chart, never another direction of this chart.
     used, selected = set(), []
     counts, axes, history = Counter(), Counter(), Counter()
     def played(action):
         d = action['evidence']['details']
         return d.get('evidenceType') == 'same-chart' or d.get('fit', {}).get('source') == 'direct'
 
-    offers = [(source, axis, i, row) for (source, axis), rows in groups.items() for i, row in enumerate(rows)]
+    offers = resolve(groups, index or {}, profile or {})
     while offers and len(selected) < 24:
         source, axis, _, row = min(offers, key=lambda v: (
             counts[v[0]], axes[v[1]], not bool(v[3]['weak_dimensions']),
             v[3]['evidence']['confidence'] == '有限', history[played(v[3])], v[2], v[0], v[3]['chart_id']))
-        cid = row['chart_id']
-        variants = [other for other in offers if other[3]['chart_id'] == cid]
-        details = dict(row['evidence']['details'], algorithm=source,
-                       alternativeGoals=[dict(source=s, dimension=a, goal=r['goal'], reason=r['reason'],
-                                              evidence=r['evidence']['details']) for s,a,_,r in variants if r is not row])
-        expiries = [candidate['evidence']['details']['evidenceValidUntil'] for _, _, _, candidate in variants
-                    if candidate['evidence']['details'].get('evidenceValidUntil')]
-        if expiries:
-            details['evidenceValidUntil'] = min(expiries)
-        selected.append(dict(row, evidence=dict(row['evidence'], details=details)))
+        selected.append(row)
         used.add(row['family'])
         history[played(row)] += 1
         counts[source] += 1
@@ -229,9 +222,7 @@ def generate(snapshot, current, songs, index, profile, families, descriptor, amb
         diagnostics['qualified'] = {s+':'+a: len(v) for (s,a),v in groups.items()}
         diagnostics['qualifiedFamilies'] = {s:{v['family'] for (src, _), rows in groups.items() if src == s
                                                  for v in rows} for s in sources}
-    if arm == 'S0':
-        return list(deep_actions)
-    selected = _fuse(groups)
+    selected = _fuse(groups, index, profile[0])
     if not selected and arm == 'S5':
         return _explore(charts, index, current, ambiguous)
     return selected

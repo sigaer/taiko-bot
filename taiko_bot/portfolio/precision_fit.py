@@ -8,6 +8,7 @@ from typing import NamedTuple
 from .crown import _count
 from .specialist_v2_fit import PHYSICAL,fit
 from .precision_timeline import analyze
+from .practice_structure_limits import PRECISION
 
 
 def measure_pool(path,refs):
@@ -42,15 +43,15 @@ def measure_pool(path,refs):
 def structure_issues(m):
     w,q,b=m['whole'],m['lastQuarter'],m['lastFourBars']
     issues=[]
-    if w['stable']*w['seconds']<20 or m['practiceBars']<4:
+    if w['stable']*w['seconds']<PRECISION['seconds'] or m['practiceBars']<PRECISION['bars']:
         issues.append('全谱稳定练习时长不足 20 秒或不足四个独立小节')
-    if w['stable']<.55 or w['repeat']<.65 or m['patternStability']<.12:
+    if w['stable']<PRECISION['stable'] or w['repeat']<PRECISION['repeat'] or m['patternStability']<PRECISION['pattern']:
         issues.append('全曲重复且可稳定练习的音型覆盖不足')
-    if min(x['stable'] for x in m['quarters'])<.40:
+    if min(x['stable'] for x in m['quarters'])<PRECISION['quarter']:
         issues.append('至少一个演奏四分段缺少持续的稳定练习')
     for section,label in [(q,'最后四分之一'),(b,'末四个演奏小节')]:
         c=section['competing']
-        if (section['stable']<.50 or section['dominantLoad']>.40 or c['speed']>.35 or c['burst']>.20
+        if (section['stable']<PRECISION['tail'] or section['dominantLoad']>.40 or c['speed']>.35 or c['burst']>.20
                 or c['complex']>.36 or c['rhythm']>.35 or (c['stamina']>.80 and section['peak4sHz']>=10)):
             issues.append(label+'存在过密技术段、过多转换或稳定音型不足')
         if section.get('gridChangesPer100',0)>15 and section['competing']['rhythm']>.20:

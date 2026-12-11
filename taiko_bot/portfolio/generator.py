@@ -59,13 +59,18 @@ def _charts(index, catalog, records, *, availability=offered_stars):
     return index, charts, defaults, families
 
 
-def _specialist(charts, index, profile, history, conflicts):
+def _specialist(charts, index, profile, history, conflicts, *, all_directions=False):
     axes, ratings, pools, _ = profile
     if not axes:
         return []
     weak = sorted((k for k,a in axes.items() if a['coverage']>=20 and a['relativeDeficit']>=.01),
                   key=lambda k:-axes[k]['relativeDeficit'])
     rows, ranks, _ = evaluate_pool(charts,index,ratings,pools,axes,history,conflicts)
+    if all_directions:
+        # R3 resolves all admitted directions jointly with the single-axis
+        # sources, before a six-slot slate can remove a chart's other intents.
+        choices = [(cid, axis) for axis, ids in ranks.items() for cid in ids]
+        return SpecialistSelection(choices,rows,charts,weak,{}).generate(None).candidates
     choices = []
     # Keep several independently composed slates to absorb cross-module exclusions on rotation.
     for _ in range(4):

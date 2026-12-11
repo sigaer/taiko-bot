@@ -11,6 +11,7 @@ from .contracts import plain
 from .precision_timeline import analyze
 from .specialist_burst import short_runs
 from .stimulus_p2 import _measure
+from . import practice_structure_limits
 from taiko_bot.recommendation_pilot.rhythm_patterns_r18 import extract_rhythm_patterns
 
 OFFICIAL = 'https://wl-taiko.wahlap.net/api/user/all/songs'
@@ -28,6 +29,7 @@ def algorithm_revision():
     digest=sha256()
     for function in (build, analyze, short_runs, _measure, extract_rhythm_patterns, _selected, tja):
         digest.update(Path(inspect.getfile(function)).read_bytes())
+    digest.update(Path(practice_structure_limits.__file__).read_bytes())
     return digest.hexdigest()
 
 

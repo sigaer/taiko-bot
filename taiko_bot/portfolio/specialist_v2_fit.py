@@ -1,5 +1,6 @@
 """Native V2 dimension fit on the player's normalized load and a bound chart timeline."""
 from .crown import _count
+from .practice_structure_limits import SPEED_TRAINING
 
 PHYSICAL = ('stamina','speed','burst','rhythm','complex')
 
@@ -96,7 +97,8 @@ def fit(chart, axis, rating, structure, bursts, histories, *, precision_transfer
             reasons.append('目标维度缺少足够集中的已核验区段')
         result['evidence']=stimulus['description']
         if axis=='speed':
-            if stimulus['coverage']<.15 or stimulus['metrics']['longestSectionSeconds']<5:
+            if (stimulus['coverage']<SPEED_TRAINING['coverage']
+                    or stimulus['metrics']['longestSectionSeconds']<SPEED_TRAINING['longest']):
                 reasons.append('持续手速的时长或覆盖不足')
             if rating['constants']['burst']>1.18*rating['constants']['speed']:
                 reasons.append('V2 谱面以局部爆发为主，持续手速不够集中')

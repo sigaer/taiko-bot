@@ -14,6 +14,7 @@ import re
 from statistics import median
 
 from .phase2_contract import ChartStimulus, DimensionStimulus
+from .practice_structure_limits import SPEED_STIMULUS, STAMINA, RHYTHM, COMPLEX
 
 
 def _runs(mask, minimum=1):
@@ -88,7 +89,8 @@ def _physical(times, gaps, bars, spans, active_mask, active):
     speed.update(peak1sHz=max(rates[1]), peak2sHz=max(rates[2]), peak4sHz=max(rates[4]),
                  longestFastMeasures=measures, shortestHitIntervalSeconds=min(g for g,v in zip(gaps,active_mask) if v),
                  medianHitIntervalSeconds=median(g for g,v in zip(gaps,active_mask) if v))
-    supported = duration >= 8 and coverage >= .12 and measures >= 3 and speed['longestSectionSeconds'] >= 4
+    supported = (duration >= SPEED_STIMULUS['seconds'] and coverage >= SPEED_STIMULUS['coverage']
+                 and measures >= SPEED_STIMULUS['bars'] and speed['longestSectionSeconds'] >= SPEED_STIMULUS['longest'])
     speed_result = DimensionStimulus(supported, duration, coverage,
         f"高速段共 {duration:.1f} 秒，占有效时长 {coverage:.0%}，最长持续 {speed['longestSectionSeconds']:.1f} 秒"
         f"，单段最多连续覆盖 {measures} 小节；1/2/4 秒窗口峰值 {speed['peak1sHz']:g}/{speed['peak2sHz']:g}/{speed['peak4sHz']:g} 击/秒。",
@@ -100,7 +102,8 @@ def _physical(times, gaps, bars, spans, active_mask, active):
     duration, coverage, stamina = _sections(dense,times,bars,active)
     recovery = stamina['medianRecoverySeconds']
     interval = f"段间恢复中位数 {recovery:.1f} 秒" if recovery is not None else "无可比较的段间恢复间隔"
-    supported = duration >= 10 and coverage >= .2 and stamina['longestSectionSeconds'] >= 7
+    supported = (duration >= STAMINA['seconds'] and coverage >= STAMINA['coverage']
+                 and stamina['longestSectionSeconds'] >= STAMINA['longest'])
     stamina_result = DimensionStimulus(supported,duration,coverage,
         f"持续密集段 {len(dense)} 处，共 {duration:.1f} 秒，占有效时长 {coverage:.0%}，"
         f"最长 {stamina['longestSectionSeconds']:.1f} 秒，{interval}。", stamina)
@@ -141,7 +144,8 @@ def _rhythm(times, grids, bars, active):
     metrics.update(subdivisionCounts={str(k):grids.count(k) for k in max_run},
                    longestRunNotes={str(k):v for k,v in max_run.items()}, transitions=dict(transitions),
                    mixedSeconds=mixed_seconds, repeatedMixedMotifs=sum(n>=2 for n in motifs.values()))
-    supported = coverage>=.055 and duration>=4 and (sum(transitions.values())>=4 or max(max_run[12],max_run[24])>=9)
+    supported = (coverage>=RHYTHM['coverage'] and duration>=RHYTHM['seconds']
+                 and (sum(transitions.values())>=RHYTHM['transitions'] or max(max_run[12],max_run[24])>=RHYTHM['run']))
     return DimensionStimulus(supported,duration,coverage,
         f"12/16/24 分之间转换 {sum(transitions.values())} 次，混合节奏附近累计 {mixed_seconds:.1f} 秒；"
         f"节奏练习段覆盖 {coverage:.0%}，重复混合型 {metrics['repeatedMixedMotifs']} 种。",metrics)
@@ -173,7 +177,7 @@ def _complex(times, colors, gaps, bars, active_mask, active):
     metrics.update(longestMixedNotes=longest, rapidColorSwitches=transitions,
                    connectedSwitchFraction=transitions/connected_intervals if connected_intervals else None,
                    maxColorPairTypesPerEightNotes=max_pair_types, maxSwitchesPerEightNotes=max_switches)
-    supported = duration>=5 and coverage>=.1 and longest>=12
+    supported = duration>=COMPLEX['seconds'] and coverage>=COMPLEX['coverage'] and longest>=COMPLEX['notes']
     return DimensionStimulus(supported,duration,coverage,
         f"密集 DON/KAT 切换 {transitions} 次，符合混色分组的段落共 {duration:.1f} 秒，"
         f"占有效时长 {coverage:.0%}，最长连续 {longest} 音。",metrics)

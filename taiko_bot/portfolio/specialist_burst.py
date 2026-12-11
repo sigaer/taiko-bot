@@ -5,6 +5,7 @@ from math import isfinite
 from statistics import median
 
 from .stimulus_p2 import _runs
+from .practice_structure_limits import BURST
 
 
 def short_runs(events):
@@ -30,7 +31,7 @@ def short_runs(events):
     durations=[times[b]-times[a] for a,b in sections]
     return dict(count=len(sections),bars=bars,seconds=sum(durations),medianSeconds=median(durations) if durations else 0,
                 maxHits=max((b-a+1 for a,b in sections),default=0),
-                supported=len(sections)>=4 and bars>=3)
+                supported=len(sections)>=BURST['groups'] and bars>=BURST['bars'])
 
 
 def load_bursts(path, references):

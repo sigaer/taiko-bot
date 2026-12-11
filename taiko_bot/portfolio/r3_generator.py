@@ -13,6 +13,7 @@ from .inputs import accepted_portfolio, action_row, player_inputs, read
 from .policy import PB_MODEL, R3 as POLICY
 from .specialist_p2_profile import _v2_profile
 from .viewer_facts import freeze_parser_observation
+from .specialist_direction import VERSION as DIRECTION_VERSION
 
 ARMS = {'R3-M1': (True, False), 'R3-M2': (False, True), 'R3-M3': (True, True)}
 
@@ -56,7 +57,7 @@ def prepare(root, player, publication, fingerprint, current, songs, observed_at,
                           include_reached_complex=True, prepared=special_inputs)
     descriptor = player_inputs(root, player)
     deep = [action_row(charts[a.chart_id], a) for a in generator._specialist(
-        charts, index, profile, descriptor.get('history', {}), ambiguous)]
+        charts, index, profile, descriptor.get('history', {}), ambiguous, all_directions=True)]
     return Inputs(snapshot, current, songs, index, profile, families, rhythm, descriptor,
                   accepted_portfolio(descriptor), player, observed_at, ambiguous, deep, issues)
 
@@ -77,7 +78,7 @@ def compose(data, arm='R3-M3'):
                                     arm='S5' if expand else 'S0', diagnostics=special_counts)
     families_by_source = special_counts.pop('qualifiedFamilies')
     diagnostics['specialist'] = dict(special_counts, uniquePersonalFamilies=len(set().union(*families_by_source.values())))
-    # S0 returns original deep actions. Freeze observations on an arm-owned
+    # Freeze observations on an arm-owned
     # evidence dictionary so replay order cannot change another arm's inputs.
     trainings = [dict(a, evidence=dict(a['evidence'], details=dict(a['evidence']['details'])))
                  for a in trainings]
@@ -106,7 +107,8 @@ def compose(data, arm='R3-M3'):
     return dict(**display, candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
                 cohortRevision='unavailable', coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},
                 modelVersions=dict(policy=POLICY, arm=arm, facts=r3_facts.VERSION, v2Dataset=data.profile[3]['revision'],
-                                   pb=PB_MODEL, flag='flag-r3.1', specialist='specialist-r3.1', crown='crown-r3.1',
+                                   pb=PB_MODEL, flag='flag-r3.1', specialist='specialist-r3.2', crown='crown-r3.1',
+                                   specialistDirection=DIRECTION_VERSION,
                                    scoreCore=core_version, scoreSource='current-core'),
                 r3Diagnostics=dict(sourceIssues=data.issues, quality=diagnostics))
 

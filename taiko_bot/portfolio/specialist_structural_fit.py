@@ -3,6 +3,7 @@ from collections import defaultdict
 from statistics import median
 from .specialist_v2_fit import PRACTICE_FLOOR
 from .specialist_similar import structure_distance,judgements
+from .practice_structure_limits import SPEED_TRAINING
 
 AXES=('stamina','speed','burst','rhythm','complex')
 
@@ -16,7 +17,8 @@ def structure_reason(entry,axis):
     d=dims[axis]
     if not d['supported']:
         return None
-    if axis=='speed' and (d['coverage']<.15 or d['metrics']['longestSectionSeconds']<5):
+    if axis=='speed' and (d['coverage']<SPEED_TRAINING['coverage']
+                         or d['metrics']['longestSectionSeconds']<SPEED_TRAINING['longest']):
         return None
     if sum(s['coverage']>=max(.4,d['coverage']*1.6,d['coverage']+.15)
            for k,s in dims.items() if k!=axis and s['supported'])>=2:
