@@ -186,7 +186,9 @@ class PreferenceLifecycleTests(unittest.TestCase):
         with patch.object(prefs, 'saved', side_effect=AssertionError('read pending preferences')):
             self.assertEqual(self.query()['displayActions'], first['displayActions'])
             generated = self.query('publication', 'p2')
-            self.assertEqual(generated['rotationState']['practicePreferences'], prefs.DEFAULT)
+            self.assertIsNone(generated)
+            with sqlite3.connect(self.store.path) as db:
+                self.assertEqual(db.execute('SELECT snapshot FROM batches').fetchall(), [('p1',)])
         self.assertEqual(self.store.held_sheet(), held)
         rotated = self.query('rotate', 'p2')
         self.assertEqual(rotated['rotationState']['practicePreferences'], dict(focus='皇冠', intensity='轻松'))

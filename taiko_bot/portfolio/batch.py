@@ -1,6 +1,6 @@
 """Account-scoped recommendation batches. Each transaction locks just one player's file."""
 from base64 import urlsafe_b64decode, urlsafe_b64encode
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import json
 import os
@@ -12,24 +12,15 @@ from uuid import uuid4
 from .acceptance import digest
 from taiko_bot.runtime.request_timing import trace_sqlite
 from .batch_selection import DISPLAY_LIMIT, select, select_display, shortfalls, visible_tiers
-from .contracts import QUOTAS
+from .batch_storage import METADATA, _json, _latest, _pool, _record
 from . import policy
-from . import practice_preferences
+from . import practice_preferences, prepared_pool, publication_state
 
 _ENV_MAKINA = object()
-_METADATA = ('catalogRevision', 'cohortRevision', 'coreVersion', 'modelVersions', 'scoringAssumption')
-
-
-def _json(value):
-    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
 
 def _time():
     return datetime.now(timezone.utc).isoformat()
-
-
-def _latest(db):
-    return db.execute('SELECT * FROM batches ORDER BY rowid DESC LIMIT 1').fetchone()
 
 
 def _by_id(db, batch_id):
@@ -41,21 +32,6 @@ def _by_id(db, batch_id):
 
 def evidence_revision(material):
     return dict(format=1, catalogRevision=material['catalogRevision'], cohortRevision=material['cohortRevision'])
-
-
-def _pool(material):
-    pool = material['candidatePool']
-    by_id = {a['actionId']: a for a in pool}
-    if (len(pool) != len(by_id) or any(not a['actionId'] or not a['chart_id'] or not a['family']
-            or a['module'] not in QUOTAS for a in pool)):
-        raise ValueError('invalid frozen candidate identity')
-    return pool
-
-
-def _record(db, event):
-    db.execute('INSERT INTO events(batch,action,type,source,body) VALUES(?,?,?,?,?) '
-               'ON CONFLICT(batch,action,type,source) DO NOTHING',
-               (event['batchId'], event['actionId'], event['eventType'], event['sourceId'], _json(event)))
 
 
 class BatchStore:
@@ -84,8 +60,18 @@ class BatchStore:
         with self._transaction(read=True) as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='batches'").fetchone():
                 return None
-            row = db.execute('SELECT sequence,snapshot FROM batches ORDER BY rowid DESC LIMIT 1').fetchone()
+            row = publication_state.head(db) or db.execute(
+                'SELECT sequence,snapshot FROM batches ORDER BY rowid DESC LIMIT 1').fetchone()
             return (row['sequence'], row['snapshot']) if row else None
+
+    def pending_publication(self):
+        """Latest observed version not yet selected by a foreground request."""
+        if self.exists():
+            with self._transaction(read=True) as db:
+                checkpoint = publication_state.head(db)
+                if checkpoint:
+                    return checkpoint['sequence'], checkpoint['snapshot']
+        return None
 
     def exists(self):
         return self.path.is_file() and not self.path.is_symlink()
@@ -114,6 +100,10 @@ class BatchStore:
                 db.execute('CREATE TABLE IF NOT EXISTS batches(id TEXT PRIMARY KEY, snapshot TEXT NOT NULL, '
                            'fingerprint TEXT NOT NULL, sequence INTEGER, material TEXT NOT NULL, '
                            'baseline TEXT NOT NULL, state TEXT NOT NULL)')
+                db.execute('CREATE TABLE IF NOT EXISTS publication_head (id INTEGER PRIMARY KEY CHECK(id=1), '
+                           'sequence INTEGER, snapshot TEXT NOT NULL, fingerprint TEXT NOT NULL, baseline TEXT NOT NULL)')
+                db.execute('CREATE TABLE IF NOT EXISTS prepared_pool (id INTEGER PRIMARY KEY CHECK(id=1), '
+                           'token TEXT NOT NULL, expiry TEXT, result TEXT NOT NULL)')
                 db.execute('CREATE INDEX IF NOT EXISTS batches_snapshot ON batches(snapshot)')
                 db.execute('CREATE TABLE IF NOT EXISTS events(batch TEXT NOT NULL, action TEXT NOT NULL, '
                            'type TEXT NOT NULL, source TEXT NOT NULL, body TEXT NOT NULL, '
@@ -144,23 +134,6 @@ class BatchStore:
                     rotationState=state, displayedHistory=[dict(actionId=e['actionId'], timestamp=e['timestamp'])
                                                            for e in deliveries],
                     displayLimits=state.get('displayLimits', {}))
-
-    def _settle(self, db, row, current, source_id, timestamp, sequence):
-        from .outcomes import observe, settle
-
-        material, state = json.loads(row['material']), json.loads(row['state'])
-        by_id = {a['actionId']: a for a in material['candidatePool']}
-        excluded = set(state['invalidated'])
-        delivered = [dict(by_id[e['actionId']], deliveredAt=e['timestamp'])
-                     for e in self._deliveries(db, row['id']) if e['actionId'] not in excluded]
-        if delivered:
-            batch = dict(playerId=self.player_id, batchId=row['id'], playerSnapshotId=row['snapshot'],
-                         deliveredActions=delivered,
-                         missingPublications=max(0,sequence-row['sequence']-1)
-                         if sequence is not None and row['sequence'] is not None else 0)
-            after = observe(current, {a['chart_id'] for a in delivered}, r3=material.get('policyVersion') == policy.R3)
-            for event in settle(batch, json.loads(row['baseline']), after, source_id, timestamp):
-                _record(db, event)
 
     def _invalidate(self, db, row, pool, state, eligible, timestamp):
         if eligible is None:
@@ -213,15 +186,14 @@ class BatchStore:
             _record(db, self._event(row['id'], action, 'RecommendationBatchRotated',
                                     rotation_id, timestamp, payload))
 
-    def _create(self, db, snapshot, fingerprint, sequence, current, build, eligible, timestamp, prior, previous_families,
+    def _create(self, db, snapshot, fingerprint, sequence, current, result, eligible, timestamp, prior, previous_families,
                 policy_version, material_key, preferences):
         from .outcomes import carry_counter_epochs, observe
 
-        result = build()
         if result.get('policyVersion', policy.LEGACY) != policy_version:
             raise ValueError('frozen pool policy differs from selected policy')
         pool = _pool(result)
-        material = {key: result[key] for key in _METADATA}
+        material = {key: result[key] for key in METADATA}
         state = dict(index=0, assignedIds=[], invalidated=[], practicePreferences=preferences,
                      preferenceVersion=practice_preferences.VERSION)
         if policy_version != policy.LEGACY:
@@ -250,69 +222,84 @@ class BatchStore:
         return self._view(db, row, material, state)
 
     def query(self, snapshot_id, fingerprint, current, build, *, operation='query', eligible=None,
-              verify=None, sequence=None, previous_families=(), policy_version=policy.LEGACY, material_key=None):
-        """Generate on first use or a new Publication only. A publication for an untracked account does no I/O."""
+              verify=None, sequence=None, previous_families=(), policy_version=policy.LEGACY, material_key=None,
+              slot=None, guard=nullcontext):
+        """Claim a cached result, or calculate outside SQLite and recheck before publishing."""
         if operation not in ('query', 'rotate', 'refresh', 'publication'):
             raise ValueError('unknown batch operation')
-        if operation == 'publication' and not self.exists():
+        background = operation == 'publication'
+        if background and self.cursor() is None:
             return None
         if not snapshot_id or not fingerprint or (sequence is not None and (type(sequence) is not int or sequence < 0)):
             raise ValueError('invalid snapshot identity')
         if verify:
             verify()
-        with self._transaction(create=True) as db:
-            row = _latest(db)
-            # Only an explicit rotation consumes newly saved settings. A new
-            # Publication/background build inherits the last applied snapshot.
-            preferences = (practice_preferences.saved(self.makina_root, self.player_id)
-                           if row is None or operation == 'rotate' else
-                           json.loads(row['state']).get('practicePreferences', dict(practice_preferences.DEFAULT)))
-            timestamp = _time()
-            same = row is not None and row['snapshot'] == snapshot_id
-            if same and (row['fingerprint'] != fingerprint or
-                         sequence is not None and row['sequence'] not in (None, sequence)):
-                raise ValueError('conflicting publication identity')
-            if row is not None and not same:
-                known = db.execute('SELECT 1 FROM batches WHERE snapshot=? LIMIT 1', (snapshot_id,)).fetchone()
-                if known or (sequence is not None and row['sequence'] is not None and sequence <= row['sequence']):
-                    raise ValueError('superseded publication')
-            material = json.loads(row['material']) if same else {}
-            same_inputs = (same and material.get('policyVersion', policy.LEGACY) == policy_version
-                           and material.get('materialKey') == material_key)
-            expiry = material.get('evidenceValidUntil') if policy_version == policy.R3 else None
-            if same_inputs and expiry and datetime.fromisoformat(timestamp) > datetime.fromisoformat(expiry):
-                same_inputs = False
-            if not same_inputs:
+        token = prepared_pool.identity(snapshot_id, fingerprint, sequence, policy_version, material_key)
+        missing = object()
+
+        def attempt(built=missing):
+            with guard(), self._transaction(create=True) as db:
+                row = _latest(db)
+                checkpoint = publication_state.validate(db, row, snapshot_id, fingerprint, sequence)
+                timestamp = _time()
+                same = prepared_pool.matches(row, snapshot_id, policy_version, material_key, timestamp)
+                ready = None if same else prepared_pool.read(db, token, timestamp)
+                if not same and ready is None and built is missing:
+                    return missing
                 if row is not None and not same:
-                    # Policy changes can freeze several independent batches on one
-                    # Publication. Compare each delivered baseline to the next one.
-                    for prior_row in db.execute('SELECT * FROM batches WHERE snapshot=?', (row['snapshot'],)):
-                        self._settle(db, prior_row, current, snapshot_id, timestamp, sequence)
-                prior = json.loads(row['baseline']) if row is not None else {}
-                result = self._create(db, snapshot_id, fingerprint, sequence, current, build, eligible, timestamp, prior,
-                                      previous_families, policy_version, material_key, preferences)
-            else:
-                state = json.loads(row['state'])
-                pool = material['candidatePool']
-                upgrade = 'displayIds' not in state
-                if upgrade:
-                    self._choose_display(pool, state)
-                changed = self._invalidate(db, row, pool, state, eligible, timestamp) or upgrade
-                if operation == 'rotate':
-                    state['practicePreferences'] = preferences
-                    state['preferenceVersion'] = practice_preferences.VERSION
-                    self._rotate(db, row, pool, state, timestamp, previous_families)
-                    changed = True
-                if changed:
-                    db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
-                result = self._view(db, row, material, state)
-            if verify:
-                verify()
-            captured_sequence = row['sequence'] if same else sequence
-        if self.makina_root:
+                    publication_state.advance(self, db, row, checkpoint, current, snapshot_id,
+                                              fingerprint, sequence, timestamp)
+                if background:
+                    if not same and ready is None:
+                        prepared_pool.save(db, token, built)
+                    result = None
+                elif same:
+                    result = self._reuse(db, row, eligible, timestamp, operation, previous_families)
+                else:
+                    preferences = (practice_preferences.saved(self.makina_root, self.player_id)
+                                   if row is None or operation == 'rotate' else
+                                   json.loads(row['state']).get('practicePreferences', dict(practice_preferences.DEFAULT)))
+                    prior = json.loads((checkpoint or row)['baseline']) if row is not None else {}
+                    result = self._create(db, snapshot_id, fingerprint, sequence, current,
+                                          ready if ready is not None else built, eligible, timestamp, prior,
+                                          previous_families, policy_version, material_key, preferences)
+                    db.execute('DELETE FROM publication_head')
+                    db.execute('DELETE FROM prepared_pool')
+                if verify:
+                    verify()
+                return result
+
+        result = attempt()
+        if result is missing:
+            # Waiters recheck after the winning process has committed its result.
+            # Neither the wait nor the worker holds the account's SQLite writer.
+            with (slot() if slot else prepared_pool.account_slot(self.path)):
+                result = attempt()
+                if result is missing:
+                    built = build()
+                    if background:
+                        built = prepared_pool.encode(built, policy_version, _time())
+                    result = attempt(built)
+        if self.makina_root and result is not None:
             from .makina_display import record_displays
-            record_displays(self.makina_root, self.player_id, result, captured_sequence)
+            record_displays(self.makina_root, self.player_id, result, sequence)
         return result
+
+    def _reuse(self, db, row, eligible, timestamp, operation, previous_families):
+        material, state = json.loads(row['material']), json.loads(row['state'])
+        pool = material['candidatePool']
+        upgrade = 'displayIds' not in state
+        if upgrade:
+            self._choose_display(pool, state)
+        changed = self._invalidate(db, row, pool, state, eligible, timestamp) or upgrade
+        if operation == 'rotate':
+            state['practicePreferences'] = practice_preferences.saved(self.makina_root, self.player_id)
+            state['preferenceVersion'] = practice_preferences.VERSION
+            self._rotate(db, row, pool, state, timestamp, previous_families)
+            changed = True
+        if changed:
+            db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
+        return self._view(db, row, material, state)
 
     def _current_display_batch(self, snapshot_id, fingerprint, eligible, *, sequence=None, evidence_action=None):
         """Read just the current, still-offered display actions without recording a delivery."""
@@ -322,7 +309,7 @@ class BatchStore:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='batches'").fetchone():
                 return None
             row = _latest(db)
-            if (row is None or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint)
+            if (row is None or publication_state.head(db) or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint)
                     or sequence is not None and row['sequence'] != sequence):
                 return None
             material = json.loads(row['material'])
@@ -519,7 +506,7 @@ class BatchStore:
             if ids - set(state['assignedIds']):
                 raise ValueError('delivery includes an unassigned action')
             baseline = json.loads(row['baseline'])
-            latest = _latest(db)
+            latest = publication_state.head(db) or _latest(db)
             invalidated = set(state['invalidated'])
             delivered = {e['actionId'] for e in self._deliveries(db, batch_id)}
             pending = ids - delivered

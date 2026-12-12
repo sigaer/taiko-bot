@@ -170,7 +170,10 @@ class BatchTests(unittest.TestCase):
         self.store.deliver(b['batchId'], ['pb-1'])
         self.query(operation='rotate', sequence=1)
         c = self.store.query('pub2', 'fp2', score(960000), material, operation='publication', sequence=2)
-        self.assertNotEqual(c['batchId'], b['batchId'])
+        self.assertIsNone(c)
+        with sqlite3.connect(self.store.path) as db:
+            self.assertEqual(db.execute('SELECT id FROM batches').fetchall(), [(b['batchId'],)])
+            self.assertEqual(db.execute('SELECT count(*) FROM prepared_pool').fetchone()[0], 1)
         events = self.store.events(b['batchId'])
         self.assertCountEqual([e['actionId'] for e in events if e['eventType'] == 'GoalAchieved'], ['pb-1'])
         self.assertEqual(len([e for e in events if e['eventType'] == 'RecommendationDelivered']), 2)

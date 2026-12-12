@@ -1,9 +1,13 @@
 """Catch up one enrolled account from immutable native Publication receipts."""
+from contextlib import contextmanager
 from pathlib import Path
 
 from taiko_store.publication import PublicationError, PublicationStore
 from taiko_store.reader import ScoreReadView
-from .batch import BatchStore
+from .acceptance import digest
+from .batch import BatchStore, _time
+from .publication_state import observe_publication
+from .publication_recovery import reconcile
 from .service import query
 
 
@@ -40,7 +44,8 @@ def catch_up(root, userdata, songs, player, through=None):
     base = Path(userdata)/'.taiko-publications'/player
     if not (base/'committed.json').is_file():
         return
-    store = PublicationStore(userdata,player)
+    store = PublicationStore(userdata, player, read_only=True)
+    reconcile(batches, store)
     with store.shared():
         pending = _pending(store,cursor)
     for sequence, commit in pending:
@@ -57,7 +62,39 @@ def catch_up(root, userdata, songs, player, through=None):
                     raise PublicationError('incorrect recommendation source identity')
                 view = ScoreReadView(store,manifest,store._lease_token)
                 current = view.decoded()
-                observed = view.file_times('current')['mtime']
             except FileNotFoundError:
                 continue
-        query(root,player,dict(commitId=commit,sequence=sequence),current,songs,observed,'publication')
+        observe_publication(batches, dict(commitId=commit, sequence=sequence), digest(current), current, _time())
+    if through is None:
+        # Also resume a committed observation after restart or worker failure.
+        return batches.pending_publication()
+
+
+class Superseded(ValueError):
+    pass
+
+
+def prepare_latest(root, userdata, songs, player, expected):
+    """Discard queued and completed jobs once a newer native commit exists."""
+    if BatchStore(root, player).pending_publication() != expected:
+        return False  # Foreground selection already consumed this notification.
+    store = PublicationStore(userdata, player, read_only=True)
+
+    @contextmanager
+    def guard():
+        with store.shared():
+            latest = store.view()
+            if not latest or (latest['sequence'], latest['commitId']) != expected:
+                raise Superseded('publication advanced')
+            yield latest
+
+    try:
+        with guard() as manifest:
+            view = ScoreReadView(store, manifest, store._lease_token)
+            current = view.decoded()
+            observed = view.file_times('current')['mtime']
+        publication = dict(sequence=expected[0], commitId=expected[1])
+        query(root, player, publication, current, songs, observed, 'publication', publication_guard=guard)
+    except Superseded:
+        return False
+    return True

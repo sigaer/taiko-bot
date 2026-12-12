@@ -1,5 +1,5 @@
 """One private RecommendationBatch query against an identified score Publication."""
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from contextvars import ContextVar
 import fcntl
 import os
@@ -62,29 +62,47 @@ def _calculation_slot(root):
 def calculate(root, player, publication, fingerprint, current, songs, observed_at, *, version=policy.LEGACY):
     request = dict(root=str(root),player=player,publication=publication,fingerprint=fingerprint,
                    policy=version,current=current,songs=str(songs),observed_at=observed_at)
-    # Keep Core policy in its own interpreter and public material warm between jobs.
+    with phase('recommendation.calculation'):
+        return calculate_material(request)
+
+
+@contextmanager
+def _slot(root, background):
     with ExitStack() as stack:
+        if not background:
+            stack.enter_context(interactive())
         with phase('recommendation.calculation_wait'):
             stack.enter_context(_calculation_slot(root))
-        with phase('recommendation.calculation'):
-            return calculate_material(request)
+        yield
 
 
-def query(root, player, publication, current, songs, observed_at, operation='query', verify=None, previous_families=()):
-    store = BatchStore(root,player)
-    if operation=='publication' and store.cursor() is None:
+def query(root, player, publication, current, songs, observed_at, operation='query', verify=None,
+          previous_families=(), *, publication_guard=nullcontext):
+    store = BatchStore(root, player)
+    background = operation == 'publication'
+    if background and store.cursor() is None:
         return None
     fingerprint = digest(current)
     version = policy.selected()
     key = policy.material_key(root, player, songs) if version == policy.R3 else None
 
+    @contextmanager
+    def guard():
+        # Check after waiting, and again after calculation. A native reader
+        # lease covers the final SQLite commit, never the expensive build.
+        with publication_guard():
+            if (policy.selected() != version or
+                    version == policy.R3 and policy.material_key(root, player, songs) != key):
+                raise ValueError('recommendation inputs changed while preparing pool')
+            yield
+
     def build():
-        if version == policy.LEGACY:
-            return calculate(root,player,publication['commitId'],fingerprint,current,songs,observed_at)
-        result = calculate(root,player,publication['commitId'],fingerprint,current,songs,observed_at,version=version)
-        if policy.material_key(root, player, songs) != key:
-            raise ValueError('recommendation inputs changed while building pool')
-        return result
+        if verify:
+            verify()  # The foreground request may have waited behind a different version.
+        return calculate(root, player, publication['commitId'], fingerprint, current, songs, observed_at,
+                         version=version)
+
     return store.query(publication['commitId'], fingerprint, current, build, operation=operation,
                        sequence=publication['sequence'], policy_version=version, material_key=key,
-                       eligible=shelf(songs, version), verify=verify, previous_families=previous_families)
+                       eligible=None if background else shelf(songs, version), verify=verify,
+                       previous_families=previous_families, slot=lambda: _slot(root, background), guard=guard)
