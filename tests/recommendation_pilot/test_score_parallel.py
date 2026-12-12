@@ -20,6 +20,7 @@ class ScoreSplits(unittest.TestCase):
 
     def test_startup_failure_replays_all_and_serial_errors_propagate(self):
         with patch.object(parallel, '_can_fork', return_value=True), \
+                patch.object(parallel, 'worker_count', return_value=2), \
                 patch.object(parallel, '_parallel', side_effect=OSError('no resources')):
             self.assertEqual(parallel.score_splits(['a', 'b'], lambda x: {x: x}), dict(a='a', b='b'))
             with self.assertRaises(ZeroDivisionError):
@@ -32,6 +33,9 @@ class SplitProcesses(unittest.TestCase):
         with parallel.calculation_process():
             if not parallel._can_fork():
                 self.skipTest('requires a dedicated single-threaded interpreter')
+        limit = patch.object(parallel, 'worker_count', return_value=2)
+        limit.start()
+        self.addCleanup(limit.stop)
         self.children = multiprocessing.active_children()
         self.enabled = gc.isenabled()
 
@@ -39,6 +43,16 @@ class SplitProcesses(unittest.TestCase):
         self.assertEqual(multiprocessing.active_children(), self.children)
         self.assertEqual(gc.get_freeze_count(), 0)
         self.assertEqual(gc.isenabled(), self.enabled)
+
+    def test_worker_limit_and_merge_order(self):
+        contexts = ['evaluation', 'train-0', 'train-1', 'train-2']
+        for workers in (1, 2, 4):
+            with self.subTest(workers=workers), parallel.calculation_process(), \
+                    patch.object(parallel, 'worker_count', return_value=workers):
+                result = parallel.score_splits(contexts, lambda key: {key: os.getpid()})
+                self.assertEqual(list(result), contexts)
+                self.assertEqual(len(set(result.values())), workers)
+                self.assertEqual(os.getpid() in result.values(), workers == 1)
 
     def test_order_large_result_and_private_state(self):
         values = []

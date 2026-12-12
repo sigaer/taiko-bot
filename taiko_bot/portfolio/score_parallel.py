@@ -8,6 +8,8 @@ import os
 import pickle
 from time import monotonic
 
+from .score_capacity import worker_count
+
 _active = ContextVar('score_worker', default=False)
 LOG = logging.getLogger(__name__)
 
@@ -32,10 +34,11 @@ def _can_fork():
         return False
 
 
-def _write_split(compute, context, output):
+def _write_splits(compute, contexts, output):
     try:
         # Only the parent and its own forked children have this anonymous file.
-        pickle.dump(compute(context), output, protocol=pickle.HIGHEST_PROTOCOL)
+        for context in contexts:
+            pickle.dump(compute(context), output, protocol=pickle.HIGHEST_PROTOCOL)
         output.flush()
     except BaseException:
         # Do not forward exception text or partial predictions to the worker.
@@ -49,7 +52,7 @@ def _reap(process):
     process.close()
 
 
-def _parallel(contexts, compute, timeout):
+def _parallel(contexts, compute, timeout, workers):
     ctx = multiprocessing.get_context('fork')
     deadline = monotonic() + timeout
     jobs = []
@@ -58,30 +61,37 @@ def _parallel(contexts, compute, timeout):
         # normal collections enabled and restore the worker on every exit.
         gc.freeze()
         stack.callback(gc.unfreeze)
-        for context in contexts:
+        for i in range(workers):
+            assigned = contexts[i::workers]
             # Large results can fill a pipe before join. Each child writes
             # independently to RAM, so a stalled writer cannot block a read.
             output = stack.enter_context(os.fdopen(os.memfd_create('score-split'), 'w+b'))
-            process = ctx.Process(target=_write_split, args=(compute, context, output))
+            process = ctx.Process(target=_write_splits, args=(compute, assigned, output))
             process.start()
             stack.callback(_reap, process)
-            jobs.append((process, output))
-        result = {}
-        for process, output in jobs:
+            jobs.append((process, output, assigned))
+        splits = {}
+        for process, output, assigned in jobs:
             process.join(max(0, deadline - monotonic()))
             if process.exitcode is None:
                 raise TimeoutError('score split timed out')
             if process.exitcode:
                 raise ChildProcessError('score split failed')
             output.seek(0)
-            result.update(pickle.load(output))
+            for context in assigned:
+                splits[context] = pickle.load(output)
+        result = {}
+        for context in contexts:
+            result.update(splits[context])
         return result
 
 
 def score_splits(contexts, compute, *, timeout=120):
     if len(contexts) > 1 and _can_fork():
         try:
-            return _parallel(contexts, compute, timeout)
+            workers = min(len(contexts), worker_count())
+            if workers > 1:
+                return _parallel(contexts, compute, timeout, workers)
         except (OSError, RuntimeError, ValueError, EOFError, pickle.PickleError) as error:
             LOG.warning('Recomputing all score splits serially (%s)', type(error).__name__)
     result = {}

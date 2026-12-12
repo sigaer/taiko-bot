@@ -5,6 +5,7 @@ import io
 import gzip
 import json
 import os
+import select
 import signal
 from pathlib import Path
 import subprocess
@@ -214,6 +215,35 @@ class WorkerLifecycle(unittest.TestCase):
                     self.worker.calculate(self.request(mode=mode), timeout=.1)
                 self.assertIsNone(self.worker.process)
                 self.assertEqual(self.worker.calculate(self.request())['player'], 'A')
+
+    @unittest.skipUnless(hasattr(os, 'fork'), 'POSIX process groups')
+    def test_close_reaps_group_after_leader_already_exited(self):
+        # Only the surviving child keeps the write end of stdout open.
+        code = "import os,time; pid=os.fork(); os._exit(2) if pid else time.sleep(10)"
+        with patch.object(self.worker, 'command', return_value=[sys.executable, '-c', code]):
+            self.worker._start(None)
+        process = self.worker.process
+        with os.fdopen(os.dup(process.stdout.fileno()), 'rb') as reader:
+            try:
+                self.assertEqual(process.wait(timeout=3), 2)
+                self.assertFalse(select.select([reader], [], [], 0)[0])
+                self.worker.close()
+                self.assertTrue(select.select([reader], [], [], 2)[0])
+                self.assertEqual(reader.read(1), b'')
+            finally:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+    @unittest.skipUnless(hasattr(os, 'fork'), 'POSIX process groups')
+    def test_early_exit_with_inherited_stdout_does_not_wait_for_timeout(self):
+        code = ("import sys,os,time; sys.stdin.readline(); "
+                "pid=os.fork(); os._exit(2) if pid else time.sleep(10)")
+        with patch.object(self.worker, 'command', return_value=[sys.executable, '-c', code]):
+            with self.assertRaises(CalculationError):
+                self.worker.calculate(self.request(), timeout=3)
+        self.assertIsNone(self.worker.process)
 
     @unittest.skipUnless(hasattr(os, 'killpg'), 'POSIX process groups')
     def test_timeout_cancels_the_isolated_process_group(self):

@@ -51,6 +51,31 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
             with self.native.shared(), self.assertRaises(PublicationError):
                 _pending(self.native,(last['sequence']-1,'a'*32))
 
+    def test_r3_background_pool_is_reused_without_replacing_acknowledged_sheet(self):
+        from taiko_bot.portfolio import policy, service
+        with patch.object(policy, 'selected', return_value=policy.R3), \
+                patch.object(policy, 'material_key', return_value='fixed-inputs'), \
+                patch.object(service, 'calculate', return_value=dict(material(), policyVersion=policy.R3)) as build:
+            first = query(self.root, '7', self.publish(900000), score(900000), self.songs, 100)
+            ids = [a['actionId'] for a in first['displayActions']]
+            self.store.deliver(first['batchId'], ids, record_sheet=True)
+            original = self.store.held_sheet()
+            publication = self.publish(960000)
+            catch_up(self.root, self.native.root, self.songs, '7')
+            self.assertEqual(build.call_count, 2)
+            self.assertEqual(self.store.held_sheet(), original)
+            settled = self.store.events(first['batchId'])
+            self.assertEqual([e['actionId'] for e in settled if e['eventType']=='GoalAchieved'], ['pb-1'])
+            build.side_effect = AssertionError('rotation rebuilt prepared material')
+            rotated = query(self.root, '7', publication, score(960000), self.songs, 100, 'rotate',
+                            previous_families={a['family'] for a in original['displayActions']})
+            self.assertNotEqual(rotated['batchId'], first['batchId'])
+            self.assertEqual(self.store.held_sheet(), original)
+            self.assertEqual(self.store.events(first['batchId']), settled)
+            self.store.deliver(rotated['batchId'], [a['actionId'] for a in rotated['displayActions']],
+                               record_sheet=True)
+            self.assertEqual(self.store.held_sheet()['batchId'], rotated['batchId'])
+
     def test_gap_keeps_observed_achievement_and_marks_attempts_unknown(self):
         b = self.store.query('a','1',score(900000),material,sequence=8)
         self.store.deliver(b['batchId'],['pb-1'])
