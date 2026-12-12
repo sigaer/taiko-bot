@@ -169,24 +169,29 @@ def measure(args, cases, at, baseline_sha):
     public_key = public_revision(state, songs)
     input_keys = [policy.material_key(state, r['player'], songs) for r in cases]
     references, displays, rows = {}, {}, []
+    profiled = set()
     if args.profile_stages:
         from stage_profile import sample_memory
+        profiled.add('candidate')
+        if args.profile_both:
+            profiled.add('M0')
 
     class Candidate(CalculationWorker):
-        def __init__(self, source):
+        def __init__(self, source, arm):
             super().__init__()
             self.source = source
+            self.arm = arm
 
         def command(self):
             cmd = command(self.source, at, songs.parent, serve=True)
             if args.profile_stages:
                 cmd.append('--profile-stages')
-                if self is worker:
+                if self.arm in profiled:
                     cmd.extend(['--instrument', str(Path(__file__).resolve().parent)])
             return cmd
 
-    worker = Candidate(args.candidate)
-    baseline_worker = Candidate(args.baseline) if args.reuse_baseline_worker else None
+    worker = Candidate(args.candidate, 'candidate')
+    baseline_worker = Candidate(args.baseline, 'M0') if args.reuse_baseline_worker else None
     try:
         for round_index in range(args.rounds):
             for case_index in (range(len(cases)) if round_index % 2 == 0 else reversed(range(len(cases)))):
@@ -211,7 +216,7 @@ def measure(args, cases, at, baseline_sha):
                         seconds = perf_counter() - started
                         cpu = (child_cpu() if active_worker is None else worker_cpu(active_worker)) - cpu_before
                     stages = None
-                    if args.profile_stages and arm == 'candidate':
+                    if arm in profiled:
                         stages, material = material['profile'], material['original']
                     if case_index not in references:
                         references[case_index] = material
@@ -262,7 +267,11 @@ if __name__ == '__main__':
                         help='compare neighbor changes with both interpreters retaining public material')
     parser.add_argument('--profile-stages', action='store_true',
                         help='compare plain and timed workers using one cold round then warm rounds')
+    parser.add_argument('--profile-both', action='store_true',
+                        help='apply identical stage probes to M0 and candidate (implies --profile-stages)')
     args = parser.parse_args()
+    if args.profile_both:
+        args.profile_stages = True
     if args.profile_stages:
         args.reuse_baseline_worker = True
     benchmark(args)

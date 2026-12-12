@@ -61,7 +61,26 @@ class StageProfileTests(unittest.TestCase):
             self.assertNotIn('secret', json.dumps(report))
             self.assertNotIn('private', json.dumps(report))
 
+    def test_explanation_counts_include_vector_rows_and_scalar_calls(self):
+        from taiko_bot.recommendation_pilot.neighbor_index_r19 import NeighborIndex
+        rows = [dict(familyId=i, canonicalChartId=i, features={'a': i, 'b': i}) for i in range(60)]
+        target = dict(familyId='new', features={'a': 0, 'b': 0})
+        with instrument() as report:
+            for size in (10, 60):
+                index = NeighborIndex(rows[:size], {'a': 1, 'b': 1})
+                for radius in (2, 4, 1):
+                    index.nearest(target, radius=radius)
+        spans = report['parent']['spans']
+        self.assertEqual(spans['NeighborIndex._explain']['calls'], 5)
+        self.assertEqual(spans['NeighborIndex._explain_many']['calls'], 2)
+        self.assertEqual(spans['NeighborIndex._explain_many']['rows'], 5)
+
     def test_driver_unwraps_before_material_and_rotation_comparison(self):
+        for both in (False, True):
+            with self.subTest(profile_both=both):
+                self.check_driver(both)
+
+    def check_driver(self, both):
         from datetime import datetime, timezone
         from pathlib import Path
         from tempfile import TemporaryDirectory
@@ -84,7 +103,7 @@ at=datetime.fromisoformat""".format(payload=json.dumps(dict(material(), policyVe
             (root/'inputs').mkdir()
             (root/'inputs/catalog.json').write_text('{}')
             args = SimpleNamespace(candidate=driver.ROOT, baseline=driver.ROOT, profile_stages=True,
-                                   rounds=2, reuse_baseline_worker=True)
+                                   rounds=2, reuse_baseline_worker=True, profile_both=both)
             case = dict(root=temp, songs=temp, player='private', current=score(910000), policy=policy.R3)
             driver.measure(args, [case], datetime.now(timezone.utc), 'test')
             report = json.loads((root/'stage-profile.json').read_text())
@@ -92,4 +111,4 @@ at=datetime.fromisoformat""".format(payload=json.dumps(dict(material(), policyVe
         self.assertEqual([r['cold'] for r in rows], [True, True, False, False])
         self.assertEqual(len({r['materialSHA256'] for r in rows}), 1)
         self.assertTrue(all(r['exact'] and r['replayExact'] for r in rows))
-        self.assertEqual(['stages' in r for r in rows], [False, True, True, False])
+        self.assertEqual(['stages' in r for r in rows], [both, True, True, both])

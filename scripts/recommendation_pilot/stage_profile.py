@@ -34,11 +34,15 @@ class Profile:
             item['wallNs'] += elapsed
             item['selfNs'] += elapsed - nested
 
-    def timed(self, fn, name):
+    def timed(self, fn, name, *, count_rows=False):
         @wraps(fn)
         def run(*args, **kwargs):
             with self.span(name):
-                return fn(*args, **kwargs)
+                result = fn(*args, **kwargs)
+            if count_rows:
+                item = self.spans[name]
+                item['rows'] = item.get('rows', 0) + len(result)
+            return result
         return run
 
     def transfer(self, fn, output, *args, **kwargs):
@@ -128,12 +132,13 @@ def instrument():
             (scoring.GroupedV2Session, ('predict',)),
             (scoring.ResidualCalibration, ('__init__', 'apply')),
             (scoring.RhythmProfile, ('__init__', 'match')),
-            (NeighborIndex, ('nearest', 'nearest_rows', '_vector', '_explain_many')),
+            (NeighborIndex, ('nearest', 'nearest_rows', '_vector', '_explain', '_explain_many')),
             (V2Neighbors, ('nearest',)),
         ):
             for name in names:
                 label = owner.__name__.split('.')[-1] + '.' + name
-                hooks.enter_context(patch.object(owner, name, profile.timed(getattr(owner, name), label)))
+                timed = profile.timed(getattr(owner, name), label, count_rows=name == '_explain_many')
+                hooks.enter_context(patch.object(owner, name, timed))
         report = {}
         with profile.span('execute'):
             yield report
