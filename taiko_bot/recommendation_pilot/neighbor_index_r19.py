@@ -78,7 +78,16 @@ class NeighborIndex:
                  if left is not None and right is not None]
         return sorted(diffs, key=lambda item: -item[1])[:4]
 
-    def _chosen(self, values, family, want):
+    def nearest_rows(self, target, limit):
+        """Distance and row only for calibration, without building unused explanations."""
+        values = self._values(target['features'])
+        family = target['familyId']
+        chosen = self._chosen(values, family, limit, explain=False)
+        if chosen is None:
+            return [(d, row) for d, row, _ in self._chosen_by_list(values, family, limit)]
+        return chosen
+
+    def _chosen(self, values, family, want, *, explain=True):
         """The first want rows, one per family, in (distance, canonicalChartId) order; None to use the list path."""
         vector = self._vector(values)
         if vector is None or not self.ordered:
@@ -98,6 +107,8 @@ class NeighborIndex:
         _, first = np.unique(self.family[rows], return_index=True)
         first.sort()
         chosen = rows[first[:want]]
+        if not explain:
+            return [(d, self.rows[i][0]) for d, i in zip(distances[chosen].tolist(), chosen.tolist())]
         return [(distance, self.rows[i][0], diffs) for distance, i, diffs
                 in zip(distances[chosen].tolist(), chosen.tolist(), self._explain_many(values, chosen))]
 

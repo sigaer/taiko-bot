@@ -2,7 +2,6 @@
 from statistics import median
 from .intelligence_r19 import GENERAL_FEATURES, family_summary, number, quantile, scales
 from .rhythm_features_r19 import RHYTHM_FEATURES
-from .residual_r19 import correction
 from .neighbor_index_r19 import NeighborIndex
 
 GROUPS = ('ordinary_16', 'continuous_12', 'continuous_24', 'mixed_12_24', 'other_mixed')
@@ -13,22 +12,26 @@ class RhythmProfile:
         self.calibration = calibration; self.rhythm = rhythm
         def observed(rows):
             result = []
-            for row in rows:
+            for row, adjusted in rows:
                 structure = rhythm.get(row['canonicalChartId'], {})
                 if not structure.get('eligibleForProfile') or not structure.get('features'):
                     continue
-                bias = correction(row, calibration.fit, calibration.scale, calibration.mode, index=calibration.fit_index)
-                if bias is None: continue
+                if adjusted is None:
+                    bias = calibration.bias(row)
+                    if bias is None:
+                        continue
+                    adjusted = row['normalizedResidual'] - bias
                 result.append(dict(row, features=dict(row['features'], **structure['features']),
-                    adjustedResidual=row['normalizedResidual']-bias, groups=structure['groups']))
+                    adjustedResidual=adjusted, groups=structure['groups']))
             return result
-        self.train = observed(calibration.fit); self.audit = observed(calibration.audit)
+        self.train = observed((row, None) for row in calibration.fit)
+        self.audit = observed(calibration.audited_rows)
         self.scale = scales(self.train, GENERAL_FEATURES+RHYTHM_FEATURES)
         self.train_index = NeighborIndex(self.train, self.scale)
         self.audit_index = NeighborIndex(self.audit, self.scale)
         radii = []
         for row in self.audit:
-            near = self.train_index.nearest(row, 12)
+            near = self.train_index.nearest_rows(row, 5)
             if len(near) >= 5: radii.append(near[4][0])
         self.radius = quantile(radii, .9)
 
@@ -65,11 +68,11 @@ class RhythmProfile:
         structure = self.rhythm.get(target['canonicalChartId'], {})
         if not structure.get('eligibleForProfile') or not structure.get('features'):
             return dict(status='Unknown', reason='real_rhythm_features_unavailable', normalizedAdjustment=0, matches=[])
+        if self.radius is None:
+            return dict(status='Unknown', reason='rhythm_reference_insufficient', normalizedAdjustment=0, matches=[])
         item = dict(target, features=dict(target['features'], **structure['features']))
         train = self.train_index.nearest(item, 24)
         audit = self.audit_index.nearest(item, 24)
-        if self.radius is None:
-            return dict(status='Unknown', reason='rhythm_reference_insufficient', normalizedAdjustment=0, matches=[])
         train = [p for p in train if p[0] <= self.radius]
         audit = [p for p in audit if p[0] <= self.radius]
         result = self.association([r for _,r,_ in train], [r for _,r,_ in audit])

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import selectors
+import signal
 import subprocess
 import sys
 from threading import Lock
@@ -44,7 +45,14 @@ class CalculationWorker:
         process, self.process = self.process, None
         self.revision = None
         if process is not None:
-            if process.poll() is None:
+            if os.name == 'posix':
+                # start_new_session gives us a private group. The leader can
+                # already be dead while its scoring children still hold stdout.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            elif process.poll() is None:
                 process.kill()
             process.wait()
             process.stdin.close()
@@ -63,14 +71,21 @@ class CalculationWorker:
     def _start(self, revision):
         self._close()
         self.process = subprocess.Popen(self.command(),
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                                        start_new_session=os.name == 'posix')
         self.revision = revision
 
     @staticmethod
-    def _wait(selector, deadline, timeout):
-        remaining = deadline - monotonic()
-        if remaining <= 0 or not selector.select(remaining):
-            raise subprocess.TimeoutExpired('recommendation worker', timeout)
+    def _wait(process, selector, deadline, timeout):
+        while True:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired('recommendation worker', timeout)
+            if selector.select(min(remaining, 0.5)):
+                return
+            # A forked child can keep the pipe open after a fatal worker exit.
+            if process.poll() is not None:
+                raise CalculationError('recommendation worker exited during calculation')
 
     def calculate(self, request, *, timeout=900):
         # Includes pipe writes and reads: a stopped worker cannot block forever.
@@ -87,7 +102,7 @@ class CalculationWorker:
                 with selectors.DefaultSelector() as selector:
                     selector.register(process.stdin, selectors.EVENT_WRITE)
                     while payload:
-                        self._wait(selector, deadline, timeout)
+                        self._wait(process, selector, deadline, timeout)
                         try:
                             payload = payload[os.write(process.stdin.fileno(), payload):]
                         except BlockingIOError:
@@ -96,7 +111,7 @@ class CalculationWorker:
                     selector.register(process.stdout, selectors.EVENT_READ)
                     output = bytearray()
                     while not output.endswith(b'\n'):
-                        self._wait(selector, deadline, timeout)
+                        self._wait(process, selector, deadline, timeout)
                         try:
                             block = os.read(process.stdout.fileno(), 1 << 20)
                         except BlockingIOError:

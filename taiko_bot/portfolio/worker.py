@@ -26,7 +26,10 @@ def execute(request):
 
 def main():
     from .public_materials import PublicMaterials
-    with PublicMaterials().activate():
+    from .score_parallel import calculation_process
+    # Set before the first NumPy import in this dedicated interpreter.
+    os.environ['OPENBLAS_NUM_THREADS'] = '1'
+    with PublicMaterials().activate(), calculation_process():
         if '--serve' not in sys.argv[1:]:
             json.dump(execute(json.load(sys.stdin)), sys.stdout, ensure_ascii=False,
                       allow_nan=False, separators=(',', ':'))

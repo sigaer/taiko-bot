@@ -64,6 +64,9 @@ class CorePBSession:
         stable, pb = core._build_estimator_user_profiles(ratings, best, self.charts, self.base.features_by_key)
         return replace(self.base, user_profile=stable, stable_profile=stable, pb_profile=pb, samples=samples), ratings
 
+    def _rating_count(self, ratings):
+        return len({self.identity(r.song_id, r.level) for r in ratings})
+
     def predict(self, row, *, scope, feature_cutoff, as_of):
         song, course = row['song_id'], row['level']
         if course not in (4, 5):
@@ -72,7 +75,8 @@ class CorePBSession:
         chart = profile.chart_by_key.get((song, course))
         estimate = core._estimate_with_profile(profile, song, course, today=as_of.date())
         stable, pb = estimate.stable, estimate.pb
-        excluded = all(s.identity != self.identity(song, course) for s in profile.samples)
+        identity = self.identity(song, course)
+        excluded = all(s.identity != identity for s in profile.samples)
         exact = core._select_exact_pool(profile.samples, course)
         same = len(exact) >= core.EXACT_POOL_MIN
         # A traceable hash of the actual scoring metadata, not a TJA fingerprint.
@@ -91,7 +95,7 @@ class CorePBSession:
             'core_current_pb_identity_mismatch','target_identity_not_excluded')),
             availability='active', targetSupported=True, knownAt=as_of.isoformat(),
             evidenceRefs=[VERSION, 'score-snapshot:'+scope['scoreRevision'], 'scoreline:'+str(source_hash)],
-            rating=dict(sampleCount=len({self.identity(r.song_id,r.level) for r in ratings}),
+            rating=dict(sampleCount=self._rating_count(ratings),
                 modelVersion='bot-core-v1-ai-top20', scoreRevision=scope['scoreRevision']),
             prediction=dict(modelVersion=PREDICTION_MODEL, sufficiencyRuleRef=PREDICTION_RULE,
                 canonicalChartId=row['canonicalChartId'], scoreRevision=scope['scoreRevision'],
