@@ -1,11 +1,12 @@
 import asyncio
 import json
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from taiko_bot.portfolio.publications import catch_up, _pending
+from taiko_bot.portfolio.publications import catch_up, _pending, prepare_latest
 from taiko_bot.portfolio.service import query
 from taiko_bot.portfolio.batch import BatchStore
 from taiko_store.publication import PublicationError, PublicationStore
@@ -45,7 +46,7 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
             for _ in range(2):
                 catch_up(self.root,self.native.root,self.songs,'7')
             self.assertEqual(self.store.cursor(),(last['sequence'],last['commitId']))
-            self.assertEqual(build.call_count,3)
+            self.assertEqual(build.call_count, 1)
             self.assertEqual(sum(e['eventType']=='GoalAchieved' for e in self.store.events()),1)
             self.assertIsNone(self.store.current_display(pub['commitId'],digest(score(900000)),set()))
             with self.native.shared(), self.assertRaises(PublicationError):
@@ -61,7 +62,9 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
             self.store.deliver(first['batchId'], ids, record_sheet=True)
             original = self.store.held_sheet()
             publication = self.publish(960000)
-            catch_up(self.root, self.native.root, self.songs, '7')
+            version = catch_up(self.root, self.native.root, self.songs, '7')
+            self.assertEqual(build.call_count, 1)
+            self.assertTrue(prepare_latest(self.root, self.native.root, self.songs, '7', version))
             self.assertEqual(build.call_count, 2)
             self.assertEqual(self.store.held_sheet(), original)
             settled = self.store.events(first['batchId'])
@@ -108,13 +111,21 @@ class LivePublication(unittest.IsolatedAsyncioTestCase):
                 await caught_up(self.publish(955000))
             finally:
                 await watch.close()
+            self.assertEqual(build.call_count, 1)
+            watch.queue.delay = .05
             newer = self.publish(960000)
             await watch.start()
             try:
                 await caught_up(newer)
+                async with asyncio.timeout(5):
+                    while True:
+                        with sqlite3.connect(self.store.path) as db:
+                            if db.execute('SELECT 1 FROM prepared_pool').fetchone():
+                                break
+                        await asyncio.sleep(.01)
             finally:
                 await watch.close()
-            self.assertEqual(build.call_count, 3)
+            self.assertEqual(build.call_count, 2)
             events = self.store.events(batch['batchId'])
             self.assertEqual([e['actionId'] for e in events if e['eventType'] == 'GoalAchieved'], ['pb-1'])
             self.assertCountEqual([e['actionId'] for e in events

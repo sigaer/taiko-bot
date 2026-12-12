@@ -1,13 +1,15 @@
 """Watch enrolled source directories for atomic Publication commits from any writer."""
 import asyncio
 import ctypes
+from functools import partial
 import logging
 import os
 from pathlib import Path
 import struct
 
 from .batch import BatchStore
-from .publications import catch_up
+from .publications import catch_up, prepare_latest
+from .precompute import PrecomputeQueue
 
 LOG = logging.getLogger(__name__)
 # Linux inotify_event, used by the native center service.
@@ -23,12 +25,14 @@ class PublicationMonitor:
         self.players = {}
         self.tasks = {}
         self.dirty = set()
+        self.queue = PrecomputeQueue(partial(prepare_latest, self.root, self.userdata, self.songs))
 
     async def start(self):
         self.fd = self.lib.inotify_init1(os.O_NONBLOCK|os.O_CLOEXEC)
         if self.fd == -1:
             raise OSError(ctypes.get_errno(),'opening Publication monitor')
         asyncio.get_running_loop().add_reader(self.fd,self._read)
+        self.queue.start()
         for player in BatchStore.enrolled(self.root):
             self.enroll(player)
 
@@ -73,7 +77,9 @@ class PublicationMonitor:
             while player in self.dirty:
                 self.dirty.remove(player)
                 try:
-                    await asyncio.to_thread(catch_up,self.root,self.userdata,self.songs,player)
+                    version = await asyncio.to_thread(catch_up, self.root, self.userdata, self.songs, player)
+                    if version is not None:
+                        self.queue.submit(player, version)
                 except Exception as error:
                     LOG.warning('Recommendation Publication catch-up failed (%s)',type(error).__name__)
                     await asyncio.sleep(30)
@@ -90,5 +96,6 @@ class PublicationMonitor:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks,return_exceptions=True)
+        await self.queue.close()
         self.players.clear()
         self.dirty.clear()

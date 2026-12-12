@@ -31,11 +31,11 @@ def material_key(root, player, songs):
     root, songs = Path(root), Path(songs)
     config = read(root / 'inputs/catalog.json')
     descriptor = player_inputs(root, player)
-    paths = [songs / name for name in PUBLIC_FILES]
+    paths = [songs / name for name in (*PUBLIC_FILES, 'song_score.json', 'taiko_goku_all_levels_stream.json')]
     paths.extend((root / 'catalog-material.jsonl.gz', root / 'inputs/catalog.json',
                   root / 'inputs' / ('player-' + digest(player) + '.json')))
     for mapping, keys in ((config, ('structureIndex', 'rhythm')),
-                          (descriptor, ('cohort', 'acceptedPortfolio'))):
+                          (descriptor, ('cohort', 'acceptedPortfolio', 'scoreSeed'))):
         paths.extend(Path(mapping[key]) for key in keys if mapping.get(key))
 
     def revision(path):
