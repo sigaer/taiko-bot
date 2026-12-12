@@ -53,13 +53,24 @@ class PublicMaterials:
         finally:
             _active.reset(token)
 
+    def _read(self, kind, paths, revisions, reader):
+        # The immutable seed may be an exact snapshot of the primary. Share
+        # only a previously validated structure with identical decompressed
+        # bytes (including header and footer), never an unreadable stamp.
+        if (kind == 'structure' and len(paths) == 1 and paths[0].suffix == '.gz'
+                and isinstance(revisions[0], str)):
+            for (cached_kind, sources), (hashes, value) in self.entries.items():
+                if cached_kind == kind and hashes == revisions and sources[0].suffix == '.gz':
+                    return value
+        return reader()
+
     def load(self, kind, paths, reader):
         paths = tuple(Path(path).absolute() for path in paths)
         key = kind, paths
         revisions = tuple(revision(path) for path in paths)
         entry = self.entries.get(key)
         if entry is None or entry[0] != revisions:
-            value = reader()
+            value = self._read(kind, paths, revisions, reader)
             if revisions != tuple(revision(path) for path in paths):
                 raise ValueError('public recommendation input changed while reading')
             self.entries[key] = revisions, value
