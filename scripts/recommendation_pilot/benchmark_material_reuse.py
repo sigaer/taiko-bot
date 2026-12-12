@@ -5,7 +5,7 @@ The baseline is a detached, unchanged checkout. Candidate requests share one
 worker, including A/B/C/A replay to detect public-cache contamination.
 """
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from datetime import datetime, timezone
 from hashlib import sha256
 import itertools
@@ -35,13 +35,20 @@ from datetime import datetime
 sys.path.insert(0,sys.argv[1])
 os.environ['TAIKO_COMPUTE_ONLY']='1'
 os.environ['TAIKO_CENTER_ROOT']=sys.argv[3]
+if '--profile-stages' in sys.argv:
+ os.environ['OPENBLAS_NUM_THREADS']='1'
 from taiko_bot.portfolio import r3_generator,generator
 at=datetime.fromisoformat(sys.argv[2])
 class Clock(datetime):
  @classmethod
  def now(cls,tz=None): return at.astimezone(tz)
 r3_generator.datetime=generator.datetime=Clock
-runpy.run_module('taiko_bot.portfolio.worker',run_name='__main__')
+if '--instrument' in sys.argv:
+ sys.path.insert(0,sys.argv[sys.argv.index('--instrument')+1])
+ import stage_profile
+ stage_profile.install()
+else:
+ runpy.run_module('taiko_bot.portfolio.worker',run_name='__main__')
 '''
 
 
@@ -162,6 +169,8 @@ def measure(args, cases, at, baseline_sha):
     public_key = public_revision(state, songs)
     input_keys = [policy.material_key(state, r['player'], songs) for r in cases]
     references, displays, rows = {}, {}, []
+    if args.profile_stages:
+        from stage_profile import sample_memory
 
     class Candidate(CalculationWorker):
         def __init__(self, source):
@@ -169,7 +178,12 @@ def measure(args, cases, at, baseline_sha):
             self.source = source
 
         def command(self):
-            return command(self.source, at, songs.parent, serve=True)
+            cmd = command(self.source, at, songs.parent, serve=True)
+            if args.profile_stages:
+                cmd.append('--profile-stages')
+                if self is worker:
+                    cmd.extend(['--instrument', str(Path(__file__).resolve().parent)])
+            return cmd
 
     worker = Candidate(args.candidate)
     baseline_worker = Candidate(args.baseline) if args.reuse_baseline_worker else None
@@ -179,19 +193,26 @@ def measure(args, cases, at, baseline_sha):
                 request = cases[case_index]
                 for arm in (('M0', 'candidate') if round_index % 2 == 0 else ('candidate', 'M0')):
                     active_worker = baseline_worker if arm == 'M0' else worker
+                    if args.profile_stages and round_index == 0:
+                        active_worker.close()  # Each sample gets its own first launch.
                     cpu_before = child_cpu() if active_worker is None else worker_cpu(active_worker)
-                    started = perf_counter()
-                    if active_worker is None:
-                        result = subprocess.run(command(args.baseline, at, songs.parent),
-                            input=json.dumps(request, ensure_ascii=False, allow_nan=False).encode(),
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
-                        if result.returncode:
-                            raise RuntimeError('M0 worker failed; private stderr was not exported')
-                        material = json.loads(result.stdout)
-                    else:
-                        material = active_worker.calculate(request, timeout=180)
-                    seconds = perf_counter() - started
-                    cpu = (child_cpu() if active_worker is None else worker_cpu(active_worker)) - cpu_before
+                    sampling = sample_memory(active_worker) if args.profile_stages else nullcontext()
+                    with sampling as memory:
+                        started = perf_counter()
+                        if active_worker is None:
+                            result = subprocess.run(command(args.baseline, at, songs.parent),
+                                input=json.dumps(request, ensure_ascii=False, allow_nan=False).encode(),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+                            if result.returncode:
+                                raise RuntimeError('M0 worker failed; private stderr was not exported')
+                            material = json.loads(result.stdout)
+                        else:
+                            material = active_worker.calculate(request, timeout=180)
+                        seconds = perf_counter() - started
+                        cpu = (child_cpu() if active_worker is None else worker_cpu(active_worker)) - cpu_before
+                    stages = None
+                    if args.profile_stages and arm == 'candidate':
+                        stages, material = material['profile'], material['original']
                     if case_index not in references:
                         references[case_index] = material
                         displays[case_index] = replay(material, request['current'], at)
@@ -207,6 +228,10 @@ def measure(args, cases, at, baseline_sha):
                                arm=arm, seconds=round(seconds, 4), cpuSeconds=round(cpu, 4),
                                candidates=len(material['candidatePool']),
                                materialSHA256=sha256(canonical(material)).hexdigest(), exact=True, replayExact=True)
+                    if args.profile_stages:
+                        row.update(cold=round_index == 0, memory=memory)
+                        if stages is not None:
+                            row['stages'] = stages
                     rows.append(row)
                     print(json.dumps(row), flush=True)
     finally:
@@ -220,7 +245,8 @@ def measure(args, cases, at, baseline_sha):
                   comparison='all material fields, order, first sheet, held view and two rotations',
                   inputStorage='sealed anonymous memory files; player scores in pipes only',
                   rawPlayerDataExported=False, productionWrites=False, measurements=rows)
-    destination = Path(os.environ['QA_EVIDENCE_DIR'])/'material-reuse.json'
+    filename = 'stage-profile.json' if args.profile_stages else 'material-reuse.json'
+    destination = Path(os.environ['QA_EVIDENCE_DIR'])/filename
     destination.write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
     print(json.dumps(dict(status='passed', comparisons=len(rows), report=str(destination))), flush=True)
 
@@ -234,4 +260,9 @@ if __name__ == '__main__':
     parser.add_argument('--rounds', type=int, choices=(1, 2, 3), default=2)
     parser.add_argument('--reuse-baseline-worker', action='store_true',
                         help='compare neighbor changes with both interpreters retaining public material')
-    benchmark(parser.parse_args())
+    parser.add_argument('--profile-stages', action='store_true',
+                        help='compare plain and timed workers using one cold round then warm rounds')
+    args = parser.parse_args()
+    if args.profile_stages:
+        args.reuse_baseline_worker = True
+    benchmark(args)
