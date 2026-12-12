@@ -1,12 +1,13 @@
 """QA-only parent probes for the evidence attachment tail of score_charts."""
 from collections import Counter, defaultdict
 from collections.abc import Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import gc
+import pickle
 from time import perf_counter_ns
 from unittest.mock import patch
 
-from taiko_bot.portfolio import contracts, frozen_mapping as fm, score_inputs
+from taiko_bot.portfolio import contracts, frozen_mapping as fm, score_inputs, score_parallel
 
 # Never export input keys. These names describe schema positions, not user data.
 ROOT = {'row', 'personal_rhythm', 'decision', 'prediction', 'rhythm'}
@@ -44,6 +45,8 @@ class EvidenceProbe:
         self.charts = 0
         self.counts = defaultdict(Counter)
         self.rhythm = Counter()
+        self.actual = Counter()
+        self.transfers = []
         self.freeze = fm.freeze
         self.replace = score_inputs.replace
         self.plain = contracts.plain
@@ -144,6 +147,27 @@ class EvidenceProbe:
         if inner is not None and outer is not None:
             self.rhythm['sameObject' if inner is outer else 'equalCopy' if inner == outer else 'different'] += 1
 
+    def count_attachment(self, obj, **changes):
+        """Measure the actual traversal separately from the unpruned input graph."""
+        self.count(changes['evidence'])
+        if not isinstance(obj.record, fm.FrozenMapping):
+            raise AssertionError('expected an already frozen record')
+        init = fm.FrozenMapping.__init__
+
+        def mapping(instance, *args, **kwargs):
+            init(instance, *args, **kwargs)
+            self.actual['mappings'] += 1
+
+        def visit(value, *args):
+            self.actual['visits'] += 1
+            return self.freeze(value, *args)
+
+        # The root is reached via the bound import in contracts. Its children
+        # resolve the module global, including cache hits that stop recursion.
+        self.actual['visits'] += 1
+        with patch.object(fm, 'freeze', visit), patch.object(fm.FrozenMapping, '__init__', mapping):
+            return self.replace(obj, **changes)
+
     def attach(self, obj, **changes):
         evidence = changes.get('evidence')
         if not self.active:
@@ -151,8 +175,7 @@ class EvidenceProbe:
         if isinstance(obj, contracts.ChartContext) and evidence is not None:
             self.charts += 1
             if self.mode == 'count':
-                self.count(evidence)
-                return self.replace(obj, **changes)
+                return self.count_attachment(obj, **changes)
             # contracts.freeze is a bound import. The module global below is
             # resolved only by nested freeze calls, starting at evidence items.
             if not isinstance(obj.record, fm.FrozenMapping) or type(evidence) is not dict:
@@ -183,14 +206,33 @@ class EvidenceProbe:
             total = Counter()
             for group in self.counts.values():
                 total.update(group)
-            return dict(result, branches=self.counts, totals=total, rhythmPairs=self.rhythm)
+            return dict(result, branches=self.counts, totals=total, rhythmPairs=self.rhythm,
+                        actual=self.actual, pickleBytes=self.transfers)
         return dict(result, spans=self.spans, gc=self.gc, exclusiveNs=partition(self.spans))
+
+
+class CountTransfers:
+    """Only intercept the parent's reads from the private split files."""
+    HIGHEST_PROTOCOL = pickle.HIGHEST_PROTOCOL
+    PickleError = pickle.PickleError
+    dump = staticmethod(pickle.dump)
+
+    def __init__(self, transfers):
+        self.transfers = transfers
+
+    def load(self, stream):
+        start = stream.tell()
+        result = pickle.load(stream)
+        self.transfers.append(stream.tell() - start)
+        return result
 
 
 @contextmanager
 def instrument(mode):
     probe = EvidenceProbe(mode)
-    with patch.object(score_inputs, '_decisions', probe.after_scoring), \
+    transfers = (patch.object(score_parallel, 'pickle', CountTransfers(probe.transfers))
+                 if mode == 'count' else nullcontext())
+    with transfers, patch.object(score_inputs, '_decisions', probe.after_scoring), \
             patch.object(score_inputs, 'replace', probe.attach):
         if mode == 'time':
             gc.callbacks.append(probe.collect)

@@ -50,6 +50,9 @@ class EvidenceTests(unittest.TestCase):
         _, report = self.replay('count')
         branches = report['branches']
         self.assertEqual(report['rhythmPairs'], {'equalCopy': 1})
+        # Shared prediction list is visited twice but its nested mapping is frozen once.
+        self.assertEqual(report['actual']['mappings'], report['totals']['mappings'] - 1)
+        self.assertLess(report['actual']['visits'], report['totals']['visits'])
         self.assertEqual(branches['prediction']['revisits'], 2)
         self.assertEqual(branches['personal_rhythm']['revisits'], 1)  # deepcopy reuses immutable tuple
         for branch in branches.values():
@@ -70,6 +73,20 @@ class EvidenceTests(unittest.TestCase):
                     raise RuntimeError('test failure')
             score_inputs.replace(self.chart, evidence={'prediction': Broken([1])})
         self.assertEqual(original, (score_inputs.replace, frozen_mapping.freeze, contracts.plain, gc.callbacks))
+
+    def test_count_only_records_read_sizes_and_restores_pickle(self):
+        from io import BytesIO
+        import pickle
+        from taiko_bot.portfolio import score_parallel
+        stream = BytesIO()
+        with instrument('count') as probe:
+            score_parallel.pickle.dump({'private': 7}, stream, protocol=pickle.HIGHEST_PROTOCOL)
+            size = stream.tell()
+            stream.seek(0)
+            self.assertEqual(score_parallel.pickle.load(stream), {'private': 7})
+        self.assertIs(score_parallel.pickle, pickle)
+        self.assertEqual(probe.report()['pickleBytes'], [size])
+        self.assertNotIn('private', json.dumps(probe.report()))
 
     def test_idle_has_no_spans(self):
         with instrument('time') as probe:

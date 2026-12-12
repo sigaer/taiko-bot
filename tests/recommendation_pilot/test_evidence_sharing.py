@@ -103,6 +103,21 @@ class ComparisonTests(unittest.TestCase):
         for order in orders:
             self.assertEqual(set(order), {'M0', 'P3-1', 'candidate'})
 
+    def test_failed_audit_restores_callbacks(self):
+        from scripts.recommendation_pilot.evidence_comparison import audit
+        from taiko_bot.portfolio import r3_quality, score_inputs
+
+        def fail():
+            score_inputs._decisions()
+            raise RuntimeError('expected')
+
+        callbacks = list(gc.callbacks)
+        with patch.object(score_inputs, '_decisions', return_value={}), \
+                patch.object(r3_quality, 'score_charts', fail):
+            with self.assertRaisesRegex(RuntimeError, 'expected'):
+                audit(lambda request: r3_quality.score_charts(), {})
+        self.assertEqual(gc.callbacks, callbacks)
+
     def test_audit_preserves_all_evidence_including_unselected_charts(self):
         from scripts.recommendation_pilot.evidence_comparison import audit
         from taiko_bot.portfolio import r3_quality
