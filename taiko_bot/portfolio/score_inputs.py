@@ -88,7 +88,8 @@ def _decisions(rows, sessions, scope, cutoff, now, features, rhythm, reviewed):
                 ids = [r['familyId'] for r in matches]
                 # Different courses of the same family can have different residuals.
                 selected = {r['canonicalChartId'] for r in matches}
-                values = [r['adjustedResidual'] for r in calibrated[name].errors if r['canonicalChartId'] in selected]
+                by_chart = calibrated[name].residuals_by_chart
+                values = [value for chart in selected for value in by_chart[chart]]
                 residuals[name] = dict(families=ids, familyCount=len(ids), q75=quantile(values,.75))
             decision = refine(row,previous,pair,quality,personal,simple,residuals,as_of=now)
             result[cid] = dict(row=row,decision=decision,prediction=pair,personal_rhythm=personal)
