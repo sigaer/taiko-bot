@@ -1,10 +1,21 @@
 """Request-local exact neighbor preparation; the R1.9 distance and ordering stay unchanged."""
 from collections import OrderedDict
+from dataclasses import dataclass, field
 from math import sqrt
 
 import numpy as np
 
 from .intelligence_r19 import number
+
+
+@dataclass(slots=True)
+class _Neighborhood:
+    # Keep the full ranked window so a larger limit or radius can reuse it.
+    # Equal int/float keys can round differently on the scalar path.
+    values: tuple
+    ranked: list[tuple[float, int]]
+    vectorized: bool
+    explanations: dict[int, list] = field(default_factory=dict)
 
 
 class NeighborIndex:
@@ -52,16 +63,14 @@ class NeighborIndex:
     def _values(self, features):
         return tuple(value if number(value := features.get(key)) else None for key, _ in self.scale)
 
-    def nearest(self, target, limit=24):
+    def nearest(self, target, limit=24, *, radius=None):
         values = self._values(target['features'])
         key = target['familyId'], values
         cached = self.cache.get(key)
         if cached is None or limit > self.NEIGHBORS:
             want = max(limit, self.NEIGHBORS)
-            cached = self._chosen(values, target['familyId'], want)
-            if cached is None:
-                cached = [(distance, row, self._explain(values, other))
-                          for distance, row, other in self._chosen_by_list(values, target['familyId'], want)]
+            ranked, vectorized = self._chosen(values, target['familyId'], want)
+            cached = _Neighborhood(values, ranked, vectorized)
             if limit <= self.NEIGHBORS:
                 self.cache[key] = cached
                 self.cache.move_to_end(key)
@@ -69,8 +78,19 @@ class NeighborIndex:
                     self.cache.popitem(last=False)
         else:
             self.cache.move_to_end(key)
+        selected = cached.ranked[:limit]
+        if radius is not None:
+            selected = [(d, i) for d, i in selected if d <= radius]
+        explanations = cached.explanations
+        missing = [i for _, i in selected if i not in explanations]
+        if missing:
+            if cached.vectorized:
+                explanations.update(zip(missing, self._explain_many(cached.values, missing)))
+            else:
+                for i in missing:
+                    explanations[i] = self._explain(cached.values, self.rows[i][1])
         # Callers may edit their explanation without mutating later predictions.
-        return [(distance, row, list(diffs)) for distance, row, diffs in cached[:limit]]
+        return [(distance, self.rows[i][0], list(explanations[i])) for distance, i in selected]
 
     def _explain(self, values, other):
         diffs = [(name, abs(left - right) / width)
@@ -82,16 +102,14 @@ class NeighborIndex:
         """Distance and row only for calibration, without building unused explanations."""
         values = self._values(target['features'])
         family = target['familyId']
-        chosen = self._chosen(values, family, limit, explain=False)
-        if chosen is None:
-            return [(d, row) for d, row, _ in self._chosen_by_list(values, family, limit)]
-        return chosen
+        ranked, _ = self._chosen(values, family, limit)
+        return [(d, self.rows[i][0]) for d, i in ranked]
 
-    def _chosen(self, values, family, want, *, explain=True):
-        """The first want rows, one per family, in (distance, canonicalChartId) order; None to use the list path."""
+    def _chosen(self, values, family, want):
+        """Return ranked (distance, row index) pairs and whether vector explanations are safe."""
         vector = self._vector(values)
         if vector is None or not self.ordered:
-            return None
+            return self._chosen_by_list(values, family, want)
         distances, count = vector
         eligible = count >= self.minimum
         code = self.family_codes.get(family)
@@ -99,18 +117,15 @@ class NeighborIndex:
             eligible &= self.family != code
         rows = np.flatnonzero(eligible)
         if not len(rows):
-            return []
+            return [], True
         near = distances[rows]
         if np.isnan(near).any():  # NaN has no place in the original comparison sort; let it decide
-            return None
+            return self._chosen_by_list(values, family, want)
         rows = rows[np.lexsort((self.rank[rows], near))]
         _, first = np.unique(self.family[rows], return_index=True)
         first.sort()
         chosen = rows[first[:want]]
-        if not explain:
-            return [(d, self.rows[i][0]) for d, i in zip(distances[chosen].tolist(), chosen.tolist())]
-        return [(distance, self.rows[i][0], diffs) for distance, i, diffs
-                in zip(distances[chosen].tolist(), chosen.tolist(), self._explain_many(values, chosen))]
+        return list(zip(distances[chosen].tolist(), chosen.tolist())), True
 
     def _explain_many(self, values, chosen):
         """_explain for every chosen row at once, with the same values and the same stable order.
@@ -131,15 +146,16 @@ class NeighborIndex:
 
     def _chosen_by_list(self, values, family, want):
         found = self._distances(values, family)
-        found.sort(key=lambda item: (item[0], item[1]['canonicalChartId']))
+        found.sort(key=lambda item: (item[0], self.rows[item[1]][0]['canonicalChartId']))
         chosen, seen = [], set()
-        for item in found:
-            if item[1]['familyId'] not in seen:
-                chosen.append(item)
-                seen.add(item[1]['familyId'])
+        for distance, i in found:
+            row_family = self.rows[i][0]['familyId']
+            if row_family not in seen:
+                chosen.append((distance, i))
+                seen.add(row_family)
             if len(chosen) >= want:
                 break
-        return chosen
+        return chosen, False
 
     def _vector(self, values):
         if not (self.vectorized and all(v is None or type(v) is float or abs(v) <= 2 ** 52 for v in values)):
@@ -161,14 +177,14 @@ class NeighborIndex:
         vector = self._vector(values)
         if vector is not None:
             distances, count = vector
-            return [(d, row, other) for d, n, (row, other) in zip(distances.tolist(), count, self.rows)
-                    if n >= self.minimum and row['familyId'] != family]
+            return [(d, i) for i, (d, n) in enumerate(zip(distances.tolist(), count))
+                    if n >= self.minimum and self.rows[i][0]['familyId'] != family]
         found = []
-        for row, other in self.rows:
+        for i, (row, other) in enumerate(self.rows):
             if row['familyId'] == family:
                 continue
             diffs = [abs(left - right) / width for (_, width), left, right in zip(self.scale, values, other)
                      if left is not None and right is not None]
             if len(diffs) >= self.minimum:
-                found.append((sqrt(sum(v * v for v in diffs) / len(diffs)), row, other))
+                found.append((sqrt(sum(v * v for v in diffs) / len(diffs)), i))
         return found

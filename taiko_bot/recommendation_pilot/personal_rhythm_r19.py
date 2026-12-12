@@ -71,10 +71,8 @@ class RhythmProfile:
         if self.radius is None:
             return dict(status='Unknown', reason='rhythm_reference_insufficient', normalizedAdjustment=0, matches=[])
         item = dict(target, features=dict(target['features'], **structure['features']))
-        train = self.train_index.nearest(item, 24)
-        audit = self.audit_index.nearest(item, 24)
-        train = [p for p in train if p[0] <= self.radius]
-        audit = [p for p in audit if p[0] <= self.radius]
+        train = self.train_index.nearest(item, 24, radius=self.radius)
+        audit = self.audit_index.nearest(item, 24, radius=self.radius)
         result = self.association([r for _,r,_ in train], [r for _,r,_ in audit])
         result.update(featureSimilarity=median(1/(1+d) for d,_,_ in train) if train else None,
             groups=structure.get('groups'), matches=[dict(canonicalChartId=r['canonicalChartId'],
