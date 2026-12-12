@@ -7,6 +7,7 @@ from taiko_store.reader import ScoreReadView
 from .acceptance import digest
 from .batch import BatchStore, _time
 from .publication_state import observe_publication
+from .publication_recovery import reconcile
 from .service import query
 
 
@@ -44,6 +45,7 @@ def catch_up(root, userdata, songs, player, through=None):
     if not (base/'committed.json').is_file():
         return
     store = PublicationStore(userdata, player, read_only=True)
+    reconcile(batches, store)
     with store.shared():
         pending = _pending(store,cursor)
     for sequence, commit in pending:

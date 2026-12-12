@@ -1,23 +1,22 @@
 """Account-local progress between displayed batches. Never assign or deliver here."""
 import json
 
-from . import policy
+from . import policy, publication_recovery
 from .batch_storage import _json, _latest, _record
 from .outcomes import carry_counter_epochs, observe, settle
 
 
-def head(db, *, with_baseline=False):
-    # Older databases have only batches. Observation advances independently
-    # until the next foreground selection consumes this checkpoint.
-    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='publication_head'").fetchone():
-        if with_baseline:
-            return db.execute('SELECT * FROM publication_head').fetchone()
-        return db.execute('SELECT sequence,snapshot FROM publication_head').fetchone()
+def head(db):
+    observed, _, consumed = publication_recovery.positions(db)
+    if observed and not consumed:
+        return observed._asdict()
     return None
 
 
 def validate(db, latest, snapshot, fingerprint, sequence):
-    checkpoint = head(db, with_baseline=True)
+    observed, _, consumed = publication_recovery.positions(db)
+    checkpoint = (db.execute('SELECT * FROM publication_head').fetchone()
+                  if observed and not consumed else None)
     current = checkpoint or latest
     if current is None:
         return None
@@ -28,6 +27,10 @@ def validate(db, latest, snapshot, fingerprint, sequence):
     elif ((current['sequence'] is not None and (sequence is None or sequence <= current['sequence']))
           or db.execute('SELECT 1 FROM batches WHERE snapshot=? LIMIT 1', (snapshot,)).fetchone()):
         raise ValueError('superseded publication')
+    if consumed:
+        # Native callers reconcile against source receipts in catch_up. A
+        # standalone writer must also validate the incoming identity first.
+        publication_recovery.retire(db)
     return checkpoint
 
 
