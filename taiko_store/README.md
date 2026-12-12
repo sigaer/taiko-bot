@@ -29,9 +29,11 @@ have simulated physical power loss or production restoration.
 Legacy adoption streams exact C/H bytes into private objects under the same
 kernel lock. Invalid JSON is retained as evidence, not silently repaired. An
 unadopted source has no committed view; read-model callers must not declare it
-verified merely because files exist. All legacy writers must be converted
-before activation: in-place modification of a compatibility hardlink would
-corrupt its content object and is rejected by hash validation.
+verified merely because files exist. New current projections are independent
+atomic copies. A direct overwrite
+of the compatibility file cannot corrupt the committed score object. Existing
+links are replaced on the next changed current publication. History projections
+can still be hardlinks and must only be changed through the store.
 
 Optional schema-1 `fileMtimes`/`fileCtimes` capture filesystem seconds by file
 key. Adoption retains original values, including equal-content history files

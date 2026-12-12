@@ -485,8 +485,12 @@ class PublicationStore:
             target.unlink(missing_ok=True)
             _fsync_directory(target.parent)
             return
-        # Verify the immutable input before linking its compatible projection.
-        self.read_object(reference)
+        # An in-place legacy update to current must never mutate the object
+        # referenced by a committed generation, including during recovery.
+        payload = self.read_object(reference)
+        if key == "current":
+            _atomic_bytes(target, payload, stage_identity=self.identity)
+            return
         temporary = target.parent / (".stage-" + self.identity + "-" + uuid.uuid4().hex)
         try:
             os.link(self.objects / reference["sha256"], temporary, follow_symlinks=False)
