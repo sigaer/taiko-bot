@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import selectors
+import signal
 import subprocess
 import sys
 from threading import Lock
@@ -45,7 +46,14 @@ class CalculationWorker:
         self.revision = None
         if process is not None:
             if process.poll() is None:
-                process.kill()
+                if os.name == 'posix':
+                    # Include any in-flight scoring children on cancellation.
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    process.kill()
             process.wait()
             process.stdin.close()
             process.stdout.close()
@@ -63,7 +71,8 @@ class CalculationWorker:
     def _start(self, revision):
         self._close()
         self.process = subprocess.Popen(self.command(),
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                                        start_new_session=os.name == 'posix')
         self.revision = revision
 
     @staticmethod

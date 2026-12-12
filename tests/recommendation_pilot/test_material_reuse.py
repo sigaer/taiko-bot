@@ -5,6 +5,7 @@ import io
 import gzip
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -144,6 +145,7 @@ class V2PoolReuse(unittest.TestCase):
             options['ceilings'][key] = 1000000
         cached, reference = GroupedV2Session(rows, **options), GroupedV2Session(rows, **options)
         reference._training_pool = lambda target: V2PBSession._training_pool(reference, target)
+        reference._neighbors = lambda *args: V2PBSession._neighbors(reference, *args)
         for families in ({'song:'+str(i) for i in range(1, 70)},
                          {'song:'+str(i) for i in range(25, 81)}, set()):
             cached.restrict(families); reference.restrict(families)
@@ -212,6 +214,17 @@ class WorkerLifecycle(unittest.TestCase):
                     self.worker.calculate(self.request(mode=mode), timeout=.1)
                 self.assertIsNone(self.worker.process)
                 self.assertEqual(self.worker.calculate(self.request())['player'], 'A')
+
+    @unittest.skipUnless(hasattr(os, 'killpg'), 'POSIX process groups')
+    def test_timeout_cancels_the_isolated_process_group(self):
+        self.worker.calculate(self.request())
+        pid = self.worker.process.pid
+        self.assertEqual(os.getpgid(pid), pid)
+        with patch.object(os, 'killpg', wraps=os.killpg) as kill_group:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                self.worker.calculate(self.request(mode='hang'), timeout=.1)
+            kill_group.assert_called_once_with(pid, signal.SIGKILL)
+        self.assertIsNone(self.worker.process)
 
     def test_timeout_also_covers_a_worker_that_does_not_read_input(self):
         with patch.object(self.worker, 'command', return_value=[sys.executable, '-c', 'import time;time.sleep(60)']):

@@ -63,7 +63,8 @@ def worker_cpu(worker):
     if worker.process is None:
         return 0.0
     fields = Path(f'/proc/{worker.process.pid}/stat').read_text().rsplit(')', 1)[1].split()
-    return (int(fields[11]) + int(fields[12])) / os.sysconf('SC_CLK_TCK')
+    # utime, stime and the CPU time of all joined scoring children.
+    return sum(map(int, fields[11:15])) / os.sysconf('SC_CLK_TCK')
 
 
 def mismatch(left, right, path='$'):

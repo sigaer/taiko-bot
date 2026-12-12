@@ -1,8 +1,11 @@
 """Rebind the existing grouped V1/V2 predictors and R1.9.1 policy to a new Publication."""
 from collections import defaultdict
 from dataclasses import replace
+from functools import partial
 from datetime import datetime
 import re
+
+from .score_parallel import score_splits
 
 from taiko_bot.recommendation_pilot.intelligence_r19 import allowed_family, bucket, context_for, quantile
 from taiko_bot.recommendation_pilot.personal_rhythm_r19 import RhythmProfile, combine
@@ -25,7 +28,8 @@ def _observations(rows, *, allowed, sessions, scope, cutoff, now, features, coll
         for name, session in sessions.items():
             target = row if name == 'V1' else cid
             try:
-                prediction = session.predict(target, scope=scope, feature_cutoff=cutoff, as_of=now)
+                prediction = session.predict(target, scope=scope, feature_cutoff=cutoff, as_of=now,
+                                             explain=collect_outputs)
             except (ArithmeticError, KeyError, TypeError, ValueError) as error:
                 # The offline evaluator also withdraws just the affected model/chart.
                 prediction = dict(status='unavailable', reasonCodes=[type(error).__name__], evidence=None)
@@ -52,47 +56,53 @@ def _decisions(rows, sessions, scope, cutoff, now, features, rhythm, reviewed):
     # Same fit/select/audit and held-out family splits used by the accepted R1.9.1 inputs.
     families = {r['familyId'] for r in rows}
     families.update(sessions['V1'].family(s.song_id) for s in sessions['V1'].base.samples)
+    contexts = sorted({context_for(r['familyId'], reviewed) for r in rows})
+    compute = partial(_score_context, rows=rows, sessions=sessions, scope=scope, cutoff=cutoff,
+                      now=now, features=features, rhythm=rhythm, reviewed=reviewed, families=families)
+    return score_splits(contexts, compute)
+
+
+def _score_context(context, *, rows, sessions, scope, cutoff, now, features, rhythm, reviewed, families):
     result = {}
-    for context in sorted({context_for(r['familyId'], reviewed) for r in rows}):
-        outer = {f for f in families if allowed_family(f, context, reviewed)}
-        fit = {f for f in outer if bucket(f,'r19-calibration-role',5)<3}
-        observations = defaultdict(list)
+    outer = {f for f in families if allowed_family(f, context, reviewed)}
+    fit = {f for f in outer if bucket(f,'r19-calibration-role',5)<3}
+    observations = defaultdict(list)
 
-        def predict(chosen, allowed, *, save=False):
-            return _observations(chosen, allowed=allowed, sessions=sessions, scope=scope, cutoff=cutoff,
-                                 now=now, features=features, collect_outputs=save)
+    def predict(chosen, allowed, *, save=False):
+        return _observations(chosen, allowed=allowed, sessions=sessions, scope=scope, cutoff=cutoff,
+                             now=now, features=features, collect_outputs=save)
 
-        for excluded in [outer-fit, *({f for f in fit if bucket(f,'r19-inner-residual',3)==i} for i in range(3))]:
-            subset = [r for r in rows if r['familyId'] in excluded]
-            samples, _ = predict(subset, fit-excluded)
-            for name, items in samples.items():
-                observations[name].extend(items.values())
-        calibrated = {name: ResidualCalibration(observations[name]) for name in sessions}
-        profiles = {name: RhythmProfile(cal, rhythm) for name, cal in calibrated.items()}
-        structures = {r['familyId']: rhythm[r['canonicalChartId']] for r in rows if r['familyId'] in fit
-                      and rhythm.get(r['canonicalChartId'],{}).get('eligibleForProfile')}
-        limits = structure_limits([dict(s['features'],maxBPM=s.get('maxBPM')) for s in structures.values()])
-        chosen = [r for r in rows if context_for(r['familyId'],reviewed)==context]
-        samples, pairs = predict(chosen,fit,save=True)
-        for row in chosen:
-            cid = row['canonicalChartId']
-            pair = pairs[cid]
-            quality = {name: cal.apply(samples[name][cid]) for name,cal in calibrated.items()}
-            personal = combine({name: profile.match(samples[name][cid]) for name,profile in profiles.items()})
-            previous = select_targets(row,pair,quality,personal,variant='Full Model',ceiling=row['scoreCeiling'],as_of=now)
-            structure = rhythm.get(cid,{})
-            simple = simple_structure(structure,structure.get('maxBPM'),limits)
-            residuals = {}
-            for name,q in quality.items():
-                matches = q['matches']
-                ids = [r['familyId'] for r in matches]
-                # Different courses of the same family can have different residuals.
-                selected = {r['canonicalChartId'] for r in matches}
-                by_chart = calibrated[name].residuals_by_chart
-                values = [value for chart in selected for value in by_chart[chart]]
-                residuals[name] = dict(families=ids, familyCount=len(ids), q75=quantile(values,.75))
-            decision = refine(row,previous,pair,quality,personal,simple,residuals,as_of=now)
-            result[cid] = dict(row=row,decision=decision,prediction=pair,personal_rhythm=personal)
+    for excluded in [outer-fit, *({f for f in fit if bucket(f,'r19-inner-residual',3)==i} for i in range(3))]:
+        subset = [r for r in rows if r['familyId'] in excluded]
+        samples, _ = predict(subset, fit-excluded)
+        for name, items in samples.items():
+            observations[name].extend(items.values())
+    calibrated = {name: ResidualCalibration(observations[name]) for name in sessions}
+    profiles = {name: RhythmProfile(cal, rhythm) for name, cal in calibrated.items()}
+    structures = {r['familyId']: rhythm[r['canonicalChartId']] for r in rows if r['familyId'] in fit
+                  and rhythm.get(r['canonicalChartId'],{}).get('eligibleForProfile')}
+    limits = structure_limits([dict(s['features'],maxBPM=s.get('maxBPM')) for s in structures.values()])
+    chosen = [r for r in rows if context_for(r['familyId'],reviewed)==context]
+    samples, pairs = predict(chosen,fit,save=True)
+    for row in chosen:
+        cid = row['canonicalChartId']
+        pair = pairs[cid]
+        quality = {name: cal.apply(samples[name][cid]) for name,cal in calibrated.items()}
+        personal = combine({name: profile.match(samples[name][cid]) for name,profile in profiles.items()})
+        previous = select_targets(row,pair,quality,personal,variant='Full Model',ceiling=row['scoreCeiling'],as_of=now)
+        structure = rhythm.get(cid,{})
+        simple = simple_structure(structure,structure.get('maxBPM'),limits)
+        residuals = {}
+        for name,q in quality.items():
+            matches = q['matches']
+            ids = [r['familyId'] for r in matches]
+            # Different courses of the same family can have different residuals.
+            selected = {r['canonicalChartId'] for r in matches}
+            by_chart = calibrated[name].residuals_by_chart
+            values = [value for chart in selected for value in by_chart[chart]]
+            residuals[name] = dict(families=ids, familyCount=len(ids), q75=quantile(values,.75))
+        decision = refine(row,previous,pair,quality,personal,simple,residuals,as_of=now)
+        result[cid] = dict(row=row,decision=decision,prediction=pair,personal_rhythm=personal)
     return result
 
 

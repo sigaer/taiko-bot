@@ -8,7 +8,7 @@ class FrozenMapping(Mapping):
 
     def __init__(self, items):
         # Own the dictionary: a caller's MappingProxyType can still wrap mutable data.
-        values = dict(items)
+        values = items if type(items) is dict else dict(items)
         object.__setattr__(self, '_FrozenMapping__data', MappingProxyType(
             {key: freeze(value) for key, value in values.items()}))
 
@@ -50,9 +50,11 @@ class FrozenMapping(Mapping):
 
 
 def freeze(value):
+    if value is None or type(value) in (str, int, float, bool):
+        return value
     if isinstance(value, FrozenMapping):
         return value
-    if isinstance(value, Mapping):
+    if type(value) is dict or isinstance(value, Mapping):
         return FrozenMapping(value)
     if isinstance(value, (list, tuple)):
         return tuple(freeze(v) for v in value)

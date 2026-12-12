@@ -79,14 +79,9 @@ class V2PBSession:
             base['reasonCodes'] = ['v2_chart_or_scoring_metadata_missing_or_inconsistent']; return base
         # Holdout labels never enter training, even when another holdout is the target.
         unique, scales = self._training_pool(target)
-        pool = list(unique.values())
-        if len(pool) < 20:
+        if len(unique) < 20:
             base['reasonCodes'] = ['v2_training_family_insufficient']; return base
-        def distance(r):
-            return max(abs(a-b)/s if s > 0 else 0 if a == b else float('inf')
-                       for a,b,s in zip(target['vector'], r['vector'], scales))
-        nearest = sorted(((distance(r), r) for r in pool), key=lambda p:(p[0],p[1]['chart']))
-        neighbors = [(d,r) for d,r in nearest if d <= 1][:24]
+        neighbors = self._neighbors(target, unique, scales)
         base.update(stableNeighborCount=len(neighbors), pbNeighborCount=len(neighbors))
         if len(neighbors) < 6:
             base['reasonCodes'] = ['v2_local_neighbors_insufficient']; return base
@@ -114,13 +109,21 @@ class V2PBSession:
             rating=dict(sampleCount=len(unique), modelVersion='v2-personal-pb-portfolio/1', scoreRevision=scope['scoreRevision']),
             prediction=dict(modelVersion=V2_MODEL,sufficiencyRuleRef=V2_RULE,canonicalChartId=chart,
                 scoreRevision=scope['scoreRevision'],stableNeighborCount=len(neighbors),pbNeighborCount=len(neighbors),
-                poolKind='same_difficulty',poolCount=len(pool),targetIdentityExcluded=True,dataSufficiency='ok',
+                poolKind='same_difficulty',poolCount=len(unique),targetIdentityExcluded=True,dataSufficiency='ok',
                 featureCutoff=feature_cutoff.isoformat(),generatedAt=as_of.isoformat(),knownAt=as_of.isoformat()),
             estimate=dict(stableScore=stable,pbScore=pb,currentBestScore=target['pb'],scoreUpperBound=ceiling,
                           reliability=reliability))
         base.update(status='available',stableScoreEstimate=stable,predictedPB=pb,reliability=reliability,
             dataSufficiency='ok',provenance=provenance,evidence=evidence)
         return base
+
+    def _neighbors(self, target, unique, scales):
+        pool = list(unique.values())
+        def distance(r):
+            return max(abs(a-b)/s if s > 0 else 0 if a == b else float('inf')
+                       for a,b,s in zip(target['vector'], r['vector'], scales))
+        nearest = sorted(((distance(r), r) for r in pool), key=lambda p:(p[0],p[1]['chart']))
+        return [(d,r) for d,r in nearest if d <= 1][:24]
 
     def _training_pool(self, target):
         # Deduplicate before scale estimation; preserve the original chart order.

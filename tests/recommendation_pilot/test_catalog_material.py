@@ -105,7 +105,9 @@ class CatalogMaterialTests(unittest.TestCase):
             self.assertEqual(self.load(), before)
             self.assertEqual(self.refresh()['status'], 'updated')
         self.assertEqual(measured.call_count, 1)
-        header, _, rhythm = self.load()
+        with patch.object(material, 'read_complete', wraps=material.read_complete) as read:
+            header, _, rhythm = self.load()
+        read.assert_called_once_with(self.root / 'catalog-material.jsonl.gz')
         self.assertEqual(header['algorithm'], 'new')
         self.assertEqual(rhythm, {})
 
@@ -140,6 +142,13 @@ class CatalogMaterialTests(unittest.TestCase):
         self.seed.unlink()
         self.assertEqual(len(self.load()[1]), 1)
         self.assertEqual(self.load()[2], {})
+
+    def test_matching_seed_header_does_not_bypass_body_validation(self):
+        self.refresh()
+        self.assertTrue(self.load()[2])
+        self.seed.write_bytes(self.original_seed[:-12])
+        self.assertEqual(self.load()[2], {})
+        self.assertEqual(len(self.load()[1]), 1)
 
     def test_unbound_or_corrupt_optional_rhythm_only_withdraws_that_evidence(self):
         for value in ('broken', json.dumps(dict(catalogRevision='wrong', charts={}))):
