@@ -6,11 +6,12 @@ from types import MappingProxyType
 class FrozenMapping(Mapping):
     __slots__ = ('__data',)
 
-    def __init__(self, items):
+    def __init__(self, items, *, _memo=None):
         # Own the dictionary: a caller's MappingProxyType can still wrap mutable data.
         values = items if type(items) is dict else dict(items)
+        memo = {} if _memo is None else _memo
         object.__setattr__(self, '_FrozenMapping__data', MappingProxyType(
-            {key: freeze(value) for key, value in values.items()}))
+            {key: freeze(value, memo) for key, value in values.items()}))
 
     def __setattr__(self, name, value):
         raise TypeError('frozen mapping')
@@ -49,13 +50,27 @@ class FrozenMapping(Mapping):
         return str(self.__data)
 
 
-def freeze(value):
-    if value is None or type(value) in (str, int, float, bool):
+def freeze(value, _memo=None):
+    """Share completed subtrees only within one freeze of an acyclic input."""
+    kind = type(value)
+    if value is None or kind in (str, int, float, bool, FrozenMapping):
         return value
-    if isinstance(value, FrozenMapping):
+    # Each neighbor contributes up to four (feature, difference) pairs.
+    if kind is tuple and len(value) == 2 and type(value[0]) is str and type(value[1]) is float:
         return value
-    if type(value) is dict or isinstance(value, Mapping):
-        return FrozenMapping(value)
-    if isinstance(value, (list, tuple)):
-        return tuple(freeze(v) for v in value)
-    return value
+    memo = {} if _memo is None else _memo
+    key = id(value)
+    cached = memo.get(key)
+    if cached is not None:
+        return cached[1]
+    if kind is dict:
+        frozen = FrozenMapping(value, _memo=memo)
+    elif isinstance(value, (list, tuple)):
+        frozen = tuple(freeze(item, memo) for item in value)
+    elif isinstance(value, Mapping) and not isinstance(value, FrozenMapping):
+        frozen = FrozenMapping(value, _memo=memo)
+    else:
+        return value
+    # Keep the input alive as well. Custom mappings can yield transient objects.
+    memo[key] = (value, frozen)
+    return frozen

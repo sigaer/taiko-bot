@@ -5,14 +5,14 @@ from functools import partial
 from datetime import datetime
 import re
 
-from .score_parallel import score_splits
+from .score_parallel import evidence_collection, score_splits
 
 from taiko_bot.recommendation_pilot.intelligence_r19 import allowed_family, bucket, context_for, quantile
 from taiko_bot.recommendation_pilot.personal_rhythm_r19 import RhythmProfile, combine
 from taiko_bot.recommendation_pilot.prediction_r19 import GroupedCoreSession, GroupedV2Session
 from taiko_bot.recommendation_pilot.residual_r19 import ResidualCalibration
 from taiko_bot.recommendation_pilot.scoring_r18 import score_ceiling
-from taiko_bot.recommendation_pilot.target_acceptance_r191 import refine
+from taiko_bot.recommendation_pilot.target_acceptance_r191 import refine_owned as refine
 from taiko_bot.recommendation_pilot.target_engine_r19 import select_targets
 from taiko_bot.recommendation_pilot.evidence_r191 import simple_structure, structure_limits
 
@@ -110,7 +110,6 @@ def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, c
     from .r3_special_inputs import _dataset
     from taiko_bot.runtime.player.center.recommendation_support import score_calculator, score_estimator
     from .inputs import stamp
-    from .contracts import plain
     rows = [dict(canonicalChartId=c.chart_id,song_id=int(c.chart_id.split(':')[1]),level=c.course,
                  title=c.title,star=c.stars,currentPB=c.current_pb,familyId=c.family,
                  viewerUrl=f"https://viewer.sakura-bot.cn/songs/{c.chart_id.split(':')[1]}?difficulty={c.course}",
@@ -133,5 +132,9 @@ def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, c
                 if r.get('id') and r.get('level')}
     decisions = _decisions(rows,{'V1':v1,'V2':v2},scope,cutoff,datetime.fromisoformat(snapshot.as_of),
                            features,rhythm,set(reviewed))
-    return replace(snapshot,charts=[replace(c,evidence={**plain(c.evidence),**decisions[c.chart_id]})
-                                    if c.chart_id in decisions else c for c in snapshot.charts])
+    with evidence_collection():
+        result = replace(snapshot, charts=[
+            replace(c, evidence={**c.evidence, **decisions[c.chart_id]})
+            if c.chart_id in decisions else c for c in snapshot.charts])
+        del decisions  # Release the mutable graphs before the worker performs its full collection.
+        return result

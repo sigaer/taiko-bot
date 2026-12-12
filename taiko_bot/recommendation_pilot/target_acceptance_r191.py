@@ -19,7 +19,16 @@ def refine(row, previous, predictions, quality, fit, structure, residuals, *, as
     bounded by both model intervals, unchanged Core and original B4. Quantile level
     is a declared challenge policy, not a learned personal success probability.
     """
-    d = deepcopy(previous)
+    return refine_owned(row, deepcopy(previous), predictions, quality, fit, structure, residuals,
+                        as_of=as_of, owner_feedback=owner_feedback)
+
+
+def refine_owned(row, d, predictions, quality, fit, structure, residuals, *, as_of, owner_feedback=()):
+    """Consume a fresh select_targets result. Only edit its own gate and targets.
+
+    The score worker never exposes the intermediate decision. Keep read-only
+    inputs such as personalRhythm shared through pickle and per-chart freezing.
+    """
     support = independent_support(predictions, quality)
     negative = negative_signals(fit, quality)
     credible = [n for n, s in support.items() if s['valid']]
@@ -87,7 +96,7 @@ def refine(row, previous, predictions, quality, fit, structure, residuals, *, as
     for kind, target in proposed.items():
         t = d['targets'][kind]
         t['rawTarget'] = target
-        changed = target != previous['targets'][kind]['executableTarget']
+        changed = target != t['executableTarget']
         if changed and target is not None:
             # Old diagnostic reasons describe old proposals, not this new target.
             t['reasons'] = []

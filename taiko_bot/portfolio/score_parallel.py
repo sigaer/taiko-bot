@@ -23,15 +23,37 @@ def calculation_process():
         _active.reset(token)
 
 
-def _can_fork():
+def _isolated_worker():
     # Check native threads too: Python's threading module cannot see BLAS pools.
-    if (not _active.get() or not hasattr(os, 'memfd_create') or gc.get_freeze_count()
-            or multiprocessing.current_process().daemon):
+    if not _active.get() or gc.get_freeze_count() or multiprocessing.current_process().daemon:
         return False
     try:
-        return len(os.sched_getaffinity(0)) > 1 and len(os.listdir('/proc/self/task')) == 1
+        return len(os.listdir('/proc/self/task')) == 1
     except (AttributeError, OSError):
         return False
+
+
+def _can_fork():
+    if not hasattr(os, 'memfd_create') or not _isolated_worker():
+        return False
+    try:
+        return len(os.sched_getaffinity(0)) > 1
+    except (AttributeError, OSError):
+        return False
+
+
+@contextmanager
+def evidence_collection():
+    """Avoid scanning a live JSON graph repeatedly while constructing its immutable copy."""
+    if not gc.isenabled() or not _isolated_worker():
+        yield
+        return
+    gc.disable()
+    try:
+        yield
+    finally:
+        gc.enable()
+        gc.collect()
 
 
 def _write_splits(compute, contexts, output):

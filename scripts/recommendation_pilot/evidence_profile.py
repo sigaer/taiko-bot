@@ -90,7 +90,7 @@ class EvidenceProbe:
         # the immediate children; deeper calls run at their original cost.
         items = iter(mapping.items())
 
-        def child(value):
+        def child(value, *args):
             key, expected = next(items)
             if value is not expected:
                 raise AssertionError('unexpected evidence traversal')
@@ -100,7 +100,7 @@ class EvidenceProbe:
             fm.freeze = self.children(value, name) if descend else self.freeze
             try:
                 start, paused = perf_counter_ns(), self.paused
-                result = self.freeze(value)
+                result = self.freeze(value, *args)
                 self.add(name, start, paused)
                 return result
             finally:

@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.calculation_worker import CalculationWorker, public_revision
 from material_reuse_inputs import pinned_inputs
+from evidence_comparison import schedule
 
 
 LOADER = '''import sys,runpy,os
@@ -45,7 +46,10 @@ class Clock(datetime):
 r3_generator.datetime=generator.datetime=Clock
 if '--instrument' in sys.argv:
  sys.path.insert(0,sys.argv[sys.argv.index('--instrument')+1])
- if '--profile-evidence' in sys.argv:
+ if '--profile-evidence' in sys.argv and sys.argv[sys.argv.index('--profile-evidence')+1] == 'audit':
+  import evidence_comparison
+  evidence_comparison.install()
+ elif '--profile-evidence' in sys.argv:
   import evidence_profile
   evidence_profile.install(sys.argv[sys.argv.index('--profile-evidence')+1])
  else:
@@ -174,12 +178,14 @@ def measure(args, cases, at, baseline_sha):
     input_keys = [policy.material_key(state, r['player'], songs) for r in cases]
     references, displays, rows = {}, {}, []
     evidence_mode = getattr(args, 'profile_evidence', None)
+    control = getattr(args, 'control', None)
+    evidence_hashes = {}
     profiled = set()
     if args.profile_stages:
         from stage_profile import sample_memory
         profiled.add('candidate')
         if args.profile_both:
-            profiled.add('M0')
+            profiled.update(('M0', 'P3-1'))
 
     class Candidate(CalculationWorker):
         def __init__(self, source, arm):
@@ -197,66 +203,77 @@ def measure(args, cases, at, baseline_sha):
                         cmd.extend(['--profile-evidence', evidence_mode])
             return cmd
 
-    worker = Candidate(args.candidate, 'candidate')
-    baseline_worker = Candidate(args.baseline, 'M0') if args.reuse_baseline_worker else None
+    workers = {'candidate': Candidate(args.candidate, 'candidate'),
+               'M0': Candidate(args.baseline, 'M0') if args.reuse_baseline_worker else None}
+    if control:
+        if subprocess.check_output(['git', 'status', '--porcelain'], cwd=control).strip():
+            raise ValueError('P3-1 checkout must remain unchanged')
+        control_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=control, text=True).strip()
+        workers['P3-1'] = Candidate(control, 'P3-1')
     try:
-        for round_index in range(args.rounds):
-            for case_index in (range(len(cases)) if round_index % 2 == 0 else reversed(range(len(cases)))):
-                request = cases[case_index]
-                for arm in (('M0', 'candidate') if round_index % 2 == 0 else ('candidate', 'M0')):
-                    active_worker = baseline_worker if arm == 'M0' else worker
-                    if args.profile_stages and round_index == 0:
-                        active_worker.close()  # Each sample gets its own first launch.
-                    cpu_before = child_cpu() if active_worker is None else worker_cpu(active_worker)
-                    sampling = sample_memory(active_worker) if args.profile_stages else nullcontext()
-                    with sampling as memory:
-                        started = perf_counter()
-                        if active_worker is None:
-                            result = subprocess.run(command(args.baseline, at, songs.parent),
-                                input=json.dumps(request, ensure_ascii=False, allow_nan=False).encode(),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
-                            if result.returncode:
-                                raise RuntimeError('M0 worker failed; private stderr was not exported')
-                            material = json.loads(result.stdout)
-                        else:
-                            material = active_worker.calculate(request, timeout=180)
-                        seconds = perf_counter() - started
-                        cpu = (child_cpu() if active_worker is None else worker_cpu(active_worker)) - cpu_before
-                    stages = None
-                    if arm in profiled:
-                        stages, material = material['profile'], material['original']
-                    if case_index not in references:
-                        references[case_index] = material
-                        displays[case_index] = replay(material, request['current'], at)
-                    difference = mismatch(references[case_index], material)
-                    if difference or canonical(references[case_index]) != canonical(material):
-                        raise AssertionError('full material differs at ' + str(difference))
-                    if displays[case_index] != replay(material, request['current'], at):
-                        raise AssertionError('first sheet, held view or two rotations differ')
-                    if public_revision(state, songs) != public_key or policy.material_key(
-                            state, request['player'], songs) != input_keys[case_index]:
-                        raise AssertionError('pinned public or private inputs changed')
-                    row = dict(case=case_index+1, rows=len(request['current']['songs']), round=round_index+1,
-                               arm=arm, seconds=round(seconds, 4), cpuSeconds=round(cpu, 4),
-                               candidates=len(material['candidatePool']),
-                               materialSHA256=sha256(canonical(material)).hexdigest(), exact=True, replayExact=True)
-                    if args.profile_stages:
-                        row.update(cold=round_index == 0, memory=memory)
-                        if stages is not None:
-                            row['evidence' if evidence_mode else 'stages'] = stages
-                    rows.append(row)
-                    print(json.dumps(row), flush=True)
+        for round_index, case_index, arms in schedule(args.rounds, len(cases), bool(control)):
+            request = cases[case_index]
+            for arm in arms:
+                active_worker = workers[arm]
+                cold = round_index == 0 and (not control or case_index == 0)
+                if args.profile_stages and cold:
+                    active_worker.close()
+                cpu_before = child_cpu() if active_worker is None else worker_cpu(active_worker)
+                sampling = sample_memory(active_worker) if args.profile_stages else nullcontext()
+                with sampling as memory:
+                    started = perf_counter()
+                    if active_worker is None:
+                        result = subprocess.run(command(args.baseline, at, songs.parent),
+                            input=json.dumps(request, ensure_ascii=False, allow_nan=False).encode(),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+                        if result.returncode:
+                            raise RuntimeError('M0 worker failed; private stderr was not exported')
+                        material = json.loads(result.stdout)
+                    else:
+                        material = active_worker.calculate(request, timeout=180)
+                    seconds = perf_counter() - started
+                    cpu = (child_cpu() if active_worker is None else worker_cpu(active_worker)) - cpu_before
+                stages = None
+                if arm in profiled:
+                    stages, material = material['profile'], material['original']
+                if evidence_mode == 'audit':
+                    checksum = stages['evidenceSHA256']
+                    if evidence_hashes.setdefault(case_index, checksum) != checksum:
+                        raise AssertionError('ordered chart evidence differs')
+                if case_index not in references:
+                    references[case_index] = material
+                    displays[case_index] = replay(material, request['current'], at)
+                difference = mismatch(references[case_index], material)
+                if difference or canonical(references[case_index]) != canonical(material):
+                    raise AssertionError('full material differs at ' + str(difference))
+                if displays[case_index] != replay(material, request['current'], at):
+                    raise AssertionError('first sheet, held view or two rotations differ')
+                if public_revision(state, songs) != public_key or policy.material_key(
+                        state, request['player'], songs) != input_keys[case_index]:
+                    raise AssertionError('pinned public or private inputs changed')
+                row = dict(case=case_index+1, rows=len(request['current']['songs']), round=round_index+1,
+                           arm=arm, seconds=round(seconds, 4), cpuSeconds=round(cpu, 4),
+                           candidates=len(material['candidatePool']),
+                           materialSHA256=sha256(canonical(material)).hexdigest(), exact=True, replayExact=True)
+                if args.profile_stages:
+                    row.update(cold=cold, memory=memory)
+                    if stages is not None:
+                        row['evidence' if evidence_mode else 'stages'] = stages
+                rows.append(row)
+                print(json.dumps(row), flush=True)
     finally:
-        worker.close()
-        if baseline_worker is not None:
-            baseline_worker.close()
+        for active_worker in workers.values():
+            if active_worker is not None:
+                active_worker.close()
     report = dict(schema=1, baselineSHA=baseline_sha, decisionTime=at.isoformat(),
                   candidateSHA=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=args.candidate, text=True).strip(),
-                  baselineExecution='reusable worker' if baseline_worker is not None else 'one-shot worker',
+                  baselineExecution='reusable worker' if args.reuse_baseline_worker else 'one-shot worker',
                   candidateExecution='reusable worker',
                   comparison='all material fields, order, first sheet, held view and two rotations',
                   inputStorage='sealed anonymous memory files; player scores in pipes only',
                   rawPlayerDataExported=False, productionWrites=False, measurements=rows)
+    if control:
+        report['controlSHA'] = control_sha
     filename = 'stage-profile.json' if args.profile_stages else 'material-reuse.json'
     if evidence_mode:
         filename = f'evidence-{evidence_mode}.json'
@@ -268,23 +285,29 @@ def measure(args, cases, at, baseline_sha):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', type=Path, required=True)
+    parser.add_argument('--control', type=Path,
+                        help='add a clean P3-1 control, run small / interleaved large rounds / small')
     parser.add_argument('--candidate', type=Path, default=ROOT)
     parser.add_argument('--service', default='taiko-bot.service')
     parser.add_argument('--samples', type=int, choices=(1, 2, 3), default=3)
-    parser.add_argument('--rounds', type=int, choices=(1, 2, 3), default=2)
+    parser.add_argument('--rounds', type=int, choices=range(1, 7), default=2)
     parser.add_argument('--reuse-baseline-worker', action='store_true',
                         help='compare neighbor changes with both interpreters retaining public material')
     parser.add_argument('--profile-stages', action='store_true',
                         help='compare plain and timed workers using one cold round then warm rounds')
     parser.add_argument('--profile-both', action='store_true',
                         help='apply identical stage probes to M0 and candidate (implies --profile-stages)')
-    parser.add_argument('--profile-evidence', choices=('time', 'count'),
-                        help='measure parent evidence assembly or count container visits in a separate run')
+    parser.add_argument('--profile-evidence', choices=('time', 'count', 'audit'),
+                        help='time attachment, count visits or verify ordered chart evidence and final collection')
     args = parser.parse_args()
     if args.profile_evidence and args.profile_stages:
         parser.error('run evidence and general stage probes separately')
+    if args.control and args.samples != 2:
+        parser.error('--control requires --samples 2')
+    if args.profile_evidence == 'audit':
+        args.profile_both = True
     if args.profile_both or args.profile_evidence:
         args.profile_stages = True
-    if args.profile_stages:
+    if args.profile_stages or args.control:
         args.reuse_baseline_worker = True
     benchmark(args)
