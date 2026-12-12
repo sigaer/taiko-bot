@@ -80,7 +80,12 @@ class StageProfileTests(unittest.TestCase):
             with self.subTest(profile_both=both):
                 self.check_driver(both)
 
-    def check_driver(self, both):
+    def test_evidence_driver(self):
+        for mode in ('time', 'count'):
+            with self.subTest(mode=mode):
+                self.check_driver(False, mode)
+
+    def check_driver(self, both, mode=None):
         from datetime import datetime, timezone
         from pathlib import Path
         from tempfile import TemporaryDirectory
@@ -93,6 +98,13 @@ class StageProfileTests(unittest.TestCase):
         loader = driver.LOADER.replace('at=datetime.fromisoformat', """
 def synthetic(**kwargs):
  import json
+ from types import SimpleNamespace
+ from taiko_bot.portfolio import score_inputs as scoring, contracts
+ chart = contracts.ChartContext('private', 'f', 'test', 4, 8, 1, {{}}, {{}})
+ snapshot = contracts.PlayerSnapshot('p', 'fp', 'catalog', 'at', [chart], {{}})
+ scoring._decisions([], dict(V1=SimpleNamespace(base=SimpleNamespace(samples=[]))), None, None, None, {{}}, {{}}, set())
+ updated = scoring.replace(chart, evidence=dict(contracts.plain(chart.evidence), prediction={{'p': 1}}))
+ scoring.replace(snapshot, charts=[updated])
  return json.loads({payload!r})
 r3_generator.generate=synthetic
 at=datetime.fromisoformat""".format(payload=json.dumps(dict(material(), policyVersion=policy.R3))))
@@ -103,12 +115,19 @@ at=datetime.fromisoformat""".format(payload=json.dumps(dict(material(), policyVe
             (root/'inputs').mkdir()
             (root/'inputs/catalog.json').write_text('{}')
             args = SimpleNamespace(candidate=driver.ROOT, baseline=driver.ROOT, profile_stages=True,
-                                   rounds=2, reuse_baseline_worker=True, profile_both=both)
+                                   rounds=2, reuse_baseline_worker=True, profile_both=both, profile_evidence=mode)
             case = dict(root=temp, songs=temp, player='private', current=score(910000), policy=policy.R3)
             driver.measure(args, [case], datetime.now(timezone.utc), 'test')
-            report = json.loads((root/'stage-profile.json').read_text())
+            filename = f'evidence-{mode}.json' if mode else 'stage-profile.json'
+            report = json.loads((root/filename).read_text())
         rows = report['measurements']
         self.assertEqual([r['cold'] for r in rows], [True, True, False, False])
         self.assertEqual(len({r['materialSHA256'] for r in rows}), 1)
         self.assertTrue(all(r['exact'] and r['replayExact'] for r in rows))
-        self.assertEqual(['stages' in r for r in rows], [both, True, True, both])
+        key = 'evidence' if mode else 'stages'
+        self.assertEqual([key in r for r in rows], [both, True, True, both])
+        if mode:
+            for row in rows:
+                if key in row:
+                    self.assertEqual(row[key]['charts'], 1)
+                    self.assertEqual(row[key]['mode'], mode)

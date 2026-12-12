@@ -45,8 +45,12 @@ class Clock(datetime):
 r3_generator.datetime=generator.datetime=Clock
 if '--instrument' in sys.argv:
  sys.path.insert(0,sys.argv[sys.argv.index('--instrument')+1])
- import stage_profile
- stage_profile.install()
+ if '--profile-evidence' in sys.argv:
+  import evidence_profile
+  evidence_profile.install(sys.argv[sys.argv.index('--profile-evidence')+1])
+ else:
+  import stage_profile
+  stage_profile.install()
 else:
  runpy.run_module('taiko_bot.portfolio.worker',run_name='__main__')
 '''
@@ -169,6 +173,7 @@ def measure(args, cases, at, baseline_sha):
     public_key = public_revision(state, songs)
     input_keys = [policy.material_key(state, r['player'], songs) for r in cases]
     references, displays, rows = {}, {}, []
+    evidence_mode = getattr(args, 'profile_evidence', None)
     profiled = set()
     if args.profile_stages:
         from stage_profile import sample_memory
@@ -188,6 +193,8 @@ def measure(args, cases, at, baseline_sha):
                 cmd.append('--profile-stages')
                 if self.arm in profiled:
                     cmd.extend(['--instrument', str(Path(__file__).resolve().parent)])
+                    if evidence_mode:
+                        cmd.extend(['--profile-evidence', evidence_mode])
             return cmd
 
     worker = Candidate(args.candidate, 'candidate')
@@ -236,7 +243,7 @@ def measure(args, cases, at, baseline_sha):
                     if args.profile_stages:
                         row.update(cold=round_index == 0, memory=memory)
                         if stages is not None:
-                            row['stages'] = stages
+                            row['evidence' if evidence_mode else 'stages'] = stages
                     rows.append(row)
                     print(json.dumps(row), flush=True)
     finally:
@@ -251,6 +258,8 @@ def measure(args, cases, at, baseline_sha):
                   inputStorage='sealed anonymous memory files; player scores in pipes only',
                   rawPlayerDataExported=False, productionWrites=False, measurements=rows)
     filename = 'stage-profile.json' if args.profile_stages else 'material-reuse.json'
+    if evidence_mode:
+        filename = f'evidence-{evidence_mode}.json'
     destination = Path(os.environ['QA_EVIDENCE_DIR'])/filename
     destination.write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
     print(json.dumps(dict(status='passed', comparisons=len(rows), report=str(destination))), flush=True)
@@ -269,8 +278,12 @@ if __name__ == '__main__':
                         help='compare plain and timed workers using one cold round then warm rounds')
     parser.add_argument('--profile-both', action='store_true',
                         help='apply identical stage probes to M0 and candidate (implies --profile-stages)')
+    parser.add_argument('--profile-evidence', choices=('time', 'count'),
+                        help='measure parent evidence assembly or count container visits in a separate run')
     args = parser.parse_args()
-    if args.profile_both:
+    if args.profile_evidence and args.profile_stages:
+        parser.error('run evidence and general stage probes separately')
+    if args.profile_both or args.profile_evidence:
         args.profile_stages = True
     if args.profile_stages:
         args.reuse_baseline_worker = True
