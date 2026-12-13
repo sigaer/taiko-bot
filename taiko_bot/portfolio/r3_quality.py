@@ -99,6 +99,10 @@ def _generate(snapshot, current, songs, index, profile, families, cohort, rhythm
                 action = scores.badge_action(chart, raw, step, support, strict, as_of)
                 if action:
                     flags[chart.chart_id] = action
+    if expand and strict:
+        # Available only while composing this request. Never serialize raw prediction inputs.
+        cache['pb_evidence'] = {cid: charts[cid].evidence['prediction']['V1']['evidence']
+                                for cid, action in pbs.items() if action.evidence.b4}
     eligible_flags = flag_fit.calibrate(scored, ModuleResult('flag', tuple(flags.values()), {})).candidates
     if strict not in cache.setdefault('crowns', {}):
         cache['crowns'][strict] = crown_pool(played, current, sources, index, strict, crown_material)

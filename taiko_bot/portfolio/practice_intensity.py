@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from math import isfinite
 
 from .practice_preferences import stage
-from .intensity_plan import plan
+from . import pb_targets
+from .intensity_plan import plan, preserves_mix
 
 
 def _number(value):
@@ -117,7 +118,15 @@ def adjust(base, choices, intensity, last, previous, shared_scores, admitted):
         if not group:
             continue
         measures, keys, reserves = {}, {}, defaultdict(list)
+        variants = {}
         for a in rows:
+            if module == 'pb' and a.get('pbBaseId'):
+                if a['actionId'] not in shared_scores:
+                    variants[a['pbBaseId'], a['kind']] = a
+                # Only independently supported stretch scores participate in
+                # cross-chart search. The other tiers refine the chosen song.
+                if a['kind'] != pb_targets.CHALLENGE or stage(a) != 2:
+                    continue
             fit = measure(a)
             if fit is None:
                 continue
@@ -128,5 +137,28 @@ def adjust(base, choices, intensity, last, previous, shared_scores, admitted):
             if action_id not in shared_scores:
                 reserves[key].append(a)
         groups = plan(group, reserves, keys, measures, occupied, admitted)
+        if variants:
+            _pb_scores(groups, variants, admitted)
         result.extend(groups[('轻松', '均衡', '挑战').index(intensity)])
     return result
+
+
+def _pb_scores(groups, variants, admitted):
+    """Refine every PB seat, even when no replacement song was available."""
+    light, middle, hard = groups
+    for i, (lo, mid, hi) in enumerate(zip(light, middle, hard, strict=True)):
+        light[i] = variants.get((lo['actionId'], pb_targets.LIGHT), lo)
+        higher = variants.get((hi['actionId'], pb_targets.CHALLENGE))
+        if higher:
+            trial = hard.copy()
+            trial[i] = higher
+            if preserves_mix(hard, trial) and admitted(trial):
+                hard[i] = higher
+        center = variants.get((mid['actionId'], pb_targets.BALANCED))
+        if center is not None:
+            # Lowering the middle target must not reverse a cross-chart gap.
+            if light[i]['chart_id'] == mid['chart_id']:
+                if light[i]['target'] <= center['target']:
+                    middle[i] = center
+            elif measure(center).harder_than(measure(light[i])):
+                middle[i] = center

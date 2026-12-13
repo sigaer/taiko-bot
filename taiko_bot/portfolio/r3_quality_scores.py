@@ -52,24 +52,34 @@ def next_badge(record, row, source):
     return rank + 1, RANK_KEYS[rank - 1], thresholds[rank - 1]
 
 
-def valuable(pb, target, ceiling, error):
-    if (type(pb) is not int or type(target) is not int or type(ceiling) is not int
-            or not 0 < pb < target <= ceiling or target < REFERENCE):
-        return False
-    if type(error) not in (float, int) or not isfinite(error) or error < 0:
-        return False
+def minimum_pb_target(pb, ceiling, error):
+    if (type(pb) is not int or type(ceiling) is not int or not 0 < pb < ceiling
+            or type(error) not in (float, int) or not isfinite(error) or error < 0):
+        return None
     minimum = max(1000, min(5000, 100 * ceil(.1 * error * ceiling / 100)))
-    return target - pb >= minimum
+    return max(REFERENCE, pb + minimum)
 
 
-def valid_pb(action, chart, ceiling):
-    details = action.evidence.details
+def valuable(pb, target, ceiling, error):
+    minimum = minimum_pb_target(pb, ceiling, error)
+    return minimum is not None and type(target) is int and minimum <= target <= ceiling
+
+
+def pb_error(details):
+    if 'localUpper' in details:
+        return details.get('localIQR')
     models = details.get('models') or {}
     selected = models.get(details.get('stableSource'), {})
     error = selected.get('residual')
     if error is None:
         errors = [m['residual'] for m in models.values() if type(m.get('residual')) in (float, int)]
         error = max(errors, default=None)
+    return error
+
+
+def valid_pb(action, chart, ceiling):
+    details = action.evidence.details
+    error = pb_error(details)
     # A retained review may have passed B4 on a different stable/challenge proposal.
     # Recheck each numeric slot against its current independent model decision.
     decisions = chart.evidence.get('decision', {}).get('targets', {})
