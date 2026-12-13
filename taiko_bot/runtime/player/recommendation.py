@@ -63,7 +63,17 @@ def prepare_result(request, private, provider):
             result = target.compute_target_recommendations_from_userdata(current, request.target_key,
                                                                           star_filter=request.star_filter)
         elif isinstance(request, dimension_rec.DimensionRequest):
-            result = dimension_rec.recommend(current['songs'], request, PROFILE)
+            if (PROFILE == 'center' and isinstance(request, dimension_rec.OverallRatingRequest)
+                    and os.getenv('TAIKO_V3_SHADOW') == '1'):
+                inputs = {}
+                result = dimension_rec.recommend(current['songs'], request, PROFILE, shadow_inputs=inputs)
+                try:
+                    from taiko_bot.recommendation_v3.background import submit
+                    submit(private, request.limit, result, inputs)
+                except Exception as error:
+                    logger.warning('Could not start V3 shadow: {}', type(error).__name__)
+            else:
+                result = dimension_rec.recommend(current['songs'], request, PROFILE)
             if result.empty_reason is not None:
                 message = dimension_rec.empty_message(result.empty_reason, request.dimension)
                 return PreparedRecommendationCommand(request, target_message=message)
@@ -121,7 +131,14 @@ async def _handle(matcher, event, unified_request):
     provider = entry.create_provider()
     try:
         if unified_request is None:
-            private = provider.prepare(actor, principal)
+            if (PROFILE == 'center' and os.getenv('TAIKO_RECOMMENDATION_PILOT') == '1'
+                    and os.getenv('TAIKO_V3_APPROVED_SHA256') and os.getenv('TAIKO_V3_BUNDLE')
+                    and str(actor) in os.getenv('TAIKO_V3_REVIEWERS', '').split(',')
+                    and re.fullmatch(rf'(?:{ALIASES})\s+试点\s+V3(?:\s+[0-9]+)?',
+                                     entry.helpers.extract_plain_text(event), re.IGNORECASE)):
+                private = await asyncio.to_thread(provider.prepare, actor, principal, v3_history=True)
+            else:
+                private = provider.prepare(actor, principal)
         else:
             with phase('recommendation.authorized_scores'):
                 held_check = unified_recommendation.has_held_sheet if unified_request == 'query' else None
@@ -164,10 +181,14 @@ async def _handle(matcher, event, unified_request):
                 if private.current_failure:
                     message = '暂无可用成绩，请先更新成绩后再使用试点。'
                 else:
-                    message = handle(pilot_tail.group(1), actor=actor,
-                        principal=private.authorized_target.user_id,
-                        current=thaw(private.current), profile=PROFILE,
-                        verify=lambda: provider.verify(private))
+                    tail = pilot_tail.group(1)
+                    kwargs = dict(actor=actor, principal=private.authorized_target.user_id,
+                                  current=thaw(private.current), profile=PROFILE,
+                                  verify=lambda: provider.verify(private))
+                    if tail.split()[:2] == ['试点', 'V3']:
+                        message = await asyncio.to_thread(handle, tail, history=thaw(private.history) or (), **kwargs)
+                    else:
+                        message = handle(tail, **kwargs)
             except (OSError, ValueError, TypeError, sqlite3.Error) as error:
                 logger.warning('Recommendation pilot failed: {}', type(error).__name__)
                 message = '试点暂不可用，请使用原推荐命令。'

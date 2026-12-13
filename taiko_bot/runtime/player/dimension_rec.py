@@ -40,7 +40,7 @@ def parse_v2(tail):
     return DimensionRequest(dimension=parts[1], limit=int(limit))
 
 
-def recommend(records, request, profile):
+def recommend(records, request, profile, *, shadow_inputs=None):
     if profile == "center":
         from .center.taikob_v2_data import load_v2_snapshot
         from .center.recommendation_support.duplicate_versions import SONG_DATA_PATH
@@ -69,6 +69,8 @@ def recommend(records, request, profile):
         else:
             refs = _calc_full_score_refs_for_snapshot('', tuple(songs.values()), profile=algorithm)
         result = overall_recommend(records, songs, available, defaults, algorithm, refs, request.limit)
+        if shadow_inputs is not None:
+            shadow_inputs.update(songs=songs, defaults=defaults, refs=refs, available=available)
         for row in result.rows:
             row['stars'] = regional.songs[row['song_id']][f"level_{row['level']}"]
         return result

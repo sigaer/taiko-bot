@@ -11,11 +11,17 @@ from .feedback import FeedbackStore
 from .models import run_models
 
 
-def handle(tail, *, actor, principal, current, profile, verify):
+def handle(tail, *, actor, principal, current, profile, verify, history=()):
     if os.getenv('TAIKO_RECOMMENDATION_PILOT') != '1':
         return '推荐试点尚未启用；原推荐命令仍可使用。'
     if profile != 'center':
         return '本轮试点仅支持中心 Bot；客户端仍使用原推荐。'
+    if tail.split()[:2] == ['试点', 'V3']:
+        from taiko_bot.recommendation_v3.pilot import handle as preview
+        from taiko_bot.settings import get_settings
+        targets = import_module('taiko_bot.runtime.player.center.recommendation_support.target_recommend')
+        return preview(tail.split()[2:], actor, principal, current, targets.BASE / 'songs',
+                       get_settings().storage_dir, verify, history)
     if tail.split()[:2] == ['试点', 'R1.8']:
         from .pb_bot_r18 import handle as handle_r18
         targets = import_module('taiko_bot.runtime.player.center.recommendation_support.target_recommend')
