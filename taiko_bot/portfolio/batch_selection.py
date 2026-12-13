@@ -3,8 +3,9 @@ from collections import Counter
 from itertools import groupby, permutations
 
 from .contracts import QUOTAS
+from .intensity_material import PB_CHALLENGE
 from .display_capacity import BASE_LIMIT as DISPLAY_LIMIT, VERSION as DISPLAY_VERSION
-from . import practice_preferences
+from . import practice_intensity, practice_preferences
 
 
 def readiness(action):
@@ -76,7 +77,7 @@ def _balanced(candidates, quota, *, fill_classified=False):
 
 
 def select(pool, invalidated):
-    candidates = [a for a in pool if a['actionId'] not in invalidated]
+    candidates = [a for a in pool if a['actionId'] not in invalidated and a['kind'] != PB_CHALLENGE]
     selected, pairs = [], set()
     for module, quota in QUOTAS.items():
         choices = [a for a in candidates if a['module'] == module and (a['chart_id'], a['kind']) not in pairs]
@@ -100,9 +101,9 @@ def _flag_order(rows):
     return growth[:3] + stretch[:1] + growth[3:] + other + stretch[1:]
 
 
-def _display_group(module, rows, previous, r3, quota=DISPLAY_LIMIT, *, promote=True):
+def _display_group(module, rows, previous, r3, quota=DISPLAY_LIMIT):
     selected = _balanced(rows, quota, fill_classified=r3)
-    if not promote or module != 'flag' or not selected or any(a['stars'] > 8 for a in selected):
+    if module != 'flag' or not selected or any(a['stars'] > 8 for a in selected):
         return selected
     # The full ten may all be easy even though the same frozen reserve has
     # assessed growth opportunities. Keep quota, readiness and rotation intact.
@@ -147,13 +148,15 @@ def select_display(pool, state):
     def priority(a):
         return last.get(a['family'], -1), a['actionId'] not in preferred
 
+    alternatives = [a for a in pool if a['kind'] == PB_CHALLENGE and a['actionId'] not in excluded]
     choices = {}
     for module in QUOTAS:
-        rows = sorted((a for a in pool if a['module'] == module and a['actionId'] not in excluded),
+        rows = sorted((a for a in pool if a['module'] == module and a['kind'] != PB_CHALLENGE
+                       and a['actionId'] not in excluded),
                       key=priority)
         if module == 'flag':
             rows = [a for _, tier in groupby(rows, priority) for a in _flag_order(list(tier))]
-        choices[module] = practice_preferences.order(rows, preferences, quotas[module], last)
+        choices[module] = practice_preferences.order(rows, preferences, last)
 
     # Try another module allocation order only when shared families cost a slot
     # or force a repeat. There are just four modules (at most 24 orders).
@@ -167,8 +170,7 @@ def select_display(pool, state):
         used, groups = set(), {}
         for module in order:
             rows = [a for a in choices[module] if a['family'] not in used]
-            groups[module] = _display_group(module, rows, previous, r3, quotas[module],
-                                            promote=preferences['intensity'] != '轻松')
+            groups[module] = _display_group(module, rows, previous, r3, quotas[module])
             used.update(a['family'] for a in groups[module])
         score = len(used), -len(used & previous), -sum(a['actionId'] in shared_scores for a in groups['pb'])
         if score > best_score:
@@ -176,6 +178,15 @@ def select_display(pool, state):
             best_score = score
         if score == (sum(quotas.values()), 0, 0):
             break
+
+    def admitted(group):
+        return len(_balanced(group, len(group), fill_classified=r3)) == len(group)
+
+    variants = dict(choices, pb=choices['pb'] + alternatives)
+    if alternatives and r3:
+        shared_scores = _same_score_opportunities(variants)
+    best = practice_intensity.adjust(best, variants, preferences['intensity'], last, previous,
+                                     shared_scores, admitted)
     display = state.get('displayPolicy') or {}
     if not customized and r3 and display.get('version') == DISPLAY_VERSION and display.get('limit') in (5, 6):
         return _extend(best, choices, previous, shared_scores, display['limit'])

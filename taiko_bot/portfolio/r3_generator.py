@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 
-from . import generator, r3_facts
+from . import generator, r3_facts, intensity_material
 from .acceptance import digest
 from .catalog_material import load_material
 from .cn_shelf import reconciled_stars
@@ -75,7 +75,7 @@ def compose(data, arm='R3-M3'):
     special_counts = {}
     trainings = r3_special.generate(s, data.current, data.songs, data.index, data.profile, data.families,
                                     data.descriptor, data.ambiguous, data.deep,
-                                    arm='S5' if expand else 'S0', diagnostics=special_counts)
+                                    arm='S5' if expand else 'S0', diagnostics=special_counts, reserves=arm == 'R3-M3')
     families_by_source = special_counts.pop('qualifiedFamilies')
     diagnostics['specialist'] = dict(special_counts, uniquePersonalFamilies=len(set().union(*families_by_source.values())))
     # Freeze observations on an arm-owned
@@ -103,12 +103,14 @@ def compose(data, arm='R3-M3'):
     display = {}
     if arm == 'R3-M3':
         from . import display_capacity
+        dataset = data.profile[3]['singleAxisInputs'].dataset
+        pool = intensity_material.bind(pool, dataset.song_map, data.index)
         display['displayPolicy'] = display_capacity.freeze(s.charts, (data.current.get('_meta') or {}).get('source'), pool)
     return dict(**display, candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
                 cohortRevision='unavailable', coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},
                 modelVersions=dict(policy=POLICY, arm=arm, facts=r3_facts.VERSION, v2Dataset=data.profile[3]['revision'],
                                    pb=PB_MODEL, flag='flag-r3.1', specialist='specialist-r3.2', crown='crown-r3.1',
-                                   specialistDirection=DIRECTION_VERSION,
+                                   specialistDirection=DIRECTION_VERSION, intensity=intensity_material.VERSION,
                                    scoreCore=core_version, scoreSource='current-core'),
                 r3Diagnostics=dict(sourceIssues=data.issues, quality=diagnostics))
 

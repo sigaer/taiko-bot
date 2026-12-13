@@ -1,5 +1,4 @@
 """Selection hints over admitted actions; Makina remains the sole settings store."""
-from collections import deque
 from contextlib import closing
 from itertools import groupby
 from pathlib import Path
@@ -7,9 +6,9 @@ import sqlite3
 
 from taiko_bot.makina.adaptive import CONFIG
 from taiko_bot.makina.plan_state import settings
+from .intensity_material import VERSION as VERSION
 
 DEFAULT = {'focus': '均衡', 'intensity': '均衡'}
-VERSION = 'practice-preferences/1'
 
 
 def saved(root, player):
@@ -42,7 +41,7 @@ def limits(preferences, base):
 
 
 def stage(action):
-    """Use published fit/readiness only; unknown difficulty stays in the middle."""
+    """Only explicit assessments have a stage. Unknown is not an intermediate grade."""
     evidence = action.get('evidence') or {}
     details = evidence.get('details') or {}
     fit = details.get('fit') or {}
@@ -60,39 +59,15 @@ def stage(action):
         return 2
     if readiness == 'ready_now':
         return 0
-    return 1
+    return None
 
 
-def _intensity(rows, intensity, quota):
-    if intensity == '均衡':
-        return rows
-    buckets = [deque(a for a in rows if stage(a) == i) for i in range(3)]
-    weights = CONFIG['intensities'][intensity]
-    selected, counts = [], [0, 0, 0]
-    for seat in range(min(quota, len(rows))):
-        available = [i for i in range(3) if buckets[i]]
-        choice = max(available, key=lambda i: weights[i] * (seat + 1) - counts[i] * 100)
-        selected.append(buckets[choice].popleft())
-        counts[choice] += 1
-    ids = {a['actionId'] for a in selected}
-    return selected + [a for a in rows if a['actionId'] not in ids]
-
-
-def order(rows, preferences, quota, last):
-    """Prefer fresh families first, then direction and the requested stage mix."""
-    preferences = preferences or DEFAULT
-    if preferences == DEFAULT:
+def order(rows, preferences, last):
+    """Set the practice direction before the shared family allocation."""
+    focus = preferences['focus']
+    if focus not in ('探索', '专项'):
         return rows
     result = []
     for _, group in groupby(rows, key=lambda a: last.get(a['family'], -1)):
-        candidates = list(group)
-        focus = preferences['focus']
-        if focus in ('探索', '专项'):
-            # Never reinterpret a training goal as exploration, or vice versa.
-            candidates.sort(key=lambda a: (a['kind'] == 'explore_chart') != (focus == '探索'))
-        # Direction takes precedence within specialist; intensity still ranks
-        # each of its two semantic groups independently.
-        key = (lambda a: a['kind'] == 'explore_chart') if focus in ('探索', '专项') else (lambda a: None)
-        for _, semantic_group in groupby(candidates, key=key):
-            result.extend(_intensity(list(semantic_group), preferences['intensity'], quota))
+        result.extend(sorted(group, key=lambda a: (a['kind'] == 'explore_chart') != (focus == '探索')))
     return result

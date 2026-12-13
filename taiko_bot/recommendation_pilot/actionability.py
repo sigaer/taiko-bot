@@ -376,6 +376,25 @@ def _evaluate(action: dict, evidence: dict, *, as_of: datetime,
     }
 
 
+def verified_target(row):
+    """Verify a frozen target's B4 envelope before composing any visible group."""
+    action = _mapping(row.get("action"))
+    evaluation = _mapping(row.get("actionability"))
+    try:
+        hash_matches = action.get("targetHash") == target_hash(action)
+    except (TypeError, ValueError):
+        return False
+    return (action.get("horizon") == "near_term" and isinstance(row.get("familyId"), str)
+            and bool(row["familyId"]) and hash_matches
+            and evaluation.get("policyVersion") == POLICY_VERSION
+            and evaluation.get("evaluatorId") == f"b4-contract:{action.get('subtype')}"
+            and SUBTYPES.get(action.get("subtype")) == action.get("intent", action.get("intentType"))
+            and evaluation.get("targetHash") == action.get("targetHash")
+            and evaluation.get("evaluationScope") == "target_actionability"
+            and evaluation.get("missingEvidence") == [] and bool(evaluation.get("evidenceRefs"))
+            and evaluation.get("readiness") in ("ready_now", "reasonable_stretch"))
+
+
 def compose_priority(rows, limit=5):
     """Final visible A cards: ready first, family dedup, N <= 2R, empty allowed.
 
@@ -385,25 +404,7 @@ def compose_priority(rows, limit=5):
     if type(limit) is not int or limit < 0:
         raise ValueError("limit must be a nonnegative integer")
     ready, stretch, families, songs = [], [], set(), set()
-    eligible = []
-    for row in rows:
-        action = _mapping(row.get("action"))
-        evaluation = _mapping(row.get("actionability"))
-        try:
-            hash_matches = action.get("targetHash") == target_hash(action)
-        except (TypeError, ValueError):
-            hash_matches = False
-        if (action.get("horizon") != "near_term" or not isinstance(row.get("familyId"), str) or not row["familyId"]
-                or not hash_matches
-                or evaluation.get("policyVersion") != POLICY_VERSION
-                or evaluation.get("evaluatorId") != f"b4-contract:{action.get('subtype')}"
-                or SUBTYPES.get(action.get("subtype")) != action.get("intent", action.get("intentType"))
-                or evaluation.get("targetHash") != action.get("targetHash") or not action.get("targetHash")
-                or evaluation.get("evaluationScope") != "target_actionability"
-                or evaluation.get("missingEvidence") != [] or not evaluation.get("evidenceRefs")
-                or evaluation.get("readiness") not in ("ready_now", "reasonable_stretch")):
-            continue
-        eligible.append(row)
+    eligible = [row for row in rows if verified_target(row)]
     for row in sorted(eligible, key=lambda row: row["actionability"]["readiness"] != "ready_now"):
         if row["familyId"] in families or (row.get('song_id') is not None and row['song_id'] in songs):
             continue

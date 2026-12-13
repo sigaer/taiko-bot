@@ -5,6 +5,7 @@ import re
 
 from .batch_selection import DISPLAY_LIMIT
 from .bot import COURSES
+from .intensity_material import PB_CHALLENGE
 from .contracts import QUOTAS
 from .sheet_image import render_image
 from taiko_bot.practice_status import label, reached
@@ -170,7 +171,8 @@ def viewer_card(action):
     if module in ('pb', 'flag'):
         gap = target - current
         if module == 'pb':
-            lines = (f'{current:,} → 稳定 {target:,}', f'差 {gap:,}')
+            label = '挑战' if action['kind'] == PB_CHALLENGE else '稳定'
+            lines = (f'{current:,} → {label} {target:,}', f'差 {gap:,}')
             if challenge is not None:
                 lines += (f'可选挑战 {challenge:,}',)
         else:

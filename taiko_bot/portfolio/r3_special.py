@@ -183,7 +183,7 @@ def _explore(charts, index, current, ambiguous):
     return out
 
 
-def _fuse(groups, index=None, profile=None):
+def _fuse(groups, index=None, profile=None, *, reserves=False):
     # Resolve intent before balancing the chosen charts into a pool. Quotas
     # may choose another chart, never another direction of this chart.
     used, selected = set(), []
@@ -203,10 +203,26 @@ def _fuse(groups, index=None, profile=None):
         counts[source] += 1
         axes[axis] += 1
         offers = [v for v in offers if v[3]['family'] not in used]
+    if reserves:
+        # Keep the native slate intact. Only choose among directions which
+        # already passed resolve() and the personal and structural admission.
+        high = []
+        for source, axis, rank, row in offers:
+            fit = row['evidence']['details'].get('fit') or {}
+            load = fit.get('load') or fit.get('referenceLoad')
+            if load and load > 1:
+                high.append((fit.get('stage') not in ('挑战', '突破'), -load, rank, row))
+        for _, _, _, row in sorted(high, key=lambda item: item[:3]):
+            if row['family'] in used:
+                continue
+            used.add(row['family'])
+            selected.append(row)
+            if len(selected) == 36:
+                break
     return selected
 
 
-def generate(snapshot, current, songs, index, profile, families, descriptor, ambiguous, deep_actions, *, arm='S5', diagnostics=None):
+def generate(snapshot, current, songs, index, profile, families, descriptor, ambiguous, deep_actions, *, arm='S5', diagnostics=None, reserves=False):
     sources = SOURCES[arm]
     charts = {c.chart_id: c for c in snapshot.charts}
     groups = defaultdict(list)
@@ -222,7 +238,7 @@ def generate(snapshot, current, songs, index, profile, families, descriptor, amb
         diagnostics['qualified'] = {s+':'+a: len(v) for (s,a),v in groups.items()}
         diagnostics['qualifiedFamilies'] = {s:{v['family'] for (src, _), rows in groups.items() if src == s
                                                  for v in rows} for s in sources}
-    selected = _fuse(groups, index, profile[0])
+    selected = _fuse(groups, index, profile[0], reserves=reserves)
     if not selected and arm == 'S5':
         return _explore(charts, index, current, ambiguous)
     return selected
