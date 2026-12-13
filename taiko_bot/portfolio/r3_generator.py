@@ -104,7 +104,9 @@ def compose(data, arm='R3-M3'):
     if arm == 'R3-M3':
         from . import display_capacity
         dataset = data.profile[3]['singleAxisInputs'].dataset
-        pool = intensity_material.bind(pool, dataset.song_map, data.index)
+        pool = intensity_material.bind(pool, dataset.song_map, data.index,
+                                       checks=data.scoring.get('pb_evidence', {}),
+                                       as_of=datetime.fromisoformat(s.as_of))
         display['displayPolicy'] = display_capacity.freeze(s.charts, (data.current.get('_meta') or {}).get('source'), pool)
     return dict(**display, candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
                 cohortRevision='unavailable', coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},

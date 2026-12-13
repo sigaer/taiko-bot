@@ -3,7 +3,7 @@ from collections import Counter
 from itertools import groupby, permutations
 
 from .contracts import QUOTAS
-from .intensity_material import PB_CHALLENGE
+from .pb_targets import BALANCED, VARIANTS as PB_VARIANTS
 from .display_capacity import BASE_LIMIT as DISPLAY_LIMIT, VERSION as DISPLAY_VERSION
 from . import practice_intensity, practice_preferences
 
@@ -77,7 +77,7 @@ def _balanced(candidates, quota, *, fill_classified=False):
 
 
 def select(pool, invalidated):
-    candidates = [a for a in pool if a['actionId'] not in invalidated and a['kind'] != PB_CHALLENGE]
+    candidates = [a for a in pool if a['actionId'] not in invalidated and a['kind'] not in PB_VARIANTS]
     selected, pairs = [], set()
     for module, quota in QUOTAS.items():
         choices = [a for a in candidates if a['module'] == module and (a['chart_id'], a['kind']) not in pairs]
@@ -148,10 +148,11 @@ def select_display(pool, state):
     def priority(a):
         return last.get(a['family'], -1), a['actionId'] not in preferred
 
-    alternatives = [a for a in pool if a['kind'] == PB_CHALLENGE and a['actionId'] not in excluded]
+    alternatives = [a for a in pool if a['kind'] in PB_VARIANTS and a['actionId'] not in excluded
+                    and a.get('pbBaseId') not in excluded]
     choices = {}
     for module in QUOTAS:
-        rows = sorted((a for a in pool if a['module'] == module and a['kind'] != PB_CHALLENGE
+        rows = sorted((a for a in pool if a['module'] == module and a['kind'] not in PB_VARIANTS
                        and a['actionId'] not in excluded),
                       key=priority)
         if module == 'flag':
@@ -189,7 +190,13 @@ def select_display(pool, state):
                                      shared_scores, admitted)
     display = state.get('displayPolicy') or {}
     if not customized and r3 and display.get('version') == DISPLAY_VERSION and display.get('limit') in (5, 6):
-        return _extend(best, choices, previous, shared_scores, display['limit'])
+        extended = _extend(best, choices, previous, shared_scores, display['limit'])
+        # Only the default balanced view has extra seats. Keep the first pass
+        # intact, including fallbacks that guard the cross-chart ordering.
+        first = {a['actionId'] for a in best}
+        centers = {a['pbBaseId']: a for a in alternatives
+                   if a['kind'] == BALANCED and a['actionId'] not in shared_scores}
+        return [centers.get(a['actionId'], a) if a['actionId'] not in first else a for a in extended]
     return best
 
 

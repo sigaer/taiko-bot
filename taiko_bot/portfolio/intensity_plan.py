@@ -24,7 +24,7 @@ def _step(easier, harder):
             + .6 * (harder.stars > easier.stars))
 
 
-def _preserves_mix(before, after):
+def preserves_mix(before, after):
     module = before[0]['module']
     if module in ('pb', 'specialist'):
         limit = max((len(after) + 1) // 2, sum(stage(a) == 2 for a in before))
@@ -57,7 +57,7 @@ def _slot(options, original, measures, groups, i, admitted):
             return True
         trial = group.copy()
         trial[i] = row
-        return (not rich or _preserves_mix(group, trial)) and admitted(trial)
+        return (not rich or preserves_mix(group, trial)) and admitted(trial)
 
     def side(group, label, candidates):
         weights = CONFIG['intensities'][label]
@@ -148,6 +148,6 @@ def plan(base, reserves, keys, measures, occupied, admitted):
                 middle[i] = groups[0 if changes[0] else 2][i]
             if (all(measures[middle[i]['actionId']].distances for i in steps)
                     and not any(a['kind'] == PB_CHALLENGE for a in middle)
-                    and _preserves_mix(groups[1], middle) and admitted(middle)):
+                    and preserves_mix(groups[1], middle) and admitted(middle)):
                 groups[1] = middle
     return groups
