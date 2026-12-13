@@ -1,5 +1,7 @@
 # 练习强度递增验证
 
+本文记录上一版 `038e361` 的设计与验收。当前方案见[四模块联合选曲与 60 人回放](makina-practice-intensity-v3.md)。
+
 候选分支 `fix/practice-intensity-order`，基线为线上 0.45.0 的选曲代码，未切换生产默认。
 
 ## 比较范围

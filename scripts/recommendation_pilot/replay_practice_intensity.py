@@ -38,11 +38,13 @@ def record(totals, counts):
         counts['tie'] += 1
 
 
-def replay():
+def replay(*, chart_bound=False):
     old = frozen('batch_selection', '5487e796d47a27d0b4c13940f11ec4d9d632a10f463cafec27ed05caf63562ac')
     old.practice_preferences = frozen('practice_preferences',
                                       '84136697a399f0989c9a5a965f49c5bdfd8d96873ad76715fcf6545a38ec4ef6')
     rng = Random(485)
+    charts = Random(941)
+    print('Chart conflicts' if chart_bound else 'Original demand fixture')
     selectors = {'M0': old.select_display, 'candidate': batch_selection.select_display}
     stats = {key: (Counter(), Counter()) for key in selectors}
     for case in range(100):
@@ -50,6 +52,10 @@ def replay():
         for a in rows:
             a['family'] = 'f' + str(rng.randrange(55))
             n = a['demand']
+            if chart_bound:
+                # Ordering by any single input will disagree with another.
+                a.update(mainConstant=charts.uniform(1, 14), stars=charts.randint(5, 10),
+                         totalNotes=charts.randint(150, 900))
             if a['module'] == 'specialist':
                 grade = '巩固' if n <= 20 else '进阶' if n <= 40 else '挑战'
                 a['evidence']['details']['fit'] = dict(stage=grade, load=.85 + n*.004)
@@ -65,13 +71,24 @@ def replay():
             modules, batches = stats[label]
             sheets = visible(deepcopy(rows), focus, selector=selector, **deepcopy(args))
             assert all(len(sheet) == len({a['family'] for a in sheet}) == 16 for sheet in sheets)
+            if chart_bound and label == 'candidate':
+                for triple in zip(*sheets, strict=True):
+                    for field in ('stars', 'mainConstant', 'demand'):
+                        values = [a[field] for a in triple]
+                        assert values == sorted(values), (case, focus, field)
+            metric = 'mainConstant' if chart_bound else 'demand'
             for m in ('pb', 'flag', 'specialist', 'crown'):
-                record([sum(a['demand'] for a in sheet if a['module'] == m) for sheet in sheets], modules)
-            record([sum(a['demand'] for a in sheet) for sheet in sheets], batches)
+                record([sum(a[metric] for a in sheet if a['module'] == m) for sheet in sheets], modules)
+            record([sum(a[metric] for a in sheet) for sheet in sheets], batches)
     for label, (modules, batches) in stats.items():
         print(label, 'modules', modules, 'sheets', batches)
-    assert stats['candidate'] == (Counter(strict=400), Counter(strict=100))
+    if chart_bound:
+        modules, batches = stats['candidate']
+        assert not modules['reversed'] and batches['strict'] == 100
+    else:
+        assert stats['candidate'] == (Counter(strict=400), Counter(strict=100))
 
 
 if __name__ == '__main__':
     replay()
+    replay(chart_bound=True)

@@ -6,9 +6,9 @@ import sqlite3
 
 from taiko_bot.makina.adaptive import CONFIG
 from taiko_bot.makina.plan_state import settings
+from .intensity_material import VERSION as VERSION
 
 DEFAULT = {'focus': '均衡', 'intensity': '均衡'}
-VERSION = 'practice-preferences/2'
 
 
 def saved(root, player):

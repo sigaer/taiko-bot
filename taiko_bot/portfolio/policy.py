@@ -6,6 +6,7 @@ from .acceptance import digest
 from .display_capacity import VERSION as DISPLAY_VERSION
 from .foundation_course import VERSION as FOUNDATION_VERSION
 from .bot import PUBLIC_FILES
+from .intensity_material import VERSION as INTENSITY_VERSION
 from .inputs import player_inputs, read, stamp
 from .public_materials import content_revision
 from .specialist_direction import VERSION as DIRECTION_VERSION
@@ -43,7 +44,7 @@ def material_key(root, player, songs):
             return content_revision(path, stamp(path))
         except FileNotFoundError:
             return None
-    return digest([R3, __version__, ROLL_SPEED_IPS, facts_version, PB_MODEL, DISPLAY_VERSION, FOUNDATION_VERSION, DIRECTION_VERSION,
+    return digest([R3, __version__, ROLL_SPEED_IPS, facts_version, PB_MODEL, INTENSITY_VERSION, DISPLAY_VERSION, FOUNDATION_VERSION, DIRECTION_VERSION,
                    [(str(path), revision(path)) for path in paths]])
 
 

@@ -1,9 +1,10 @@
 """Monotone changes to an already admitted, family-distinct Bot sheet."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass
 from math import isfinite
 
-from .practice_preferences import CONFIG, stage
+from .practice_preferences import stage
+from .intensity_plan import plan
 
 
 def _number(value):
@@ -18,8 +19,8 @@ def _gap(action, details):
         return None
     stable = ((details.get('models') or {}).get('V1') or {}).get('stable')
     if _number(stable) and 0 < stable <= ceiling:
-        return 'stable', (target - stable) / ceiling
-    return 'gain', (target - current) / ceiling
+        return 'stable', ((target - stable) / ceiling, target - stable, target - current)
+    return 'gain', ((target - current) / ceiling, target - current)
 
 
 def _distance(action, details):
@@ -29,12 +30,19 @@ def _distance(action, details):
     if module == 'flag':
         fit = details.get('flagChallengeFit') or {}
         gap = fit.get('gapFractionOfCeiling')
-        if _number(gap) and 0 < gap <= 1:
-            return 'badge', gap
         current, target = action.get('currentScore'), action.get('target')
-        if (_number(current) and _number(target) and 0 < current < target
-                and details.get('scoreline') == target):
-            return 'badge-line', (target - current) / target
+        if not (_number(current) and _number(target) and 0 < current < target):
+            return None
+        if _number(gap) and 0 < gap <= 1:
+            peak, overall = fit.get('peakLoad'), fit.get('overallLoad')
+            distances = (gap, target - current)
+            if _number(peak):
+                distances += (peak,)
+                if _number(overall):
+                    distances += (overall,)
+            return 'badge', distances
+        if details.get('scoreline') == target:
+            return 'badge-line', ((target - current) / target, target - current)
     if module == 'specialist':
         fit = details.get('fit') or {}
         load = fit.get('load')
@@ -46,6 +54,9 @@ def _distance(action, details):
         core = details.get('core') or {}
         primary, secondary = core.get('primary'), core.get('secondary')
         if action['kind'] == 'full_combo' and _number(primary) and _number(secondary):
+            notes = action.get('totalNotes')
+            if _number(notes) and notes > 0:
+                return 'fc', (primary, secondary, primary / notes, secondary / notes)
             return 'fc', (primary, secondary)
         if action['kind'] == 'dondaful_combo':
             obs = details.get('dfAttempt') or {}
@@ -62,10 +73,16 @@ class Difficulty:
     scale: tuple
     grade: int | None
     distances: tuple
+    stars: int
+    constant: float | None
 
     def harder_than(self, other):
         """Reject a tradeoff when different signals point in opposite directions."""
-        if self.scale != other.scale or self == other:
+        if self.scale != other.scale or self.stars < other.stars:
+            return False
+        if self.constant is not None and self.constant < other.constant:
+            return False
+        if self.grade == other.grade and self.distances == other.distances:
             return False
         if self.grade is not None and self.grade < other.grade:
             return False
@@ -84,93 +101,32 @@ def measure(action):
     scale, distance = metric or ('stage', ())
     kind = action['kind'] if action['module'] == 'crown' else action['module']
     distances = distance if isinstance(distance, tuple) else (distance,)
-    return Difficulty((kind, scale, grade is None), grade, distances)
-
-
-def _variants(base, reserves, measures, occupied, admitted, intensity):
-    """Each accepted exchange moves one slot in the requested direction."""
-    hard = intensity == '挑战'
-    weights = CONFIG['intensities'][intensity]
-    group = base.copy()
-    changes = []
-    counts = Counter(stage(a) for a in group)
-    # Allow two steps even in a two-seat group. Keep the original order on ties.
-    budget = max(2, (len(base) + 1) // 2)
-    positions = [i for i, a in enumerate(base) if a['actionId'] in measures]
-
-    def priority(i):
-        grade = stage(base[i])
-        if grade is None:
-            return (1, 0)
-        return (0, grade if hard else -grade)
-
-    positions.sort(key=priority)
-    for i in positions:
-        old = base[i]
-        key, before = measures[old['actionId']]
-        options = []
-        for row in reserves[key]:
-            if row['family'] in occupied:
-                continue
-            _, after = measures[row['actionId']]
-            harder, easier = (after, before) if hard else (before, after)
-            if not harder.harder_than(easier):
-                continue
-            grade = after.grade
-            deficit = weights[grade] * len(base) - 100 * counts[grade] if grade is not None else 0
-            options.append((deficit, row))
-        for _, row in sorted(options, key=lambda pair: -pair[0]):
-            trial = group.copy()
-            trial[i] = row
-            if not admitted(trial):
-                continue
-            group = trial
-            occupied.add(row['family'])
-            counts[stage(old)] -= 1
-            counts[stage(row)] += 1
-            changes.append(group)
-            break
-        if len(changes) >= budget:
-            break
-    return changes
+    constant = action.get('mainConstant')
+    if 'mainConstant' in action and (not _number(constant) or not constant):
+        return None
+    return Difficulty((kind, scale, grade is None, constant is None, len(distances)), grade, distances,
+                      action['stars'], constant)
 
 
 def adjust(base, choices, intensity, last, previous, shared_scores, admitted):
-    """Build both sides from the same slots, even when only one is requested.
-
-    Replacements cannot displace another module or reintroduce a recent song.
-    Save intermediate valid slates so a pool already ordered easiest-first
-    can still give the middle setting a distinct selection.
-    """
+    """Reserve families across all variants so later modules never undo an earlier choice."""
     occupied = {a['family'] for a in base}
     result = []
     for module, rows in choices.items():
         group = [a for a in base if a['module'] == module]
         if not group:
             continue
-        measures, reserves = {}, defaultdict(list)
+        measures, keys, reserves = {}, {}, defaultdict(list)
         for a in rows:
-            measured = measure(a)
-            if measured is None:
+            fit = measure(a)
+            if fit is None:
                 continue
-            family = a['family']
-            key = (measured.scale, last.get(family, -1), family in previous)
-            measures[a['actionId']] = key, measured
-            if family not in occupied and a['actionId'] not in shared_scores:
+            family, action_id = a['family'], a['actionId']
+            key = (fit.scale, last.get(family, -1), family in previous)
+            keys[action_id] = key
+            measures[action_id] = fit
+            if action_id not in shared_scores:
                 reserves[key].append(a)
-        light = _variants(group, reserves, measures, occupied.copy(), admitted, '轻松')
-        hard = _variants(group, reserves, measures, occupied.copy(), admitted, '挑战')
-        lower = light[-1] if light else group
-        upper = hard[-1] if hard else group
-        occupied.update(a['family'] for a in lower + upper)
-        middle = group
-        if not light or not hard:
-            steps = light or hard
-            if len(steps) >= 2:
-                # Coarse labels alone cannot justify moving the reference sheet.
-                candidate = steps[len(steps) // 2 - 1]
-                if all(measures[a['actionId']][1].distances
-                       for a, b in zip(candidate, group) if a is not b):
-                    middle = candidate
-        result.extend({'轻松': lower, '均衡': middle, '挑战': upper}[intensity])
+        groups = plan(group, reserves, keys, measures, occupied, admitted)
+        result.extend(groups[('轻松', '均衡', '挑战').index(intensity)])
     return result
