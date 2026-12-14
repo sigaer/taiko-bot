@@ -71,7 +71,7 @@ def _observe(task):
     run = runtime.run_id()
     with runtime.session("score", readonly=True) as cur:
         cur.execute(
-            """SELECT c.sequence FROM score.commit_record c JOIN score.outbox o
+            """SELECT c.sequence FROM score.business_revision c JOIN score.outbox o
             ON c.commit_id=o.effect_ref AND c.source_id=%s AND c.run_id=%s
             WHERE o.operation_id=%s AND o.aggregate_id=%s AND o.digest=%s AND o.sequence=%s
             AND o.kind='score.published' AND o.status='delivered'""",

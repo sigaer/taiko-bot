@@ -188,7 +188,12 @@ class PublicationStore:
     def reader(self):
         self._require_lock()
         from .reader import ScoreReadView
-        return ScoreReadView(self, self.view(), self._lease_token)
+        receipt = None if self.repository is not None and self.repository.sealed else self.view()
+        history = {}
+        if self.repository is not None:
+            from da2.score_history import read_index
+            receipt, history = read_index(self.repository, receipt)
+        return ScoreReadView(self, receipt, self._lease_token, history)
 
     def _require_lock(self, *, write=False):
         if self._mode is None or (write and self._mode != "exclusive"):
@@ -500,7 +505,10 @@ class PublicationStore:
             next_view[field].update(times)
         self._validate_manifest(next_view)
         if self.repository is not None:
-            return self.repository.append(next_view, previous)
+            from da2.score_history import record_removals
+            result = self.repository.append(next_view, previous)
+            record_removals(self.repository, commit_id, replace_history, changes)
+            return result
         changed = sorted(key for key in previous["files"].keys() | files.keys()
                          if previous["files"].get(key) != files.get(key))
         _atomic_bytes(receipt_path, _json(next_view))

@@ -52,7 +52,7 @@ def capture_current_measurement(store):
         sys.stderr.write('Daily measurement unavailable (' + type(error).__name__ + ')\n')
 
 
-def read_object_chunk(store, message, staged):
+def read_object_chunk(store, message, staged, captured=None):
     """Bound pipe responses and resolve only keys in the held source view."""
     key = message.get("key")
     offset = message.get("offset", 0)
@@ -63,8 +63,8 @@ def read_object_chunk(store, message, staged):
             raise PublicationError("Missing staged object")
         raw = store.read_object(staged[key])
     else:
-        reader = store.reader()
-        if reader.current_only is not None and key != "current":
+        reader = captured or store.reader()
+        if reader.current_only is not None and key != "current" and key not in reader.recovered:
             raise PublicationError("Only the current score is available")
         if reader.current_only is None and (reader.manifest is None or key not in reader.manifest["files"]):
             raise PublicationError("Missing published object")
@@ -95,10 +95,11 @@ def main():
         with lease:
             if args.mode == "write":
                 store.collect(generations=SCORE_EVIDENCE_GENERATIONS)
-            ready = {"ready": True, "schema": store.schema, "view": store.view()}
+            captured = store.reader() if store.repository is not None and args.mode == "read" else None
+            ready = {"ready": True, "schema": store.schema, "view": captured.manifest if captured else store.view()}
             if store.repository is not None:
                 ready["storage"] = "postgres"
-                if store.repository.sealed is not None:
+                if store.repository.sealed is not None and ready["view"] is None:
                     ready["currentOnly"] = store.repository.sealed
             send(ready)
             while True:
@@ -113,7 +114,7 @@ def main():
                     send({"finished": True})
                     return 0
                 if method == "read-object":
-                    send(read_object_chunk(store, message, staged))
+                    send(read_object_chunk(store, message, staged, captured))
                     continue
                 if method == "read-daily" and store.repository is not None:
                     from .daily import daily_archive

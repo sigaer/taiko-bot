@@ -209,6 +209,32 @@ def bot_runtime():
     run('systemctl','daemon-reload')
 
 
+def score_consumers():
+    # New socket leases pick up the verified wheel; existing leases finish
+    # untouched. Only the resident observation worker needs a restart.
+    binds = [line for line in (HERE/'bot-business.conf').read_text().splitlines()
+             if line.startswith('BindReadOnlyPaths=') and line.endswith(f':{ROOT}/bot')]
+    if len(binds) != 1:
+        raise RuntimeError('Missing score runtime')
+    body = '[Service]\n' + binds[0] + '\n'
+    changed = []
+    for unit in ('taiko-da2-read@','taiko-da2-compute@','taiko-da2-practice','taiko-da2@worker'):
+        path = Path('/etc/systemd/system') / f'{unit}.service.d' / 'score-reader.conf'
+        if path.exists() and path.read_text() == body:
+            continue
+        path.parent.mkdir(mode=0o755, exist_ok=True)
+        tmp = path.with_suffix('.new')
+        tmp.write_text(body)
+        tmp.chmod(0o644)
+        tmp.replace(path)
+        changed.append(unit)
+    if changed:
+        run('systemctl','daemon-reload')
+    if 'taiko-da2@worker' in changed:
+        run('systemctl','restart','taiko-da2@worker')
+        run('systemctl','is-active','taiko-da2@worker')
+
+
 def main():
     if Path('/run/taiko-da2-edge.open').exists() or not all(
         Path('/etc/taiko-da2', name).is_file() for name in ('accepted-run.env','internal.env','maintenance')):
@@ -218,12 +244,13 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-c8782fd6e8/bot', ['.'], 'c8782fd6e85ea0b38c0c168734c06138eae59855f40bd55928fb7acfe056b568')
+        verify(ROOT.parent/'bot-0.47.1-d7382366c6/bot', ['.'], 'd7382366c60fce31946492d103894532a62748e07d7b70088259d07e941ec228')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
                 raise RuntimeError('invalid message credentials')
         bot_runtime()
+        score_consumers()
         path=Path('/etc/systemd/system/taiko-da2@bot.service.d/bot-business.conf')
         if not path.exists() or path.read_bytes()!=(HERE/path.name).read_bytes():
             run('install','-m644',str(HERE/path.name),str(path))

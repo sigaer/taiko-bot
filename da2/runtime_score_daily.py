@@ -17,9 +17,9 @@ def _encoded(value):
 @contextmanager
 def archive(store, namespace, writable):
     repo = store.repository
-    if writable:
+    if writable and (repo.sealed is None or not store.reader().manifest):
         repo.require_active_writer()
-    elif repo.deleted or repo.sealed is not None:
+    elif repo.deleted:
         yield {}
         return
     # A standalone daily writer holds source SH. Its namespace transaction
@@ -60,7 +60,7 @@ def _days(cursor, store, namespace, writable):
         return
     if not writable:
         raise PublicationError("Daily reader cannot write")
-    view = store.view()
+    view = store.reader().manifest if store.repository.sealed else store.view()
     if not view or not view["files"]:
         raise PublicationError("Daily mutation requires an active publication")
     if len(_encoded(days).encode()) > MAX_ARCHIVE_BYTES:

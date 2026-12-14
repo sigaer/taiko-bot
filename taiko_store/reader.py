@@ -10,7 +10,8 @@ from .publication import PublicationError, PublicationStore, _directory, _histor
 
 
 class ScoreReadView:
-    def __init__(self, store, manifest, token):
+    def __init__(self, store, manifest, token, recovered=None):
+        self.recovered = recovered or {}
         self.store = store
         self.manifest = manifest
         self.token = token
@@ -57,6 +58,9 @@ class ScoreReadView:
     def raw(self, key):
         self._check()
         self.store._projection_path(key)
+        if key in self.recovered:
+            from da2.score_history import read_bytes
+            return read_bytes(self.store.repository, key, self.recovered[key])
         if self.manifest is None:
             if self.current_only is not None and key == "current":
                 return self.store.read_object(self.current_only)
@@ -73,7 +77,7 @@ class ScoreReadView:
 
     def document(self, key="current"):
         self._check()
-        if self.store.repository is None:
+        if self.store.repository is None or key in self.recovered:
             return json.loads(self.raw(key))
         self.store._projection_path(key)
         if self.current_only is not None and key == "current":
@@ -89,6 +93,12 @@ class ScoreReadView:
         raw()/current_raw() retain the original verified bytes, hashes and
         publication lineage. No stored score or history object is rewritten.
         """
+        if self.store.repository is not None:
+            from taiko_bot.catalog_identity import load_identity_map, normalize_score_payload
+            self._check()
+            if not hasattr(self, "_catalog_aliases"):
+                self._catalog_aliases = load_identity_map(self.store.root.parent / "songs/song_data.json")
+            return normalize_score_payload(self.document(key), self._catalog_aliases)
         return _normalize(self.store, self.document(key))
 
     def history_raw(self, name):

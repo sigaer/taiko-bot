@@ -166,7 +166,7 @@ class PostgresScoreRepository:
             cid = row[0]
         self.cursor.execute(
             """SELECT sequence,parent_id,request_digest,dependency_digest
-            FROM score.commit_record WHERE (run_id,partition_key,source_id,commit_id)=(%s,%s,%s,%s)""",
+            FROM score.business_revision WHERE (run_id,partition_key,source_id,commit_id)=(%s,%s,%s,%s)""",
             (*self.scope, cid),
         )
         row = self.cursor.fetchone()
@@ -310,6 +310,17 @@ class PostgresScoreRepository:
         if "current" in manifest["files"]:
             self.require_active_writer()
         cid = manifest["commitId"]
+        # The native journal starts at zero; old growth/recommendation cursors
+        # retain their pre-cutover numbering in the business projection.
+        local_sequence = 0
+        if previous:
+            self.cursor.execute("""SELECT sequence FROM score.head WHERE
+                (run_id,partition_key,source_id,commit_id)=(%s,%s,%s,%s)""",
+                (*self.scope, previous["commitId"]))
+            prior = self.cursor.fetchone()
+            if not prior or previous["sequence"] + 1 != manifest["sequence"]:
+                raise PublicationError("Source advanced during score update")
+            local_sequence = prior[0] + 1
         data = _json(manifest)
         digest = sha256(data).hexdigest()
         self._raw(digest, data)
@@ -318,7 +329,7 @@ class PostgresScoreRepository:
             (
                 *self.scope,
                 cid,
-                manifest["sequence"],
+                local_sequence,
                 manifest.get("previousCommitId"),
                 "known" if previous else "origin",
                 digest,
@@ -340,7 +351,7 @@ class PostgresScoreRepository:
             """INSERT INTO score.head VALUES (%s,%s,%s,%s,%s)
             ON CONFLICT(run_id,partition_key,source_id) DO UPDATE
             SET commit_id=EXCLUDED.commit_id,sequence=EXCLUDED.sequence""",
-            (*self.scope, cid, manifest["sequence"]),
+            (*self.scope, cid, local_sequence),
         )
         self.cursor.execute(
             """UPDATE score.source SET current_present=%s

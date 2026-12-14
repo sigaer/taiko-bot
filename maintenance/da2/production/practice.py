@@ -18,7 +18,7 @@ def planned():
         cur.execute('SELECT player,version FROM growth.practice_sync_cursor WHERE run_id=%s',(runtime.run_id(),))
         cursors={key:json.loads(version) for key,version in cur}
     with runtime.session('score',readonly=True) as cur:
-        cur.execute('''SELECT h.source_id,h.sequence,h.commit_id FROM score.head h
+        cur.execute('''SELECT h.source_id,h.sequence,h.commit_id FROM score.business_head h
             WHERE h.run_id=%s AND h.source_id=ANY(%s)
             AND NOT EXISTS (SELECT FROM score.current_seal s WHERE s.run_id=h.run_id AND s.source_id=h.source_id)''',
             (runtime.run_id(),list(cursors)))
