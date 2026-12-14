@@ -31,7 +31,7 @@ def check(sid, expected):
         live = chart_map(current)
         assert history == live, "unexpected chart drift"
         points = 0
-        if history and sid.isdecimal():
+        if history:
             points = len(compute_all_from_userdata_records(list(history.values())))
         return "live" if not view.current_only else "sealed", len(names), len(history), points
 

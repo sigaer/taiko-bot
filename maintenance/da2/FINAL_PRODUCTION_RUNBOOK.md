@@ -30,9 +30,19 @@ Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子
 
 新机恢复须从备份恢复已核验制品、模型目录、PG 数据与凭据。仅在缺失对应对象时按顺序部署 production 下的 random_increment.sql、catalog_refresh.sql、ugc_registry.sql、bot-timeout.sql、wahlap.sql。脚本相对本手册目录。使用独立实例的本机管理角色，不能把导入账户交给应用。既有生产库不重放初始化 SQL。保留 /etc/taiko-da2/maintenance 和 accepted-run.env 的旧服务保护，禁止创建 /run/taiko-da2-edge.open。
 
+## 历史读取与增量续写
+
+12 月 14 日已完成一次性导入。正常部署和重启只使用 PG，不重新读取旧文件。生产版本见 ac51111。按以下顺序处理历史相关故障。
+
+1. 在固定运行批次用 DA2-HISTORY-EVIDENCE.zip 内 state.sql 只读核对。首批 1500 个来源含 23:00:11 之前已续写的 1 个，按 1499 个来源报告时应排除该例。每天新增的成绩不改变原始名单。检查 score.history_recovery 的 files、gaps、matches_current，后者仅比较迁移时当前值。匿名明细与身份对照密钥保存在主机受限目录 /root/da2-history-1214，禁止公开对照文件。
+2. score.history_snapshot 记录最初全量及可确认增量。通过源、序号和谱面定位，时间按上海时区处理。完整快照清空旧谱面集合，增量按歌曲与难度覆盖，再执行删除。源标识不可寻址、未来记录和无基线分别隔离。只用已确认的成绩来源，不拿文件时间当游玩时间。
+3. 业务读服务在共享租约内把 PG 快照与后续 PG 变更合并，按原文件名去重。匹配基线摘要、完整读回和同源标记同时成立才略过过渡备份。永久替换或删除使用墓碑，禁止修改旧档案。普通读请求不追溯旧提交链。score.business_revision 和 score.business_head 供已有推荐与练习游标继续使用，诊断进度时不可直接比较 score.head 的局部序号。
+4. 本批次已按顺序应用 production/history.sql 与 production/history_cursor.sql。仅在恢复缺失的独立数据库时从受保护备份恢复上述表、策略和视图。production/recover_history.py 是离线导入工具，绑定独立 PG socket 及 taiko-pg 对等身份，按 --run、--as-of、--root、--key 确定范围。默认仅预览，--apply 对每个来源做摘要验证和单独提交，拒绝覆盖不同的回执。history_cursor.py 仅提取可验证的旧进度，不参与历史准入。不得挂到服务启动路径。
+5. 通过 scripts/deploy_taiko.sh 0.47.1 0 发布已核验的 PG 制品。检查 taiko-da2-read@、taiko-da2-compute@、taiko-da2@worker、taiko-da2-practice 的 score-reader.conf 和 Bot 使用同一制品。对变更来源在隔离的正式 Bot 身份下运行 production/verify_history.py，位置参数是按分区键排序的起止序号。只针对发生变更的来源读回，不重跑全批次。核对 Bot 日志同一追踪号的 incoming、matched、sent，以及成绩写入与两个 Outbox。无正式来信时只做隔离请求，禁止主动向测试群发送消息。
+
 ## Bot 消息与国服同步
 
-发布使用 0.47.1 补丁目录 /opt/taiko-da2/bot-0.47.1-c8782fd6e8/bot。解包摘要由 publish.py 核对。保留原始制品和系统凭据 taiko-qq、taiko-wahlap，恢复时还需恢复加密凭据对应的主机密钥及 PG 备份。不能用旧 .env.prod 启动服务。QQ 图片由 /var/cache/taiko-da2-qq 发布，公开 URL 前缀不变。
+发布使用 0.47.1 补丁目录 /opt/taiko-da2/bot-0.47.1-d7382366c6/bot。解包摘要由 publish.py 核对。保留原始制品和系统凭据 taiko-qq、taiko-wahlap，恢复时还需恢复加密凭据对应的主机密钥及 PG 备份。不能用旧 .env.prod 启动服务。QQ 图片由 /var/cache/taiko-da2-qq 发布，公开 URL 前缀不变。
 
 Nginx 只转发 37564 的 /onebot/v11/ws 到本机 37563。/etc/taiko-da2/onebot-peers.inc 记录原客户端来源和 X-Self-ID 的组合，onebot-auth.inc 向本机代理加认证。两文件均为 root 0600。客户端地址变化时按原授权核实并只改该组合，校验 Nginx 后平滑重载。不得公开后端端口。消息路由每进程持有一个 PG 会话，每个适配器账号持有一把会话锁。按存活锁计数，历史行不代表连接在线。
 

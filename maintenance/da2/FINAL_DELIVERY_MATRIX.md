@@ -9,7 +9,11 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |基础|并发、角色和批次限制|B da2/ops/access.py|taiko-da2-pg|PG da2_endpoint|五身份 Unix socket、SCRAM、RLS|无|W1 故障演练、W2 72 连接、W3 160 条策略|PASS|
 |灾备|同机恢复|B da2/ops/restore_probe.py|taiko-da2-backup.timer|PG 基备、WAL|封存点恢复到独立目录|无|W5 19:19 的 236 表摘要相同，2298 分区|PASS|
 |灾备|整机损坏|B da2/ops/local_backup.py|taiko-da2-backup.timer|本机盘|单机风险已接受|无异机副本|W5 恢复记录|EXCEPTION ACCEPTED|
-|成绩|当前与历史读取|B da2/runtime_score.py|Bot|PG score|迁入时 535 完整、1500 仅当前，其中 2 个键不可寻址，未投影 33|无|W1 241789 步，W3 2033 个可寻址及两类 Rating|PASS|
+|成绩|当前成绩与历史回放|B production/recover_history.py、da2/score_history.py、taiko_store/reader.py|Bot、Viewer 读服务|PG score.history_snapshot、history_recovery、当前成绩|固定 1499 个来源，1283 个标记全量、208 个旧式全量。1491 个重放与原当前逐谱面相等，含 577 个旧链异常|无，原件与可展示数量分列|DA2-HISTORY-EVIDENCE.zip 中 per-source.csv、final.log、batch.log|PASS|
+|成绩|历史缺口隔离|B production/history.sql|Bot、Viewer 读服务|PG score.history_recovery|8 个仅当前，1 份未来增量单列。2 个标识不可寻址且无绑定，未并入账号|缺少原始基线或确认身份，维持隔离|state.log、per-source.csv|EXCEPTION ACCEPTED|
+|成绩|历史页面数据、变化与趋势|B taiko_store/bridge.py、V growth-history/service.ts、B center/b30_history.py|Viewer 1.28.4、Bot 0.47.1|PG score、catalog、product|1489 个有历史的来源完成应用读回。5 个绑定样本读取正式 Viewer 服务，含新旧混合与 1307 份快照。隔离 OneBot 返回走势和成绩图片|无，Viewer 测试到历史服务层|viewer.log、history-commands.log、dedup.log、ratings.log|PASS|
+|成绩|真实更新后继续保存和去重|B da2/runtime_score.py、production/history_cursor.sql|Bot、Worker|PG score.business_revision、score.observation|原进度继续递增，既有 3 份同源备份只计一次，首次续写 44 变 45|无|after-update.log、rollback.log、state.log|PASS|
+|练习|历史目标、余额和推荐候选|B makina/continuous_settlement.py、portfolio/service.py、production/practice.py|Bot、Worker、practice.timer|PG growth、portfolio、score|179 条区间或游玩证据、6 条仅确认达标。8 个有奖励的来源余额相符。实算 1194 个候选|2 个多绑定游标按原规则隔离|practice.log、standing.log、business.log、sync.log|PASS|
 |同步|保存、去重、回执|B da2/events.py、V server/infrastructure/da2/sync.ts|Sync、Viewer|PG score、product|独立库提交与生产回滚|无|W3 历史 403 条及冲突，W4 重启单回执|PASS|
 |推荐|计算和本地确认|B taiko_bot/portfolio、da2/growth_receipts.py|Bot、Worker|PG portfolio|115 分片，204 份投递关联|无|W3 真实 24 候选、W4 重试仅一回执|PASS|
 |练习|观察及检查点|B da2/shards.py|Sync、Worker|PG score|111 分片，隔离一份缺来源分片|无|W3 4888 张谱面、W4 12 检查点|PASS|
@@ -27,7 +31,7 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |消息|正式 QQ 接收、匹配、回复|B taiko_bot/bootstrap.py、runtime/message_channels.py、center/update_cluster.py|Bot|官方 WebSocket、PG control|正式凭据由 systemd 装载，按原规则回复|无|production.log，22:43:37 实收更新指令，22:43:38 返回发送成功，另有推荐、Makina 响应|PASS|
 |消息|OneBot 反向连接及路由|B onebot_runtime/adapter.py、da2/control_routing.py、production/taiko-onebot.conf|Nginx、Bot|原有客户端、PG control|37564 反向 WS，仅原连接来源与账号组合，PG 路由共用会话|16 个旧接入中 15 个在线，1 个没重连|production.log 真实接入和来信，isolated.log 21 个连接、匹配、发送及应答|PASS|
 |消息|OneBot 正式会话 taikoupdate 的回复回执|B center/update_cluster.py|Bot|正式 OneBot|未主动发测试群消息|等待原会话自然触发|仅有隔离端回执|NOT STARTED|
-|消息|正式 QQ 完整更新后自动回复|B center/update_cluster.py、dojo_score.py|Bot|PG score、Wahlap|22:57 上游成功，段位文件读取失败，22:58 修复并单笔补写|尚未见修复后自然来信的成功更新回执|production.log、recovery.log|FAIL|
+|消息|正式 QQ 完整更新后自动回复|B center/update_cluster.py、native_wahlap_update.py|Bot|PG score、Wahlap|23:33:13 实收并匹配，四次上游请求成功，23:33:50 发送成功。PG 独立读回 1269 条当前成绩、45 份历史|无，发送回执不代表用户已读|messages.log、after-update.log、state.log|PASS|
 |消息|查分、Rating、推荐和图片|B player/entry.py、b30.py、recommendation.py、public/catalog_provider.py|Bot|PG score、catalog、portfolio|已验证未绑定提示、公开可见账号查分和 Rating 图片、QQ 图片链接|无，限所列用例|isolated.log，正式 QQ 推荐回执见 production.log|PASS|
 |开放|正式流量切换|B production/publish.py、taiko-da2-www.socket|Nginx、Viewer|正式 PG 制品|公网 HTTPS、旧论坛有效证书及 301，独立 Unix socket|无|21:21:30 https.log、修复后 verify.log、cn.log、formal.log|PASS|
 |保留|清理历史|B maintenance/da2/production/freeze.py|taiko-da2-freeze|旧库与文件|维持封存|迁移确认及独立授权|fence.log 七处只读|NOT AUTHORIZED|
@@ -65,5 +69,5 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |公网|重启转发和连续监控|B production/taiko-da2-www.service、taiko-da2-https.timer|Nginx、systemd|公开域名 TLS|热修切换曾有一次 502，增加就绪等待|无|restart.log 修复后跨重启 16/16 为 200，status.log|PASS|
 |社区|补登记已发布谱面和 UGC 查询|B production/ugc_registry.sql、V server/services/ugc/chart.ts|Worker、Viewer|PG catalog、ugc|保留旧 ID 和审核状态，新增 6461，重复写入 0|无|registry.log、verify.log，已下架谱面 410|PASS|
 |推荐|常驻推荐预计算及个人组合|B taiko_bot/portfolio/monitor.py、production/bot-business.conf|Bot、compute.socket|PG portfolio、score|PG 通知与定时追赶，24 份池中上线后新增 1 份|无|pg.log、compute.log、compiled.log|PASS|
-|练习|Practice 和 Makina 发布后核对|B production/practice.py|practice.timer|PG growth、principal、score|只处理已有游标和唯一确认原生绑定，歧义不结算|一例多绑定隔离，本次没有自动发奖|bot-probe.log、status.log、pg.log、W4 结算回放|PASS|
+|练习|Practice 和 Makina 发布后核对|B production/practice.py|practice.timer|PG growth、principal、score|确认一个游标从 16 到 19，两个多绑定游标未自动处理|不推断身份或补发奖励|sync.log、W4 结算回放|PASS|
 |曲库|已有维护字段替换和新媒体自动生成|B production/catalog_refresh.py|catalog.timer|PG catalog|只追加可确认曲目，保留原字段与资源|原始层 13 项差异未覆盖，新音频和谱面不自动发布|ourtaiko.log|NOT STARTED|
