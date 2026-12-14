@@ -28,9 +28,15 @@ sys.exit(int(any(v["unmatched"] for v in checks.values())))'
 }
 check archive verify_archive
 export TAIKO_DA2_RUN_ID="$GROWTH_RUNTIME"
-check growth python3 -m da2.check_growth --portfolio-run "$PORTFOLIO" --practice-run "$PRACTICE" --ledger-run "$LEDGER"
+growth_args=()
+delivery_args=()
+if test -n "${DELIVERY_DELTA:-}"; then
+  growth_args=(--delivery-delta "$DELIVERY_DELTA")
+  delivery_args=(--delta "$DELIVERY_DELTA")
+fi
+check growth python3 -m da2.check_growth --portfolio-run "$PORTFOLIO" --practice-run "$PRACTICE" --ledger-run "$LEDGER" "${growth_args[@]}"
 check feedback python3 -m da2.replay_feedback "$PORTFOLIO"
-check deliveries python3 -m da2.delivery_check "$PORTFOLIO" "$PRACTICE"
+check deliveries python3 -m da2.delivery_check "$PORTFOLIO" "$PRACTICE" "${delivery_args[@]}"
 export TAIKO_DA2_RUN_ID="$CURRENT_RUNTIME"
 verify_currents() {
   python3 -m da2.runtime_current_import "$SCORE_SOURCE" --delta "$SCORE_DELTA" --expected-sources "${SCORE_COUNT:?}" | python3 -c '

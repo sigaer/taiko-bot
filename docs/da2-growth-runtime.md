@@ -54,3 +54,15 @@ PG 模式下 Bot 初始化、群开关、白名单、消息去重、命令规则
 `da2.replay_feedback` 逐库读取真实事件及其来源键，检查批次归属、顺序和反馈指标。在每个独立测试事务中按原顺序提交两遍，再中断，验证无残留。该测试不触发外部投递。 `da2.delivery_check` 按玩家、回执编号和正文摘要双向对照，单独报告快照范围外、缺失、摘要不匹配和账本未覆盖的推荐投递。不把在途操作自动当作失败重发。
 
 `da2/ops/verify_wave2.sh` 从两仓库调用真实数据检查。使用脚本列出的私有测试库环境变量、运行编号、预期曲库数量、CSV 和当前成绩的独立预期摘要。在从空应用缓存启动的子进程中验证指定链路。推荐链路探针拒绝 Python 层发起的 SQLite、TCP 和 JSON 访问，Viewer 自有联合用例另行禁用 MySQL、SQLite 和业务 JSON。数据源隔离不覆盖所有原生驱动。真实运行有差异时脚本继续检查其他域，最终返回非零。每次执行默认产生新的测试 UUID，禁止指向生产。
+
+### 限定首投增量
+
+只有在原始账本出现首份投递、原推荐和练习集合均缺少对应玩家、明确取得限定授权后，才可对相应文件单独取数。采集传入显式路径集并将账本参数设为 None。新目录单独封存，不扩展原清单。从限定副本执行以下操作。
+
+```sh
+python3 -m da2.delivery_delta "$RECEIPT_SNAPSHOT" "$PORTFOLIO" "$PRACTICE"
+python3 -m da2.delivery_check "$PORTFOLIO" "$PRACTICE" --delta "$DELIVERY_DELTA"
+python3 -m da2.check_growth --portfolio-run "$PORTFOLIO" --practice-run "$PRACTICE" --ledger-run "$LEDGER" --delivery-delta "$DELIVERY_DELTA" --read-only
+```
+
+DELIVERY_DELTA 取自第一条命令的 summary.run。核对玩家、批次、动作顺序、投递事件和正文摘要，再核对练习观察对应的登记水位。归档表只记录核验所需的摘要、运行、编号和计数。没有权限读取其他分库或写入业务运行。未指定增量时原批次缺口仍然可复现。

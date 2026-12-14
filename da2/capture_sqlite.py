@@ -37,10 +37,18 @@ def source(path):
 
 def capture(dest, portfolio, publications, ledger, expected, *, approved=None):
     def inventory():
-        found = discover(portfolio, publications, ledger)
-        if approved is not None:
-            return {k: [path for path in paths if path in approved] for k, paths in found.items()}
-        return found
+        if approved is None:
+            return discover(portfolio, publications, ledger)
+        # A limited delta must not enumerate the rest of the live directories.
+        return {
+            "portfolio": sorted(p for p in approved if p.parent == portfolio and p.match("player-*.sqlite3")),
+            "practice": sorted(
+                p
+                for p in approved
+                if p.parent.parent == publications and p.name == "practice-evidence.sqlite3"
+            ),
+            "growth": [ledger] if ledger is not None and ledger in approved else [],
+        }
 
     groups = inventory()
     if approved is not None and {p for paths in groups.values() for p in paths} != approved:

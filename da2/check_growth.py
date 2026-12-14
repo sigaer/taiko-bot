@@ -107,7 +107,7 @@ def _independent(conn, domains):
         os.environ['TAIKO_DA2_RUN_ID'] = original
 
 
-def check(*, portfolio_run=None, practice_run=None, ledger_run=None, read_only=False):
+def check(*, portfolio_run=None, practice_run=None, ledger_run=None, delivery_delta=None, read_only=False):
     from .growth_acceptance import check_ledger
     from .growth_trial import trial, trade_trial
 
@@ -119,6 +119,12 @@ def check(*, portfolio_run=None, practice_run=None, ledger_run=None, read_only=F
     errors, deliveries, probes = Counter(), {}, {}
     report = {'errors': errors}
     with laboratory() as conn:
+        if delivery_delta:
+            from .delivery_delta import verified
+            require(len(sources)==3, 'incomplete_baseline')
+            proofs=verified(conn, delivery_delta, portfolio_run, practice_run)
+            report['receipt_delta']={'run':delivery_delta,'verified':len(proofs)}
+            deliveries.update(proofs)
         for family, source in sources.items():
             with stage(errors, family):
                 if family == 'growth':
@@ -148,6 +154,7 @@ def main():
     for name in ('portfolio', 'practice', 'ledger'):
         parser.add_argument('--' + name + '-run')
     parser.add_argument('--read-only', action='store_true', help='omit mutation probes')
+    parser.add_argument('--delivery-delta',help='Separate proof run for out-of-scope first deliveries')
     args = parser.parse_args()
     from .ops.deny_legacy import guard
     attempts = guard()

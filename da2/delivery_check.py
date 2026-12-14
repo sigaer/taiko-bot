@@ -36,23 +36,17 @@ def missing(conn, portfolio, practice):
 
 
 def check(conn, portfolio, practice, *, delta=None):
-    from .check_growth import _inventory
+    from .delivery_delta import verified
     from .growth import portfolio as store
     from taiko_bot.portfolio.acceptance import digest
 
     extra, approved = missing(conn, portfolio, practice)
     base = approved["portfolio"]
     outside = {r[0] for r in extra}
-    if delta:
-        rows = _inventory(conn, "portfolio", str(UUID(delta)), Counter())
-        added = {r[2] for r in rows if r[1] == "verified"}
-        if not added <= outside or len(added) != len(rows):
-            raise ValueError("unrelated delta")
-    else:
-        added = set()
+    observed = verified(conn, delta, portfolio, practice) if delta else {}
+    added = {player for player, _ in observed}
     expected = {(a, b): d for a, b, d, _ in receipts()}
-    observed = {}
-    for player in sorted(base | added):
+    for player in sorted(base):
         with store(player, readonly=True) as db:
             for i, body in db.execute("SELECT id,growth FROM bot_sheet_delivery WHERE growth IS NOT NULL"):
                 data = json.loads(body)
