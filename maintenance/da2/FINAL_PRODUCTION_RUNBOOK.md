@@ -8,7 +8,7 @@
 |---|---|---|
 |PostgreSQL 16.16|taiko-da2-pg.service，Unix 目录 /run/taiko-da2-pg，端口号 55432，库 taiko_da2|系统标识 7719078179474263129，批次 f7871147-2b02-4316-a7df-3dd104669a0f，不接受 TCP|
 |服务总入口|taiko-da2-internal.target，已 enable|依赖 accepted-run.env 与 internal.env。五个进程分别由 systemd 守护，单个进程重启不连停其他组件|
-|Bot|taiko-da2@bot.service，127.0.0.1 端口 37564|中心模式，无 QQ、OneBot 适配器，不挂入旧 userdata|
+|Bot|taiko-da2@bot.service，127.0.0.1 端口 37563|QQ 官方 WebSocket、OneBot 反向 WS，原生国服主动同步。仅 Bot 实例使用主机网络，ProtectHome 和旧库拒绝保留|
 |Viewer|taiko-da2@viewer.service，127.0.0.1 端口 3100|Node 24.22.1，Nitro，媒体只读，禁旧数据库，虹2025 关闭|
 |成绩与渲染|taiko-da2-read.socket、taiko-da2-compute.socket|仅 taiko-viewer 连接，taiko-worker 按请求处理。前者仅共享读租约|
 |后台|taiko-da2@worker、@timer、@sync 三个 service|前两项仅处理内部发布。Sync 每 30 秒检查未决采集，无自动外发|
@@ -28,7 +28,26 @@ taiko-forum/scripts/deploy_forum_web.sh 1.28.4
 
 Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子进程依赖及自动任务。Viewer 脚本校验验收包和热修包，按 systemd drop-in 启动，检查公网首页与论坛。Viewer 的 Nginx 配置持久化在 /www/server/panel/vhost/nginx。www 专用套接字 /run/taiko-da2-www.sock 通过 systemd-socket-proxyd 进入 Viewer 的网络空间。静态目录保留已验收构建，未命中的新哈希由当前 Nitro 服务提供。旧论坛通过现有 ACME 账户续证，HTTP 验证目录 /www/wwwroot/taiko-forum-acme。所有 Nginx 改动先用 /www/server/nginx/sbin/nginx -t -c /www/server/nginx/conf/nginx.conf 校验，再对同一配置执行 -s reload。不得停共享服务。
 
-新机恢复须从备份恢复已核验制品、模型目录、PG 数据与凭据。仅在缺失对应对象时按顺序部署 production 下的 random_increment.sql、catalog_refresh.sql、ugc_registry.sql、bot-timeout.sql。脚本相对本手册目录。使用独立实例的本机管理角色，不能把导入账户交给应用。既有生产库不重放初始化 SQL。保留 /etc/taiko-da2/maintenance 和 accepted-run.env 的旧服务保护，禁止创建 /run/taiko-da2-edge.open。
+新机恢复须从备份恢复已核验制品、模型目录、PG 数据与凭据。仅在缺失对应对象时按顺序部署 production 下的 random_increment.sql、catalog_refresh.sql、ugc_registry.sql、bot-timeout.sql、wahlap.sql。脚本相对本手册目录。使用独立实例的本机管理角色，不能把导入账户交给应用。既有生产库不重放初始化 SQL。保留 /etc/taiko-da2/maintenance 和 accepted-run.env 的旧服务保护，禁止创建 /run/taiko-da2-edge.open。
+
+## Bot 消息与国服同步
+
+发布使用 0.47.1 补丁目录 /opt/taiko-da2/bot-0.47.1-c8782fd6e8/bot。解包摘要由 publish.py 核对。保留原始制品和系统凭据 taiko-qq、taiko-wahlap，恢复时还需恢复加密凭据对应的主机密钥及 PG 备份。不能用旧 .env.prod 启动服务。QQ 图片由 /var/cache/taiko-da2-qq 发布，公开 URL 前缀不变。
+
+Nginx 只转发 37564 的 /onebot/v11/ws 到本机 37563。/etc/taiko-da2/onebot-peers.inc 记录原客户端来源和 X-Self-ID 的组合，onebot-auth.inc 向本机代理加认证。两文件均为 root 0600。客户端地址变化时按原授权核实并只改该组合，校验 Nginx 后平滑重载。不得公开后端端口。消息路由每进程持有一个 PG 会话，每个适配器账号持有一把会话锁。按存活锁计数，历史行不代表连接在线。
+
+TAIKO_MESSAGE_MODE=live 控制正式通道。internal 只允许独立网络空间和回环监听，不加载生产 QQ 凭据。TAIKO_WAHLAP_USER_SYNC=1 允许当前本人实账号主动拉取。遇到上游故障可以仅暂停此开关并重启 Bot，保留查询、回复及 Viewer。每个来源冷却 180 秒。真实消息核查使用同一随机追踪号关联 incoming、matched、sent 或 failed。sent 只证明发送接口返回，不证明用户已读。
+
+```bash
+systemctl show taiko-da2@bot -p ActiveState,SubState,MainPID,NRestarts
+journalctl -u taiko-da2@bot --since '15 minutes ago' -o cat | grep -E '^transport |^wahlap '
+ss -ntH sport = :37564 | wc -l
+systemctl is-active taiko-da2-login.socket
+```
+
+Miku 原有 /uploadTaikoLogin 由 sekai-upload 5225 接收。请求仅通过 root 专用 Unix socket 交给短时 worker。续期要求有效原账号和非回退到期时间，新凭据先向上游校验，成功后使用 AES-GCM 加密写 PG。重复提交相同凭据幂等返回，失败保留旧版本。禁止记录正文、token、群号或用户标识。无需人工改任何旧数据文件。其他游戏入口与 Haruki 保持原服务。
+
+生产统计须限定 accepted-run.env 的 TAIKO_DA2_RUN_ID。使用 DA2-BOT-EVIDENCE.zip 中的 counts.sql，向 psql 传入 -v run="$TAIKO_DA2_RUN_ID"。先区分绑定行数与去重来源数。旧清单有记录但未投影的来源禁止自动建档。仅在当前来源与身份验证通过后，首次正式同步将旧当前成绩保留为基线。原封存记录留在 PG 中。检查 score.outbox、portfolio.inbox 与 portfolio.outbox，Timer 每轮每来源只交接一个事件。
 
 ## 日常检查
 
@@ -79,7 +98,7 @@ systemctl list-timers 'taiko-da2-*'
 systemctl show taiko-da2-{catalog,https,practice,watch,backup}.service -p Id -p Result
 ```
 
-首页、个人页、论坛、论坛 API、会话状态预期 200。年度报告 410，人工操作 403。匿名成绩、工单、审核类 API 应拒绝。旧 Miku 上传及旧成绩令牌入口继续 503。不得将此两处局部拒绝当作全站维护。
+首页、个人页、论坛、论坛 API、会话状态预期 200。年度报告 410，人工操作 403。匿名成绩、工单、审核类 API 应拒绝。Miku 登录续期的无效 JSON 对象预期 400，旧成绩令牌入口仍拒绝。
 
 - https.timer 每分钟经公网域名验证 TLS 和页面。失败写入 journal。watch.timer 检查 PG，backup.timer 执行本机备份。没有接入新的对外告警渠道。
 - Bot 通过 PG 通知及轮询预计算。TAIKO_R21_STATE 只用作既有材料定位键，ProtectHome 保持开启。Bot 的独立 Python 环境为 /opt/taiko-da2/bot-env。冷计算占用 PG 锁时，只有 taiko_bot 在 taiko_da2 的事务空闲时限为 120 秒。

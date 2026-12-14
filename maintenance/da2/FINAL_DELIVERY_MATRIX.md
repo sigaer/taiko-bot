@@ -9,7 +9,7 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |基础|并发、角色和批次限制|B da2/ops/access.py|taiko-da2-pg|PG da2_endpoint|五身份 Unix socket、SCRAM、RLS|无|W1 故障演练、W2 72 连接、W3 160 条策略|PASS|
 |灾备|同机恢复|B da2/ops/restore_probe.py|taiko-da2-backup.timer|PG 基备、WAL|封存点恢复到独立目录|无|W5 19:19 的 236 表摘要相同，2298 分区|PASS|
 |灾备|整机损坏|B da2/ops/local_backup.py|taiko-da2-backup.timer|本机盘|单机风险已接受|无异机副本|W5 恢复记录|EXCEPTION ACCEPTED|
-|成绩|当前与历史读取|B da2/runtime_score.py|Bot|PG score|535 完整、1500 仅当前，其中 2 个键不可寻址，未投影 33|无|W1 241789 步，W3 2033 个可寻址及两类 Rating|PASS|
+|成绩|当前与历史读取|B da2/runtime_score.py|Bot|PG score|迁入时 535 完整、1500 仅当前，其中 2 个键不可寻址，未投影 33|无|W1 241789 步，W3 2033 个可寻址及两类 Rating|PASS|
 |同步|保存、去重、回执|B da2/events.py、V server/infrastructure/da2/sync.ts|Sync、Viewer|PG score、product|独立库提交与生产回滚|无|W3 历史 403 条及冲突，W4 重启单回执|PASS|
 |推荐|计算和本地确认|B taiko_bot/portfolio、da2/growth_receipts.py|Bot、Worker|PG portfolio|115 分片，204 份投递关联|无|W3 真实 24 候选、W4 重试仅一回执|PASS|
 |练习|观察及检查点|B da2/shards.py|Sync、Worker|PG score|111 分片，隔离一份缺来源分片|无|W3 4888 张谱面、W4 12 检查点|PASS|
@@ -20,10 +20,15 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |社区|发帖、反馈、UGC 和审核仓储|V server/infrastructure/da2/community-write.ts|Viewer|PG community、ugc|按请求号去重、审核校验|无|W3 343 主题、W4 权限拒绝及隐藏重放|PASS|
 |统计|Rating、曲库计算|B da2/compute.py、V server/infrastructure/da2/rating.ts|Worker、Viewer|PG compute、catalog|4 份输入及 13 参数|无|W2 6164 项复算、W3 4784 索引|PASS|
 |曲库|生产目录与工单最小读权限|B maintenance/da2/final_catalog.py|Viewer、PG|冻结公开输入投影到 PG|原 8 项补齐至 19 项，另补 2026 段位，核验摘要及三处权限|无|catalog.log、dani-import.log 20/20|PASS|
-|Miku|阻断旧登录写入|Sakura_bot miku_bot/sekai/upload/taiko_login.py|sekai-upload、sekai-haruki|维护及批次标志|处理请求体前拒绝|无|0f109591、miku.log 503/404、普通 OPTIONS 200|PASS|
+|Miku|/uploadTaikoLogin 续期|Sakura_bot miku_bot/sekai/upload/taiko_login.py、B production/login.py|sekai-upload、taiko-da2-login.socket|PG score.wahlap_credential|只处理原有登录凭据。验证账号和有效期，密文按版本追加，旧 JSON 写入器已移除|未主动替换有效生产凭据|8580d221，10 项测试，原凭据本机幂等 200，无效公网 400，其他游戏 OPTIONS 200|PASS|
 |年度|虹2025 下线|V server/middleware、server/plugins/annual-summary.ts|Viewer|关闭|不启动生成器|无|W5 五个路径 410|PASS|
-|外部|真实成绩拉取|B taiko_bot/runtime/player/center/update_user.py|Sync|Wahlap|未调用|专用身份授权|W4 仅替代上游|NOT AUTHORIZED|
-|外部|实际消息收发|B taiko_bot/bootstrap.py|Bot|QQ|未注册适配器|外测授权|W5 无外发|NOT AUTHORIZED|
+|同步|当前本人国服成绩拉取与提交|B update_user.py、native_wahlap_update.py、da2/wahlap.py|Bot|PG principal、score 与 Wahlap|上游四请求、身份复核、历史基线及新成绩原子写入|无|recovery.log，201、201、200、200，重试后独立读回，两个事件均已交接|PASS|
+|绑定|当前国服绑定对应当前成绩|B da2/runtime_score_binding.py|Bot|PG principal.bind、score.source|2409 条中 2393 条匹配，涉及 1717 个不同鼓众 ID|16 条缺当前成绩，13 个 ID 不在旧清单，2 个 ID 为迁移保留项|counts.sql、counts.log，仅正式批次|FAIL|
+|消息|正式 QQ 接收、匹配、回复|B taiko_bot/bootstrap.py、runtime/message_channels.py、center/update_cluster.py|Bot|官方 WebSocket、PG control|正式凭据由 systemd 装载，按原规则回复|无|production.log，22:43:37 实收更新指令，22:43:38 返回发送成功，另有推荐、Makina 响应|PASS|
+|消息|OneBot 反向连接及路由|B onebot_runtime/adapter.py、da2/control_routing.py、production/taiko-onebot.conf|Nginx、Bot|原有客户端、PG control|37564 反向 WS，仅原连接来源与账号组合，PG 路由共用会话|16 个旧接入中 15 个在线，1 个没重连|production.log 真实接入和来信，isolated.log 21 个连接、匹配、发送及应答|PASS|
+|消息|OneBot 正式会话 taikoupdate 的回复回执|B center/update_cluster.py|Bot|正式 OneBot|未主动发测试群消息|等待原会话自然触发|仅有隔离端回执|NOT STARTED|
+|消息|正式 QQ 完整更新后自动回复|B center/update_cluster.py、dojo_score.py|Bot|PG score、Wahlap|22:57 上游成功，段位文件读取失败，22:58 修复并单笔补写|尚未见修复后自然来信的成功更新回执|production.log、recovery.log|FAIL|
+|消息|查分、Rating、推荐和图片|B player/entry.py、b30.py、recommendation.py、public/catalog_provider.py|Bot|PG score、catalog、portfolio|已验证未绑定提示、公开可见账号查分和 Rating 图片、QQ 图片链接|无，限所列用例|isolated.log，正式 QQ 推荐回执见 production.log|PASS|
 |开放|正式流量切换|B production/publish.py、taiko-da2-www.socket|Nginx、Viewer|正式 PG 制品|公网 HTTPS、旧论坛有效证书及 301，独立 Unix socket|无|21:21:30 https.log、修复后 verify.log、cn.log、formal.log|PASS|
 |保留|清理历史|B maintenance/da2/production/freeze.py|taiko-da2-freeze|旧库与文件|维持封存|迁移确认及独立授权|fence.log 七处只读|NOT AUTHORIZED|
 |客户端|公开目录、资源清单和下载|V server/infrastructure/da2/publication-catalog.ts|Viewer|PG catalog、已发布 ZIP|沿用原协议，仅挂载只读资源|无，未做整包带宽测试|W5 16 份下载摘要全匹配、probe.log 200|PASS|
