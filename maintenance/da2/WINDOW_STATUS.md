@@ -1,6 +1,8 @@
 # Taiko 维护现场交接 · 2026-12-14
 
-**2026-12-14 Wave 3 更新**　[真实运行记录](WAVE3_RUNTIME.md) 和 [恢复判定单](WAVE3_RECOVERY_CHECKLIST.md) 为当前依据。现有独立运行批次已完成受控联测的一部分，旧记录中未建立 runtime 的描述仅对应当时时点。保持维护。
+**2026-12-14 Wave 4 更新**　[隔离写入记录](WAVE4_WRITES.md) 与 [恢复判定单](WAVE4_RECOVERY_CHECKLIST.md) 为最新依据。已封存隔离库，生产服务继续维护。
+
+**2026-12-14 Wave 3 更新**　[真实运行记录](WAVE3_RUNTIME.md) 和 [恢复判定单](WAVE3_RECOVERY_CHECKLIST.md) 记录当时进展。现有独立运行批次已完成受控联测的一部分，旧记录中未建立 runtime 的描述仅对应当时时点。保持维护。
 
 **已停服，继续维护。禁止切流或启用生产业务写入。**
 

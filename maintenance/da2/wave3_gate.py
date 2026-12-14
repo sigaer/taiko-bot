@@ -31,7 +31,7 @@ def replace(conn, before, after):
     time.sleep(0.3)
 
 
-def command(name, cold=False, bridge=False):
+def command(name, cold=False, bridge=False, *, case=None):
     stem = "da2-" + name
     unit = "wave3-" + name + "-" + uuid4().hex
     root = "/tmp/da2"
@@ -71,9 +71,26 @@ def command(name, cold=False, bridge=False):
         "QQ_MARKDOWN_IMAGE_CACHE_DIR=/tmp/da2/markdown",
     ]
     python = ["/opt/taiko-da2/current/bin/python", "-IBu"]
-    if name == "sync":
+    if name == "sync" and not case:
         env.append("TAIKO_DA2_PROBE=rollback")
-    if bridge and name == "worker":
+    if case:
+        from wave4 import BASE as trial, RUN as run, SECRET
+
+        props.remove("EnvironmentFile=" + str(ENV))
+        unit = "wave4-" + name + "-" + uuid4().hex
+        if case in ("login", "cold-viewer"):
+            props.append("LoadCredential=qa-password:" + str(SECRET))
+        env.extend(
+            [
+                "TAIKO_DA2_WRITE_TRIAL=wave4",
+                "TAIKO_DA2_RUN_ID=" + run,
+                "DA2_CASE=" + case,
+                "TAIKO_RUNTIME_ENV_FILE=/dev/null",
+                "OPENBLAS_NUM_THREADS=1",
+            ]
+        )
+        cmd = python + [str(trial / "ops/wave4_probe.py")]
+    elif bridge and name == "worker":
         cmd = python + [
             "-c",
             f"import sys;sys.path[:0]={[str(BASE / 'bot'), str(BASE / 'lib')]!r};from da2.ops.read_worker import main;sys.exit(main())",

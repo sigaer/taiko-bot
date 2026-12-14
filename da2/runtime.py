@@ -63,7 +63,7 @@ def session(domain, *, readonly=False):
     if os.getenv("TAIKO_DA2_MODE") in ("acceptance", "production"):
         from .ops.production import acceptance
 
-        with acceptance(domain) as cur:
+        with acceptance(domain, readonly=readonly) as cur:
             yield cur
         return
     with laboratory() as conn, transaction(conn, domain) as cur:

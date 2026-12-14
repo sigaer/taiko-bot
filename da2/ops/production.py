@@ -38,15 +38,24 @@ def settings():
     return service, str(UUID(env["TAIKO_DA2_RUN_ID"])), os.getpid(), pin
 
 
+def target():
+    if "TAIKO_DA2_WRITE_TRIAL" not in os.environ:
+        return DATABASE
+    if (os.environ["TAIKO_DA2_WRITE_TRIAL"] != "wave4" or os.environ.get("TAIKO_DA2_MODE") != "production"
+            or os.environ.get("TAIKO_DA2_RUN_ID") != "e417d258-bd3e-47da-8b61-2bb15e43e03b"):
+        raise ValueError("invalid isolated write target")
+    return "taiko_da2_wave4"
+
+
 def pool():
     from .access import BUDGET, Pool
 
     global _pool, _identity
-    key = settings()
+    key = (*settings(),target())
     with _lock:
         if _pool is None:
             service = key[0]
-            _pool = Pool(service, BUDGET[service][0], host=SOCKET, port=PORT, dbname=DATABASE,
+            _pool = Pool(service, BUDGET[service][0], host=SOCKET, port=PORT, dbname=target(),
                          application_name="da2-" + service, passfile="/etc/taiko-da2/no-passfile",
                          options="-c default_transaction_read_only=on -c timezone=UTC")
             _identity = key
@@ -59,12 +68,12 @@ _probe = ContextVar("da2_score_trial", default=None)
 
 
 @contextmanager
-def acceptance(domain):
+def acceptance(domain, *, readonly=True):
     cur = _probe.get()
     if cur is not None and domain == "score":
         yield cur
         return
-    with _lease(domain) as cur:
+    with _lease(domain, write=not readonly and target() != DATABASE) as cur:
         yield cur
 
 
@@ -91,19 +100,24 @@ def rollback_score():
 
 
 @contextmanager
-def _lease(domain, *, trial=False):
+def _lease(domain, *, trial=False, write=False):
     with pool().lease(domain) as cur:
-        validate(cur, domain, trial=trial)
+        validate(cur, domain, trial=trial, write=write)
         yield cur
 
 
-def validate(cur, domain, *, trial=False):
+def validate(cur, domain, *, trial=False, write=False):
     service, run, _, pin = settings()
-    cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, " + ("READ WRITE" if trial else "READ ONLY"))
+    if write and target()==DATABASE:
+        raise ValueError("production commits are disabled")
+    if write:
+        cur.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE")
+    else:
+        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, " + ("READ WRITE" if trial else "READ ONLY"))
     cur.execute("""SELECT current_database(),current_setting('cluster_name'),
                 current_setting('listen_addresses'),inet_server_addr(),session_user,
                 current_setting('transaction_read_only'),current_user""")
-    if cur.fetchone() != (DATABASE, CLUSTER, "", None, "taiko_" + service, "off" if trial else "on", f"da2_{domain}_app"):
+    if cur.fetchone() != (target(), CLUSTER, "", None, "taiko_" + service, "off" if trial or write else "on", f"da2_{domain}_app"):
         raise ValueError("unexpected acceptance target")
     if pin is not None:
         cur.execute("SELECT da2_endpoint.system_id(),da2_endpoint.authorized_run()::text")
