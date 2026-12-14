@@ -52,6 +52,15 @@ def plan(max_connections, reserved):
     return dict(allocated=total, headroom=max_connections - reserved - total)
 
 
+def grant_loader_temp(cur, db):
+    # Engine.copy_rows stages RLS-protected COPY in a transaction-local temporary table.
+    from da2.db import DOMAINS
+
+    for domain in DOMAINS:
+        cur.execute(sql.SQL("GRANT TEMPORARY ON DATABASE {} TO {}").format(
+            db, sql.Identifier(f"da2_{domain}_loader")))
+
+
 def provision(conn):
     """Explicit initial provisioning on a new dedicated database. Fail on any pre-existing login."""
     with conn, conn.cursor() as cur:
@@ -61,6 +70,10 @@ def provision(conn):
         budget = plan(maximum, reserved)
         db = sql.Identifier(name)
         cur.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(db))
+        grant_loader_temp(cur, db)
+        for domain in sorted({d for _, domains in BUDGET.values() for d in domains}):
+            cur.execute(sql.SQL("GRANT SELECT ON {}.schema_history,{}.partition TO {}").format(
+                sql.Identifier(domain), sql.Identifier(domain), sql.Identifier(f"da2_{domain}_app")))
         for service, (limit, domains) in BUDGET.items():
             role = sql.Identifier("taiko_" + service)
             cur.execute(

@@ -1,0 +1,71 @@
+"""Local-only read-only acceptance. A credential cannot select another host, login or database."""
+from contextlib import contextmanager
+from threading import Lock
+import os
+from pathlib import Path
+from uuid import UUID
+
+SOCKET = "/run/taiko-da2-pg"
+PORT = 55432
+DATABASE = "taiko_da2"
+CLUSTER = "taiko-da2"
+_lock = Lock()
+_pool = None
+_identity = None
+
+
+def settings():
+    env = os.environ
+    if env.get("TAIKO_DA2_MODE") != "acceptance" or any(
+        name.startswith(("DA2_TEST_", "TAIKO_DB_", "PG")) or name == "TAIKO_ALLOW_TEST_DB_MUTATION"
+        for name in env
+    ):
+        raise ValueError("separate acceptance environment required")
+    service = env["TAIKO_DA2_SERVICE"]
+    if service not in ("bot", "worker", "sync", "timer"):
+        raise ValueError("unrecognized service")
+    root = Path(SOCKET)
+    if (root.resolve(strict=True) != root or root.stat().st_mode & 0o007
+            or not (root / f".s.PGSQL.{PORT}").is_socket()):
+        raise ValueError("invalid local endpoint")
+    return service, str(UUID(env["TAIKO_DA2_RUN_ID"])), os.getpid()
+
+
+def pool():
+    from .access import BUDGET, Pool
+
+    global _pool, _identity
+    key = settings()
+    with _lock:
+        if _pool is None:
+            service = key[0]
+            _pool = Pool(service, BUDGET[service][0], host=SOCKET, port=PORT, dbname=DATABASE,
+                         application_name="da2-" + service, passfile="/dev/null",
+                         options="-c default_transaction_read_only=on -c timezone=UTC")
+            _identity = key
+        if _identity != key:
+            raise RuntimeError("service, PID or business run changed")
+        return _pool
+
+
+@contextmanager
+def acceptance(domain):
+    service, run, _ = settings()
+    with pool().lease(domain) as cur:
+        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        cur.execute("""SELECT current_database(),current_setting('cluster_name'),
+                    current_setting('listen_addresses'),inet_server_addr(),session_user,
+                    current_setting('transaction_read_only'),current_user""")
+        if cur.fetchone() != (DATABASE, CLUSTER, "", None, "taiko_" + service, "on", f"da2_{domain}_app"):
+            raise ValueError("unexpected acceptance target")
+        cur.execute(f"SET LOCAL search_path=pg_catalog,{domain}")
+        cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run,))
+        cur.execute(f"""SELECT 1 FROM {domain}.migration_run
+                    WHERE run_id=%s AND source_system='runtime'
+                    AND schema_version=(SELECT max(version) FROM {domain}.schema_history)
+                    AND EXISTS (SELECT 1 FROM {domain}.partition WHERE run_id=%s AND partition_key='runtime')
+                    AND NOT EXISTS (SELECT 1 FROM {domain}.partition WHERE run_id=%s AND status<>'verified')""",
+                    (run, run, run))
+        if cur.fetchone() is None:
+            raise ValueError("inactive or partial run")
+        yield cur

@@ -1,0 +1,16 @@
+[Unit]
+Description=Taiko DA2 aggregate metrics and local alarms
+After=taiko-da2-pg.service
+Requisite=taiko-da2-pg.service
+
+[Service]
+Type=oneshot
+User=taiko-pg
+Group=taiko-db
+ExecStart=/opt/taiko-da2/current/bin/python -IB -m da2.ops.watch --scope taiko-full --apply metrics
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

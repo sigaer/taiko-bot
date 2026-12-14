@@ -35,6 +35,8 @@ def check_domain(domain):
 
 @contextmanager
 def laboratory():
+    if "TAIKO_DA2_MODE" in os.environ:
+        raise ValueError("laboratory connection disabled")
     socket = Path(os.environ["DA2_TEST_SOCKET"]).resolve(strict=True)
     db = os.environ["DA2_TEST_DB"]
     if not re.fullmatch("da2_[a-z0-9_]+_test", db) or os.getenv("TAIKO_ALLOW_TEST_DB_MUTATION") != "1":

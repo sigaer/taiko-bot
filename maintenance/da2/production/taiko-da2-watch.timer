@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the Taiko DA2 primary once a minute
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+Unit=taiko-da2-watch.service

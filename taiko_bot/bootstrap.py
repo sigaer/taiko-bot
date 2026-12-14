@@ -11,6 +11,13 @@ def create_app():
     profile = os.environ.get("TAIKO_SONG_PROFILE", "client")
     if profile not in {"center", "client"}:
         raise ValueError("TAIKO_SONG_PROFILE must be center or client")
+    if "TAIKO_DA2_MODE" in os.environ:
+        from da2.ops.production import settings
+        if profile != "center" or settings()[0] != "bot":
+            raise RuntimeError("wrong DA2 service")
+        if os.environ.get("HOST") != "127.0.0.1":
+            raise RuntimeError("DA2 acceptance must be loopback only")
+        os.environ["TAIKO_BOT_ENV_FILE"] = os.devnull
     runtime = Path(os.environ.get("TAIKO_RUNTIME_ROOT", os.environ.get("TAIKO_BOT_ROOT", "."))).resolve()
     os.environ.setdefault("TAIKO_BOT_ROOT", str(runtime))
     os.environ.setdefault("TAIKO_CENTER_ROOT", str(runtime))
@@ -25,8 +32,10 @@ def create_app():
         taiko_song_public_root=str(runtime),
     )
     driver = nonebot.get_driver()
-    driver.register_adapter(OneBotAdapter)
-    driver.register_adapter(QQAdapter)
+    accepting = os.getenv("TAIKO_DA2_MODE") == "acceptance"
+    if not accepting:
+        driver.register_adapter(OneBotAdapter)
+        driver.register_adapter(QQAdapter)
     plugins = [
         "feature_handler", "taiko_bot.runtime.public",
         "taiko_bot.runtime.player.entry", "taiko_bot.runtime.community.community_entry",
@@ -38,7 +47,8 @@ def create_app():
     for name in plugins:
         if nonebot.load_plugin(name) is None:
             raise RuntimeError(f"Required Taiko module failed to load: {name}")
-    if profile == "center":
+    # Registration publishes manifests and renews delivery leases. Keep it out of read-only checks.
+    if profile == "center" and not accepting:
         if 'TAIKO_DA2_RUN_ID' in os.environ:
             from da2.control_routing import install as install_command_routing
         else:

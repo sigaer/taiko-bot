@@ -1,0 +1,17 @@
+[taiko-da2]
+pg1-path=/data/disk/taiko-da2/main
+pg1-port=55432
+pg1-socket-path=/run/taiko-da2-pg
+pg1-user=taiko_db_admin
+
+[global]
+repo1-type=posix
+repo1-host=REPLACE_WITH_APPROVED_BACKUP_HOST
+repo1-host-user=taiko-vault
+repo1-path=/srv/backup/taiko-da2
+repo1-retention-full=2
+archive-async=n
+start-fast=y
+process-max=2
+log-path=/data/disk/taiko-da2/log
+lock-path=/data/disk/taiko-da2/lock
