@@ -22,10 +22,16 @@ from .score import _SHANGHAI, _decode
 from .score_repo import ScoreRepository
 
 
-def _require_live_run(cursor, run):
-    cursor.execute("SELECT 1 FROM score.current_seal WHERE run_id=%s LIMIT 1", (run,))
-    if cursor.fetchone():
-        raise PublicationError("The current-only run cannot accept writes")
+def _require_live_run(cursor, run, source):
+    # A mixed run cannot adopt absent IDs. Only explicitly managed origins
+    # with a verified head can mutate while any current-only evidence exists.
+    cursor.execute("""SELECT EXISTS (SELECT FROM score.current_seal WHERE run_id=%s)
+                     AND NOT EXISTS (SELECT FROM score.source s JOIN score.head h
+                       USING(run_id,partition_key,source_id)
+                       WHERE s.run_id=%s AND s.source_id=%s AND s.kind='managed')""",
+                   (run,run,source))
+    if cursor.fetchone()[0]:
+        raise PublicationError("Source lacks an accepted publication history")
 
 
 def locked_song_keys(user_id):
@@ -91,7 +97,7 @@ class PostgresScoreRepository:
         # A current-only run omits excluded sources by design. Do not let an
         # uploader create those missing IDs as if they were new accounts.
         if not shared:
-            _require_live_run(self.cursor, self.run)
+            _require_live_run(self.cursor, self.run, self.identity)
         self.cursor.execute(
             """SELECT s.kind,seal.revision,seal.digest,
                     NOT s.current_present AND EXISTS (
@@ -357,7 +363,7 @@ def hiroba_cooldown(source, action, *, seconds=None):
     with runtime.session("score", readonly=action == "peek") as cur:
         run = runtime.run_id()
         if action != "peek":
-            _require_live_run(cur, run)
+            _require_live_run(cur, run, source)
             cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (f"hiroba/{run}/{source}",))
         if action == "release":
             cur.execute("DELETE FROM score.hiroba_cooldown WHERE source_id=%s", (source,))

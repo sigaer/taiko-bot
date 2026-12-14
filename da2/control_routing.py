@@ -5,8 +5,8 @@ import json
 from uuid import uuid4
 
 from .control_switch import active, claim, flags, hashed
-from .db import laboratory, transaction
-from .runtime import run_id
+from .db import transaction
+from .runtime import dedicated, run_id
 
 
 def manifest_hash(rows, exclusions):
@@ -110,7 +110,7 @@ class RoutingStore:
                     return
             self.leases.pop(key).close()
         with ExitStack() as stack:
-            conn = stack.enter_context(laboratory())
+            conn = stack.enter_context(dedicated("control"))
             with transaction(conn, 'control') as cur:
                 cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run_id(),))
                 cur.execute("SELECT pg_advisory_lock(hashtextextended(%s,17))", ('/'.join(key),))

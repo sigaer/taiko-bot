@@ -156,14 +156,14 @@ def _write(tx, source, data, manifest):
     return actual, False
 
 
-def promote_ledger(conn, source_run):
+def promote_ledger(conn, source_run, *, writer=None):
     source_run = str(UUID(str(source_run)))
     if not run_id() or source_run == run_id():
         raise ValueError('explicit separate growth runtime required')
     with transaction(conn, 'growth', 'loader') as reader:
         reader.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
         data, manifest = _verified(reader, source_run)
-        with ledger() as tx:
+        with ledger(writer=writer) as tx:
             (count, digest), resumed = _write(tx, source_run, data, manifest)
     return dict(run_id=run_id(), source_run=source_run, source_sha256=manifest['source_sha256'],
                 rows=count, projected_hash=digest, resumed=resumed)

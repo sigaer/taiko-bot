@@ -1,4 +1,4 @@
-"""Verify a physical backup and post-backup archived WAL while the new primary is empty."""
+"""Verify a physical backup and post-backup archived WAL on a separate local recovery cluster."""
 import argparse
 from contextlib import closing
 import hashlib
@@ -86,6 +86,86 @@ def verify_viewer(cur):
     print('restored verified Viewer batches', batches, 'rows', total, flush=True)
 
 
+def business_digest(cur):
+    """Closed-window physical comparison, including projected rows and raw objects.
+
+    Only hashes leave the process. Binary COPY preserves types and NULLs and
+    streams into the hash without creating another file or database.
+    """
+    from psycopg2 import sql
+    from .access import BUDGET
+
+    cur.execute("SELECT login,run_id FROM da2_endpoint.business_grant")
+    grants = dict(cur)
+    check(set(grants) == {'taiko_' + s for s in BUDGET} and len(set(grants.values())) == 1)
+    run = next(iter(grants.values()))
+    cur.execute("SELECT count(*) FROM pg_roles WHERE rolcanlogin AND rolname<>'taiko_db_admin'")
+    check(cur.fetchone() == (0,))
+    domains = sorted({d for _, names in BUDGET.values() for d in names})
+    cur.execute("""SELECT n.nspname,c.relname,ARRAY(
+            SELECT a.attname FROM pg_index i
+            CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum,pos)
+            JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=k.attnum
+            WHERE i.indrelid=c.oid AND i.indisprimary AND i.indisvalid AND k.pos<=i.indnkeyatts
+            ORDER BY k.pos)
+        FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid
+        JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='run_id' AND NOT a.attisdropped
+        WHERE n.nspname=ANY(%s) AND c.relkind IN ('r','p') AND NOT c.relispartition
+        ORDER BY n.nspname,c.relname""", (domains,))
+    tables = cur.fetchall()
+    check({r[0] for r in tables} == set(domains))
+
+    class Sink:
+        def __init__(self):
+            self.h = hashlib.sha256()
+
+        def write(self, chunk):
+            self.h.update(chunk)
+            return len(chunk)
+
+    aggregate = hashlib.sha256(run.encode())
+    for domain, table, keys in tables:
+        check(keys)
+        query = sql.SQL("COPY (SELECT * FROM {} WHERE run_id={} ORDER BY {}) TO STDOUT (FORMAT binary)").format(
+            sql.Identifier(domain, table), sql.Literal(run), sql.SQL(',').join(map(sql.Identifier, keys))
+        )
+        sink = Sink()
+        cur.copy_expert(query, sink)
+        aggregate.update(json.dumps([domain,table,keys,sink.h.hexdigest()]).encode())
+    print('business tables',len(tables),'binary sha256',aggregate.hexdigest(),flush=True)
+    return aggregate.hexdigest()
+
+
+def verify_runtime(cur):
+    """Recover the authorized run and compare its business receipts, never the login secrets."""
+    cur.execute("SELECT to_regclass('da2_endpoint.business_grant')")
+    if cur.fetchone() == (None,):
+        return
+    from .access import BUDGET
+    cur.execute('SELECT login,run_id FROM da2_endpoint.business_grant')
+    grants = dict(cur)
+    check(set(grants) == {'taiko_'+s for s in BUDGET} and len(set(grants.values())) == 1)
+    run = next(iter(grants.values()))
+    h = hashlib.sha256()
+    count = 0
+    for domain in sorted({d for _,names in BUDGET.values() for d in names}):
+        cur.execute(f"""SELECT partition_key,actual_hash,imported_count FROM {domain}.partition
+                     JOIN {domain}.migration_run USING(run_id) WHERE run_id=%s AND source_system='runtime'
+                     AND status='verified' AND actual_hash=expected_hash AND imported_count=expected_count
+                     ORDER BY partition_key""",(run,))
+        pages = cur.fetchall()
+        check(('runtime','runtime',0) in pages)
+        h.update(repr((domain,pages)).encode())
+        count += len(pages)
+    for domain in ('portfolio','score'):
+        cur.execute(f"""SELECT scope_key,logical_hash,projected_hash,rows FROM {domain}.live_shard_source
+                    WHERE run_id=%s AND source_run<>run_id ORDER BY scope_key""",(run,))
+        h.update(repr(cur.fetchall()).encode())
+    cur.execute('SELECT rows,projected_hash FROM growth.ledger_source WHERE run_id=%s',(run,))
+    h.update(repr(cur.fetchall()).encode())
+    print('restored runtime',run,'partitions',count,'receipt root',h.hexdigest(),flush=True)
+
+
 def connect(directory, port):
     return closing(psycopg2.connect(host=str(directory), port=port, dbname=DATABASE,
                                    connect_timeout=4, user='taiko_db_admin', options='-c search_path=pg_catalog'))
@@ -105,7 +185,7 @@ def archive_point(conn, marker):
     raise RuntimeError("archive not ready")
 
 
-def restore(root, expected, digest, marker):
+def restore(root, expected, digest, marker, *, business=None):
     data = root / 'db'
     # Use a private config. Never inherit a primary's service, archive command or endpoint.
     config = root / 'probe.conf'
@@ -142,6 +222,9 @@ hot_standby=on
                 time.sleep(0.2)
             check(state[-1] == 'paused' and schema(cur) == digest)
             verify_viewer(cur)
+            verify_runtime(cur)
+            if business is not None:
+                check(business_digest(cur) == business)
             check(marker in (root / 'log').read_text())
     finally:
         subprocess.run([*control, '-m', 'fast', 'stop'], check=True)

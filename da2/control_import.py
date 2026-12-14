@@ -15,7 +15,7 @@ from .control_switch import hashed
 from .db import transaction
 from .engine import fingerprint
 from .relations import unique
-from .runtime import run_id, session
+from .runtime import run_id
 from .shards import _version
 
 KEY = 'control/dispatch'
@@ -168,9 +168,12 @@ def promote(conn, source_run):
     source = str(UUID(str(source_run)))
     if not run_id() or run_id() == source:
         raise ValueError('separate active control runtime required')
-    with session('control', readonly=True):
-        pass
     with transaction(conn, 'control', 'loader') as cur:
+        cur.execute("""SELECT 1 FROM control.migration_run m JOIN control.partition p USING(run_id)
+                       WHERE run_id=%s AND source_system='runtime' AND partition_key='runtime'
+                       AND status='verified' FOR SHARE OF p""", (run_id(),))
+        if not cur.fetchone():
+            raise ValueError('inactive control runtime')
         cur.execute("""SELECT expected_count,expected_hash FROM control.partition
                        WHERE run_id=%s AND partition_key=%s AND status='verified' FOR SHARE""", (source, KEY))
         expected = cur.fetchone()

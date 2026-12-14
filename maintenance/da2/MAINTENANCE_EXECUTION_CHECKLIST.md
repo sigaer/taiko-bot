@@ -1,5 +1,7 @@
 # DA2 执行清单
 
+**2026-12-14 Wave 3 更新**　[真实运行记录](WAVE3_RUNTIME.md) 和 [恢复判定单](WAVE3_RECOVERY_CHECKLIST.md) 为当前依据。现有独立运行批次已完成受控联测的一部分，旧记录中未建立 runtime 的描述仅对应当时时点。保持维护。
+
 **生产现状为已停、保留维护、禁止开放写入。** 本轮手工操作与计划窗口分开记录。请先读 WINDOW_STATUS.md、MAINTENANCE_INVENTORY.md、WRITER_FREEZE_PLAN.md。包内仅提供候选分支代码、模板和脱敏汇总，不能当作授权文件。操作路径为 Bot 仓库根，使用审定的两个分支及锁定依赖。
 
 ## 只读预检

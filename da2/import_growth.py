@@ -15,12 +15,12 @@ from .growth_promote import promote
 from .growth_ledger import import_ledger, promote_ledger
 
 
-def inventory(root):
+def inventory(root, *, sealed_root=None):
     from .capture_sqlite import manifest
 
     if (
         root.stat().st_mode & 0o077
-        or not root.is_relative_to(Path(os.environ["DA2_TEST_SOCKET"]))
+        or (root != sealed_root if sealed_root is not None else not root.is_relative_to(Path(os.environ["DA2_TEST_SOCKET"])))
         or root.resolve() != root
     ):
         raise ValueError("private snapshot required")
@@ -46,8 +46,8 @@ def inventory(root):
     return manifest(seals), groups, seals
 
 
-def scopes(root, *, verified_scope=None):
-    stamp, groups, seals = inventory(root)
+def scopes(root, *, verified_scope=None, sealed_root=None):
+    stamp, groups, seals = inventory(root, sealed_root=sealed_root)
     captured = (root / "sealed").read_text()
     if captured != stamp:
         # Replaying a v1 batch requires the independent check_snapshot receipt.
@@ -57,8 +57,10 @@ def scopes(root, *, verified_scope=None):
     return stamp, groups, seals
 
 
-def ingest(conn, root, family, project=False, *, verified_scope=None):
-    stamp, groups, seals = scopes(root, verified_scope=verified_scope)
+def ingest(conn, root, family, project=False, *, verified_scope=None, sealed_root=None, writer=None):
+    stamp, groups, seals = scopes(root, verified_scope=verified_scope, sealed_root=sealed_root)
+    if sealed_root is not None and stamp != verified_scope:
+        raise ValueError("unexpected closed watermark")
     domain = {"portfolio": "portfolio", "practice": "score", "growth": "growth"}[family]
     e = Engine(conn, domain, "sqlite-offline", stamp, "ledger-1" if family == "growth" else "shard-2")
     stats = Counter()
@@ -73,7 +75,7 @@ def ingest(conn, root, family, project=False, *, verified_scope=None):
         )
         stats[status] += 1
         if project and status == "verified":
-            report["ledger"] = promote_ledger(conn, e.run)
+            report["ledger"] = promote_ledger(conn, e.run, writer=writer)
         return report
     for i, (key, path) in enumerate(sorted(groups[family].items(), key=lambda kv: kv[1].stat().st_size), 1):
         try:
@@ -90,7 +92,7 @@ def ingest(conn, root, family, project=False, *, verified_scope=None):
             tables.update({t: len(rows) for t, rows in shard.tables.items()})
             stats["empty"] += int(not shard.tables)
             if project:
-                result = promote(conn, family, e.run, key)
+                result = promote(conn, family, e.run, key, writer=writer)
                 stats["resumed" if result["resumed"] else "projected"] += 1
         if i % 10 == 0:
             print(json.dumps(report), flush=True)

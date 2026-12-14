@@ -126,8 +126,8 @@ def _lock(cursor, namespace, identity=''):
 
 
 @contextmanager
-def ledger(*, readonly=False):
-    with session('growth', readonly=readonly) as cur:
+def ledger(*, readonly=False, writer=None):
+    with (writer or session)('growth', readonly=readonly) as cur:
         if not readonly:
             # Assignment of target IDs shares a sequence with archived missions.
             # Fence the existing read/compute/write algorithm until commit.

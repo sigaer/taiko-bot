@@ -143,7 +143,7 @@ def import_export(engine, table, lines):
     return engine.load("sql/" + table, rows, issues)
 
 
-def import_shard(engine, shard):
+def import_shard(engine, shard, *, lines_only=False):
     from .shards import COLUMNS
 
     family = shard.family
@@ -168,6 +168,12 @@ def import_shard(engine, shard):
                 raise ValueError("shard scope mismatch")
             raw = json.dumps([rowid, *fields], ensure_ascii=False, separators=(",", ":")).encode()
             rows["export_line"].append((table, rowid, sha256(raw).hexdigest(), raw))
+            # Promotion verifies and parses these exact bytes into live JSONB. Avoid
+            # a second expanded scalar tree for large recommendation documents.
+            if lines_only:
+                if family != 'portfolio':
+                    raise ValueError('compact input restricted to portfolio')
+                continue
             values = [scope, rowid]
             for (name, _), value in zip(columns, fields, strict=True):
                 if name.endswith("_document") and value is not None:

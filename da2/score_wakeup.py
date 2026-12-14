@@ -5,8 +5,8 @@ from uuid import UUID
 
 from psycopg2 import sql
 
-from .db import laboratory, transaction
-from .runtime import run_id, session
+from .db import transaction
+from .runtime import dedicated, run_id, session
 
 LOG = logging.getLogger(__name__)
 
@@ -26,10 +26,10 @@ def _heads():
 
     players = enrolled()
     with session('score', readonly=True) as cur:
-        cur.execute("""SELECT source_id,commit_id FROM score.head
+        cur.execute("""SELECT source_id,commit_id FROM score.head h
                        WHERE run_id=%s AND source_id=ANY(%s)
-                         AND NOT EXISTS (SELECT 1 FROM score.current_seal WHERE run_id=%s)""",
-                    (run_id(), players, run_id()))
+                         AND NOT EXISTS (SELECT 1 FROM score.current_seal s WHERE s.run_id=h.run_id AND s.source_id=h.source_id)""",
+                    (run_id(), players))
         return dict(cur.fetchall())
 
 
@@ -63,7 +63,7 @@ async def _listen(conn, schedule, retry):
 async def watch(schedule, retry):
     while True:
         try:
-            with laboratory() as conn:
+            with dedicated("score") as conn:
                 await _listen(conn, schedule, retry)
         except Exception as error:
             LOG.warning('Recommendation score listener failed (%s)', type(error).__name__)

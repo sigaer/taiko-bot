@@ -77,3 +77,19 @@ def session(domain, *, readonly=False):
         if cur.fetchone() is None:
             raise ValueError("inactive PostgreSQL business run")
         yield cur
+
+
+@contextmanager
+def dedicated(domain):
+    """Reserve a validated pool slot for a listener or session advisory lock."""
+    if "TAIKO_DA2_MODE" not in os.environ:
+        from .db import laboratory
+        with laboratory() as conn:
+            yield conn
+        return
+    from .db import transaction
+    from .ops.production import pool, validate
+    with pool().connection(domain) as conn:
+        with transaction(conn, domain) as cur:
+            validate(cur, domain)
+        yield conn

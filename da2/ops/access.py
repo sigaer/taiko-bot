@@ -112,6 +112,13 @@ class Pool:
 
     @contextmanager
     def lease(self, domain, timeout=2):
+        from da2.db import transaction
+
+        with self.connection(domain, timeout) as conn, transaction(conn, domain) as cur:
+            yield cur
+
+    @contextmanager
+    def connection(self, domain, timeout=2):
         if domain not in BUDGET[self.service][1]:
             raise ValueError("domain forbidden")
         if not self.slots.acquire(timeout=timeout):
@@ -119,10 +126,7 @@ class Pool:
         conn = None
         try:
             conn = self.pool.getconn()
-            from da2.db import transaction
-
-            with transaction(conn, domain) as cur:
-                yield cur
+            yield conn
         finally:
             try:
                 if conn is not None:

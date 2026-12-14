@@ -15,7 +15,7 @@ import time
 from uuid import uuid4
 
 from .production import SOCKET, PORT
-from .restore_probe import BIN, SPOOL, archive_point, check, connect, restore, schema
+from .restore_probe import BIN, SPOOL, archive_point, business_digest, check, connect, restore, schema
 from .watch import DATA
 
 ROOT = Path('/var/lib/taiko-da2-backup')
@@ -80,7 +80,7 @@ def prune(old, new):
     sync(ROOT)
 
 
-def replay(base, expected, digest, marker):
+def replay(base, expected, digest, marker, *, business=None):
     root = Path(tempfile.mkdtemp(dir=ROOT, prefix='verify-'))
     data = root / 'db'
     data.mkdir(mode=0o700)
@@ -105,7 +105,7 @@ def replay(base, expected, digest, marker):
                         shutil.copyfileobj(source, out, 1 << 20)
     shutil.copyfile(base/'backup_manifest', data/'backup_manifest')
     subprocess.run([BIN/'pg_verifybackup', data], check=True, timeout=1800)
-    restore(root, expected, digest, marker)
+    restore(root, expected, digest, marker, business=business)
     check(not (data/'postmaster.pid').exists() and root.resolve() == root and root.parent == ROOT)
     check(not any(p.is_mount() or p.is_symlink() for p in root.rglob('*')))
     checksum = hashlib.sha256()
@@ -161,10 +161,13 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--rotate', action='store_true', help='verify and replace even if not due')
     action.add_argument('--verify', action='store_true', help='replay the retained base through the current WAL')
+    parser.add_argument('--compare-runtime', action='store_true', help='closed maintenance only, compare runtime tables')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--apply', action='store_true')
     mode.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
+    if args.compare_runtime:
+        check(args.verify and Path('/etc/taiko-da2/maintenance').is_file())
     os.umask(0o077)
     check(os.getuid() == pwd.getpwnam('taiko-pg').pw_uid)
     check(not any(k.startswith(('PG','DA2_TEST_', 'TAIKO_DB_')) for k in os.environ))
@@ -187,6 +190,7 @@ def main():
                    FROM pg_control_system()""")
                 check(cur.fetchone() == (args.system_id, DATA, 'taiko-da2', False, 'on', 2**24, 0))
                 digest = schema(cur)
+                business = business_digest(cur) if args.compare_runtime else None
             print('single host', 'verify' if args.verify else 'rotate' if due else 'current',
                   'wal_bytes', size, flush=True)
             if args.apply and (due or args.verify):
@@ -197,7 +201,7 @@ def main():
                     check(all(sha(base/name) == old['sha256'][name] for name in FILES))
                     marker = 'taiko_' + uuid4().hex
                     archive_point(conn, marker)
-                    check(replay(base, args.system_id, digest, marker) == old['first'])
+                    check(replay(base, args.system_id, digest, marker, business=business) == old['first'])
                 else:
                     create(conn, args.system_id, digest, old)
 

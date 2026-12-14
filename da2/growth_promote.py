@@ -141,7 +141,7 @@ def _write(cur, domain, family, scope, source_run, key, logical, tables):
     return actual, False
 
 
-def promote(conn, family, source_run, scope_key):
+def promote(conn, family, source_run, scope_key, *, writer=None):
     """Resume without replacing any changes made after the original promotion."""
     domain = _DOMAINS[family]
     source_run = str(UUID(str(source_run)))
@@ -151,7 +151,7 @@ def promote(conn, family, source_run, scope_key):
     with transaction(conn, domain, 'loader') as reader:
         reader.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
         raw, logical, tables = _read_partition(reader, family, source_run, scope_key, key)
-        with session(domain) as writer:
-            (count, digest), resumed = _write(writer, domain, family, scope_key, source_run, key, logical, tables)
+        with (writer or session)(domain) as cursor:
+            (count, digest), resumed = _write(cursor, domain, family, scope_key, source_run, key, logical, tables)
     return dict(partition_key=key, source_run=source_run, run_id=run_id(), rows=count, source_sha256=raw,
                 logical_hash=logical, projected_hash=digest, resumed=resumed)

@@ -1,5 +1,6 @@
 """Local-only read-only production and acceptance sessions. A credential cannot select another host, login or database."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 from threading import Lock
 import os
 from pathlib import Path
@@ -46,7 +47,7 @@ def pool():
         if _pool is None:
             service = key[0]
             _pool = Pool(service, BUDGET[service][0], host=SOCKET, port=PORT, dbname=DATABASE,
-                         application_name="da2-" + service, passfile="/dev/null",
+                         application_name="da2-" + service, passfile="/etc/taiko-da2/no-passfile",
                          options="-c default_transaction_read_only=on -c timezone=UTC")
             _identity = key
         if _identity != key:
@@ -54,28 +55,67 @@ def pool():
         return _pool
 
 
+_probe = ContextVar("da2_score_trial", default=None)
+
+
 @contextmanager
 def acceptance(domain):
-    service, run, _, pin = settings()
-    with pool().lease(domain) as cur:
-        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        cur.execute("""SELECT current_database(),current_setting('cluster_name'),
-                    current_setting('listen_addresses'),inet_server_addr(),session_user,
-                    current_setting('transaction_read_only'),current_user""")
-        if cur.fetchone() != (DATABASE, CLUSTER, "", None, "taiko_" + service, "on", f"da2_{domain}_app"):
-            raise ValueError("unexpected acceptance target")
-        if pin is not None:
-            cur.execute("SELECT da2_endpoint.system_id()")
-            if cur.fetchone() != (pin,):
-                raise ValueError("production system identifier mismatch")
-        cur.execute(f"SET LOCAL search_path=pg_catalog,{domain}")
-        cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run,))
-        cur.execute(f"""SELECT 1 FROM {domain}.migration_run
-                    WHERE run_id=%s AND source_system='runtime'
-                    AND schema_version=(SELECT max(version) FROM {domain}.schema_history)
-                    AND EXISTS (SELECT 1 FROM {domain}.partition WHERE run_id=%s AND partition_key='runtime')
-                    AND NOT EXISTS (SELECT 1 FROM {domain}.partition WHERE run_id=%s AND status<>'verified')""",
-                    (run, run, run))
-        if cur.fetchone() is None:
-            raise ValueError("inactive or partial run")
+    cur = _probe.get()
+    if cur is not None and domain == "score":
         yield cur
+        return
+    with _lease(domain) as cur:
+        yield cur
+
+
+@contextmanager
+def rollback_score():
+    """One local sync publication, never commit the transaction or its notifications."""
+    if (os.getenv("TAIKO_DA2_PROBE") != "rollback" or settings()[0] != "sync"
+            or not settings()[3] or _probe.get() is not None):
+        raise RuntimeError("not a local sync trial")
+
+    class Finished(Exception):
+        pass
+
+    try:
+        with _lease("score", trial=True) as cur:
+            token = _probe.set(cur)
+            try:
+                yield
+            finally:
+                _probe.reset(token)
+            raise Finished
+    except Finished:
+        pass
+
+
+@contextmanager
+def _lease(domain, *, trial=False):
+    with pool().lease(domain) as cur:
+        validate(cur, domain, trial=trial)
+        yield cur
+
+
+def validate(cur, domain, *, trial=False):
+    service, run, _, pin = settings()
+    cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, " + ("READ WRITE" if trial else "READ ONLY"))
+    cur.execute("""SELECT current_database(),current_setting('cluster_name'),
+                current_setting('listen_addresses'),inet_server_addr(),session_user,
+                current_setting('transaction_read_only'),current_user""")
+    if cur.fetchone() != (DATABASE, CLUSTER, "", None, "taiko_" + service, "off" if trial else "on", f"da2_{domain}_app"):
+        raise ValueError("unexpected acceptance target")
+    if pin is not None:
+        cur.execute("SELECT da2_endpoint.system_id(),da2_endpoint.authorized_run()::text")
+        if cur.fetchone() != (pin,run):
+            raise ValueError("production system identifier mismatch")
+    cur.execute(f"SET LOCAL search_path=pg_catalog,{domain}")
+    cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run,))
+    cur.execute(f"""SELECT 1 FROM {domain}.migration_run
+                WHERE run_id=%s AND source_system='runtime'
+                AND schema_version=(SELECT max(version) FROM {domain}.schema_history)
+                AND EXISTS (SELECT 1 FROM {domain}.partition WHERE run_id=%s AND partition_key='runtime')
+                AND NOT EXISTS (SELECT 1 FROM {domain}.partition WHERE run_id=%s AND status<>'verified')""",
+                (run, run, run))
+    if cur.fetchone() is None:
+        raise ValueError("inactive or partial run")
