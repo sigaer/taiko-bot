@@ -225,6 +225,9 @@ def merge_catalog(songs, charts, *, mainland_ids=None):
 
 
 def refresh_catalog(songs, *, root: Path, fetch=True, persist=True):
+    from da2.runtime import run_id
+    if run_id():
+        raise RuntimeError("DA2 catalog inputs must use da2.ourtaiko and a versioned PG release")
     cache = root / "songs/ourtaiko_charts.json"
     if fetch:
         try:

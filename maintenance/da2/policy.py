@@ -12,7 +12,7 @@ LOCAL = ("openclaw-taiko-read.socket", "openclaw-taiko-chart-adapter.service")
 API = ("taiko-public-api.service", "taiko-sync-receiver.service", "taiko-viewer-bridge.service")
 MAINS = ("taiko-bot.service", "taiko-viewer.service")
 ORDER = TIMERS + (SONG,) + LOCAL + API + MAINS
-WATCH = ("taiko-forum.service", "taiko-qq-delivery-probe-cleanup.timer",
+WATCH = ("taiko-da2-read.socket", "taiko-da2-compute.socket", "taiko-forum.service", "taiko-qq-delivery-probe-cleanup.timer",
          "taiko-qq-delivery-probe-cleanup.service", "taiko-storage-maintenance.service",
          "taiko-tmp-cleanup.service")
 SHARED = ("nginx.service", "mysqld.service", "cron.service")

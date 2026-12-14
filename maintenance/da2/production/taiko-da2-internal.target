@@ -1,0 +1,9 @@
+[Unit]
+Description=Taiko DA2 private services (no ingress)
+ConditionPathExists=/etc/taiko-da2/internal.env
+ConditionPathExists=/etc/taiko-da2/accepted-run.env
+Requires=taiko-da2-read.socket taiko-da2-compute.socket taiko-da2@bot.service taiko-da2@viewer.service taiko-da2@worker.service taiko-da2@sync.service taiko-da2@timer.service
+After=taiko-da2-read.socket taiko-da2-compute.socket taiko-da2@bot.service taiko-da2@viewer.service taiko-da2@worker.service taiko-da2@sync.service taiko-da2@timer.service
+
+[Install]
+WantedBy=multi-user.target

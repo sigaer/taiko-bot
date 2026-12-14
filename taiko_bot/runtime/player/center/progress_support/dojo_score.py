@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from sakura_taiko_core.score import dojo as domain_dojo
 
-import json
+from taiko_bot import progress_data
 
 from functools import lru_cache
 
@@ -17,7 +17,7 @@ GRADE_CONFIG_PATH = BASE / "songs" / "grade_dojo_nijiiro_2025_simple.json"
 
 @lru_cache(maxsize=1)
 def load_grade_order() -> List[str]:
-    payload = json.loads(GRADE_CONFIG_PATH.read_text(encoding="utf-8"))
+    payload = progress_data.load(GRADE_CONFIG_PATH)
     return [str(grade.get("grade") or "").strip() for grade in payload.get("grades") or []]
 
 @lru_cache(maxsize=1)

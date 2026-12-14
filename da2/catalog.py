@@ -20,8 +20,14 @@ FILES = (
 OPTIONAL = ("song_alias.json", "song_score.json", "taiko_goku_all_levels_stream.json")
 
 
+SUPPLEMENTS = ("song_difficulty.json", "music_donda_list.json", "grade_dojo_nijiiro_2025_simple.json",
+               "grade_dojo_nijiiro_2026_simple.json",
+               "grade_dojo_nijiiro_history_simple.json", "region_map.json", "city.json", "tja_note_counts.json",
+               "twso_data.json", "analyze_result_filtered.json", "branch_audio_manifest.json", "progress-options-v1")
+
+
 def enabled(path):
-    return bool(run_id() and Path(path).name in FILES + OPTIONAL)
+    return bool(run_id() and Path(path).name in FILES + OPTIONAL + SUPPLEMENTS)
 
 
 def _items(name, raw):
@@ -129,6 +135,9 @@ def _read(run, name, digest):
             (run, name),
         )
         rows = cur.fetchall()
+    if name in SUPPLEMENTS:
+        row, = rows
+        return row[1]
     if name == FILES[2]:
         return {**rows[0][1], "songs": dict(rows[1:])}
     if name == FILES[4]:

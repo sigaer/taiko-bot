@@ -1,4 +1,4 @@
-"""Local-only read-only production and acceptance sessions. A credential cannot select another host, login or database."""
+"""Pinned local sessions, read-only unless explicitly activated. A credential cannot select another host, login or database."""
 from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import Lock
@@ -73,13 +73,21 @@ def pool():
 _probe = ContextVar("da2_score_trial", default=None)
 
 
+def internal_writer():
+    service, run, _, pin = settings()
+    return (pin is not None and os.environ.get("TAIKO_DA2_INTERNAL_RUN") == run
+            and os.environ.get("HOST") == "127.0.0.1" and service in {"bot", "worker", "timer"}
+            and os.environ.get("TAIKO_COMPUTE_ONLY") is None
+            and os.environ.get("TAIKO_DA2_PROBE") is None and target() == DATABASE)
+
+
 @contextmanager
 def acceptance(domain, *, readonly=True):
     cur = _probe.get()
     if cur is not None and domain == "score":
         yield cur
         return
-    with _lease(domain, write=not readonly and target() != DATABASE) as cur:
+    with _lease(domain, write=not readonly and (target() != DATABASE or internal_writer())) as cur:
         yield cur
 
 
@@ -114,7 +122,7 @@ def _lease(domain, *, trial=False, write=False):
 
 def validate(cur, domain, *, trial=False, write=False):
     service, run, _, pin = settings()
-    if write and target()==DATABASE:
+    if write and target() == DATABASE and not internal_writer():
         raise ValueError("production commits are disabled")
     if write:
         cur.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE")

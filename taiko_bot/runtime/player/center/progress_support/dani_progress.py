@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-import json
+from taiko_bot import progress_data
 
 from functools import lru_cache
 
@@ -44,13 +44,13 @@ def _load_grade_payload(version: str) -> Dict[str, Any]:
     version = str(version or CURRENT_DANI_VERSION)
     version_config_path = VERSION_CONFIG_PATHS.get(version)
     if version_config_path:
-        payload = json.loads(version_config_path.read_text(encoding="utf-8"))
+        payload = progress_data.load(version_config_path)
         return {
             "year": str(payload.get("year") or version),
             "grades": payload.get("grades") or [],
         }
 
-    history_payload = json.loads(HISTORY_CONFIG_PATH.read_text(encoding="utf-8"))
+    history_payload = progress_data.load(HISTORY_CONFIG_PATH)
     versions = history_payload.get("versions") or {}
     version_payload = versions.get(version)
     if not isinstance(version_payload, dict):
@@ -103,9 +103,7 @@ def _assets():
 
 def _load_inputs(grade, userdata):
     # The existing catalog acquisition and any upstream cache refresh stay in Sakura.
-    song_catalog = json.loads(
-        (BASE / "songs" / "song_data.json").read_text(encoding="utf-8")
-    )
+    song_catalog = progress_data.load(BASE / "songs" / "song_data.json")
     roll_catalog = []
     if _parser_service().requires_roll_catalog(grade):
         from ..recommendation_support.score_line import load_scoreline_data
@@ -118,11 +116,7 @@ def _load_inputs(grade, userdata):
         from ..recommendation_support.taiko_domain_adapter import identity_inputs
         from ..recommendation_support.duplicate_versions import build_duplicate_song_groups
 
-        cfg = json.loads(
-            (BASE / "songs" / "rating_structured_with_ids.json").read_text(
-                encoding="utf-8"
-            )
-        )
+        cfg = progress_data.load(BASE / "songs" / "rating_structured_with_ids.json")
         default_ids, _ = identity_inputs()
         rating_context = build_rating_context(
             cfg, default_ids=default_ids, duplicate_groups=build_duplicate_song_groups()

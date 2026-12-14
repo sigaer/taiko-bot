@@ -86,7 +86,8 @@ def project_catalog(songs, raw, region):
 
 def _read(path, default):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        from .progress_data import load
+        return load(Path(path))
     except FileNotFoundError:
         return default
 

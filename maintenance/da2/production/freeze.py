@@ -17,8 +17,8 @@ def main():
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    if not Path("/etc/taiko-da2/maintenance").is_file():
-        parser.error("maintenance is inactive")
+    if not any(Path("/etc/taiko-da2", p).is_file() for p in ("maintenance", "accepted-run.env")):
+        parser.error("DA2 protection inactive")
     for path in SOURCES:
         if path.resolve(strict=True) != path or not (path.is_file() or path.is_dir()):
             parser.error("source path changed")

@@ -1,0 +1,116 @@
+"""One read-only computation for the Viewer. No caller-supplied code or file paths."""
+from contextlib import redirect_stdout
+import io
+import json
+import os
+import pwd
+import re
+import signal
+import socket
+import struct
+import sys
+
+from .production import settings
+from .resident import check_identity
+
+
+def render(args):
+    from taiko_bot.offline import viewer
+    user, kind, number, *options = args
+    if not user.isascii() or not user.isdecimal() or not 1 <= int(number) <= 9999:
+        raise ValueError("invalid chart")
+    user, page = int(user), int(number)
+    if kind == "star":
+        star, = options
+        result = viewer.render_star_progress_image_bytes(user, int(star), page=page)
+    elif kind == "constant":
+        mode, key = options
+        fn = {"pass": viewer.render_pass_progress_image_bytes,
+              "comprehensive": viewer.render_progress_image_bytes}[mode]
+        result = fn(user, key, page=page)
+    elif kind == "dani":
+        version, grade = options
+        from taiko_bot.runtime.player.center.progress_support.dani_progress import _parser_service
+        if grade not in _parser_service()._load_grade_index(version):
+            raise ValueError("grade missing from published catalog")
+        result = viewer.render_dani_progress_image_bytes(user, grade, version=version, explicit_version=True)
+    elif kind == "named":
+        name, = options
+        result = viewer.render_progress_image_bytes_by_list(user, name, page=page)
+    else:
+        raise ValueError("unknown chart")
+    return result.getvalue() if hasattr(result, "getvalue") else result
+
+
+def portfolio(args):
+    from taiko_bot.portfolio.viewer_contract import snapshot
+    from taiko_bot.portfolio.viewer_read import ViewerReader, ViewerReadError
+    user, *action = args
+    if action and (len(action) != 2 or not re.fullmatch("[a-f0-9]{32}", action[0])
+                   or not re.fullmatch("[a-f0-9]{64}", action[1])):
+        raise ValueError("invalid action")
+    reader = ViewerReader("/nonexistent/da2", "/nonexistent/da2", "/nonexistent/da2/songs")
+
+    def authorize():
+        check_identity("worker")
+
+    try:
+        if action:
+            value = reader.read(user, authorize, batch_id=action[0], action_id=action[1], evidence=True)
+        else:
+            value = snapshot(reader.read(user, authorize))
+        return {"status": 200, "result": value}
+    except ViewerReadError as error:
+        return {"status": error.status}
+
+
+def compute(kind, args):
+    if not isinstance(args, list) or not all(isinstance(v, str) and len(v) <= 256 for v in args):
+        raise ValueError("invalid arguments")
+    with redirect_stdout(io.StringIO()):
+        if kind == "progress":
+            return render(args)
+        if kind == "portfolio":
+            payload = portfolio(args)
+        elif kind == "growth":
+            from taiko_bot.offline.growth_compute import compute_growth
+            cmd, user_flag, user, mode_flag, mode, limit_flag, limit = args
+            if (cmd, user_flag, mode_flag, limit_flag) != ("growth", "--user", "--data-mode", "--limit"):
+                raise ValueError("invalid flags")
+            payload = compute_growth(int(user), data_mode=mode, limit=max(1, min(10, int(limit))))
+        elif kind == "recommendation":
+            from taiko_bot.offline import recommendation_intelligence as api
+            spec = api._parser().parse_args(args)
+            if not re.fullmatch("[A-Za-z0-9_-]{1,128}", spec.user_id):
+                raise ValueError("invalid source")
+            if spec.command == "rating":
+                payload = api.build_player_rating_intelligence(spec.user_id)
+            elif spec.command == "ordinary":
+                payload = api.build_ordinary_recommendation_intelligence(
+                    spec.user_id, basis=spec.basis, limit=max(1, min(50, spec.limit)))
+            else:
+                payload = api.build_target_recommendation_intelligence(
+                    spec.user_id, target=spec.target, limit=max(1, min(50, spec.limit)), star_filter=spec.star)
+        else:
+            raise ValueError("unknown computation")
+    return json.dumps(payload, allow_nan=False, separators=(",", ":")).encode()
+
+
+def main():
+    signal.alarm(120)
+    check_identity("worker")
+    with socket.socket(fileno=os.dup(0)) as sock:
+        _, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        if uid != pwd.getpwnam("taiko-viewer").pw_uid or sock.getsockname() != "/run/taiko-da2-compute.sock":
+            raise ValueError("invalid peer")
+    line = sys.stdin.buffer.readline(8193)
+    if len(line) > 8192 or not line.endswith(b"\n"):
+        raise ValueError("invalid frame")
+    data = json.loads(line)
+    _, run, _, pin = settings()
+    if data.get("run") != run or data.get("pin") != pin:
+        raise ValueError("incorrect run")
+    payload = compute(data["kind"], data["args"])
+    if not payload or len(payload) > 30 * 1024**2:
+        raise ValueError("invalid response size")
+    sys.stdout.buffer.write(len(payload).to_bytes(4, "big") + payload)
