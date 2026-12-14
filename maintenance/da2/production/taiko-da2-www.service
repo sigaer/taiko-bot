@@ -1,0 +1,13 @@
+[Unit]
+Description=Forward nginx requests into the isolated Viewer
+BindsTo=taiko-da2@viewer.service
+After=taiko-da2@viewer.service
+JoinsNamespaceOf=taiko-da2@viewer.service
+[Service]
+PrivateNetwork=yes
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ExecStartPre=/usr/bin/curl --noproxy * --retry 12 --retry-connrefused --retry-delay 1 --max-time 2 -fsS -o /dev/null http://127.0.0.1:3100/api/account/auth/me
+ExecStart=/lib/systemd/systemd-socket-proxyd 127.0.0.1:3100

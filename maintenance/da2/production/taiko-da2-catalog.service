@@ -1,0 +1,10 @@
+[Unit]
+Description=OurTaiko official catalog to PG
+After=network-online.target taiko-da2-pg.service
+Requisite=taiko-da2-pg.service
+ConditionPathExists=/etc/taiko-da2/internal.env
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/taiko-da2/publisher/production/catalog_refresh.sh
+ExecStart=/usr/bin/python3 -IB /opt/taiko-da2/publisher/production/random_increment.py --apply --reload
+TimeoutStartSec=11min

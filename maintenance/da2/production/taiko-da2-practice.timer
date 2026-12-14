@@ -1,0 +1,8 @@
+[Unit]
+Description=Taiko Practice and Makina
+[Timer]
+OnActiveSec=5s
+OnUnitActiveSec=2min
+AccuracySec=5s
+[Install]
+WantedBy=timers.target
