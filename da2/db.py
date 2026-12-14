@@ -1,0 +1,93 @@
+"""Dedicated QA PostgreSQL only. No production DSN, service, env credentials or implicit fallback."""
+
+from contextlib import contextmanager
+from hashlib import sha256
+import os
+from pathlib import Path
+import re
+
+import psycopg2
+
+SQL = Path(__file__).parent / "sql"
+DOMAINS = ("score", "identity", "portfolio", "product")
+
+
+def check_domain(domain):
+    if domain not in DOMAINS:
+        raise ValueError("unknown domain")
+
+
+@contextmanager
+def laboratory():
+    socket = Path(os.environ["DA2_TEST_SOCKET"]).resolve(strict=True)
+    db = os.environ["DA2_TEST_DB"]
+    if not re.fullmatch("da2_[a-z0-9_]+_test", db) or os.getenv("TAIKO_ALLOW_TEST_DB_MUTATION") != "1":
+        raise ValueError("explicit isolated test database required")
+    conn = psycopg2.connect(
+        host=str(socket),
+        port=int(os.environ["DA2_TEST_PORT"]),
+        dbname=db,
+        user="da2_admin",
+        connect_timeout=5,
+        options="-c search_path=pg_catalog -c timezone=UTC",
+    )
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("""SELECT current_database(),current_setting('data_directory'),
+                         current_setting('listen_addresses'),inet_server_addr(),session_user""")
+            if cur.fetchone() != (db, str(socket / "db"), "", None, "da2_admin"):
+                raise ValueError("unexpected database, socket or server")
+        yield conn
+    finally:
+        conn.close()
+
+
+def install(conn, domain, ddl):
+    check_domain(domain)
+    scripts = [(SQL / "foundation.sql").read_text().replace("@", domain), Path(ddl).read_text()]
+    scripts.extend(p.read_text() for p in sorted(Path(ddl).parent.glob(domain + "_[0-9][0-9][0-9].sql")))
+    owner, loader, app = (f"da2_{domain}_{x}" for x in ("owner", "loader", "app"))
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(200214)")
+        cur.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+        for role in (owner, loader, app):
+            cur.execute(
+                "SELECT rolcanlogin,rolsuper,rolcreaterole,rolcreatedb,rolbypassrls FROM pg_roles WHERE rolname=%s",
+                (role,),
+            )
+            existing = cur.fetchone()
+            if existing is None:
+                cur.execute(f"CREATE ROLE {role} NOLOGIN NOINHERIT")
+            elif any(existing):
+                raise ValueError("unexpected role privileges")
+        cur.execute(f"CREATE SCHEMA IF NOT EXISTS {domain} AUTHORIZATION {owner}")
+        cur.execute(f"SET LOCAL ROLE {owner}")
+        cur.execute(f"GRANT USAGE ON SCHEMA {domain} TO {loader},{app}")
+        cur.execute("SELECT to_regclass(%s)", (domain + ".schema_history",))
+        history = {}
+        if cur.fetchone()[0]:
+            cur.execute(f"SELECT version,checksum FROM {domain}.schema_history")
+            history = dict(cur.fetchall())
+            if sorted(history) != list(range(1, len(history) + 1)) or len(history) > len(scripts):
+                raise ValueError("unexpected schema history")
+        for version, script in enumerate(scripts, 1):
+            digest = sha256(script.encode()).hexdigest()
+            if version in history:
+                if history[version] != digest:
+                    raise ValueError("migration checksum changed")
+                continue
+            cur.execute(script)
+            cur.execute(
+                f"INSERT INTO {domain}.schema_history(version,checksum) VALUES (%s,%s)", (version, digest)
+            )
+
+
+@contextmanager
+def transaction(conn, domain, role="app"):
+    check_domain(domain)
+    if role not in ("loader", "app") or conn.get_transaction_status() != 0:
+        raise ValueError("requires an idle dedicated connection")
+    with conn, conn.cursor() as cur:
+        cur.execute(f"SET LOCAL ROLE da2_{domain}_{role}")
+        cur.execute("SET LOCAL search_path = pg_catalog")
+        yield cur
