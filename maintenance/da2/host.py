@@ -11,7 +11,8 @@ from policy import ORDER, WATCH, SHARED, PORTS, START, STOP, digest, require
 CTL = "/usr/bin/systemctl"
 CRON = Path("/etc/cron.d/taiko-admin-backup")
 KNOWN = set(ORDER + WATCH + SHARED) | {
-    "taiko-da2-pg.service", "taiko-da2-watch.service", "taiko-da2-watch.timer",
+    "taiko-da2-freeze.service", "taiko-da2-pg.service", "taiko-da2-watch.service", "taiko-da2-watch.timer",
+    "taiko-da2-backup.service", "taiko-da2-backup.timer",
     "taiko-heap-budget.timer", "taiko-heap-budget.service", "taiko-memory-monitor.service",
     "ourtaiko-mirror-sync.service", "ourtaiko-mirror-sync.timer", "openclaw-taiko-read@.service"}
 PROPS = ("Id LoadState ActiveState SubState MainPID FragmentPath DropInPaths Job KillMode "

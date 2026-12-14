@@ -1,0 +1,201 @@
+"""Verify a physical backup and post-backup archived WAL while the new primary is empty."""
+import argparse
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+from uuid import uuid4
+
+import psycopg2
+
+from .production import DATABASE, SOCKET, PORT
+from .schema import preflight
+from ..db import DOMAINS
+
+BIN = Path('/opt/taiko-pg/16.16/bin')
+SPOOL = Path('/var/lib/taiko-da2-wal')
+
+
+def check(ok):
+    if not ok:
+        raise RuntimeError('physical restore guard failed')
+
+
+def schema(cur):
+    result = {}
+    for domain in DOMAINS:
+        cur.execute(f'SELECT version,checksum FROM {domain}.schema_history ORDER BY version')
+        result[domain] = cur.fetchall()
+    return hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
+
+
+def verify_viewer(cur):
+    from da2_identity.delta import EXTENSIONS, SOURCE
+    from da2_identity.core_delta import GROUPS
+    from da2.engine import fingerprint
+
+    total = batches = 0
+    for table in EXTENSIONS:
+        domain = SOURCE[table]['domain']
+        cur.execute(f"""SELECT run_id,partition_key,expected_count,expected_hash FROM {domain}.partition
+          JOIN {domain}.migration_run USING(run_id) WHERE source_system='viewer-extension'
+          AND status='verified' AND split_part(source_snapshot,'/',1)=%s""", (table,))
+        for run, key, count, digest in cur.fetchall():
+            cur.execute(f'SELECT * FROM {domain}.{table} WHERE run_id=%s AND partition_key=%s', (run,key))
+            check(fingerprint({table: (row[2:] for row in cur)}) == (count,digest))
+            total += count
+            batches += 1
+    nodes = 0
+    for domain, names in GROUPS.items():
+        cur.execute(f"""SELECT run_id,partition_key,expected_count,expected_hash FROM {domain}.partition
+          JOIN {domain}.migration_run USING(run_id) WHERE source_system='viewer-core' AND status='verified'""")
+        for run,key,count,digest in cur.fetchall():
+            prefix, table, page = key.split('/')
+            check(prefix == 'core' and table in names and page.isdigit())
+            rows = {}
+            for name in (table, 'document_node'):
+                cur.execute(f'SELECT * FROM {domain}.{name} WHERE run_id=%s AND partition_key=%s', (run,key))
+                rows[name] = [row[2:] for row in cur]
+            check(fingerprint(rows) == (count,digest))
+            total += len(rows[table])
+            nodes += len(rows['document_node'])
+            batches += 1
+    from da2_identity.native_delta import TABLES, fields, readback
+    for domain,tables in TABLES.items():
+        cur.execute(f"""SELECT run_id,partition_key,expected_count,expected_hash FROM {domain}.partition
+          JOIN {domain}.migration_run USING(run_id) WHERE source_system='viewer-native' AND status='verified'""")
+        for run,key,count,digest in cur.fetchall():
+            prefix,table = key.split('/')
+            check(prefix == 'native' and table in tables)
+            check(readback(cur,domain,table,fields(cur,domain,table),run) == (count,digest))
+            total += count
+            batches += 1
+    from . import hiroba_vault
+    cur.execute("""SELECT run_id,expected_count,expected_hash FROM principal.partition
+       JOIN principal.migration_run USING(run_id) WHERE source_system='viewer-vault' AND status='verified'""")
+    for run,count,digest in cur.fetchall():
+        check(fingerprint({hiroba_vault.TABLE: hiroba_vault.readback(cur,run)}) == (count,digest))
+        total += count
+        batches += 1
+    print('restored document nodes', nodes, flush=True)
+    print('restored verified Viewer batches', batches, 'rows', total, flush=True)
+
+
+def connect(directory, port):
+    return closing(psycopg2.connect(host=str(directory), port=port, dbname=DATABASE,
+                                   connect_timeout=4, user='taiko_db_admin', options='-c search_path=pg_catalog'))
+
+
+def archive_point(conn, marker):
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_walfile_name(pg_create_restore_point(%s))", (marker,))
+        segment = SPOOL / cur.fetchone()[0]
+        cur.execute('SELECT pg_switch_wal()')
+    for _ in range(150):
+        if segment.is_file():
+            check(segment.resolve() == segment and segment.stat().st_size == 2**24)
+            return segment.name
+        time.sleep(0.2)
+    raise RuntimeError("archive not ready")
+
+
+def restore(root, expected, digest, marker):
+    data = root / 'db'
+    # Use a private config. Never inherit a primary's service, archive command or endpoint.
+    config = root / 'probe.conf'
+    config.write_text(f"""listen_addresses=''
+port=55439
+unix_socket_directories='{root}'
+unix_socket_permissions=0700
+cluster_name='taiko-restore'
+max_connections=112
+shared_buffers='32MB'
+archive_mode=off
+hba_file='/etc/taiko-da2/pg_hba.conf'
+ident_file='/etc/taiko-da2/pg_ident.conf'
+restore_command='/bin/cp {SPOOL}/%f %p'
+recovery_target_name='{marker}'
+recovery_target_action='pause'
+hot_standby=on
+""")
+    check(not any(line.strip() and not line.lstrip().startswith('#')
+                  for line in (data / 'postgresql.auto.conf').read_text().splitlines()))
+    (data / 'recovery.signal').touch(exist_ok=False)
+    control = [BIN / 'pg_ctl', '-D', data, '-w', '-t', '45']
+    subprocess.run([*control, '-l', root / 'log', '-o', f'-c config_file={config}', 'start'], check=True)
+    try:
+        with connect(root, 55439) as copy, copy.cursor() as cur:
+            for _ in range(100):
+                cur.execute("""SELECT system_identifier::text,current_setting('data_directory'),
+                               current_setting('cluster_name'),pg_is_in_recovery(),pg_get_wal_replay_pause_state()
+                               FROM pg_control_system()""")
+                state = cur.fetchone()
+                check(state[:4] == (expected, str(data), 'taiko-restore', True))
+                if state[-1] == 'paused':
+                    break
+                time.sleep(0.2)
+            check(state[-1] == 'paused' and schema(cur) == digest)
+            verify_viewer(cur)
+            check(marker in (root / 'log').read_text())
+    finally:
+        subprocess.run([*control, '-m', 'fast', 'stop'], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument('--scope', required=True, choices=['taiko-full'])
+    parser.add_argument('--system-id', required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--dry-run', action='store_true')
+    args = parser.parse_args()
+    import pwd
+    check(os.getuid() == pwd.getpwnam('taiko-pg').pw_uid)
+    check(not any(k.startswith(('PG','TAIKO_DB_','DA2_TEST_')) for k in os.environ))
+    check(Path('/etc/taiko-da2/maintenance').is_file() and SPOOL.resolve(strict=True) == SPOOL)
+    os.umask(0o077)
+    with connect(SOCKET, PORT) as conn:
+        preflight(conn, args.system_id)
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT count(*) FROM pg_tablespace WHERE spcname NOT IN ('pg_default','pg_global')")
+            check(cur.fetchone()[0] == 0)
+            digest = schema(cur)
+        if args.dry_run:
+            print('empty primary, private verification, pg_verifybackup and WAL replay', digest)
+            return
+        check([l.split(':')[0].strip() for l in Path('/proc/net/dev').read_text().splitlines()[2:]] == ['lo'])
+        root = Path(tempfile.mkdtemp(dir='/var/tmp',prefix='taiko-restore.'))
+        info = root.stat()
+        check(root.resolve() == root and info.st_uid == os.getuid())
+        print('probe', root, flush=True)
+        subprocess.run([BIN/'pg_basebackup', '-w', '-h', SOCKET, '-p', str(PORT), '-U', 'taiko_db_admin',
+                        '-D', root/'db', '-X', 'stream', '--checkpoint=fast', '--manifest-checksums=SHA256'],
+                       check=True, timeout=180)
+        subprocess.run([BIN/'pg_verifybackup', root/'db'], check=True, timeout=120)
+        manifest = hashlib.sha256((root/'db/backup_manifest').read_bytes()).hexdigest()
+        marker = 'taiko_' + uuid4().hex
+        segment = archive_point(conn, marker)
+    restore(root, args.system_id, digest, marker)
+    check(root.parent == Path('/var/tmp') and os.path.samestat(info, root.lstat()))
+    check(not (root/'db/postmaster.pid').exists() and shutil.rmtree.avoids_symlink_attacks)
+    h = hashlib.sha256()
+    for item in sorted(root.rglob('*')):
+        check(not item.is_mount() and not item.is_symlink())
+        if item.is_file():
+            with item.open('rb') as fp:
+                h.update(str(item.relative_to(root)).encode()+b'\0'+hashlib.file_digest(fp, 'sha256').digest())
+    print(json.dumps(dict(path=str(root), bytes=int(subprocess.check_output(['du','-sB1',root]).split()[0]),
+                          sha256=h.hexdigest(), schema=digest, manifest=manifest, wal=segment,
+                          recovery_point=marker, reason='Owner storage item 8, verified empty-cluster probe')),
+          flush=True)
+    shutil.rmtree(root)
+
+
+if __name__ == '__main__':
+    main()

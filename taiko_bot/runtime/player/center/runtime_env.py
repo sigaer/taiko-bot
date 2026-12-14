@@ -12,7 +12,7 @@ def load_runtime_environment(path: Path | None = None) -> None:
     """Load root-owned runtime secrets without overriding explicit environment values."""
     global _loaded
     if "TAIKO_DA2_MODE" in os.environ:
-        if os.environ["TAIKO_DA2_MODE"] != "acceptance" or not os.getenv("TAIKO_DA2_RUN_ID"):
+        if os.environ["TAIKO_DA2_MODE"] not in ("acceptance", "production") or not os.getenv("TAIKO_DA2_RUN_ID"):
             raise RuntimeError("invalid DA2 environment")
         return
     if _loaded:

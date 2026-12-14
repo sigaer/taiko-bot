@@ -7,6 +7,7 @@ Requisite=taiko-da2-pg.service
 Type=oneshot
 User=taiko-pg
 Group=taiko-db
+SupplementaryGroups=taiko-pg
 ExecStart=/opt/taiko-da2/current/bin/python -IB -m da2.ops.watch --scope taiko-full --apply metrics
 NoNewPrivileges=yes
 ProtectHome=yes

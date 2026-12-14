@@ -29,3 +29,5 @@
 正式 snapshot.watermarks 是 JSON 对象，含 window 和以 15 个域名为键的 domains。每项写 started、ended（带时区）、source_version、mapping_version、cursor、files_sha256、db_sha256、events_sha256、isolation_sha256、rows、inflight、unknown、quarantined。纯文件或纯 DB 域对不适用的清单保存带理由的签字记录并哈希。无证据用 null，只能留预备记录；不得填零或借用其它域的摘要通过校验。冻结以后才可开始采集，全部完成后再次检查来源。保留原材料、采集版本、工作表和异常记录在私有区。
 
 15:51:26 再次完整采集和末端进程检查通过，复核第一轮与此次八组文件及所有表的分域摘要一致。中间轮次的 HOLD 保留。只证明已覆盖的材料在读取时一致，不排除中间发生过写入或远端存在未决操作。
+
+本轮 MySQL 88 表复核以 cut-6.jsonl 中的独立来源水位为准。17:25:06 与 17:26:18 为重读时间。不能将 MySQL 时间作为成绩历史、推荐、练习、Makina、文件或回调的统一时刻。详见 FINAL_DELTA_PLAN.md。

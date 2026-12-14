@@ -1,0 +1,5 @@
+local all taiko_db_admin peer map=da2_admin_map
+local replication taiko_db_admin peer map=da2_admin_map
+local all all reject
+host all all 0.0.0.0/0 reject
+host all all ::0/0 reject

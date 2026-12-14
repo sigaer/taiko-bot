@@ -32,7 +32,7 @@ def create_app():
         taiko_song_public_root=str(runtime),
     )
     driver = nonebot.get_driver()
-    accepting = os.getenv("TAIKO_DA2_MODE") == "acceptance"
+    accepting = os.getenv("TAIKO_DA2_MODE") in ("acceptance", "production")
     if not accepting:
         driver.register_adapter(OneBotAdapter)
         driver.register_adapter(QQAdapter)

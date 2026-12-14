@@ -1,0 +1,14 @@
+[Unit]
+Description=Fence only Taiko legacy files during the DA2 window
+DefaultDependencies=no
+After=local-fs.target
+Before=basic.target shutdown.target
+Conflicts=shutdown.target
+RequiresMountsFor=/home/sigaer/taiko /home/sigaer/.taiko-owner-review
+ConditionPathExists=/etc/taiko-da2/maintenance
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /etc/taiko-da2/freeze.py --scope taiko-full --apply
+RemainAfterExit=yes
+[Install]
+WantedBy=basic.target

@@ -2,17 +2,20 @@
 Description=Dedicated PostgreSQL for Taiko DA2
 RequiresMountsFor=/data/disk/taiko-da2
 After=local-fs.target
+ConditionPathIsMountPoint=/data/disk
 ConditionPathExists=/etc/taiko-da2/archive-configured
 [Service]
 Type=forking
 PIDFile=/data/disk/taiko-da2/main/postmaster.pid
 User=taiko-pg
 Group=taiko-db
+SupplementaryGroups=taiko-pg
 RuntimeDirectory=taiko-da2-pg
 RuntimeDirectoryMode=0750
 UMask=0077
-ExecStart=/usr/lib/postgresql/16/bin/pg_ctl -D /data/disk/taiko-da2/main -o "-c config_file=/etc/taiko-da2/postgresql.conf" -w start
-ExecStartPost=/usr/lib/postgresql/16/bin/pg_isready -h /run/taiko-da2-pg -p 55432 -U taiko_db_admin -d postgres -t 30
+ExecStartPre=/usr/bin/findmnt --mountpoint /data/disk --source UUID=e794a41a-6b43-4e80-90a4-2ce8e162f232 --noheadings
+ExecStart=/opt/taiko-pg/16.16/bin/pg_ctl -D /data/disk/taiko-da2/main -o "-c config_file=/etc/taiko-da2/postgresql.conf" -w start
+ExecStartPost=/opt/taiko-pg/16.16/bin/pg_isready -h /run/taiko-da2-pg -p 55432 -U taiko_db_admin -d postgres -t 30
 KillSignal=SIGINT
 KillMode=mixed
 TimeoutStopSec=180
@@ -23,7 +26,7 @@ NoNewPrivileges=yes
 ProtectHome=yes
 ProtectSystem=strict
 PrivateTmp=yes
-ReadWritePaths=/data/disk/taiko-da2
+ReadWritePaths=/data/disk/taiko-da2 /var/lib/taiko-da2-wal
 MemoryHigh=4G
 MemoryMax=6G
 CPUQuota=300%

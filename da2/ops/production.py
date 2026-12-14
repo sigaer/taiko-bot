@@ -1,4 +1,4 @@
-"""Local-only read-only acceptance. A credential cannot select another host, login or database."""
+"""Local-only read-only production and acceptance sessions. A credential cannot select another host, login or database."""
 from contextlib import contextmanager
 from threading import Lock
 import os
@@ -16,7 +16,7 @@ _identity = None
 
 def settings():
     env = os.environ
-    if env.get("TAIKO_DA2_MODE") != "acceptance" or any(
+    if env.get("TAIKO_DA2_MODE") not in ("production", "acceptance") or any(
         name.startswith(("DA2_TEST_", "TAIKO_DB_", "PG")) or name == "TAIKO_ALLOW_TEST_DB_MUTATION"
         for name in env
     ):
@@ -28,7 +28,13 @@ def settings():
     if (root.resolve(strict=True) != root or root.stat().st_mode & 0o007
             or not (root / f".s.PGSQL.{PORT}").is_socket()):
         raise ValueError("invalid local endpoint")
-    return service, str(UUID(env["TAIKO_DA2_RUN_ID"])), os.getpid()
+    pin = env.get("TAIKO_DA2_SYSTEM_ID")
+    if env["TAIKO_DA2_MODE"] == "production":
+        if not pin or not pin.isascii() or not pin.isdecimal() or not 1 <= len(pin) <= 20:
+            raise ValueError("production requires pinned system identifier")
+    elif pin is not None:
+        raise ValueError("production identity in acceptance environment")
+    return service, str(UUID(env["TAIKO_DA2_RUN_ID"])), os.getpid(), pin
 
 
 def pool():
@@ -50,7 +56,7 @@ def pool():
 
 @contextmanager
 def acceptance(domain):
-    service, run, _ = settings()
+    service, run, _, pin = settings()
     with pool().lease(domain) as cur:
         cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         cur.execute("""SELECT current_database(),current_setting('cluster_name'),
@@ -58,6 +64,10 @@ def acceptance(domain):
                     current_setting('transaction_read_only'),current_user""")
         if cur.fetchone() != (DATABASE, CLUSTER, "", None, "taiko_" + service, "on", f"da2_{domain}_app"):
             raise ValueError("unexpected acceptance target")
+        if pin is not None:
+            cur.execute("SELECT da2_endpoint.system_id()")
+            if cur.fetchone() != (pin,):
+                raise ValueError("production system identifier mismatch")
         cur.execute(f"SET LOCAL search_path=pg_catalog,{domain}")
         cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run,))
         cur.execute(f"""SELECT 1 FROM {domain}.migration_run

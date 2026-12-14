@@ -26,6 +26,8 @@ def scalar(value):
         return "f", repr(value).encode()
     if isinstance(value, dt.datetime):
         return "d", value.isoformat().encode()
+    if isinstance(value, dt.date):
+        return "D", value.isoformat().encode()
     if isinstance(value, str):
         return "s", value.encode()
     raise TypeError("unsupported scalar")
@@ -72,7 +74,8 @@ def copy_rows(cur, target, prefix, rows):
     if not re.fullmatch(r"[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*", target):
         raise ValueError("invalid COPY target")
     cur.execute("SELECT row_security_active(%s::regclass)", (target,))
-    staged = cur.fetchone()[0]
+    compact = target in ("score.chart_score", "score.field_value")
+    staged = cur.fetchone()[0] or compact
     dest = target
     if staged:
         # COPY cannot apply row policies. INSERT enforces them after the bulk load.
@@ -90,19 +93,39 @@ def copy_rows(cur, target, prefix, rows):
         buf.seek(0)
         cur.copy_expert(f"COPY {dest} FROM STDIN", buf)
     if staged:
-        cur.execute(f"INSERT INTO {target} SELECT * FROM {dest}")
+        if compact:
+            from .score import COLUMNS
+
+            # Missing mappings must fail the batch, never disappear in an inner join.
+            fields = ",".join("s." + col for col in COLUMNS[target.split(".")[1]][2:])
+            cur.execute(f"""INSERT INTO {target}_compact SELECT {fields},d.document_id
+                FROM {dest} s LEFT JOIN score.document_key d USING(run_id,partition_key,source_id,digest)""")
+        else:
+            cur.execute(f"INSERT INTO {target} SELECT * FROM {dest}")
         cur.execute(f"DROP TABLE {dest}")
 
 
 class Engine:
-    def __init__(self, conn, domain, system, snapshot, mapping):
+    def __init__(self, conn, domain, system, snapshot, mapping, *, resume_input=False):
         check_domain(domain)
         self.conn, self.domain = conn, domain
         if not all((system, snapshot, mapping)):
             raise ValueError("snapshot metadata required")
         with transaction(conn, domain, "loader") as cur:
             cur.execute(f"SELECT max(version) FROM {domain}.schema_history")
-            meta = (system, snapshot, mapping, cur.fetchone()[0])
+            version = cur.fetchone()[0]
+            if resume_input:
+                if system not in ('viewer-core','viewer-extension','viewer-native','viewer-vault'):
+                    raise ValueError("unexpected immutable input")
+                cur.execute(f"""SELECT schema_version FROM {domain}.migration_run
+                    WHERE (source_system,source_snapshot,mapping_version)=(%s,%s,%s)""",
+                    (system,snapshot,mapping))
+                prior = cur.fetchall()
+                if len(prior) > 1:
+                    raise ValueError("ambiguous migration version")
+                if prior:
+                    version = prior[0][0]
+            meta = (system, snapshot, mapping, version)
             cur.execute(
                 f"INSERT INTO {domain}.migration_run VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
                 (str(uuid.uuid4()), *meta),

@@ -38,3 +38,7 @@ PID 树从 PID 1 起，除注明外为 root。S 表示 systemctl 精确 stop，�
 MySQL 8.0.24，127.0.0.1:3306，taiko 可见 88 张 InnoDB 表。15:01–15:02 的 ss 与 Viewer 自身可见的 processlist 均见 10 个连接，查询时均 Sleep，池上限 10。15:04 Bot 身份自视 0 条，已排除观察连接。两账号不同，均无全局 PROCESS，未证明其他账号为零。默认 /tmp/mysql.sock 连接失败，元数据使用有效本地 TCP 连接，只读聚合，无凭据落盘。
 
 读取 /www/server/panel/vhost/nginx 下生效候选 .conf，未把备份当入口。Viewer 包含静态目录、OIDC、开发者、/api/*、年度和远端 /taiko-api/guide/；forum 包含重定向与 Taiko 缓存。主站另代理公开成绩。hdu 站返回 410，otnet 为独立上游。配置与内存路由、CDN、异机同步目标及外部回调清单需窗口前逐一复验。
+
+## 生产适配增量
+
+新增 taiko-da2-pg.service 以 taiko-pg 运行，PID 2248387 为本次启动时观测值。仅本机 /run/taiko-da2-pg，55432，无 TCP。taiko-da2-watch.timer 和 taiko-da2-backup.timer 分别调度同名检查服务，均无业务角色。taiko-da2-freeze.service 负责重启后的七处只读挂载。路径、凭据和恢复步骤见 PG_PRODUCTION_READINESS.md。维护期间不停止数据库及其检查，先复查 PID 和归档，再按数据库故障流程单独处置。

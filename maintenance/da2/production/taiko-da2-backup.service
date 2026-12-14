@@ -1,0 +1,25 @@
+[Unit]
+Description=Taiko DA2 single-host base rotation and named-point restore test
+After=taiko-da2-pg.service
+Requisite=taiko-da2-pg.service
+
+[Service]
+Type=oneshot
+User=taiko-pg
+Group=taiko-pg
+SupplementaryGroups=taiko-db
+Environment=PATH=/opt/taiko-pg/16.16/bin:/usr/bin:/bin
+EnvironmentFile=/etc/taiko-da2/instance.env
+ExecStart=/opt/taiko-da2/current/bin/python -IB -m da2.ops.local_backup --scope taiko-full --system-id ${TAIKO_DA2_SYSTEM_ID} --apply
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/taiko-da2-backup
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=2h

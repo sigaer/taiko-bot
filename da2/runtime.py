@@ -7,7 +7,7 @@ from uuid import UUID
 
 def run_id():
     raw = os.getenv("TAIKO_DA2_RUN_ID")
-    if "TAIKO_DA2_MODE" in os.environ and (not raw or os.environ["TAIKO_DA2_MODE"] != "acceptance"):
+    if "TAIKO_DA2_MODE" in os.environ and (not raw or os.environ["TAIKO_DA2_MODE"] not in ("acceptance", "production")):
         raise RuntimeError("invalid DA2 environment")
     return None if raw is None else str(UUID(raw))
 
@@ -60,7 +60,7 @@ def session(domain, *, readonly=False):
     run = run_id()
     if not run:
         raise RuntimeError("missing PostgreSQL business run")
-    if os.getenv("TAIKO_DA2_MODE") == "acceptance":
+    if os.getenv("TAIKO_DA2_MODE") in ("acceptance", "production"):
         from .ops.production import acceptance
 
         with acceptance(domain) as cur:

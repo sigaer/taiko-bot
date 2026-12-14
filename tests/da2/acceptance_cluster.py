@@ -48,7 +48,7 @@ def main():
         check(os.readlink("/proc/self/ns/" + ns) != os.readlink("/proc/1/ns/" + ns))
     os.umask(0o077)
     for target in ("/run", "/var/lib/systemd"):
-        run("mount", "-t", "tmpfs", "-o", "size=12m,mode=0755", "tmpfs", target)
+        run("mount", "-t", "tmpfs", "-o", "size=32m,mode=0755", "tmpfs", target)
     for config in ("/etc/taiko-runtime.env", "/etc/taiko-viewer.env"):
         if Path(config).exists():
             run("mount", "--bind", "/dev/null", config)
@@ -87,6 +87,9 @@ def main():
         with closing(psycopg2.connect(host=SOCKET, port=PORT, user="taiko_db_admin", dbname=DATABASE)) as conn:
             prepare(conn)
             prepare(conn)
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT system_identifier::text FROM pg_control_system()")
+                cluster_id = cur.fetchone()[0]
             for domain in sorted({d for _, domains in BUDGET.values() for d in domains}):
                 activate(conn, domain, env["TAIKO_DA2_RUN_ID"])
             provision(conn)
@@ -133,6 +136,40 @@ for domain in sys.argv[1:]:
         cur.execute("SELECT current_setting('transaction_read_only')")
         if cur.fetchone() != ('on',): raise ValueError('not read-only')
 """, *domains, env=service)
+            # Independent synthetic credentials and a fresh system ID in the private namespace.
+            service.update(TAIKO_DA2_MODE="production", TAIKO_DA2_SYSTEM_ID=cluster_id)
+            if name == "viewer":
+                probe_args = ["node", "--experimental-strip-types", "--input-type=module", "-e", """
+import {transaction,closePostgres} from './server/infrastructure/da2/connection.ts';
+import {notifications,unread,marks,badges} from './server/infrastructure/da2/social.ts';
+try {
+  for(const domain of process.argv.slice(1)) await transaction(domain,async sql=>{
+    const [state] = await sql`SELECT current_setting('transaction_read_only') AS ro`;
+    if(state.ro !== 'on') throw Error('not read-only');
+  });
+  if ((await notifications(1,10,0)).total || await unread(1) || (await badges([1])).length)
+    throw Error('unexpected fixture');
+  for (const type of ['favorite','thread','post']) if ((await marks(type,1,[1])).size)
+    throw Error('unexpected marks');
+} finally { await closePostgres(); }
+""", *domains]
+            else:
+                probe_args = [sys.executable, "-c", """
+from da2.runtime import session
+import sys
+for domain in sys.argv[1:]:
+    with session(domain) as cur:
+        cur.execute("SELECT current_setting('transaction_read_only')")
+        if cur.fetchone() != ('on',): raise ValueError('not read-only')
+""", *domains]
+            directory = viewer if name == "viewer" else None
+            run(*probe_args, env=service, cwd=directory)
+            rejected = subprocess.run(probe_args, env=dict(service, TAIKO_DA2_SYSTEM_ID="1"),
+                                      cwd=directory, capture_output=True, timeout=15)
+            check(rejected.returncode != 0 and b"system identifier mismatch" in rejected.stderr)
+            if os.getenv("DA2_COLD_ROOT") and name == "worker":
+                from cold_read import probe as read_probe
+                read_probe(service, dest / key, path)
             if os.getenv("DA2_COLD_ROOT") and name in ("bot", "viewer"):
                 from cold_services import probe
                 print(json.dumps(probe(name, service, viewer)), flush=True)
@@ -149,7 +186,7 @@ for domain in sys.argv[1:]:
             with conn, conn.cursor() as cur:
                 cur.execute("SELECT count(*) FROM pg_roles WHERE rolcanlogin AND rolname=ANY(%s)", (list(accounts),))
                 check(cur.fetchone() == (0,))
-        print(json.dumps({"isolated_logins": len(accounts), "fresh_cluster": True, "encrypted": len(BUDGET),
+        print(json.dumps({"isolated_logins": len(accounts), "pin_rejections": len(accounts), "fresh_cluster": True, "encrypted": len(BUDGET),
                           "read_only": sum(len(domains) for _, domains in BUDGET.values())}))
     finally:
         pg("pg_ctl", "-D", "db", "-w", "-m", "fast", "stop")

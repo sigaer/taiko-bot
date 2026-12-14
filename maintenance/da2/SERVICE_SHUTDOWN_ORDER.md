@@ -15,3 +15,5 @@
 5. mains 依次停止 Bot 与 Viewer。freeze 双采样核实 cgroup、进程、监听、可写句柄、应用会话和元数据锁，间隔 30 秒。独立复核事务、MySQL 事件、跨库 SQL、外部写方及共享表。任何未知不得推进到生产切换。
 
 计划脚本拒绝不明单元、反向停止传播、旧定义、失效票据及共享组件异常。不会执行全局 kill、停止 Nginx、停 MySQL、清空队列或清理旧数据。
+
+本轮后续已将维护保护持久化。taiko-da2-pg.service、taiko-da2-backup.timer、taiko-da2-watch.timer 属于独立实例与运维检查，保持运行。不得按名称通配停止。新只读成绩 Worker 的 socket 目前只提供模板，未在生产激活。

@@ -19,3 +19,34 @@
 ## 正式放行输入
 
 delta.reconciliation 须有 window、snapshot_sha256（snapshot.watermarks 原始字节）和完整 domains。各域 inserted、already_verified、quarantined 覆盖所有源记录且隔离数与水位一致。expected_sha256、readback_sha256、partitions_sha256 绑定逐分区清单。differences、unknown、duplicate_effects、dangling、unverified_partitions 必须全为 0。审核人独立核对隔离视图和业务平衡，聚合校验不能替代业务验收。
+
+## 2026-12-14 生产迁移批次
+
+viewer_delta.py 由 root 在隔离 Python 模式运行，使用 --scope taiko-full、--system-id 和 --dry-run。限定已封存 cut-6、旧库只读事务、维护标记、停机检查、指定服务器及仅管理登录。连接到来源后永久降权至 taiko-pg。--apply 只提交 viewer-extension、viewer-core、viewer-native、viewer-vault 迁移分区。逐表 512 行主键分页，先验证全部源表列、主键、行数和原始水位，再逐批 COPY、读回、核摘要。业务应用只接受 source_system 为 runtime 的记录。未决身份和授权保持隔离。
+
+88 张表 113,522 行逐表复核，共 289 批。32 张新增表进入独立实例，分域结果如下。其余分组见下文。此前 28 张脱敏归档不能折算为正式业务适配完成数。
+
+|域|表|批|行|
+|---|---:|---:|---:|
+|Identity|6|10|3010|
+|Community|9|9|166|
+|UGC|2|2|4|
+|Annual|6|8|2029|
+|Admin|3|152|76844|
+|Product|6|6|409|
+
+两次执行后 pg_database_size 均为 66,870,295 字节，首次前 20,397,079 字节。187 个分区无摘要差异。未将迁移数据激活为业务状态。成绩 v15 通过 document_id 引用精确 run、分区、来源和原文摘要，保存观察序、历史、路径、字段掩码与完整扩展字段。当前投影封存、RLS、源字节校验与权限隔离继续生效。
+
+## 17:26 最终源表复核
+
+|迁移分组|源表|源行|目标分区|复核|
+|---|---:|---:|---:|---|
+|viewer-extension|32|82,462|187|按原字段、类型、复合主键分页|
+|viewer-core|27|7,051|34|文档另有 20,949 节点，原始导出行不额外存一份|
+|viewer-native|28|23,966|28|按表事务，最多 512 行一组写入，校验 UTC、UUID、布尔、数值和 JSON 结构|
+|viewer-vault|1|43|1|保留原密码密文，用 systemd-creds 在内存再封装，引用和密文均禁止业务角色读取|
+|合计|88|113,522|250|单独复核 88 个目标表实际行数和恢复库读回摘要|
+
+17:25:06 和 17:26:18 两次一致性事务分别比对 15:50:18 封存水位，pg_database_size 均为 87,825,431 字节。中间一次预检检测到并行隔离测试的 shell 参数，按原规则停止，测试退出后原样重跑。仅统计本次已导入部分，不能据此推算完整生态体积。
+
+production/relations.sql 只返回汇总。账号外键、重复或缺失当前绑定、手动账号引用、同步回执、工单、帖子、目标绑定和密钥引用检查均无缺口。6 条旧 Wahlap 标识不是合法数字 ID，隔离摘要见主机私有目录 quarantine-legacy-binding.sha256。保持待重新验证，禁止把这些记录投影为成绩来源或自动关联。禁止直接使用导入分区登录或发起同步。正式投影后仍须按表、跨域授权和业务副作用重新核对。Hiroba 新密文已验证封装往返，旧业务密钥和真正的第三方登录未做在线验证。

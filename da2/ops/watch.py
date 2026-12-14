@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
+import shutil
 
 from .production import SOCKET, PORT, CLUSTER, DATABASE
 
@@ -40,11 +42,22 @@ def inspect(cur, accounts, quarantine):
     metrics["archive_failure"], metrics["wal_waiting"] = cur.fetchone()
     fs = os.statvfs(DATA)
     metrics["free_pct"] = round(100 * fs.f_bavail / fs.f_blocks, 2)
+    if DATA == "/data/disk/taiko-da2/main":
+        from .local_backup import ROOT, SPOOL, GIB, stored
+        cur.execute("SELECT system_identifier::text FROM pg_control_system()")
+        backup = stored(cur.fetchone()[0])
+        metrics["local_free"] = shutil.disk_usage(ROOT).free
+        metrics["wal_bytes"] = sum(path.stat().st_size for path in SPOOL.iterdir())
+        metrics["backup_age"] = int(time.time() - backup["verified"]) if backup else -1
+        metrics["backup_bytes"] = backup["bytes"] if backup else 0
+        metrics["local_alert"] = (metrics["local_free"] < 10*GIB or metrics["wal_bytes"] >= 4*GIB
+                                  or not 0 <= metrics["backup_age"] <= 26*3600
+                                  or metrics["backup_bytes"] >= 7*GIB)
     return metrics
 
 
 def alarm(m):
-    return (m["clients"] >= m["capacity"] - 28 or m["capacity"] != 112 or m["blocked"] or
+    return (m.get("local_alert", False) or m["clients"] >= m["capacity"] - 28 or m["capacity"] != 112 or m["blocked"] or
             m["long_tx"] or m["idle_tx"] or m["archiving"] != "on" or not m["last_archived_time"]
             or m["archive_failure"] or m["wal_waiting"] >= 2 or m["free_pct"] < 20)
 
@@ -69,7 +82,7 @@ def main():
             or Path(DATA).resolve(strict=True) != Path(DATA)):
         raise ValueError("environment drift")
     with closing(psycopg2.connect(host=SOCKET, port=PORT, dbname=DATABASE, user="taiko_db_admin",
-                                 connect_timeout=4, passfile="/dev/null",
+                                 connect_timeout=4, passfile="/etc/taiko-da2/no-passfile",
                                  options="-c statement_timeout=5000 -c search_path=pg_catalog")) as conn:
         if quarantine:
             with conn, conn.cursor() as cur:

@@ -1,0 +1,9 @@
+[Unit]
+Description=Check Taiko local recovery coverage every 15 minutes
+PartOf=taiko-da2-pg.service
+[Timer]
+OnActiveSec=5min
+OnUnitActiveSec=15min
+AccuracySec=30s
+[Install]
+WantedBy=taiko-da2-pg.service
