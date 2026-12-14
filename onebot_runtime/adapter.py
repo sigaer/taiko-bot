@@ -134,6 +134,11 @@ class Adapter(BaseAdapter):
             while True:
                 data = await websocket.receive()
                 json_data = json.loads(data)
+                if (isinstance(json_data, dict) and json_data.get("post_type") in ("message", "message_sent",
+                                                                                     "notice", "request")
+                        and str(json_data.get("self_id")) != self_id):
+                    log("WARNING", "Discarding event from a different OneBot account")
+                    continue
                 if event := self.json_to_event(json_data):
                     with event_dispatch("onebot_adapter_dispatch"):
                         task = asyncio.create_task(bot.handle_event(event))

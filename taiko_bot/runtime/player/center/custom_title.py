@@ -4,6 +4,7 @@ from taiko_bot.runtime.paths import root as _runtime_root
 
 
 
+import os
 import html
 
 import json
@@ -196,6 +197,11 @@ FROM taiko_custom_titles
 """
 
 def list_custom_titles() -> List[CustomTitleRecord]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime import session
+        with session("catalog", readonly=True) as cursor:
+            cursor.execute(f"{_CUSTOM_TITLE_SELECT} ORDER BY id ASC")
+            return [_row_to_record(row) for row in cursor]
     ensure_custom_title_table()
     db = get_taiko_db_connection()
     cursor = db.cursor()
@@ -211,7 +217,8 @@ def list_custom_titles() -> List[CustomTitleRecord]:
 
 def _load_song_title_map() -> Dict[int, str]:
     try:
-        payload = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
+        from taiko_bot.public_catalog_cache import load_public_json
+        payload = load_public_json(SONG_DATA_PATH)
     except Exception:
         return {}
     result: Dict[int, str] = {}

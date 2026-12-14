@@ -42,7 +42,9 @@ def _index(run, revision):
 class RoutingStore:
     def __init__(self, _directory):
         self.worker = str(uuid4())
-        self.leases = {}
+        self._lease = ExitStack()
+        self._conn = None
+        self._members = set()
 
     def publish(self, role, rows, excluded_groups=(), song_sources=None):
         # The external package can supply path hints. Public song data is read
@@ -93,29 +95,47 @@ class RoutingStore:
                         (run_id(), hashed(key), role))
 
     def membership(self, scope, role, connected=True):
-        # One session advisory lock per connected adapter. PostgreSQL releases
-        # it automatically on process loss; stale membership rows are ignored.
+        # Driver callbacks run serially on the event loop. Keep one PG session
+        # per worker, with a separate session lock for every connected bot.
         key = (run_id(), hashed(scope), role, self.worker)
-        if not connected:
-            lease = self.leases.pop(key, None)
-            if lease:
-                lease.close()
+        if connected:
+            self._members.add(key)
+        else:
+            self._members.discard(key)
+        try:
+            if self._conn is None or self._conn.closed:
+                self._reset()
+                if self._members:
+                    self._conn = self._lease.enter_context(dedicated("control"))
+                    for member in self._members:
+                        self._lock(member, True)
+            elif connected:
+                with active(readonly=True) as cur:
+                    locked = self._connected(cur, key)
+                if not locked:
+                    self._lock(key, True)
+            else:
+                self._lock(key, False)
             with active() as cur:
-                cur.execute("""DELETE FROM control.route_member
-                               WHERE (run_id,scope_hash,role,worker)=(%s,%s,%s,%s)""", key)
-            return
-        if key in self.leases:
-            with active(readonly=True) as cur:
-                if self._connected(cur, key):
-                    return
-            self.leases.pop(key).close()
-        with ExitStack() as stack:
-            conn = stack.enter_context(dedicated("control"))
-            with transaction(conn, 'control') as cur:
-                cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run_id(),))
-                cur.execute("SELECT pg_advisory_lock(hashtextextended(%s,17))", ('/'.join(key),))
-                cur.execute('INSERT INTO control.route_member VALUES(%s,%s,%s,%s) ON CONFLICT DO NOTHING', key)
-            self.leases[key] = stack.pop_all()
+                if connected:
+                    cur.execute('INSERT INTO control.route_member VALUES(%s,%s,%s,%s) ON CONFLICT DO NOTHING', key)
+                else:
+                    cur.execute("""DELETE FROM control.route_member
+                                   WHERE (run_id,scope_hash,role,worker)=(%s,%s,%s,%s)""", key)
+        except Exception:
+            self._reset()
+            raise
+        if not self._members:
+            self._reset()
+
+    def _reset(self):
+        self._conn = None
+        self._lease.close()
+
+    def _lock(self, key, connected):
+        with transaction(self._conn, 'control') as cur:
+            cur.execute("SELECT pg_advisory_lock(hashtextextended(%s,17))" if connected else
+                        "SELECT pg_advisory_unlock(hashtextextended(%s,17))", ('/'.join(key),))
 
     @staticmethod
     def _connected(cur, key):

@@ -26,16 +26,20 @@ def create_app():
     if profile == "center":
         from taiko_bot.runtime.player.center.runtime_env import load_runtime_environment
         load_runtime_environment()
+    from .runtime.message_channels import configure, observe
+    enabled, channels = configure()
     nonebot.init(
+        **channels,
         _env_file=os.environ.get("TAIKO_BOT_ENV_FILE", str(runtime / ".env.prod" if profile == "center" else runtime / ".env")),
         taiko_song_profile=profile,
         taiko_song_public_root=str(runtime),
     )
     driver = nonebot.get_driver()
-    accepting = os.getenv("TAIKO_DA2_MODE") in ("acceptance", "production")
-    if not accepting:
+    if enabled:
         driver.register_adapter(OneBotAdapter)
         driver.register_adapter(QQAdapter)
+        if "TAIKO_DA2_MODE" in os.environ:
+            observe(driver)
     plugins = [
         "feature_handler", "taiko_bot.runtime.public",
         "taiko_bot.runtime.player.entry", "taiko_bot.runtime.community.community_entry",
@@ -48,7 +52,7 @@ def create_app():
         if nonebot.load_plugin(name) is None:
             raise RuntimeError(f"Required Taiko module failed to load: {name}")
     # Registration publishes manifests and renews delivery leases. Keep it out of read-only checks.
-    if profile == "center" and not accepting:
+    if profile == "center" and enabled:
         if 'TAIKO_DA2_RUN_ID' in os.environ:
             from da2.control_routing import install as install_command_routing
         else:

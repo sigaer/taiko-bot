@@ -2,6 +2,7 @@ from __future__ import annotations
 
 
 import re
+from da2.wahlap import UpstreamError
 import os
 
 import threading
@@ -59,9 +60,15 @@ def update_native_wahlap(
             from da2.runtime_score_binding import authorize_native
 
             store = AuthorizedPublicationStore(userdata_root, identity)
+            from da2.wahlap import enabled
+            if enabled():
+                store.repository.wahlap_actor = principal
             with store.exclusive():
                 prove = authorize_native(store, principal)
-                return _acquire(store, prove, include_image, show_all, sync, render)
+                result = _acquire(store, prove, include_image, show_all, sync, render)
+                if not result["ok"] and store.repository.wahlap_actor:
+                    raise UpstreamError(result["message"])
+                return result
         connection = connection_factory()
         cursor = connection.cursor()
         rows, virtual = _read(cursor, principal, locked=False)
@@ -94,8 +101,14 @@ def update_native_wahlap(
                 connection.rollback()
             except Exception:
                 pass
+        if isinstance(error, UpstreamError):
+            raise
         if isinstance(error, NativeWahlapDenied):
             raise
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            import traceback
+            frames = traceback.extract_tb(error.__traceback__)[-5:]
+            print("wahlap failed", type(error).__name__, [(os.path.basename(f.filename), f.lineno) for f in frames])
         raise NativeWahlapUnavailable() from None
     finally:
         if cursor is not None:

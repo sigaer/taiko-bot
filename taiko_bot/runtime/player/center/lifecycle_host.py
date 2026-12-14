@@ -594,11 +594,13 @@ def _execute_taiko_update(
 ) -> Dict[str, Any]:
     if not identity_key:
         return {'ok':False,'message':'请使用自己的当前国服实账号更新。','image':None}
-    from .native_wahlap_update import update_native_wahlap,NativeWahlapDenied
+    from .native_wahlap_update import update_native_wahlap,NativeWahlapDenied,UpstreamError
     try:
         return update_native_wahlap(identity_key,taiko_id,connection_factory=_get_taiko_db_connection,
             userdata_root=Path(os.getenv('TAIKO_USERDATA_DIR') or str(_runtime_root() / 'userdata')),
             include_image=include_changes_image,show_all=show_all_changes)
+    except UpstreamError as error:
+        return {'ok':False,'message':str(error),'image':None}
     except NativeWahlapDenied:
         return {'ok':False,'message':'绑定状态已变化，请查询当前绑定后再更新。','image':None}
     except Exception:
@@ -1480,7 +1482,8 @@ async def _update_typo_rule(event: MessageEvent) -> bool:
         event
     ):
         return False
-    return _is_update_typo_candidate_text(extract_plain_text(event))
+    text = extract_plain_text(event)
+    return not _should_trigger_update_command(text) and _normalize_update_command_text(text) in UPDATE_TYPO_VARIANTS
 
 async def _update_command_rule(event: MessageEvent) -> bool:
     if _is_external_bot_mentioned(event) or _is_update_command_targeting_other_account(

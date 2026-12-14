@@ -32,12 +32,11 @@ def _select_search_player(players, user_id):
 
 def getUserData(user_id, *, publication_store=None):
     if "TAIKO_DA2_RUN_ID" in os.environ:
-        # This runtime is an offline laboratory. Never open the production
-        # cookie file or contact a live provider from an isolated run.
-        raise PublicationError("Live Wahlap access is disabled for offline runs")
-    with open(os.getenv("TAIKO_WAHLAP_CONFIG_PATH") or str(_runtime_root() / 'config.json'), "r") as f:
-        config = json.load(f)
-    AUTHORIZATION = config["cookie"]
+        from da2.wahlap import authorization
+        AUTHORIZATION = authorization(publication_store, user_id)
+    else:
+        with open(os.getenv("TAIKO_WAHLAP_CONFIG_PATH") or str(_runtime_root() / 'config.json'), "r") as f:
+            AUTHORIZATION = json.load(f)["cookie"]
     url = "https://wl-taiko.wahlap.net/api/user/all/songs"
     data = {
         "page": 1,
@@ -58,23 +57,33 @@ def getUserData(user_id, *, publication_store=None):
     dojo_score_url = f"https://wl-taiko.wahlap.net/api/game/dojo/score/{user_id}"
 
     with ThreadPoolExecutor(max_workers=4) as executor:
-        song_future = executor.submit(requests.post, url, json=data, headers=headers, timeout=(5, 30))
+        song_future = executor.submit(requests.post, url, json=data, headers=headers, timeout=(5, 30), allow_redirects=False)
         search_future = executor.submit(
-            requests.post, search_url, json=search_data, headers=headers, timeout=(5, 30)
+            requests.post, search_url, json=search_data, headers=headers, timeout=(5, 30), allow_redirects=False
         )
-        profile_future = executor.submit(requests.get, profile_url, headers=headers, timeout=(5, 30))
-        dojo_future = executor.submit(requests.get, dojo_score_url, headers=headers, timeout=(5, 30))
+        profile_future = executor.submit(requests.get, profile_url, headers=headers, timeout=(5, 30), allow_redirects=False)
+        dojo_future = executor.submit(requests.get, dojo_score_url, headers=headers, timeout=(5, 30), allow_redirects=False)
         song_response = song_future.result()
         search_response = search_future.result()
         prof_response = profile_future.result()
         dojo_response = dojo_future.result()
 
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.wahlap import UpstreamError
+        statuses = [r.status_code for r in (song_response, search_response, prof_response, dojo_response)]
+        print("wahlap responses", statuses, flush=True)
+        if any(code in (401, 403) for code in statuses):
+            raise UpstreamError("Wahlap 登录凭据被拒绝，本次成绩未更新。")
+        if any(code not in (200, 201) for code in statuses):
+            raise UpstreamError("Wahlap 上游暂不可用，本次成绩未更新。")
     if song_response.status_code not in [200, 201]:
         return -1
     res = song_response.json()
     if res["message"] == "用户不存在":
         return 404
     song_list = res["data"]["playedRecords"]["scoreInfo"]
+    if not isinstance(song_list, list):
+        raise PublicationError("Missing upstream records")
     for song in song_list:
         try:
             del song["song_detail"]

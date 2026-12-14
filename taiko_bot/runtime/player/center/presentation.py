@@ -1,6 +1,6 @@
 from io import BytesIO
 
-import json
+from taiko_bot.public_catalog_cache import load_public_json, revision
 
 import math
 
@@ -181,14 +181,20 @@ def _load_note_count_map() -> Dict[Tuple[int, int], int]:
     cache = getattr(_load_note_count_map, "_cache", None)
     mapping: Dict[Tuple[int, int], int] = {}
     rating_path = Path(RATING_DB_PATH)
-    if not rating_path.exists():
+    song_data_path = ROOT_DIR / "songs" / "song_data.json"
+    try:
+        mtime_ns = revision(rating_path)
+    except FileNotFoundError:
         return mapping
-    mtime_ns = rating_path.stat().st_mtime_ns
+    try:
+        songs_revision = revision(song_data_path)
+    except FileNotFoundError:
+        songs_revision = None
+    mtime_ns = (mtime_ns, songs_revision)
     if cache and cache.get("mtime_ns") == mtime_ns:
         return cache["mapping"]
 
-    with rating_path.open("r", encoding="utf-8") as f:
-        payload = json.load(f)
+    payload = load_public_json(rating_path)
     songs = payload.get("songs", {})
     items = songs.values() if isinstance(songs, dict) else songs
     for item in items:
@@ -206,10 +212,9 @@ def _load_note_count_map() -> Dict[Tuple[int, int], int]:
         if combo > mapping.get(key, 0):
             mapping[key] = combo
 
-    song_data_path = ROOT_DIR / "songs" / "song_data.json"
-    if song_data_path.exists():
+    if songs_revision is not None:
         try:
-            song_rows = json.loads(song_data_path.read_text(encoding="utf-8"))
+            song_rows = load_public_json(song_data_path)
         except Exception:
             song_rows = []
         for song in song_rows:
@@ -284,17 +289,15 @@ def _collect_entries_for_song(
 
 
 def _load_rating_song_index(path: str = RATING_DB_PATH) -> dict:
-    if not os.path.exists(path):
-        return {}
     try:
-        mtime = os.path.getmtime(path)
-    except Exception:
-        mtime = None
+        mtime = revision(path)
+    except FileNotFoundError:
+        return {}
     cached = _RATING_INDEX_CACHE
     if cached.get("mtime") == mtime and cached.get("index"):
         return cached["index"]
 
-    payload = json.load(open(path, "r", encoding="utf-8"))
+    payload = load_public_json(path)
     songs = payload.get("songs", {})
     const_map = (payload.get("const_table") or {}).get("const_to_score") or {}
     index = {}
@@ -476,8 +479,7 @@ def prepare_score_presentation(
     user_data = current["songs"]
 
     # --- 载入歌曲数据库（曲名/定数/BPM等）---
-    with open(db_path_obj, "r", encoding="utf-8") as f:
-        db_data = json.load(f)
+    db_data = load_public_json(db_path_obj)
 
     # 找该曲的静态信息
     song_data = {}

@@ -1,10 +1,9 @@
-import json
 from fuzzywuzzy import fuzz
 from sakura_taiko_core.chart import identity
 from taiko_application.query import SongQueryContext
 from .config import profile, root
 from .resolve import resolve_query
-from .catalog import catalog_request, get_snapshot
+from .catalog import dataset, catalog_request, get_snapshot
 from .dojo_query import parse_dojo_song_reference, query_dojo_song
 
 
@@ -55,7 +54,7 @@ def aliases(song_id):
         from .client_provider import is_song_id_publicly_visible
         if not is_song_id_publicly_visible(song_id):
             return '', []
-    payload = json.loads((root()/'songs/song_alias.json').read_text(encoding='utf-8'))
+    payload = dataset(root()/'songs/song_alias.json')
     if profile() == 'client':
         for entry in payload:
             if str(entry.get('id')) == str(song_id):
@@ -64,7 +63,7 @@ def aliases(song_id):
     from taiko_application.query import query_aliases
     by_id, by_title = {}, {}
     if isinstance(payload, list):
-        songs = json.loads((root()/'songs/song_data.json').read_text(encoding='utf-8'))
+        songs = dataset(root()/'songs/song_data.json')
         _, by_id, by_title = identity.build_group_maps(songs)
     title, values, _ = query_aliases(SongQueryContext(songs=(), aliases=payload,
         groups_by_id=by_id, groups_by_title=by_title, similarity=lambda a,b:0,
@@ -76,22 +75,21 @@ def position(song_id):
     if profile() == 'center':
         from taiko_bot.song_positions import INDEX_NAME, find_position, load_index
         payload = load_index(root() / 'songs' / INDEX_NAME)
-        rows = json.loads((root() / 'songs/song_data.json').read_text(encoding='utf-8'))
+        rows = dataset(root() / 'songs/song_data.json')
         row = next((row for row in rows if row.get('id') == int(song_id)), None)
         if row is None:
             return None
         title = row.get('song_name') or row.get('song_name_jp') or f'ID{song_id}'
         return find_position(payload, int(song_id), title)
     from sakura_taiko_core.chart import position as core
-    rows = json.loads((root()/'songs/song_data.json').read_text(encoding='utf-8'))
+    rows = dataset(root()/'songs/song_data.json')
     options = {'profile': 'position-client-20261010'} if profile() == 'client' else {}
     catalog = core.build_song_catalog(rows, **options)
     return core.get_song_position_by_id(song_id, catalog=catalog, **options)
 
 
 def note_counts():
-    with (root()/'songs/tja_note_counts.json').open('r') as handle:
-        return json.load(handle)
+    return dataset(root() / 'songs/tja_note_counts.json')
 
 
 def alias_assets_ready():

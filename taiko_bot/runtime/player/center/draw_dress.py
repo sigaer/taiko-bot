@@ -362,10 +362,11 @@ def _get_font_by_path(path: Path, size_px: int) -> ImageFont.ImageFont:
 @lru_cache(maxsize=1)
 def _load_song_title_map() -> Dict[int, str]:
     title_map: Dict[int, str] = {}
-    if not SONG_DATA_PATH.exists():
+    from taiko_bot.public_catalog_cache import load_public_json
+    try:
+        data = load_public_json(SONG_DATA_PATH)
+    except FileNotFoundError:
         return title_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
     if not isinstance(data, list):
         return title_map
     for row in data:
@@ -382,10 +383,11 @@ def _load_song_title_map() -> Dict[int, str]:
 @lru_cache(maxsize=1)
 def _load_song_display_map() -> Dict[int, Dict[str, Any]]:
     song_map: Dict[int, Dict[str, Any]] = {}
-    if not SONG_DATA_PATH.exists():
+    from taiko_bot.public_catalog_cache import load_public_json
+    try:
+        data = load_public_json(SONG_DATA_PATH)
+    except FileNotFoundError:
         return song_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
     if not isinstance(data, list):
         return song_map
     for row in data:
@@ -609,11 +611,8 @@ def _combined_low_miss_count(entry: Dict[str, Any]) -> int:
 
 @lru_cache(maxsize=1)
 def _load_dojo_grade_display_map(version: str = "2026") -> Dict[int, Dict[str, Any]]:
-    payload = json.loads(
-        (ROOT_DIR / "songs" / f"grade_dojo_nijiiro_{version}_simple.json").read_text(
-            encoding="utf-8"
-        )
-    )
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(ROOT_DIR / "songs" / f"grade_dojo_nijiiro_{version}_simple.json")
     return {
         idx + 1: grade
         for idx, grade in enumerate(payload.get("grades") or [])

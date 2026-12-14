@@ -1,0 +1,12 @@
+[Unit]
+Description=Taiko login credential renewal from Miku
+ConditionPathExists=/etc/taiko-da2/internal.env
+[Socket]
+ListenStream=/run/taiko-da2-login.sock
+SocketUser=root
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

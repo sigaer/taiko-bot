@@ -682,6 +682,10 @@ async def song_rank_handle(event: MessageEvent):
 
 @summary.handle()
 async def summary_handle(event: MessageEvent, matcher: Matcher):
+    import os
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        await _finish_text_reply(matcher, event, "虹2025报告已下线。")
+        return
     await handle_summary(matcher, event, render_summary=render_summary)
 
 twso.append_handler(query_access.twso_handle)

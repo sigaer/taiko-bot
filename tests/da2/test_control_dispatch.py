@@ -132,7 +132,12 @@ def test_router_reconnect_and_duplicate_claims(commands, tmp_path):
         assert store.available('adapter', 'taiko') == {'taiko', 'maimai'}
         assert store.available('adapter', 'taiko', ['excluded']) == {'taiko'}
         assert store.available('unrelated', 'taiko') == {'taiko'}
-        next(iter(peer.leases.values())).close()
+        for n in range(24):
+            peer.membership(f'peer-{n}', 'maimai')
+        for n in range(24):
+            peer.membership(f'peer-{n}', 'maimai', False)
+        assert store.available('adapter', 'taiko') == {'taiko', 'maimai'}
+        peer._reset()
         with ThreadPoolExecutor(max_workers=3) as pool:
             assert all(result == {'taiko'} for result in
                        pool.map(lambda _: store.available('adapter', 'taiko'), range(3)))

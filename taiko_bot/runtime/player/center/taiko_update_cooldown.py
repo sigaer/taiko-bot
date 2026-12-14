@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 
+import os
 import threading
 
 import time
@@ -19,6 +20,9 @@ def try_acquire_taiko_update_slot(taiko_id: str) -> bool:
     if not normalized_id:
         return True
 
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.wahlap import reserve
+        return reserve(normalized_id, TAIKO_UPDATE_COOLDOWN_SECONDS)
     now = time.monotonic()
     with _lock:
         expired_before = now - TAIKO_UPDATE_COOLDOWN_SECONDS

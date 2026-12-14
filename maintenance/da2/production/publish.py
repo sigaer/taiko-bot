@@ -32,6 +32,8 @@ def render(key, original):
     line = 'server_name ' + host + ';'
     if original.count(line) != count:
         raise RuntimeError('Vhost changed')
+    if key == 'upload' and Path('/run/taiko-da2-login.sock').is_socket():
+        return original
     if key in ('upload','sakura'):
         return original.replace(line, line + '\n' + (EDGE / (key+'.inc')).read_text())
     if key == 'forum':
@@ -52,7 +54,7 @@ def switch():
     if SOCKET in viewer.read_text():
         if any('taiko_da2_closed' in (BASE/SITES[k][0]).read_text() for k in ('viewer','forum')):
             raise RuntimeError('Unexpected maintenance rule')
-        if any('taiko_da2_closed' not in (BASE/SITES[k][0]).read_text() for k in ('upload','sakura')):
+        if 'taiko_da2_closed' not in (BASE/SITES['sakura'][0]).read_text():
             raise RuntimeError('Missing legacy edge guard')
         run(NGINX, '-t', '-c', CONF)
         return
@@ -119,6 +121,78 @@ def deploy_patch():
         raise
 
 
+def login_edge():
+    import http.client
+    for name in ('taiko-da2-login.socket','taiko-da2-login@.service'):
+        run('install','-m644',str(HERE/name),'/etc/systemd/system/')
+    run('systemctl','daemon-reload')
+    run('systemctl','enable','--now','taiko-da2-login.socket')
+    conn = http.client.HTTPConnection('127.0.0.1', 5225, timeout=5)
+    try:
+        conn.request('POST','/uploadTaikoLogin',body=b'{}',headers={'Content-Type':'application/json'})
+        if conn.getresponse().status != 400:
+            raise RuntimeError('Miku credential endpoint not ready')
+    finally:
+        conn.close()
+    site = BASE / SITES['upload'][0]
+    before = site.read_text()
+    if 'taiko_da2_closed' not in before:
+        return
+    guard = (EDGE/'upload.inc').read_text()
+    if before.count(guard) != 1:
+        raise RuntimeError('unrecognized upload maintenance guard')
+    prior = Path(tempfile.mkdtemp(prefix='taiko-login-edge-',dir='/root'))/site.name
+    shutil.copy2(site,prior)
+    try:
+        tmp = site.with_suffix('.taiko-new')
+        shutil.copy2(site,tmp)
+        tmp.write_text(before.replace(guard,''))
+        tmp.replace(site)
+        run(NGINX,'-t','-c',CONF)
+        run(NGINX,'-c',CONF,'-s','reload')
+    except BaseException:
+        shutil.copy2(prior,site)
+        raise
+
+
+def message_edge():
+    ws = BASE / 'taiko-onebot.conf'
+    changed = {}
+    for site in ('viewer', 'forum'):
+        path = BASE / SITES[site][0]
+        text = path.read_text()
+        updated = text.replace('alias /home/sigaer/taiko/output/qq_markdown_cache/;',
+                               'alias /var/cache/taiko-da2-qq/;')
+        if 'alias /var/cache/taiko-da2-qq/;' not in updated:
+            raise RuntimeError('unrecognized QQ image alias')
+        if text != updated:
+            changed[path] = updated
+    if not ws.exists() or ws.read_text() != (HERE / ws.name).read_text():
+        if ws.exists() and '$taiko_onebot_allowed' not in ws.read_text():
+            raise RuntimeError('unrelated OneBot listener')
+        changed[ws] = (HERE / ws.name).read_text()
+    if not changed:
+        return
+    prior = Path(tempfile.mkdtemp(prefix='taiko-message-edge-', dir='/root'))
+    try:
+        for path, body in changed.items():
+            tmp = path.with_suffix('.taiko-new')
+            if path.exists():
+                shutil.copy2(path, prior/path.name)
+                shutil.copy2(path, tmp)
+            tmp.write_text(body)
+            tmp.replace(path)
+        run(NGINX, '-t', '-c', CONF)
+        run(NGINX, '-c', CONF, '-s', 'reload')
+    except BaseException:
+        for path in changed:
+            if (prior/path.name).exists():
+                shutil.copy2(prior/path.name, path)
+            elif path == ws and path.exists() and path.read_text() == changed[path]:
+                path.unlink()
+        raise
+
+
 def bot_runtime():
     # -I subprocesses do not inherit sys.path from the parent launcher.
     env = ROOT.parent / 'bot-env'
@@ -144,6 +218,11 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
+        verify(ROOT.parent/'bot-0.47.1-c8782fd6e8/bot', ['.'], 'c8782fd6e85ea0b38c0c168734c06138eae59855f40bd55928fb7acfe056b568')
+        for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
+                     '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
+            if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
+                raise RuntimeError('invalid message credentials')
         bot_runtime()
         path=Path('/etc/systemd/system/taiko-da2@bot.service.d/bot-business.conf')
         if not path.exists() or path.read_bytes()!=(HERE/path.name).read_bytes():
@@ -151,6 +230,18 @@ def main():
             run('systemctl','daemon-reload')
             run('systemctl','restart','taiko-da2@bot.service')
             run('systemctl','start','taiko-da2-internal.target')
+        import socket
+        import time
+        for _ in range(60):
+            try:
+                with socket.create_connection(('127.0.0.1', 37563), timeout=1):
+                    break
+            except OSError:
+                time.sleep(.5)
+        else:
+            raise RuntimeError('message transport did not start')
+        message_edge()
+        login_edge()
         for task in ('catalog','practice'):
             for ext in ('timer','service'):
                 run('install','-m644',str(HERE/f'taiko-da2-{task}.{ext}'),'/etc/systemd/system/')

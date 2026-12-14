@@ -157,6 +157,9 @@ def load_title_catalog_cache(*, cache_path: Path = TITLE_API_CACHE_PATH) -> List
 
 
 def _catalog_version() -> tuple:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2 import catalog
+        return catalog.stamp(TITLE_API_CACHE_PATH)
     try:
         stat = TITLE_API_CACHE_PATH.stat()
         return (stat.st_ino, stat.st_mtime_ns, stat.st_size)
@@ -166,11 +169,16 @@ def _catalog_version() -> tuple:
 
 @lru_cache(maxsize=1)
 def _load_catalog_generation(version: tuple) -> Tuple[Dict[str, Any], ...]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2 import catalog
+        return tuple(_deserialize_title_catalog(catalog.read(TITLE_API_CACHE_PATH)))
     return tuple(load_title_catalog_cache(cache_path=TITLE_API_CACHE_PATH))
 
 
 def load_title_catalog_items() -> Tuple[Dict[str, Any], ...]:
     global _next_refresh_attempt
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        return _load_catalog_generation(_catalog_version())
     with _refresh_lock:
         now = time.monotonic()
         version = _catalog_version()

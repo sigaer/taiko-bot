@@ -27,6 +27,8 @@ class PublicationMonitor:
         self.players = {}
         self.tasks = {}
         self.dirty = set()
+        # Reserve pool capacity for incoming commands during startup replay.
+        self.catchup_limit = asyncio.Semaphore(2) if self.postgres else None
         self.queue = PrecomputeQueue(partial(prepare_latest, self.root, self.userdata, self.songs))
 
     async def start(self):
@@ -87,7 +89,12 @@ class PublicationMonitor:
             while player in self.dirty:
                 self.dirty.remove(player)
                 try:
-                    version = await asyncio.to_thread(catch_up, self.root, self.userdata, self.songs, player)
+                    work = partial(catch_up, self.root, self.userdata, self.songs, player)
+                    if self.catchup_limit is None:
+                        version = await asyncio.to_thread(work)
+                    else:
+                        async with self.catchup_limit:
+                            version = await asyncio.to_thread(work)
                     if version is not None:
                         self.queue.submit(player, version)
                 except Exception as error:

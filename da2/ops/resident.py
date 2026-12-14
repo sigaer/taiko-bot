@@ -1,4 +1,4 @@
-"""Internal runtime. No upstream, delivery or maintenance process is started here."""
+"""Pinned services. Only the live message process can use the host network."""
 import os
 import pwd
 import signal
@@ -10,10 +10,11 @@ from .production import acceptance, settings, target, DATABASE
 
 def check_identity(service):
     role, run, _, pin = settings()
+    live = service == "bot" and os.getenv("TAIKO_MESSAGE_MODE") == "live"
     if (role != service or not pin or target() != DATABASE or os.geteuid() != pwd.getpwnam("taiko-" + role).pw_uid
             or os.environ.get("TAIKO_DA2_INTERNAL_RUN") != run or os.environ.get("HOST") != "127.0.0.1"
             or os.access("/home/sigaer", os.X_OK) or os.access("/run/mysqld", os.X_OK)
-            or set(os.listdir("/sys/class/net")) != {"lo"}):
+            or (not live and set(os.listdir("/sys/class/net")) != {"lo"})):
         raise RuntimeError("invalid internal service boundary")
 
 

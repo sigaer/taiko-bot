@@ -40,14 +40,28 @@ class CatalogSnapshot:
             groups_by_title={}, similarity=similarity, query=text, index=self.index, **options))
 
 
+def dataset(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.read(path)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def _signature(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.stamp(path)
     st = path.stat()
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
 def _read(path):
     # Keep only the two public JSON payloads temporarily, never private files.
-    data = path.read_bytes()
+    from da2 import catalog
+    if catalog.enabled(path):
+        data = json.dumps(catalog.read(path), ensure_ascii=False).encode()
+    else:
+        data = path.read_bytes()
     return data, hashlib.sha256(data).hexdigest()
 
 

@@ -8,7 +8,7 @@ from sakura_taiko_core.score import dojo as domain_dojo
 
 from sakura_taiko_core.score.dojo import LEVEL_MARK_TO_ICON, _safe_int, _safe_optional_int, level_mark_to_icon, _normalize_song_metrics
 
-import json
+from taiko_bot.public_catalog_cache import load_public_json
 
 from functools import lru_cache
 
@@ -22,7 +22,7 @@ GRADE_CONFIG_PATH = BASE / "songs" / "grade_dojo_nijiiro_2025_simple.json"
 
 @lru_cache(maxsize=1)
 def load_grade_order() -> List[str]:
-    payload = json.loads(GRADE_CONFIG_PATH.read_text(encoding="utf-8"))
+    payload = load_public_json(GRADE_CONFIG_PATH)
     return [str(grade.get("grade") or "").strip() for grade in payload.get("grades") or []]
 
 @lru_cache(maxsize=1)
