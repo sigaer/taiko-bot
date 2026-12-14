@@ -1,9 +1,11 @@
 """Disposable acceptance cluster in a private mount/network namespace. No production endpoint."""
 import argparse
+import hashlib
 from contextlib import closing
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,6 +67,7 @@ def main():
     bin_dir = Path(os.environ["DA2_PG_BIN"]).resolve(strict=True)
     root = Path(tempfile.mkdtemp(prefix="da2-acceptance.", dir="/var/tmp"))
     os.chown(root, uid, uid)
+    allocated = root.stat()
     viewer = Path(os.environ["DA2_VIEWER_ROOT"]).resolve(strict=True)
     env = {k: os.environ[k] for k in ("PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE") if k in os.environ}
     env.update(TAIKO_DA2_MODE="acceptance", TAIKO_DA2_RUN_ID=str(uuid4()), NODE_ENV="production")
@@ -150,6 +153,22 @@ for domain in sys.argv[1:]:
                           "read_only": sum(len(domains) for _, domains in BUDGET.values())}))
     finally:
         pg("pg_ctl", "-D", "db", "-w", "-m", "fast", "stop")
+    # Reaching here means every probe and the clean stop succeeded. Preserve failed runs.
+    check(root.resolve(strict=True) == root and root.parent == Path("/var/tmp"))
+    check(os.path.samestat(allocated, root.lstat()) and root.stat().st_uid == uid)
+    check(not (root / "db/postmaster.pid").exists() and shutil.rmtree.avoids_symlink_attacks)
+    check(not any((root / "db/pg_tblspc").iterdir()))
+    digest = hashlib.sha256()
+    for item in sorted(root.rglob("*")):
+        check(not item.is_symlink() and not item.is_mount())
+        if item.is_file():
+            with item.open("rb") as stream:
+                digest.update(str(item.relative_to(root)).encode() + b"\0" +
+                              hashlib.file_digest(stream, "sha256").digest())
+    size = int(subprocess.check_output(["du", "-sB1", root]).split()[0])
+    print(json.dumps(dict(path=str(root), bytes=size, sha256=digest.hexdigest(),
+                          reason="Owner DA2 Storage item 8, verified synthetic acceptance")), flush=True)
+    shutil.rmtree(root)
 
 
 if __name__ == "__main__":
