@@ -101,6 +101,7 @@ def prepare(conn, apply):
         require(cur.fetchone() == (0, 0, 0))
         cur.execute((PROD / "business.sql").read_text())
         cur.execute((PROD / "song_locks.sql").read_text())
+        cur.execute((PROD / "traffic.sql").read_text())
         cur.execute((PROD / "delivery_receipt.sql").read_text())
         print("pending publications 0, unresolved receipts 0, app contracts valid")
     if not apply:
