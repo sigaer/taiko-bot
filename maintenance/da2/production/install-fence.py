@@ -14,7 +14,7 @@ BASE = Path('/etc/systemd/system')
 def install():
     require(sys.flags.isolated and os.geteuid() == 0 and sys.argv[1:] == ['--apply'], 'usage')
     require(all(Path('/etc/taiko-da2', p).is_file() for p in ('maintenance', 'accepted-run.env')), 'closed scope')
-    units = [u for u in ORDER + WATCH if not u.startswith('taiko-da2-')]
+    units = [u for u in ORDER + WATCH if not u.startswith(("taiko-da2-", "taiko-da2@"))]
     require(len(units) == 15, 'unexpected unit list')
     for unit in units:
         target = BASE / (unit + '.d')
