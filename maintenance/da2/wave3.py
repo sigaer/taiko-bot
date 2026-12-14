@@ -20,12 +20,13 @@ def require(value):
         raise ValueError("Wave 3 guard")
 
 
-def admin(*, isolated=False):
+def admin(*, isolated=False, wave5=False):
     import psycopg2
     from da2.ops.production import DATABASE, PORT, SOCKET
     from da2.ops.watch import DATA
 
-    database = "taiko_da2_wave4" if isolated else DATABASE
+    require(not wave5 or isolated)
+    database = "taiko_da2_wave5" if wave5 else "taiko_da2_wave4" if isolated else DATABASE
     account = pwd.getpwnam("taiko-pg")
     gid = os.getegid()
     try:
@@ -62,7 +63,19 @@ def main():
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")
     parser.add_argument(
-        "action", choices=["score", "growth", "viewer", "catalog", "compute", "verify", "gate", "receipts", "wave4"]
+        "action",
+        choices=[
+            "score",
+            "growth",
+            "viewer",
+            "catalog",
+            "compute",
+            "verify",
+            "gate",
+            "receipts",
+            "wave4",
+            "wave5",
+        ],
     )
     parser.add_argument(
         "--services",
@@ -72,7 +85,7 @@ def main():
     )
     parser.add_argument("--step")
     args = parser.parse_args()
-    require(bool(args.step) == (args.action == "wave4"))
+    require(bool(args.step) == (args.action in ("wave4", "wave5")))
     require(sys.flags.isolated and os.geteuid() == 0 and os.getuid() == 0)
     require(not any(k.startswith(("PG", "TAIKO_", "DA2_")) for k in os.environ))
     require(Path("/etc/taiko-da2/maintenance").is_file())
@@ -105,9 +118,15 @@ def main():
                 require(cur.fetchone() == (None,))
         import importlib
 
+        if args.action == "wave5":
+            require(not args.services)
+            from wave5 import execute
+
+            return execute(conn, args.step, args.apply)
         if args.action == "wave4":
             require(not args.services)
             from wave4 import execute
+
             return execute(conn, args.step, args.apply)
         module = importlib.import_module("wave3_" + args.action)
         if args.action == "gate":

@@ -31,7 +31,7 @@ def replace(conn, before, after):
     time.sleep(0.3)
 
 
-def command(name, cold=False, bridge=False, *, case=None):
+def command(name, cold=False, bridge=False, *, case=None, asset=None):
     stem = "da2-" + name
     unit = "wave3-" + name + "-" + uuid4().hex
     root = "/tmp/da2"
@@ -73,7 +73,56 @@ def command(name, cold=False, bridge=False, *, case=None):
     python = ["/opt/taiko-da2/current/bin/python", "-IBu"]
     if name == "sync" and not case:
         env.append("TAIKO_DA2_PROBE=rollback")
-    if case:
+    if case and case.startswith("w5-"):
+        from wave5 import BASE as trial, RUN as run, SECRET, STEPS
+
+        require(STEPS[case] == name)
+        props.remove("EnvironmentFile=" + str(ENV))
+        unit = "wave5-" + name + "-" + uuid4().hex
+        env.extend(
+            [
+                "TAIKO_DA2_WRITE_TRIAL=wave5",
+                "TAIKO_DA2_RUN_ID=" + run,
+                "DA2_CASE=" + case,
+                "TAIKO_RUNTIME_ENV_FILE=/dev/null",
+                "OPENBLAS_NUM_THREADS=1",
+            ]
+        )
+        if name == "viewer":
+            env.append("TAIKO_OPEN_RESOURCE_DIR=/run/taiko-public/packages")
+            for name in (
+                "core-assets",
+                "cover-assets",
+                "dress-assets",
+                "nameplate-assets",
+                "fumens-assets",
+                "fumens-renamed",
+                "assets",
+            ):
+                file = "taiko-bot-" + name + ".zip"
+                props.append(
+                    "BindReadOnlyPaths=/home/sigaer/taiko-open-resources/"
+                    + file
+                    + ":/run/taiko-public/packages/"
+                    + file
+                )
+            source = "/home/sigaer/git/ESE_autosync"
+            if case == "w5-sample":
+                require(asset is not None and asset.parent == SECRET.parent and asset.resolve() == asset)
+                source = str(asset)
+            props.extend(
+                [
+                    "LoadCredential=qa-password:" + str(SECRET),
+                    "BindReadOnlyPaths=" + source + ":/run/taiko-public/ese",
+                    "BindReadOnlyPaths=/home/sigaer/taiko/assets/catalog_sources/ourtaiko:/run/taiko-public/ourtaiko",
+                    "InaccessiblePaths=-/run/taiko-public/ese/.git",
+                ]
+            )
+
+            cmd = ["/usr/bin/python3", "-IBu", str(trial / "ops/wave5_browser.py")]
+        else:
+            cmd = python + [str(trial / "ops/wave5_jobs.py")]
+    elif case:
         from wave4 import BASE as trial, RUN as run, SECRET
 
         props.remove("EnvironmentFile=" + str(ENV))

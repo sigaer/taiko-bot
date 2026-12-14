@@ -41,6 +41,12 @@ def settings():
 def target():
     if "TAIKO_DA2_WRITE_TRIAL" not in os.environ:
         return DATABASE
+    if os.environ["TAIKO_DA2_WRITE_TRIAL"]=="wave5":
+        if (os.environ.get("TAIKO_DA2_RUN_ID")!="b19487b5-992e-466c-8851-c7fab839db21"
+                or os.environ.get("TAIKO_DA2_MODE")!="production"
+                or os.environ.get("HOST")!="127.0.0.1"):
+            raise ValueError("invalid service trial")
+        return "taiko_da2_wave5"
     if (os.environ["TAIKO_DA2_WRITE_TRIAL"] != "wave4" or os.environ.get("TAIKO_DA2_MODE") != "production"
             or os.environ.get("TAIKO_DA2_RUN_ID") != "e417d258-bd3e-47da-8b61-2bb15e43e03b"):
         raise ValueError("invalid isolated write target")

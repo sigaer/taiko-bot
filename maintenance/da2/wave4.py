@@ -20,23 +20,30 @@ SECRET = Path("/run/taiko-da2-wave4/password")
 ROLES = ["taiko_" + s for s in BUDGET]
 
 
-def create(live):
+def trial_scope(wave5):
+    if wave5:
+        from wave5 import DB as db, RUN as run, SECRET as secret
+
+        return db, run, secret, "wave5"
+    return DB, RUN, SECRET, "wave4"
+
+
+def create(live, *, wave5=False):
+    db, run, _, label = trial_scope(wave5)
     with live, live.cursor() as cur:
-        cur.execute("SELECT datname FROM pg_database WHERE datname=%s", (DB,))
+        cur.execute("SELECT datname FROM pg_database WHERE datname=%s", (db,))
         exists = cur.fetchone()
     if not exists:
         live.autocommit = True
         try:
             with live.cursor() as cur:
-                cur.execute("CREATE DATABASE taiko_da2_wave4 TEMPLATE template0")
-                cur.execute("REVOKE ALL ON DATABASE taiko_da2_wave4 FROM PUBLIC")
-                cur.execute(
-                    "COMMENT ON DATABASE taiko_da2_wave4 IS 'wave4/e417d258-bd3e-47da-8b61-2bb15e43e03b'"
-                )
+                cur.execute(f"CREATE DATABASE {db} TEMPLATE template0")
+                cur.execute(f"REVOKE ALL ON DATABASE {db} FROM PUBLIC")
+                cur.execute(f"COMMENT ON DATABASE {db} IS %s", (label + "/" + run,))
         finally:
             live.autocommit = False
-    with closing(admin(isolated=True)) as qa, qa, qa.cursor() as cur:
-        marker(cur)
+    with closing(admin(isolated=True, wave5=wave5)) as qa, qa, qa.cursor() as cur:
+        marker(cur, wave5=wave5)
         cur.execute("SELECT to_regnamespace('da2_endpoint')")
         if cur.fetchone()[0]:
             return
@@ -52,23 +59,25 @@ def create(live):
             ).stdout
 
         ddl = cmd("pg_dump", ["--schema-only", "--no-comments", "-d", "taiko_da2"])
-        cmd("psql", ["-X", "--single-transaction", "-v", "ON_ERROR_STOP=1", "-d", DB], ddl)
+        cmd("psql", ["-X", "--single-transaction", "-v", "ON_ERROR_STOP=1", "-d", db], ddl)
         print("schema only", hashlib.sha256(ddl).hexdigest())
 
 
-def marker(cur):
+def marker(cur, *, wave5=False):
+    db, run, _, label = trial_scope(wave5)
     cur.execute("""SELECT current_database(),shobj_description(oid,'pg_database') FROM pg_database
         WHERE datname=current_database()""")
-    require(cur.fetchone() == (DB, "wave4/" + RUN))
+    require(cur.fetchone() == (db, label + "/" + run))
 
 
-def seed(live, qa):
+def seed(live, qa, *, wave5=False):
+    db, run, secret, label = trial_scope(wave5)
     with qa, qa.cursor() as c:
-        marker(c)
+        marker(c, wave5=wave5)
         c.execute("SELECT login,run_id FROM da2_endpoint.business_grant")
         prior = dict(c)
         if prior:
-            require(prior == {r: RUN for r in ROLES})
+            require(prior == {r: run for r in ROLES})
             return
     with live, live.cursor() as src, qa, qa.cursor() as c:
         src.execute("SET TRANSACTION READ ONLY")
@@ -83,7 +92,7 @@ def seed(live, qa):
                 require(names[0] == "run_id" and all(n.isidentifier() for n in names))
                 columns = ",".join('"' + n + '"' for n in names[1:])
                 src.copy_expert(
-                    f"""COPY (SELECT '{RUN}'::uuid,{columns} FROM {table}
+                    f"""COPY (SELECT '{run}'::uuid,{columns} FROM {table}
                     WHERE run_id='{LIVE}') TO STDOUT (FORMAT binary)""",
                     buf,
                 )
@@ -95,12 +104,12 @@ def seed(live, qa):
             c.execute(
                 f"""INSERT INTO {d}.migration_run(run_id,source_system,source_snapshot,mapping_version,schema_version)
             SELECT %s,'runtime',%s,'business-1',max(version) FROM {d}.schema_history""",
-                (RUN, RUN),
+                (run, run),
             )
             c.execute(
                 f"""INSERT INTO {d}.partition(run_id,partition_key,expected_count,expected_hash,actual_hash,status)
             VALUES(%s,'runtime',0,'runtime','runtime','verified')""",
-                (RUN,),
+                (run,),
             )
         for table in (
             "catalog.release",
@@ -119,21 +128,21 @@ def seed(live, qa):
         ):
             copy(table)
         for role in ROLES:
-            c.execute(f"GRANT CONNECT ON DATABASE taiko_da2_wave4 TO {role}")
-            c.execute("INSERT INTO da2_endpoint.business_grant VALUES(%s,%s,now())", (role, RUN))
-        SECRET.parent.mkdir(mode=0o700, exist_ok=True)
+            c.execute(f"GRANT CONNECT ON DATABASE {db} TO {role}")
+            c.execute("INSERT INTO da2_endpoint.business_grant VALUES(%s,%s,now())", (role, run))
+        secret.parent.mkdir(mode=0o700, exist_ok=True)
         require(
-            SECRET.parent.resolve() == SECRET.parent
-            and SECRET.parent.stat().st_uid == 0
-            and not SECRET.parent.stat().st_mode & 0o077
+            secret.parent.resolve() == secret.parent
+            and secret.parent.stat().st_uid == 0
+            and not secret.parent.stat().st_mode & 0o077
         )
-        if not SECRET.exists():
-            with SECRET.open("xb") as out:
+        if not secret.exists():
+            with secret.open("xb") as out:
                 out.write(secrets.token_hex(32).encode())
-        for uid, role in [(44001, "user"), (44002, "moderator")]:
+        for uid, role in [(55001, "user")] if wave5 else [(44001, "user"), (44002, "moderator")]:
             salt = secrets.token_hex(16)
             value = hashlib.scrypt(
-                SECRET.read_bytes() if uid == 44001 else secrets.token_bytes(32),
+                secret.read_bytes() if role == "user" else secrets.token_bytes(32),
                 salt=salt.encode(),
                 n=16384,
                 r=8,
@@ -143,22 +152,40 @@ def seed(live, qa):
                 """INSERT INTO identity.web_user_accounts
                 (run_id,partition_key,id,username,email,password_hash,email_verified,created_at,updated_at)
                 VALUES(%s,'runtime',%s,%s,%s,%s,1,now(),now())""",
-                (RUN, uid, "wave4_" + role, "wave4_" + role + "@example.invalid", salt + ":" + value.hex()),
+                (
+                    run,
+                    uid,
+                    label + "_" + role,
+                    label + "_" + role + "@example.invalid",
+                    salt + ":" + value.hex(),
+                ),
             )
             c.execute(
                 """INSERT INTO community.forum_user_profiles(run_id,partition_key,user_id,role,record_history_enabled)
                 VALUES(%s,'runtime',%s,%s,true)""",
-                (RUN, uid, role),
+                (run, uid, role),
             )
+        if wave5:
+            c.execute(
+                """INSERT INTO community.forum_sections(run_id,partition_key,id,slug,name,sort_order)
+                      VALUES(%s,'runtime',55001,'wave5','Wave5',1)""",
+                (run,),
+            )
+            c.execute(
+                """INSERT INTO control.switch_source(run_id,source_run,partition_key,digest)
+                VALUES(%s,%s,'runtime',encode(sha256('[]'::bytea),'hex'))""",
+                (run, run),
+            )
+            return
         c.execute(
             """INSERT INTO community.forum_sections(run_id,partition_key,id,slug,name,sort_order)
                   VALUES(%s,'runtime',44001,'wave4','Wave4',1)""",
-            (RUN,),
+            (run,),
         )
         c.execute(
             """INSERT INTO ugc.ugc_charts(run_id,partition_key,chart_id,song_id,difficulty_code,source_key,catalog_revision,status)
                    SELECT run_id,'runtime',44001,2,4,'wave4/2/4',revision,'active' FROM catalog.release WHERE run_id=%s""",
-            (RUN,),
+            (run,),
         )
         print("isolated identities, public catalog and rule inputs ready")
 

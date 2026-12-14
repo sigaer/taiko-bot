@@ -78,7 +78,8 @@ def is_hash(value):
 def package_id():
     here = Path(__file__).resolve().parent
     return digest(b"".join(p.name.encode() + b"\0" + p.read_bytes()
-                           for p in sorted([*here.glob("*.py"), *here.glob("edge/*.inc")])))
+                           for p in sorted({*here.glob("*.py"), *here.glob("edge/*.inc"),
+                                            *here.glob("wave5_*"), here / "production/wave5_support.sql"})))
 
 
 def allowed(previous, step):

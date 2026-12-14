@@ -35,16 +35,26 @@ STEPS = {
 }
 
 
-def run(live, qa, step, apply):
-    name = STEPS[step]
+def run(live, qa, step, apply, *, wave5=False, asset=None):
+    if wave5:
+        from wave5 import DB as database, STEPS as steps
+    else:
+        database, steps = DB, STEPS
+    name = steps[step]
     role = "taiko_" + name
     require(role in ROLES)
     roles = [role, "taiko_sync"] if step == "sync" else [role]
+    if wave5 and step == "w5-jobs":
+        roles = ["taiko_worker", "taiko_sync", "taiko_timer"]
+    if wave5 and step == "w5-resident":
+        roles = ["taiko_worker", "taiko_timer"]
     rolelist = ",".join(roles)
     local = (HERE / "production/pg_hba.conf").read_text()
     app = next(line for line in local.splitlines() if "scram-sha-256" in line)
-    local = local.replace(app, f"local {DB} {rolelist} scram-sha-256").encode()
-    require(local.splitlines()[2].split() == [b"local", DB.encode(), rolelist.encode(), b"scram-sha-256"])
+    local = local.replace(app, f"local {database} {rolelist} scram-sha-256").encode()
+    require(
+        local.splitlines()[2].split() == [b"local", database.encode(), rolelist.encode(), b"scram-sha-256"]
+    )
     require(b"local   taiko_da2 " not in local)
     if not apply:
         return
@@ -65,7 +75,7 @@ def run(live, qa, step, apply):
             "-p",
             "55432",
             "-d",
-            DB,
+            database,
             "-U",
             "taiko_db_admin",
             "-c",
@@ -77,12 +87,23 @@ def run(live, qa, step, apply):
         replace(live, CLOSED, local)
         with qa, qa.cursor() as cur:
             cur.execute("SELECT database,user_name FROM pg_hba_file_rules WHERE auth_method='scram-sha-256'")
-            require(cur.fetchall() == [([DB], roles)])
+            require(cur.fetchall() == [([database], roles)])
             for r in roles:
                 cur.execute("ALTER ROLE " + r + " LOGIN")
-        result = (
-            sync() if step == "sync" else subprocess.run(command(name, case=step), stderr=subprocess.DEVNULL)
-        )
+        if wave5 and step == "w5-resident":
+            from wave5 import resident
+
+            result = resident()
+        elif wave5 and step == "w5-jobs":
+            from wave5 import jobs
+
+            result = jobs(qa)
+        else:
+            result = (
+                sync()
+                if step == "sync"
+                else subprocess.run(command(name, case=step, asset=asset), stderr=subprocess.DEVNULL)
+            )
     finally:
         with qa, qa.cursor() as cur:
             cur.execute(deny)
