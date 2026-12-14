@@ -74,11 +74,13 @@ def _backup(path):
     return lines, [('reward_balance_mismatch', raw_hash)] if mismatch else []
 
 
-def import_ledger(engine, path):
+def import_ledger(engine, path, *, expected_hash=None):
     if engine.domain != 'growth':
         raise ValueError('growth migration engine required')
     try:
         lines, issues = _backup(Path(path).absolute())
+        if expected_hash and json.loads(lines[-1][-1])['source_sha256'] != expected_hash:
+            raise ValueError('unexpected ledger hash')
     except (OSError, ValueError, sqlite3.Error):
         return engine.block(KEY, 'invalid_growth_snapshot')
     return engine.load(KEY, {'ledger_row': lines}, issues)

@@ -60,7 +60,15 @@ def fill_constants(catalog, *, output, csv_path, calculator, tja_root, limit=0):
             retained_rows.append(row)
     existing_rows = retained_rows
     existing = {(int(r["id"]), r["difficulty"]) for r in existing_rows}
-    calibration = hashlib.sha256((calculator.parent / "Constants/cached_computing_parameters.json").read_bytes()).hexdigest()
+    from da2.runtime import run_id
+    options = {}
+    if run_id():
+        from da2.models import rating
+        options["calibration"] = rating()
+        module.verify_calibration(options["calibration"])
+        calibration = options["calibration"]["digest"]
+    else:
+        calibration = hashlib.sha256((calculator.parent / "Constants/cached_computing_parameters.json").read_bytes()).hexdigest()
     processed = generated = 0
     processed_ids = set()
     issues = []
@@ -117,7 +125,7 @@ def fill_constants(catalog, *, output, csv_path, calculator, tja_root, limit=0):
             for index, chart in single_profiles(text).items():
                 if song.get('tja_path') and (song.get('max_combo') or [None]*5)[index-1] == chart['notes']:
                     levels[index] = positive_id(song.get(f'level_{index}'))
-            result = module.calculate(normalize_courses(text).encode('utf-8'), node)
+            result = module.calculate(normalize_courses(text).encode('utf-8'), node, **options)
             charts = result.get("charts", [])
             source = provenance.setdefault(sid, {"tjaPath": relative_path, "tjaSha256": hashlib.sha256(data).hexdigest(), "charts": {}})
             accepted = False

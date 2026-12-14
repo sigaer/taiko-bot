@@ -64,7 +64,9 @@ def read_object_chunk(store, message, staged):
         raw = store.read_object(staged[key])
     else:
         reader = store.reader()
-        if reader.manifest is None or key not in reader.manifest["files"]:
+        if reader.current_only is not None and key != "current":
+            raise PublicationError("Only the current score is available")
+        if reader.current_only is None and (reader.manifest is None or key not in reader.manifest["files"]):
             raise PublicationError("Missing published object")
         raw = reader.raw(key)
     if offset > len(raw):
@@ -96,6 +98,8 @@ def main():
             ready = {"ready": True, "schema": store.schema, "view": store.view()}
             if store.repository is not None:
                 ready["storage"] = "postgres"
+                if store.repository.sealed is not None:
+                    ready["currentOnly"] = store.repository.sealed
             send(ready)
             while True:
                 raw = sys.stdin.buffer.readline(MAX_MESSAGE_BYTES + 1)
@@ -110,6 +114,12 @@ def main():
                     return 0
                 if method == "read-object":
                     send(read_object_chunk(store, message, staged))
+                    continue
+                if method == "read-daily" and store.repository is not None:
+                    from .daily import daily_archive
+                    namespace = message.get("namespace", "v1-top20")
+                    with daily_archive(store, namespace, writable=False) as days:
+                        send({"version": 1, "namespace": namespace, "days": days})
                     continue
                 if method == "file-times":
                     if staged:

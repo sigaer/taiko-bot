@@ -80,7 +80,7 @@ exclude = ["*.tests", "*.tests.*"]
 py-modules = ["bot", "bot_core", "bot_gateway", "bot_pool_metrics", "taiko_data_api", "taiko_runtime_init"]
 
 [tool.setuptools.package-data]
-"da2" = ["sql/*.sql"]
+"da2" = ["sql/*.sql", "ops/*.sql"]
 "taiko_bot.runtime.public" = ["images/*.jpg"]
 "taiko_bot.offline" = ["growth-compatibility.dat", "schemas/*.json", "annual_summary/data/*.json"]
 "taiko_bot.makina" = ["rules.v1.json", "preferences.v1.json", "continuous-rewards.v1.json", "achievements.v1.json", "collection.v1.json"]

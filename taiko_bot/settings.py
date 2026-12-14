@@ -62,15 +62,17 @@ def get_settings() -> Settings:
     root_dir = Path(
         os.getenv("TAIKO_BOT_ROOT", Path(__file__).resolve().parents[1])
     ).resolve()
-    # README uses a project-local .env file as the primary setup path.
-    load_dotenv(root_dir / ".env", override=False)
+    # Offline clients use only explicit QA settings, never a deployed .env.
+    offline = "TAIKO_DA2_RUN_ID" in os.environ
+    if not offline:
+        load_dotenv(root_dir / ".env", override=False)
     storage_dir = Path(
         os.getenv("TAIKO_STORAGE_DIR", root_dir / "storage")
     ).resolve()
     songs_dir = Path(os.getenv("TAIKO_SONGS_DIR", root_dir / "songs")).resolve()
     assets_dir = Path(os.getenv("TAIKO_ASSETS_DIR", root_dir / "assets")).resolve()
     viewer_base_url = os.getenv(
-        "TAIKO_VIEWER_BASE_URL", "https://viewer.sakura-bot.cn"
+        "TAIKO_VIEWER_BASE_URL", "" if offline else "https://viewer.sakura-bot.cn"
     ).rstrip("/")
     runtime_data_dir = storage_dir / "data"
     logs_dir = Path(os.getenv("TAIKO_LOGS_DIR", storage_dir / "logs")).resolve()

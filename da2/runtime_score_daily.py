@@ -17,6 +17,11 @@ def _encoded(value):
 @contextmanager
 def archive(store, namespace, writable):
     repo = store.repository
+    if writable:
+        repo.require_active_writer()
+    elif repo.deleted or repo.sealed is not None:
+        yield {}
+        return
     # A standalone daily writer holds source SH. Its namespace transaction
     # serializes with other daily writers while the source cannot advance.
     session = runtime.session("score") if writable and store._mode == "shared" else nullcontext(repo.cursor)

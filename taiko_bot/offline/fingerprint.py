@@ -55,19 +55,24 @@ def growth_revision(data_root):
     The compatibility checkpoint is a hash prefix, never executable legacy code.
     A changed installed input takes the v2 path; old measurements are immutable.
     """
-    from ._sha256_checkpoint import NativeContinuation
-    identity = artifact_identity()
+    from da2.runtime import run_id
+    if run_id():
+        from da2.models import active_growth
+        return active_growth()
+    return growth_digest(artifact_identity(), lambda label: (Path(data_root)/label).read_bytes())
+
+
+def growth_digest(identity, read):
+    """Hash ordered source bytes identically during publication and offline verification."""
     compatibility = json.loads((Path(__file__).parent/'growth-compatibility.dat').read_text())
     if identity == compatibility['artifactIdentity']:
+        from ._sha256_checkpoint import NativeContinuation
         digest = NativeContinuation(compatibility['checkpoint'])
     else:
         digest = hashlib.sha256(('taiko-growth-revision-v2\0'+identity+'\0').encode())
     for label in ('songs/rating_structured_with_ids.json', 'songs/song_data.json', 'songs/song_alias.json'):
         digest.update(label.encode()); digest.update(b'\0')
-        with (Path(data_root)/label).open('rb') as source:
-            while chunk := source.read(65536):
-                digest.update(chunk)
-        digest.update(b'\0')
+        digest.update(read(label))
     return digest.hexdigest()
 
 

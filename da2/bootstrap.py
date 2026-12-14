@@ -5,7 +5,7 @@ from .db import SQL, install, laboratory
 
 
 def prepare(conn):
-    for domain in ("score", "principal", "portfolio", "growth", "catalog", "compute", "control"):
+    for domain in ("archive", "score", "principal", "portfolio", "growth", "catalog", "compute", "control"):
         install(conn, domain, SQL / (domain + ".sql"))
     for domain in ("identity", "product", "annual", "community", "ugc", "admin"):
         setup(conn, domain)

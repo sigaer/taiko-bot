@@ -396,3 +396,73 @@ def test_historical_sidecars_replay_exact_owner_and_reject_conflicts(db, tmp_pat
     replay = read_proofs(w.path.parent, player, manifest, json.loads(current), {cid: cid for cid in chart_ids})
     assert replay == {key: value['proof'] for key, value in json.loads(proof)['charts'].items()}
     assert not original.exists()
+
+
+def test_postgres_monitor_notify_rollback_and_restart(world, monkeypatch):
+    import asyncio
+    from da2 import score_wakeup
+    from taiko_bot.portfolio.monitor import PublicationMonitor
+    from taiko_store import PublicationStore
+
+    w = world()
+    fx = w.fx
+    source = PublicationStore(fx.userdata, fx.player)
+    scans = []
+    heads = score_wakeup._heads
+
+    def observe():
+        result = heads()
+        scans.append(result)
+        return result
+
+    monkeypatch.setattr(score_wakeup, '_heads', observe)
+
+    async def until(condition):
+        async with asyncio.timeout(5):
+            while not condition():
+                await asyncio.sleep(.01)
+
+    async def simulate():
+        monitor = PublicationMonitor(fx.batches, fx.userdata, fx.songs)
+        assert monitor.lib is None
+        await monitor.start()
+        try:
+            await until(lambda: scans and not monitor.tasks)
+            before = len(scans)
+            with pytest.raises(RuntimeError, match='interrupt'):
+                with source.exclusive():
+                    source.commit({'current': b'{"songs":[]}'})
+                    raise RuntimeError('interrupt')
+            await asyncio.sleep(.1)
+            assert len(scans) == before and not monitor.queue.pending
+            w.play()
+            expected = fx.publication['sequence'], fx.publication['commitId']
+            await until(lambda: fx.player in monitor.queue.pending)
+            assert len(scans) > before
+            assert monitor.queue.pending[fx.player].version == expected
+            assert fx.store.pending_publication() == expected
+        finally:
+            await monitor.close()
+        events = fx.store.events()
+        reconnects = []
+
+        async def interrupt_once(conn, schedule, retry):
+            reconnects.append(conn)
+            if len(reconnects) == 1:
+                raise ConnectionError('listener disconnected')
+            await listen(conn, schedule, retry)
+
+        listen = score_wakeup._listen
+        monkeypatch.setattr(score_wakeup, '_listen', interrupt_once)
+        resumed = PublicationMonitor(fx.batches, fx.userdata, fx.songs)
+        resumed.queue.retry_seconds = .05
+        await resumed.start()
+        try:
+            await until(lambda: fx.player in resumed.queue.pending)
+            assert resumed.queue.pending[fx.player].version == expected
+            assert len(reconnects) == 2 and reconnects[0].closed
+            assert fx.store.events() == events and resumed.fd == -1
+        finally:
+            await resumed.close()
+
+    asyncio.run(simulate())

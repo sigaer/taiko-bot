@@ -459,6 +459,7 @@ def test_private_source_writer_reproves_owner_and_developer(isolated, authority,
         update(actor, owner, operation)
     assert e.value.status == 409
     from da2_identity.repository import IdentityRepository
+
     with laboratory() as conn:
         assert IdentityRepository(conn, run_id()).revoke(actor["credential"])
     with pytest.raises(SourceAuthorityError):
@@ -529,3 +530,282 @@ def test_hiroba_writer_concurrent_admission(isolated):
     with score_read_view(isolated, ID) as view:
         assert view.document()["_meta"]["source"] == "hiroba"
         assert len(view.history_names()) == 1
+
+
+def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, monkeypatch):
+    from hashlib import sha256
+
+    import psycopg2
+
+    from da2.db import laboratory, transaction
+    from da2.payload import engine
+    from da2.runtime import run_id, session
+    from da2.runtime_current_import import check as project
+    from da2.runtime_score import PostgresScoreRepository
+    from da2.score_repo import ScoreRepository, import_deleted, import_source
+    from da2.snapshot import Material, Snapshot
+    from da2.verify_current import check
+    from taiko_store import PublicationError, PublicationStore
+    from taiko_store.daily import daily_archive
+    from taiko_store.merged_materialization import materialize
+    from taiko_store.reader import read_current_json, score_read_view
+
+    body = json.dumps(example()).encode()
+    digest = sha256(body).hexdigest()
+    target = run_id()
+    root = isolated.parent / "legacy"
+    legacy = "10000002"
+    absent = "10000003"
+    deleted = "10000004"
+    drift = "10000005"
+    with laboratory() as conn:
+        source = engine(conn, str(uuid4()))
+        with monkeypatch.context() as offline:
+            offline.delenv("TAIKO_DA2_RUN_ID")
+            for sid in (ID, legacy, absent, deleted, drift):
+                if sid == legacy:
+                    (root / (sid + "data.json")).write_bytes(body)
+                else:
+                    with PublicationStore(root, sid).exclusive() as store:
+                        first = store.commit({"current": body, "history/data_20260202_101010.json": body})
+                        if sid == ID:
+                            (store.commits / (first["previousCommitId"] + ".json")).unlink()
+                        if sid == absent:
+                            store.commit({"current": None})
+                import_source(source, Snapshot(root, sid))
+            import_deleted(source, "no-manifest", {deleted + "data.json": Material(body, digest, 1, 2)})
+            source.block("score/" + sha256(drift.encode()).hexdigest(), "watermark_drift")
+            delta = engine(conn, str(uuid4()))
+            import_source(delta, Snapshot(root, drift))
+            root.rename(isolated.parent / "offline")
+        stats = check(conn, source.run, expected_sources=5)
+        assert stats["excluded"] == {
+            "deletion_evidence": 1,
+            "no_active_current": 1,
+            "unresolved_watermark": 1,
+        }
+        assert stats["deletions"]["without_manifest"] == 1
+        verified = check(conn, source.run, delta=delta.run, expected_sources=5)
+        assert verified["counts"]["trusted"] == 3
+        assert verified["counts"]["headless"] == verified["counts"]["managed_current_only"] == 1
+        kwargs = dict(delta=delta.run, expected_sources=5)
+        first = project(conn, source.run, target, activate_projection=True, **kwargs)
+        second = project(conn, source.run, target, activate_projection=True, **kwargs)
+        assert first["counts"]["promoted"] == second["counts"]["resumed"] == 3
+        assert first["sha256"] == second["sha256"] == verified["sha256"]
+        assert verified == project(conn, source.run, target, **kwargs)
+        from da2.runtime_score_import import promote
+
+        with pytest.raises(ValueError, match="current-only"):
+            promote(conn, delta.run, target, "score/" + sha256(drift.encode()).hexdigest())
+        with pytest.raises(ValueError, match="dedicated"):
+            project(conn, delta.run, source.run, activate_projection=True)
+        assert ScoreRepository(conn, source.run).current(ID) is None
+        assert ScoreRepository(conn, target).current(ID) == example()
+        assert ScoreRepository(conn, target).current(deleted) is None
+        with transaction(conn, "score", "loader") as cursor:
+            cursor.execute(
+                "SELECT count(*) FROM score.partition WHERE run_id=%s AND status='quarantined'", (source.run,)
+            )
+            assert cursor.fetchone()[0] >= 4
+    with session("score") as cursor:
+        cursor.execute("UPDATE score.source SET kind='managed' WHERE source_id=%s", (ID,))
+        assert cursor.rowcount == 0
+    with pytest.raises(psycopg2.errors.InsufficientPrivilege), session("score") as cursor:
+        cursor.execute(
+            "INSERT INTO score.source_gap VALUES(%s,%s,%s,'invalid','x',NULL)",
+            (target, "score/" + sha256(ID.encode()).hexdigest(), ID),
+        )
+    with session("score", readonly=True) as cursor:
+        for table in ("head", "commit_record", "tombstone", "visible_document"):
+            cursor.execute(f"SELECT count(*) FROM score.{table}")
+            assert cursor.fetchone() == (0,)
+    for sid in (ID, legacy, drift):
+        with score_read_view(isolated, sid) as view:
+            assert view.publication is None and view.manifest is None
+            assert view.current_only["sha256"] == digest
+            assert view.document() == example() and view.current_raw() == body
+            assert view.file_times("current")["mtime"] > 0
+            with pytest.raises(PublicationError):
+                view.history_names()
+            with pytest.raises(FileNotFoundError):
+                view.history_raw("data_20260202_101010.json")
+            with pytest.raises(PublicationError):
+                with daily_archive(view.store):
+                    pass
+        with pytest.raises(PublicationError):
+            with PublicationStore(isolated, sid).exclusive():
+                pytest.fail("current-only writer accepted")
+    with pytest.raises(PublicationError):
+        materialize(isolated, PRINCIPAL, [ID, legacy], ID, "merged")
+    from taiko_bot.runtime.player.center.tinfo_provider import (
+        TinfoDenied,
+        TinfoHostProvider,
+    )
+
+    with pytest.raises(PublicationError):
+        with PublicationStore(isolated, deleted).exclusive():
+            pytest.fail("excluded account acquired implicit write grant")
+    bind("upsert", ID, source="wahlap")
+    provider = TinfoHostProvider(connection_factory=forbid, userdata_root=isolated)
+    monkeypatch.setattr(PostgresScoreRepository, "read_object", forbid)
+    prepared = provider.prepare(PRINCIPAL, PRINCIPAL, summary_command=True)
+    assert prepared.current["songs"][0]["high_score"] == 500
+    assert prepared.provenance.current_view == digest
+    with pytest.raises(TinfoDenied):
+        provider.prepare("onebot_v11:99999", PRINCIPAL)
+    bind("remove", ID, force_last=True)
+    with pytest.raises(TinfoDenied):
+        provider.verify(prepared)
+    monkeypatch.setattr(PostgresScoreRepository, "receipt", forbid)
+    assert read_current_json(isolated, legacy) == example()
+    assert read_current_json(isolated, ID) == example()
+    for sid in (absent, deleted):
+        with pytest.raises(FileNotFoundError):
+            read_current_json(isolated, sid)
+
+
+def test_tombstone_blocks_implicit_reacquisition_and_measurements(isolated, monkeypatch):
+    from taiko_bot.runtime.player.center import public_score_token as tokens
+    from taiko_bot.runtime.player.center.native_wahlap_update import (
+        NativeWahlapUnavailable,
+        update_native_wahlap,
+    )
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_bot.services.sync_dispatch_server import write_local_snapshot
+    from taiko_store import PublicationError, PublicationStore
+    from taiko_store.daily import daily_archive
+    from taiko_store.reader import read_current_json
+
+    bind("upsert", ID, source="wahlap")
+    save_userdata(ID, example(), source="wahlap")
+    token = tokens.issue_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["token"]
+    with PublicationStore(isolated, ID).exclusive() as store:
+        store.commit({"current": None})
+        with pytest.raises(PublicationError):
+            store.commit({"current": json.dumps(example()).encode()})
+    with pytest.raises(FileNotFoundError):
+        read_current_json(isolated, ID)
+    with PublicationStore(isolated, ID).shared() as store:
+        with daily_archive(store, writable=False) as days:
+            assert days == {}
+    with pytest.raises(PublicationError):
+        write_local_snapshot(ID, example())
+    monkeypatch.setattr(tokens, "getUserData", forbid)
+    with pytest.raises(tokens.PublicScoreTokenError):
+        tokens.fetch_latest_userdata_by_token(token)
+    with pytest.raises(NativeWahlapUnavailable):
+        update_native_wahlap(
+            PRINCIPAL, ID, connection_factory=forbid, userdata_root=isolated, include_image=False, sync=forbid
+        )
+    assert tokens.revoke_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["revoked"]
+
+
+def test_daily_pipe_returns_current_pg_namespace(isolated):
+    from taiko_store import PublicationStore
+    from taiko_store.daily import daily_archive
+
+    frozen = {"2026-01-02": {"dimensions": {"test": 0.25}, "rating": 1}}
+    with PublicationStore(isolated, ID).exclusive() as store:
+        store.commit({"current": json.dumps(example()).encode()})
+        with daily_archive(store) as days:
+            days.update(frozen)
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "taiko_store.bridge",
+            "--mode",
+            "read",
+            "--identity",
+            ID,
+            "--root",
+            str(isolated),
+        ],
+        input='{"method":"read-daily"}\n{"method":"finish"}\n',
+        text=True,
+        capture_output=True,
+        timeout=20,
+        check=True,
+    )
+    assert json.loads(child.stdout.splitlines()[1]) == {"version": 1, "namespace": "v1-top20", "days": frozen}
+
+
+def test_bearer_preserves_unarchived_score_and_reproves_grant(isolated, monkeypatch):
+    from hashlib import sha256
+
+    from taiko_bot.runtime.player.center import public_score_token as tokens
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_store import PublicationError, PublicationStore
+
+    bind("upsert", ID, source="wahlap")
+    store = PublicationStore(isolated, ID)
+    raw = json.dumps({**example(), "_meta": {"source": "wahlap"}}).encode()
+    with store.exclusive():
+        first = store.commit({"current": raw, "history/data_initial.json": b"{}"})
+    with pytest.raises(PublicationError), store.exclusive():
+        store.commit({"current": b"{"})
+    with store.shared():
+        assert store.view() == first
+        assert store.reader().current_raw() == raw
+    token = tokens.issue_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["token"]
+
+    def refresh(identity, *, publication_store):
+        save_userdata(identity, example(800), source="wahlap", publication_store=publication_store)
+        return 0
+
+    monkeypatch.setattr(tokens, "getUserData", refresh)
+    assert tokens.fetch_latest_userdata_by_token(token)["data"]["songs"] == example(800)["songs"]
+    with store.shared():
+        view = store.reader()
+        committed = view.publication
+        assert committed["sequence"] == 3
+        assert view.history_raw("data_initial.json") == b"{}"
+        parent = view.parent(max_metadata_bytes=1 << 20)
+        assert parent.current_raw() == raw
+        [name] = [key for key in parent.history_names() if "legacy-baseline" in key]
+        preserved = parent.document("history/" + name)
+        assert preserved["songs"] == example()["songs"]
+        assert preserved["_meta"]["baseline_original_sha256"] == sha256(raw).hexdigest()
+        [delta] = set(view.history_names()) - set(parent.history_names())
+        assert view.document("history/" + delta)["_meta"]["full"] is False
+
+    # Simulate revocation after optimistic lookup and before taking the source lease.
+    resolve = tokens._resolve_token_binding
+
+    def revoke_after_lookup(cursor, token_hash, *, lock=False):
+        result = resolve(cursor, token_hash, lock=lock)
+        if not lock:
+            assert tokens.revoke_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["revoked"]
+        return result
+
+    monkeypatch.setattr(tokens, "_resolve_token_binding", revoke_after_lookup)
+    monkeypatch.setattr(tokens, "_load_local_userdata", forbid)
+    monkeypatch.setattr(tokens, "getUserData", forbid)
+    with pytest.raises(tokens.PublicScoreTokenError) as error:
+        tokens.fetch_latest_userdata_by_token(token)
+    assert error.value.status_code == 401
+    with store.shared():
+        assert store.reader().publication == committed
+
+
+def test_trend_retains_frozen_day_after_snapshot_retention(isolated, monkeypatch):
+    from datetime import datetime
+
+    from taiko_bot.runtime.player.center import b30_daily, b30_history
+    from taiko_store import PublicationStore
+    from taiko_store.daily import daily_archive
+
+    store = PublicationStore(isolated, ID)
+    captured = datetime(2026, 1, 2, 12)
+    with store.exclusive():
+        store.commit({"current": json.dumps(example()).encode()})
+        with daily_archive(store) as days:
+            b30_daily.store_measurement(days, captured, {"test": 0.5}, 1, 2)
+    assert not isolated.exists()
+    with store.shared():
+        assert not store.reader().history_names()
+        monkeypatch.setattr(b30_history, "load_rating_config", forbid)
+        assert b30_history._build_daily_rating_points_from_view(
+            ID, snapshots=[], _publication_store=store
+        ) == ("ok", [(captured, {"test": 0.5}, 1)])

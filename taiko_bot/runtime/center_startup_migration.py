@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any, Dict, Tuple
@@ -131,6 +132,10 @@ def migrate_multi_bind_payload(payload: Dict[str, Any]) -> Tuple[Dict[str, Any],
 
 
 def migrate_feature_switch_db(path: Path = DEFAULT_FEATURE_SWITCH_DB_PATH) -> Dict[str, int]:
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.control_switch import ready
+        ready()
+        return {"migrated": 0, "merged": 0}
     if not path.exists():
         return {"migrated": 0, "merged": 0}
 

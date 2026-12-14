@@ -127,7 +127,7 @@ class TinfoHostProvider:
                 if virtual and (view.manifest is None or view.manifest.get("dependencyHash") != expected):
                     continue  # ExitStack releases all leases before preparation retries.
                 failure = None
-                raw = b""
+                current_digest = (view.current_only or {}).get("sha256", sha256(b"").hexdigest())
                 try:
                     with phase("data.current"):
                         # A held Bot sheet projects the current scores under its own
@@ -136,8 +136,8 @@ class TinfoHostProvider:
                                 and view.manifest and held_recommendation and held_recommendation(identity)):
                             current = None
                         else:
-                            if not recommendation_command or view.manifest is None:
-                                raw = view.current_raw()
+                            if store.repository is None and (not recommendation_command or view.manifest is None):
+                                current_digest = sha256(view.current_raw()).hexdigest()
                             current = view.decoded()
                     if summary_command:
                         from datetime import datetime
@@ -194,7 +194,7 @@ class TinfoHostProvider:
                         self.recommendation_observed_at = view.file_times('current')['mtime']
                 provenance = Provenance(
                     "native-publication" if publication else "native-legacy",
-                    _digest(publication) if publication else sha256(raw).hexdigest(),
+                    _digest(publication) if publication else current_digest,
                     None, expected, ids, profile)
                 if include_history or b30_command is not None or trend_command is not None:
                     from dataclasses import replace

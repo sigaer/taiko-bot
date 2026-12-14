@@ -55,6 +55,8 @@ def materialize(root, identity_key, ids, profile_id, virtual_id, *, on_current=N
             missing, currents, total = [], {}, 0
             for slot, identity in enumerate(ids, 1):
                 view = views[identity]
+                if view.current_only is not None:
+                    raise PublicationError("Merged sources require complete publications")
                 if view.manifest is not None:
                     # Incremental materialization reads current objects only.
                     # A cold history rebuild applies its own aggregate bound in

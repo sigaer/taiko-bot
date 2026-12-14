@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 from datetime import datetime
@@ -54,6 +55,8 @@ class SQLiteCompatConnection:
 
 
 def connect_sqlite() -> sqlite3.Connection:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Client SQLite is disabled for offline runs")
     conn = sqlite3.connect(_sqlite_path())
     conn.row_factory = sqlite3.Row
     return conn

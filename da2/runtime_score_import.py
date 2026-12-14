@@ -27,6 +27,9 @@ def promote(conn, source_run, runtime_run, key):
     if source_run == runtime_run or not re.fullmatch("score/[0-9a-f]{64}", key):
         raise ValueError("invalid score promotion")
     with transaction(conn, "score", "loader") as cur:
+        cur.execute("SELECT 1 FROM score.current_seal WHERE run_id=%s LIMIT 1", (runtime_run,))
+        if cur.fetchone():
+            raise ValueError("current-only runs cannot receive publications")
         cur.execute(
             """SELECT p.expected_count,p.expected_hash FROM score.partition p
           JOIN score.migration_run r USING(run_id)

@@ -17,9 +17,15 @@ from psycopg2.extras import execute_values
 from taiko_bot.history_adapter import snapshot_name_time
 from taiko_store.publication import PublicationError, _json
 
-from . import events, runtime
+from . import events, runtime, score_wakeup
 from .score import _SHANGHAI, _decode
 from .score_repo import ScoreRepository
+
+
+def _require_live_run(cursor, run):
+    cursor.execute("SELECT 1 FROM score.current_seal WHERE run_id=%s LIMIT 1", (run,))
+    if cursor.fetchone():
+        raise PublicationError("The current-only run cannot accept writes")
 
 
 def locked_song_keys(user_id):
@@ -48,6 +54,8 @@ class PostgresScoreRepository:
         self.cursor = None
         self.stages = {}
         self.bridge = False
+        self.sealed = None
+        self.deleted = False
 
     @contextmanager
     def lease(self, mode):
@@ -71,10 +79,62 @@ class PostgresScoreRepository:
                 batch.enter_context(runtime.session("score")) if self.bridge and not shared else owner
             )
             try:
+                self._check_access(shared)
                 yield
             finally:
                 self.stages.clear()
+                self.sealed = None
+                self.deleted = False
                 self.cursor = self.transaction = None
+
+    def _check_access(self, shared):
+        # A current-only run omits excluded sources by design. Do not let an
+        # uploader create those missing IDs as if they were new accounts.
+        if not shared:
+            _require_live_run(self.cursor, self.run)
+        self.cursor.execute(
+            """SELECT s.kind,seal.revision,seal.digest,
+                    NOT s.current_present AND EXISTS (
+                       SELECT 1 FROM score.tombstone t WHERE (t.run_id,t.partition_key,t.source_id) =
+                        (s.run_id,s.partition_key,s.source_id) AND t.logical_name='current')
+                FROM score.source s LEFT JOIN score.current_seal seal USING(run_id,partition_key,source_id)
+                WHERE (s.run_id,s.partition_key,s.source_id)=(%s,%s,%s)""",
+            self.scope,
+        )
+        row = self.cursor.fetchone()
+        if not row:
+            return
+        kind, revision, digest, self.deleted = row
+        if kind == "current_only":
+            if not shared:
+                raise PublicationError("Current-only source is read-only")
+            self.sealed = self.current_metadata()
+            if not self.sealed or self.sealed["sha256"] != digest or self.sealed["revision"] != revision:
+                raise PublicationError("Invalid current score seal")
+            self.sealed.pop("revision")
+        elif kind != "managed" or digest is not None:
+            raise PublicationError("Unrecognized score source")
+
+    def require_active_writer(self):
+        if self.deleted or self.sealed is not None:
+            raise PublicationError("Source cannot be reacquired automatically")
+
+    def current_metadata(self):
+        ref = ScoreRepository.current_reference(self.cursor, *self.scope)
+        if not ref:
+            return None
+        _, revision, digest, mtime, ctime = ref
+        self.cursor.execute("SELECT score.object_size(%s,%s,%s,%s)", (*self.scope, digest))
+        size = self.cursor.fetchone()[0]
+        if type(size) is not int or not 0 <= size <= self.store.max_file_bytes:
+            raise PublicationError("Invalid current object size")
+        return dict(revision=revision, sha256=digest, bytes=size, mtime=mtime / 1e9, ctime=ctime / 1e9)
+
+    def current_document(self):
+        ref = self.sealed or self.current_metadata()
+        if not ref:
+            raise FileNotFoundError("No active current score")
+        return self.document(ref["sha256"])
 
     def acknowledge(self):
         """Never acknowledge publication to another process before durable commit."""
@@ -237,6 +297,8 @@ class PostgresScoreRepository:
         insert_rows(self.cursor, "score.observation", self.scope, entries)
 
     def append(self, manifest, previous):
+        if "current" in manifest["files"]:
+            self.require_active_writer()
         cid = manifest["commitId"]
         data = _json(manifest)
         digest = sha256(data).hexdigest()
@@ -275,6 +337,8 @@ class PostgresScoreRepository:
             WHERE (run_id,partition_key,source_id)=(%s,%s,%s)""",
             ("current" in manifest["files"], *self.scope),
         )
+        if previous and "current" in removed:
+            self.deleted = True
         if previous:
             aggregate = f"score/{self.run}/{self.identity}"
             op = str(uuid5(NAMESPACE_URL, aggregate + "/" + cid))
@@ -284,6 +348,7 @@ class PostgresScoreRepository:
             )
             event_seq = self.cursor.fetchone()[0]
             events.enqueue(self.cursor, "score", op, aggregate, event_seq, "score.published", 1, cid, data)
+        score_wakeup.notify(self.cursor, self.run)
         return manifest
 
 
@@ -292,6 +357,7 @@ def hiroba_cooldown(source, action, *, seconds=None):
     with runtime.session("score", readonly=action == "peek") as cur:
         run = runtime.run_id()
         if action != "peek":
+            _require_live_run(cur, run)
             cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (f"hiroba/{run}/{source}",))
         if action == "release":
             cur.execute("DELETE FROM score.hiroba_cooldown WHERE source_id=%s", (source,))

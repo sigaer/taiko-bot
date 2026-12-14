@@ -61,6 +61,7 @@ def manage(identity, principal, action):
             return {"taiko_id": identity, "revoked": cursor.rowcount > 0}
         if action != "issue":
             raise auth._denied()
+        store.repository.require_active_writer()
         token = tokens.generate_public_score_token()
         if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{48}", token):
             raise auth._unavailable()
@@ -92,6 +93,7 @@ def fetch(token_hash):
     with store.exclusive():
         cursor = store.repository.cursor
         tokens._require_token_binding(cursor, token_hash, expected)
+        store.repository.require_active_writer()
         try:
             previous = tokens._load_local_userdata(identity, publication_store=store)
         except tokens.PublicScoreTokenError as error:
@@ -142,6 +144,7 @@ def authorize_native(store, principal):
         return current
 
     expected = read()
+    store.repository.require_active_writer()
 
     def prove():
         store._require_lock(write=True)

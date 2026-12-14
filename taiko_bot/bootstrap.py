@@ -39,7 +39,10 @@ def create_app():
         if nonebot.load_plugin(name) is None:
             raise RuntimeError(f"Required Taiko module failed to load: {name}")
     if profile == "center":
-        from sakura_command_routing import install as install_command_routing
+        if 'TAIKO_DA2_RUN_ID' in os.environ:
+            from da2.control_routing import install as install_command_routing
+        else:
+            from sakura_command_routing import install as install_command_routing
         install_command_routing("taiko")
     from .runtime.package_inventory import runtime_inventory
     nonebot.logger.info("Taiko runtime inventory: {}", runtime_inventory())

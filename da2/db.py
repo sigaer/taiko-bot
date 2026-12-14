@@ -24,6 +24,7 @@ DOMAINS = (
     "ugc",
     "control",
     "compute",
+    "archive",
 )
 
 

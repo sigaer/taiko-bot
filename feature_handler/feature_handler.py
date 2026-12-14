@@ -1,3 +1,4 @@
+import os
 import re
 import sqlite3
 import threading
@@ -230,6 +231,9 @@ def resolve_message_claim_key(event: Any) -> str:
 
 
 def is_first_handler(msg_id: str) -> bool:
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.control_switch import claim
+        return claim('switch', msg_id)
     _maybe_cleanup()
     conn = _get_conn()
     try:
@@ -255,6 +259,9 @@ def is_first_handler(msg_id: str) -> bool:
 
 
 def init_db() -> None:
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.control_switch import ready
+        return ready()
     conn = sqlite3.connect(_get_db_path(), timeout=1, isolation_level=None)
     try:
         conn.execute("PRAGMA journal_mode=WAL;")
@@ -287,6 +294,9 @@ def init_db() -> None:
 
 def get_feature(group_id: str, feature: str) -> Optional[bool]:
     normalized_group_id = _normalize_group_key(group_id)
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.control_switch import flags
+        return flags(normalized_group_id).get(feature)
     has_cached, cached = _get_feature_cache(normalized_group_id, feature)
     if has_cached:
         return cached
@@ -309,6 +319,9 @@ def is_feature_enabled(group_id: str, feature: str, default: bool = True) -> boo
 
 def apply_switch(group_id: str, feature: str, enabled: bool) -> bool:
     normalized_group_id = _normalize_group_key(group_id)
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.control_switch import apply
+        return apply(normalized_group_id, feature, enabled)
     conn = _get_conn()
     try:
         conn.execute("BEGIN IMMEDIATE;")

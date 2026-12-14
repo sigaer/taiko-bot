@@ -31,9 +31,11 @@ class PrecomputeQueue:
         self.prepare = prepare
         self.clock = clock
         if 'TAIKO_DA2_RUN_ID' in os.environ:
-            from da2.control import recommendation
+            from da2.control import recommendation, schedule
             _, self.delay, self.limit = recommendation()
+            self.retry_seconds = schedule()[3]
         else:
+            self.retry_seconds = 30
             self.delay = seconds('TAIKO_RECOMMENDATION_DEBOUNCE_SECONDS', 10)
             self.limit = seconds('TAIKO_RECOMMENDATION_MAX_WAIT_SECONDS', 30)
         self.pending = {}
@@ -73,7 +75,7 @@ class PrecomputeQueue:
                 LOG.warning('Recommendation preparation failed (%s)', type(error).__name__)
                 if player not in self.pending:
                     now = self.clock()
-                    self.pending[player] = Pending(work.version, now, now + 30)
+                    self.pending[player] = Pending(work.version, now, now + self.retry_seconds)
             finally:
                 self.running = None
 

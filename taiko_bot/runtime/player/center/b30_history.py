@@ -129,7 +129,8 @@ def _build_daily_rating_points_from_view(
     custom = any((aggregate_topn_value_fn, compute_dim_topn_means_fn, results_from_records_fn))
     namespace = archive_namespace or (None if custom else f"v1-top{N}" + ("-merged" if collapse_duplicate_versions else ""))
     if not snapshots:
-        if namespace and archive_path(user_id, namespace,userdata_dir=_publication_store.root).exists():
+        if namespace and (_publication_store.repository is not None or
+                          archive_path(user_id, namespace, userdata_dir=_publication_store.root).exists()):
             with archive(user_id, namespace, userdata_dir=_publication_store.root, publication_store=_publication_store, writable=False) as days:
                 frozen = sorted((datetime.datetime.fromisoformat(row["capturedAt"]).replace(tzinfo=None), row["dimensions"], row["rating"]) for row in days.values())
             if frozen:

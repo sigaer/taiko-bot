@@ -1,4 +1,4 @@
-"""Watch enrolled source directories for atomic Publication commits from any writer."""
+"""Watch durable Publication changes for enrolled accounts from any writer."""
 import asyncio
 import ctypes
 from functools import partial
@@ -20,7 +20,9 @@ MOVED_TO, OVERFLOW, IGNORED = 0x80, 0x4000, 0x8000
 class PublicationMonitor:
     def __init__(self, root, userdata, songs):
         self.root, self.userdata, self.songs = Path(root), Path(userdata), Path(songs)
-        self.lib = ctypes.CDLL(None,use_errno=True)
+        self.postgres = 'TAIKO_DA2_RUN_ID' in os.environ
+        self.listener = None
+        self.lib = None if self.postgres else ctypes.CDLL(None,use_errno=True)
         self.fd = -1
         self.players = {}
         self.tasks = {}
@@ -28,6 +30,11 @@ class PublicationMonitor:
         self.queue = PrecomputeQueue(partial(prepare_latest, self.root, self.userdata, self.songs))
 
     async def start(self):
+        if self.postgres:
+            from da2.score_wakeup import watch
+            self.listener = asyncio.create_task(watch(self._schedule, self.queue.retry_seconds))
+            self.queue.start()
+            return
         self.fd = self.lib.inotify_init1(os.O_NONBLOCK|os.O_CLOEXEC)
         if self.fd == -1:
             raise OSError(ctypes.get_errno(),'opening Publication monitor')
@@ -37,6 +44,9 @@ class PublicationMonitor:
             self.enroll(player)
 
     def enroll(self, player):
+        if self.postgres:
+            self._schedule(player)
+            return
         path = self.userdata/'.taiko-publications'/player
         wd = self.lib.inotify_add_watch(self.fd,os.fsencode(path),MOVED_TO)
         if wd == -1:
@@ -82,12 +92,16 @@ class PublicationMonitor:
                         self.queue.submit(player, version)
                 except Exception as error:
                     LOG.warning('Recommendation Publication catch-up failed (%s)',type(error).__name__)
-                    await asyncio.sleep(30)
+                    await asyncio.sleep(self.queue.retry_seconds)
                     self.dirty.add(player)
         finally:
             self.tasks.pop(player,None)
 
     async def close(self):
+        if self.listener:
+            self.listener.cancel()
+            await asyncio.gather(self.listener, return_exceptions=True)
+            self.listener = None
         if self.fd>=0:
             asyncio.get_running_loop().remove_reader(self.fd)
             os.close(self.fd)

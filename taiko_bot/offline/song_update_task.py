@@ -105,8 +105,11 @@ SHELF_STATUS_UP = 0
 SHELF_STATUS_DOWN = 1
 SHELF_STATUS_OTHER = 2
 OTHER_SONG_ID_START = 100000
-DAILY_UPDATE_HOUR = 9
-DAILY_UPDATE_MINUTE = 42
+if "TAIKO_DA2_RUN_ID" in os.environ:
+    from da2.control import schedule
+    DAILY_UPDATE_HOUR, DAILY_UPDATE_MINUTE, DAILY_UPDATE_ZONE, _ = schedule()
+else:
+    DAILY_UPDATE_HOUR, DAILY_UPDATE_MINUTE, DAILY_UPDATE_ZONE = 9, 42, "Asia/Shanghai"
 SCHEDULE_JOB_TAG = "taiko_song_daily_update"
 
 # 配置日志（可选）
@@ -2532,7 +2535,7 @@ def _scheduled_update_job():
 scheduler = BlockingScheduler()
 scheduler.add_job(
     _scheduled_update_job,
-    CronTrigger(hour=DAILY_UPDATE_HOUR, minute=DAILY_UPDATE_MINUTE, timezone="Asia/Shanghai"),
+    CronTrigger(hour=DAILY_UPDATE_HOUR, minute=DAILY_UPDATE_MINUTE, timezone=DAILY_UPDATE_ZONE),
     id=SCHEDULE_JOB_TAG,
 )
 

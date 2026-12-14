@@ -37,6 +37,7 @@ def dispatch(request, binding, digest, root):
     with store.exclusive():
         cursor = store.repository.cursor
         _authorize(cursor, request, binding, digest)
+        store.repository.require_active_writer()
         try:
             with _acquiring(cursor, "score-sync", request_id, digest.encode()):
                 data, results = service._acquire_and_dispatch(store, ids)
@@ -132,6 +133,7 @@ def mutate_source(request, actor, root, cache_root):
                 raise source.SourceAuthorityError(403, "denied")
 
         prove()
+        store.repository.require_active_writer()
         # The outbox doesn't retain request credentials or user-provided secrets.
         payload = service._json([actor["userId"], *params[3:]]).encode()
         try:

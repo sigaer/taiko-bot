@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from nonebot import get_driver, logger
@@ -38,7 +39,8 @@ async def _run_taiko_startup_migrations() -> None:
 
     feature_switch_stats = migrate_feature_switch_db(feature_switch_db)
     try:
-        ensure_hiroba_credentials_table()
+        if 'TAIKO_DA2_RUN_ID' not in os.environ:
+            ensure_hiroba_credentials_table()
     except Exception as exc:
         logger.warning("ensure_hiroba_credentials_table failed: %s", exc)
     logger.info(

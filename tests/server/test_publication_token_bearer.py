@@ -1,5 +1,6 @@
 """Real bearer/canonical/acquisition behavior without production DB or HTTP."""
 import io
+import hashlib
 import ast
 import logging
 import json
@@ -183,6 +184,21 @@ class BearerPublicationTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 401)
         self.assertEqual(self.db.used, 0)
 
+    def assert_preserved_baseline(self):
+        # The empty initial history is not a full snapshot. The first update
+        # must preserve current in its own commit before writing the delta.
+        view = self.store.reader()
+        names = view.history_names()
+        baselines = [name for name in names if "_legacy-baseline_" in name]
+        self.assertEqual(len(baselines), 1)
+        self.assertEqual(view.history_raw("data_initial.json"), b"{}")
+        baseline = view.document("history/" + baselines[0])
+        original = json.dumps(self.payload, ensure_ascii=False).encode()
+        self.assertIs(baseline["_meta"]["full"], True)
+        self.assertEqual(baseline["_meta"]["baseline_original_sha256"], hashlib.sha256(original).hexdigest())
+        for key in ("profile", "achievement", "songs", "dojo"):
+            self.assertEqual(baseline[key], self.payload[key])
+
     def test_source_ex_is_reused_by_actual_wahlap_fetch_and_full_delta_writer(self):
         incoming = {**self.payload, "songs": [{"song_no": 1, "level": 4, "high_score": 800000, "stage_cnt": 1}]}
         synthetic_wahlap(self.update, IDENTITY, incoming)
@@ -190,8 +206,15 @@ class BearerPublicationTests(unittest.TestCase):
             result = self.fetch()
         self.assertEqual(result["data"]["songs"], incoming["songs"])
         with self.store.shared():
-            self.assertEqual(self.store.view()["sequence"], 2)
-            self.assertEqual(len(self.store.reader().history_names()), 2)
+            view = self.store.reader()
+            self.assertEqual(view.publication["sequence"], 3)
+            self.assertEqual(len(view.history_names()), 3)
+            self.assert_preserved_baseline()
+            parent = view.parent(max_metadata_bytes=1 << 20)
+            self.assertEqual(parent.publication["sequence"], 2)
+            self.assertEqual(parent.current_raw(), json.dumps(self.payload, ensure_ascii=False).encode())
+            [delta] = set(view.history_names()) - set(parent.history_names())
+            self.assertIs(view.document("history/" + delta)["_meta"]["full"], False)
         self.assertEqual(self.db.used, 1)
 
     def test_hiroba_receives_the_same_live_ex_and_retains_existing_local_fallback(self):
@@ -235,14 +258,24 @@ class BearerPublicationTests(unittest.TestCase):
         with patch.object(self.token, "getUserData", refresh):
             self.assertEqual(self.fetch()["taikoId"], IDENTITY)
 
-    def test_legacy_invalid_json_can_be_refreshed_using_its_owned_root(self):
+    def test_legacy_invalid_json_blocks_refresh_without_replacing_evidence(self):
         identity = "123"
         self.db.row = (42, identity)
-        (self.data / (identity + "data.json")).write_text("{")
+        original = self.data / (identity + "data.json")
+        original.write_bytes(b"{")
         incoming = {**self.payload, "profile": {"userid": identity}}
         synthetic_wahlap(self.update, identity, incoming)
         with patch.object(self.token, "getUserData", self.update.getUserData):
-            self.assertEqual(self.fetch()["data"]["profile"]["userid"], identity)
+            with self.assertRaises(self.token.PublicScoreTokenError) as error:
+                self.fetch()
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertEqual(error.exception.error, "score_unavailable")
+        self.assertEqual(self.db.used, 0)
+        self.assertEqual(self.db.rollbacks, 1)
+        self.assertEqual(original.read_bytes(), b"{")
+        with PublicationStore(self.data, identity).shared() as store:
+            self.assertIsNone(store.view())
+            self.assertEqual(store.reader().history_names(), [])
 
     def test_tombstone_retains_existing_missing_local_state_if_refresh_does_not_supply_scores(self):
         with self.store.exclusive():
@@ -299,7 +332,8 @@ class BearerPublicationTests(unittest.TestCase):
                     before = self.store.view()["sequence"]
                     sync.sync_bound_hiroba_userdata(IDENTITY,email="synthetic@example.test" if private else None,
                         password="synthetic" if private else None,request_delay=0,publication_store=self.store)
-                    self.assertEqual(self.store.view()["sequence"],before+1)
+                    self.assertEqual(self.store.view()["sequence"], before + (2 if before == 1 else 1))
+                    self.assert_preserved_baseline()
                     self.assertEqual(json.loads(self.store.reader().current_raw())["_meta"]["source"],"hiroba")
 
     def test_http_body_limits_and_utf8_errors_precede_token_sql(self):

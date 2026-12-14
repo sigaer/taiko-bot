@@ -371,6 +371,8 @@ def read_response_payload(response: requests.Response) -> dict[str, Any]:
 def forward_compressed_payload(
     target: SyncTarget, userid: str, compressed_buffer: bytes
 ) -> dict[str, Any]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RequestError("unverified_dispatch_target")
     response = HTTP.post(
         target.endpoint,
         headers={
@@ -396,6 +398,10 @@ def forward_compressed_payload(
 
 
 def dispatch_to_target(target: SyncTarget, userdata: LocalUserdata, *, publication_store=None) -> dict[str, Any]:
+    if "TAIKO_DA2_RUN_ID" in os.environ and (
+        target.kind != "local" or target.endpoint or get_target_map().get(target.id) != target
+    ):
+        raise RequestError("unverified_dispatch_target")
     songs = userdata.parsed.get("songs", [])
     song_count = len(songs) if isinstance(songs, list) else 0
     if target.kind == "local":
