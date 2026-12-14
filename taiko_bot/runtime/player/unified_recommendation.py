@@ -205,7 +205,7 @@ async def _handle(operation, private, provider, matcher, event, monitor):
         return entry.helpers._finish_text_reply(transport, event, message, quick_actions=False)
 
     if private.current_failure or not publication:
-        return await send_text('暂时没有合适的目标')
+        return await send_text('暂时无法读取当前成绩，请稍后重试。')
     if not owner and operation != 'query':
         return await send_text('换批请由该玩家本人操作。')
 
@@ -273,7 +273,7 @@ async def _handle(operation, private, provider, matcher, event, monitor):
         raise
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, NativeReadError, PublicationError, subprocess.SubprocessError) as error:
         logger.warning('Recommendation batch unavailable: {}', type(error).__name__)
-        return await send_text('暂时没有合适的目标')
+        return await send_text('推荐单暂时无法生成，请稍后重试。')
 
     if sheet is None:
         return await send_text('该玩家还没有可查看的当前推荐。')

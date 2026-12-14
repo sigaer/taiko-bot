@@ -27,12 +27,12 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |Miku|/uploadTaikoLogin 续期|Sakura_bot miku_bot/sekai/upload/taiko_login.py、B production/login.py|sekai-upload、taiko-da2-login.socket|PG score.wahlap_credential|只处理原有登录凭据。验证账号和有效期，密文按版本追加，旧 JSON 写入器已移除|未主动替换有效生产凭据|8580d221，10 项测试，原凭据本机幂等 200，无效公网 400，其他游戏 OPTIONS 200|PASS|
 |年度|虹2025 下线|V server/middleware、server/plugins/annual-summary.ts|Viewer|关闭|不启动生成器|无|W5 五个路径 410|PASS|
 |同步|当前本人国服成绩拉取与提交|B update_user.py、native_wahlap_update.py、da2/wahlap.py|Bot|PG principal、score 与 Wahlap|上游四请求、身份复核、历史基线及新成绩原子写入|无|recovery.log，201、201、200、200，重试后独立读回，两个事件均已交接|PASS|
-|绑定|当前国服绑定对应当前成绩|B da2/runtime_score_binding.py|Bot|PG principal.bind、score.source|2409 条中 2393 条匹配，涉及 1717 个不同鼓众 ID|16 条缺当前成绩，13 个 ID 不在旧清单，2 个 ID 为迁移保留项|counts.sql、counts.log，仅正式批次|FAIL|
+|绑定|当前国服绑定对应当前成绩|B da2/runtime_score_binding.py|Bot|PG principal.bind、score.source|2409 条中 2395 条匹配，涉及 1718 个不同鼓众 ID|14 个 ID 各缺 1 条当前成绩，13 个未见旧清单，1 个仍保留隔离|23:44 正式批次绑定复查，recommendation.log|FAIL|
 |消息|正式 QQ 接收、匹配、回复|B taiko_bot/bootstrap.py、runtime/message_channels.py、center/update_cluster.py|Bot|官方 WebSocket、PG control|正式凭据由 systemd 装载，按原规则回复|无|production.log，22:43:37 实收更新指令，22:43:38 返回发送成功，另有推荐、Makina 响应|PASS|
-|消息|OneBot 反向连接及路由|B onebot_runtime/adapter.py、da2/control_routing.py、production/taiko-onebot.conf|Nginx、Bot|原有客户端、PG control|37564 反向 WS，仅原连接来源与账号组合，PG 路由共用会话|16 个旧接入中 15 个在线，1 个没重连|production.log 真实接入和来信，isolated.log 21 个连接、匹配、发送及应答|PASS|
-|消息|OneBot 正式会话 taikoupdate 的回复回执|B center/update_cluster.py|Bot|正式 OneBot|未主动发测试群消息|等待原会话自然触发|仅有隔离端回执|NOT STARTED|
+|消息|OneBot 反向连接及路由|B onebot_runtime/adapter.py、da2/control_routing.py、production/taiko-onebot.conf|Nginx、Bot|原有客户端、PG control|37564 反向 WS，仅原连接来源与账号组合，PG 路由共用会话|本次启动记录 16 次连接，未据此认定所有客户端均在线|production.log 真实接入和来信，isolated.log 21 个连接、匹配、发送及应答|PASS|
+|消息|OneBot 正式会话 taikoupdate 的回复回执|B center/update_cluster.py|Bot|正式 OneBot|正式来信命中 update_cluster 并返回发送回执|无，限发送回执|23:42:14 至 23:42:48，recommendation.log|PASS|
 |消息|正式 QQ 完整更新后自动回复|B center/update_cluster.py、native_wahlap_update.py|Bot|PG score、Wahlap|23:33:13 实收并匹配，四次上游请求成功，23:33:50 发送成功。PG 独立读回 1269 条当前成绩、45 份历史|无，发送回执不代表用户已读|messages.log、after-update.log、state.log|PASS|
-|消息|查分、Rating、推荐和图片|B player/entry.py、b30.py、recommendation.py、public/catalog_provider.py|Bot|PG score、catalog、portfolio|已验证未绑定提示、公开可见账号查分和 Rating 图片、QQ 图片链接|无，限所列用例|isolated.log，正式 QQ 推荐回执见 production.log|PASS|
+|消息|查分、Rating、推荐和图片|B player/entry.py、b30.py、recommendation.py、public/catalog_provider.py|Bot|PG score、catalog、portfolio|已验证未绑定提示、公开可见账号查分和 Rating 图片、QQ 图片链接|无，限所列用例|isolated.log，正式 QQ 推荐回执见 production.log，修正字体读取后双端隔离收图见 recommendation.log|PASS|
 |开放|正式流量切换|B production/publish.py、taiko-da2-www.socket|Nginx、Viewer|正式 PG 制品|公网 HTTPS、旧论坛有效证书及 301，独立 Unix socket|无|21:21:30 https.log、修复后 verify.log、cn.log、formal.log|PASS|
 |保留|清理历史|B maintenance/da2/production/freeze.py|taiko-da2-freeze|旧库与文件|维持封存|迁移确认及独立授权|fence.log 七处只读|NOT AUTHORIZED|
 |客户端|公开目录、资源清单和下载|V server/infrastructure/da2/publication-catalog.ts|Viewer|PG catalog、已发布 ZIP|沿用原协议，仅挂载只读资源|无，未做整包带宽测试|W5 16 份下载摘要全匹配、probe.log 200|PASS|
