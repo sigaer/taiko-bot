@@ -71,9 +71,11 @@ def load_material(root, songs, config):
         try:
             # The seed is optional here. Its header can reject incompatible
             # rhythm evidence, but only the fully validated index can admit it.
-            with gzip.open(config['structureIndex'], 'rb') as stream:
-                if json.loads(stream.readline())['algorithm'] != header['algorithm']:
-                    return header, rows, {}
+            from da2.runtime import run_id
+            if not run_id():
+                with gzip.open(config['structureIndex'], 'rb') as stream:
+                    if json.loads(stream.readline())['algorithm'] != header['algorithm']:
+                        return header, rows, {}
             seed_header, seed = read_complete(config['structureIndex'])
         except INDEX_ERRORS:
             return header, rows, {}

@@ -20,6 +20,9 @@ SONG_DATA_PATH = BASE / "songs" / "song_data.json"
 
 def _load_song_data_mtime(path_str: str) -> Tuple[int, List[Dict[str, Any]]]:
     path = Path(path_str)
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.stamp(path), catalog.songs()
     return _load_song_data_revision(path_str, path.stat().st_mtime_ns)
 
 

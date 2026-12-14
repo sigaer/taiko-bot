@@ -1,5 +1,6 @@
 """Comparable within-axis achievement gaps for the two native Rating profiles."""
 from pathlib import Path
+from .inputs import read_constants
 from statistics import median, fmean
 
 from .specialist_profile import LABELS, prepare as prepare_v1
@@ -64,7 +65,7 @@ def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_co
     if prepared is not None:
         dataset, stats = prepared.dataset, prepared.stats
     else:
-        dataset = parse_v2_dataset_csv(Path(v2_csv).read_text(encoding='utf-8-sig'),loaded_at_monotonic=0)
+        dataset = parse_v2_dataset_csv(read_constants(Path(v2_csv)),loaded_at_monotonic=0)
         stats = compute_all_v2_from_userdata_records(current['songs'], song_map=dataset.song_map,
                                                       profile=PROFILE, default_ids=defaults)
     # Native Top20 below the compensation threshold is exactly weighted A.

@@ -1,0 +1,531 @@
+"""Real PostgreSQL, synthetic inputs and no access to legacy state or upstreams."""
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+pytestmark = pytest.mark.skipif(not os.getenv("DA2_TEST_SOCKET"), reason="requires private DA2 test cluster")
+ID = "10000001"
+PRINCIPAL = "onebot_v11:90001"
+
+
+def forbid(*a, **kw):
+    pytest.fail("unexpected legacy database or network access")
+
+
+@pytest.fixture
+def isolated(tmp_path, monkeypatch):
+    import pymysql
+    import requests
+
+    from da2.db import SQL, install, laboratory
+    from da2.runtime import activate
+
+    run = str(uuid4())
+    repo = Path(__file__).resolve().parents[2]
+    monkeypatch.syspath_prepend(str(repo / "packages/taiko-application/src"))
+    monkeypatch.syspath_prepend(str(repo / "packages/python-memory-runtime"))
+    root = tmp_path / "hidden"
+    for key, value in dict(
+        TAIKO_DA2_RUN_ID=run,
+        TAIKO_RUNTIME_ENV_FILE=str(tmp_path / "none"),
+        TAIKO_CENTER_ROOT=str(tmp_path),
+        TAIKO_USERDATA_DIR=str(root),
+    ).items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(pymysql, "connect", forbid)
+    monkeypatch.setattr(sqlite3, "connect", forbid)
+    monkeypatch.setattr(requests.Session, "request", forbid)
+    with laboratory() as conn:
+        from da2 import catalog, control, growth_rules
+        from taiko_bot.services.sync_dispatch_targets import get_sync_targets
+
+        with monkeypatch.context() as initial:
+            initial.delenv("TAIKO_DA2_RUN_ID")
+            control.seed(conn, run, "fixture", "0.40.1", 10, 30, get_sync_targets())
+
+        for domain in ("score", "principal", "growth"):
+            install(conn, domain, SQL / (domain + ".sql"))
+            if domain == "growth":
+                rules = {name: (repo / "taiko_bot/makina" / name).read_bytes() for name in growth_rules.FILES}
+                activate(conn, domain, run, rules=rules)
+            else:
+                activate(conn, domain, run)
+        catalog.seed(
+            conn,
+            run,
+            dict(
+                zip(
+                    catalog.FILES,
+                    (
+                        b'[{"id":10,"max_combo":[0,0,50]}]',
+                        b"[]",
+                        b'{"songs":{},"const_table":{"const_to_score":{"1.0":0.1}}}',
+                        b"[]",
+                        b"id,title,difficulty,totalNotes,sub_constant_1,main_constant,sub_constant_2,stamina,handspeed,burst,complex,rhythm\n10,Test,hard,50,4.0,4.5,5.0,4.1,4.2,4.3,4.4,4.5\n",
+                    ),
+                    strict=True,
+                )
+            ),
+        )
+    yield root
+    assert not root.exists()
+
+
+def example(value=500):
+    return {
+        "profile": {"name": "QA"},
+        "achievement": {},
+        "songs": [{"song_no": "10", "level": 3, "high_score": value}],
+    }
+
+
+def test_publication_lease_replay_and_rollback(isolated, monkeypatch):
+    from da2.db import laboratory
+    from da2.runtime import run_id, session
+    from da2.score_repo import ScoreRepository
+    from taiko_store import PublicationError, PublicationStore
+
+    doc = example()
+    doc["extended"] = [None, False, {}, {"nested/field~": 2**70}]
+    raw = json.dumps(doc).encode()
+    history = "history/data_20261214_111111_000001.json"
+    changes = {"current": raw, history: raw}
+    nonce = uuid4().hex
+
+    def write(_):
+        with PublicationStore(isolated, ID).exclusive() as store:
+            return store.commit(changes, transaction_id=nonce)
+
+    with ThreadPoolExecutor(3) as pool:
+        first, *others = list(pool.map(write, range(3)))
+    assert all(first == item for item in others) and first["sequence"] == 1
+    with laboratory() as conn:
+        assert ScoreRepository(conn, run_id()).view(ID) == [("current", doc), (history, doc)]
+    with PublicationStore(isolated, ID).shared() as store:
+        reader = store.reader()
+        assert reader.current_raw() == raw and reader.history_raw(Path(history).name) == raw
+        assert reader.file_times("current")["mtime"] == first["fileMtimes"]["current"]
+        monkeypatch.setattr(store.repository, "read_object", forbid)
+        assert reader.document() == doc
+        assert reader.parent(max_metadata_bytes=10000).publication["sequence"] == 0
+    with pytest.raises(PublicationError):
+        reader.document()
+    with pytest.raises(PublicationError):
+        with PublicationStore(isolated, ID).exclusive() as store:
+            store.commit({"current": b"{}"}, transaction_id=nonce)
+    with pytest.raises(PublicationError):
+        with PublicationStore(isolated, ID).exclusive() as store:
+            store.commit({"current": b'{"duplicate":1,"duplicate":2}'})
+    with pytest.raises(RuntimeError):
+        with PublicationStore(isolated, ID).exclusive() as store:
+            store.commit({"current": None})
+            raise RuntimeError("abort")
+    with PublicationStore(isolated, ID).exclusive() as store:
+        assert store.view() == first
+        store.commit({"current": None, history: None})
+        with pytest.raises(FileNotFoundError):
+            store.reader().document()
+        assert store.reader().parent(max_metadata_bytes=10000).document() == doc
+    with session("score", readonly=True) as cursor:
+        cursor.execute("SELECT count(*) FROM score.tombstone")
+        assert cursor.fetchone() == (2,)
+        cursor.execute("SELECT count(*) FROM score.outbox WHERE aggregate_id=%s", (f"score/{run_id()}/{ID}",))
+        assert cursor.fetchone() == (2,)
+
+
+def test_writers_and_locks(isolated, monkeypatch):
+    from da2.runtime import run_id, session
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_bot.services import sync_dispatch_server as sync
+    from taiko_store.reader import score_read_view
+
+    monkeypatch.setattr(sync, "USERDATA_DIR", isolated)
+    save_userdata(ID, example(), source="wahlap")
+    with session("score") as cursor:
+        cursor.execute(
+            """INSERT INTO score.web_song_locks VALUES(
+           %s,'runtime',nextval('score.song_lock_id_seq'),42,%s,10,3,1,now(),now())""",
+            (run_id(), ID),
+        )
+    save_userdata(ID, example(900), source="wahlap")
+    local = sync.read_local_userdata(ID)
+    assert local.parsed["songs"][0]["high_score"] == 500
+    assert json.loads(local.raw_buffer) == local.parsed
+    sync.write_local_snapshot(ID, local.parsed)
+    with score_read_view(isolated, ID) as view:
+        assert view.decoded()["songs"][0]["high_score"] == 500
+        names = sorted(view.history_names())
+        assert len(names) == 3
+        assert view.document("history/" + names[0])["_meta"]["full"] is True
+        assert view.document("history/" + names[-1])["songs"] == []
+
+
+def test_independent_pipe_writer(isolated):
+    from taiko_store.reader import score_read_view
+
+    commands = [
+        dict(method="put", key="current", body=json.dumps(example())),
+        dict(method="read-object", key="current", staged=True),
+        dict(method="publish", transactionId=uuid4().hex),
+        dict(method="read-object", key="current"),
+        dict(method="finish"),
+    ]
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "taiko_store.bridge",
+            "--mode",
+            "write",
+            "--identity",
+            ID,
+            "--root",
+            str(isolated),
+        ],
+        input="".join(json.dumps(command) + "\n" for command in commands),
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout
+    lines = [json.loads(line) for line in result.stdout.splitlines()]
+    with score_read_view(isolated, ID) as view:
+        import base64
+
+        assert lines[0]["storage"] == "postgres"
+        assert lines[2] == lines[4]
+        assert base64.b64decode(lines[2]["chunk"]) == view.current_raw()
+        assert view.manifest == lines[3]["view"]
+        assert view.document() == example()
+
+
+def bind(action, value, **kw):
+    from taiko_bot.runtime.player.center.bot_binding_mutation import mutate_bot_binding
+
+    return mutate_bot_binding(PRINCIPAL, action, value=value, connection_factory=forbid, **kw)
+
+
+def test_binding_and_token(isolated, monkeypatch):
+    from taiko_bot.runtime.player.center import public_score_token as tokens
+    from taiko_bot.runtime.player.center.binding_snapshot import native_binding
+    from taiko_bot.runtime.player.center.bot_binding_metadata import (
+        read_bot_binding_metadata,
+    )
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+
+    def refresh(identity, *, publication_store):
+        save_userdata(identity, example(), source="wahlap", publication_store=publication_store)
+        return 0
+
+    monkeypatch.setattr(tokens, "getUserData", refresh)
+    assert bind("upsert", ID, source="wahlap").first_binding
+    entry = bind("upsert", "10000002", source="hiroba").entry
+    assert read_bot_binding_metadata([PRINCIPAL], connection_factory=forbid)[PRINCIPAL] == entry
+    assert native_binding(forbid, PRINCIPAL).player_id == "10000002"
+    bind("switch", 0)
+    with pytest.raises(tokens.PublicScoreTokenError) as e:
+        tokens.issue_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)
+    assert e.value.status_code == 403
+    bind("switch", 1)
+    assert bind("remove", "u2").entry["ids"] == [ID]
+    first = tokens.issue_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["token"]
+    second = tokens.issue_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["token"]
+    with pytest.raises(tokens.PublicScoreTokenError) as e:
+        tokens.fetch_latest_userdata_by_token(first)
+    assert e.value.status_code == 401
+    assert tokens.fetch_latest_userdata_by_token(second)["data"]["songs"] == example()["songs"]
+    assert tokens.get_public_score_token_status(ID, identity_key=PRINCIPAL)["last_used_at"]
+    assert tokens.revoke_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["revoked"]
+    with pytest.raises(tokens.PublicScoreTokenError) as e:
+        tokens.fetch_latest_userdata_by_token(second)
+    assert e.value.status_code == 401
+    assert bind("remove", ID, force_last=True).entry is None
+
+
+def test_native_wahlap_and_merged_bind(isolated):
+    from da2.runtime import session
+    from taiko_bot.runtime.player.center.native_wahlap_update import (
+        NativeWahlapDenied,
+        update_native_wahlap,
+    )
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_store.merged_materialization import materialize
+    from taiko_store.reader import score_read_view
+
+    def acquire(identity, *, publication_store):
+        save_userdata(identity, example(), source="wahlap", publication_store=publication_store)
+        return 0
+
+    def update():
+        return update_native_wahlap(
+            PRINCIPAL,
+            ID,
+            connection_factory=forbid,
+            userdata_root=isolated,
+            include_image=False,
+            sync=acquire,
+        )
+
+    bind("upsert", ID, source="wahlap")
+    assert update()["ok"]
+    other = "10000002"
+    bind("upsert", other, source="wahlap")
+    with pytest.raises(NativeWahlapDenied):
+        update()
+    save_userdata(other, example(700), source="wahlap")
+    materialize(isolated, PRINCIPAL, [ID, other], ID, "qa-merged")
+    with score_read_view(isolated, "qa-merged") as view:
+        assert view.document()["_meta"]["merge_topology"] == [ID, other]
+        assert view.history_names() and view.manifest["dependencyHash"]
+    with session("score", readonly=True) as cur:
+        cur.execute("SELECT DISTINCT dependency_source FROM score.merge_input WHERE source_id='qa-merged'")
+        assert sorted(row[0] for row in cur) == [ID, other]
+
+
+def test_verified_promotion_reuses_imported_history(isolated, monkeypatch):
+    from hashlib import sha256
+
+    from da2.db import laboratory
+    from da2.engine import Engine
+    from da2.runtime import run_id, session
+    from da2.runtime_score_import import promote
+    from da2.score_repo import import_source
+    from da2.snapshot import Snapshot
+    from taiko_store import PublicationStore
+
+    path = isolated.parent / "fixture"
+    target = run_id()
+    raw = json.dumps(example()).encode()
+    key = "score/" + sha256(ID.encode()).hexdigest()
+    with monkeypatch.context() as offline:
+        offline.delenv("TAIKO_DA2_RUN_ID")
+        with PublicationStore(path, ID).exclusive() as store:
+            original = store.commit({"current": raw, "history/data_20260102_012345.json": raw})
+    with laboratory() as conn:
+        source = Engine(conn, "score", "fixture", str(uuid4()), "1")
+        assert import_source(source, Snapshot(path, ID)) == "verified"
+        path.rename(isolated.parent / "offline-only")
+        assert promote(conn, source.run, target, key)
+        with PublicationStore(isolated, ID).exclusive() as store:
+            assert store.reader().current_raw() == raw
+            assert store.reader().document() == example()
+            updated = store.commit({"current": json.dumps(example(999)).encode()})
+            assert updated["sequence"] == original["sequence"] + 1
+            assert updated["previousCommitId"] == original["commitId"]
+            assert store.reader().parent(max_metadata_bytes=10240).document() == example()
+        assert not promote(conn, source.run, target, key)
+        with PublicationStore(isolated, ID).shared() as store:
+            assert store.reader().document() == example(999)
+        with session("score", readonly=True) as cursor:
+            cursor.execute(
+                "SELECT sequence FROM score.outbox WHERE aggregate_id=%s", (f"score/{target}/{ID}",)
+            )
+            assert cursor.fetchall() == [(1,)]
+        assert source.block(key, "test_quarantine") == "quarantined"
+        with pytest.raises(ValueError):
+            promote(conn, source.run, target, key)
+
+
+@pytest.fixture
+def authority(isolated):
+    from da2.db import laboratory, transaction
+    from da2.runtime import activate, run_id
+    from taiko_bot.runtime.player.center import account_sync as sync
+
+    run = run_id()
+    session_key, developer_key = (uuid4().hex + uuid4().hex for _ in range(2))
+    binding = {"id": "88", "taiko_id": ID, "source": "wahlap", "manual_account_id": None}
+    targets = ["sakura-bot"]
+    digest = sync.sync_request_hash(42, sync.capture_viewer_binding(binding), targets)
+    job = dict(requestId=uuid4().hex, userId=42, binding=binding, targetIds=targets, requestHash=digest)
+    with laboratory() as conn:
+        with conn, conn.cursor() as cursor:
+            cursor.execute("SELECT to_regnamespace('identity'),to_regnamespace('product')")
+            if None in cursor.fetchone():
+                pytest.skip("requires the companion Viewer schemas")
+        for domain in ("identity", "product"):
+            activate(conn, domain, run)
+        with transaction(conn, "identity", "loader") as cur:
+            cur.execute(
+                """INSERT INTO identity.web_user_accounts(run_id,partition_key,id,username,email,password_hash,email_verified,created_at,updated_at)
+                VALUES (%s,'runtime',42,'qa','qa@example.invalid','disabled',1,now(),now())""",
+                (run,),
+            )
+            cur.execute(
+                """INSERT INTO identity.web_taiko_bindings(run_id,partition_key,id,user_id,taiko_id,source,is_current,mydon_showcase_layout,created_at,updated_at)
+                VALUES (%s,'runtime',88,42,%s,'wahlap',1,'qa',now(),now())""",
+                (run, ID),
+            )
+            cur.execute(
+                """INSERT INTO identity.web_user_sessions VALUES (%s,'runtime',%s,42,now()+interval '1 day',now(),now())""",
+                (run, session_key),
+            )
+        with transaction(conn, "product", "loader") as cur:
+            cur.execute(
+                """INSERT INTO product.web_data_sync_receipts VALUES (%s,'runtime',%s,%s,42,%s,NULL,NULL,now())""",
+                (run, job["requestId"], digest, ID),
+            )
+            cur.execute(
+                """INSERT INTO product.web_developer_applications(run_id,id,user_id,status)
+             VALUES(%s,67,42,'approved')""",
+                (run,),
+            )
+            cur.execute(
+                """INSERT INTO product.web_developer_tokens(run_id,partition_key,id,user_id,application_id,token_hash,token_mask,status,issued_at,created_at,updated_at)
+             VALUES(%s,'runtime',77,42,67,%s,'qa','active',now(),now(),now())""",
+                (run, developer_key),
+            )
+    actor = dict(kind="session", userId=42, credential=session_key)
+    developer = dict(kind="developer", userId=42, credential=developer_key, tokenId="77")
+    return job, actor, developer
+
+
+def test_sync_fence_survives_interruption(isolated, authority, monkeypatch):
+    from da2.runtime import run_id, session
+    from taiko_bot.runtime.player.center import account_sync as sync
+    from taiko_store import PublicationStore
+
+    request, _, _ = authority
+    calls = []
+
+    def interrupted(identity, *, publication_store):
+        calls.append(True)
+        sync.dispatcher.write_local_snapshot(identity, example(), publication_store=publication_store)
+        raise OSError
+
+    monkeypatch.setattr(sync.dispatcher, "refresh_userdata_from_wahlap", interrupted)
+    for expected in (503, 409):
+        with pytest.raises(sync.AccountSyncError) as e:
+            sync.run_account_sync(request, connection_factory=forbid, userdata_root=isolated)
+        assert e.value.status == expected
+    assert len(calls) == 1
+    with session("score", readonly=True) as cur:
+        cur.execute(
+            "SELECT status FROM score.outbox WHERE aggregate_id=%s",
+            (f"score-sync/{run_id()}/{request['requestId']}",),
+        )
+        assert cur.fetchone() == ("unknown",)
+    with PublicationStore(isolated, ID).shared() as store:
+        assert store.view() is None
+
+
+def test_private_source_writer_reproves_owner_and_developer(isolated, authority, monkeypatch):
+    from da2.db import laboratory, transaction
+    from da2.runtime import run_id
+    from taiko_bot.runtime.player.center.source_mutation import (
+        SourceAuthorityError,
+        run_source_mutation,
+    )
+    from taiko_bot.services import sync_dispatch_server as sync
+
+    job, actor, developer = authority
+    calls = []
+
+    def refresh(identity, *, publication_store):
+        calls.append(True)
+        sync.write_local_snapshot(identity, example(), publication_store=publication_store)
+
+    monkeypatch.setattr(sync, "refresh_userdata_from_wahlap", refresh)
+
+    def update(actor, grant, operation):
+        request = dict(
+            actor=actor,
+            grant=grant,
+            scope="wahlap_update",
+            source=ID,
+            operationId=operation,
+            email="",
+            password="",
+            includeImage=False,
+            showAll=False,
+        )
+        return run_source_mutation(
+            request, connection_factory=forbid, userdata_root=isolated, cache_root=isolated
+        )
+
+    owner = {"kind": "owner", "binding": job["binding"]}
+    app = {"kind": "developer", "applicationId": "67"}
+    operation = uuid4().hex
+    assert update(actor, owner, operation)["sequence"] == 2
+    with pytest.raises(SourceAuthorityError) as e:
+        update(actor, owner, operation)
+    assert e.value.status == 409
+    from da2_identity.repository import IdentityRepository
+    with laboratory() as conn:
+        assert IdentityRepository(conn, run_id()).revoke(actor["credential"])
+    with pytest.raises(SourceAuthorityError):
+        update(actor, owner, uuid4().hex)
+    assert len(calls) == 1
+    assert update(developer, owner, uuid4().hex)["sequence"] == 4
+    assert update(developer, app, uuid4().hex)["sequence"] == 6
+    with laboratory() as conn, transaction(conn, "identity", "loader") as cur:
+        cur.execute(
+            """INSERT INTO identity.web_taiko_binding_revocations
+             VALUES(%s,'runtime',%s,42,88,%s,'wahlap',0,now())""",
+            (run_id(), uuid4().hex, ID),
+        )
+    for auth, grant in [
+        (actor, owner),
+        (developer, owner),
+        (actor, app),
+        (developer, {**app, "applicationId": "68"}),
+    ]:
+        with pytest.raises(SourceAuthorityError) as e:
+            update(auth, grant, uuid4().hex)
+        assert e.value.status == 403
+    assert len(calls) == 3
+
+
+def test_daily_namespace_shared_write_and_readonly(isolated):
+    from taiko_bot.runtime.player.center.taikob_v2_data import load_v2_snapshot
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_store import PublicationError, PublicationStore
+    from taiko_store.daily import daily_archive
+
+    assert load_v2_snapshot(force_refresh=True).song_map
+    save_userdata(ID, example(), source="wahlap")
+    with PublicationStore(isolated, ID).shared() as store:
+        with daily_archive(store, "v2-top20", writable=False) as days:
+            assert days
+        with daily_archive(store, "test") as days:
+            days["2026-01-01"] = {"value": 1}
+        with pytest.raises(PublicationError):
+            with daily_archive(store, "test", writable=False) as days:
+                days["2026-01-01"]["value"] = 2
+        with daily_archive(store, "test", writable=False) as days:
+            assert days == {"2026-01-01": {"value": 1}}
+
+
+def test_hiroba_writer_concurrent_admission(isolated):
+    from taiko_bot.runtime.player.center.hiroba import cooldown, sync
+    from taiko_store.reader import score_read_view
+
+    with ThreadPoolExecutor(4) as workers:
+        admissions = list(workers.map(cooldown.acquire_hiroba_sync_slot, [ID] * 4))
+    assert admissions.count(None) == 1
+    assert cooldown.peek_hiroba_sync_cooldown(ID)
+    cooldown.release_hiroba_sync_slot(ID)
+    assert cooldown.peek_hiroba_sync_cooldown(ID) is None
+    sync._save_hiroba_userdata_from_pages(
+        taiko_no=ID,
+        profile=sync.HirobaProfile(ID),
+        achievement={},
+        genre_pages=[],
+        started_at=None,
+        get_detail_client=forbid,
+        levels=None,
+        max_workers=1,
+        request_delay=0,
+        progress=None,
+    )
+    with score_read_view(isolated, ID) as view:
+        assert view.document()["_meta"]["source"] == "hiroba"
+        assert len(view.history_names()) == 1

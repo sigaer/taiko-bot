@@ -1,0 +1,151 @@
+"""Bind mutations are Principal-owned. Score reads the exact current selection by contract."""
+
+import re
+from datetime import datetime, timezone
+
+from taiko_store import PublicationStore
+
+from . import runtime
+
+
+def _lock(cursor, principal):
+    cursor.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (f"principal/{runtime.run_id()}/{principal}",)
+    )
+
+
+def mutate(principal, action, value, source, force_last):
+    from taiko_bot.runtime.player.center import bot_binding_mutation as bindings
+
+    with runtime.session("principal") as cursor:
+        _lock(cursor, principal)
+        rows, virtual = bindings._read(cursor, principal)
+        return bindings._apply(
+            cursor, principal, rows, virtual, action, value, source, force_last, postgres=True
+        )
+
+
+def selection(principal):
+    from taiko_bot.runtime.player.center.bot_binding_mutation import _read
+
+    with runtime.session("principal", readonly=True) as cursor:
+        return _read(cursor, principal, locked=False)
+
+
+def metadata(keys):
+    with runtime.session("principal", readonly=True) as cursor:
+        cursor.execute(
+            """SELECT b.qq,b.id,b.slot_index,b.is_current,b.source,COALESCE(s.current_virtual,0)
+            FROM principal.bind b LEFT JOIN principal.taiko_bind_identity_state s
+            ON b.qq=s.identity_key AND b.run_id=s.run_id
+            WHERE b.qq=ANY(%s) ORDER BY b.qq,b.slot_index,b.row_id LIMIT %s""",
+            (keys, 128 * len(keys) + 1),
+        )
+        return cursor.fetchall()
+
+
+def manage(identity, principal, action):
+    from taiko_bot.runtime.player.center import score_token_authority as auth
+
+    tokens = auth.tokens
+    store = PublicationStore(tokens._userdata_root(), identity)
+    with store.exclusive():
+        cursor = store.repository.cursor
+        _lock(cursor, principal)
+        selected = auth.read_bot_current_binding(cursor, principal, score_contract=True)
+        auth._external(selected, identity)
+        if action == "status":
+            return auth._status(cursor, identity)[0]
+        if action == "revoke":
+            cursor.execute("DELETE FROM score.public_score_tokens WHERE taiko_id=%s", (identity,))
+            return {"taiko_id": identity, "revoked": cursor.rowcount > 0}
+        if action != "issue":
+            raise auth._denied()
+        token = tokens.generate_public_score_token()
+        if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{48}", token):
+            raise auth._unavailable()
+        mask = tokens.mask_public_score_token(token)
+        cursor.execute(
+            """INSERT INTO score.public_score_tokens
+              (run_id,partition_key,id,taiko_id,token_hash,token_mask,created_at,updated_at)
+            VALUES (%s,'runtime',nextval('score.public_token_id_seq'),%s,%s,%s,now(),now())
+            ON CONFLICT(run_id,taiko_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,
+              token_mask=EXCLUDED.token_mask,last_used_at=NULL,updated_at=now()""",
+            (runtime.run_id(), identity, tokens._hash_token(token), mask),
+        )
+        return {
+            "taiko_id": identity,
+            "owner_identity": principal,
+            "owner_display": auth.format_identity_for_display(principal),
+            "token": token,
+            "token_mask": mask,
+        }
+
+
+def fetch(token_hash):
+    from taiko_bot.runtime.player.center import public_score_token as tokens
+
+    with runtime.session("score", readonly=True) as cursor:
+        expected = tokens._resolve_token_binding(cursor, token_hash)
+    identity = expected["taiko_id"]
+    store = PublicationStore(tokens._userdata_root(), identity)
+    with store.exclusive():
+        cursor = store.repository.cursor
+        tokens._require_token_binding(cursor, token_hash, expected)
+        try:
+            previous = tokens._load_local_userdata(identity, publication_store=store)
+        except tokens.PublicScoreTokenError as error:
+            if error.status_code != 404:
+                raise
+            previous = None
+        source = tokens._resolve_local_userdata_source(previous)
+        if not source:
+            cursor.execute("SELECT DISTINCT source FROM principal.bindings WHERE id=%s", (identity,))
+            providers = cursor.fetchall()
+            if providers == [("wahlap",)]:
+                source = "wahlap"
+        if source != "wahlap":
+            # Credential references cannot be resolved by the isolated score app.
+            raise tokens.PublicScoreTokenError(503, "score_unavailable", "成绩服务暂时不可用，请稍后重试。")
+        tokens._refresh_public_token_userdata(
+            identity, source, None, has_local_payload=previous is not None, publication_store=store
+        )
+        payload = tokens._load_local_userdata(identity, publication_store=store)
+        cursor.execute(
+            """UPDATE score.public_score_tokens SET last_used_at=now(),updated_at=now()
+                          WHERE id=%s AND token_hash=%s AND taiko_id=%s""",
+            (expected["token_row_id"], token_hash, identity),
+        )
+        if cursor.rowcount != 1:
+            raise tokens.PublicScoreTokenError(401, "invalid_token", "成绩查询 token 无效。")
+        stamp = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + "Z"
+        return {"ok": True, "taikoId": identity, "fetchedAt": stamp, "data": payload}
+
+
+def authorize_native(store, principal):
+    from taiko_bot.runtime.player.center.bot_binding_authority import (
+        BotBindingDenied,
+        read_bot_current_binding,
+    )
+    from taiko_bot.runtime.player.center.native_wahlap_update import NativeWahlapDenied
+
+    cursor = store.repository.cursor
+    _lock(cursor, principal)
+
+    def read():
+        try:
+            current = read_bot_current_binding(cursor, principal, score_contract=True)
+        except BotBindingDenied:
+            raise NativeWahlapDenied() from None
+        if current.taiko_id != store.identity or current.source != "wahlap":
+            raise NativeWahlapDenied()
+        return current
+
+    expected = read()
+
+    def prove():
+        store._require_lock(write=True)
+        if read() != expected:
+            raise NativeWahlapDenied()
+
+    return prove

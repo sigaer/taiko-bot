@@ -360,6 +360,8 @@ def _is_login_page_response(resp: requests.Response) -> bool:
 
 class HirobaClient:
     def __init__(self, token: Optional[str] = None, *, timeout: int = 30):
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            raise HirobaError("Live Hiroba access is disabled for offline runs")
         self.timeout = timeout
         self._token = str(token or "").strip() or None
         self._proxies = _session_proxies()

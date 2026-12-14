@@ -5,6 +5,7 @@ keys are accepted only as explicit migration inputs; they are never expanded
 from an ordinary canonical request.
 """
 import re
+import os
 
 from .bot_binding_authority import BotBindingDenied, normalize_bot_principal
 
@@ -37,20 +38,24 @@ def read_bot_binding_metadata(identity_keys, *, connection_factory):
     keys = _keys(identity_keys)
     connection = cursor = None
     try:
-        connection = connection_factory()
-        cursor = connection.cursor()
-        placeholders = ','.join('%s' for key in keys)
-        exact = ','.join('CAST(%s AS BINARY)' for key in keys)
-        # The first predicate uses the existing qq index; the second proves
-        # exact bytes even on an older case-insensitive MySQL collation.
-        cursor.execute(f"""SELECT b.qq,b.id,COALESCE(b.slot_index,1),
-                COALESCE(b.is_current,0),COALESCE(b.source,'wahlap'),
-                COALESCE(s.current_virtual,0)
-            FROM bind b LEFT JOIN taiko_bind_identity_state s
-              ON CAST(s.identity_key AS BINARY)=CAST(b.qq AS BINARY)
-            WHERE b.qq IN ({placeholders}) AND CAST(b.qq AS BINARY) IN ({exact})
-            ORDER BY b.qq,b.slot_index,b.row_id LIMIT {128*len(keys)+1}""", tuple(keys+keys))
-        rows = cursor.fetchall()
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.runtime_score_binding import metadata
+            rows = metadata(keys)
+        else:
+            connection = connection_factory()
+            cursor = connection.cursor()
+            placeholders = ','.join('%s' for key in keys)
+            exact = ','.join('CAST(%s AS BINARY)' for key in keys)
+            # The first predicate uses the existing qq index; the second proves
+            # exact bytes even on an older case-insensitive MySQL collation.
+            cursor.execute(f"""SELECT b.qq,b.id,COALESCE(b.slot_index,1),
+                    COALESCE(b.is_current,0),COALESCE(b.source,'wahlap'),
+                    COALESCE(s.current_virtual,0)
+                FROM bind b LEFT JOIN taiko_bind_identity_state s
+                  ON CAST(s.identity_key AS BINARY)=CAST(b.qq AS BINARY)
+                WHERE b.qq IN ({placeholders}) AND CAST(b.qq AS BINARY) IN ({exact})
+                ORDER BY b.qq,b.slot_index,b.row_id LIMIT {128*len(keys)+1}""", tuple(keys+keys))
+            rows = cursor.fetchall()
         if len(rows) > 128*len(keys):
             raise BotBindingMetadataUnavailable()
         cleaned, counts, selected = {}, {}, {}
@@ -79,7 +84,8 @@ def read_bot_binding_metadata(identity_keys, *, connection_factory):
         for entry in cleaned.values():
             if entry['current_slot'] != 0:
                 entry['current_slot'] = entry['current_index']+1
-        connection.commit()
+        if connection is not None:
+            connection.commit()
         return cleaned
     except Exception:
         if connection is not None:

@@ -2,7 +2,7 @@
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timedelta
-import json
+from .inputs import read
 from pathlib import Path
 
 from sakura_taiko_core.recommendation import center, estimator
@@ -70,8 +70,7 @@ def _profile(records, songs_dir, today):
     titles = support.load_song_title_keys(catalog)
     features, by_title, table = support.load_rating_support(songs / 'rating_structured_with_ids.json')
     default_ids, _ = identity_inputs(catalog)
-    with (songs / 'taiko_goku_onis.json').open(encoding='utf-8') as stream:
-        played, _ = build_chart_index(row for row in json.load(stream)
+    played, _ = build_chart_index(row for row in read(songs / 'taiko_goku_onis.json')
                                       if (_int(row.get('id')), _int(row.get('level'))) in best)
     with offline_roll_policy():
         samples = estimator._build_history_samples(best, titles, features, by_title, table,

@@ -10,14 +10,22 @@ _SONG_COMBO_MAP_CACHE: Optional[Dict[SongKey, int]] = None
 
 def _load_song_combo_map() -> Dict[SongKey, int]:
     global _SONG_COMBO_MAP_CACHE
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.catalog import songs
+        return _combo_map(songs())
     if _SONG_COMBO_MAP_CACHE is not None:
         return _SONG_COMBO_MAP_CACHE
 
-    combo_map: Dict[SongKey, int] = {}
     try:
         rows = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
     except Exception:
         rows = []
+    _SONG_COMBO_MAP_CACHE = _combo_map(rows)
+    return _SONG_COMBO_MAP_CACHE
+
+
+def _combo_map(rows):
+    combo_map: Dict[SongKey, int] = {}
     if isinstance(rows, list):
         for row in rows:
             if not isinstance(row, dict):
@@ -36,5 +44,4 @@ def _load_song_combo_map() -> Dict[SongKey, int]:
                 if combo > 0:
                     combo_map[(song_no, 4)] = combo
 
-    _SONG_COMBO_MAP_CACHE = combo_map
     return combo_map

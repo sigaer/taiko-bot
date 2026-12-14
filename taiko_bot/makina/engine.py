@@ -42,7 +42,8 @@ class GrowthEngine:
         """Establish delivered targets. The score settlement cursor is independent."""
         grant.verify()
         with self.ledger.transaction() as conn:
-            migrate_continuous(conn)
+            if not getattr(conn, "postgres", False):
+                migrate_continuous(conn)
             new = not conn.execute("SELECT 1 FROM player WHERE player=?", (grant.player_id,)).fetchone()
             observe_player(conn, grant, now)
             if new:
@@ -92,7 +93,8 @@ class GrowthEngine:
         prepared = prepare_evidence(grant, plan) if plan else None
 
         with self.ledger.transaction() as conn:
-            migrate_continuous(conn)
+            if not getattr(conn, "postgres", False):
+                migrate_continuous(conn)
             current = growth_sync.cursor(conn, player)
             if growth_sync.due(conn, grant, current, now, week):
                 state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy, prepared=prepared)

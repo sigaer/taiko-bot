@@ -73,15 +73,15 @@ def synchronize(conn, grant, pool, now, *, baselines, delivery):
                 watched.add(row['spec']['chart'])
             elif row['status'] in ACTIVE and reason in TERMINAL_REASONS:
                 conn.execute("UPDATE practice_target SET status='invalid',reason=? WHERE id=?", (reason, row['id']))
-    number = conn.execute('SELECT MAX(COALESCE((SELECT MAX(id) FROM mission),0),'
-                          'COALESCE((SELECT MAX(id) FROM practice_target),0))').fetchone()[0]
+    number = conn.execute('SELECT COALESCE(MAX(id),0) FROM '
+                          '(SELECT id FROM mission UNION ALL SELECT id FROM practice_target) ids').fetchone()[0]
     added = set()
     for spec in pool:
         if spec['category'] == 'commission':
             continue
         goal = key(spec)
         if goal in found_targets:
-            conn.execute('INSERT OR IGNORE INTO practice_target_exposure VALUES(?,?,?,?)',
+            conn.execute('INSERT INTO practice_target_exposure VALUES(?,?,?,?) ON CONFLICT DO NOTHING',
                          (found_targets[goal], delivery, spec['action']['actionId'], now))
             continue
         baseline = baselines[spec['chart']]

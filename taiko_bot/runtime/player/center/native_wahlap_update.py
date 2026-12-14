@@ -2,6 +2,7 @@ from __future__ import annotations
 
 
 import re
+import os
 
 import threading
 
@@ -12,76 +13,139 @@ from .bot_binding_mutation import _read, principal_lock_name
 from .source_mutation import AuthorizedPublicationStore
 from .update_comparison import capture_previous_userdata, dan_promotion
 
-_admission=threading.BoundedSemaphore(2)
+_admission = threading.BoundedSemaphore(2)
+
 
 class NativeWahlapDenied(ValueError):
-    def __init__(self):super().__init__('请使用自己的当前国服实账号更新。')
+    def __init__(self):
+        super().__init__("请使用自己的当前国服实账号更新。")
+
 
 class NativeWahlapUnavailable(RuntimeError):
-    def __init__(self):super().__init__('更新暂不可用，请稍后重试。')
+    def __init__(self):
+        super().__init__("更新暂不可用，请稍后重试。")
 
-def update_native_wahlap(principal,identity,*,connection_factory,userdata_root,include_image=True,show_all=False,sync=None,render=None):
-    if (not isinstance(principal,str) or principal!=principal.strip() or not isinstance(identity,str)
-            or not re.fullmatch(r'[0-9]{1,25}',identity) or re.fullmatch(r'98[0-9]{16}',identity)
-            or type(include_image) is not bool or type(show_all) is not bool):raise NativeWahlapDenied()
-    try:principal=normalize_bot_principal(principal)
-    except Exception:raise NativeWahlapDenied() from None
-    if not _admission.acquire(timeout=30):raise NativeWahlapUnavailable()
-    connection=cursor=None
+
+def update_native_wahlap(
+    principal,
+    identity,
+    *,
+    connection_factory,
+    userdata_root,
+    include_image=True,
+    show_all=False,
+    sync=None,
+    render=None,
+):
+    if (
+        not isinstance(principal, str)
+        or principal != principal.strip()
+        or not isinstance(identity, str)
+        or not re.fullmatch(r"[0-9]{1,25}", identity)
+        or re.fullmatch(r"98[0-9]{16}", identity)
+        or type(include_image) is not bool
+        or type(show_all) is not bool
+    ):
+        raise NativeWahlapDenied()
     try:
-        connection=connection_factory();cursor=connection.cursor()
-        rows,virtual=_read(cursor,principal,locked=False)
-        selected=next((row for row in rows if row.current),rows[0] if rows else None)
-        if virtual or selected is None or selected.identity!=identity or selected.source!='wahlap':raise NativeWahlapDenied()
-        expected=selected;connection.commit()
-        store=AuthorizedPublicationStore(userdata_root,identity)
+        principal = normalize_bot_principal(principal)
+    except Exception:
+        raise NativeWahlapDenied() from None
+    if not _admission.acquire(timeout=30):
+        raise NativeWahlapUnavailable()
+    connection = cursor = None
+    try:
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.runtime_score_binding import authorize_native
+
+            store = AuthorizedPublicationStore(userdata_root, identity)
+            with store.exclusive():
+                prove = authorize_native(store, principal)
+                return _acquire(store, prove, include_image, show_all, sync, render)
+        connection = connection_factory()
+        cursor = connection.cursor()
+        rows, virtual = _read(cursor, principal, locked=False)
+        selected = next((row for row in rows if row.current), rows[0] if rows else None)
+        if virtual or selected is None or selected.identity != identity or selected.source != "wahlap":
+            raise NativeWahlapDenied()
+        expected = selected
+        connection.commit()
+        store = AuthorizedPublicationStore(userdata_root, identity)
         with store.exclusive():
-            cursor.execute('SELECT GET_LOCK(%s,5)',(principal_lock_name(principal),))
-            if cursor.fetchone()!=(1,):raise NativeWahlapUnavailable()
+            cursor.execute("SELECT GET_LOCK(%s,5)", (principal_lock_name(principal),))
+            if cursor.fetchone() != (1,):
+                raise NativeWahlapUnavailable()
             connection.begin()
+
             def prove():
                 store._require_lock(write=True)
-                actual,active_virtual=_read(cursor,principal)
-                current=next((row for row in actual if row.current),actual[0] if actual else None)
-                if active_virtual or current!=expected:raise NativeWahlapDenied()
-            store.authorize=prove;prove()
-            previous = capture_previous_userdata(store)
-            if sync is None:
-                from .update_user import getUserData
-                sync=getUserData
-            result=sync(identity,publication_store=store)
-            prove()
-            if type(result) is not int or result not in (0,-1,404):raise NativeWahlapUnavailable()
-            image=None
-            promotion = dan_promotion(previous, store.reader().decoded()) if result == 0 else None
-            if result==0 and include_image:
-                try:
-                    if render is None:
-                        from .draw_dress import render_update_changes_image
-                        render=render_update_changes_image
-                    image=render(int(identity),show_all=show_all,score_view=store.reader(),
-                        previous_userdata=previous)
-                    if not isinstance(image,bytes) or not 0<len(image)<=16*1024**2:image=None
-                except Exception:image=None  # Preserve existing text-only success.
-            prove();connection.commit();store._require_lock(write=True)
-            messages = {0: "更新成功！", -1: "更新失败，怎么回事呢？", 404: "请确认绑定鼓众ID是否正确？"}
-            response = {"ok": result == 0, "message": messages[result], "image": image}
-            if promotion:
-                response["danPromotion"] = promotion
+                actual, active_virtual = _read(cursor, principal)
+                current = next((row for row in actual if row.current), actual[0] if actual else None)
+                if active_virtual or current != expected:
+                    raise NativeWahlapDenied()
+
+            response = _acquire(store, prove, include_image, show_all, sync, render)
+            connection.commit()
+            store._require_lock(write=True)
             return response
     except Exception as error:
         if connection is not None:
-            try:connection.rollback()
-            except Exception:pass
-        if isinstance(error,NativeWahlapDenied):raise
+            try:
+                connection.rollback()
+            except Exception:
+                pass
+        if isinstance(error, NativeWahlapDenied):
+            raise
         raise NativeWahlapUnavailable() from None
     finally:
         if cursor is not None:
-            try:cursor.execute('SELECT RELEASE_LOCK(%s)',(principal_lock_name(principal),))
-            except Exception:pass
-            try:cursor.close()
-            except Exception:pass
+            try:
+                cursor.execute("SELECT RELEASE_LOCK(%s)", (principal_lock_name(principal),))
+            except Exception:
+                pass
+            try:
+                cursor.close()
+            except Exception:
+                pass
         if connection is not None:
-            try:connection.close()
-            except Exception:pass
+            try:
+                connection.close()
+            except Exception:
+                pass
         _admission.release()
+
+
+def _acquire(store, prove, include_image, show_all, sync, render):
+    identity = store.identity
+    store.authorize = prove
+    prove()
+    previous = capture_previous_userdata(store)
+    if sync is None:
+        from .update_user import getUserData
+
+        sync = getUserData
+    result = sync(identity, publication_store=store)
+    prove()
+    if type(result) is not int or result not in (0, -1, 404):
+        raise NativeWahlapUnavailable()
+    image = None
+    promotion = dan_promotion(previous, store.reader().decoded()) if result == 0 else None
+    if result == 0 and include_image:
+        try:
+            if render is None:
+                from .draw_dress import render_update_changes_image
+
+                render = render_update_changes_image
+            image = render(
+                int(identity), show_all=show_all, score_view=store.reader(), previous_userdata=previous
+            )
+            if not isinstance(image, bytes) or not 0 < len(image) <= 16 * 1024**2:
+                image = None
+        except Exception:
+            image = None  # Preserve existing text-only success.
+    prove()
+    messages = {0: "更新成功！", -1: "更新失败，怎么回事呢？", 404: "请确认绑定鼓众ID是否正确？"}
+    response = {"ok": result == 0, "message": messages[result], "image": image}
+    if promotion:
+        response["danPromotion"] = promotion
+    return response

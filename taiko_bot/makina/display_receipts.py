@@ -57,6 +57,18 @@ def _save(folder, account, scope, projected):
 
 
 def save_displays(root, player, scope, cards):
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.growth import save_cards
+        receipts = []
+        account = digest(player)
+        for projected in cards:
+            action = dict(projected, **scope)
+            checksum = digest([account, action])
+            body = dict(account=account, action=action, checksum=checksum)
+            if len(json.dumps(body, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()) <= _MAX_CARD_BYTES:
+                receipts.append((action['actionId'], json.dumps(action), checksum))
+        save_cards(player, scope['batchId'], receipts)
+        return
     folder = _directory(root, player, scope['batchId'], create=True)
     account = digest(player)
     for projected in cards:
@@ -68,16 +80,23 @@ def read_display(root, player, scope, action_id):
     if not root:
         return None
     try:
-        folder = _directory(root, player, scope['batchId'])
-        path = folder / (digest(action_id) + '.json')
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-        with os.fdopen(fd, 'rb') as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                raise OSError('invalid recommendation receipt')
-            data = stream.read(_MAX_CARD_BYTES + 1)
-        if len(data) > _MAX_CARD_BYTES:
-            return None
-        saved = json.loads(data)
+        if 'TAIKO_DA2_RUN_ID' in os.environ:
+            from da2.growth import read_card
+            receipt = read_card(player, scope['batchId'], action_id)
+            if not receipt:
+                return None
+            saved = dict(account=digest(player), action=receipt[0], checksum=receipt[1])
+        else:
+            folder = _directory(root, player, scope['batchId'])
+            path = folder / (digest(action_id) + '.json')
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+            with os.fdopen(fd, 'rb') as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise OSError('invalid recommendation receipt')
+                data = stream.read(_MAX_CARD_BYTES + 1)
+            if len(data) > _MAX_CARD_BYTES:
+                return None
+            saved = json.loads(data)
         action = saved['action']
         if (saved['account'] != digest(player) or saved['checksum'] != digest([saved['account'], action])
                 or action['actionId'] != action_id

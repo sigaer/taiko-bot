@@ -35,6 +35,8 @@ _CHART = (
 # Low bits distinguish missing from SQL NULL; the extra bit retains numeric
 # song IDs without treating string IDs like "001" as the same key.
 _INTEGER_ID = 1 << len(_CHART)
+_EXTRA = ("highscore_datetime", "update_datetime", "highscore_mode", "_hiroba_crown", "_hiroba_badge")
+_OPTIONS = 1 << (len(_CHART) + 1 + len(_EXTRA))
 _SHANGHAI = ZoneInfo("Asia/Shanghai")
 COLUMNS = {
     "source": ("source_id", "kind", "current_present"),
@@ -65,7 +67,23 @@ COLUMNS = {
         "time_basis",
         "observed_at",
     ),
-    "chart_score": ("source_id", "digest", "ordinal", "operation", *_CHART, "field_mask"),
+    "chart_score": (
+        "source_id",
+        "digest",
+        "ordinal",
+        "operation",
+        *_CHART,
+        "field_mask",
+        "highscore_datetime",
+        "update_datetime",
+        "highscore_mode",
+        "hiroba_crown",
+        "hiroba_badge",
+        "option_0",
+        "option_1",
+        "option_2",
+        "option_3",
+    ),
     "field_value": (
         "source_id",
         "digest",
@@ -136,7 +154,26 @@ def _chart(song):
             values.append(value)
         else:
             values.append(None)
-    return (*values, mask), extra
+    attrs = []
+    for bit, name in enumerate(_EXTRA, len(_CHART) + 1):
+        v = extra.get(name)
+        if name in extra and (v is None or (_bigint(v) if name == "highscore_mode" else type(v) is str)):
+            mask |= 1 << bit
+            attrs.append(extra.pop(name))
+        else:
+            attrs.append(None)
+    options = extra.get("option_flg")
+    if isinstance(options, list) and len(options) == 4 and all(type(v) in (int, str, float) for v in options):
+        mask |= _OPTIONS
+        del extra["option_flg"]
+        # Preserve the original numeric/string distinction in each option slot.
+        attrs.extend(
+            ("s" + v if isinstance(v, str) else "i" + str(v) if type(v) is int else "f" + repr(v))
+            for v in options
+        )
+    else:
+        attrs.extend((None,) * 4)
+    return (*values, mask, *attrs), extra
 
 
 def _project(doc, prefix, rows, gaps):
@@ -352,7 +389,7 @@ def restore_document(chart_rows, field_rows):
     for sid, digest, pos, op, *values in chart_rows:
         if (sid, digest) not in domains:
             raise ValueError("chart from different document")
-        mask = values.pop()
+        mask = values[len(_CHART)]
         if mask & _INTEGER_ID:
             values[0] = int(values[0])
         if op == "remove":
@@ -364,6 +401,12 @@ def restore_document(chart_rows, field_rows):
             root["songs"][pos] = {
                 name: values[index] for index, name in enumerate(_CHART) if mask & (1 << index)
             }
+            song = root["songs"][pos]
+            for bit, name in enumerate(_EXTRA, len(_CHART) + 1):
+                if mask & (1 << bit):
+                    song[name] = values[bit]
+            if mask & _OPTIONS:
+                song["option_flg"] = [{"s": str, "i": int, "f": float}[v[0]](v[1:]) for v in values[-4:]]
         else:
             raise ValueError("unknown chart operation")
     # Insert nested fields after the standard chart records. Depth ordering

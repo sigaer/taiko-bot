@@ -18,6 +18,9 @@ SCHEMA = 'bot-r2.0-portfolio/1'
 
 
 def catalog_stamp(songs):
+    from da2 import catalog
+    if catalog.run_id():
+        return catalog.revision()
     return catalog_revision({n: songs/n for n in PUBLIC_FILES})
 
 

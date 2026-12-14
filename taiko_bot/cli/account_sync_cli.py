@@ -1,10 +1,9 @@
 """Private bounded stdin worker; not an HTTP/unauthenticated sync gateway."""
 import json
 import sys
+import os
 import signal
 import pymysql
-import types
-from pathlib import Path
 
 # This private CLI loads real leaf modules without the Bot plugin registry or
 # the aggregate utils initializer (which preloads drawing/catalog services).
@@ -28,8 +27,10 @@ def main():
         except (ValueError, UnicodeError):
             raise AccountSyncError(400, "invalid_request", "同步请求内容无效。") from None
         # Captured configuration is supplied by the actual application's pool.
-        config = _db_config()
-        factory = lambda: pymysql.connect(**config, connect_timeout=5, read_timeout=45, write_timeout=45)
+        factory = None
+        if "TAIKO_DA2_RUN_ID" not in os.environ:
+            config = _db_config()
+            factory = lambda: pymysql.connect(**config, connect_timeout=5, read_timeout=45, write_timeout=45)
         result = run_account_sync(request, connection_factory=factory)
         print(json.dumps({"ok": True, "result": result}, ensure_ascii=False, separators=(",", ":")))
     except AccountSyncError as error:

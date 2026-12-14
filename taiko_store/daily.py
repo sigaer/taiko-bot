@@ -45,6 +45,11 @@ def daily_archive(store, namespace="v1-top20", *, writable=True):
     store._require_lock()
     if not isinstance(namespace, str) or not re.fullmatch(r"[a-z0-9-]{1,64}", namespace):
         raise PublicationError("Invalid daily namespace")
+    if store.repository is not None:
+        from da2.runtime_score_daily import archive
+        with archive(store, namespace, writable) as days:
+            yield days
+        return
     directory = store.root / store.identity
     _directory(directory)
     path = directory / ("daily-ability-" + namespace + ".json")

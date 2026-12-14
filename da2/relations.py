@@ -153,6 +153,7 @@ def import_shard(engine, shard):
     rows = {
         "shard": [(scope, shard.source_sha256, shard.digest, len(shard.tables))],
         "shard_table": [],
+        "export_line": [],
         "document_node": [],
     }
     for table, data in shard.tables.items():
@@ -165,6 +166,8 @@ def import_shard(engine, shard):
         for owner, rowid, *fields in data:
             if owner != scope:
                 raise ValueError("shard scope mismatch")
+            raw = json.dumps([rowid, *fields], ensure_ascii=False, separators=(",", ":")).encode()
+            rows["export_line"].append((table, rowid, sha256(raw).hexdigest(), raw))
             values = [scope, rowid]
             for (name, _), value in zip(columns, fields, strict=True):
                 if name.endswith("_document") and value is not None:

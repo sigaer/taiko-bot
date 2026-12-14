@@ -9,7 +9,22 @@ import re
 import psycopg2
 
 SQL = Path(__file__).parent / "sql"
-DOMAINS = ("score", "identity", "portfolio", "product")
+DOMAINS = (
+    "score",
+    "identity",
+    "portfolio",
+    "product",
+    "growth",
+    "principal",
+    "catalog",
+    "contracts",
+    "annual",
+    "community",
+    "admin",
+    "ugc",
+    "control",
+    "compute",
+)
 
 
 def check_domain(domain):
@@ -76,6 +91,8 @@ def install(conn, domain, ddl):
                 if history[version] != digest:
                     raise ValueError("migration checksum changed")
                 continue
+            if domain == "contracts" and version > 1:
+                cur.execute("RESET ROLE")
             cur.execute(script)
             cur.execute(
                 f"INSERT INTO {domain}.schema_history(version,checksum) VALUES (%s,%s)", (version, digest)

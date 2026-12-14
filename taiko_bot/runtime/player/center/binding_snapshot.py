@@ -2,13 +2,14 @@
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
+import os
 
 from .bot_binding_authority import BotBindingDenied, normalize_bot_principal
 from .bot_binding_mutation import _entry, _read
 from ...request_timing import phase
 
 
-def read_selection(connection_factory, principal):
+def _legacy_selection(connection_factory, principal):
     connection = connection_factory()
     cursor = None
     try:
@@ -20,6 +21,15 @@ def read_selection(connection_factory, principal):
         if cursor is not None:
             cursor.close()
         connection.close()
+    return rows, virtual
+
+
+def read_selection(connection_factory, principal):
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score_binding import selection
+        rows, virtual = selection(principal)
+    else:
+        rows, virtual = _legacy_selection(connection_factory, principal)
     body = {"rows": [asdict(row) for row in rows], "virtual": virtual}
     observation = sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return rows, virtual, observation

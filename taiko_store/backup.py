@@ -26,6 +26,8 @@ def _plain_directory(path):
 
 
 def _location(store, key, *, create=False):
+    if store.repository is not None:
+        raise PublicationError("Legacy file backups are disabled")
     key = _key(key)
     parent = store.root / ".manual_deleted"
     if create:
@@ -175,6 +177,8 @@ def export_source_backup(store, key):
 def collect_source_backup_stages(store):
     """Only unpromoted trees of this identity; EX proves no live backup owner."""
     store._require_lock(write=True)
+    if store.repository is not None:
+        raise PublicationError("Legacy file backups are disabled")
     parent = store.root / ".manual_deleted"
     if not parent.exists() and not parent.is_symlink():
         return 0

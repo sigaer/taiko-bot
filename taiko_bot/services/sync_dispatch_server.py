@@ -171,7 +171,7 @@ def has_full_snapshot(user_history_dir: Path) -> bool:
 def _has_full_in_view(view):
     for name in sorted(view.history_names()):
         try:
-            snapshot = json.loads(view.history_raw(name).decode("utf-8"))
+            snapshot = view.document("history/" + name)
         except (ValueError, UnicodeError):
             continue
         if not isinstance(snapshot, dict):
@@ -186,7 +186,7 @@ def _has_full_in_view(view):
 
 def _previous_in_view(view):
     try:
-        return json.loads(view.current_raw().decode("utf-8"))
+        return view.document()
     except FileNotFoundError:
         if view.manifest is not None and "current" in view.manifest["files"]:
             raise PublicationError("Canonical current is unavailable") from None
@@ -263,7 +263,7 @@ def read_local_userdata(userid: str, *, publication_store=None) -> LocalUserdata
                 raise PublicationError("Canonical current is unavailable") from None
             raise RequestError("userdata_not_found", HTTPStatus.NOT_FOUND) from None
         try:
-            parsed = json.loads(raw_buffer.decode("utf-8"))
+            parsed = view.document() if view.store.repository is not None else json.loads(raw_buffer.decode("utf-8"))
         except (ValueError, UnicodeError):
             if view.manifest is not None:
                 raise PublicationError("Canonical current is invalid") from None

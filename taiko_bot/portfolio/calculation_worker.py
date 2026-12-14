@@ -22,7 +22,8 @@ def public_revision(root, songs):
     """Restart on public changes, including host adapters' older mtime caches."""
     root, songs = Path(root).absolute(), Path(songs).absolute()
     config_path = root / 'inputs/catalog.json'
-    config = json.loads(config_path.read_text(encoding='utf-8'))
+    from .inputs import read
+    config = read(config_path)
     paths = [config_path, root / 'catalog-material.jsonl.gz']
     paths.extend(songs / name for name in (*PUBLIC_FILES, 'song_score.json',
                                          'taiko_goku_all_levels_stream.json'))

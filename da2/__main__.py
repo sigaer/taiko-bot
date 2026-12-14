@@ -83,7 +83,10 @@ def main():
 
             setup(conn, domain)
             tables = IDENTITY if domain == "identity" else PRODUCT
-        engine = Engine(conn, domain, "offline-" + args.kind, args.snapshot, "da2-1")
+        if domain in ("identity", "product"):
+            engine = Engine(conn, domain, "viewer-offline", args.snapshot, "viewer-v1")
+        else:
+            engine = Engine(conn, domain, "offline-" + args.kind, args.snapshot, "da2-1")
         if args.kind == "publication":
             score(engine, root)
         else:

@@ -131,6 +131,9 @@ def features(chart,sequence,source_hash):
 
 
 def read_index(path):
+    from da2 import compute
+    if compute.run_id():
+        return compute.index(path)
     with gzip.open(path,'rb') as stream:
         header=json.loads(next(stream))
         if header.get('schema')!=SCHEMA:

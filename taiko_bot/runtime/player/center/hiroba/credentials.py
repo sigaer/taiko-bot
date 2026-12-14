@@ -19,6 +19,8 @@ HIROBA_TOKEN_DIR = Path(os.getenv("TAIKO_HIROBA_TOKEN_DIR") or str(_runtime_root
 
 
 def _credential_pepper() -> str:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Live credentials are disabled for offline runs")
     return os.getenv("HIROBA_CRED_KEY", os.getenv("TAIKO_DB_PASSWORD", "taiko-hiroba-default-key"))
 
 
@@ -133,12 +135,16 @@ def has_hiroba_credentials(taiko_no: str) -> bool:
 
 
 def save_hiroba_token(taiko_no: str, token: str) -> None:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Live credentials are disabled for offline runs")
     HIROBA_TOKEN_DIR.mkdir(parents=True, exist_ok=True)
     path = HIROBA_TOKEN_DIR / f"{taiko_no}.token"
     path.write_text(token.strip(), encoding="utf-8")
 
 
 def load_hiroba_token(taiko_no: str) -> Optional[str]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Live credentials are disabled for offline runs")
     path = HIROBA_TOKEN_DIR / f"{taiko_no}.token"
     if not path.exists():
         return None
@@ -147,6 +153,8 @@ def load_hiroba_token(taiko_no: str) -> Optional[str]:
 
 
 def delete_hiroba_token(taiko_no: str) -> None:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Live credentials are disabled for offline runs")
     path = HIROBA_TOKEN_DIR / f"{str(taiko_no).strip()}.token"
     try:
         path.unlink()

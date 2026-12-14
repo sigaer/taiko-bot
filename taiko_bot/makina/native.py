@@ -62,6 +62,8 @@ def _object_signature(view):
     reference = view.manifest["files"].get("current")
     if reference is None:
         raise NativeReadError("unavailable")
+    if getattr(view.store, 'repository', None) is not None:
+        return view.manifest['commitId'], reference['sha256'], reference['bytes']
     info = (view.store.objects / reference["sha256"]).lstat()
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 

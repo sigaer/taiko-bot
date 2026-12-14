@@ -136,6 +136,9 @@ def run_account_sync(request, *, connection_factory=None, userdata_root=None):
     root = Path(userdata_root or os.getenv("TAIKO_USERDATA_DIR") or dispatcher.USERDATA_DIR)
     connection = cursor = None
     try:
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.runtime_score_sync import dispatch
+            return dispatch(request, binding, digest, root)
         connection = factory()
         cursor = connection.cursor()
         # Optimistic SQL ends before Source EX; no SQL lock waits for a Source.

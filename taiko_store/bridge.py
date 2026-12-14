@@ -6,6 +6,8 @@ process death releases it. Raw inputs travel over stdin, never command text.
 from __future__ import annotations
 
 import argparse
+import base64
+from hashlib import sha256
 import json
 import signal
 import sys
@@ -50,6 +52,27 @@ def capture_current_measurement(store):
         sys.stderr.write('Daily measurement unavailable (' + type(error).__name__ + ')\n')
 
 
+def read_object_chunk(store, message, staged):
+    """Bound pipe responses and resolve only keys in the held source view."""
+    key = message.get("key")
+    offset = message.get("offset", 0)
+    if not isinstance(key, str) or type(offset) is not int or offset < 0:
+        raise PublicationError("Invalid object cursor")
+    if message.get("staged") is True:
+        if staged.get(key) is None:
+            raise PublicationError("Missing staged object")
+        raw = store.read_object(staged[key])
+    else:
+        reader = store.reader()
+        if reader.manifest is None or key not in reader.manifest["files"]:
+            raise PublicationError("Missing published object")
+        raw = reader.raw(key)
+    if offset > len(raw):
+        raise PublicationError("Invalid object cursor")
+    return {"chunk": base64.b64encode(raw[offset:offset + 1024**2]).decode("ascii"),
+            "bytes": len(raw), "offset": offset, "sha256": sha256(raw).hexdigest()}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", required=True)
@@ -62,13 +85,18 @@ def main():
     signal.signal(signal.SIGALRM, deadline)
     signal.alarm(args.lifetime)
     store = PublicationStore(args.root, args.identity)
+    if store.repository is not None:
+        store.repository.bridge = args.mode == "write"
     lease = store.shared() if args.mode == "read" else store.exclusive()
     staged = {}
     try:
         with lease:
             if args.mode == "write":
                 store.collect(generations=SCORE_EVIDENCE_GENERATIONS)
-            send({"ready": True, "schema": store.schema, "view": store.view()})
+            ready = {"ready": True, "schema": store.schema, "view": store.view()}
+            if store.repository is not None:
+                ready["storage"] = "postgres"
+            send(ready)
             while True:
                 raw = sys.stdin.buffer.readline(MAX_MESSAGE_BYTES + 1)
                 if not raw:
@@ -80,6 +108,9 @@ def main():
                 if method == "finish":
                     send({"finished": True})
                     return 0
+                if method == "read-object":
+                    send(read_object_chunk(store, message, staged))
+                    continue
                 if method == "file-times":
                     if staged:
                         raise PublicationError("Staged metadata is unavailable")
@@ -119,7 +150,11 @@ def main():
                     staged.clear()
                     if has_current and (before is None or before['commitId'] != view['commitId']):
                         capture_current_measurement(store)
+                    if store.repository is not None:
+                        store.repository.acknowledge()
                     send({"published": True, "view": view})
+                elif store.repository is not None and method in {"backup", "purge-archives", "verify-backup", "restore-backup"}:
+                    raise PublicationError("File backups are disabled")
                 elif method == "backup":
                     if staged:
                         raise PublicationError("Cannot back up a staged mutation")

@@ -18,6 +18,10 @@ class SyncTarget:
 
 
 def get_sync_targets() -> list[SyncTarget]:
+    from da2.runtime import run_id
+    if run_id():
+        from da2.control import targets
+        return targets()
     return [
         SyncTarget(
             id="sakura-bot",

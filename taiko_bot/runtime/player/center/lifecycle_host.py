@@ -495,6 +495,13 @@ def _resolve_requested_identity_key(event: MessageEvent) -> Tuple[str, bool]:
     return target_identity or self_identity, is_self_query
 
 def _get_taiko_bind_info(identity_key: str) -> Optional[Dict[str, Any]]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score_binding import selection
+        rows, _ = selection(_normalize_identity_key(identity_key))
+        if not rows:
+            return None
+        row = next((row for row in rows if row.current), rows[0])
+        return {"id": row.identity, "visible": row.visible, "source": row.source}
     db = _get_taiko_db_connection()
     cursor = db.cursor()
     try:

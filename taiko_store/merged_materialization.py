@@ -63,11 +63,10 @@ def materialize(root, identity_key, ids, profile_id, virtual_id, *, on_current=N
                     if total > MAX_BYTES:
                         raise PublicationError("Merged input limit exceeded")
                 try:
-                    raw = view.current_raw()
+                    payload = view.document()
                 except FileNotFoundError:
                     missing.append(MissingBindUserdata(slot, identity))
                     continue
-                payload = json.loads(raw)
                 if not isinstance(payload, dict):
                     raise PublicationError("Merged current is invalid")
                 currents[identity] = payload
@@ -83,11 +82,11 @@ def materialize(root, identity_key, ids, profile_id, virtual_id, *, on_current=N
             store = PublicationStore(root, virtual_id, max_file_bytes=MAX_BYTES)
             with store.exclusive():
                 previous = store.view()
-                if previous is None and (root / (virtual_id + "data.json")).exists():
+                if store.repository is None and previous is None and (root / (virtual_id + "data.json")).exists():
                     raise PublicationError("Existing merged output must be adopted before activation")
                 old = None
                 if previous and "current" in previous["files"]:
-                    old = json.loads(store.reader().current_raw())
+                    old = store.reader().document()
                 if (isinstance(old, dict) and previous.get("dependencyHash") == dependency_hash):
                     # Consumers use canonical SH readers; repair is not needed
                     # to make a missing/tampered compatibility projection valid.

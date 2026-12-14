@@ -1,5 +1,6 @@
 """Catch up one enrolled account from immutable native Publication receipts."""
 from contextlib import contextmanager
+import os
 from pathlib import Path
 
 from taiko_store.publication import PublicationError, PublicationStore
@@ -42,7 +43,7 @@ def catch_up(root, userdata, songs, player, through=None):
     if cursor is None:
         return
     base = Path(userdata)/'.taiko-publications'/player
-    if not (base/'committed.json').is_file():
+    if os.getenv('TAIKO_DA2_RUN_ID') is None and not (base/'committed.json').is_file():
         return
     store = PublicationStore(userdata, player, read_only=True)
     reconcile(batches, store)

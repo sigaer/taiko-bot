@@ -30,8 +30,12 @@ class PrecomputeQueue:
     def __init__(self, prepare, *, clock=monotonic):
         self.prepare = prepare
         self.clock = clock
-        self.delay = seconds('TAIKO_RECOMMENDATION_DEBOUNCE_SECONDS', 10)
-        self.limit = seconds('TAIKO_RECOMMENDATION_MAX_WAIT_SECONDS', 30)
+        if 'TAIKO_DA2_RUN_ID' in os.environ:
+            from da2.control import recommendation
+            _, self.delay, self.limit = recommendation()
+        else:
+            self.delay = seconds('TAIKO_RECOMMENDATION_DEBOUNCE_SECONDS', 10)
+            self.limit = seconds('TAIKO_RECOMMENDATION_MAX_WAIT_SECONDS', 30)
         self.pending = {}
         self.running = None
         self.changed = asyncio.Event()

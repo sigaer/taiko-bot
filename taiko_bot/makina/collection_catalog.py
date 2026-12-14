@@ -1,12 +1,11 @@
 """Versioned, packaged catalogs. Public title numbers are stable across pages."""
 from dataclasses import dataclass
-from importlib.resources import files
-import json
+from .rule_config import read
 from .legacy_catalog import TITLE_ROWS
 
 
 def catalog(name):
-    return json.loads(files(__package__).joinpath(name + '.v1.json').read_text(encoding='utf-8'))
+    return read(name + '.v1.json')
 
 
 @dataclass(frozen=True)

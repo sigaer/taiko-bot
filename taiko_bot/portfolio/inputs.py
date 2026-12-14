@@ -8,12 +8,34 @@ from .acceptance import digest
 from .bot import PUBLIC_FILES, catalog_stamp
 
 
+def read_constants(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.read(path)
+    if catalog.run_id():
+        from da2 import compute
+        return compute.document(path)
+    return Path(path).read_text(encoding='utf-8-sig')
+
+
 def read(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.read(path)
+    if catalog.run_id():
+        from da2 import compute
+        return compute.document(path)
     with Path(path).open(encoding='utf-8') as stream:
         return json.load(stream)
 
 
 def stamp(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.stamp(path)
+    if catalog.run_id():
+        from da2 import compute
+        return compute.stamp(path)
     info = path.stat()
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
@@ -24,6 +46,9 @@ def _revision(songs, stamps):
 
 
 def revision(songs):
+    from da2 import catalog
+    if catalog.run_id():
+        return catalog.revision()
     return _revision(songs, tuple(stamp(songs/name) for name in PUBLIC_FILES))
 
 
@@ -43,9 +68,10 @@ def shelf(songs, policy_version=None):
 
 def player_inputs(root, player):
     path = root/'inputs'/('player-'+digest(player)+'.json')
-    if not path.exists():
+    try:
+        descriptor = read(path)
+    except FileNotFoundError:
         return {}
-    descriptor = read(path)
     if descriptor['playerId'] != player:
         raise ValueError('incorrect player input binding')
     return descriptor
@@ -56,6 +82,11 @@ def accepted_portfolio(descriptor):
     path = descriptor.get('acceptedPortfolio')
     if not path:
         return None
+    from da2 import compute
+    if compute.run_id():
+        if compute.stamp(path)[2] != descriptor.get('acceptedPortfolioSHA256'):
+            raise ValueError('accepted portfolio differs from the Owner receipt')
+        return compute.document(path)
     raw = Path(path).read_bytes()
     if sha256(raw).hexdigest() != descriptor.get('acceptedPortfolioSHA256'):
         raise ValueError('accepted portfolio differs from the Owner receipt')

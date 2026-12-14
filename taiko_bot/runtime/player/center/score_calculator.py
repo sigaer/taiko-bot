@@ -29,6 +29,9 @@ def load_rating_config(json_path: str | Path) -> dict:
       }
     }
     """
+    from da2 import catalog
+    if catalog.enabled(json_path):
+        return catalog.read(json_path)
     json_path = Path(json_path)
     with json_path.open("r", encoding="utf-8") as f:
         return json.load(f)

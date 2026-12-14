@@ -1,11 +1,12 @@
 """Verified continuous facts consumed by the existing achievements and album."""
 import json
 
+from taiko_bot.portfolio.store_queries import ready
 from taiko_bot.portfolio.acceptance import digest
 
 
 def records(conn, player):
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='practice_event'").fetchone():
+    if not ready(conn, 'practice_event'):
         return
     plays = {}
     for row in conn.execute('SELECT * FROM practice_event WHERE player=? ORDER BY id', (player,)):

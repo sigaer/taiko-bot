@@ -239,6 +239,14 @@ def _refresh_public_token_userdata(
 def fetch_latest_userdata_by_token(token: str) -> Dict[str, Any]:
     normalized = _normalize_bearer_token(token)
     token_hash = _hash_token(normalized)
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score_binding import fetch
+        try:
+            return fetch(token_hash)
+        except PublicScoreTokenError:
+            raise
+        except Exception:
+            raise PublicScoreTokenError(503, "score_unavailable", "成绩服务暂时不可用，请稍后重试。") from None
     db = None
     try:
         ensure_public_score_token_table()

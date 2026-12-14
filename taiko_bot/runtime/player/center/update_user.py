@@ -31,6 +31,10 @@ def _select_search_player(players, user_id):
     return fallback
 
 def getUserData(user_id, *, publication_store=None):
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        # This runtime is an offline laboratory. Never open the production
+        # cookie file or contact a live provider from an isolated run.
+        raise PublicationError("Live Wahlap access is disabled for offline runs")
     with open(os.getenv("TAIKO_WAHLAP_CONFIG_PATH") or str(_runtime_root() / 'config.json'), "r") as f:
         config = json.load(f)
     AUTHORIZATION = config["cookie"]

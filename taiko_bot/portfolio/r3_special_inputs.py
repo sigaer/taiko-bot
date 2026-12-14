@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
+from .inputs import read_constants
 from statistics import median
 
 from sakura_taiko_core.parser.v2_dataset import parse_v2_dataset_csv
@@ -15,7 +16,7 @@ from .specialist_p2_profile import PROFILE
 
 @lru_cache(maxsize=2)
 def _dataset(path, file_stamp):
-    return parse_v2_dataset_csv(path.read_text(encoding='utf-8-sig'), loaded_at_monotonic=0)
+    return parse_v2_dataset_csv(read_constants(path), loaded_at_monotonic=0)
 
 
 @lru_cache(maxsize=2)

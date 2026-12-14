@@ -8,6 +8,7 @@ import re
 import uuid
 
 import psycopg2
+import orjson
 
 from .db import check_domain, transaction
 
@@ -37,6 +38,9 @@ def fingerprint(rows):
         h.update(table.encode() + b"\0")
         hashes = []
         for row in rows[table]:
+            if table in ("chart_score", "field_value"):
+                hashes.append(sha256(orjson.dumps(row)).digest())
+                continue
             item = sha256()
             for value in row:
                 tag, data = scalar(value)
@@ -51,6 +55,12 @@ def fingerprint(rows):
 
 
 def encoded(value):
+    if value is None:
+        return r"\N"
+    if type(value) is int:
+        return str(value)
+    if isinstance(value, str):
+        return value.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n")
     tag, b = scalar(value)
     if tag == "n":
         return r"\N"
@@ -59,16 +69,29 @@ def encoded(value):
 
 
 def copy_rows(cur, target, prefix, rows):
+    if not re.fullmatch(r"[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*", target):
+        raise ValueError("invalid COPY target")
+    cur.execute("SELECT row_security_active(%s::regclass)", (target,))
+    staged = cur.fetchone()[0]
+    dest = target
+    if staged:
+        # COPY cannot apply row policies. INSERT enforces them after the bulk load.
+        dest = "pg_temp.stage_" + uuid.uuid4().hex
+        cur.execute(f"CREATE TEMP TABLE {dest} (LIKE {target}) ON COMMIT DROP")
     buf = StringIO()
+    start = "\t".join(map(encoded, prefix)) + "\t"
     for row in rows:
-        buf.write("\t".join(map(encoded, (*prefix, *row))) + "\n")
+        buf.write(start + "\t".join(map(encoded, row)) + "\n")
         if buf.tell() >= 2**20:
             buf.seek(0)
-            cur.copy_expert(f"COPY {target} FROM STDIN", buf)
+            cur.copy_expert(f"COPY {dest} FROM STDIN", buf)
             buf = StringIO()
     if buf.tell():
         buf.seek(0)
-        cur.copy_expert(f"COPY {target} FROM STDIN", buf)
+        cur.copy_expert(f"COPY {dest} FROM STDIN", buf)
+    if staged:
+        cur.execute(f"INSERT INTO {target} SELECT * FROM {dest}")
+        cur.execute(f"DROP TABLE {dest}")
 
 
 class Engine:
@@ -105,6 +128,21 @@ class Engine:
                 f"SELECT * FROM {self.domain}.{table} WHERE run_id=%s AND partition_key=%s", (self.run, key)
             )
             yield table, [tuple(bytes(v) if isinstance(v, memoryview) else v for v in row[2:]) for row in cur]
+
+    def _readback(self, cur, key, rows):
+        # A large source can contain hundreds of MB. Never buffer the entire
+        # PostgreSQL result in libpq alongside the material being verified.
+        def read(table):
+            with cur.connection.cursor(name="da2_readback") as stream:
+                stream.itersize = 16 if table in ("raw_record", "deleted_file", "export_line") else 2048
+                stream.execute(
+                    f"SELECT * FROM {self.domain}.{table} WHERE run_id=%s AND partition_key=%s",
+                    (self.run, key),
+                )
+                for row in stream:
+                    yield row[2:]
+
+        return fingerprint({table: read(table) for table in rows})
 
     def _difference(self, cur, key, issue, digest, status):
         d = self.domain
@@ -167,7 +205,7 @@ class Engine:
                 if prior is None:
                     for table, items in rows.items():
                         copy_rows(cur, d + "." + table, prefix, items)
-                actual = fingerprint(dict(self.export(cur, key, rows)))
+                actual = self._readback(cur, key, rows)
                 if actual != expected:
                     cur.execute("ROLLBACK TO before_copy")
                     return self._difference(cur, key, "readback", actual[1], "quarantined")

@@ -19,6 +19,9 @@ SONG_DATA_PATH = BASE / "songs" / "song_data.json"
 
 def _load_song_data_mtime(path_str: str) -> Tuple[int, List[Dict[str, Any]]]:
     path = Path(path_str)
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.stamp(path), catalog.songs()
     stat = path.stat()
     import hashlib, time
     digest = hashlib.sha256(path.read_bytes()).digest() if time.time_ns()-stat.st_ctime_ns < 1_000_000_000 else None

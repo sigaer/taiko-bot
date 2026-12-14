@@ -57,6 +57,8 @@ class ScoreReadView:
         self._check()
         self.store._projection_path(key)
         if self.manifest is None:
+            if self.store.repository is not None:
+                raise FileNotFoundError("Score absent from PostgreSQL")
             return self._legacy_bytes(key)
         reference = self.manifest["files"].get(key)
         if reference is None:
@@ -66,6 +68,16 @@ class ScoreReadView:
     def current_raw(self):
         return self.raw("current")
 
+    def document(self, key="current"):
+        self._check()
+        if self.store.repository is None:
+            return json.loads(self.raw(key))
+        self.store._projection_path(key)
+        reference = (self.manifest or {}).get("files", {}).get(key)
+        if reference is None:
+            raise FileNotFoundError("Score absent from PostgreSQL")
+        return self.store.repository.document(reference["sha256"])
+
     def decoded(self, key="current"):
         """Interpret old chart IDs using the current public catalog only.
 
@@ -73,7 +85,7 @@ class ScoreReadView:
         publication lineage. No stored score or history object is rewritten.
         """
         from taiko_bot.catalog_identity import load_identity_map, normalize_score_payload
-        payload = json.loads(self.raw(key))
+        payload = self.document(key)
         catalog = self.store.root.parent / "songs/song_data.json"
         return normalize_score_payload(payload, load_identity_map(catalog))
 
@@ -91,6 +103,10 @@ class ScoreReadView:
         """
         self._check()
         path = self.store._projection_path(key)
+        if self.store.repository is not None:
+            if not self.manifest or key not in self.manifest["files"]:
+                raise FileNotFoundError("Score absent from PostgreSQL")
+            return {"mtime": self.manifest["fileMtimes"][key], "ctime": self.manifest["fileCtimes"][key]}
         if self.manifest is not None:
             reference = self.manifest["files"].get(key)
             if reference is None:
@@ -123,6 +139,8 @@ class ScoreReadView:
         self._check()
         if self.manifest is not None:
             return [key[len("history/"):] for key in self.manifest["files"] if key.startswith("history/")]
+        if self.store.repository is not None:
+            return []
         directory = self.store.root / self.store.identity
         if not directory.exists():
             return []

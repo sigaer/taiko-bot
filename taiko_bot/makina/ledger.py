@@ -74,6 +74,11 @@ class Ledger:
     @contextmanager
     def snapshot(self):
         """Hold a consistent read snapshot without reserving a SQLite writer."""
+        if 'TAIKO_DA2_RUN_ID' in os.environ:
+            from da2.growth import ledger
+            with ledger(readonly=True) as conn:
+                yield conn
+            return
         if not self.path.exists():
             yield None
             return
@@ -94,6 +99,11 @@ class Ledger:
 
     @contextmanager
     def transaction(self):
+        if 'TAIKO_DA2_RUN_ID' in os.environ:
+            from da2.growth import ledger
+            with ledger(readonly=False) as conn:
+                yield conn
+            return
         self._prepare()
         conn = sqlite3.connect(self.path.absolute().as_uri() + '?mode=rw', uri=True,
                                isolation_level=None, timeout=15)

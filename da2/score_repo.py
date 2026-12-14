@@ -40,9 +40,23 @@ class ScoreRepository:
         self.conn = conn
         self.run = run
 
+    @staticmethod
+    def document(cursor, run, key, source_id, digest):
+        """Read one live or historical document under the caller's source lease."""
+        def read(table):
+            cursor.execute(
+                f"""SELECT * FROM score.{table}
+                    WHERE (run_id,partition_key,source_id,digest)=(%s,%s,%s,%s)""",
+                (run, key, source_id, digest),
+            )
+            return [row[2:] for row in cursor]
+
+        return restore_document(read("chart_score"), read("field_value"))
+
     def view(self, source_id: str) -> list[tuple[str, dict]]:
         with transaction(self.conn, "score") as cur:
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            cur.execute("SELECT set_config('taiko.run_id',%s,true)", (str(self.run),))
             cur.execute(
                 """SELECT logical_name,digest FROM score.visible_document
                         WHERE run_id=%s AND source_id=%s ORDER BY ordinal""",

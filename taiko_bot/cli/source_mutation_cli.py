@@ -4,9 +4,7 @@ import logging
 import os
 import signal
 import sys
-import types
 from contextlib import redirect_stdout
-from pathlib import Path
 import pymysql
 from taiko_bot.runtime.player.center.taiko_db import _db_config
 from taiko_bot.runtime.player.center.source_mutation import run_source_mutation
@@ -23,8 +21,10 @@ def main():
         try: request=json.loads(raw)
         except (ValueError,UnicodeError): raise SourceAuthorityError(400,"invalid_request") from None
         if isinstance(request,dict) and request.get("scope")=="hiroba_sync":signal.alarm(900)
-        config=_db_config()
-        factory=lambda:pymysql.connect(**config,connect_timeout=5,read_timeout=45,write_timeout=45)
+        factory=None
+        if "TAIKO_DA2_RUN_ID" not in os.environ:
+            config=_db_config()
+            factory=lambda:pymysql.connect(**config,connect_timeout=5,read_timeout=45,write_timeout=45)
         with redirect_stdout(Discard()):
             result=run_source_mutation(request,connection_factory=factory,userdata_root=os.environ["TAIKO_USERDATA_DIR"],cache_root=os.environ["TAIKO_ACCOUNT_CACHE_DIR"])
         print(json.dumps({"ok":True,"result":result},ensure_ascii=False,separators=(",",":")))

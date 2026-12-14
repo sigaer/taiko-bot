@@ -2,8 +2,9 @@ from __future__ import annotations
 
 
 import re
+import os
 
-from .messages import format_identity_for_display
+from taiko_bot.runtime.player.center.messages import format_identity_for_display
 
 from taiko_store import PublicationStore
 
@@ -87,6 +88,9 @@ def manage_bot_score_token(taiko_id, principal, action):
     factory = tokens.get_taiko_db_connection
     connection = cursor = None
     try:
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.runtime_score_binding import manage
+            return manage(identity, principal, action)
         tokens.ensure_public_score_token_table()
         connection = factory()
         cursor = connection.cursor()

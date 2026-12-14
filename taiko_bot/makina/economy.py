@@ -1,16 +1,12 @@
 """Versioned weekly valuation shared by persistent cycles and the offline simulation."""
 
-import json
 from collections import defaultdict
 from dataclasses import dataclass
-from importlib.resources import files
-
-
-RULE_FILE = files("taiko_bot.makina").joinpath("rules.v1.json")
+from .rule_config import read
 
 
 def load_rules() -> dict:
-    rules = json.loads(RULE_FILE.read_text(encoding="utf-8"))
+    rules = read("rules.v1.json")
     thresholds = [tier["growth"] for tier in rules["tiers"]]
     if thresholds != sorted(set(thresholds)) or thresholds[-1] != rules["normalized_scale"]:
         raise ValueError("Weekly thresholds must increase through the normalization scale")

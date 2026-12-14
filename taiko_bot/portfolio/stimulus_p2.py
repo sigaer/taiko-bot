@@ -6,9 +6,7 @@ player scores, BPM-only thresholds or recommendation verdicts enter this model.
 """
 from bisect import bisect_left
 from collections import Counter
-import gzip
 from itertools import groupby
-import json
 from math import isclose, isfinite
 import re
 from statistics import median
@@ -229,31 +227,27 @@ def prepare(sequence_path, charts):
     references = {c.chart_id:c.evidence.get('rhythm') or {} for c in charts}
     result = {k:_missing(k,v.get('sourceHash'),'no_bound_timeline') for k,v in references.items()}
     seen = set()
-    with gzip.open(sequence_path,'rt',encoding='utf-8') as stream:
-        for line in stream:
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(entry,dict) or not isinstance(entry.get('canonicalChartId'),str):
-                continue
-            cid=entry['canonicalChartId']
-            if cid not in references:
-                continue
-            ref=references[cid]
-            source=ref.get('sourceHash')
-            if cid in seen:
-                result[cid] = _missing(cid,source,'ambiguous_cached_timeline')
-                continue
-            seen.add(cid)
-            if not (isinstance(source,str) and re.fullmatch('[a-f0-9]{64}',source)
-                    and ref.get('canonicalChartId')==cid and entry.get('sourceHash')==source
-                    and all(row.get('eligibleForProfile') is True and row.get('extractionStatus')=='successful'
-                            and row.get('status')=='available' for row in (ref,entry))):
-                result[cid]=_missing(cid,source,'unverified_extraction_or_source')
-                continue
-            try:
-                result[cid]=_measure(entry)
-            except (TypeError, KeyError, ValueError, IndexError, ArithmeticError):
-                result[cid]=_missing(cid,source,'invalid_hit_timeline')
+    from da2.compute import sequences
+    for entry in sequences(sequence_path):
+        if not isinstance(entry,dict) or not isinstance(entry.get('canonicalChartId'),str):
+            continue
+        cid=entry['canonicalChartId']
+        if cid not in references:
+            continue
+        ref=references[cid]
+        source=ref.get('sourceHash')
+        if cid in seen:
+            result[cid] = _missing(cid,source,'ambiguous_cached_timeline')
+            continue
+        seen.add(cid)
+        if not (isinstance(source,str) and re.fullmatch('[a-f0-9]{64}',source)
+                and ref.get('canonicalChartId')==cid and entry.get('sourceHash')==source
+                and all(row.get('eligibleForProfile') is True and row.get('extractionStatus')=='successful'
+                        and row.get('status')=='available' for row in (ref,entry))):
+            result[cid]=_missing(cid,source,'unverified_extraction_or_source')
+            continue
+        try:
+            result[cid]=_measure(entry)
+        except (TypeError, KeyError, ValueError, IndexError, ArithmeticError):
+            result[cid]=_missing(cid,source,'invalid_hit_timeline')
     return result

@@ -30,6 +30,10 @@ def _archive_scope(grant):
     view = getattr(grant, '_view', None)
     if not view:
         return ''
+    if getattr(view.store, 'repository', None) is not None:
+        from da2.growth import evidence_version
+        return encode([grant.publication_id, evidence_version(grant.player_id),
+                       grant._batch.cursor() if grant._batch else None])
     paths = [view.store.commits, view.store.objects, view.store.base / 'practice-evidence.sqlite3']
     if grant._batch:
         paths.append(grant._batch.path)

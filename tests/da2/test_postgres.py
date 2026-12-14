@@ -41,6 +41,11 @@ def test_actual_publication_sql_only(db, tmp_path):
     assert import_source(e, snap) == "verified"
     tmp_path.rename(tmp_path.with_suffix(".hidden"))
     assert ScoreRepository(db, e.run).view("qa") == [("current", doc), (name, doc)]
+    with transaction(db, "score") as cur:
+        cur.execute("SELECT set_config('taiko.run_id',%s,true)", (str(uuid4()),))
+        for view in ("visible_document", "visible_chart", "visible_field"):
+            cur.execute(f"SELECT count(*) FROM score.{view} WHERE run_id=%s", (e.run,))
+            assert cur.fetchone() == (0,)
     hidden = tmp_path.with_suffix(".hidden")
     backup = hidden / ".manual_deleted" / ("qa-" + "f" * 32)
     backup.mkdir(parents=True)
@@ -122,6 +127,7 @@ def test_atomic_failure_and_role_boundaries(db):
         ("loader", "DELETE FROM score.source"),
     ]:
         with pytest.raises(InsufficientPrivilege), transaction(db, "score", role) as cur:
+            cur.execute("SELECT set_config('taiko.run_id',%s,true)", (e.run,))
             cur.execute(stmt)
 
 

@@ -13,9 +13,12 @@ def progress(conn, player, rules):
     weeks = defaultdict(set)
     specialist_proofs = set()
     events = conn.execute("""
-        SELECT m.id,m.week,m.spec,e.reference,MIN(e.id) FROM evidence_event e JOIN mission m
+        SELECT id,week,spec,reference,event_id FROM (
+          SELECT m.id,m.week,m.spec,e.reference,e.id AS event_id,
+                 ROW_NUMBER() OVER (PARTITION BY m.id ORDER BY e.id) AS position
+          FROM evidence_event e JOIN mission m
           ON (m.player,m.week,m.id)=(e.player,e.week,e.mission_id)
-        WHERE e.player=? AND e.achieved=1 AND e.grade IN ('A','B') GROUP BY m.id""", (player,))
+        WHERE e.player=? AND e.achieved=1 AND e.grade IN ('A','B') ) AS ranked WHERE position=1""", (player,))
     last_event = 0
     for _, week, raw, proof, event in events:
         spec = json.loads(raw)
@@ -84,7 +87,7 @@ def reconcile(conn, player, week, now, rules, *, legacy):
         if stage.id in unlocked or counts[stage.family] < stage.threshold:
             continue
         conn.execute('INSERT INTO achievement_unlock VALUES(?,?,?,?,?,?)',
-                     (player, stage.id, now, ACHIEVEMENT_VERSION, reference, legacy))
+                     (player, stage.id, now, ACHIEVEMENT_VERSION, reference, int(legacy)))
         if stage.item_id:
             conn.execute('INSERT INTO inventory_entitlement VALUES(?,?,?,?) ON CONFLICT(player,item_id) DO NOTHING',
                          (player, stage.item_id, now, 'achievement/' + stage.id))

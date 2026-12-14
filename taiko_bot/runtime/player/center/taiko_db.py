@@ -5,12 +5,15 @@ from typing import Any, Dict
 
 import pymysql
 from .runtime_env import load_runtime_environment
-from ...request_timing import measured
+from taiko_bot.runtime.request_timing import measured
 
-load_runtime_environment()
+if "TAIKO_DA2_RUN_ID" not in os.environ:
+    load_runtime_environment()
 
 
 def _db_config() -> Dict[str, Any]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Legacy business database is disabled")
     user = os.getenv("TAIKO_DB_USER", "").strip()
     password = os.getenv("TAIKO_DB_PASSWORD", "")
     if not user or not password:

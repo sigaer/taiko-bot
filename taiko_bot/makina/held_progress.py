@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 import sqlite3
+import os
 
 from taiko_bot.runtime.request_timing import phase, trace_sqlite
 
@@ -62,10 +63,15 @@ def read(grant, growth_path, batch_id, ids, now):
         return {}
     path = Path(growth_path)
     full = False
-    with (closing(sqlite3.connect(path.absolute().as_uri() + '?mode=ro', uri=True))
-          if path.is_file() else nullcontext(None)) as conn:
-        ready = False
-        if conn is not None:
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from .ledger import Ledger
+        snapshot = Ledger(path).snapshot()
+    else:
+        snapshot = (closing(sqlite3.connect(path.absolute().as_uri() + '?mode=ro', uri=True))
+                    if path.is_file() else nullcontext(None))
+    with snapshot as conn:
+        ready = getattr(conn, 'postgres', False)
+        if conn is not None and not ready:
             conn.row_factory = sqlite3.Row
             trace_sqlite(conn)
             conn.execute('BEGIN')

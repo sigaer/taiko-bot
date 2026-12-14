@@ -40,9 +40,11 @@ def _interval(store, db, row, previous, current, snapshot, timestamp, sequence):
     if previous:
         # A later score correction cannot revoke a proven completion. Late
         # receipts for already expired goals are never new practice evidence.
+        reason = ("body #>> '{payload,reason}'" if getattr(db, 'postgres', False)
+                  else "json_extract(body,'$.payload.reason')")
         for action, kind in db.execute(
                 "SELECT action,type FROM events WHERE batch=? AND (type='GoalAchieved' OR "
-                "(type='GoalSuperseded' AND json_extract(body,'$.payload.reason')='expired_before_delivery'))",
+                f"(type='GoalSuperseded' AND {reason}='expired_before_delivery'))",
                 (row['id'],)):
             if kind == 'GoalAchieved':
                 completed.add(action)
@@ -77,7 +79,9 @@ def advance(store, db, latest, previous, current, snapshot, fingerprint, sequenc
         _interval(store, db, row, previous, current, snapshot, timestamp, sequence)
     r3 = json.loads(latest['state']).get('policyVersion') == policy.R3
     baseline = carry_counter_epochs(prior, observe(current, prior.keys(), r3=r3))
-    db.execute('INSERT OR REPLACE INTO publication_head VALUES(1,?,?,?,?)',
+    db.execute('INSERT INTO publication_head VALUES(1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET '
+               'sequence=excluded.sequence,snapshot=excluded.snapshot,fingerprint=excluded.fingerprint,'
+               'baseline=excluded.baseline',
                (sequence, snapshot, fingerprint, _json(baseline)))
     db.execute('DELETE FROM prepared_pool')
 

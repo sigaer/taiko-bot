@@ -23,6 +23,9 @@ import ujson as json
 TAIKO_SONG_DIR = str(_runtime_root() / 'userdata/')
 
 def _load_locked_song_keys(user_id: str) -> Set[Tuple[int, int]]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score import locked_song_keys
+        return locked_song_keys(user_id)
     host = os.getenv("TAIKO_DB_HOST", "127.0.0.1")
     port = int(os.getenv("TAIKO_DB_PORT", "3306"))
     db_user = os.getenv("TAIKO_DB_USER", "")
@@ -170,7 +173,7 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
 
     prev_data = None
     try:
-        prev_data = json.loads(reader.current_raw())
+        prev_data = reader.document() if store.repository is not None else json.loads(reader.current_raw())
     except FileNotFoundError:
         pass
     except ValueError:
