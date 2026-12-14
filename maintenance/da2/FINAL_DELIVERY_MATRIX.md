@@ -15,7 +15,7 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |练习|观察及检查点|B da2/shards.py|Sync、Worker|PG score|111 分片，隔离一份缺来源分片|无|W3 4888 张谱面、W4 12 检查点|PASS|
 |Makina|跨周奖励、购买及幂等|B da2/growth_ledger.py|Bot、Timer|PG growth|32 表 18755 行|无|W4 首结 4、重试 0、购买仅扣一次|PASS|
 |消息|内部中断恢复|B da2/ops/publication_pump.py|Worker、Timer|PG outbox、inbox|按操作号和摘要交接|无|W4 exit 75、W5 两项自动消费|PASS|
-|身份|会话、撤销、重启|V server/infrastructure/da2/identity.ts|Viewer|PG identity|861 账户、790 绑定，未提升隔离记录|无|W3 导入、W4 绑定证明、W5 浏览器退出 401|PASS|
+|身份|会话、撤销、重启|V server/infrastructure/da2/identity.ts|Viewer|PG identity|导入 861 账户与 790 绑定。新增 3 个无绑定测试账号均已禁用|无|W4 绑定证明、session-final.log、pg.log 撤销 3 有效 0|PASS|
 |身份|跨端身份归属|V scripts/da2_identity|Viewer、Bot|隔离记录|587 个未确认身份不合并，不据此授权|继续隔离|W1、W2 身份差异|EXCEPTION ACCEPTED|
 |社区|发帖、反馈、UGC 和审核仓储|V server/infrastructure/da2/community-write.ts|Viewer|PG community、ugc|按请求号去重、审核校验|无|W3 343 主题、W4 权限拒绝及隐藏重放|PASS|
 |统计|Rating、曲库计算|B da2/compute.py、V server/infrastructure/da2/rating.ts|Worker、Viewer|PG compute、catalog|4 份输入及 13 参数|无|W2 6164 项复算、W3 4784 索引|PASS|
@@ -24,10 +24,10 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |年度|虹2025 下线|V server/middleware、server/plugins/annual-summary.ts|Viewer|关闭|不启动生成器|无|W5 五个路径 410|PASS|
 |外部|真实成绩拉取|B taiko_bot/runtime/player/center/update_user.py|Sync|Wahlap|未调用|专用身份授权|W4 仅替代上游|NOT AUTHORIZED|
 |外部|实际消息收发|B taiko_bot/bootstrap.py|Bot|QQ|未注册适配器|外测授权|W5 无外发|NOT AUTHORIZED|
-|开放|正式流量切换|B maintenance/da2/live_edge.py|Nginx|维护配置|维持 503|Owner 明确开放|health.log 六个本机路径|NOT AUTHORIZED|
+|开放|正式流量切换|B production/publish.py、taiko-da2-www.socket|Nginx、Viewer|正式 PG 制品|公网 HTTPS、旧论坛有效证书及 301，独立 Unix socket|无|21:21:30 https.log、修复后 verify.log、cn.log、formal.log|PASS|
 |保留|清理历史|B maintenance/da2/production/freeze.py|taiko-da2-freeze|旧库与文件|维持封存|迁移确认及独立授权|fence.log 七处只读|NOT AUTHORIZED|
 |客户端|公开目录、资源清单和下载|V server/infrastructure/da2/publication-catalog.ts|Viewer|PG catalog、已发布 ZIP|沿用原协议，仅挂载只读资源|无，未做整包带宽测试|W5 16 份下载摘要全匹配、probe.log 200|PASS|
-|页面|登录、会话、公开页及论坛|V server/infrastructure/da2/identity.ts、community.ts|Viewer|PG identity、community|W5 浏览器与本次生产私网分别验证|无|W5 77 次访问、probe.log 论坛 200、匿名账户 401|PASS|
+|页面|登录、会话、公开页及论坛|V server/infrastructure/da2/identity.ts、community.ts|Viewer|PG identity、community|HTTPS 实际登录、个人页和工单列表、重启保持、退出后重放拒绝|无|W5 浏览器、session-final.log、verify.log|PASS|
 |客服|工单创建、详情、回复、关闭|V server/infrastructure/da2/tickets.ts|Viewer|PG community、identity|隔离库验证跨用户拒绝、去重和客服权限|无|social.log|PASS|
 |社区|关注、拉黑、解除|V server/infrastructure/da2/relationships.ts|Viewer|PG community|双向事务互斥，拉黑清理关注|无|social.log|PASS|
 |开发者|注册、授权、证明和撤销|V server/infrastructure/da2/grants.ts|Viewer|PG product、identity|已批准应用和已验证绑定，隔离库验证|无|grants.log|PASS|
@@ -37,23 +37,28 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |后台|管理登录后的整页操作|V server/utils/admin/auth.ts|Viewer|管理认证 API、PG admin|管理页仅观察到登录跳转|外部管理认证实测未授权|W5 15 次跳转、auth.ts 远程认证|NOT AUTHORIZED|
 |成绩|当前绑定歌曲列表与单曲|V server/infrastructure/catalog-identity.ts、server/utils/account/songs.ts|Viewer、read.socket|PG catalog、score、identity|统一 16 MiB 读取限制，修复旧池调用|无|compiled-final.log song|PASS|
 |成绩|锁定和解锁谱面|V server/infrastructure/da2/song-locks.ts、B production/song_locks.sql|Viewer|PG score、identity|校验当前绑定、撤销、原生排他锁|无|lock.log 合成身份并发及越权测试|PASS|
-|成绩|人工创建、修改、历史回滚与生命周期|V server/services/account/manual-creation.ts、source-lifecycle-recovery.ts、taiko-publication/client.ts|Viewer、read.socket|PG 有历史记录|生产仅接受读租约，旧恢复器仍需旧池，已禁用|手工写入、备份恢复和后台重试尚未接通|queues.log 创建 ready 18、生命周期 published 14，未决 0，代码拒绝 write|FAIL|
+|成绩|人工创建、修改、历史回滚与生命周期|V server/services/account/manual-creation.ts、B production/publish.py|Viewer、read.socket|PG 既有记录|关闭编辑和人工账号管理，保留查询、锁定|写入及历史回滚未迁完|原 queues.log、verify.log 五个 POST 403|FAIL|
 |进度|星级、段位、命名列表、定数图|B da2/ops/compute_worker.py、V server/services/account/progress.ts|Viewer、compute.socket|PG score、catalog，图片素材只读|2026 先核实段位存在再渲染，编号也从 PG 取|无|compiled.log progress、progress-more.log named/constant、dani.log 初段|PASS|
 |个性化|普通推荐、成长和数值 Rating|V server/services/account/python-compute.ts、B da2/ops/compute_worker.py|Viewer、compute.socket|PG score、catalog|已绑定身份，Viewer 和计算进程分离|无|computation.log growth/ordinary、compiled.log rating|PASS|
 |个性化|推荐组合和可见卡片详情|V server/services/recommendation-portfolio/provider.ts、B taiko_bot/portfolio/viewer_read.py|Viewer、compute.socket|PG portfolio、score|本地套接字校验对端，核对发布序号和指纹|无|portfolio2.log、compiled.log portfolio|PASS|
-|随机 Rating|实验读取、个人计算与版本保护|V server/infrastructure/da2/random-v2.ts、v2RandomRating.ts|Viewer|PG catalog.random_v2、score|保留错版标识和原过滤规则|无|experiment.log 200、compiled-final.log random|PASS|
-|随机 Rating|符合当前曲库的随机估算|V server/services/content/randomV2Catalog.ts|Viewer|12 月 2 日实验|6156 条版本不匹配，4 张原规则跳过，符合条件 0|缺当前曲库同版本实验，禁止放宽质量规则|simulation-quality.log|FAIL|
+|随机 Rating|个人计算和分布读取|V server/infrastructure/da2/random-v2.ts、v2RandomRating.ts|Viewer|PG catalog.random_v2、score|按歌曲 ID 与难度匹配，模型和汇总文件仍做完整性校验|无|compiled.log、mapping.log|PASS|
+|随机 Rating|旧结果复用及新增补算|V server/services/content/randomV2Catalog.ts、B production/random_increment.py|Viewer、catalog.service|PG v2_chart、random_v2_increment|复用 6156，补算 4，合格 6115，质量排除 45，另 4 跳过|无|increment.log、increment-skip.log、public.log|PASS|
 |练习包|可确认的谱面和音频发布|B final_assets.py、final_media.py|Viewer|PG 曲目路径，ESE、OurTaiko 媒体|2990 条引用有配对，5918 个去重文件，所有音频文件头已查|无|assets-final.log、probe.log、media.log 五份 ZIP 解包|PASS|
-|练习包|其余 6 条曲目引用|B final_assets.py|Viewer|PG catalog|4 条无路径，2 条同名谱面摘要不符，未替换|缺可核实的原版资源|media-gaps.log|FAIL|
+|练习包|其余 6 条曲目引用|B final_assets.py、V songTjaBundle.ts|Viewer|PG catalog|1397、1543、1544、101622 无路径，101620、101621 缺可确认原件，分别隐藏下载|仍缺六份可靠资源|原 media-gaps.log、public.log 逐首 404|FAIL|
 |OurTaiko|官方全量及分页接口、快照入库|B taiko_bot/offline/ourtaiko_catalog.py、da2/ourtaiko.py|Worker|正式 API 格式、PG catalog.ourtaiko_input|校验覆盖和唯一 ID，冻结快照 2993 条，禁旧缓存刷新|无，限离线契约和导入|ourtaiko.log、api-input.log、api-catalog.log|PASS|
-|曲库作业|09:42 更新与新版本发布|B da2/ourtaiko.py、taiko_bot/offline/song_update_task.py|Timer、Worker|PG 版本化输入|旧定时任务禁用，入库与正式发布分离|未将完整曲库、关联资源及回退接到自动发布|fence.log、resident.py 只调度内部发布|FAIL|
+|曲库作业|09:42 正式 API 更新与新增曲目发布|B production/catalog_refresh.py、catalog_refresh.sql|catalog.timer、Worker|PG catalog|单独抓取、校验、新 ID 追加、保留原版，失败回滚|本次无真实新增，发布分支用事务回滚验证|ourtaiko.log、rollback.log、status.log|PASS|
 |群聊插件|群开关和分日计数|B da2/groupmate.py、production/build-groupmate.py|Bot|PG control.groupmate_state|固定依赖摘要，按上海日期读取，保留原记录|无|group-import.log 4/12/18、group-state.log、startup.log|PASS|
 |调度|内部消息轮询与进程驻留|B da2/ops/resident.py、publication_pump.py|Worker、Timer|PG control、score、portfolio|Worker 每秒观察，Timer 当前每 30 秒交接|无|W5 两条自动交接、residents.log、health.log|PASS|
 |同步|查未决采集、拒绝未授权新请求|B da2/ops/resident.py、V server/infrastructure/da2/sync.ts|Sync、Viewer|PG score、product|只核查，不自动重发|无|residents.log、queues.log 均 0|PASS|
 |后台|Viewer 流量采集|V server/plugins/viewer-traffic.ts、server/infrastructure/da2/traffic.ts|Viewer|本站日志输入、PG admin|从原游标续读，分钟桶和游标原子提交，保留历史|无|traffic.log 回滚及去重、traffic-before.log 和 traffic-after.log 积压归零|PASS|
 |隔离|运行进程禁旧文件、SQLite、MySQL|B production/guard.mjs、legacy_guard.py、install-fence.py|五实例、两 socket、旧服务|PG、只读媒体|15 个旧入口按已接收批次禁启，七处旧数据只读，共享 MySQL 保留|无，限已启动进程|health.log、fence.log、probe.log|PASS|
-|隔离|全生态业务替换|V manual-lifecycle.ts、B song_update_task.py|Viewer、Timer、Worker|旧路径保持不可用|部分业务仍需旧入口，不能直接启用|见手工成绩、曲库作业两行|上述两个入口及 queues.log|FAIL|
+|隔离|线上业务禁用旧存储|B production/guard.mjs、legacy_guard.py、publish.py|五实例、Miku|PG、只读媒体|旧路径隔离，旧写入入口拒绝，人工操作关闭|人工写入和资源缺口按各自行处理|denied.log、frozen.log、verify.log、pg.log|PASS|
 |构建|生产 wheel 与 Nuxt SSR|B pyproject.toml、V nuxt.config.ts|Bot、Viewer|固定依赖和生产配置|0.47.1、1.28.4，段位页按请求读取|无|build.log、wheel.sha256、view-final.sha256|PASS|
 |冷启动|私网进程、套接字、停止和恢复|B final_runtime.py、production/taiko-da2-internal.target|五实例和两个 socket|PG、systemd 加密凭据|已启用私网目标，停止时回收登录权|无，未重启整机|stop5.log、runtime.log、enable.log、health.log|PASS|
 |技术债|历史类型诊断|V tsconfig.json|Viewer|构建输出|293 降至 292，新增 0|余项单列，不阻断内部运行|type-final.log|EXCEPTION ACCEPTED|
 |外部|邮件、实际 OIDC 回调和对外通知|V server/utils/support.ts、reverse-oidc|Viewer|PG 待发送、未对外连接|不宣称送达|真实发送与回调授权|tickets.ts 保留 pending，未启动对外适配器|NOT AUTHORIZED|
+|公网|重启转发和连续监控|B production/taiko-da2-www.service、taiko-da2-https.timer|Nginx、systemd|公开域名 TLS|热修切换曾有一次 502，增加就绪等待|无|restart.log 修复后跨重启 16/16 为 200，status.log|PASS|
+|社区|补登记已发布谱面和 UGC 查询|B production/ugc_registry.sql、V server/services/ugc/chart.ts|Worker、Viewer|PG catalog、ugc|保留旧 ID 和审核状态，新增 6461，重复写入 0|无|registry.log、verify.log，已下架谱面 410|PASS|
+|推荐|常驻推荐预计算及个人组合|B taiko_bot/portfolio/monitor.py、production/bot-business.conf|Bot、compute.socket|PG portfolio、score|PG 通知与定时追赶，24 份池中上线后新增 1 份|无|pg.log、compute.log、compiled.log|PASS|
+|练习|Practice 和 Makina 发布后核对|B production/practice.py|practice.timer|PG growth、principal、score|只处理已有游标和唯一确认原生绑定，歧义不结算|一例多绑定隔离，本次没有自动发奖|bot-probe.log、status.log、pg.log、W4 结算回放|PASS|
+|曲库|已有维护字段替换和新媒体自动生成|B production/catalog_refresh.py|catalog.timer|PG catalog|只追加可确认曲目，保留原字段与资源|原始层 13 项差异未覆盖，新音频和谱面不自动发布|ourtaiko.log|NOT STARTED|
