@@ -124,6 +124,7 @@ systemctl show taiko-da2-{catalog,https,practice,watch,backup}.service -p Id -p 
 首页、个人页、论坛、论坛 API、会话状态预期 200。旧年度报告 410。未携带会话的手动操作、成绩写入及切换请求预期 401。如出现 Nginx 403，应核对站点规则。内部路由保持隔离。匿名成绩、工单、审核类 API 应拒绝。Miku 登录续期的无效 JSON 对象预期 400，旧成绩令牌入口仍拒绝。
 
 - https.timer 每分钟经公网域名验证 TLS 和页面。失败写入 journal。watch.timer 检查 PG，backup.timer 执行本机备份。没有接入新的对外告警渠道。
+- watch 记录首次采样的 `idle_tx`。对正常事务，间隔 100 毫秒复查同一后台进程的状态变更时间，仍停在原处计入 `idle_tx_confirmed` 并报警。事务异常中止、锁等待、长事务按首次采样直接报警。日志只保留计数。
 - Bot 通过 PG 通知及轮询预计算。TAIKO_R21_STATE 只用作既有材料定位键，ProtectHome 保持开启。Bot 的独立 Python 环境为 /opt/taiko-da2/bot-env。冷计算占用 PG 锁时，只有 taiko_bot 在 taiko_da2 的事务空闲时限为 120 秒。
 - practice.timer 每两分钟复核已有游标和更新的成绩头。多绑定、源不匹配、无完整头均不自动结算。检查 practice 的 synchronized、unconfirmed、deferred。不得代用户确认绑定、消费或发送消息。
 - catalog.timer 按上海时间 09:42 运行。独立进程分别采集 OurTaiko 等公开资料和 Wahlap 官方歌曲、称号。隔离 Worker 使用 PG 一致发布。国服状态仅取自 Wahlap。官方数据失效时核对最近成功时间和拒收原因，保留已发布状态。核对现有歌曲的修订、本地修正、旧 ID、定数、别名和 UGC 引用。

@@ -167,7 +167,7 @@ def load_title_catalog_cache(*, cache_path: Path = TITLE_API_CACHE_PATH) -> List
 def _catalog_version() -> tuple:
     if "TAIKO_DA2_RUN_ID" in os.environ:
         from da2 import catalog
-        return catalog.stamp(TITLE_API_CACHE_PATH)
+        return catalog.run_id(), catalog.revision()
     try:
         stat = TITLE_API_CACHE_PATH.stat()
         return (stat.st_ino, stat.st_mtime_ns, stat.st_size)
@@ -240,10 +240,11 @@ def title_catalog_cache(function):
     @wraps(function)
     def wrapped(*args, **kwargs):
         nonlocal version
-        load_title_catalog_items()
-        current = _catalog_version()
+        # The cached tuple already belongs to one release. A relationship
+        # update can change title lookups even when the API list is identical.
+        current = load_title_catalog_items()
         with lock:
-            if current != version:
+            if current is not version:
                 cached.cache_clear()
                 version = current
             return cached(*args, **kwargs)

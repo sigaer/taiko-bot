@@ -11,6 +11,7 @@ import os
 import json
 
 from functools import lru_cache
+from taiko_bot.public_catalog_cache import catalog_cache
 
 from io import BytesIO
 
@@ -359,7 +360,7 @@ def _get_font_by_path(path: Path, size_px: int) -> ImageFont.ImageFont:
             pass
     return _get_font(size_px)
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_song_title_map() -> Dict[int, str]:
     title_map: Dict[int, str] = {}
     from taiko_bot.public_catalog_cache import load_public_json
@@ -377,7 +378,7 @@ def _load_song_title_map() -> Dict[int, str]:
         title_map[song_id] = str(title)
     return title_map
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_song_display_map() -> Dict[int, Dict[str, Any]]:
     song_map: Dict[int, Dict[str, Any]] = {}
     from taiko_bot.public_catalog_cache import load_public_json
@@ -427,8 +428,8 @@ def _build_song_map(
         out[key] = dict(song)
     return out
 
-def _is_current_playable_song(song_no: int) -> bool:
-    song_meta = _load_song_display_map().get(song_no) or {}
+def _is_current_playable_song(song_no: int, display_map) -> bool:
+    song_meta = display_map.get(song_no) or {}
     if not song_meta:
         return False
     return _safe_int(song_meta.get("shelf_status", 0), 0) == 0
@@ -602,7 +603,7 @@ def _combined_low_miss_count(entry: Dict[str, Any]) -> int:
     ng_cnt = _safe_int(entry.get("ng_cnt", entry.get("bad_cnt")), 0)
     return ok_cnt + ng_cnt
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_dojo_grade_display_map(version: str = "2026") -> Dict[int, Dict[str, Any]]:
     from taiko_bot.public_catalog_cache import load_public_json
     payload = load_public_json(ROOT_DIR / "songs" / f"grade_dojo_nijiiro_{version}_simple.json")
@@ -1439,13 +1440,14 @@ def _resolve_my_don_panel_level(
     if 1 <= count_level <= 5:
         return count_level
 
+    display_map = _load_song_display_map()
     available_levels = [
         _to_int(song.get("level", 0))
         for song in songs
         if (
             isinstance(song, dict)
             and 1 <= _to_int(song.get("level", 0)) <= 5
-            and _is_current_playable_song(_to_int(song.get("song_no", 0), 0))
+            and _is_current_playable_song(_to_int(song.get("song_no", 0), 0), display_map)
         )
     ]
     if available_levels:

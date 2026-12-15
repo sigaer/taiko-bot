@@ -14,8 +14,7 @@ from .r3_facts import ICONS
 VERSION = 'pg-current-pb-v1'
 
 
-def _members(cur, run, at, excluded, aliases, rating_center):
-    docs = ScoreRepository.current_documents(cur, run)
+def _members(cur, run, docs, at, excluded, aliases, rating_center):
     docs = {d.document_id: d for d in docs.values()
             if d.source_id not in excluded and d.writer_source in ('wahlap', 'hiroba')
             and d.source_id.isascii() and d.source_id.isdecimal()
@@ -92,22 +91,32 @@ def _achievement(source, plays, clears, fcs, dfs, icon):
                  for i, n in enumerate(counts, 1))
 
 
-def _read(cur, run, keys, at, excluded, aliases, center, *, near_only):
-    members, ratings, locks, edits = _members(cur, run, at, excluded, aliases, center if near_only else None)
-    if near_only:
-        members = {k: members[k] for k in ratings}
-    songs = {song for song, _ in keys}
-    songs.update(old for old, new in aliases.items() if new in songs)
-    if not members or not songs:
-        return [], {}
-    cur.execute("""SELECT document_id,ordinal,song_no,level,high_score,stage_cnt,
-                          clear_cnt,full_combo_cnt,dondaful_combo_cnt,hiroba_crown
-                   FROM score.chart_score_compact
-                   WHERE document_id=ANY(%s) AND ltrim(song_no, '0')=ANY(%s) AND level=ANY(%s)
-                     AND operation='upsert' AND highscore_mode=0""",
-                (list(members), [str(s) for s in songs], list({level for _, level in keys})))
+def _read(keys, at, excluded, aliases, center, *, near_only):
+    with runtime.session('score', readonly=True) as cur:
+        run = runtime.run_id()
+        current = ScoreRepository.current_documents(cur, run)
+        members, ratings, locks, edits = _members(cur, run, current, at, excluded, aliases, center if near_only else None)
+        omissions = {}
+        if near_only:
+            members = {k: members[k] for k in ratings}
+        else:
+            # Count sources, never bindings or chart rows. Only the single-chart
+            # query reports these aggregates. Recommendations keep no source IDs.
+            own = len(current.keys() & excluded)
+            omissions = dict(owner=own, unverifiedSource=len(current) - own - len(members), editedOrConflicting=0)
+        songs = {song for song, _ in keys}
+        songs.update(old for old, new in aliases.items() if new in songs)
+        if not members or not songs:
+            return [], {}, omissions
+        cur.execute("""SELECT document_id,ordinal,song_no,level,high_score,stage_cnt,
+                              clear_cnt,full_combo_cnt,dondaful_combo_cnt,hiroba_crown
+                       FROM score.chart_score_compact
+                       WHERE document_id=ANY(%s) AND ltrim(song_no, '0')=ANY(%s) AND level=ANY(%s)
+                         AND operation='upsert' AND highscore_mode=0""",
+                    (list(members), [str(s) for s in songs], list({level for _, level in keys})))
+        rows = cur.fetchall()
     facts, conflicts = {}, set()
-    for key, ordinal, song, level, score, plays, clears, fc, df, icon in cur:
+    for key, ordinal, song, level, score, plays, clears, fc, df, icon in rows:
         doc = members[key]
         chart = canonical_song_id(song, aliases), level
         if chart not in keys:
@@ -126,6 +135,8 @@ def _read(cur, run, keys, at, excluded, aliases, center, *, near_only):
             facts[pair] = fact
     for pair in conflicts:
         facts.pop(pair, None)
+    if not near_only:
+        omissions['editedOrConflicting'] = len(conflicts)
     players = {k: dict(accountId=d.source_id, rating=ratings.get(k), charts=[]) for k, d in members.items()}
     totals = defaultdict(lambda: dict(played=0, clear=0, fullCombo=0, dondafulCombo=0))
     for (key, chart), (score, clear, fc, df) in facts.items():
@@ -137,7 +148,7 @@ def _read(cur, run, keys, at, excluded, aliases, center, *, near_only):
         if score and score > 0:
             players[key]['charts'].append(dict(canonicalChartId=_identity(*chart), score=score,
                                                clear=clear, fullCombo=fc, dondafulCombo=df))
-    return list(players.values()), totals
+    return list(players.values()), totals, omissions
 
 
 def _identity(song, course):
@@ -150,11 +161,16 @@ def chart_distribution(song, course, *, rating_center, owner_id=None):
     chart = canonical_song_id(song, aliases), course
     if not isinstance(chart[0], int) or chart[0] <= 0 or course not in range(1, 6):
         raise ValueError('invalid chart')
-    with runtime.session('score', readonly=True) as cur:
-        players, totals = _read(cur, runtime.run_id(), {chart}, datetime.now(timezone.utc),
-                                {owner_id}, aliases, rating_center, near_only=False)
+    players, totals, omissions = _read({chart}, datetime.now(timezone.utc), {owner_id}, aliases,
+                                       rating_center, near_only=False)
     result = LocalCohortIndex(players).query(_identity(*chart), owner_id=owner_id, rating_center=rating_center)
-    result.update(counts=totals.get(chart, dict(played=0,clear=0,fullCombo=0,dondafulCombo=0)),
+    counts = totals.get(chart, dict(played=0, clear=0, fullCombo=0, dondafulCombo=0))
+    positive = result['overall']['distinctPlayerCount']
+    # Disjoint steps, from current sources to plays, positive PBs and matched peers.
+    omissions.update(noVerifiedNormalPlay=len(players) - counts['played'] - omissions['editedOrConflicting'],
+                     noPositiveScore=counts['played'] - positive,
+                     noMatchingRating=positive - result['conditioned']['distinctPlayerCount'])
+    result.update(counts=counts, exclusions=omissions,
                   ratingDefinition='v1-top20 matched to current document', sampleVersion=VERSION)
     return result
 
@@ -166,8 +182,7 @@ def evidence(charts, owner, center, at, *, members=()):
     if not keys or not center or not isfinite(center):
         return 'unavailable', {}
     aliases = catalog.aliases()
-    with runtime.session('score', readonly=True) as cur:
-        players, _ = _read(cur, runtime.run_id(), keys, at, {owner, *members}, aliases, center, near_only=True)
+    players, _, _ = _read(keys, at, {owner, *members}, aliases, center, near_only=True)
     index = LocalCohortIndex(players)
     result = {cid: dict(source='local-userdata', **row) for cid, row in
               index.conditioned_scores(owner_id=owner, rating_center=center).items()}

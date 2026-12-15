@@ -70,7 +70,7 @@ def test_snapshot_history_preserves_explicit_version_through_song_only_delta(tmp
         ("20261014_110000", {"dojo": _dojo("2026", score=900000)}),
     ]:
         (history / f"data_{stamp}.json").write_text(json.dumps(payload))
-    monkeypatch.setattr(draw_dress, "USERDATA_DIR", tmp_path)
+    monkeypatch.setenv("TAIKO_USERDATA_DIR", str(tmp_path))
     previous = draw_dress._load_previous_dojo_state(123)
     assert previous["version"] == "2026"
     left, right = draw_dress._collect_dojo_change_sections(

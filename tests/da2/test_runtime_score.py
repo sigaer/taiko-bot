@@ -946,6 +946,9 @@ def test_current_chart_samples_ignore_identity_multipliers_and_exclude_self(isol
     assert ref["overall"]["distinctPlayerCount"] == 7 and ref["overall"]["q50"] == 500000
     assert ref["conditioned"]["distinctPlayerCount"] == 6
     assert ref["conditioned"]["q50"] == 400000
+    assert ref["exclusions"] == dict(owner=1, unverifiedSource=3, editedOrConflicting=3,
+                                     noVerifiedNormalPlay=2, noPositiveScore=1, noMatchingRating=1)
+    assert sum(ref["exclusions"].values()) + ref["conditioned"]["distinctPlayerCount"] == 17
     assert chart_distribution(10, 3, rating_center=10)["counts"]["played"] == 7
     assert chart_distribution(10, 5, rating_center=10)["counts"]["played"] == 0
     chart = SimpleNamespace(chart_id="song:10:course:4", course=4, current_pb=100000)

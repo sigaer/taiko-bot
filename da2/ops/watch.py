@@ -13,6 +13,26 @@ from .production import SOCKET, PORT, CLUSTER, DATABASE
 DATA = "/data/disk/taiko-da2/main"
 
 
+def session_metrics(cur, accounts):
+    def sample():
+        cur.execute("""SELECT pid, state_change, state FROM pg_stat_activity
+                       WHERE datname=current_database() AND usename=ANY(%s)""", (list(accounts),))
+        return {(pid, changed): state for pid, changed, state in cur}
+
+    sessions = sample()
+    idle = {key for key, state in sessions.items() if state and state.startswith("idle in transaction")}
+    confirmed = idle
+    # A single sample also catches the network gap between two statements.
+    # An aborted transaction always alerts immediately.
+    if idle and all(sessions[key] == "idle in transaction" for key in idle):
+        time.sleep(.1)
+        cur.execute("SELECT pg_stat_clear_snapshot()")
+        later = sample()
+        confirmed = idle.intersection(later)
+        confirmed.update(key for key, state in later.items() if state == "idle in transaction (aborted)")
+    return dict(app_sessions=len(sessions), idle_tx=len(idle), idle_tx_confirmed=len(confirmed))
+
+
 def inspect(cur, accounts, quarantine):
     from psycopg2 import sql
     cur.execute("""SELECT current_database(),current_setting('cluster_name'),current_setting('port'),
@@ -31,10 +51,7 @@ def inspect(cur, accounts, quarantine):
         return
     cur.execute(Path(__file__).with_name("health.sql").read_text())
     metrics = dict(zip([d.name for d in cur.description], cur.fetchone()))
-    cur.execute("""SELECT count(*) FILTER (WHERE usename=ANY(%s)),
-                   count(*) FILTER (WHERE usename=ANY(%s) AND state LIKE 'idle in transaction%%')
-                   FROM pg_stat_activity WHERE datname=current_database()""", (list(accounts), list(accounts)))
-    metrics["app_sessions"], metrics["idle_tx"] = cur.fetchone()
+    metrics.update(session_metrics(cur, accounts))
     cur.execute("""SELECT last_failed_time IS NOT NULL AND (last_archived_time IS NULL OR
                     last_failed_time>last_archived_time), count(*) FILTER (WHERE name LIKE '%.ready')
                     FROM pg_stat_archiver LEFT JOIN pg_ls_archive_statusdir() ON true
@@ -58,7 +75,7 @@ def inspect(cur, accounts, quarantine):
 
 def alarm(m):
     return (m.get("local_alert", False) or m["clients"] >= m["capacity"] - 28 or m["capacity"] != 112 or m["blocked"] or
-            m["long_tx"] or m["idle_tx"] or m["archiving"] != "on" or not m["last_archived_time"]
+            m["long_tx"] or m["idle_tx_confirmed"] or m["archiving"] != "on" or not m["last_archived_time"]
             or m["archive_failure"] or m["wal_waiting"] >= 2 or m["free_pct"] < 20)
 
 

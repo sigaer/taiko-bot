@@ -9,12 +9,11 @@ from collections import defaultdict
 from datetime import datetime
 import json
 import math
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from taiko_bot.history_adapter import snapshot_name_time
-from taiko_store.score_baseline import _observation_time
-
-from .snapshot import Snapshot
+if TYPE_CHECKING:
+    from .snapshot import Snapshot
 
 
 _CHART = (
@@ -224,6 +223,8 @@ def _project(doc, prefix, rows, gaps):
 
 
 def _metadata(doc, prefix, rows, gaps):
+    from taiko_store.score_baseline import _observation_time
+
     sid, digest = prefix
     if not isinstance(doc, dict):
         return "unknown", None, None, None
@@ -263,6 +264,8 @@ def _metadata(doc, prefix, rows, gaps):
 
 
 def _ordered(snap, cid):
+    from taiko_bot.history_adapter import snapshot_name_time
+
     events = []
     for name, material in snap.view(cid).items():
         mt, ct = snap.times(cid, name)
@@ -303,7 +306,7 @@ def _decode(raw, prefix, rows, gaps):
     return _metadata(doc, prefix, rows, gaps)
 
 
-def score_rows(snap: Snapshot) -> dict[str, list[tuple]]:
+def score_rows(snap: "Snapshot") -> dict[str, list[tuple]]:
     sid = snap.sid
     rows = {table: [] for table in COLUMNS}
     gaps = set(snap.gaps)

@@ -10,7 +10,7 @@ from sakura_taiko_core.score.dojo import LEVEL_MARK_TO_ICON, _safe_int, _safe_op
 
 from taiko_bot.public_catalog_cache import load_public_json
 
-from functools import lru_cache
+from taiko_bot.public_catalog_cache import catalog_cache
 
 from pathlib import Path
 
@@ -20,12 +20,12 @@ BASE = Path(str(_runtime_root()))
 
 GRADE_CONFIG_PATH = BASE / "songs" / "grade_dojo_nijiiro_2025_simple.json"
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def load_grade_order() -> List[str]:
     payload = load_public_json(GRADE_CONFIG_PATH)
     return [str(grade.get("grade") or "").strip() for grade in payload.get("grades") or []]
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def load_grade_name_map() -> Dict[int, str]:
     return {
         idx + 1: grade_name
@@ -42,7 +42,7 @@ def build_dojo_score_map(payload):
     return domain_dojo.build_dojo_score_map(payload, grade_names={} if normalized else load_grade_name_map())
 
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def load_grade_id_map() -> Dict[str, int]:
     return {
         grade_name: dan_id for dan_id, grade_name in load_grade_name_map().items()

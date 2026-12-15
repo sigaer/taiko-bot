@@ -1,6 +1,24 @@
 from io import BytesIO
 import json
+import subprocess
+import sys
+
 import pytest
+
+
+def test_current_reader_starts_without_offline_imports():
+    subprocess.run([sys.executable, "-B", "-c", """
+import sys
+from da2.ops.read_worker import current
+from da2.score_repo import ScoreRepository
+from taiko_bot.catalog_identity import canonical_song_id
+
+assert canonical_song_id(9, {9: 11}) == 11
+assert {"taiko_bot.settings", "taiko_store", "da2.snapshot"}.isdisjoint(sys.modules)
+from taiko_bot import get_settings
+from taiko_bot import settings
+assert get_settings is settings.get_settings
+"""], check=True)
 
 
 def test_read_scope():
@@ -76,3 +94,25 @@ def test_restore_compares_imported_fields_without_runtime_sync_columns():
     )]
     cur[:] = [("run", "older", 45, 18, None)]
     assert imported_rows(cur, ["id", "original_bytes"]) == [(45, 18)]
+
+
+def test_watch_distinguishes_query_round_trips_from_stuck_transactions(monkeypatch):
+    from da2.ops import watch
+    from unittest.mock import MagicMock
+
+    cur = MagicMock()
+    pauses = []
+    monkeypatch.setattr(watch.time, "sleep", pauses.append)
+    between = (11, 100, "idle in transaction")
+    aborted = (14, 200, "idle in transaction (aborted)")
+    cur.__iter__.side_effect = [
+        iter([between, (12, 101, "active")]), iter([(11, 102, between[2])]),
+        iter([between]), iter([between]),
+        iter([aborted]), iter([]),
+    ]
+    assert watch.session_metrics(cur, {}) == dict(app_sessions=2, idle_tx=1, idle_tx_confirmed=0)
+    assert watch.session_metrics(cur, {})["idle_tx_confirmed"] == 1
+    assert watch.session_metrics(cur, {})["idle_tx_confirmed"] == 1
+    assert watch.session_metrics(cur, {})["idle_tx_confirmed"] == 0
+    assert pauses == [.1, .1]
+    assert sum(call.args == ("SELECT pg_stat_clear_snapshot()",) for call in cur.execute.call_args_list) == 2

@@ -10,7 +10,7 @@ import re
 import time
 import urllib.parse
 from dataclasses import dataclass
-from functools import lru_cache
+from taiko_bot.public_catalog_cache import catalog_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
 
@@ -165,7 +165,7 @@ def _city_alias_candidates(name: str) -> set[str]:
     return {alias for alias in aliases if alias}
 
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_city_entries() -> tuple[CityEntry, ...]:
     from taiko_bot.public_catalog_cache import load_public_json
     payload = load_public_json(CITY_DATA_PATH)
@@ -189,7 +189,7 @@ def _load_city_entries() -> tuple[CityEntry, ...]:
     return tuple(entries)
 
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _build_city_alias_index() -> dict[str, tuple[CityEntry, ...]]:
     alias_index: dict[str, list[CityEntry]] = {}
     for entry in _load_city_entries():
@@ -198,7 +198,7 @@ def _build_city_alias_index() -> dict[str, tuple[CityEntry, ...]]:
     return {key: tuple(value) for key, value in alias_index.items()}
 
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _build_address_city_matchers() -> tuple[tuple[str, CityEntry], ...]:
     matchers: list[tuple[str, CityEntry]] = []
     for entry in _load_city_entries():
@@ -501,7 +501,7 @@ def _city_match_tokens(city: CityEntry) -> tuple[str, ...]:
     return tuple(sorted((token for token in tokens if token), key=len, reverse=True))
 
 
-def _resolve_city_from_text(text: str) -> Optional[CityEntry]:
+def _resolve_city_from_text(text: str, matchers=None) -> Optional[CityEntry]:
     haystack = _normalize_city_query(text)
     if not haystack:
         return None
@@ -509,7 +509,9 @@ def _resolve_city_from_text(text: str) -> Optional[CityEntry]:
     best_token_length = 0
     best_matches: list[CityEntry] = []
     seen_city_codes: set[str] = set()
-    for token, entry in _build_address_city_matchers():
+    if matchers is None:
+        matchers = _build_address_city_matchers()
+    for token, entry in matchers:
         token_length = len(token)
         if token_length < best_token_length:
             break
@@ -529,7 +531,7 @@ def _resolve_city_from_text(text: str) -> Optional[CityEntry]:
     return None
 
 
-def _tak_map_row_matches_city(row: dict[str, Any], city: CityEntry) -> bool:
+def _tak_map_row_matches_city(row: dict[str, Any], city: CityEntry, matchers=None) -> bool:
     shop = row.get("shop") or {}
     resolved = _resolve_city_from_text(
         " ".join(
@@ -541,7 +543,8 @@ def _tak_map_row_matches_city(row: dict[str, Any], city: CityEntry) -> bool:
                 shop.get("address"),
             )
             if part
-        )
+        ),
+        matchers,
     )
     if resolved is not None:
         return resolved.city_code == city.city_code
@@ -927,7 +930,8 @@ async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResul
     ) as client:
         await _ensure_map_session(client)
         _fetched_at_epoch, taklist, _latest = await _get_tak_map_snapshot(client)
-        matched_rows = [row for row in taklist if _tak_map_row_matches_city(row, city)]
+        matchers = _build_address_city_matchers()
+        matched_rows = [row for row in taklist if _tak_map_row_matches_city(row, city, matchers)]
         if not matched_rows:
             return await _fetch_city_page_query_result(city)
 

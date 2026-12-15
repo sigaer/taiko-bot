@@ -101,15 +101,20 @@ def _score_context(context, *, rows, sessions, scope, cutoff, now, features, rhy
             by_chart = calibrated[name].residuals_by_chart
             values = [value for chart in selected for value in by_chart[chart]]
             residuals[name] = dict(families=ids, familyCount=len(ids), q75=quantile(values,.75))
+        # Full calibration inputs go to refine. Scoring is complete for
+        # these matches, so do not copy them again into each immutable chart.
+        rhythm_fit = {'status': personal['status']}
+        previous['personalRhythm'] = rhythm_fit
+        previous['quality'] = {name: {k: v for k, v in q.items() if k != 'matches'}
+                               for name, q in previous['quality'].items()}
         decision = refine(row,previous,pair,quality,personal,simple,residuals,as_of=now)
-        result[cid] = dict(row=row,decision=decision,prediction=pair,personal_rhythm=personal)
+        result[cid] = dict(row=row,decision=decision,prediction=pair,personal_rhythm=rhythm_fit)
     return result
 
 
 def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, cutoff):
     from taiko_bot.runtime.player.center.recommendation_support import score_calculator, score_estimator
     from .inputs import v2_dataset
-    from .contracts import plain
     rows = [dict(canonicalChartId=c.chart_id,song_id=int(c.chart_id.split(':')[1]),level=c.course,
                  title=c.title,star=c.stars,currentPB=c.current_pb,familyId=c.family,
                  viewerUrl=f"https://viewer.sakura-bot.cn/songs/{c.chart_id.split(':')[1]}?difficulty={c.course}",
@@ -131,5 +136,5 @@ def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, c
                 if r.get('id') and r.get('level')}
     decisions = _decisions(rows,{'V1':v1,'V2':v2},scope,cutoff,datetime.fromisoformat(snapshot.as_of),
                            features,rhythm,set(reviewed))
-    return replace(snapshot,charts=[replace(c,evidence={**plain(c.evidence),**decisions[c.chart_id]})
+    return replace(snapshot,charts=[replace(c,evidence={**c.evidence,**decisions[c.chart_id]})
                                     if c.chart_id in decisions else c for c in snapshot.charts])

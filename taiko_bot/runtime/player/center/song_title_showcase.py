@@ -17,6 +17,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from functools import lru_cache
+from taiko_bot.public_catalog_cache import catalog_cache
 
 from pathlib import Path
 
@@ -476,7 +477,7 @@ def _extract_all_perfect_song_names(condition_text: str) -> Tuple[str, ...]:
         cleaned.append(song)
     return _unique_keep_order(cleaned)
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_song_lookup() -> Tuple[
     Dict[str, Tuple[int, ...]],
     Dict[Tuple[int, int], float],
@@ -576,7 +577,7 @@ def _load_api_song_title_relations() -> Tuple[SongTitleRelation, ...]:
         )
     return tuple(relations)
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_legacy_base_song_title_relations() -> Tuple[SongTitleRelation, ...]:
     if (catalog.enabled(TITLE_TABLE_JP_PATH) or TITLE_TABLE_JP_PATH.exists()):
         payload = load_public_json(TITLE_TABLE_JP_PATH)
@@ -676,7 +677,7 @@ def _load_legacy_base_song_title_relations() -> Tuple[SongTitleRelation, ...]:
         )
     return tuple(relations)
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_legacy_all_perfect_relations() -> Tuple[SongTitleRelation, ...]:
     if not (catalog.enabled(TITLE_TABLE_CN_PATH) or TITLE_TABLE_CN_PATH.exists()):
         return ()

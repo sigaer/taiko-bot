@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from taiko_bot import progress_data
 
-from functools import lru_cache
+from taiko_bot.public_catalog_cache import catalog_cache
 
 from pathlib import Path
 
@@ -39,7 +39,7 @@ FONT_PATH = BASE / "assets" / "fonts" / "FZPW_GBK.ttf"
 
 DDFONT_PATH = BASE / "assets" / "fonts" / "DDFont.ttf"
 
-@lru_cache(maxsize=8)
+@catalog_cache(maxsize=8)
 def _load_grade_payload(version: str) -> Dict[str, Any]:
     version = str(version or CURRENT_DANI_VERSION)
     version_config_path = VERSION_CONFIG_PATHS.get(version)

@@ -3,14 +3,16 @@
 import re
 from collections import defaultdict
 from hashlib import sha256
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from .db import transaction
 from .score import COLUMNS, restore_document, score_rows
-from .snapshot import Snapshot
+
+if TYPE_CHECKING:
+    from .snapshot import Snapshot
 
 
-def import_source(engine, snapshot: Snapshot):
+def import_source(engine, snapshot: "Snapshot"):
     rows = score_rows(snapshot)
     key = "score/" + sha256(snapshot.sid.encode()).hexdigest()
     return engine.load(key, rows, [(issue, ref) for _, issue, ref, _ in rows["source_gap"]])

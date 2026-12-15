@@ -107,10 +107,12 @@ def _read(path, kind):
             "SELECT attributes FROM compute.input_row WHERE run_id=%s AND locator=%s ORDER BY ordinal",
             (run_id(), _locator(path)),
         )
-        rows = [r[0] for r in cur]
-        if len(rows) != count:
+        if cur.rowcount != count:
             raise ValueError("incomplete compute revision")
-        return rows
+        # psycopg2 has buffered all rows in this unnamed cursor. End the
+        # read-only snapshot before JSON decoding, without a second text copy.
+        cur.connection.commit()
+        return [r[0] for r in cur]
 
 
 def document(path):
