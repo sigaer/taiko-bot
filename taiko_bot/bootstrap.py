@@ -54,6 +54,9 @@ def create_app():
     for name in plugins:
         if nonebot.load_plugin(name) is None:
             raise RuntimeError(f"Required Taiko module failed to load: {name}")
+    if profile == "center" and "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.groupmate_render import install as install_groupmate_render
+        install_groupmate_render()
     # Registration publishes manifests and renews delivery leases. Keep it out of read-only checks.
     if profile == "center" and enabled:
         if 'TAIKO_DA2_RUN_ID' in os.environ:
