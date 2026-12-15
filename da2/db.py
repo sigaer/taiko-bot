@@ -108,6 +108,5 @@ def transaction(conn, domain, role="app"):
     if role not in ("loader", "app") or conn.get_transaction_status() != 0:
         raise ValueError("requires an idle dedicated connection")
     with conn, conn.cursor() as cur:
-        cur.execute(f"SET LOCAL ROLE da2_{domain}_{role}")
-        cur.execute("SET LOCAL search_path = pg_catalog")
+        cur.execute(f"SET LOCAL ROLE da2_{domain}_{role}; SET LOCAL search_path = pg_catalog")
         yield cur

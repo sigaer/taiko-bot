@@ -1,7 +1,9 @@
 """Pinned local sessions, read-only unless explicitly activated. A credential cannot select another host, login or database."""
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import lru_cache
 from threading import Lock
+from weakref import WeakKeyDictionary
 import os
 from pathlib import Path
 from uuid import UUID
@@ -13,6 +15,16 @@ CLUSTER = "taiko-da2"
 _lock = Lock()
 _pool = None
 _identity = None
+# A physical connection can serve multiple domains. Never cache a grant or a partition status.
+_verified = WeakKeyDictionary()
+
+
+@lru_cache(maxsize=1)
+def _check_socket(path, port):
+    root = Path(path)
+    if (root.resolve(strict=True) != root or root.stat().st_mode & 0o007
+            or not (root / f".s.PGSQL.{port}").is_socket()):
+        raise ValueError("invalid local endpoint")
 
 
 def settings():
@@ -25,10 +37,7 @@ def settings():
     service = env["TAIKO_DA2_SERVICE"]
     if service not in ("bot", "worker", "sync", "timer"):
         raise ValueError("unrecognized service")
-    root = Path(SOCKET)
-    if (root.resolve(strict=True) != root or root.stat().st_mode & 0o007
-            or not (root / f".s.PGSQL.{PORT}").is_socket()):
-        raise ValueError("invalid local endpoint")
+    _check_socket(SOCKET, PORT)
     pin = env.get("TAIKO_DA2_SYSTEM_ID")
     if env["TAIKO_DA2_MODE"] == "production":
         if not pin or not pin.isascii() or not pin.isdecimal() or not 1 <= len(pin) <= 20:
@@ -116,26 +125,44 @@ def validate(cur, domain, *, trial=False, write=False):
     service, run, _, pin = settings()
     if write and not internal_writer():
         raise ValueError("production commits are disabled")
-    if write:
-        cur.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE")
-    else:
-        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, " + ("READ WRITE" if trial else "READ ONLY"))
-    cur.execute("""SELECT current_database(),current_setting('cluster_name'),
-                current_setting('listen_addresses'),inet_server_addr(),session_user,
-                current_setting('transaction_read_only'),current_user""")
-    if cur.fetchone() != (target(), CLUSTER, "", None, "taiko_" + service, "off" if trial or write else "on", f"da2_{domain}_app"):
-        raise ValueError("unexpected acceptance target")
-    if pin is not None:
-        cur.execute("SELECT da2_endpoint.system_id(),da2_endpoint.authorized_run()::text")
-        if cur.fetchone() != (pin,run):
-            raise ValueError("production system identifier mismatch")
-    cur.execute(f"SET LOCAL search_path=pg_catalog,{domain}")
-    cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run,))
-    cur.execute(f"""SELECT 1 FROM {domain}.migration_run
-                WHERE run_id=%s AND source_system='runtime'
-                AND schema_version=(SELECT max(version) FROM {domain}.schema_history)
-                AND EXISTS (SELECT 1 FROM {domain}.partition WHERE run_id=%s AND partition_key='runtime')
-                AND NOT EXISTS (SELECT 1 FROM {domain}.partition WHERE run_id=%s AND status<>'verified')""",
-                (run, run, run))
-    if cur.fetchone() is None:
+    mode = "READ COMMITTED, READ WRITE" if write else "REPEATABLE READ, " + ("READ WRITE" if trial else "READ ONLY")
+    conn = cur.connection
+    checked = _verified.setdefault(conn, {})
+    identity = (conn.get_backend_pid(), service, run, pin, target())
+    fresh = checked.get(domain) != identity
+    endpoint = ""
+    if fresh:
+        endpoint = """,current_database(),current_setting('cluster_name'),
+                      current_setting('listen_addresses'),inet_server_addr(),session_user"""
+        if pin:
+            endpoint += ",da2_endpoint.system_id()"
+    grant = ",da2_endpoint.authorized_run()::text" if pin else ""
+    schema = f"AND r.schema_version=(SELECT max(version) FROM {domain}.schema_history)" if fresh else ""
+    # The score role already sees only verified source partitions through RLS.
+    # Live Catalog, Compute, Control, Growth and Portfolio use only 'runtime'.
+    # Principal also reads the native bindings and Hiroba vault across partitions.
+    other = ""
+    if domain == "principal" or not pin:
+        other = f"AND NOT EXISTS (SELECT FROM {domain}.partition p WHERE p.run_id=r.run_id AND p.status<>'verified')"
+    cur.execute(f"""SET TRANSACTION ISOLATION LEVEL {mode};
+        SET LOCAL search_path=pg_catalog,{domain};
+        SELECT set_config('taiko.run_id',%s,true);
+        SELECT current_user,current_setting('transaction_read_only'){grant}{endpoint}
+        FROM {domain}.migration_run r WHERE r.run_id=%s AND r.source_system='runtime'
+          AND EXISTS (SELECT FROM {domain}.partition p WHERE p.run_id=r.run_id
+                      AND p.partition_key='runtime' AND p.status='verified')
+          {schema} {other}""", (run, run))
+    row = cur.fetchone()
+    if not row:
         raise ValueError("inactive or partial run")
+    expected = (f"da2_{domain}_app", "off" if trial or write else "on")
+    if pin:
+        expected += (run,)
+    if fresh:
+        expected += (target(), CLUSTER, "", None, "taiko_" + service)
+        if pin:
+            expected += (pin,)
+    if row != expected:
+        raise ValueError("unexpected service identity or business grant")
+    if fresh:
+        checked[domain] = identity
