@@ -61,6 +61,7 @@ class PostgresScoreRepository:
         self.stages = {}
         self.bridge = False
         self.wahlap_actor = None
+        self.viewer_owner = None
         self.sealed = None
         self.deleted = False
 
@@ -86,7 +87,10 @@ class PostgresScoreRepository:
                 batch.enter_context(runtime.session("score")) if self.bridge and not shared else owner
             )
             try:
-                if self.wahlap_actor and not shared:
+                if self.viewer_owner and not shared:
+                    from .ops.account_worker import start_write
+                    start_write(self, self.viewer_owner)
+                elif self.wahlap_actor and not shared:
                     from .wahlap import begin
                     begin(self)
                 self._check_access(shared)

@@ -1,0 +1,28 @@
+[Unit]
+Description=Viewer authenticated account operation
+Requisite=taiko-da2-pg.service
+After=taiko-da2-pg.service
+[Service]
+User=taiko-sync
+SupplementaryGroups=taiko-db
+Environment=TAIKO_DA2_MODE=production TAIKO_DA2_SERVICE=sync TAIKO_VIEWER_ACCOUNT_WORKER=1 HOST=127.0.0.1 HOME=/tmp TZ=Asia/Shanghai
+Environment=TAIKO_RUNTIME_ENV_FILE=/dev/null TAIKO_SONG_PROFILE=center TAIKO_RUNTIME_ROOT=/tmp/da2 TAIKO_CENTER_ROOT=/tmp/da2 TAIKO_USERDATA_DIR=/tmp/da2/userdata
+EnvironmentFile=/etc/taiko-da2/instance.env
+EnvironmentFile=/etc/taiko-da2/accepted-run.env
+EnvironmentFile=/etc/taiko-da2/internal.env
+LoadCredentialEncrypted=da2-sync:/etc/credstore.encrypted/taiko-da2/da2-sync
+LoadCredentialEncrypted=taiko-wahlap:/etc/credstore.encrypted/taiko-da2/taiko-wahlap
+BindReadOnlyPaths=/opt/taiko-da2/bot-0.47.1-6f304a614b/bot:/opt/taiko-da2/final-1214/bot
+ExecStart=/opt/taiko-da2/bot-env/bin/python -IBu -m da2.ops.account_worker
+WorkingDirectory=/tmp
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/run/mysqld -/tmp/mysql.sock -/etc/taiko-runtime.env -/etc/taiko-viewer.env
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+LimitCORE=0

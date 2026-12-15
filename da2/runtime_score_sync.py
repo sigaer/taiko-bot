@@ -34,6 +34,9 @@ def dispatch(request, binding, digest, root):
         raise service.AccountSyncError(400, "invalid_targets", "同步目标无效。")
     request_id = request["requestId"]
     store = PublicationStore(root, binding.taiko_id)
+    if request.get("credential"):
+        store.repository.viewer_owner = request
+        store.authorize = lambda: _authorize(store.repository.cursor, request, binding, digest)
     with store.exclusive():
         cursor = store.repository.cursor
         _authorize(cursor, request, binding, digest)

@@ -75,7 +75,7 @@ def read_object_chunk(store, message, staged, captured=None):
             "bytes": len(raw), "offset": offset, "sha256": sha256(raw).hexdigest()}
 
 
-def main():
+def main(*, viewer_owner=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", required=True)
     parser.add_argument("--identity", required=True)
@@ -89,13 +89,14 @@ def main():
     store = PublicationStore(args.root, args.identity)
     if store.repository is not None:
         store.repository.bridge = args.mode == "write"
+        store.repository.viewer_owner = viewer_owner
     lease = store.shared() if args.mode == "read" else store.exclusive()
     staged = {}
     try:
         with lease:
-            if args.mode == "write":
+            if args.mode == "write" and store.repository is None:
                 store.collect(generations=SCORE_EVIDENCE_GENERATIONS)
-            captured = store.reader() if store.repository is not None and args.mode == "read" else None
+            captured = store.reader() if store.repository is not None else None
             ready = {"ready": True, "schema": store.schema, "view": captured.manifest if captured else store.view()}
             if store.repository is not None:
                 ready["storage"] = "postgres"
@@ -105,12 +106,15 @@ def main():
             while True:
                 raw = sys.stdin.buffer.readline(MAX_MESSAGE_BYTES + 1)
                 if not raw:
+                    if viewer_owner: raise PublicationError("Write abandoned")
                     return 0
                 if len(raw) > MAX_MESSAGE_BYTES:
                     raise PublicationError("Publication bridge input limit exceeded")
                 message = json.loads(raw)
                 method = message.get("method")
                 if method == "finish":
+                    if viewer_owner:
+                        store.repository.cursor.execute("ROLLBACK")
                     send({"finished": True})
                     return 0
                 if method == "read-object":
@@ -129,6 +133,16 @@ def main():
                     continue
                 if args.mode != "write":
                     raise PublicationError("Read lease does not accept mutations")
+                if viewer_owner:
+                    if method == "lock-charts":
+                        from da2.ops.account_worker import lock_charts
+                        lock_charts(store.repository, message["charts"])
+                        send({"locked": True})
+                        continue
+                    if (method not in ("put", "publish") or message.get("replaceHistory")
+                            or (method == "put" and message.get("key") != "current"
+                                and not message.get("key", "").startswith("history/"))):
+                        raise PublicationError("Unsupported Viewer mutation")
                 if method == "put":
                     key, body = message.get("key"), message.get("body")
                     store._projection_path(key)
@@ -163,6 +177,10 @@ def main():
                         capture_current_measurement(store)
                     if store.repository is not None:
                         store.repository.acknowledge()
+                        if viewer_owner:
+                            viewer_owner = None
+                            args.mode = "read"
+                        captured = store.reader()
                     send({"published": True, "view": view})
                 elif store.repository is not None and method in {"backup", "purge-archives", "verify-backup", "restore-backup"}:
                     raise PublicationError("File backups are disabled")

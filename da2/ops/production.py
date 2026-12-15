@@ -76,7 +76,8 @@ _probe = ContextVar("da2_score_trial", default=None)
 def internal_writer():
     service, run, _, pin = settings()
     return (pin is not None and os.environ.get("TAIKO_DA2_INTERNAL_RUN") == run
-            and os.environ.get("HOST") == "127.0.0.1" and service in {"bot", "worker", "timer"}
+            and os.environ.get("HOST") == "127.0.0.1" and (service in {"bot", "worker", "timer"} or
+                (service == "sync" and os.getenv("TAIKO_VIEWER_ACCOUNT_WORKER") == "1"))
             and os.environ.get("TAIKO_COMPUTE_ONLY") is None
             and os.environ.get("TAIKO_DA2_PROBE") is None and target() == DATABASE)
 

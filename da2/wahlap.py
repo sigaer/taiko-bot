@@ -42,6 +42,13 @@ def latest(cur):
 
 
 def authorization(store, identity):
+    if (os.getenv("TAIKO_VIEWER_ACCOUNT_WORKER") == "1" and store is not None
+            and str(identity) == store.identity and store.repository.viewer_owner):
+        store.authorize()
+        token = latest(store.repository.cursor)
+        if metadata(token)[1] <= time.time():
+            raise UpstreamError("Wahlap 登录凭据已过期，请等待管理员更新后重试。")
+        return token
     if not enabled() or store is None or str(identity) != store.identity or not store.repository.wahlap_actor:
         raise UpstreamError("Wahlap 上游同步暂未开放，本次未更新。")
     store.authorize()
