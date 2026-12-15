@@ -422,6 +422,10 @@ async def _upload_json_file_for_event(
     bot: Bot, event: MessageEvent, file_path: Path, display_name: str
 ) -> None:
     resolved = str(file_path.resolve())
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        # OneBot receives the host path. DA2 itself writes only to the private bind mount.
+        name = file_path.resolve().relative_to(DEVELOPER_QQ_EXPORT_DIR.resolve())
+        resolved = str(Path("/home/sigaer/taiko/output/developer_userdata_exports") / name)
     if isinstance(event, GroupMessageEvent):
         await bot.call_api(
             "upload_group_file",
