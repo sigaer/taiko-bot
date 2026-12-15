@@ -14,12 +14,14 @@ import sys
 from uuid import UUID
 
 
-def emit(root):
+def emit(root, secondary):
     counts = Counter()
-    for file in sorted(root.glob('[0-9]*/daily-ability-*.json')):
+    for file in sorted(root.glob('*/daily-ability-*.json')):
         source = file.parent.name
         match = re.fullmatch(r'daily-ability-([a-z0-9-]{1,64})\.json', file.name)
-        if not match or not source.isdecimal() or file.parent.is_symlink() or file.is_symlink():
+        if secondary and source.isdecimal():
+            continue
+        if not match or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', source) or file.parent.is_symlink() or file.is_symlink():
             counts['invalid_path'] += 1
             continue
         ns = match[1]
@@ -50,13 +52,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('root', type=Path)
     parser.add_argument('run', type=UUID)
+    parser.add_argument('--non-numeric-only', action='store_true')
     parser.add_argument('--apply', action='store_true')
     opts = parser.parse_args()
     print(r"""\set ON_ERROR_STOP on
 BEGIN;
 CREATE TEMP TABLE incoming_daily(source_id text, namespace text, day date, payload jsonb) ON COMMIT DROP;
 COPY incoming_daily FROM STDIN;""")
-    emit(opts.root)
+    emit(opts.root, opts.non_numeric_only)
     print(r'\.')
     print(f"""CREATE TEMP VIEW eligible_daily AS
  SELECT s.run_id,s.partition_key,s.source_id,i.namespace,i.day,i.payload
