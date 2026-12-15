@@ -121,7 +121,7 @@ def deploy_patch():
     old_mounts = mounts.read_bytes()
     if previous == (HERE/path.name).read_bytes() and old_mounts == (HERE/mounts.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != '7fb0eafda3addaf7dd882cd6b28a301c35ffe45a2e624d4e9fc171ef8c444a09':
+    if previous is not None and sha256(previous).hexdigest() != '2ad6fd156d121bcc981dc3831bef1efc9f3911867744f45fa6b294630245e1d6':
         raise RuntimeError('Unrecognized drop-in')
     try:
         run('install','-m644',str(HERE/mounts.name),str(mounts))
@@ -291,7 +291,7 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-11d7b8551d/bot', ['.'], '11d7b8551dac709fa946634847c480a973aa496af1caafa20131df3bb01e1ae7')
+        verify(ROOT.parent/'bot-0.47.1-5a9e9c71f5/bot', ['.'], '5a9e9c71f51c29dfe8f15bc53f972c0bb239ca042e26b063a0efc9e9ecb47bc1')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
