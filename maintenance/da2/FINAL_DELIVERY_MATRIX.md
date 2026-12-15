@@ -53,6 +53,7 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |成绩|当前绑定歌曲列表与单曲|V server/infrastructure/catalog-identity.ts、server/utils/account/songs.ts|Viewer、read.socket|PG catalog、score、identity|统一 16 MiB 读取限制，修复旧池调用|无|compiled-final.log song|PASS|
 |成绩|锁定和解锁谱面|V server/infrastructure/da2/song-locks.ts、B production/song_locks.sql|Viewer|PG score、identity|校验当前绑定、撤销、原生排他锁|无|lock.log 合成身份并发及越权测试|PASS|
 |成绩|人工创建、修改、历史回滚与生命周期|V server/services/account/manual-creation.ts、B production/publish.py|Viewer、read.socket|PG 既有记录|关闭编辑和人工账号管理，保留查询、锁定|写入及历史回滚未迁完|原 queues.log、verify.log 五个 POST 403|FAIL|
+|曲库|定数表首页、难度筛选和搜索|V server/infrastructure/da2/constants.ts、Table.vue|Viewer 1.28.6|PG catalog.v2_chart、item、dataset|同一正式批次关联歌曲，缺行或无在架谱面报错。完整发布不再显示家用机回退提示|无|12 月 15 日公网 62 页与库内原始 CSV 逐字段一致，6164 张谱面含在架 2510 张。1440 和 390 像素下筛选松 2914、表 2854、里 396，搜索 NAKED GLOW 表谱 823 音符、主定数 7.26。清除 8 份旧接口缓存后复测通过|PASS|
 |进度|星级、段位、命名列表、定数图|B da2/ops/compute_worker.py、V server/services/account/progress.ts|Viewer、compute.socket|PG score、catalog，图片素材只读|2026 先核实段位存在再渲染，编号也从 PG 取|无|compiled.log progress、progress-more.log named/constant、dani.log 初段|PASS|
 |个性化|普通推荐、成长和数值 Rating|V server/services/account/python-compute.ts、B da2/ops/compute_worker.py|Viewer、compute.socket|PG score、catalog|已绑定身份，Viewer 和计算进程分离|无|computation.log growth/ordinary、compiled.log rating|PASS|
 |个性化|推荐组合和可见卡片详情|V server/services/recommendation-portfolio/provider.ts、B taiko_bot/portfolio/viewer_read.py|Viewer、compute.socket|PG portfolio、score|本地套接字校验对端，核对发布序号和指纹|无|portfolio2.log、compiled.log portfolio|PASS|

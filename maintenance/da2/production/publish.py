@@ -12,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.5-pg-687aa1b43d'
-PATCH_HASH = '687aa1b43dc137ff478c395673243e9f0cbed1133656e0a7d07e76a15e65c5da'
+PATCH = ROOT.parent / 'viewer-1.28.6-pg-a617b9dead'
+PATCH_HASH = 'a617b9dead0d462d2d9193793dcee3a4d1fb22d8237843e1baf8575763fb1470'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -114,7 +114,7 @@ def deploy_patch():
     previous = path.read_bytes() if path.exists() else None
     if previous == (HERE/path.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != '7a7cc8e6e3b08eb8c71eb477e0f2b2368b5863c0ca0d356ac91aeebd8cbd955d':
+    if previous is not None and sha256(previous).hexdigest() != '256f96b49d058fdaf6a0dc9e98fe99d5d9349c9759e5458d4d464533084ccd49':
         raise RuntimeError('Unrecognized drop-in')
     run('install','-m644',str(HERE/path.name),str(path))
     try:
@@ -310,7 +310,7 @@ def main():
         run('systemctl','is-active','taiko-da2@bot')
         print('Bot 0.47.1 PG active')
         return
-    if sys.argv[1:] != ['viewer','1.28.5'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.5':
+    if sys.argv[1:] != ['viewer','1.28.6'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.6':
         raise RuntimeError('Unknown release')
     verify(ROOT, ['./server','./public'], VIEWER)
     for unit in ('taiko-da2-www.socket', 'taiko-da2-www.service',
