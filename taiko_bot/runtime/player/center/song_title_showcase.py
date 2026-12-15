@@ -22,7 +22,7 @@ from pathlib import Path
 
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from .duplicate_versions import default_song_id_for_query
+from .duplicate_versions import _group_cache
 
 from .title_catalog import build_title_rarity_lookup, load_title_catalog_items, normalize_title_display, title_catalog_cache
 
@@ -857,8 +857,9 @@ def _resolve_relation_plate_id_from_candidates(
             return candidate
     return rarity_candidates[0]
 
-def _relation_plate_id(title_name: str, requirement_type: str, difficulty_scope: str) -> int:
-    title_lookup = _load_title_rarity_lookup()
+def _relation_plate_id(title_name: str, requirement_type: str, difficulty_scope: str, *, title_lookup=None) -> int:
+    if title_lookup is None:
+        title_lookup = _load_title_rarity_lookup()
     generic_plate_id = _generic_relation_plate_id(requirement_type, difficulty_scope)
     rarity_candidates = title_lookup.get(normalize_title_display(title_name))
     if rarity_candidates:
@@ -873,8 +874,10 @@ def _relation_plate_id(title_name: str, requirement_type: str, difficulty_scope:
         )
     return generic_plate_id
 
-def _relation_showcase_bg_plate_id(title_name: str, resolved_plate_id: int) -> int:
-    rarity_candidates = _load_title_rarity_lookup().get(normalize_title_display(title_name))
+def _relation_showcase_bg_plate_id(title_name: str, resolved_plate_id: int, *, title_lookup=None) -> int:
+    if title_lookup is None:
+        title_lookup = _load_title_rarity_lookup()
+    rarity_candidates = title_lookup.get(normalize_title_display(title_name))
     if (
         rarity_candidates
         and len(rarity_candidates) == 1
@@ -929,6 +932,7 @@ def _collect_song_title_showcase_candidates(
         user_song_map[key] = song
 
     best_by_title: Dict[str, ShowcaseTitle] = {}
+    rarity = _load_title_rarity_lookup()
     for relation in load_song_title_relations():
         matched_song_ids: List[int] = []
         matched_consts: List[float] = []
@@ -991,6 +995,7 @@ def _collect_song_title_showcase_candidates(
             relation.title_name,
             relation.requirement_type,
             showcase_scope,
+            title_lookup=rarity,
         )
         showcase = ShowcaseTitle(
             title_name=relation.title_name,
@@ -1009,6 +1014,7 @@ def _collect_song_title_showcase_candidates(
             showcase_bg_plate_id=_relation_showcase_bg_plate_id(
                 relation.title_name,
                 plate_id,
+                title_lookup=rarity,
             ),
         )
 
@@ -1018,22 +1024,28 @@ def _collect_song_title_showcase_candidates(
 
     return sorted(best_by_title.values(), key=_showcase_sort_key)
 
+def _custom_candidates(songs, custom_records):
+    from .custom_title import list_custom_title_showcase_candidates
+    if custom_records is not None:
+        return list_custom_title_showcase_candidates(songs, records=custom_records)
+    try:
+        return list_custom_title_showcase_candidates(songs)
+    except Exception:
+        if catalog.run_id():
+            raise
+        # Offline runs may have no custom-title store.
+        return []
+
+
 def list_song_title_showcase_candidates(
     songs: Iterable[Dict[str, Any]],
     *,
+    custom_records=None,
     limit: Optional[int] = None,
 ) -> List[ShowcaseTitle]:
     songs = list(songs)
     result = _collect_song_title_showcase_candidates(songs)
-    try:
-        from .custom_title import list_custom_title_showcase_candidates
-
-        result.extend(list_custom_title_showcase_candidates(songs))
-    except Exception:
-        if catalog.run_id():
-            raise
-        # 自定义称号数据库故障不应影响既有“我的小咚”生成。
-        pass
+    result.extend(_custom_candidates(songs, custom_records))
     result.sort(key=_showcase_sort_key)
     if limit is None:
         return result
@@ -1043,11 +1055,12 @@ def resolve_song_title_showcase_selection(
     songs: Iterable[Dict[str, Any]],
     title_names: Iterable[str],
     *,
+    custom_records=None,
     limit: int = 5,
 ) -> List[ShowcaseTitle]:
     available = {
         normalize_title_display(item.title_name): item
-        for item in list_song_title_showcase_candidates(songs)
+        for item in list_song_title_showcase_candidates(songs, custom_records=custom_records)
     }
     resolved: List[ShowcaseTitle] = []
     seen: set[str] = set()
@@ -1067,6 +1080,7 @@ def resolve_song_title_showcase_selection(
 def infer_song_title_showcase(
     songs: Iterable[Dict[str, Any]],
     *,
+    custom_records=None,
     limit: int = 5,
 ) -> List[ShowcaseTitle]:
     resolved_limit = max(0, int(limit))
@@ -1075,29 +1089,20 @@ def infer_song_title_showcase(
 
     songs = list(songs)
     official_titles = _collect_song_title_showcase_candidates(songs)
-    try:
-        from .custom_title import list_custom_title_showcase_candidates
+    custom_titles = _custom_candidates(songs, custom_records)
+    if not custom_titles:
+        return official_titles[:resolved_limit]
 
-        custom_titles = list_custom_title_showcase_candidates(songs)
-    except Exception:
-        if catalog.run_id():
-            raise
-        # 自定义称号数据库故障不应影响“我的小咚”其余内容生成。
-        custom_titles = []
+    _, by_id, _ = _group_cache()
 
-    official_song_ids = {
-        default_song_id_for_query(song_id) or int(song_id)
-        for item in official_titles
-        for song_id in item.song_ids
-    }
+    def identity(song_id):
+        group = by_id.get(int(song_id))
+        return group.default_id if group is not None else int(song_id)
+
+    official_song_ids = {identity(song_id) for item in official_titles for song_id in item.song_ids}
     filtered_custom_titles = [
-        item
-        for item in custom_titles
-        if all(
-            (default_song_id_for_query(song_id) or int(song_id))
-            not in official_song_ids
-            for song_id in item.song_ids
-        )
+        item for item in custom_titles
+        if all(identity(song_id) not in official_song_ids for song_id in item.song_ids)
     ]
     earliest_custom_title = min(
         filtered_custom_titles,
@@ -1114,6 +1119,65 @@ def infer_song_title_showcase(
     )
     result.sort(key=_showcase_sort_key)
     return result[:resolved_limit]
+
+
+def list_official_titles_for_song(song_id: int) -> List[ShowcaseTitle]:
+    """Return every official song-title catalog entry related to one song."""
+    resolved_song_id = int(song_id)
+    title_lookup, _, _, _ = _load_song_lookup()
+    result: List[ShowcaseTitle] = []
+    seen: set[Tuple[str, str, str]] = set()
+
+    rarity = _load_title_rarity_lookup()
+    for relation in load_song_title_relations():
+        relation_song_ids: set[int] = set()
+        for song_name in relation.song_names:
+            for lookup_key in _song_lookup_keys(song_name):
+                relation_song_ids.update(title_lookup.get(lookup_key, ()))
+        if resolved_song_id not in relation_song_ids:
+            continue
+
+        identity = (
+            _normalize_title_key(relation.title_name),
+            relation.requirement_type,
+            relation.difficulty_scope,
+        )
+        if identity in seen:
+            continue
+        seen.add(identity)
+
+        plate_scope = (
+            "oni"
+            if relation.difficulty_scope == "oni_or_inner_oni"
+            else relation.difficulty_scope
+        )
+        plate_id = _relation_plate_id(
+            relation.title_name,
+            relation.requirement_type,
+            plate_scope,
+            title_lookup=rarity,
+        )
+        result.append(
+            ShowcaseTitle(
+                title_name=relation.title_name,
+                plate_id=plate_id,
+                requirement_type=relation.requirement_type,
+                difficulty_scope=relation.difficulty_scope,
+                condition_text=relation.condition_text,
+                song_names=relation.song_names,
+                song_ids=tuple(sorted(relation_song_ids)),
+                const_value=0.0,
+                priority_const_value=0.0,
+                is_multi_song=len(relation.song_names) > 1,
+                showcase_bg_plate_id=_relation_showcase_bg_plate_id(
+                    relation.title_name,
+                    plate_id,
+                    title_lookup=rarity,
+                ),
+            )
+        )
+
+    return sorted(result, key=_showcase_sort_key)
 
 
 def serialize_showcase_titles(titles: Iterable[ShowcaseTitle]) -> List[Dict[str, Any]]:

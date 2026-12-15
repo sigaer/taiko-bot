@@ -23,6 +23,8 @@ ProtectSystem=strict
 InaccessiblePaths=-/etc/taiko-runtime.env -/etc/taiko-viewer.env -/run/mysqld -/tmp/mysql.sock
 NoNewPrivileges=yes
 PrivateTmp=yes
+Environment=MPLBACKEND=Agg MPLCONFIGDIR=/tmp/plot-fonts
+ExecStartPre=-/usr/bin/cp -R /opt/taiko-da2/publisher/production/plot-fonts /tmp/
 RestrictAddressFamilies=AF_UNIX
 UMask=0077
 EnvironmentFile=/etc/taiko-da2/internal.env

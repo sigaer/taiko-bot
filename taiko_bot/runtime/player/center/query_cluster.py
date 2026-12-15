@@ -5,7 +5,7 @@ from ..summary_command import SUMMARY_PATTERN, handle_summary
 from taiko_application.private_input import thaw
 from nonebot.matcher import Matcher
 from .summary_host import render_summary
-from ...public.config import root
+from taiko_bot.runtime.paths import root
 from ..management_access import queryMusic, rejected_fuzzy, load_song_data
 from nonebot.adapters import Event as MessageEvent
 from typing import Any

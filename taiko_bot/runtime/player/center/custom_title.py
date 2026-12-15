@@ -315,18 +315,21 @@ def list_custom_title_showcase_candidates(
     else:
         resolved_records = list(records)
 
+    if not resolved_records:
+        return []
     official_keys = _official_title_keys()
+    eligible = [
+        record for record in resolved_records
+        if record.title_key not in official_keys and _achievement_for_record(
+            song_records.get((record.song_id, record.difficulty_level)), record.achievement_type
+        ) is not None
+    ]
+    if not eligible:
+        return []
     song_titles = _load_song_title_map()
     _, const_by_song_level, _, level_by_song_level = _load_song_lookup()
     result: List[Any] = []
-    for custom_title in resolved_records:
-        if custom_title.title_key in official_keys:
-            continue
-        if _achievement_for_record(
-            song_records.get((custom_title.song_id, custom_title.difficulty_level)),
-            custom_title.achievement_type,
-        ) is None:
-            continue
+    for custom_title in eligible:
         song_name = song_titles.get(custom_title.song_id, f"ID{custom_title.song_id}")
         const_value = float(
             const_by_song_level.get(

@@ -1,6 +1,6 @@
 """Read the published world ranking without mutating shared catalog rows."""
 from taiko_bot.public_catalog_cache import load_public_json
-from ...public.config import root
+from taiko_bot.runtime.paths import root
 
 
 def find_player(taiko_no: str):

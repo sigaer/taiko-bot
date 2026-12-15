@@ -136,6 +136,31 @@ def switch():
         raise
 
 
+def prepare_plot_fonts(directory):
+    # Materialize only Matplotlib's system font index. Compute processes keep
+    # writing exclusively to their own PrivateTmp and never share user images.
+    data = sp.check_output(['runuser', '-u', 'taiko-worker', '--',
+        str(ROOT.parent / 'current/bin/python'), '-IBc', """
+import os, pathlib, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+with tempfile.TemporaryDirectory() as scratch:
+    os.environ['MPLCONFIGDIR'] = scratch
+    from matplotlib import font_manager
+    index, = pathlib.Path(scratch).glob('fontlist-v*.json')
+    sys.stdout.buffer.write(index.name.encode() + b'\\n' + index.read_bytes())
+""", str(ROOT / 'lib')], cwd='/')
+    name, contents = data.split(b'\n', 1)
+    if not re.fullmatch(rb'fontlist-v[0-9.]+\.json', name) or not json.loads(contents)['ttflist']:
+        raise ValueError('Missing Matplotlib font index')
+    directory.mkdir(exist_ok=True, mode=0o755)
+    target = directory / name.decode()
+    if not target.exists() or target.read_bytes() != contents:
+        with tempfile.NamedTemporaryFile(dir=directory, delete=False) as out:
+            out.write(contents)
+        Path(out.name).chmod(0o644)
+        Path(out.name).replace(target)
+
+
 def prepare_player():
     # Keep private releases under /var/lib untouched. Publish only the manifest allowlist.
     manifest = json.loads((PATCH / 'public/practice-player/release.json').read_bytes())
@@ -339,6 +364,7 @@ def main():
     verify(ROOT, ['./node','./guard.mjs','./launch.py'], RELEASE['runtime'])
     if sys.argv[1:] == ['bot', BOT_VERSION]:
         verify(PACKAGE / 'bot', ['.'], BOT_HASH)
+        prepare_plot_fonts(HERE / 'plot-fonts')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:

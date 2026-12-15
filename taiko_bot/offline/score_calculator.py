@@ -51,35 +51,13 @@ from .chart_availability import (
     load_cn_available_chart_keys,
     load_on_shelf_song_ids,
 )
-from taiko_bot.runtime.player.center.duplicate_versions import build_duplicate_song_groups, duplicate_identity_key
+from taiko_bot.runtime.player.center.duplicate_versions import duplicate_identity_key
 
 # ---------- 数据结构 ----------
 UNPLAYED_BG = "#E8F3FF"  # 非常浅的蓝色，不影响可读性
 POSITIVE_COLOR = "#2E7D32"  # 淡绿（正向）
 NEGATIVE_COLOR = "#C62828"  # 淡红（负向）
 NEUTRAL_COLOR = "#000000"  # 黑色
-MANUAL_PAIR_ID_GROUPS = [
-    (399, 400),
-    (433, 1265),
-    (939, 1263),
-    (450, 1257),
-    (1146, 1264),
-    (750, 1260),
-    (141, 1258),
-    (191, 1266),
-    (527, 1261),
-    (323, 1262),
-    (137, 1259),
-]
-
-
-PAIR_ID_GROUPS = build_duplicate_song_groups()
-PAIR_ID_MAP = {
-    song_id: idx for idx, pair in enumerate(PAIR_ID_GROUPS) for song_id in pair
-}
-
-
-# ---------- 数据加载 ----------
 
 
 def load_rating_config(json_path: str | Path) -> dict:

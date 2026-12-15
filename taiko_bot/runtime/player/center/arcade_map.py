@@ -1,5 +1,5 @@
 from __future__ import annotations
-from ...public.config import root
+from taiko_bot.runtime.paths import root
 
 import asyncio
 import html

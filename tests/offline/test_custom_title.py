@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -180,8 +181,8 @@ def test_default_showcase_suppresses_custom_title_for_same_song(monkeypatch):
     custom_calls = []
     monkeypatch.setattr(
         showcase,
-        "default_song_id_for_query",
-        lambda song_id: 100 if int(song_id) in {100, 101} else int(song_id),
+        "_group_cache",
+        lambda: ({}, {101: SimpleNamespace(default_id=100)}, {}),
     )
     monkeypatch.setattr(
         showcase,
@@ -358,7 +359,7 @@ def test_explicit_showcase_selection_still_allows_custom_titles(monkeypatch):
     monkeypatch.setattr(
         showcase,
         "list_song_title_showcase_candidates",
-        lambda _songs: [official, custom, other_custom],
+        lambda _songs, *, custom_records=None: [official, custom, other_custom],
     )
 
     result = showcase.resolve_song_title_showcase_selection(

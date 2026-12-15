@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 
 
 from sakura_taiko_core.score import single as domain_single
@@ -10,7 +11,7 @@ from typing import Any, Dict, Iterable, List, Tuple
 from .score_calculator import build_const_table, load_rating_config
 from .duplicate_versions import build_duplicate_song_groups
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config", fromlist=["root"]).root()
+ROOT_DIR = _runtime_root()
 
 ASSETS_DIR = ROOT_DIR / "assets"
 

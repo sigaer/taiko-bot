@@ -8,7 +8,7 @@ from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
 
-from taiko_bot.runtime.public.config import root
+from taiko_bot.runtime.paths import root
 
 SONG_DATA_PATH=root()/"songs/song_data.json"
 

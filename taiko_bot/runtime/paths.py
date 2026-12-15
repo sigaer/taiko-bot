@@ -8,6 +8,9 @@ from pathlib import Path
 
 
 def root():
+    # Isolated renderers have a configured asset root and no NoneBot driver.
+    if os.getenv("TAIKO_COMPUTE_ONLY") == "1" and os.getenv("TAIKO_RUNTIME_ROOT"):
+        return Path(os.environ["TAIKO_RUNTIME_ROOT"]).resolve()
     from nonebot import get_driver
     try:
         config = get_driver().config

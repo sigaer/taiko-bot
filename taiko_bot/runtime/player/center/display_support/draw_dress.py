@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 
 
 import copy
@@ -15,11 +16,11 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
-CUSTOM_PLATE_PATHS = {key: __import__("taiko_bot.runtime.public.config",fromlist=["root"]).root() / "assets/name_plate_custom" / value for key,value in {"silver":"name_plate_custom_sliver.png", "gold":"name_plate_custom_gold.png", "rainbow":"name_plate_custom_rainbow.png"}.items()}
+CUSTOM_PLATE_PATHS = {key: _runtime_root() / "assets/name_plate_custom" / value for key,value in {"silver":"name_plate_custom_sliver.png", "gold":"name_plate_custom_gold.png", "rainbow":"name_plate_custom_rainbow.png"}.items()}
 
 from .font_fallback import draw_text as draw_text_with_fallback, text_bbox as fallback_text_bbox, text_length as fallback_text_length
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config",fromlist=["root"]).root()
+ROOT_DIR = _runtime_root()
 
 TEMPLATES_DIR = ROOT_DIR / "assets" / "templates"
 

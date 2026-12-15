@@ -137,13 +137,10 @@ def test_bot_and_display_host_share_the_same_catalog_owner():
     assert bot.load_title_catalog_items is host.load_title_catalog_items is catalog.load_title_catalog_items
 
 
-@pytest.mark.parametrize("module_name", [
-    "taiko_bot.runtime.player.center.song_title_showcase",
-    "taiko_bot.runtime.player.center.display_host_support.song_title_showcase",
-])
-def test_actual_bot_title_relations_update_without_restart(storage, monkeypatch, module_name):
+def test_actual_bot_title_relations_update_without_restart(storage, monkeypatch):
+    from taiko_bot.runtime.player.center import display_prepare, song_title_showcase as showcase
+    assert display_prepare.song_title_showcase is showcase
     _, cache = storage
-    showcase = importlib.import_module(module_name)
     for function in ("_load_manual_hidden_relations", "_load_legacy_base_song_title_relations", "_load_legacy_all_perfect_relations"):
         monkeypatch.setattr(showcase, function, lambda: ())
     catalog.write_title_catalog_cache([title(1, "用任意难度通关《测试曲》吧")], cache_path=cache)

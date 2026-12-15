@@ -2,7 +2,8 @@
 import logging
 from taiko_application.private_input import thaw
 from .display_settings import load_web_mydon_showcase_settings
-from .display_host_support import custom_title, song_title_showcase
+from .display_host_support import custom_title
+from . import song_title_showcase
 
 
 def prepare(provider, private):
@@ -16,6 +17,9 @@ def prepare(provider, private):
         try:
             records = custom_title.list_custom_titles(connection_factory=provider._connection_factory)
         except Exception:
+            from da2 import catalog
+            if catalog.run_id():
+                raise
             logging.exception('failed_to_load_custom_titles_for_showcase')
             records = []
         songs = thaw(private.current).get('songs') or []

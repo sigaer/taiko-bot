@@ -346,7 +346,7 @@ if a.host=='center':
  custom_title.get_taiko_db_connection=db.connect;admin_audit.get_taiko_db_connection=db.connect
  legacy_custom=types.ModuleType('frozen_custom');sys.modules['frozen_custom']=legacy_custom
  source_custom=(a.baseline/'plugins/utils/custom_title.py').read_text()
- source_custom=source_custom.replace('from .admin_audit','from taiko_bot.runtime.player.center.admin_audit').replace('from .taiko_db','from taiko_bot.runtime.player.center.taiko_db').replace('from .title_catalog','from taiko_bot.runtime.player.center.display_host_support.title_catalog').replace('from .song_title_showcase','from taiko_bot.runtime.player.center.display_host_support.song_title_showcase').replace('Path(__file__).resolve().parents[2]',repr(str(a.work)))
+ source_custom=source_custom.replace('from .admin_audit','from taiko_bot.runtime.player.center.admin_audit').replace('from .taiko_db','from taiko_bot.runtime.player.center.taiko_db').replace('from .title_catalog','from taiko_bot.runtime.player.center.display_host_support.title_catalog').replace('from .song_title_showcase','from taiko_bot.runtime.player.center.song_title_showcase').replace('Path(__file__).resolve().parents[2]',repr(str(a.work)))
  legacy_custom.__file__=str(a.work/'frozen_custom.py');source_custom=source_custom.replace('ROOT_DIR = '+repr(str(a.work)), 'ROOT_DIR = Path('+repr(str(a.work))+')')
  exec(compile(source_custom,'frozen-custom','exec'),vars(legacy_custom));legacy_custom.get_taiko_db_connection=db.connect
 # The shared dress primitives must be byte-for-byte equivalent ASTs before the

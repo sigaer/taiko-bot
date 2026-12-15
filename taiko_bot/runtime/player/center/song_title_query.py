@@ -17,8 +17,8 @@ from .display_host_support.custom_title import (
     normalize_custom_title_display,
 )
 from .display_support.draw_dress import FONT_PATH, render_nickname_title_row
-from ...public.config import root
-from .display_host_support.song_title_showcase import (
+from taiko_bot.runtime.paths import root
+from .song_title_showcase import (
     ShowcaseTitle,
     _load_song_lookup,
     _song_lookup_keys,

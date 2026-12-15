@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 
 
 import datetime
@@ -16,7 +17,7 @@ from .draw_dress import TITLE_FONT_PATH, draw_player_info, _crop_with_pad, _get_
 from .score_calculator import TREND_COLORS, TREND_DIM_COLUMNS, TREND_SHORT_LABELS, aggregate_topN_value, compute_all_from_userdata_records, compute_dim_topN_means
 from .duplicate_versions import build_duplicate_song_groups
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config", fromlist=["root"]).root()
+ROOT_DIR = _runtime_root()
 
 ASSETS_DIR = ROOT_DIR / "assets"
 

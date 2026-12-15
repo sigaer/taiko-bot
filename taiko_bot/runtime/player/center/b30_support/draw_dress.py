@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 
 
 import json
@@ -11,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .font_fallback import draw_text as draw_text_with_fallback, text_bbox as fallback_text_bbox
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config", fromlist=["root"]).root()
+ROOT_DIR = _runtime_root()
 
 
 ASSETS_DIR = ROOT_DIR / "assets" / "dress"

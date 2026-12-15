@@ -31,6 +31,16 @@ def my_don_titles(args):
     return serialize_showcase_titles(list_song_title_showcase_candidates(songs))
 
 
+def _font_path():
+    from taiko_bot.runtime.paths import root
+    return str(root() / "assets/fonts/DDFont.ttf")
+
+
+def _notice(text):
+    from taiko_bot.runtime.player.center.progress_support.render import _render_simple_notice
+    return _render_simple_notice(text, 1060, 24, _font_path(), 28, (245, 247, 250), (28, 32, 36))
+
+
 def render_chart(args):
     source, kind, *params = args
     if kind == "random-b20":
@@ -54,6 +64,8 @@ def render_chart(args):
         image = viewer.generate_rating_trend_image(
             user, N=_count(size, 50), max_days=_count(days, 365),
             selected_dim=dim or None, bar_mode=_flag(bar), show_all=_flag(show_all))
+        if image is None:
+            return _notice("所选时段暂无可计算的历史成绩，请调整日期范围或同步成绩。")
     elif kind == "best":
         size, dim, dynamic = params
         if dim not in ("", "big_song", "rhythm", "complex_proc", "accuracy_power", "stamina", "speed"):
@@ -64,8 +76,8 @@ def render_chart(args):
         else:
             scores = viewer.compute_all_from_userdata(user)
             if not scores:
-                raise ValueError("no scores")
-            opts = dict(N=n, user_id=user, font_path="assets/fonts/DDFont.ttf")
+                return _notice("暂无可计算的成绩，请先同步或录入成绩。")
+            opts = dict(N=n, user_id=user, font_path=_font_path())
             if dim:
                 image = viewer.generate_dim_top_image(scores, dim=dim, **opts)
             else:
@@ -73,9 +85,14 @@ def render_chart(args):
     elif kind == "recommend":
         _, image = _recommendations(user, *params, include_image=True)
         if image is None:
-            raise ValueError("no eligible recommendations")
+            return _notice("当前成绩和所选维度下暂无可推荐的谱面。")
     elif kind == "cloud" and not params:
-        image = viewer.render_tcloud_image(user)
+        try:
+            image = viewer.render_tcloud_image(user)
+        except ValueError as error:
+            if str(error) != "no_play_data":
+                raise
+            return _notice("暂无游玩次数记录，同步游玩数据后即可生成词云。")
     else:
         raise ValueError("invalid account chart")
     return image.getvalue() if hasattr(image, "getvalue") else image
@@ -92,7 +109,7 @@ def _recommendations(user, size, key, label, *, include_image):
     if include_image and rows:
         image = viewer.generate_recommend_image(
             rows, title="以下是可供参考的推荐歌曲", subtitle=f"维度：{label}  数量：{count}",
-            user_id=user, font_path="assets/fonts/DDFont.ttf")
+            user_id=user, font_path=_font_path())
     return rows, image
 
 

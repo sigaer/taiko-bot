@@ -6,7 +6,7 @@ import json
 
 from io import BytesIO
 
-from pathlib import Path
+from taiko_bot.runtime.paths import root
 
 from typing import Dict
 
@@ -14,21 +14,13 @@ from PIL import Image
 
 from wordcloud import WordCloud
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config",fromlist=["root"]).root()
+ROOT_DIR = root()
 
 SONG_DATA_PATH = ROOT_DIR / "songs" / "song_data.json"
 
-_FONT_CANDIDATES = [
-    "assets/fonts/DDFont.ttf",
-    str(ROOT_DIR / "assets" / "fonts" / "DDFont.ttf"),
-    str(ROOT_DIR / "assets" / "fonts" / "DDFont.ttf"),
-]
+def _resolve_font_path() -> str:
+    return str(ROOT_DIR / "assets/fonts/DDFont.ttf")
 
-def _resolve_font_path() -> str | None:
-    for path in _FONT_CANDIDATES:
-        if Path(path).exists():
-            return path
-    return None
 
 def _load_song_name_map() -> Dict[int, str]:
     from da2 import catalog

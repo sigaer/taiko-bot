@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from taiko_bot.runtime.paths import root
+
 
 from sakura_taiko_core.rating.v1 import build_const_table, aggregate_topN_value, compute_dim_topN_means
 
@@ -204,7 +206,7 @@ def generate_top_N_image(
     from matplotlib import font_manager
 
     if not font_path:
-        font_path = "/usr/share/fonts/msyhbd.ttc"
+        font_path = str(root() / "assets/fonts/DDFont.ttf")
     # 1. 六维各自 topN 均值
     dim_means = compute_dim_topN_means(results, N)
 

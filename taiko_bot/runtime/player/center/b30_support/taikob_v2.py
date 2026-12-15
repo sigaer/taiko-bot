@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 
 
 from sakura_taiko_core.models.calculation import V2RatingResult, FullScoreRef
@@ -23,7 +24,7 @@ from .b30_render import render_b30_image
 
 from sakura_taiko_core.models.calculation import V2SongData
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config", fromlist=["root"]).root()
+ROOT_DIR = _runtime_root()
 
 V2_DIM_COLUMNS = ["体力", "手速", "爆发", "精度", "节奏", "复合"]
 
@@ -163,7 +164,7 @@ def render_b20_v2_dim_image(
     user_id: int | str,
     dim: str,
     N: int = 20,
-    font_path: str | None = "assets/fonts/DDFont.ttf",
+    font_path: str | None = str(ROOT_DIR / "assets/fonts/DDFont.ttf"),
     *, userdata, snapshot, as_png_bytes=True,
 ) -> bytes:
     attr = V2_COL_TO_ATTR.get(dim)

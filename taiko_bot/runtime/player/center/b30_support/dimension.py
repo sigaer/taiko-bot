@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 
 
 import os
@@ -17,7 +18,7 @@ from taiko_application.score.cancellation import check_cancelled
 
 import io
 
-BASE = __import__("taiko_bot.runtime.public.config", fromlist=["root"]).root()  # 如在本地请改成你的真实路径
+BASE = _runtime_root()
 
 PROGRESS_BG_PATH = BASE / "assets" / "templates" / "progress_bg.png"
 
@@ -437,7 +438,7 @@ def generate_dim_top_image(
     N: int,
     dim: str,
     user_id=None,
-    font_path: str | None = "assets/fonts/DDFont.ttf",
+    font_path: str | None = str(BASE / "assets/fonts/DDFont.ttf"),
     userdata=None,
     as_png_bytes: bool = True,
 ) -> bytes:
