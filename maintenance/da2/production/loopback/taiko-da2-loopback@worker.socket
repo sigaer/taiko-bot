@@ -1,0 +1,8 @@
+[Unit]
+Description=Viewer recommendation bridge (local HTTPS)
+ConditionPathExists=/etc/taiko-da2/internal.env
+PartOf=taiko-da2-internal.target
+[Socket]
+ListenStream=127.0.0.1:37565
+[Install]
+WantedBy=taiko-da2-internal.target
