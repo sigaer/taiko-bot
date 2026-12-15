@@ -40,7 +40,7 @@ BEGIN
     OR cardinality(names)=0
     OR NOT names <@ ARRAY['song_data.json','song_data_raw.json','cn_song_positions.json',
                'title_catalog_cache.json','title_song_relations.json','rating_structured_with_ids.json',
-               'constants_id_v2.csv','song_score.json']
+               'constants_id_v2.csv','song_score.json','taiko_goku_onis.json']
     OR ('song_data.json'=ANY(names))<>('song_data_raw.json'=ANY(names)) THEN
    RAISE EXCEPTION 'invalid daily catalog publication';
  END IF;

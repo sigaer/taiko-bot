@@ -1124,6 +1124,10 @@ def _load_score_confirmed_rating_levels():
     if not isinstance(payload, list):
         return {}
 
+    return confirmed_rating_levels(payload)
+
+
+def confirmed_rating_levels(payload):
     confirmed_by_id = {}
     for row in payload:
         if not isinstance(row, dict):
@@ -1198,6 +1202,17 @@ def sync_rating_structured_with_song_data(song_data):
         return
 
     payload = json.load(open(RATING_STRUCTURED_WITH_IDS_PATH, "r", encoding="utf-8"))
+    refresh_rating_entries(song_data, payload, _load_score_confirmed_rating_levels())
+    from .ourtaiko_catalog import atomic_json
+    atomic_json(RATING_STRUCTURED_WITH_IDS_PATH, payload)
+
+    from .catalog_publication import sync_public_mirror
+    if sync_public_mirror(RATING_STRUCTURED_WITH_IDS_PATH, OSS_RATING_STRUCTURED_WITH_IDS_PATH):
+        print(f"[RATING][OSS] 已同步: {RATING_STRUCTURED_WITH_IDS_PATH}")
+
+
+def refresh_rating_entries(song_data, payload, score_confirmed_levels_by_id):
+    """Refresh entries against the provided song snapshot. Publication is separate."""
     rating_songs = payload.get("songs")
     if not isinstance(rating_songs, dict):
         raise ValueError("rating_structured_with_ids.json 的 songs 字段不是 dict")
@@ -1210,7 +1225,6 @@ def sync_rating_structured_with_song_data(song_data):
         print(f"[RATING] 已按 song_data 刷新本地谱面信息: {local_meta_refreshed}")
 
     pair_to_key = _build_existing_rating_pair_index(rating_songs)
-    score_confirmed_levels_by_id = _load_score_confirmed_rating_levels()
     target_pairs = _collect_rating_target_pairs(
         song_data, score_confirmed_levels_by_id=score_confirmed_levels_by_id
     )
@@ -1322,19 +1336,12 @@ def sync_rating_structured_with_song_data(song_data):
         print(f"[RATING] 远程刷新后再次校正本地谱面信息: {local_meta_refreshed}")
 
     payload["songs"] = rating_songs
-    from .ourtaiko_catalog import atomic_json
-    atomic_json(RATING_STRUCTURED_WITH_IDS_PATH, payload)
-
     print(
-        f"[RATING] 已写回本地: {RATING_STRUCTURED_WITH_IDS_PATH}, "
+        f"[RATING] 已更新内存曲库, "
         f"filled_id={filled_id_count}, refreshed={refreshed}, added={created}, "
         f"renamed={renamed}, preserved_not_found={preserved_not_found}, "
         f"preserved_stale_local={preserved_stale_local}, failed={failed}"
     )
-
-    from .catalog_publication import sync_public_mirror
-    if sync_public_mirror(RATING_STRUCTURED_WITH_IDS_PATH, OSS_RATING_STRUCTURED_WITH_IDS_PATH):
-        print(f"[RATING][OSS] 已同步: {RATING_STRUCTURED_WITH_IDS_PATH}")
 
 
 def _score_title_base(text):
@@ -1973,10 +1980,6 @@ def _build_existing_song_score_index(rows):
 
 
 def sync_song_score_with_wiki(song_data):
-    proxies = _optional_proxy_dict()
-    if proxies:
-        print(f"[SCORE] 使用代理请求 wikiwiki: {proxies.get('http')}")
-
     existing_rows = []
     if SCORE_PATH.exists():
         try:
@@ -1985,6 +1988,17 @@ def sync_song_score_with_wiki(song_data):
                 existing_rows = payload
         except Exception:
             existing_rows = []
+
+    merged_rows = refresh_score_rows(song_data, existing_rows)
+    with open(SCORE_PATH, "w", encoding="utf-8") as f:
+        json.dump(merged_rows, f, ensure_ascii=False, indent=2)
+    return merged_rows
+
+
+def refresh_score_rows(song_data, existing_rows):
+    proxies = _optional_proxy_dict()
+    if proxies:
+        print(f"[SCORE] 使用代理请求 wikiwiki: {proxies.get('http')}")
 
     existing_index = _build_existing_song_score_index(existing_rows)
     song_index = _build_song_score_song_index(song_data)
@@ -2104,8 +2118,6 @@ def sync_song_score_with_wiki(song_data):
     merged_rows = deduplicate_scoreline_rows(merged_rows, song_data)
     deduplicated = before_deduplicate - len(merged_rows)
     merged_rows.sort(key=lambda item: (_score_title_base(item.get("title")), _safe_int(item.get("level"), 4)))
-    with open(SCORE_PATH, "w", encoding="utf-8") as f:
-        json.dump(merged_rows, f, ensure_ascii=False, indent=2)
     print(
         f"[SCORE] 已按 wikiwiki 刷新: {SCORE_PATH}, "
         f"parsed={len(parsed_rows)}, resolved={resolved}, "
