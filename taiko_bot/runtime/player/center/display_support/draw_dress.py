@@ -331,7 +331,11 @@ def _playable_records(songs, catalog):
         song for (song_id, level), song in distinct.items()
         if song_id in catalog and 1 <= level <= 5 and int(catalog[song_id]["shelf_status"]) == 0
     ]
-    if songs and not records:
+    # A known delisted chart still contributes to lifetime plays. Its absence
+    # from the on-shelf panels is valid, including when it is the only score.
+    if songs and not records and not any(
+        song_id in catalog and 1 <= level <= 5 for song_id, level in distinct
+    ):
         raise ValueError("MyDon has no matching playable charts")
     return records
 
