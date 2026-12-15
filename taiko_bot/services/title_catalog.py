@@ -59,11 +59,13 @@ def _serialize_title_catalog(items: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     return {"titles": _deserialize_title_catalog({"titles": list(items)})}
 
 
-def fetch_title_catalog_items(*, config_path: Path = TITLE_API_CONFIG_PATH) -> List[Dict[str, Any]]:
+def fetch_title_catalog_items(*, config_path: Path = TITLE_API_CONFIG_PATH, token: str | None = None) -> List[Dict[str, Any]]:
     """Fetch every page; incomplete/unauthorized results never replace the file."""
     try:
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-        authorization = normalize_title_authorization(config.get("cookie") or "")
+        if token is None:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            token = config.get("cookie") or ""
+        authorization = normalize_title_authorization(token)
         if not authorization:
             raise ValueError("missing credential")
         rows: List[Dict[str, Any]] = []

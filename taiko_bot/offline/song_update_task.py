@@ -105,7 +105,9 @@ SHELF_STATUS_UP = 0
 SHELF_STATUS_DOWN = 1
 SHELF_STATUS_OTHER = 2
 OTHER_SONG_ID_START = 100000
-if "TAIKO_DA2_RUN_ID" in os.environ:
+# The systemd catalog worker imports pure merge helpers. It neither runs the
+# standalone scheduler nor has permission to load control settings.
+if "TAIKO_DA2_RUN_ID" in os.environ and os.getenv("TAIKO_DA2_SERVICE") != "worker":
     from da2.control import schedule
     DAILY_UPDATE_HOUR, DAILY_UPDATE_MINUTE, DAILY_UPDATE_ZONE, _ = schedule()
 else:
@@ -2114,38 +2116,13 @@ def sync_song_score_with_wiki(song_data):
     return merged_rows
 
 
-def sync_song_data_with_taiko_database(*, wahlap_snapshot):
-    # Refresh before matching: a newly added course must be usable in this run.
-    from .ese_audio_sync import _ensure_ese_repo
-    try:
-        _ensure_ese_repo()
-    except Exception:
-        logger.exception("ESE 更新失败，使用现有资源并报告未解决谱面")
-    wiki_evidence = {}
-    database_data = _load_optional_wiki_database(evidence=wiki_evidence)
-
-    filtered_database = []
-    for song in database_data:
-        song_no = song.get("songNo")
-        if isinstance(song_no, str) and song_no.isdigit():
-            filtered_database.append(song)
-    fumen_result = download_missing_fumen_images(filtered_database)
-    sync_fumens_to_oss(fumen_result.get("downloaded_files", []))
-
+def merge_wiki_songs(old_data, database_data, filtered_database, raw_data):
+    """Enrich a supplied working catalog without opening any runtime store."""
     other_db_songs = _extract_other_db_songs(database_data)
     other_db_by_songno = {
         str(song.get("songNo")): song for song in other_db_songs
     }
 
-    old_data = json.load(open(SONG_DATA_PATH, "r", encoding="utf-8"))
-    previous_roll_fields_by_id = {
-        song.get("id"): {
-            field: song.get(field)
-            for field in ROLL_METADATA_FIELDS
-        }
-        for song in old_data
-        if isinstance(song, dict) and song.get("id") is not None
-    }
     old_main_songs = []
     old_other_songs = []
     for song in old_data:
@@ -2172,20 +2149,12 @@ def sync_song_data_with_taiko_database(*, wahlap_snapshot):
         status = song.get("shelf_status")
         if status == SHELF_STATUS_DOWN or status == "已下架":
             previous_down_shelf_ids.add(song.get("id"))
-    raw_shelf_status_by_id = {}
-    raw_snapshot_loaded = False
-    if SONG_DATA_RAW_PATH.exists():
-        try:
-            raw_data = json.load(open(SONG_DATA_RAW_PATH, "r", encoding="utf-8"))
-            raw_shelf_status_by_id = {
-                song.get("id"): song.get("shelf_status")
-                for song in raw_data
-                if isinstance(song, dict) and isinstance(song.get("id"), int)
-            }
-            raw_snapshot_loaded = True
-        except Exception:
-            raw_shelf_status_by_id = {}
-            raw_snapshot_loaded = False
+    raw_snapshot_loaded = raw_data is not None
+    raw_shelf_status_by_id = {
+        song.get("id"): song.get("shelf_status")
+        for song in raw_data or ()
+        if isinstance(song, dict) and isinstance(song.get("id"), int)
+    }
     merged = []
 
     for song in old_main_songs:
@@ -2298,6 +2267,41 @@ def sync_song_data_with_taiko_database(*, wahlap_snapshot):
         max_other_id += 1
         merged.append(_build_other_song(db_song, max_other_id))
 
+    return merged, other_db_songs
+
+
+def sync_song_data_with_taiko_database(*, wahlap_snapshot):
+    # Refresh before matching: a newly added course must be usable in this run.
+    from .ese_audio_sync import _ensure_ese_repo
+    try:
+        _ensure_ese_repo()
+    except Exception:
+        logger.exception("ESE 更新失败，使用现有资源并报告未解决谱面")
+    wiki_evidence = {}
+    database_data = _load_optional_wiki_database(evidence=wiki_evidence)
+
+    filtered_database = []
+    for song in database_data:
+        song_no = song.get("songNo")
+        if isinstance(song_no, str) and song_no.isdigit():
+            filtered_database.append(song)
+    fumen_result = download_missing_fumen_images(filtered_database)
+    sync_fumens_to_oss(fumen_result.get("downloaded_files", []))
+
+    old_data = json.load(open(SONG_DATA_PATH, "r", encoding="utf-8"))
+    previous_roll_fields_by_id = {
+        song.get("id"): {
+            field: song.get(field)
+            for field in ROLL_METADATA_FIELDS
+        }
+        for song in old_data
+        if isinstance(song, dict) and song.get("id") is not None
+    }
+    try:
+        raw_data = json.loads(SONG_DATA_RAW_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw_data = None
+    merged, other_db_songs = merge_wiki_songs(old_data, database_data, filtered_database, raw_data)
     if other_db_songs:
         other_id_by_songno = {
             str(song.get("songNo")): int(song.get("id"))

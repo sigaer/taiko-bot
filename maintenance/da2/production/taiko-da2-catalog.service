@@ -1,5 +1,5 @@
 [Unit]
-Description=OurTaiko official catalog to PG
+Description=Daily Taiko song, availability, chart, position and title updates to PG
 After=network-online.target taiko-da2-pg.service
 Requisite=taiko-da2-pg.service
 ConditionPathExists=/etc/taiko-da2/internal.env

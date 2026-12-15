@@ -36,16 +36,15 @@ def fill_missing_note_counts(song, charts, levels):
     song["max_combo"] = combos
 
 
-def fill_constants(catalog, *, output, csv_path, calculator, tja_root, limit=0):
+def compute_constants(catalog, *, calculator, tja_root, runtime_root, payload, existing_rows, mapping, limit=0):
+    """Compute from the supplied catalog and rows independently of their storage."""
     spec = importlib.util.spec_from_file_location("catalog_pinned_calculator", calculator)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    payload = json.loads(output.read_text()) if output.exists() else {"constants": {}, "provenance": {}, "attempts": {}}
     constants, provenance = payload["constants"], payload["provenance"]
     attempts = payload.setdefault("attempts", {})
     retry_ids = {str(issue["id"]) for issue in payload.get("issues", [])
                  if issue.get("reason") not in ("missing_or_mismatched_single_course", "note_count_mismatch")}
-    existing_rows = list(csv.DictReader(csv_path.open(encoding="utf-8-sig", newline=""))) if csv_path.exists() else []
     by_id = {int(song['id']): song for song in catalog}
     retained_rows = []
     for row in existing_rows:
@@ -76,15 +75,13 @@ def fill_constants(catalog, *, output, csv_path, calculator, tja_root, limit=0):
     if not node:
         raise RuntimeError("Node is required for the pinned TJA analyzer")
     local_candidates = local_indexes = None
-    mapping_path = output.parent / "song_id2tjapath.json"
-    mapping = json.loads(mapping_path.read_text()) if mapping_path.is_file() else {}
     for song in catalog:
         if is_double_song(song):
             continue
         sid = str(song["id"])
         wanted = {d: i for d, i in DIFFICULTIES.items() if positive_id(song.get(f"level_{i}")) and (int(sid), d) not in existing}
         from .catalog_downloads import catalog_resource_root
-        source_root = catalog_resource_root(song, tja_root, runtime_root=output.parent.parent)
+        source_root = catalog_resource_root(song, tja_root, runtime_root=runtime_root)
         path = safe_resource(source_root, song.get("tja_path"))
         if wanted and path is None and song.get("resource_source") != "ourtaiko":
             path = safe_resource(tja_root, mapping.get(sid))
@@ -163,25 +160,37 @@ def fill_constants(catalog, *, output, csv_path, calculator, tja_root, limit=0):
             print(f"Calculated {processed} songs, added {generated} charts", flush=True)
     issues = [issue for issue in payload.get("issues", []) if issue["id"] not in processed_ids] + issues
     payload.update({"schemaVersion": 1, "generatedAt": datetime.now(timezone.utc).isoformat(), "calibrationSha256": calibration, "issues": issues})
-    atomic_json(output, payload)
     # CSV consumers and Viewer supplements carry the same constants. Keep the
     # original rows (including hand-maintained values) in their original order.
     buffer = io.StringIO(newline="")
     writer = csv.DictWriter(buffer, fieldnames=FIELDS, extrasaction="ignore")
     writer.writeheader()
     writer.writerows(existing_rows)
+    return buffer.getvalue(), {"processedSongs": processed, "addedCharts": generated, "issues": len(issues)}
+
+
+def fill_constants(catalog, *, output, csv_path, calculator, tja_root, limit=0):
+    payload = json.loads(output.read_text()) if output.exists() else {"constants": {}, "provenance": {}, "attempts": {}}
+    existing_rows = list(csv.DictReader(csv_path.open(encoding="utf-8-sig", newline=""))) if csv_path.exists() else []
+    mapping_path = output.parent / "song_id2tjapath.json"
+    mapping = json.loads(mapping_path.read_text()) if mapping_path.is_file() else {}
+    data, report = compute_constants(
+        catalog, calculator=calculator, tja_root=tja_root, runtime_root=output.parent.parent,
+        payload=payload, existing_rows=existing_rows, mapping=mapping, limit=limit,
+    )
+    atomic_json(output, payload)
     import os, tempfile
     fd, temporary = tempfile.mkstemp(prefix=".catalog-constants-", dir=csv_path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(buffer.getvalue())
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
             os.fchmod(handle.fileno(), 0o644)
         os.replace(temporary, csv_path)
     finally:
         Path(temporary).unlink(missing_ok=True)
-    return {"processedSongs": processed, "addedCharts": generated, "issues": len(issues)}
+    return report
 
 
 def main():

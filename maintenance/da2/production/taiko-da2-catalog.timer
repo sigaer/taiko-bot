@@ -1,5 +1,5 @@
 [Unit]
-Description=OurTaiko catalog refresh
+Description=Daily Taiko catalog refresh
 [Timer]
 OnCalendar=*-*-* 09:42:00 Asia/Shanghai
 AccuracySec=5s
