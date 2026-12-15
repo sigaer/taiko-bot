@@ -33,6 +33,9 @@ def my_don_titles(args):
 
 def render_chart(args):
     source, kind, *params = args
+    if kind == "random-b20":
+        from .random_b20 import render_random_b20
+        return render_random_b20(_my_don_source(source), params)
     if kind == "my-don":
         layout, *titles = params
         if layout not in {"nickname", "full", "full_gold"} or len(titles) > 5:
