@@ -1,6 +1,7 @@
 """Separate authorized Wahlap, public downloads and the networkless PG publisher."""
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -25,8 +26,15 @@ def fetch_public():
             return super().send(request, **kwargs)
 
     def wiki():
-        response = requests.get(WIKI_URL, timeout=30)
-        response.raise_for_status()
+        try:
+            response = requests.get(WIKI_URL, timeout=(5, 30))
+            response.raise_for_status()
+        except requests.RequestException:
+            proxy = os.getenv("MIHOMO_PROXY")
+            if not proxy:
+                raise
+            response = requests.get(WIKI_URL, timeout=(5, 30), proxies={"https": proxy})
+            response.raise_for_status()
         rows = response.json()
         if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
             raise ValueError('invalid Wiki catalog')

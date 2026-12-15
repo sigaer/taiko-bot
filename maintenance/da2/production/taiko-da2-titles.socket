@@ -1,0 +1,10 @@
+[Unit]
+Description=Local Taiko title freshness requests
+ConditionPathExists=/etc/taiko-da2/internal.env
+[Socket]
+ListenStream=/run/taiko-da2-titles.sock
+SocketGroup=taiko-db
+SocketMode=0660
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

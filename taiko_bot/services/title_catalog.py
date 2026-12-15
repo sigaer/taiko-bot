@@ -180,9 +180,32 @@ def _load_catalog_generation(version: tuple) -> Tuple[Dict[str, Any], ...]:
     return tuple(load_title_catalog_cache(cache_path=TITLE_API_CACHE_PATH))
 
 
+def _check_official_titles():
+    import socket
+
+    global _next_refresh_attempt
+    endpoint = os.environ.get("TAIKO_TITLE_REFRESH_SOCKET")
+    if not endpoint:
+        return
+    with _refresh_lock:
+        now = time.monotonic()
+        if now < _next_refresh_attempt:
+            return
+        _next_refresh_attempt = now + TITLE_REFRESH_SECONDS
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+                conn.settimeout(29)
+                conn.connect(endpoint)
+                if conn.recv(2, socket.MSG_WAITALL) != b"ok":
+                    raise OSError("Title refresh unavailable")
+        except OSError:
+            _logger.warning("Using the last confirmed PG title catalog")
+
+
 def load_title_catalog_items() -> Tuple[Dict[str, Any], ...]:
     global _next_refresh_attempt
     if "TAIKO_DA2_RUN_ID" in os.environ:
+        _check_official_titles()
         return _load_catalog_generation(_catalog_version())
     with _refresh_lock:
         now = time.monotonic()

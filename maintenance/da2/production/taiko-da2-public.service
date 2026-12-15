@@ -5,6 +5,7 @@ Requires=taiko-da2-pg.service
 Requires=taiko-da2-public-score.socket
 After=taiko-da2-public-score.socket
 [Service]
+Environment=TAIKO_TITLE_REFRESH_SOCKET=/run/taiko-da2-titles.sock
 User=taiko-worker
 SupplementaryGroups=taiko-db
 Environment=TAIKO_DA2_MODE=production TAIKO_DA2_SERVICE=worker HOST=127.0.0.1

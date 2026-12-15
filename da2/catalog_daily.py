@@ -32,7 +32,7 @@ def read_catalog():
         cur.execute('SELECT revision FROM catalog.release WHERE run_id=%s', (run,))
         parent, = cur.fetchone()
         cur.execute('SELECT name,original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
-                    (run, [SONGS, RAW, V1, V2, TITLES, MAPPING, INDEX, PARAMETERS, 'title_wikitable.json']))
+                    (run, [SONGS, RAW, V1, V2, TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json', 'title_wikitable.json']))
         return parent, {name: bytes(blob).decode('utf-8-sig') if name == V2 else json.loads(bytes(blob))
                         for name, blob in cur}
 
@@ -83,7 +83,7 @@ def chart_data(current, rows, charts, inputs, root, paths):
     from taiko_bot.offline.catalog_chart_sync import reconcile_charts
     from taiko_bot.offline.catalog_reconcile import reconcile_catalog
     from taiko_bot.offline.chart_roll_metadata import apply_chart_roll_metadata_overrides
-    wiki = inputs.get('wiki', [])
+    wiki = inputs.get('wiki') or inputs.get('cached_wiki', [])
     if wiki:
         filtered = [s for s in wiki if str(s.get('songNo', '')).isdigit()]
         merged, _ = task.merge_wiki_songs(rows, wiki, filtered, rows)
@@ -106,6 +106,8 @@ def chart_data(current, rows, charts, inputs, root, paths):
     snapshot = inputs.get('wahlap')
     if snapshot and wiki:
         evidence = dict(freshness='live', observed_at=datetime.now(timezone.utc).isoformat(), cache_mtime=None)
+        if not inputs.get('wiki'):
+            evidence = dict(freshness='cache', observed_at=None, cache_mtime=inputs.get('wiki_observed_at'))
         result, _ = annotate_availability(result, snapshot, wiki, evidence)
     elif snapshot:
         apply_mainland_snapshot(result, snapshot, annotate=False)
@@ -145,6 +147,14 @@ def update_songs(previous, inputs, charts, documents):
     from taiko_bot.offline import song_update_task as task
     from taiko_bot.offline.song_positions import position_snapshot
     current = previous[SONGS]
+    if not inputs.get('wiki'):
+        cached = previous.get('taiko_song_database.json')
+        if isinstance(cached, list) and cached and all(isinstance(row, dict) for row in cached):
+            records = (song.get('arcade_availability', {}).get('overseas', {}) for song in current)
+            stamp = next((r.get('observed_at') or r.get('cache_mtime') for r in records
+                          if r.get('observed_at') or r.get('cache_mtime')), None)
+            inputs = dict(inputs, cached_wiki=cached, wiki_observed_at=stamp)
+            print('Wiki unavailable, reusing the last complete PG input')
     if 'wahlap' in inputs:
         rows, national = mainland(current, inputs['wahlap'])
         if 'pages' in inputs:

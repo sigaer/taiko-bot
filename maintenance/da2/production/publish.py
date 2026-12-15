@@ -332,11 +332,12 @@ def main():
         run('bash',str(HERE/'loopback/install.sh'))
         message_edge()
         login_edge()
-        for task in ('catalog','practice'):
+        for task in ('catalog','practice','storage-maintenance','tmp-cleanup'):
             for ext in ('timer','service'):
                 run('install','-m644',str(HERE/f'taiko-da2-{task}.{ext}'),'/etc/systemd/system/')
         run('systemctl','daemon-reload')
-        run('systemctl','enable','--now','taiko-da2-practice.timer','taiko-da2-catalog.timer')
+        run('systemctl','enable','--now','taiko-da2-practice.timer','taiko-da2-catalog.timer',
+            'taiko-da2-storage-maintenance.timer','taiko-da2-tmp-cleanup.timer')
         run('systemctl','is-active','taiko-da2@bot')
         print('Bot 0.47.1 PG active')
         return
