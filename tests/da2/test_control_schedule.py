@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-pytestmark = pytest.mark.skipif(not os.getenv("DA2_TEST_SOCKET"), reason="requires private DA2 test cluster")
+pytestmark = [pytest.mark.usefixtures("score_contracts"), pytest.mark.skipif(not os.getenv("DA2_TEST_SOCKET"), reason="requires private DA2 test cluster")]
 
 
 def forbid(*args, **kwargs):

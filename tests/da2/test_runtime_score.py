@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-pytestmark = pytest.mark.skipif(not os.getenv("DA2_TEST_SOCKET"), reason="requires private DA2 test cluster")
+pytestmark = [pytest.mark.usefixtures("score_contracts"), pytest.mark.skipif(not os.getenv("DA2_TEST_SOCKET"), reason="requires private DA2 test cluster")]
 ID = "10000001"
 PRINCIPAL = "onebot_v11:90001"
 
@@ -58,6 +58,8 @@ def isolated(tmp_path, monkeypatch):
                 activate(conn, domain, run, rules=rules)
             else:
                 activate(conn, domain, run)
+        songs = json.dumps([dict(id=10, max_combo=[0, 0, 50], shelf_status=0, song_name="Test",
+                                 level_1=0, level_2=0, level_3=4, level_4=0, level_5=0)]).encode()
         catalog.seed(
             conn,
             run,
@@ -65,9 +67,9 @@ def isolated(tmp_path, monkeypatch):
                 zip(
                     catalog.FILES,
                     (
-                        b'[{"id":10,"max_combo":[0,0,50]}]',
-                        b"[]",
-                        b'{"songs":{},"const_table":{"const_to_score":{"1.0":0.1}}}',
+                        songs,
+                        songs,
+                        b'{"songs":{"10":{"title":"Test"}},"const_table":{"const_to_score":{"1.0":0.1}}}',
                         b"[]",
                         b"id,title,difficulty,totalNotes,sub_constant_1,main_constant,sub_constant_2,stamina,handspeed,burst,complex,rhythm\n10,Test,hard,50,4.0,4.5,5.0,4.1,4.2,4.3,4.4,4.5\n",
                     ),
@@ -214,6 +216,8 @@ def bind(action, value, **kw):
 
 
 def test_binding_and_token(isolated, monkeypatch):
+    # First acquisition refuses IDs preserved by an earlier run.
+    ID = str(10**15 + uuid4().int % 10**15)
     from taiko_bot.runtime.player.center import public_score_token as tokens
     from taiko_bot.runtime.player.center.binding_snapshot import native_binding
     from taiko_bot.runtime.player.center.bot_binding_metadata import (
@@ -250,7 +254,9 @@ def test_binding_and_token(isolated, monkeypatch):
     assert bind("remove", ID, force_last=True).entry is None
 
 
-def test_native_wahlap_and_merged_bind(isolated):
+def test_native_wahlap_and_merged_bind(isolated, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "PRINCIPAL", f"onebot_v11:{uuid4().int % 10**14}")
+    virtual = "u0_" + PRINCIPAL.replace(":", "_")
     from da2.runtime import session
     from taiko_bot.runtime.player.center.native_wahlap_update import (
         NativeWahlapDenied,
@@ -281,12 +287,14 @@ def test_native_wahlap_and_merged_bind(isolated):
     with pytest.raises(NativeWahlapDenied):
         update()
     save_userdata(other, example(700), source="wahlap")
-    materialize(isolated, PRINCIPAL, [ID, other], ID, "qa-merged")
-    with score_read_view(isolated, "qa-merged") as view:
+    bind("switch", 1)
+    bind("switch", 0)
+    materialize(isolated, PRINCIPAL, [ID, other], ID, virtual)
+    with score_read_view(isolated, virtual) as view:
         assert view.document()["_meta"]["merge_topology"] == [ID, other]
         assert view.history_names() and view.manifest["dependencyHash"]
     with session("score", readonly=True) as cur:
-        cur.execute("SELECT DISTINCT dependency_source FROM score.merge_input WHERE source_id='qa-merged'")
+        cur.execute("SELECT DISTINCT dependency_source FROM score.merge_input WHERE source_id=%s", (virtual,))
         assert sorted(row[0] for row in cur) == [ID, other]
 
 

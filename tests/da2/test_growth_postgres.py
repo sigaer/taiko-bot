@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-pytestmark = pytest.mark.skipif(not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')
+pytestmark = [pytest.mark.usefixtures("score_contracts"), pytest.mark.skipif(not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')]
 
 
 def _reject_legacy(*args, **kwargs):
@@ -50,7 +50,7 @@ def world(db, monkeypatch, tmp_path):
 
     def start(source='wahlap'):
         conn, run = db
-        catalog = json.dumps([dict(id=i, song_name=f'合成曲 {i}', shelf_status=0, level_4=6)
+        catalog = json.dumps([dict(id=i, song_name=f'合成曲 {i}', shelf_status=0, level_1=0, level_2=0, level_3=0, level_4=6, level_5=0)
                               for i in range(1, 31)]).encode()
         seed(conn, run, dict(zip(FILES, (catalog, catalog, b'{"songs":{},"const_table":{}}',
                                          b'[]', b'id,title,level\n'), strict=True)))
@@ -93,6 +93,9 @@ def test_verified_shards_promote_once_without_sqlite(db, tmp_path, monkeypatch):
         versions.append((family, engine.run, part))
     monkeypatch.setenv('TAIKO_DA2_RUN_ID', run)
     monkeypatch.setattr(sqlite3, 'connect', _reject_legacy)
+    # Practice retention is scoped to a live source, including on a fresh database.
+    with PublicationStore(tmp_path, scope).exclusive() as source:
+        source.commit({'current': b'{"profile":{},"songs":[]}'})
     for family, migration, part in versions:
         result = promote(conn, family, migration, scope)
         assert result['logical_hash'] == part.digest
