@@ -1,4 +1,4 @@
-"""Restore one active Wahlap projection misclassified by a stale backup marker.
+"""Restore an active Wahlap or derived u0 projection misclassified by a stale backup marker.
 
 The actual score and history must come from the sealed live inventory. A backup
 is never an import source. No change to ownership, binding, deletion or rewards.
@@ -32,7 +32,35 @@ def checked(path, entry):
     return raw
 
 
-def active_rows(root, sid, entries):
+def merged_owner(cur, run, sid):
+    from taiko_application.merged_bind import build_virtual_user_id
+
+    match = re.fullmatch(r"u0_(qq_official|onebot_v11)_([a-zA-Z0-9_-]{1,128})", sid)
+    require(match, "invalid derived source")
+    owner = ":".join(match.groups())
+    require(build_virtual_user_id(owner) == sid, "virtual owner mismatch")
+    cur.execute("""SELECT b.id::text,b.is_current,
+                   EXISTS(SELECT FROM score.source s WHERE s.run_id=b.run_id
+                       AND s.source_id=b.id::text AND s.current_present)
+                   FROM principal.bind b WHERE b.run_id=%s AND b.qq=%s
+                   ORDER BY b.id::text FOR SHARE""", (run,owner))
+    bindings = cur.fetchall()
+    members = [b[0] for b in bindings if b[2]]
+    selected = [b[0] for b in bindings if b[1]]
+    require(len(selected)==1 and 2 <= len(members)==len(bindings)==len(set(members))
+            and all(m.isdecimal() for m in members), "inactive members")
+    return members, selected[0]
+
+
+def check_merged(doc, members, profile):
+    meta = doc["_meta"]
+    require(meta["source"]=="merged-bind" and meta["merge_topology"]==members
+            and meta["full"] is True and str(doc["profile"]["userid"]) in members
+            and (profile is None or str(doc["profile"]["userid"])==profile),
+            "merged snapshot does not belong to current binding set")
+
+
+def active_rows(root, sid, entries, merged=None):
     raw = checked(root / (sid+"data.json"), entries["current"])
     digest, mt, ct = entries["current"]
     directory = root / ".taiko-publications" / sid
@@ -55,10 +83,18 @@ def active_rows(root, sid, entries):
     rows = {table: [] for table in COLUMNS}
     gaps = set()
     state, writer, account, observed = _decode(raw,(sid,digest),rows,gaps)
-    require(not gaps and (state,writer,account)==("full","wahlap",sid),"unverified writer")
+    expected = ("full","merged-bind",None) if merged else ("full","wahlap",sid)
+    require(not gaps and (state,writer,account)==expected,"unverified writer")
     doc = restore_document(rows["chart_score"],rows["field_value"])
     require(doc == orjson.loads(raw) and _current_shape(doc)
-            and str(doc["profile"]["userid"]) == sid, "current projection mismatch")
+            and (merged or str(doc["profile"]["userid"]) == sid), "current projection mismatch")
+    if merged:
+        check_merged(doc,*merged)
+        for name,entry in entries.items():
+            if name.startswith("history/data_") and name.endswith(".json"):
+                require(head["files"][name]["sha256"]==entry[0], "unpublished snapshot")
+                snapshot = orjson.loads(checked(root/sid/Path(name).name,entry))
+                check_merged(snapshot,merged[0],None)
     rows["source"] = [(sid,"current_only",True)]
     rows["material"] = [(sid,"current",digest,mt,ct)]
     rows["raw_record"] = [(sid,digest,len(raw),raw)]
@@ -67,7 +103,8 @@ def active_rows(root, sid, entries):
 
 
 def restore(cur, root, run, sid):
-    require(re.fullmatch(r"[0-9]{1,25}",sid), "invalid source")
+    derived = sid.startswith("u0_")
+    require(derived or re.fullmatch(r"[0-9]{1,25}",sid), "invalid source")
     key = "score/" + sha256(sid.encode()).hexdigest()
     scope = (run,key,sid)
     cur.execute("SET LOCAL lock_timeout='4s'")
@@ -80,7 +117,9 @@ def restore(cur, root, run, sid):
                AND source='wahlap' AND is_current=1),
         EXISTS(SELECT FROM principal.bind WHERE run_id=%s AND id=%s AND source='wahlap' AND is_current=1)
         """,(run,run,key,run,sid,run,sid,run,sid,run,sid))
-    require(cur.fetchone()==(True,False,False,False,True,True),"inactive, revoked or already projected")
+    flags = cur.fetchone()
+    require(flags==(True,False,False,False,not derived,not derived),"inactive, revoked or already projected")
+    merged = merged_owner(cur,run,sid) if derived else None
     cur.execute("""SELECT p.run_id,p.actual_hash,r.original_bytes,r.digest FROM score.raw_record r
         JOIN score.partition p USING(run_id,partition_key) JOIN score.migration_run m USING(run_id)
         WHERE m.source_system='publication-manifest' AND p.partition_key=%s AND r.source_id=%s
@@ -95,13 +134,15 @@ def restore(cur, root, run, sid):
     cur.execute("SELECT issue FROM score.source_gap WHERE run_id=%s AND partition_key=%s",(stage,key))
     require({row[0] for row in cur} <= {"wave3_withheld","missing_parent","unknown_history_kind","orphan_object"},
             "unresolved gaps")
-    rows, version = active_rows(root,sid,entries)
+    rows, version = active_rows(root,sid,entries,merged)
     cur.execute("""SELECT snapshot,sequence FROM portfolio.live_batches
                     WHERE run_id=%s AND scope_key=%s ORDER BY rowid DESC LIMIT 1""",(run,sid))
-    require(cur.fetchone()==(version[1],version[0]), "recommendation belongs to another version")
+    cursor = cur.fetchone()
+    require((derived and cursor is None) or cursor==(version[1],version[0]), "recommendation belongs to another version")
     cur.execute("""SELECT version::jsonb->0->>'id',(version::jsonb->0->>'sequence')::bigint
                     FROM growth.practice_sync_cursor WHERE run_id=%s AND player=%s""",(run,sid))
-    require(cur.fetchone()==(version[1],version[0]), "practice belongs to another version")
+    cursor = cur.fetchone()
+    require((derived and cursor is None) or cursor==(version[1],version[0]), "practice belongs to another version")
     expected = fingerprint(rows)
     cur.execute("""INSERT INTO score.partition(run_id,partition_key,expected_count,expected_hash,status)
                VALUES(%s,%s,%s,%s,'loading')""",(run,key,*expected))
