@@ -1,5 +1,6 @@
 """Center principal capability proof around the shared native SQL transaction."""
 import re
+import os
 import json
 from .bot_qq_migration import (
     issue_qq_migration_code,migrate_qq_bindings,QqMigrationDenied,QqMigrationAuthorityError,
@@ -57,7 +58,8 @@ def _payload(principal,data,cursor):
     for row in rows:
         display=row.identity
         if row.source=='manual':
-            cursor.execute('SELECT nickname FROM taiko_manual_accounts WHERE taiko_id=%s LIMIT 1',(row.identity,))
+            schema = 'identity.' if os.getenv('TAIKO_DA2_RUN_ID') else ''
+            cursor.execute(f'SELECT nickname FROM {schema}taiko_manual_accounts WHERE taiko_id=%s LIMIT 1',(row.identity,))
             account=cursor.fetchone()
             if account is None or not isinstance(account[0],str) or not 0<len(account[0])<=64:_deny()
             display=account[0]

@@ -44,7 +44,7 @@ def metadata(keys):
         return cursor.fetchall()
 
 
-def manage(identity, principal, action):
+def manage(identity, principal, action, *, authorize=None):
     from taiko_bot.runtime.player.center import score_token_authority as auth
 
     tokens = auth.tokens
@@ -54,8 +54,10 @@ def manage(identity, principal, action):
         cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
                        (f"score/{runtime.run_id()}/{identity}",))
         _lock(cursor, principal)
-        selected = auth.read_bot_current_binding(cursor, principal, score_contract=True)
+        selected = auth.read_bot_current_binding(cursor, principal, score_contract=True, proxy=authorize is not None)
         auth._external(selected, identity)
+        if authorize is not None:
+            authorize(cursor, selected)
         if action == "status":
             return auth._status(cursor, identity)[0]
         if action == "revoke":

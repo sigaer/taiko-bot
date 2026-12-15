@@ -129,7 +129,7 @@ def main(*, viewer_owner=None):
                 if method == "file-times":
                     if staged:
                         raise PublicationError("Staged metadata is unavailable")
-                    send({"times": store.reader().file_times(message.get("key"))})
+                    send({"times": (captured or store.reader()).file_times(message.get("key"))})
                     continue
                 if args.mode != "write":
                     raise PublicationError("Read lease does not accept mutations")

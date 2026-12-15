@@ -49,7 +49,9 @@ def authorization(store, identity):
         if metadata(token)[1] <= time.time():
             raise UpstreamError("Wahlap 登录凭据已过期，请等待管理员更新后重试。")
         return token
-    if not enabled() or store is None or str(identity) != store.identity or not store.repository.wahlap_actor:
+    proxy = store is not None and getattr(store.repository, "proxy_actor", None)
+    if (not enabled() or store is None or str(identity) != store.identity
+            or not (store.repository.wahlap_actor or (proxy and proxy[1] == "wahlap"))):
         raise UpstreamError("Wahlap 上游同步暂未开放，本次未更新。")
     store.authorize()
     token = latest(store.repository.cursor)

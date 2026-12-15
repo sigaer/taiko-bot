@@ -62,6 +62,7 @@ class PostgresScoreRepository:
         self.bridge = False
         self.wahlap_actor = None
         self.viewer_owner = None
+        self.proxy_actor = None
         self.hiroba_actor = None
         self.sealed = None
         self.deleted = False
@@ -91,6 +92,9 @@ class PostgresScoreRepository:
                 if self.viewer_owner and not shared:
                     from .ops.account_worker import start_write
                     start_write(self, self.viewer_owner)
+                elif self.proxy_actor and not shared:
+                    from .proxy_scores import begin
+                    begin(self)
                 elif self.hiroba_actor and not shared:
                     from .hiroba import begin
                     begin(self)
