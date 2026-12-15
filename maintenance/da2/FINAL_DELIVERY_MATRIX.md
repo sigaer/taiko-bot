@@ -1,6 +1,6 @@
 # DA2 最终验收矩阵
 
-上海时间 2026-12-14。唯一验收表。每行按实际功能锁定，只有该行发现新缺陷才重开。历史报告仅作证据，优先采用最近一次覆盖同一行为的实测。生产批次为 `f7871147-2b02-4316-a7df-3dd104669a0f`。
+上海时间 2026-12-15。唯一验收表。每行按实际功能锁定，只有该行发现新缺陷才重开。历史报告仅作证据，优先采用最近一次覆盖同一行为的实测。生产批次为 `f7871147-2b02-4316-a7df-3dd104669a0f`。
 
 W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-status.md)，W3 指 [生产投影](WAVE3_RUNTIME.md)，W4 指 [隔离写入](WAVE4_WRITES.md)，W5 指 [站点](WAVE5_VIEWER.md)、[调度](WAVE5_WRITERS.md) 和 [恢复](WAVE5_RECOVERY.md)。B、V 分别指 taiko-bot 和 taiko-forum/taiko_viewer 的迁移分支。B 的 final_ 与 production/ 相对 maintenance/da2。PG 表均取固定运行批次。各行的 PASS 只覆盖列明的功能和环境。下表 Bot、Viewer、Worker、Timer、Sync 对应 taiko-da2@ 实例，完整名称见运行手册。日志在随附证据包中。
 
@@ -14,6 +14,8 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |成绩|历史页面数据、变化与趋势|B taiko_store/bridge.py、V growth-history/service.ts、B center/b30_history.py|Viewer 1.28.4、Bot 0.47.1|PG score、catalog、product|1489 个有历史的来源完成应用读回。5 个绑定样本读取正式 Viewer 服务，含新旧混合与 1307 份快照。隔离 OneBot 返回走势和成绩图片|无，Viewer 测试到历史服务层|viewer.log、history-commands.log、dedup.log、ratings.log|PASS|
 |成绩|Viewer 个人趋势、最佳成绩、推荐和词云出图|V services/account/charts.ts、B da2/ops/viewer_charts.py|Viewer、compute.socket|PG score、catalog|现行绑定前后核验，只读计算。V1 Top20 90 日趋势与 Bot 解码后逐像素一致|无，限正式制品计算和浏览器隔离回放|DA2-DISPLAY-1215.log，4 项出图，趋势和 B20 浏览器回放|PASS|
 |成绩|本人登录后在公网生成趋势图并查看|V pages/tools/trend.vue|Viewer|PG identity、score|未登录 API 返回 401，未使用本人凭据|真实用户会话生成及收图待验证|DA2-DISPLAY-1215.log|NOT STARTED|
+|展示|小咚曲目成就、评级与总游玩数|B center/display_support/draw_dress.py、metric.py|Bot 0.47.1|PG score、catalog|五个难度的成就和当前面板评级按在架谱面计算，总游玩数保留原口径|无，限九个来源与隔离双端回复|DA2-MYDON-1215.log，216 项数值一致，另有两项回归测试|PASS|
+|运行|正式 Bot 的系统账号和数据库角色|B production/bot-business.conf、launch.py、da2/ops/resident.py|taiko-da2@bot|systemd、PG|UID 0，数据库登录 taiko_bot，各业务域独立角色|无|DA2-MYDON-1215.log，实际进程与 PG 会话|PASS|
 |展示|小咚称号和个人布局|B center/display_settings.py、display_host_support|Bot|PG catalog.mydon_showcase、taiko_custom_titles|读取正式称号与展示设置|无，限已测样本|DA2-DISPLAY-1215.log，143 条与 5 个槽位，隔离命令出图|PASS|
 |查询|歌曲排行真实上游结果|B center/query_cluster.py|Bot|PG catalog、score，Wahlap|地区、曲目读取及隔离期间提示已验证|待验证真实上游榜单及发送|DA2-DISPLAY-1215.log，仅内部|NOT STARTED|
 |成绩|真实更新后继续保存和去重|B da2/runtime_score.py、production/history_cursor.sql|Bot、Worker|PG score.business_revision、score.observation|原进度继续递增，既有 3 份同源备份只计一次，首次续写 44 变 45|无|after-update.log、rollback.log、state.log|PASS|

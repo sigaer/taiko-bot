@@ -4,7 +4,10 @@ from pathlib import Path
 import sys
 
 BASE = Path(__file__).resolve().parent
-if not sys.flags.isolated or os.geteuid() == 0 or not (BASE / "bot/da2/ops/resident.py").is_file():
+live_bot = (not sys.argv[1:] and os.environ.get("TAIKO_DA2_MODE") == "production"
+            and os.environ.get("TAIKO_DA2_SERVICE") == "bot"
+            and os.environ.get("TAIKO_MESSAGE_MODE") == "live")
+if not sys.flags.isolated or (os.geteuid() == 0 and not live_bot) or not (BASE / "bot/da2/ops/resident.py").is_file():
     raise SystemExit(78)
 sys.path[:0] = [str(BASE / part) for part in ("bot", "lib", "ops")]
 from legacy_guard import guard

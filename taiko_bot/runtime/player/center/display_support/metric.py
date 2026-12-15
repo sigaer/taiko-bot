@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 
-import re, json
+import re
+from taiko_bot.public_catalog_cache import load_public_json
 
 from io import BytesIO
 
@@ -30,9 +31,7 @@ SONG_METRIC_QUERY_PATTERN = (
 )
 
 def load_song_data():
-    """读取 song_data.json（dict 列表）"""
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    return load_public_json(SONG_DATA_PATH)
 
 def _to_int(value: Any, default: int = 0) -> int:
     try:

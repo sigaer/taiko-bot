@@ -249,7 +249,7 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-6a65db9f0b/bot', ['.'], '6a65db9f0b2e36a6d3171bfb162cd651cb514030f39d4705e34d8ec27bc21a1e')
+        verify(ROOT.parent/'bot-0.47.1-2711e6a64d/bot', ['.'], '2711e6a64ddf70850284abca29406c254f1ade427d51931dca2ae3fd677d27ee')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:

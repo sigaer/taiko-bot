@@ -11,7 +11,9 @@ from .production import acceptance, settings, target, DATABASE
 def check_identity(service):
     role, run, _, pin = settings()
     live = service == "bot" and os.getenv("TAIKO_MESSAGE_MODE") == "live"
-    if (role != service or not pin or target() != DATABASE or os.geteuid() != pwd.getpwnam("taiko-" + role).pw_uid
+    # Only the live Bot uses the root OS account. Practice also has role bot.
+    expected_uid = 0 if live else pwd.getpwnam("taiko-" + role).pw_uid
+    if (role != service or not pin or target() != DATABASE or os.geteuid() != expected_uid
             or os.environ.get("TAIKO_DA2_INTERNAL_RUN") != run or os.environ.get("HOST") != "127.0.0.1"
             or os.access("/home/sigaer", os.X_OK) or os.access("/run/mysqld", os.X_OK)
             or (not live and set(os.listdir("/sys/class/net")) != {"lo"})):

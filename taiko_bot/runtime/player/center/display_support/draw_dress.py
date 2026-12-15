@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import copy
 
-import json
+from taiko_bot.public_catalog_cache import song_index
 
 from functools import lru_cache
 
@@ -303,59 +303,6 @@ def _get_font_by_path(path: Path, size_px: int) -> ImageFont.ImageFont:
             pass
     return _get_font(size_px)
 
-@lru_cache(maxsize=1)
-def _load_song_title_map() -> Dict[int, str]:
-    title_map: Dict[int, str] = {}
-    if not SONG_DATA_PATH.exists():
-        return title_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    if not isinstance(data, list):
-        return title_map
-    for row in data:
-        if not isinstance(row, dict):
-            continue
-        try:
-            song_id = int(row.get("id"))
-        except Exception:
-            continue
-        title = row.get("song_name") or row.get("song_name_jp") or f"ID{song_id}"
-        title_map[song_id] = str(title)
-    return title_map
-
-@lru_cache(maxsize=1)
-def _load_song_display_map() -> Dict[int, Dict[str, Any]]:
-    song_map: Dict[int, Dict[str, Any]] = {}
-    if not SONG_DATA_PATH.exists():
-        return song_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    if not isinstance(data, list):
-        return song_map
-    for row in data:
-        if not isinstance(row, dict):
-            continue
-        try:
-            song_id = int(row.get("id"))
-        except Exception:
-            continue
-        title = row.get("song_name") or row.get("song_name_jp") or f"ID{song_id}"
-        levels: Dict[int, float] = {}
-        for level in (1, 2, 3, 4, 5):
-            raw = row.get(f"level_{level}")
-            if raw in (None, "", "-"):
-                continue
-            try:
-                levels[level] = float(raw)
-            except Exception:
-                continue
-        song_map[song_id] = {
-            "title": str(title),
-            "levels": levels,
-            "shelf_status": _safe_int(row.get("shelf_status", 0), 0),
-        }
-    return song_map
-
 def _song_key(entry: Dict[str, Any]) -> Optional[Tuple[int, int]]:
     try:
         return int(entry.get("song_no")), int(entry.get("level"))
@@ -375,20 +322,15 @@ def _build_song_map(
         out[key] = dict(song)
     return out
 
-def _is_current_playable_song(song_no: int) -> bool:
-    song_meta = _load_song_display_map().get(song_no) or {}
-    if not song_meta:
-        return False
-    return _safe_int(song_meta.get("shelf_status", 0), 0) == 0
+def _playable_records(songs, catalog):
+    """Use one catalog revision for both panels. Unknown and delisted songs stay excluded."""
+    if not catalog:
+        raise ValueError("MyDon song catalog unavailable")
+    return [
+        song for (song_id, _), song in _build_song_map(songs).items()
+        if song_id in catalog and _safe_int(catalog[song_id].get("shelf_status"), 0) == 0
+    ]
 
-def _build_my_don_song_map(
-    songs: Iterable[Dict[str, Any]],
-) -> Dict[Tuple[int, int], Dict[str, Any]]:
-    return {
-        key: song
-        for key, song in _build_song_map(songs).items()
-        if _is_current_playable_song(key[0])
-    }
 
 def _to_int(value: Any, default: int = 0) -> int:
     try:
@@ -507,12 +449,15 @@ def _render_my_don_base_panel(
         showcase_layout=showcase_layout,
         prepared_titles=prepared_titles,
     )
+    catalog = song_index(SONG_DATA_PATH)
+    records = _playable_records(userdata.get("songs") or [], catalog)
+    stats = _collect_my_don_song_stats(records)
     achievement_grid_img = _render_my_don_achievement_grid_panel(
-        userdata=userdata,
+        stats=stats,
         font_path=use_font_path,
     )
     rank_summary_img = _render_my_don_rank_summary_panel(
-        userdata=userdata,
+        userdata=userdata, records=records, stats=stats, catalog=catalog,
         font_path=use_font_path,
     )
 
@@ -813,7 +758,6 @@ def _resolve_my_don_panel_level(
         if (
             isinstance(song, dict)
             and 1 <= _to_int(song.get("level", 0)) <= 5
-            and _is_current_playable_song(_to_int(song.get("song_no", 0), 0))
         )
     ]
     if available_levels:
@@ -865,8 +809,7 @@ def _collect_my_don_song_stats(
         for level in range(1, 6)
     }
 
-    best_song_map = _build_my_don_song_map(songs)
-    for song in best_song_map.values():
+    for song in songs:
         level = _to_int(song.get("level", 0))
         if level not in stats:
             continue
@@ -1143,9 +1086,7 @@ def _sum_my_don_total_stage_count(songs: Iterable[Dict[str, Any]]) -> int:
         if isinstance(song, dict)
     )
 
-def _pick_highest_rating_song_name(songs: Iterable[Dict[str, Any]]) -> Optional[str]:
-    best_song_map = _build_my_don_song_map(songs)
-    records = list(best_song_map.values())
+def _pick_highest_rating_song_name(records, catalog) -> Optional[str]:
     if not records:
         return None
 
@@ -1163,11 +1104,12 @@ def _pick_highest_rating_song_name(songs: Iterable[Dict[str, Any]]) -> Optional[
             return song_name
 
     best_record = max(records, key=lambda song: _to_int(song.get("high_score", 0)))
-    title_map = _load_song_title_map()
-    return title_map.get(_to_int(best_record.get("song_no", 0)))
+    song_id = _to_int(best_record["song_no"])
+    meta = catalog[song_id]
+    return str(meta.get("song_name") or meta.get("song_name_jp") or f"ID{song_id}")
 
 def _render_my_don_achievement_grid_panel(
-    userdata: Dict[str, Any],
+    stats: Dict[int, Dict[str, Any]],
     font_path: Optional[Path] = None,
 ) -> Image.Image:
     width = MY_DON_CARD_WIDTH
@@ -1195,7 +1137,6 @@ def _render_my_don_achievement_grid_panel(
         MY_DON_CARD_TITLE,
     )
 
-    stats = _collect_my_don_song_stats(userdata.get("songs") or [])
     header_y = pad + title_h + 10
     body_y = header_y + header_h
     crown_rows = [
@@ -1267,17 +1208,17 @@ def _render_my_don_achievement_grid_panel(
 
 def _render_my_don_rank_summary_panel(
     userdata: Dict[str, Any],
+    records, stats, catalog,
     font_path: Optional[Path] = None,
 ) -> Image.Image:
     songs = userdata.get("songs") or []
-    stats = _collect_my_don_song_stats(songs)
-    panel_level = _resolve_my_don_panel_level(userdata, songs)
+    panel_level = _resolve_my_don_panel_level(userdata, records)
     if panel_level == 5:
         panel_stats = _merge_my_don_level_stats(stats.get(4), stats.get(5))
     else:
         panel_stats = stats.get(panel_level) or _new_my_don_level_stats()
     rank_counts = _resolve_my_don_rank_counts(userdata, panel_level, panel_stats)
-    highest_rating_song = _pick_highest_rating_song_name(songs) or "暂无可评曲目"
+    highest_rating_song = _pick_highest_rating_song_name(records, catalog) or "暂无可评曲目"
     total_stage = _sum_my_don_total_stage_count(songs)
 
     width = MY_DON_CARD_WIDTH

@@ -8,7 +8,7 @@
 |---|---|---|
 |PostgreSQL 16.16|taiko-da2-pg.service，Unix 目录 /run/taiko-da2-pg，端口号 55432，库 taiko_da2|系统标识 7719078179474263129，批次 f7871147-2b02-4316-a7df-3dd104669a0f，不接受 TCP|
 |服务总入口|taiko-da2-internal.target，已 enable|依赖 accepted-run.env 与 internal.env。五个进程分别由 systemd 守护，单个进程重启不连停其他组件|
-|Bot|taiko-da2@bot.service，127.0.0.1 端口 37563|QQ 官方 WebSocket、OneBot 反向 WS，原生国服主动同步。仅 Bot 实例使用主机网络，ProtectHome 和旧库拒绝保留|
+|Bot|taiko-da2@bot.service，127.0.0.1 端口 37563|QQ 官方 WebSocket、OneBot 反向 WS，原生国服主动同步。仅正式消息进程使用 Linux root，PG 登录保持 taiko_bot。保留主机网络、ProtectHome、ProtectSystem=strict、空 CapabilityBoundingSet、NoNewPrivileges 和旧库拒绝|
 |Viewer|taiko-da2@viewer.service，127.0.0.1 端口 3100|Node 24.22.1，Nitro，媒体只读，禁旧数据库，虹2025 关闭|
 |成绩与渲染|taiko-da2-read.socket、taiko-da2-compute.socket|仅 taiko-viewer 连接，taiko-worker 按请求处理。前者仅共享读租约|
 |后台|taiko-da2@worker、@timer、@sync 三个 service|前两项仅处理内部发布。Sync 每 30 秒检查未决采集，无自动外发|
@@ -46,7 +46,7 @@ Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子
 
 ## Bot 消息与国服同步
 
-发布使用 0.47.1 补丁目录 /opt/taiko-da2/bot-0.47.1-6a65db9f0b/bot。解包摘要由 publish.py 核对。保留原始制品和系统凭据 taiko-qq、taiko-wahlap，恢复时还需恢复加密凭据对应的主机密钥及 PG 备份。不能用旧 .env.prod 启动服务。QQ 图片由 /var/cache/taiko-da2-qq 发布，公开 URL 前缀不变。
+发布使用 0.47.1 补丁目录 /opt/taiko-da2/bot-0.47.1-2711e6a64d/bot。解包摘要由 publish.py 核对。保留原始制品和系统凭据 taiko-qq、taiko-wahlap，恢复时还需恢复加密凭据对应的主机密钥及 PG 备份。不能用旧 .env.prod 启动服务。QQ 图片由 /var/cache/taiko-da2-qq 发布，公开 URL 前缀不变。
 
 Nginx 只转发 37564 的 /onebot/v11/ws 到本机 37563。/etc/taiko-da2/onebot-peers.inc 记录原客户端来源和 X-Self-ID 的组合，onebot-auth.inc 向本机代理加认证。两文件均为 root 0600。客户端地址变化时按原授权核实并只改该组合，校验 Nginx 后平滑重载。不得公开后端端口。消息路由每进程持有一个 PG 会话，每个适配器账号持有一把会话锁。按存活锁计数，历史行不代表连接在线。
 
@@ -65,7 +65,9 @@ Miku 原有 /uploadTaikoLogin 由 sekai-upload 5225 接收。请求仅通过 roo
 
 ## 日常检查
 
-歌曲排行及单曲指标使用 `/usr/share/fonts/NotoSansCJKSC-Black.ttf`。迁机或替换字体后，以 `runuser -u taiko-bot -- test -r /usr/share/fonts/NotoSansCJKSC-Black.ttf` 检查读取权限。保留原属主和其他用户权限，仅为 taiko-bot 设置此文件的只读 ACL。有 setfacl 的环境可执行 `setfacl -m u:taiko-bot:r-- /usr/share/fonts/NotoSansCJKSC-Black.ttf`。排行每次出图重新加载字体，无需重启。验证样图应使用 Noto Sans CJK SC Black，正文和表头 22、分区 25、标题 32 像素。字体加载失败时 Pillow 会退回 10 像素默认字体，即使输出图片成功也要核对字形。
+检查正式 Bot 的 MainPID 对应 /proc/PID/status，Uid、Gid 应为 0，CapEff 应全为 0。仅正式 Bot 使用单独挂载的 launch.py。练习任务继续用 taiko-bot，其他服务 UID 不变。查询 pg_stat_activity 中 application_name='da2-bot' 的 usename 应为 taiko_bot。禁止改为数据库超级用户。
+
+歌曲排行和单曲指标使用 /usr/share/fonts/NotoSansCJKSC-Black.ttf。验证服务挂载空间内原字体可读，正文和表头 22、分区 25、标题 32 像素。小咚必须核对五档成就、评级及总游玩数。曲库不可用应报错，不得返回全零卡片。
 
 在本机以 root 执行。以下命令仅读状态，不产生业务请求。
 
