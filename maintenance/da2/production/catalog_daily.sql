@@ -40,7 +40,9 @@ BEGIN
     OR cardinality(names)=0
     OR NOT names <@ ARRAY['song_data.json','song_data_raw.json','cn_song_positions.json',
                'title_catalog_cache.json','title_song_relations.json','rating_structured_with_ids.json',
-               'constants_id_v2.csv','song_score.json','taiko_goku_onis.json']
+               'constants_id_v2.csv','song_score.json','taiko_goku_onis.json','catalog_constants.json',
+               'song_id2tjapath.json','ourtaiko_charts.json','taiko_song_database.json',
+               'analyze_result_filtered.json','branch_audio_manifest.json']
     OR ('song_data.json'=ANY(names))<>('song_data_raw.json'=ANY(names)) THEN
    RAISE EXCEPTION 'invalid daily catalog publication';
  END IF;
@@ -89,7 +91,9 @@ BEGIN
      GET DIAGNOSTICS row_total=ROW_COUNT;
      IF row_total<1 THEN RAISE EXCEPTION 'empty rating catalog'; END IF;
      row_total:=row_total+1;
-   ELSIF label IN ('title_catalog_cache.json','title_song_relations.json','cn_song_positions.json') THEN
+   ELSIF label IN ('title_catalog_cache.json','title_song_relations.json','cn_song_positions.json','catalog_constants.json',
+               'song_id2tjapath.json','ourtaiko_charts.json','taiko_song_database.json',
+               'analyze_result_filtered.json','branch_audio_manifest.json') THEN
      IF doc IS NULL OR doc IN ('{}'::jsonb,'[]'::jsonb,'null'::jsonb) THEN RAISE EXCEPTION 'empty supplement'; END IF;
      INSERT INTO catalog.item(run_id,name,ordinal,attributes) VALUES(rid,label,0,doc);
      row_total:=1;

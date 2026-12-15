@@ -17,6 +17,9 @@ CALCULATOR = Path('/opt/taiko-da2/tja-runtime/calculate.py')
 SONGS, RAW = 'song_data.json', 'song_data_raw.json'
 V1, V2 = 'rating_structured_with_ids.json', 'constants_id_v2.csv'
 TITLES = 'title_catalog_cache.json'
+MAPPING = 'song_id2tjapath.json'
+INDEX = 'analyze_result_filtered.json'
+PARAMETERS = 'catalog_constants.json'
 
 
 def dump(value):
@@ -29,7 +32,7 @@ def read_catalog():
         cur.execute('SELECT revision FROM catalog.release WHERE run_id=%s', (run,))
         parent, = cur.fetchone()
         cur.execute('SELECT name,original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
-                    (run, [SONGS, RAW, V1, V2, TITLES, 'title_wikitable.json']))
+                    (run, [SONGS, RAW, V1, V2, TITLES, MAPPING, INDEX, PARAMETERS, 'title_wikitable.json']))
         return parent, {name: bytes(blob).decode('utf-8-sig') if name == V2 else json.loads(bytes(blob))
                         for name, blob in cur}
 
@@ -74,7 +77,7 @@ def mainland(current, snapshot):
     return songs, national
 
 
-def chart_data(current, rows, charts, inputs, root):
+def chart_data(current, rows, charts, inputs, root, paths):
     from taiko_bot.offline import song_update_task as task
     from taiko_bot.offline.catalog_resources import enrich_resources
     from taiko_bot.offline.catalog_chart_sync import reconcile_charts
@@ -91,9 +94,10 @@ def chart_data(current, rows, charts, inputs, root):
     if report['issues'] or len(assigned) != len(charts):
         raise ValueError('ambiguous OurTaiko identities')
     ese = BASE / 'ese'
-    mapping = {int(s['id']): s['tja_path'] for s in current
-               if s.get('tja_path') and s.get('resource_source') != 'ourtaiko'}
-    mapping.update({int(k): v for k, v in inputs.get('mapping', {}).items()})
+    mapping = {int(k): v for k, v in paths.items()}
+    mapping.update({int(k): v for k, v in inputs.get('mapping', {}).items() if (ese / v).is_file()})
+    mapping.update({int(s['id']): s['tja_path'] for s in current
+                    if s.get('tja_path') and s.get('resource_source') != 'ourtaiko'})
     if ese.is_dir():
         enrich_resources(merged, charts, assigned, ese, mapping, runtime_root=root)
     result, report = reconcile_catalog(merged, charts, assigned, mapping=mapping, mainland_ids=active)
@@ -116,15 +120,17 @@ def chart_data(current, rows, charts, inputs, root):
         for index in range(1, 6):
             song.setdefault(f'level_{index}', '-')
         apply_chart_roll_metadata_overrides(song)
+    mapping.update({int(s['id']): s['tja_path'] for s in result
+                    if s.get('tja_path') and s.get('resource_source') != 'ourtaiko'})
     return result, mapping
 
 
-def constants(songs, previous, root, mapping):
+def constants(songs, previous, root, mapping, payload):
     from taiko_bot.offline.catalog_constants import compute_constants
     rows = list(csv.DictReader(io.StringIO(previous)))
     updated, report = compute_constants(
         songs, calculator=CALCULATOR, tja_root=BASE / 'ese', runtime_root=root,
-        payload={'constants': {}, 'provenance': {}, 'attempts': {}},
+        payload=payload,
         existing_rows=rows, mapping={str(k): v for k, v in mapping.items()})
     print('V2', report)
     return updated if list(csv.reader(io.StringIO(previous))) != list(csv.reader(io.StringIO(updated))) else None
@@ -152,8 +158,15 @@ def update_songs(previous, inputs, charts, documents):
         root = Path(folder)
         (root / 'assets/catalog_sources').mkdir(parents=True)
         (root / 'assets/catalog_sources/ourtaiko').symlink_to(BASE / 'ourtaiko')
-        songs, mapping = chart_data(current, rows, charts, inputs, root)
-        v2 = isolated('V2', lambda: constants(songs, previous[V2], root, mapping))
+        songs, mapping = chart_data(current, rows, charts, inputs, root, previous[MAPPING])
+        payload = deepcopy(previous[PARAMETERS])
+
+        def calculate():
+            content = constants(songs, previous[V2], root, mapping, payload)
+            documents[PARAMETERS] = payload
+            return content
+
+        v2 = isolated('V2', calculate)
         if v2:
             documents[V2] = v2
     # Preserve manual changes to maintained fields, including edits between two
@@ -173,7 +186,19 @@ def update_songs(previous, inputs, charts, documents):
         for index in range(1, 6):
             raw_song.setdefault(f'level_{index}', '-')
         raw.append(raw_song)
-    documents.update({SONGS: songs, RAW: raw})
+    documents.update({SONGS: songs, RAW: raw, 'ourtaiko_charts.json': charts})
+    mapping.update({int(s['id']): s['tja_path'] for s in songs
+                    if s.get('tja_path') and s.get('resource_source') != 'ourtaiko'})
+    documents[MAPPING] = {str(k): v for k, v in sorted(mapping.items())}
+    if inputs.get('wiki'):
+        documents['taiko_song_database.json'] = inputs['wiki']
+    from taiko_bot.offline.merge_index import compute_pattern_index
+    patterns = isolated('patterns', lambda: compute_pattern_index(
+        songs, BASE / 'ese', mapping, previous[INDEX], allow_partial=True))
+    if patterns and patterns[1]['matched_song_count']:
+        documents[INDEX] = patterns[0]
+        print('Pattern index:', patterns[1]['matched_song_count'], 'retained:',
+              len(patterns[1]['retained_song_ids']), 'unmatched:', len(patterns[1]['skipped_song_ids']))
     print('songs:', len(songs), 'available:', sum(int(s['shelf_status']) == 0 for s in songs))
     rating = previous[V1]
     changed = task._fill_missing_rating_song_ids(rating['songs'], songs)

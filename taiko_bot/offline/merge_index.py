@@ -130,6 +130,55 @@ def _retain_unresolved(result, previous, songs):
                 result[section][key] = sorted(set(result[section].get(key, [])) | set(keep))
 
 
+def compute_pattern_index(song_data, tja_root, song_tja_mapping, previous, *, allow_partial):
+    """Keep the matching and retention rules shared by the PG worker and offline CLI."""
+    if not tja_root.is_dir():
+        raise FileNotFoundError(tja_root)
+    online_songs = [song for song in song_data if song.get("shelf_status") == 0]
+    if not online_songs or len({int(song["id"]) for song in online_songs}) != len(online_songs):
+        raise ValueError("Empty or duplicate online song catalog")
+    mapping = {}
+    if song_tja_mapping is not None:
+        from .song_tja_mapping import normalize_song_tja_mapping
+        mapping = normalize_song_tja_mapping(song_tja_mapping)
+    tja_files = find_tja_files(str(tja_root))
+    candidates = [build_candidate_summary(path, tja_root) for path in tja_files]
+    indexes = build_candidate_indexes(candidates)
+    selected_records, unresolved, failed_songs = [], [], []
+    for song in online_songs:
+        song_id = int(song["id"])
+        if song_id in mapping:
+            relative = mapping[song_id]
+            path = tja_root / relative
+            debug = {"reason": "song_id_mapping", "path": relative}
+            if not relative or not path.is_file() or not path.resolve().is_relative_to(tja_root.resolve()):
+                path = None
+                debug["reason"] = "mapped_tja_missing"
+        else:
+            candidate, debug = select_candidate(song, candidates, *indexes, tja_root)
+            path = candidate.path if candidate is not None else None
+        records, error = build_song_records(song, path) if path is not None else (None, debug)
+        if not records:
+            unresolved.append({"id": song_id, "song_name_jp": song.get("song_name_jp"), "reason": error})
+            failed_songs.append(song)
+        else:
+            selected_records.append((song, records))
+    previous_ids = {int(song["id"]) for song in previous["song_meta"].values()} if previous else set()
+    retained = [song for song in failed_songs if int(song["id"]) in previous_ids] if allow_partial else []
+    retained_ids = {int(song["id"]) for song in retained}
+    report = {
+        "tja_root": str(tja_root), "online_song_count": len(online_songs),
+        "matched_song_count": len(selected_records), "unresolved_count": len(unresolved),
+        "retained_song_ids": sorted(retained_ids),
+        "skipped_song_ids": [int(song["id"]) for song in failed_songs if int(song["id"]) not in retained_ids],
+        "unresolved": unresolved,
+    }
+    result = build_filtered_index(selected_records + [(song, []) for song in retained])
+    if retained and selected_records:
+        _retain_unresolved(result, previous, retained)
+    return result, report
+
+
 def rebuild_pattern_index(
     song_data, *, tja_root: Path, song_tja_mapping=None,
     output_path: Path = DEFAULT_OUTPUT_PATH,
@@ -145,54 +194,12 @@ def rebuild_pattern_index(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.with_suffix(output_path.suffix + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if not tja_root.is_dir():
-            raise FileNotFoundError(tja_root)
-        online_songs = [song for song in song_data if song.get("shelf_status") == 0]
-        if not online_songs or len({int(song["id"]) for song in online_songs}) != len(online_songs):
-            raise ValueError("Empty or duplicate online song catalog")
-        mapping = {}
-        if song_tja_mapping is not None:
-            from .song_tja_mapping import normalize_song_tja_mapping
-            mapping = normalize_song_tja_mapping(song_tja_mapping)
         previous = _load_previous_index(output_path)
-        tja_files = find_tja_files(str(tja_root))
-        candidates = [build_candidate_summary(path, tja_root) for path in tja_files]
-        indexes = build_candidate_indexes(candidates)
-        selected_records, unresolved, failed_songs = [], [], []
-        for song in online_songs:
-            song_id = int(song["id"])
-            if song_id in mapping:
-                relative = mapping[song_id]
-                path = tja_root / relative
-                debug = {"reason": "song_id_mapping", "path": relative}
-                if not relative or not path.is_file() or not path.resolve().is_relative_to(tja_root.resolve()):
-                    path = None
-                    debug["reason"] = "mapped_tja_missing"
-            else:
-                candidate, debug = select_candidate(song, candidates, *indexes, tja_root)
-                path = candidate.path if candidate is not None else None
-            records, error = build_song_records(song, path) if path is not None else (None, debug)
-            if not records:
-                unresolved.append({"id": song_id, "song_name_jp": song.get("song_name_jp"), "reason": error})
-                failed_songs.append(song)
-            else:
-                selected_records.append((song, records))
-        previous_ids = {int(song["id"]) for song in previous["song_meta"].values()} if previous else set()
-        retained = [song for song in failed_songs if int(song["id"]) in previous_ids] if allow_partial else []
-        retained_ids = {int(song["id"]) for song in retained}
-        report = {
-            "tja_root": str(tja_root), "online_song_count": len(online_songs),
-            "matched_song_count": len(selected_records), "unresolved_count": len(unresolved),
-            "retained_song_ids": sorted(retained_ids),
-            "skipped_song_ids": [int(song["id"]) for song in failed_songs if int(song["id"]) not in retained_ids],
-            "unresolved": unresolved,
-        }
+        result, report = compute_pattern_index(song_data, tja_root, song_tja_mapping,
+                                               previous, allow_partial=allow_partial)
         _write_json_atomic(report_path, report)
-        if not selected_records or (unresolved and not allow_partial):
-            raise ValueError(f"Pattern index not published: {len(unresolved)} unresolved songs; see {report_path}")
-        result = build_filtered_index(selected_records + [(song, []) for song in retained])
-        if retained:
-            _retain_unresolved(result, previous, retained)
+        if not report['matched_song_count'] or (report['unresolved_count'] and not allow_partial):
+            raise ValueError(f"Pattern index not published: {report['unresolved_count']} unresolved songs; see {report_path}")
         if previous is not None:
             _write_json_atomic(output_path.with_suffix(output_path.suffix + ".previous"), previous)
         _write_json_atomic(output_path, result)
