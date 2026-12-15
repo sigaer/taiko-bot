@@ -35,6 +35,8 @@ class Inputs:
     deep: list
     issues: dict
     scoring: dict = field(default_factory=dict)
+    cohort_revision: str = 'unavailable'
+    cohort: dict = field(default_factory=dict)
 
 
 def prepare(root, player, publication, fingerprint, current, songs, observed_at, at):
@@ -58,8 +60,10 @@ def prepare(root, player, publication, fingerprint, current, songs, observed_at,
     descriptor = player_inputs(root, player)
     deep = [action_row(charts[a.chart_id], a) for a in generator._specialist(
         charts, index, profile, descriptor.get('history', {}), ambiguous, all_directions=True)]
+    cohort_revision, cohort = generator._cohort(descriptor, player, songs, current, snapshot)
     return Inputs(snapshot, current, songs, index, profile, families, rhythm, descriptor,
-                  accepted_portfolio(descriptor), player, observed_at, ambiguous, deep, issues)
+                  accepted_portfolio(descriptor), player, observed_at, ambiguous, deep, issues,
+                  cohort_revision=cohort_revision, cohort=cohort)
 
 
 def compose(data, arm='R3-M3'):
@@ -70,7 +74,7 @@ def compose(data, arm='R3-M3'):
     s = data.snapshot
     diagnostics = {}
     scores = r3_quality.generate(s, data.current, data.songs, data.index, data.profile, data.families,
-                                 {}, data.rhythm, data.descriptor, data.archive, data.player, data.observed,
+                                 data.cohort, data.rhythm, data.descriptor, data.archive, data.player, data.observed,
                                  expand=expand, strict=strict, diagnostics=diagnostics, prepared=data.scoring)
     special_counts = {}
     trainings = r3_special.generate(s, data.current, data.songs, data.index, data.profile, data.families,
@@ -109,12 +113,13 @@ def compose(data, arm='R3-M3'):
                                        as_of=datetime.fromisoformat(s.as_of))
         display['displayPolicy'] = display_capacity.freeze(s.charts, (data.current.get('_meta') or {}).get('source'), pool)
     return dict(**display, candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
-                cohortRevision='unavailable', coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},
+                cohortRevision=data.cohort_revision, coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},
                 modelVersions=dict(policy=POLICY, arm=arm, facts=r3_facts.VERSION, v2Dataset=data.profile[3]['revision'],
                                    pb=PB_MODEL, flag='flag-r3.1', specialist='specialist-r3.2', crown='crown-r3.1',
                                    specialistDirection=DIRECTION_VERSION, intensity=intensity_material.VERSION,
                                    scoreCore=core_version, scoreSource='current-core'),
-                r3Diagnostics=dict(sourceIssues=data.issues, quality=diagnostics))
+                r3Diagnostics=dict(sourceIssues=data.issues, quality=diagnostics,
+                                   peerCharts=len(data.cohort)))
 
 
 def generate(root, player, publication, fingerprint, current, songs, observed_at, *, as_of=None):

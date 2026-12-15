@@ -875,3 +875,64 @@ def test_batch_and_single_select_the_same_current_with_alias_and_extensions(isol
         assert scores.current_for_profile(cur, run, "10000002") == {"found": False}
         with pytest.raises(ValueError):
             scores.load_current(cur, ref._replace(full_state="delta"))
+
+
+def test_current_chart_samples_ignore_identity_multipliers_and_exclude_self(isolated):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from da2.runtime import run_id, session
+    from da2.score_repo import ScoreRepository
+    from taiko_store import PublicationStore
+    from taiko_bot.portfolio.pg_cohort import chart_distribution, evidence
+    from taiko_bot.recommendation_pilot.cohort_confidence_r19 import cohort_summary
+
+    def save(number, *rows, source="wahlap", same=True, meta=None, matched=True):
+        sid = str(10000000 + number)
+        if (meta or {}).get("source", source) == "hiroba":
+            sid = sid.zfill(12)
+        payload = dict(profile=dict(userid=sid if same else ID), achievement={}, songs=rows,
+                       _meta=meta or dict(source=source, source_account=sid, full=True))
+        with PublicationStore(isolated, sid).exclusive() as store:
+            store.commit({"current": json.dumps(payload).encode()})
+        with session("score") as cur:
+            run = run_id()
+            doc = ScoreRepository.current_documents(cur, run, [sid])[sid]
+            measurement = json.dumps(dict(rating=10, bxx=dict(source=doc.digest if matched else "0" * 64)))
+            cur.execute("""INSERT INTO score.daily_measurement(run_id,partition_key,source_id,namespace,day,payload)
+                VALUES(%s,%s,%s,'v1-top20',DATE '2025-01-01',%s)""", (run, doc.partition_key, sid, measurement))
+
+    def row(score, **extra):
+        return dict(dict(song_no=10, level=4, stage_cnt=1, highscore_mode=0, clear_cnt=0, full_combo_cnt=0,
+                         dondaful_combo_cnt=0, high_score=score), **extra)
+
+    # 1..6 official PBs. The first is the subject. A different course cannot change this chart.
+    for n in range(1, 7):
+        save(n, row(n * 100000, clear_cnt=1), row(950000, level=3))
+    save(7, row(800000, stage_cnt=0, _hiroba_crown="gold"), source="hiroba")
+    save(8, row(850000, stage_cnt=0, _hiroba_crown="dondaful"), meta=dict(source="hiroba"), matched=False)
+    save(9, row(0, full_combo_cnt=1))
+    save(10, row(930000, stage_cnt=0, good_cnt=100))
+    save(11, row(990000, _manual_override=True))
+    save(12, row(950000, highscore_mode=1))
+    save(13, row(950000), source="manual")
+    save(14, row(950000), source="merged-bind")
+    save(15, row(950000), same=False)
+    save(16, row(950000), row(940000))
+    save(17, row(986000), row(900000, level=3))
+    with session("score") as cur:
+        cur.execute("""INSERT INTO score.web_song_locks VALUES
+            (%s,'runtime',nextval('score.song_lock_id_seq'),42,'10000017',10,4,1,now(),now())""", (run_id(),))
+    ref = chart_distribution(10, 4, rating_center=10, owner_id=ID)
+    assert ref["counts"] == {"played": 8, "clear": 8, "fullCombo": 3, "dondafulCombo": 1}
+    assert ref["overall"]["distinctPlayerCount"] == 7 and ref["overall"]["q50"] == 500000
+    assert ref["conditioned"]["distinctPlayerCount"] == 6
+    assert ref["conditioned"]["q50"] == 400000
+    assert chart_distribution(10, 3, rating_center=10)["counts"]["played"] == 7
+    assert chart_distribution(10, 5, rating_center=10)["counts"]["played"] == 0
+    chart = SimpleNamespace(chart_id="song:10:course:4", course=4, current_pb=100000)
+    version, refs = evidence([chart], ID, 10, datetime.now(timezone.utc))
+    assert version.startswith("pg-current-pb-v1/") and ID not in json.dumps(refs)
+    obs = refs[chart.chart_id]
+    assert obs["playerCount"] == 6 and obs["q50"] == 400000 and obs["source"] == "local-userdata"
+    assert cohort_summary(obs, chart.current_pb)["quality"] == "limited"
+    assert evidence([chart], ID, 13, datetime.now(timezone.utc))[1] == {}

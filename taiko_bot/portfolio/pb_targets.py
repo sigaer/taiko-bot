@@ -31,6 +31,16 @@ def scores(current, minimum, stable):
     return easy, middle
 
 
+def rebind_cohort(details, current, target):
+    """Keep the frozen peers, recompute positions for this variant's own threshold."""
+    from taiko_bot.recommendation_pilot.cohort_confidence_r19 import cohort_summary
+
+    prior = details.pop('cohort', None)
+    if prior and details.get('cohortSource') == 'local-userdata':
+        facts = dict(prior, effectiveSampleSize=prior.get('ESS'))
+        details['cohort'] = cohort_summary(facts, current, stable=target)
+
+
 def _checked(row, target, raw, as_of):
     b4 = row['evidence']['b4']
     if not as_of or not verified_target(b4) or not isinstance(raw, dict):
@@ -76,7 +86,8 @@ def alternatives(row, evidence, as_of):
         if target == stable:
             continue
         facts = dict(details)
-        for name in ('challengeB4', 'challengeModel', 'cohort'):
+        rebind_cohort(facts, current, target)
+        for name in ('challengeB4', 'challengeModel'):
             facts.pop(name, None)
         reason = f"按本谱个人成绩设定{LABELS[kind]}目标，需提升 {target - current:,} 分。"
         check = None

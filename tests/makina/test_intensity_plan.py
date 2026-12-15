@@ -34,6 +34,22 @@ def pb_material():
 
 
 class IntensityPlanTests(TestCase):
+    def test_challenge_keeps_frozen_peers_and_rechecks_the_new_threshold(self):
+        from taiko_bot.recommendation_pilot.cohort_confidence_r19 import cohort_summary
+        from taiko_bot.portfolio.viewer_facts import _cohort
+        pool, dataset, index = pb_material()
+        row = pool[0]
+        peers = dict(playerCount=63, effectiveSampleSize=52, q25=890000, q50=905000, q75=908000)
+        row['evidence']['details'].update(cohortSource='local-userdata',
+            cohort=cohort_summary(peers, row['currentScore'], stable=900000, challenge=910000))
+        stable, challenge = intensity_material.bind(pool, dataset, index)
+        old = stable['evidence']['details']
+        new = challenge['evidence']['details']
+        self.assertEqual(_cohort(old), _cohort(new))
+        self.assertEqual(_cohort(new)[1], 'available')
+        self.assertEqual(old['cohort']['positions']['stable'], 'q25_to_q50')
+        self.assertEqual(new['cohort']['positions']['stable'], 'above_q75')
+
     def test_challenge_has_own_scope_and_completion_and_only_appears_on_hard(self):
         pool, dataset, index = pb_material()
         before = deepcopy(pool)

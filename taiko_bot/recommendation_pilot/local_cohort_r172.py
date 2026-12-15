@@ -27,19 +27,34 @@ def weighted_quantile(observations, probability):
     """
     if not _number(probability) or probability > 1:
         raise ValueError('Invalid quantile probability')
+    return _quantiles(observations, (probability,))[0]
+
+
+def _quantiles(observations, probabilities=(.25, .5, .75)):
     pairs = sorted(observations)
     if not pairs:
-        return None
+        return [None] * len(probabilities)
     if any(not _number(v) or not _number(w) or w <= 0 for v, w in pairs):
         raise ValueError('Invalid weighted observation')
     total = fsum(w for _, w in pairs)
-    threshold = probability * total
-    cumulative = 0.0
-    for value, weight in pairs:
-        cumulative += weight
-        if cumulative >= threshold:
-            return value
-    return pairs[-1][0]
+    result = []
+    for probability in probabilities:
+        threshold = probability * total
+        cumulative = 0.0
+        for value, weight in pairs:
+            cumulative += weight
+            if cumulative >= threshold:
+                break
+        result.append(value)
+    return result
+
+
+def _reference(pairs):
+    total = fsum(w for _, w in pairs)
+    ess = total * total / fsum(w*w for _, w in pairs) if pairs else 0.0
+    q25, q50, q75 = _quantiles(pairs)
+    return dict(playerCount=len(pairs), effectiveSampleSize=ess, q25=q25, q50=q50, q75=q75,
+                grade='Limited' if len(pairs) >= 5 and ess >= 3 else 'Insufficient')
 
 
 def _position(score, pairs, quartiles):
@@ -60,10 +75,10 @@ def _position(score, pairs, quartiles):
 def _distribution(observations, eligible, *, pb, target, weighted):
     # Each tuple is score, weight, FC, DF, clear; one account contributes once.
     pairs = [(row[0], row[1]) for row in observations]
-    total = fsum(w for _, w in pairs)
-    ess = total * total / fsum(w*w for _, w in pairs) if pairs else 0.0
-    quartiles = [weighted_quantile(pairs, p) for p in (.25, .5, .75)]
-    unweighted = [weighted_quantile([(s, 1) for s, _ in pairs], p) for p in (.25, .5, .75)]
+    scores = _reference(pairs)
+    ess = scores['effectiveSampleSize']
+    quartiles = [scores[name] for name in ('q25','q50','q75')]
+    unweighted = _quantiles((s, 1) for s, _ in pairs) if weighted else quartiles
     n = len(pairs)
     crowns = {}
     for offset, name in ((2, 'FC'), (3, 'DF'), (4, 'Clear')):
@@ -71,7 +86,7 @@ def _distribution(observations, eligible, *, pb, target, weighted):
         crowns[name] = dict(observedPlayerCount=len(known),
                            achievedPlayerCount=sum(row[offset] for row in known))
     return dict(status='available' if n else 'unavailable',
-                grade='Limited' if n >= 5 and ess >= 3 else 'Insufficient',
+                grade=scores['grade'],
                 rankingEligible=n >= 5 and ess >= 3,
                 distinctPlayerCount=n, effectiveSampleSize=ess,
                 eligiblePlayerCount=eligible, coverage=n/eligible if eligible else None,
@@ -169,6 +184,13 @@ class LocalCohortIndex:
                 if account != owner_id and rating is not None
                 and abs(rating-center) < bandwidth}
         return self._weight_cache[key]
+
+    def conditioned_scores(self, *, owner_id, rating_center, bandwidth=1.0):
+        """Return only the weighted evidence used to compare a batch of candidates."""
+        kernel_weight(rating_center, rating_center, bandwidth)
+        weights = self._weights(owner_id, rating_center, bandwidth)
+        return {cid: _reference([(score, weights[account]) for account, score, *_ in rows if account in weights])
+                for cid, rows in self._charts.items()}
 
     def query(self, canonical_chart_id, *, owner_id, rating_center, pb=None,
               target=None, bandwidth=1.0, owner_rating_excluding_chart=None):

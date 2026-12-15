@@ -47,7 +47,8 @@ def _challenge(row):
               else f"个人预测支持在稳定估分内挑战比当前 PB 高 {target - row['currentScore']:,} 分的目标。")
     facts = dict(details, classification=dict(group='B', reason=reason, readiness=verdict['readiness'],
                                               contractRef='B4/Worth-Improving'))
-    for name in ('challengeB4', 'challengeModel', 'stableSource', 'cohort'):
+    pb_targets.rebind_cohort(facts, row['currentScore'], target)
+    for name in ('challengeB4', 'challengeModel', 'stableSource'):
         facts.pop(name, None)
     alt = dict(row, kind=PB_CHALLENGE, pbBaseId=row['actionId'], goal=f'挑战 {target:,} 分', reason=reason,
                lifecycle=dict(field='high_score', threshold=target), target=target, challenge=None,

@@ -31,6 +31,17 @@ class LocalCohortTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 weighted_quantile(pairs, p)
 
+    def test_bulk_evidence_equals_point_distributions(self):
+        people = [player(str(i), 800000 + i * 1000, 8 + i / 20) for i in range(100)]
+        for center in (8.5, 10, 14):
+            args = dict(owner_id="38", rating_center=center)
+            index = LocalCohortIndex(people)
+            one = index.query(CHART, **args)['conditioned']
+            many = index.conditioned_scores(**args)[CHART]
+            self.assertEqual(many['playerCount'], one['distinctPlayerCount'])
+            for key in ('q25','q50','q75','effectiveSampleSize','grade'):
+                self.assertEqual(many[key], one[key])
+
     def test_owner_excluded_and_peers_never_exported(self):
         index = LocalCohortIndex([player('owner-secret', 999999), player('peer-secret', 800000)])
         result = index.query(CHART, owner_id='owner-secret', rating_center=10)

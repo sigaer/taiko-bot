@@ -83,16 +83,21 @@ def _specialist(charts, index, profile, history, conflicts, *, all_directions=Fa
     return SpecialistSelection(choices,rows,charts,weak,{}).generate(None).candidates
 
 
-def _cohort(descriptor, player, songs, current):
-    if not descriptor.get('cohort'):
+def _cohort(descriptor, player, songs, current, snapshot):
+    from da2.runtime import run_id
+    online = run_id() is not None
+    if not online and not descriptor.get('cohort'):
         return 'unavailable', {}
     from sakura_taiko_core.rating.v1 import aggregate_topN_value
     from taiko_bot.runtime.player.center.recommendation_support.score_calculator import compute_all_from_userdata_records
+    rating = aggregate_topN_value(compute_all_from_userdata_records(current['songs'],songs/'rating_structured_with_ids.json'),
+                                  'AI_rating',20)
+    if online:
+        from .pg_cohort import evidence
+        return evidence(snapshot.charts, str(player), rating, datetime.fromisoformat(snapshot.as_of))
     data = read(descriptor['cohort'])
     if data['playerId'] != player or data['ownerExcluded'] is not True:
         raise ValueError('cohort account exclusion binding mismatch')
-    rating = aggregate_topN_value(compute_all_from_userdata_records(current['songs'],songs/'rating_structured_with_ids.json'),
-                                  'AI_rating',20)
     if abs(rating-data['ratingCenter'])>1e-6:
         return 'unavailable@'+data['revision'], {}
     return data['revision'], data['charts']
@@ -166,7 +171,7 @@ def _generate(root, player, publication, fingerprint, current, songs, observed_a
     current = dict(current, songs=list(records.values()))
     now = datetime.now(timezone.utc)
     snapshot = PlayerSnapshot(publication, fingerprint, catalog_revision, now.isoformat(), tuple(charts.values()), {})
-    cohort_revision, cohort = _cohort(descriptor, player, songs, current)
+    cohort_revision, cohort = _cohort(descriptor, player, songs, current, snapshot)
     profile = _v2_profile(current, songs / 'constants_id_v2.csv', snapshot.charts, defaults, set(),
                           include_reached_complex=True)
     scores, seed_core = _seed_scores(descriptor, player, snapshot, cohort_revision)

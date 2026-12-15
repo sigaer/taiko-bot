@@ -38,7 +38,7 @@ def positions(db):
         return observed, selected, False
     conflict = db.execute(
         'SELECT 1 FROM batches WHERE (sequence=? OR snapshot=?) AND '
-        '(sequence IS DISTINCT FROM ? OR snapshot<>? OR fingerprint<>?) LIMIT 1',
+        '(sequence IS NULL OR sequence<>? OR snapshot<>? OR fingerprint<>?) LIMIT 1',
         (observed.sequence, observed.snapshot, *observed)).fetchone()
     if conflict:
         raise ValueError('conflicting historical publication')
