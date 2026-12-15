@@ -42,8 +42,6 @@ def render(key, original):
     rules = r"""
     # DA2 Viewer PG ingress
     if ($uri ~* ^/api/(?:taiko/)?internal(?:/|$)) { return 403; }
-    if ($uri ~* ^/api/account/(?:manual|songs/(?:create|update|import|delete))(?:/|$)) { return 403; }
-    if ($uri ~* ^/taiko-api/guide/) { return 403; }
     """
     return (original.replace(line, line + rules)
             .replace('http://127.0.0.1:3100;', 'http://unix:' + SOCKET + ':;')
@@ -195,6 +193,10 @@ def message_edge():
                                'alias /var/cache/taiko-da2-qq/;')
         if 'alias /var/cache/taiko-da2-qq/;' not in updated:
             raise RuntimeError('unrecognized QQ image alias')
+        if site == 'viewer':
+            # Keep the internal API boundary. The PG account handlers enforce session,
+            # binding ownership and CSRF. Guide uses the original configured upstream.
+            updated = updated.replace('    if ($uri ~* ^/api/account/(?:manual|songs/(?:create|update|import|delete))(?:/|$)) { return 403; }\n', '').replace('    if ($uri ~* ^/taiko-api/guide/) { return 403; }\n', '')
         if text != updated:
             changed[path] = updated
     if not ws.exists() or ws.read_text() != (HERE / ws.name).read_text():
