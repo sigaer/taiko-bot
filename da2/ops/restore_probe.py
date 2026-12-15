@@ -34,6 +34,18 @@ def schema(cur):
     return hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
 
 
+def imported_rows(cur, fields):
+    """Reproduce the original core projection in PG column order.
+
+    The run and partition are metadata. Columns added for live writes after
+    import (e.g. sync arrays and outcomes) were never part of its fingerprint.
+    """
+    columns = [c.name.removesuffix('_document') for c in cur.description[2:]]
+    selected = [i for i, name in enumerate(columns) if name in fields]
+    check(sorted(columns[i] for i in selected) == sorted(fields))
+    return [tuple(row[i + 2] for i in selected) for row in cur]
+
+
 def verify_viewer(cur):
     from da2_identity.delta import EXTENSIONS, SOURCE
     from da2_identity.core_delta import GROUPS
@@ -60,8 +72,12 @@ def verify_viewer(cur):
             rows = {}
             for name in (table, 'document_node'):
                 cur.execute(f'SELECT * FROM {domain}.{name} WHERE run_id=%s AND partition_key=%s', (run,key))
-                rows[name] = [row[2:] for row in cur]
-            check(fingerprint(rows) == (count,digest))
+                if name == 'document_node':
+                    rows[name] = [row[2:] for row in cur]
+                else:
+                    rows[name] = imported_rows(cur, SOURCE[name]['fields'])
+            if fingerprint(rows) != (count,digest):
+                raise RuntimeError(f"Restored Viewer core fingerprint mismatch in {domain}.{table}, page {page}")
             total += len(rows[table])
             nodes += len(rows['document_node'])
             batches += 1
@@ -196,6 +212,7 @@ unix_socket_permissions=0700
 cluster_name='taiko-restore'
 max_connections=112
 shared_buffers='32MB'
+max_wal_size='256MB'
 archive_mode=off
 hba_file='/etc/taiko-da2/pg_hba.conf'
 ident_file='/etc/taiko-da2/pg_ident.conf'
@@ -211,7 +228,10 @@ hot_standby=on
     subprocess.run([*control, '-l', root / 'log', '-o', f'-c config_file={config}', 'start'], check=True)
     try:
         with connect(root, 55439) as copy, copy.cursor() as cur:
-            for _ in range(100):
+            # The server can accept read-only connections long before it
+            # replays a full day's archived WAL up to the named point.
+            deadline = time.monotonic() + 300
+            while True:
                 cur.execute("""SELECT system_identifier::text,current_setting('data_directory'),
                                current_setting('cluster_name'),pg_is_in_recovery(),pg_get_wal_replay_pause_state()
                                FROM pg_control_system()""")
@@ -219,8 +239,10 @@ hot_standby=on
                 check(state[:4] == (expected, str(data), 'taiko-restore', True))
                 if state[-1] == 'paused':
                     break
-                time.sleep(0.2)
-            check(state[-1] == 'paused' and schema(cur) == digest)
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("PostgreSQL did not pause at the restore point within five minutes")
+                time.sleep(0.5)
+            check(schema(cur) == digest)
             verify_viewer(cur)
             verify_runtime(cur)
             if business is not None:

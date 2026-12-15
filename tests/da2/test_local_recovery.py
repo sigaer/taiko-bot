@@ -53,3 +53,26 @@ def test_projection_channel_only_accepts_read_shapes():
     for extra in [dict(run="missing"), dict(pin="0"), dict(mode="write"), dict(kind="other")]:
         with pytest.raises(ValueError):
             read(["10001", "songs"], **extra)
+
+
+def test_restore_compares_imported_fields_without_runtime_sync_columns():
+    from types import SimpleNamespace
+    from da2.ops.restore_probe import imported_rows
+
+    class Rows(list):
+        description = [SimpleNamespace(name=s) for s in (
+            "run_id", "partition_key", "id", "target_ids_json_document", "result_json_document",
+            "target_ids", "results", "signed_results",
+        )]
+
+    cur = Rows([("run", "old", 42, "targets", "results", None, None, None)])
+    fields = ["result_json", "id", "target_ids_json"]
+    assert imported_rows(cur, fields) == [(42, "targets", "results")]
+    with pytest.raises(RuntimeError):
+        imported_rows(cur, fields + ["missing"])
+
+    cur.description = [SimpleNamespace(name=s) for s in (
+        "run_id", "partition_key", "id", "original_bytes", "outcome",
+    )]
+    cur[:] = [("run", "older", 45, 18, None)]
+    assert imported_rows(cur, ["id", "original_bytes"]) == [(45, 18)]
