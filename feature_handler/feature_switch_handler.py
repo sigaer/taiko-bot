@@ -1,4 +1,6 @@
 # plugin_feature_control.py
+import sys
+
 from nonebot import get_driver, on_regex
 from nonebot.adapters import Event
 from nonebot.params import RegexGroup
@@ -60,7 +62,15 @@ switch_cmd = on_regex(
 @switch_cmd.handle()
 async def _(event: Event, reg_group=RegexGroup()):
     msg_id = resolve_message_claim_key(event)
-    if not is_first_handler(msg_id):
+    action, feature = reg_group
+    routing = sys.modules.get('sakura_command_routing.runtime')
+    remote = routing.switch_owner(feature) if routing is not None else None
+    try:
+        first = remote('claim_switch', msg_id) if remote else is_first_handler(msg_id)
+    except (OSError, ValueError):
+        await send_text_reply(switch_cmd, event, "功能开关暂时无法更新，请稍后重试。")
+        return
+    if not first:
         return
 
     if not _can_manage_group_feature(event):
@@ -71,13 +81,17 @@ async def _(event: Event, reg_group=RegexGroup()):
         )
         return
 
-    action, feature = reg_group
     enabled = action == "开启"
     group_id = resolve_feature_group_key(event)
     if group_id is None:
         return
 
-    changed = apply_switch(group_id, feature, enabled)
+    try:
+        changed = (remote('switch', group_id, feature, enabled) if remote
+                   else apply_switch(group_id, feature, enabled))
+    except (OSError, ValueError):
+        await send_text_reply(switch_cmd, event, "功能开关暂时无法更新，请稍后重试。")
+        return
     if changed:
         await send_text_reply(
             switch_cmd,

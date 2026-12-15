@@ -59,7 +59,7 @@ taiko-qq-migration = "taiko_bot.cli.qq_migration_cli:main"
 taiko-sync-hiroba = "taiko_bot.cli.sync_hiroba:main"
 
 [project.optional-dependencies]
-center = ["sakura-taiko-core[hiroba]==0.1.1", "PyMySQL>=1.1.0", "nonebot-plugin-groupmate-taiko==0.1.0", "sakura-command-routing==0.1.4"]
+center = ["sakura-taiko-core[hiroba]==0.1.1", "PyMySQL>=1.1.0", "nonebot-plugin-groupmate-taiko==0.1.0", "sakura-command-routing==0.1.5"]
 client = ["sakura-taiko-core[hiroba]==0.1.2"]
 postgresql = ["psycopg2-binary>=2.9.9,<3", "orjson>=3.9,<4"]
 

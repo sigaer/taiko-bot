@@ -1,4 +1,4 @@
-"""PostgreSQL implementation of the Sakura command routing 0.1.4 storage interface."""
+"""PostgreSQL implementation of the Sakura command routing 0.1.5 storage interface."""
 from contextlib import ExitStack
 from functools import lru_cache
 import json
@@ -26,15 +26,12 @@ def publish(cur, role, rows, exclusions):
 
 
 @lru_cache(maxsize=4)
-def _index(run, revision):
+def _index(song_stamp, alias_stamp):
     from sakura_command_routing.songs import read_index
     from . import catalog
 
     titles, partial = read_index('taiko', 'songs', json.dumps(catalog.songs()))
-    try:
-        aliases = catalog.read('song_alias.json')
-    except KeyError:
-        return titles, partial
+    aliases = catalog.read('song_alias.json')
     exact, _ = read_index('taiko', 'aliases', json.dumps(aliases))
     return titles | exact, partial
 
@@ -76,7 +73,7 @@ class RoutingStore:
         from . import catalog
         result = dict.fromkeys(roles, 0)
         if 'taiko' in result:
-            exact, titles = _index(run_id(), catalog.revision())
+            exact, titles = _index(catalog.stamp('song_data.json'), catalog.stamp('song_alias.json'))
             result['taiko'] = 2 if needle in exact else int(any(needle in title for title in titles))
         return result
 
@@ -163,17 +160,10 @@ class RoutingStore:
 
 
 def install(role):
-    # The pinned package has no store parameter. Its installer captures one
-    # instance in startup and dispatch callbacks. Restore the class on exit.
     from sakura_command_routing import runtime
     if getattr(runtime, '_installed', None) is not None:
         if getattr(runtime, '_taiko_pg_run', None) != run_id():
             raise RuntimeError('routing backend already initialized in a different runtime')
-    original = runtime.RoutingStore
-    try:
-        runtime.RoutingStore = RoutingStore
-        result = runtime.install(role)
-        runtime._taiko_pg_run = run_id()
-        return result
-    finally:
-        runtime.RoutingStore = original
+    result = runtime.install(role, store_factory=RoutingStore)
+    runtime._taiko_pg_run = run_id()
+    return result
