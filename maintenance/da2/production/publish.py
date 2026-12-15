@@ -12,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.7-pg-6b39493069'
-PATCH_HASH = '6b394930698060cde4f40fe8629b2cc99636ada7bf448e180b7ed45f8af5cbde'
+PATCH = ROOT.parent / 'viewer-1.28.8-pg-8e13354f7e'
+PATCH_HASH = '8e13354f7ebc1a8c001c6a8cd4e29e18bd66aa9138285f6c325435f1db2b1bf5'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -114,7 +114,7 @@ def deploy_patch():
     previous = path.read_bytes() if path.exists() else None
     if previous == (HERE/path.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != 'e5a196579e6573cf9dd5cf8c8e15f0997c33d75df5bcc9412420a6b869b7d9c3':
+    if previous is not None and sha256(previous).hexdigest() != '17a6350d83a7744b4cd57190e223707fdc41e8262360fae4692e8e7ddb4f4291':
         raise RuntimeError('Unrecognized drop-in')
     run('install','-m644',str(HERE/path.name),str(path))
     try:
@@ -269,12 +269,16 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-6f304a614b/bot', ['.'], '6f304a614b663249024410af50cd7feff74cdd4643c7137ef32d383c8fc0ea33')
+        verify(ROOT.parent/'bot-0.47.1-7a2cda4046/bot', ['.'], '7a2cda404630e5c6f919accb2ddd9eff16e916d8e8a4b84f97c34bb67279bc0e')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
                 raise RuntimeError('invalid message credentials')
         bot_runtime()
+        for name in ('taiko-da2-account.socket','taiko-da2-account@.service','taiko-da2-backup.service'):
+            run('install','-m644',str(HERE/name),'/etc/systemd/system/')
+        run('systemctl','daemon-reload')
+        run('systemctl','enable','--now','taiko-da2-account.socket')
         for filename, directory in (
             ("bot-internal.conf", "/etc/systemd/system/taiko-da2@bot.service.d"),
             ("taiko-da2-compute@.service", "/etc/systemd/system"),
@@ -310,7 +314,7 @@ def main():
         run('systemctl','is-active','taiko-da2@bot')
         print('Bot 0.47.1 PG active')
         return
-    if sys.argv[1:] != ['viewer','1.28.7'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.7':
+    if sys.argv[1:] != ['viewer','1.28.8'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.8':
         raise RuntimeError('Unknown release')
     verify(ROOT, ['./server','./public'], VIEWER)
     for unit in ('taiko-da2-www.socket', 'taiko-da2-www.service',
