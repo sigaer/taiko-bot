@@ -49,7 +49,7 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |开发者|授权管理页面|V pages/account/developer、server/services/developer-api-v1|Viewer|功能开关|开关关闭时页面按约定返回 404|未验证开关开启下的浏览器流程|W5 grants 404、grants.vue 第 8 行、common.ts enabled|NOT STARTED|
 |身份|OIDC 单次同意、授权与会话撤销|V server/infrastructure/da2/oidc.ts|Viewer|PG identity|错码拒绝、消费一次、会话撤销后授权失效|无|auth.log 隔离库|PASS|
 |后台|审核与管理员操作记录|V server/infrastructure/da2/admin.ts、community-write.ts|Viewer|PG admin、community、ugc|审核仓储和管理审计记录分开验证|无|W4、auth.log 隔离库|PASS|
-|后台|管理登录后的整页操作|V server/utils/admin/auth.ts|Viewer|管理认证 API、PG admin|管理页仅观察到登录跳转|外部管理认证实测未授权|W5 15 次跳转、auth.ts 远程认证|NOT AUTHORIZED|
+|后台|管理登录后的整页操作|V server/utils/admin、server/infrastructure/da2|Viewer|管理认证 API、正式 PG 和原资源|登录、工作台、活跃、UGC、题库、封面、称号及别名读取已核对|全部写入及管理员浏览器逐页复核未完成|[生产验收](VIEWER_ADMIN_1215.md)|PARTIAL|
 |成绩|当前绑定歌曲列表与单曲|V server/infrastructure/catalog-identity.ts、server/utils/account/songs.ts|Viewer、read.socket|PG catalog、score、identity|统一 16 MiB 读取限制，修复旧池调用|无|compiled-final.log song|PASS|
 |成绩|锁定和解锁谱面|V server/infrastructure/da2/song-locks.ts、B production/song_locks.sql|Viewer|PG score、identity|校验当前绑定、撤销、原生排他锁|无|lock.log 合成身份并发及越权测试|PASS|
 |成绩|人工创建、修改、历史回滚与生命周期|V server/services/account/manual-creation.ts、B production/publish.py|Viewer、read.socket|PG 既有记录|关闭编辑和人工账号管理，保留查询、锁定|写入及历史回滚未迁完|原 queues.log、verify.log 五个 POST 403|FAIL|

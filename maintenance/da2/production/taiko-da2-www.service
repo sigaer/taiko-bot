@@ -1,10 +1,9 @@
 [Unit]
-Description=Forward nginx requests into the isolated Viewer
+Description=Forward nginx requests into the loopback Viewer
 BindsTo=taiko-da2@viewer.service
 After=taiko-da2@viewer.service
-JoinsNamespaceOf=taiko-da2@viewer.service
 [Service]
-PrivateNetwork=yes
+PrivateNetwork=no
 DynamicUser=yes
 NoNewPrivileges=yes
 ProtectHome=yes

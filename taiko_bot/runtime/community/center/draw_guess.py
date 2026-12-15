@@ -72,7 +72,6 @@ from ...player.center.messages import is_qq_official_event
 
 from ...player.center.messages import is_qq_official_group_event
 
-import json
 
 from nonebot import logger
 
@@ -113,12 +112,6 @@ def _strip_copied_sakura_prefix(text: str) -> str:
             break
         normalized = normalized[match.end() :].lstrip()
     return normalized
-
-DRAW_GUESS_DATA_DIR = (_CENTER_ROOT / "data/draw_guess")
-
-DRAW_GUESS_IMAGE_DIR = DRAW_GUESS_DATA_DIR / "images"
-
-DRAW_GUESS_DB_PATH = DRAW_GUESS_DATA_DIR / "records.json"
 
 DRAW_GUESS_TEMPLATE_PATH = (_CENTER_ROOT / "assets/templates/太鼓你画我猜.png")
 
@@ -578,109 +571,20 @@ def _convert_image_to_png_bytes(image_bytes: bytes) -> bytes:
         normalized.save(out, format="PNG")
         return out.getvalue()
 
-def _default_draw_guess_db() -> Dict[str, Any]:
-    return {"next_id": 1, "records": [], "user_guess_stats": {}}
-
-def _ensure_draw_guess_storage() -> None:
-    DRAW_GUESS_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
-    if not DRAW_GUESS_DB_PATH.exists():
-        with DRAW_GUESS_DB_PATH.open("w", encoding="utf-8") as f:
-            json.dump(_default_draw_guess_db(), f, ensure_ascii=False, indent=2)
-            f.write("\n")
-
 def _load_draw_guess_db() -> Dict[str, Any]:
-    _ensure_draw_guess_storage()
-    try:
-        with DRAW_GUESS_DB_PATH.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-    except Exception:
-        data = _default_draw_guess_db()
+    from da2.draw_guess import load
+    return load()
 
-    if not isinstance(data, dict):
-        data = _default_draw_guess_db()
-    next_id = _as_int(data.get("next_id"), 1)
-    if next_id < 1:
-        next_id = 1
-    records = data.get("records")
-    if not isinstance(records, list):
-        records = []
-    user_guess_stats = data.get("user_guess_stats")
-    if not isinstance(user_guess_stats, dict):
-        user_guess_stats = {}
 
-    cleaned: List[Dict[str, Any]] = []
-    for item in records:
-        if not isinstance(item, dict):
-            continue
-        rid = _as_int(item.get("id"), 0)
-        if rid <= 0:
-            continue
-        item["id"] = rid
-        if "song_ids" not in item or not isinstance(item["song_ids"], list):
-            item["song_ids"] = []
-        item["song_ids"] = [
-            sid
-            for sid in (_song_id_to_int(v) for v in item["song_ids"])
-            if sid is not None
-        ]
-        for key in (
-            "guess_correct_count",
-            "guess_wrong_count",
-            "like_count",
-            "report_count",
-        ):
-            item[key] = max(0, _as_int(item.get(key), 0))
-        item["active"] = bool(item.get("active", True))
-        cleaned.append(item)
+def _save_draw_guess_db(data: Dict[str, Any], png: bytes | None = None) -> None:
+    from da2.draw_guess import save
+    save(data, png)
 
-    cleaned_user_stats: Dict[str, Dict[str, Any]] = {}
-    for user_id_raw, payload in user_guess_stats.items():
-        user_id = str(user_id_raw).strip()
-        if not user_id:
-            continue
-        if not isinstance(payload, dict):
-            payload = {}
-        nickname = str(payload.get("nickname") or user_id)
-        total_correct = max(0, _as_int(payload.get("total_correct"), 0))
-        groups = payload.get("groups")
-        if not isinstance(groups, dict):
-            groups = {}
-        cleaned_groups: Dict[str, Dict[str, Any]] = {}
-        for gid_raw, g_payload in groups.items():
-            gid = str(gid_raw).strip()
-            if not gid:
-                continue
-            if not isinstance(g_payload, dict):
-                g_payload = {}
-            cleaned_groups[gid] = {
-                "correct": max(0, _as_int(g_payload.get("correct"), 0)),
-                "group_name": str(g_payload.get("group_name") or f"群{gid}"),
-            }
-        cleaned_user_stats[user_id] = {
-            "nickname": nickname,
-            "total_correct": total_correct,
-            "groups": cleaned_groups,
-        }
 
-    return {
-        "next_id": next_id,
-        "records": cleaned,
-        "user_guess_stats": cleaned_user_stats,
-    }
+def _drawing(record: Dict[str, Any]) -> BytesIO:
+    from da2.draw_guess import image
+    return BytesIO(image(record["id"]))
 
-def _save_draw_guess_db(data: Dict[str, Any]) -> None:
-    with DRAW_GUESS_DB_PATH.open("w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-
-def _draw_guess_record_image_path(record: Dict[str, Any]) -> Path:
-    image_file = str(record.get("image_file") or "").strip()
-    if image_file:
-        p = Path(image_file)
-        if p.is_absolute():
-            return p
-        return DRAW_GUESS_DATA_DIR / p
-    return DRAW_GUESS_IMAGE_DIR / f"{_as_int(record.get('id'), 0)}.png"
 
 def _find_draw_guess_record(
     records: List[Dict[str, Any]], record_id: int
@@ -974,8 +878,6 @@ async def _pick_random_active_draw_guess_record() -> Optional[Dict[str, Any]]:
             ]
             if not song_ids:
                 continue
-            if not _draw_guess_record_image_path(record).exists():
-                continue
             candidates.append(dict(record))
         if not candidates:
             return None
@@ -1012,19 +914,7 @@ async def _create_draw_guess_record(
 
         record_id = max(1, _as_int(data.get("next_id"), 1))
         data["next_id"] = record_id + 1
-        image_name = f"{record_id}.png"
-        image_path = DRAW_GUESS_IMAGE_DIR / image_name
-        image_rel = f"images/{image_name}"
-
-        try:
-            with image_path.open("wb") as f:
-                f.write(png_bytes)
-        except Exception as e:
-            try:
-                _save_draw_guess_db(data)
-            except Exception:
-                pass
-            return None, f"保存图片失败：{e}"
+        image_rel = f"images/{record_id}.png"
 
         record = {
             "id": record_id,
@@ -1046,14 +936,7 @@ async def _create_draw_guess_record(
             "created_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
         }
         records.append(record)
-        try:
-            _save_draw_guess_db(data)
-        except Exception as e:
-            try:
-                image_path.unlink()
-            except Exception:
-                pass
-            return None, f"保存记录失败：{e}"
+        _save_draw_guess_db(data, png_bytes)
         return record_id, None
 
 async def _update_draw_guess_record_counters(
@@ -1350,10 +1233,6 @@ async def _(matcher: Matcher, event: MessageEvent):
         if record is None:
             await matcher.finish("暂无可用你画我猜图片。", reply_message=True)
 
-        image_path = _draw_guess_record_image_path(record)
-        if not image_path.exists():
-            await matcher.finish("暂无可用你画我猜图片。", reply_message=True)
-
         song_ids = [
             sid
             for sid in (_song_id_to_int(v) for v in (record.get("song_ids") or []))
@@ -1373,7 +1252,7 @@ async def _(matcher: Matcher, event: MessageEvent):
             matcher,
             event,
             f"已发送图片，请输入“猜+歌名”，例如猜测图片中歌曲为百花缭乱，则输入“猜百花缭乱”，目前有{DRAW_GUESS_MAX_TRIES}次机会",
-            file_to_bytesio(image_path),
+            _drawing(record),
             fallback_note="（题面图片发送失败，请重新发送“猜太鼓歌名”）",
             prefer_markdown_image=False,
             markdown_image_name="draw-guess",
@@ -1561,10 +1440,6 @@ async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
     if record is None:
         await matcher.finish("该id不存在", reply_message=True)
 
-    image_path = _draw_guess_record_image_path(record)
-    if not image_path.exists():
-        await matcher.finish("该id不存在", reply_message=True)
-
     song_ids = [
         sid
         for sid in (_song_id_to_int(v) for v in (record.get("song_ids") or []))
@@ -1583,7 +1458,7 @@ async def _(matcher: Matcher, event: MessageEvent, groups=RegexGroup()):
         matcher,
         event,
         detail,
-        file_to_bytesio(image_path),
+        _drawing(record),
         fallback_note="（图片发送失败，仅展示文字说明）",
         prefer_markdown_image=False,
         markdown_image_name="draw-guess-view",

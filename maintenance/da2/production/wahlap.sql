@@ -86,5 +86,5 @@ COMMIT;
 CREATE OR REPLACE VIEW catalog.taiko_custom_titles WITH (security_barrier=true) AS
  SELECT id,title_name,title_key,song_id,difficulty_level,creator_type,creator_id,creator_name,source,
         group_id,group_name,created_at,updated_at,achievement_type
- FROM product.taiko_custom_titles WHERE run_id=da2_endpoint.authorized_run() AND session_user='taiko_bot';
+ FROM product.taiko_custom_titles WHERE run_id=da2_endpoint.authorized_run() AND session_user IN ('taiko_bot','taiko_viewer');
 GRANT SELECT ON catalog.taiko_custom_titles TO da2_catalog_app;

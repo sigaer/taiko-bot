@@ -12,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.4-pg-b7e0b445ff'
-PATCH_HASH = 'b7e0b445ff8316fc75ce1d2ed369404abb0ed52d0525cafacb194b54d7d9bf8e'
+PATCH = ROOT.parent / 'viewer-1.28.5-pg-687aa1b43d'
+PATCH_HASH = '687aa1b43dc137ff478c395673243e9f0cbed1133656e0a7d07e76a15e65c5da'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -89,6 +89,24 @@ def switch():
     print('Original vhosts saved in', prior)
 
 
+def prepare_player():
+    # Keep private releases under /var/lib untouched. Publish only the manifest allowlist.
+    manifest = json.loads((PATCH / 'public/practice-player/release.json').read_bytes())
+    version = '2ec933fb07d8bd7b'
+    src = Path('/var/lib/taiko/practice-player') / version
+    if manifest != json.loads((src / 'release.json').read_bytes()) or manifest['path'] != f'/player/{version}/index.html':
+        raise ValueError('Practice player release mismatch')
+    target = ROOT.parent / 'practice-player' / version
+    for key, digest in manifest['files'].items():
+        path = src / key
+        if path.resolve(strict=True) != path or not path.is_relative_to(src) or '..' in path.parts:
+            raise ValueError('Invalid player asset path')
+        if sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError('Invalid player asset hash')
+    for key in ['release.json', *manifest['files']]:
+        run('install', '-D', '-g', 'taiko-viewer', '-m640', str(src / key), str(target / key))
+
+
 def deploy_patch():
     import time
     verify(PATCH, ['./server','./public'], PATCH_HASH)
@@ -96,12 +114,13 @@ def deploy_patch():
     previous = path.read_bytes() if path.exists() else None
     if previous == (HERE/path.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != '07e9dd0a072ae9c5ff56bf24649cecfe3c219a59baa60130ab1f4568b6157ee3':
+    if previous is not None and sha256(previous).hexdigest() != '7a7cc8e6e3b08eb8c71eb477e0f2b2368b5863c0ca0d356ac91aeebd8cbd955d':
         raise RuntimeError('Unrecognized drop-in')
     run('install','-m644',str(HERE/path.name),str(path))
     try:
         run('systemctl','daemon-reload')
         run('systemctl','restart','taiko-da2@viewer')
+        run('systemctl','restart','taiko-da2-www.service')
         run('systemctl','start','taiko-da2-internal.target')
         for _ in range(40):
             time.sleep(0.25)
@@ -122,6 +141,7 @@ def deploy_patch():
             path.write_bytes(previous)
         run('systemctl','daemon-reload')
         run('systemctl','restart','taiko-da2@viewer')
+        run('systemctl','restart','taiko-da2-www.service')
         run('systemctl','start','taiko-da2-internal.target')
         raise
 
@@ -249,7 +269,7 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-8ab221d100/bot', ['.'], '8ab221d1001f2d7947c3622e0fd7c73de4f8f541245ad51da73f24261548bb85')
+        verify(ROOT.parent/'bot-0.47.1-3e70b3db7e/bot', ['.'], '3e70b3db7ed50134ab3f1c69c604fa77f30ac66acbab0090b9d5a5b8b8ec1d3b')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
@@ -290,14 +310,16 @@ def main():
         run('systemctl','is-active','taiko-da2@bot')
         print('Bot 0.47.1 PG active')
         return
-    if sys.argv[1:] != ['viewer','1.28.4'] or json.loads((ROOT/'server/package.json').read_text())['version'] != '1.28.4':
+    if sys.argv[1:] != ['viewer','1.28.5'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.5':
         raise RuntimeError('Unknown release')
     verify(ROOT, ['./server','./public'], VIEWER)
-    for ext in ('socket','service'):
-        run('install','-m644',str(HERE/('taiko-da2-www.'+ext)),'/etc/systemd/system/')
+    for unit in ('taiko-da2-www.socket', 'taiko-da2-www.service',
+                 'taiko-da2-dashboard.socket', 'taiko-da2-dashboard@.service'):
+        run('install','-m644',str(HERE/unit),'/etc/systemd/system/')
     run('systemctl','daemon-reload')
-    run('systemctl','enable','--now','taiko-da2-www.socket')
+    run('systemctl','enable','--now','taiko-da2-www.socket','taiko-da2-dashboard.socket')
     run('curl','--noproxy','*','--unix-socket',SOCKET,'--max-time','10','-fsS','-o','/dev/null','http://'+HOST+'/api/forum/home')
+    prepare_player()
     deploy_patch()
     switch()
     for file in HERE.glob('taiko-da2-https.*'):
