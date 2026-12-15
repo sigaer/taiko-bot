@@ -1,7 +1,5 @@
-"""Only missing (song,difficulty) keys of the pinned model are eligible for simulation."""
-import csv
+"""Simulate absent keys and changed note counts, preserving the original model and inputs."""
 import hashlib
-import io
 import json
 from pathlib import Path
 import subprocess
@@ -9,7 +7,6 @@ import sys
 
 ROOT = Path('/opt/taiko-da2/final-1214')
 ENGINE = Path('/opt/taiko-da2/random-model')
-RUN = 'f7871147-2b02-4316-a7df-3dd104669a0f'
 MODEL = 'ourtaiko-v2-62a3a597'
 NAMES = ['subConstant1','mainConstant','subConstant2','stamina','handspeed','burst','complex','rhythm']
 
@@ -54,74 +51,83 @@ def calculate(rows):
             print('excluded',sid,diff,type(exc).__name__,file=sys.stderr)
 
 
-def query(sql):
-    command = ['runuser','-u','taiko-pg','--','/opt/taiko-pg/16.16/bin/psql','-XwqAt',
-               '-h','/run/taiko-da2-pg','-p','55432','-d','taiko_da2','-U','taiko_db_admin','-v','ON_ERROR_STOP=1']
-    return subprocess.check_output(command,input=sql,text=True,cwd='/')
+def pending():
+    from da2 import runtime
+    import csv
+    import io
+    with runtime.session('catalog', readonly=True) as cur:
+        run = runtime.run_id()
+        cur.execute('SELECT manifest,summary,skipped FROM catalog.random_v2 WHERE run_id=%s', (run,))
+        manifest, raw, skipped = cur.fetchone()
+        if json.loads(bytes(manifest))['model'] != MODEL:
+            raise RuntimeError('unrecognized model')
+        done = {(int(x['id']), x['difficulty']): int(x['totalNotes'])
+                for x in csv.DictReader(io.StringIO(bytes(raw).decode('utf-8-sig')))}
+        for x in csv.DictReader(io.StringIO(bytes(skipped).decode('utf-8-sig'))):
+            done[int(x['id']), x['difficulty']] = None
+        cur.execute("""SELECT song_id,difficulty,result->>'totalNotes' FROM catalog.random_v2_increment
+            WHERE run_id=%s AND model=%s""", (run, MODEL))
+        increments = {(sid, diff): int(notes) for sid, diff, notes in cur}
+        cur.execute("""SELECT to_jsonb(c)||jsonb_build_object('song',i.attributes)
+            FROM catalog.v2_chart c JOIN catalog.item i ON i.run_id=c.run_id AND i.name='song_data.json'
+            AND c.song_id::text=i.attributes->>'id' WHERE c.run_id=%s""", (run,))
+        result = {}
+        for row, in cur:
+            key = row['song_id'],row['difficulty']
+            n = row['total_notes']
+            if n == increments.get(key) or done.get(key, -1) in (n, None):
+                continue
+            result[key] = None if key in result else row
+        return [row for row in result.values() if row]
 
 
-def missing():
-    if query("SELECT system_identifier FROM pg_control_system()").strip()!='7719078179474263129':
-        raise RuntimeError('wrong cluster')
-    sql=f"FROM catalog.random_v2 WHERE run_id='{RUN}'"
-    if query(f"SELECT convert_from(manifest,'UTF8')::json->>'model' {sql}").strip()!=MODEL:
-        raise RuntimeError('unrecognized model')
-    done=set()
-    for name in ['summary','skipped']:
-        raw=query(f"SELECT convert_from({name},'UTF8') {sql}").lstrip('\ufeff')
-        for record in csv.DictReader(io.StringIO(raw)):
-            done.add((int(record['id']),record['difficulty']))
-    if len(done)!=6160:
-        raise RuntimeError('incomplete baseline')
-    rows=query(f"""SELECT (to_jsonb(c)||jsonb_build_object('song',i.attributes))::text
-      FROM catalog.v2_chart c JOIN catalog.item i ON c.run_id=i.run_id AND i.name='song_data.json'
-      AND c.song_id::text=i.attributes->>'id' LEFT JOIN catalog.random_v2_increment a
-      ON (a.run_id,a.song_id,a.difficulty)=(c.run_id,c.song_id,c.difficulty) AND a.model='{MODEL}'
-      WHERE c.run_id='{RUN}' AND a.song_id IS NULL""")
-    pending={}
-    for line in rows.splitlines():
-        row=json.loads(line)
-        key=(row['song_id'],row['difficulty'])
-        if key not in done:
-            pending[key]=None if key in pending else row
-    return {k:v for k,v in pending.items() if v}
+def save():
+    from da2 import runtime
+    saved = 0
+    for line in sys.stdin:
+        with runtime.session('catalog') as cur:
+            cur.execute('SELECT catalog.save_random_chart(%s::jsonb)', (line,))
+            saved += int(cur.fetchone()[0])
+    print(saved)
+
+
+def worker(mode, data=''):
+    command=['systemd-run','--quiet','--wait','--pipe','--collect','-p','User=taiko-worker',
+             '-p','PrivateNetwork=yes','-p','ProtectHome=yes','-p','ProtectSystem=strict',
+             '-p','PrivateTmp=yes','-p','NoNewPrivileges=yes','-p','WorkingDirectory=/tmp',
+             '-p','SupplementaryGroups=taiko-db','-p','EnvironmentFile=/etc/taiko-da2/instance.env',
+             '-p','EnvironmentFile=/etc/taiko-da2/accepted-run.env','-p','EnvironmentFile=/etc/taiko-da2/internal.env',
+             '--setenv=TAIKO_DA2_MODE=production','--setenv=TAIKO_DA2_SERVICE=worker','--setenv=HOST=127.0.0.1',
+             '-p','LoadCredentialEncrypted=da2-worker:/etc/credstore.encrypted/taiko-da2/da2-worker',
+             '/opt/taiko-da2/bot-env/bin/python','-IB',str(Path(__file__).resolve()),mode]
+    return subprocess.check_output(command,input=data,text=True)
 
 
 def publish():
-    pending=missing()
-    print('missing',len(pending))
-    if not pending:
+    rows=json.loads(worker('--pending'))
+    print('charts to simulate',len(rows))
+    if not rows:
         return
-    total=len(pending)
-    if total>64:
-        raise RuntimeError('unexpected batch size')
     command=['systemd-run','--quiet','--wait','--pipe','--collect','-p','User=taiko-viewer',
              '-p','PrivateNetwork=yes','-p','ProtectHome=yes','-p','ProtectSystem=strict',
              '-p','PrivateTmp=yes','-p','NoNewPrivileges=yes','-p','WorkingDirectory=/tmp',
              '/usr/bin/python3','-IB',str(ENGINE/'random_increment.py'),'--compute']
-    raw=subprocess.check_output(command,input=json.dumps(list(pending.values())),text=True)
-    for line in raw.splitlines():
-        item=json.loads(line)
-        sid,diff=item['songId'],item['difficulty']
-        if diff not in ('hard','oni','edit') or type(sid) is not int:
-            raise ValueError('unknown chart')
-        row=pending.pop((sid,diff))
-        if len(item['small'])!=8 or len(item['large'])!=8 or row['total_notes']!=item['totalNotes']:
-            raise ValueError('invalid result')
-        encoded=line.encode().hex()
-        print(sid,diff,row['total_notes'],query(f"""INSERT INTO catalog.random_v2_increment
-            (run_id,model,song_id,difficulty,result) VALUES ('{RUN}','{MODEL}',{int(sid)},'{diff}',
-            convert_from(decode('{encoded}','hex'),'UTF8')::jsonb) ON CONFLICT DO NOTHING
-            RETURNING 'published'""").strip())
-    if '--reload' in sys.argv and len(pending)<total:
+    raw=subprocess.check_output(command,input=json.dumps(rows),text=True)
+    saved=int(worker('--save',raw))
+    print('published',saved)
+    if '--reload' in sys.argv and saved:
         subprocess.run(['systemctl','try-restart','taiko-da2@viewer.service'],check=True)
-    if pending:
+    if len(raw.splitlines())<len(rows):
         raise RuntimeError('unresolved charts')
 
 
 if __name__=='__main__':
     if sys.argv[1:]==['--compute']:
         calculate(json.load(sys.stdin))
+    elif sys.argv[1:]==['--pending']:
+        print(json.dumps(pending()))
+    elif sys.argv[1:]==['--save']:
+        save()
     elif sys.argv[1:] in (['--apply'],['--apply','--reload']):
         publish()
     else:
