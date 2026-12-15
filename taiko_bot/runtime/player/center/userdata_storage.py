@@ -204,38 +204,78 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
         "achievement": count_data,
         "dojo": dojo_data,
     }
-    def _content_hash(value: Dict[str, Any]) -> str:
-        normalized = dict(value)
-        meta = dict(normalized.get("_meta") or {})
-        meta.pop("content_sha256", None)
-        normalized["_meta"] = meta
-        canonical = json.dumps(normalized, ensure_ascii=False, sort_keys=True)
-        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    # Preserve play/crown counters, provenance, options and upstream timestamps.
+    # Only receipt-generation fields can differ on an otherwise identical pull.
+    def business_content(value):
+        meta = {k: v for k, v in (value.get("_meta") or {}).items()
+                if k not in ("ts", "synced_at", "content_sha256")}
+        return {**value, "_meta": meta}
 
-    userdata["_meta"]["content_sha256"] = _content_hash(userdata)
-    payload = json.dumps(userdata, ensure_ascii=False, indent=4)
+    repeated = (store.repository is not None and prev_data is not None and reader.manifest is not None
+                and business_content(prev_data) == business_content(userdata))
+    if repeated:
+        committed = reader.manifest
+    else:
+        def _content_hash(value: Dict[str, Any]) -> str:
+            normalized = dict(value)
+            meta = dict(normalized.get("_meta") or {})
+            meta.pop("content_sha256", None)
+            normalized["_meta"] = meta
+            canonical = json.dumps(normalized, ensure_ascii=False, sort_keys=True)
+            return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
-    def _song_key(song):
-        return (song.get("song_no"), song.get("level"))
+        userdata["_meta"]["content_sha256"] = _content_hash(userdata)
+        payload = json.dumps(userdata, ensure_ascii=False, indent=4)
 
-    def _build_song_map(songs):
-        song_map = {}
-        for s in songs or []:
-            song_map[_song_key(s)] = s
-        return song_map
+        def _song_key(song):
+            return (song.get("song_no"), song.get("level"))
 
-    snapshot_meta = {
-        "full": False,
-        "ts": ts,
-        "source": normalized_source,
-        "source_account": source_account,
-        "merge_topology": merge_topology,
-        "schema_version": 2,
-        "synced_at": now.isoformat(timespec="seconds"),
-    }
-    delta_snapshot: Dict[str, Any] = {"_meta": snapshot_meta}
-    if prev_data and isinstance(prev_data, dict):
-        if not has_full_history(reader):
+        def _build_song_map(songs):
+            song_map = {}
+            for s in songs or []:
+                song_map[_song_key(s)] = s
+            return song_map
+
+        snapshot_meta = {
+            "full": False,
+            "ts": ts,
+            "source": normalized_source,
+            "source_account": source_account,
+            "merge_topology": merge_topology,
+            "schema_version": 2,
+            "synced_at": now.isoformat(timespec="seconds"),
+        }
+        delta_snapshot: Dict[str, Any] = {"_meta": snapshot_meta}
+        if prev_data and isinstance(prev_data, dict):
+            if not has_full_history(reader):
+                delta_snapshot = {
+                    "_meta": {**snapshot_meta, "full": True},
+                    "profile": panel_data,
+                    "achievement": count_data,
+                    "songs": song_list,
+                    "dojo": dojo_data,
+                }
+            else:
+                prev_songs = prev_data.get("songs", [])
+                prev_map = _build_song_map(prev_songs)
+                new_map = _build_song_map(song_list)
+                changed_songs = []
+                for key, new_song in new_map.items():
+                    old_song = prev_map.get(key)
+                    if old_song != new_song:
+                        changed_songs.append(new_song)
+                removed = [key for key in prev_map.keys() if key not in new_map]
+
+                if prev_data.get("profile") != panel_data:
+                    delta_snapshot["profile"] = panel_data
+                if prev_data.get("achievement") != count_data:
+                    delta_snapshot["achievement"] = count_data
+                if prev_data.get("dojo") != dojo_data:
+                    delta_snapshot["dojo"] = dojo_data
+                delta_snapshot["songs"] = changed_songs
+                if removed:
+                    delta_snapshot["songs_removed"] = removed
+        else:
             delta_snapshot = {
                 "_meta": {**snapshot_meta, "full": True},
                 "profile": panel_data,
@@ -243,40 +283,12 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
                 "songs": song_list,
                 "dojo": dojo_data,
             }
-        else:
-            prev_songs = prev_data.get("songs", [])
-            prev_map = _build_song_map(prev_songs)
-            new_map = _build_song_map(song_list)
-            changed_songs = []
-            for key, new_song in new_map.items():
-                old_song = prev_map.get(key)
-                if old_song != new_song:
-                    changed_songs.append(new_song)
-            removed = [key for key in prev_map.keys() if key not in new_map]
 
-            if prev_data.get("profile") != panel_data:
-                delta_snapshot["profile"] = panel_data
-            if prev_data.get("achievement") != count_data:
-                delta_snapshot["achievement"] = count_data
-            if prev_data.get("dojo") != dojo_data:
-                delta_snapshot["dojo"] = dojo_data
-            delta_snapshot["songs"] = changed_songs
-            if removed:
-                delta_snapshot["songs_removed"] = removed
-    else:
-        delta_snapshot = {
-            "_meta": {**snapshot_meta, "full": True},
-            "profile": panel_data,
-            "achievement": count_data,
-            "songs": song_list,
-            "dojo": dojo_data,
-        }
-
-    delta_snapshot["_meta"]["content_sha256"] = _content_hash(delta_snapshot)
-    committed = store.commit({
-        "current": payload.encode("utf-8"),
-        "history/" + history_name: json.dumps(delta_snapshot, ensure_ascii=False, indent=4).encode("utf-8"),
-    })
+        delta_snapshot["_meta"]["content_sha256"] = _content_hash(delta_snapshot)
+        committed = store.commit({
+            "current": payload.encode("utf-8"),
+            "history/" + history_name: json.dumps(delta_snapshot, ensure_ascii=False, indent=4).encode("utf-8"),
+        })
 
     def notify(manifest):
         try:
@@ -294,7 +306,7 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
     # A chart failure must not turn a successfully saved score sync into a retry.
     try:
         from .daily_ability import capture_snapshot
-        capture_snapshot(user_id, song_list, now, userdata_dir=store.root, publication_store=store)
+        capture_snapshot(user_id, song_list, now, userdata_dir=store.root, publication_store=store, repeated=repeated)
     except Exception:
         import logging
         logging.getLogger(__name__).exception("Daily ability capture failed")

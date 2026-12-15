@@ -18,7 +18,7 @@ from taiko_bot.history_adapter import snapshot_name_time
 from taiko_store.publication import PublicationError, _json
 
 from . import events, runtime, score_wakeup
-from .score import _SHANGHAI, _decode
+from .score import COLUMNS, _SHANGHAI, _decode
 from .score_repo import ScoreRepository
 
 
@@ -122,7 +122,11 @@ class PostgresScoreRepository:
             return
         # Acquire the lock before observing a head. A REPEATABLE READ
         # snapshot taken before a blocking SH lock can return a stale head.
-        with runtime.session("score") as owner, ExitStack() as batch:
+        # The Viewer performs exactly one atomic publication. Its proof, locks
+        # and score must commit together, with no second idle lock transaction.
+        with ExitStack() as lease, ExitStack() as batch:
+            single = self.bridge and self.viewer_owner and not shared
+            owner = (batch if single else lease).enter_context(runtime.session("score"))
             lock = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
             owner.execute(
                 "SELECT set_config('lock_timeout',%s,true)",
@@ -133,7 +137,7 @@ class PostgresScoreRepository:
             if shared:
                 owner.execute("SET TRANSACTION READ ONLY")
             self.cursor = (
-                batch.enter_context(runtime.session("score")) if self.bridge and not shared else owner
+                batch.enter_context(runtime.session("score")) if self.bridge and not shared and not single else owner
             )
             try:
                 if self.viewer_owner and not shared:
@@ -206,10 +210,10 @@ class PostgresScoreRepository:
         return dict(revision=revision, sha256=digest, bytes=size, mtime=mtime / 1e9, ctime=ctime / 1e9)
 
     def current_document(self):
-        ref = self.sealed or self.current_metadata()
-        if not ref:
+        doc = ScoreRepository.current_documents(self.cursor, self.run, [self.identity]).get(self.identity)
+        if not doc:
             raise FileNotFoundError("No active current score")
-        return self.document(ref["sha256"])
+        return ScoreRepository.load_current(self.cursor, doc)
 
     def acknowledge(self):
         """Never acknowledge publication to another process before durable commit."""
@@ -339,8 +343,16 @@ class PostgresScoreRepository:
             "INSERT INTO score.material VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
             (*self.scope, "objects/" + digest, digest, stamp, stamp),
         )
-        for table in ("chart_score", "field_value", "merge_input"):
-            insert_rows(self.cursor, "score." + table, self.scope[:2], rows[table])
+        # Resolve the immutable document once. The old insertable views repeat
+        # the same key lookup for each chart and extension field.
+        self.cursor.execute("""SELECT document_id FROM score.document_key
+            WHERE (run_id,partition_key,source_id,digest)=(%s,%s,%s,%s)""", (*self.scope, digest))
+        document_id, = self.cursor.fetchone()
+        for table in ("chart_score", "field_value"):
+            columns = ",".join(COLUMNS[table][2:])
+            execute_values(self.cursor, f"INSERT INTO score.{table}_compact(document_id,{columns}) VALUES %s",
+                           ((document_id, *row[2:]) for row in rows[table]), page_size=500)
+        insert_rows(self.cursor, "score.merge_input", self.scope[:2], rows["merge_input"])
         return meta
 
     def _observe(self, manifest):

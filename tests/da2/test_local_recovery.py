@@ -35,3 +35,21 @@ def test_wal_retention(tmp_path, monkeypatch):
     monkeypatch.setattr(b, 'stored', lambda _: info)
     b.prune(None, info)
     assert set(p.name for p in spool.iterdir()) == set(keep)
+
+
+def test_projection_channel_only_accepts_read_shapes():
+    from da2.ops.read_worker import request
+
+    def read(args, **changes):
+        data = {"run": "r", "pin": "123", "kind": "current", "args": args, **changes}
+        return request(BytesIO(json.dumps(data).encode() + b"\n"), "r", "123")
+
+    for args in [["10001", "title"], ["10001", "songs"], ["10001", "songs", "43"]]:
+        assert read(args)["args"] == args
+    for args in [[], ["a", "write"], ["a", "title", "1"], ["a", "songs", True],
+                 ["../a", "songs"], ["a", "songs", "1", "3"], ["a", "songs", "0"]]:
+        with pytest.raises(ValueError):
+            read(args)
+    for extra in [dict(run="missing"), dict(pin="0"), dict(mode="write"), dict(kind="other")]:
+        with pytest.raises(ValueError):
+            read(["10001", "songs"], **extra)

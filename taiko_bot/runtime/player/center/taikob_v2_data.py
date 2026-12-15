@@ -149,8 +149,8 @@ def load_v2_snapshot(*, force_refresh: bool = False) -> V2DataSnapshot:
     global _retry_after_monotonic, _snapshot, _fallback_revision
 
     if "TAIKO_DA2_RUN_ID" in os.environ:
-        from da2.catalog import read
-        return parse_v2_dataset_csv(read("constants_id_v2.csv"))
+        from da2.catalog import v2_snapshot
+        return v2_snapshot()
     if force_refresh:
         refreshed = _fetch_snapshot()
         with _snapshot_lock:

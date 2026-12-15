@@ -148,6 +148,27 @@ def deletion_evidence(cur, run, base=None):
     return candidates, stats
 
 
+def archive_reference(cursor, run, key, source_id):
+    """Offline verification may inspect legacy and quarantined partitions."""
+    cursor.execute(
+        """SELECT s.kind,o.revision,o.digest,o.mtime_ns,o.ctime_ns
+      FROM score.source s LEFT JOIN score.head h USING(run_id,partition_key,source_id)
+      JOIN score.observation o USING(run_id,partition_key,source_id)
+      WHERE (s.run_id,s.partition_key,s.source_id)=(%s,%s,%s) AND s.current_present
+       AND o.ordinal=0 AND o.logical_name='current'
+       AND ((s.kind='managed' AND h.commit_id=o.revision)
+           OR (s.kind='legacy' AND h.commit_id IS NULL AND o.revision='legacy')
+           OR (s.kind='current_only' AND h.commit_id IS NULL))
+       AND NOT EXISTS(SELECT FROM score.tombstone t WHERE
+            (t.run_id,t.partition_key,t.source_id,t.commit_id,t.logical_name)=
+            (s.run_id,s.partition_key,s.source_id,o.revision,'current')) LIMIT 2""",
+        (run, key, source_id),
+    )
+    rows = cursor.fetchall()
+    if len(rows) > 1:
+        raise ValueError("ambiguous current score")
+    return rows[0] if rows else None
+
 def prove(cur, run, key, identity, *, base=None, blocked=None):
     """Loader-only evidence check. Call under a fixed snapshot or locked partition."""
     if key != "score/" + sha256(identity.encode()).hexdigest():
@@ -169,7 +190,7 @@ def prove(cur, run, key, identity, *, base=None, blocked=None):
         blocked, _ = deletion_evidence(cur, run, base)
     if identity in blocked:
         raise Excluded("deletion_evidence")
-    point = ScoreRepository.current_reference(cur, *scope)
+    point = archive_reference(cur, *scope)
     if point is None:
         raise Excluded("no_active_current")
     kind, revision, digest, _, _ = point

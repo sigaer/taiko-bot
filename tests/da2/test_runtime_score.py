@@ -157,7 +157,11 @@ def test_writers_and_locks(isolated, monkeypatch):
            %s,'runtime',nextval('score.song_lock_id_seq'),42,%s,10,3,1,now(),now())""",
             (run_id(), ID),
         )
-    save_userdata(ID, example(900), source="wahlap")
+    with score_read_view(isolated, ID) as view:
+        first = view.manifest
+    receipts = []
+    save_userdata(ID, example(900), source="wahlap", on_commit=lambda receipt, _: receipts.append(receipt))
+    assert [r["commitId"] for r in receipts] == [first["commitId"]]
     local = sync.read_local_userdata(ID)
     assert local.parsed["songs"][0]["high_score"] == 500
     assert json.loads(local.raw_buffer) == local.parsed
@@ -165,9 +169,28 @@ def test_writers_and_locks(isolated, monkeypatch):
     with score_read_view(isolated, ID) as view:
         assert view.decoded()["songs"][0]["high_score"] == 500
         names = sorted(view.history_names())
-        assert len(names) == 3
+        # The locked pull produced no business change. The explicit local
+        # snapshot below is a separate request for a history checkpoint.
+        assert len(names) == 2
         assert view.document("history/" + names[0])["_meta"]["full"] is True
         assert view.document("history/" + names[-1])["songs"] == []
+
+
+def test_play_count_advances_once_when_pb_unchanged(isolated):
+    from da2.runtime import run_id, session
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_store.reader import score_read_view
+
+    for count in (1, 1, 2, 2):
+        doc = example()
+        doc["songs"][0]["stage_cnt"] = count
+        save_userdata(ID, doc, source="wahlap")
+    with score_read_view(isolated, ID) as view:
+        assert len(view.history_names()) == 2
+        assert view.document()["songs"][0]["stage_cnt"] == 2
+    with session("score", readonly=True) as cur:
+        cur.execute("SELECT count(*) FROM score.outbox WHERE aggregate_id=%s", (f"score/{run_id()}/{ID}",))
+        assert cur.fetchone() == (2,)
 
 
 def test_independent_pipe_writer(isolated):
@@ -817,3 +840,38 @@ def test_trend_retains_frozen_day_after_snapshot_retention(isolated, monkeypatch
         assert b30_history._build_daily_rating_points_from_view(
             ID, snapshots=[], _publication_store=store
         ) == ("ok", [(captured, {"test": 0.5}, 1)])
+
+
+def test_batch_and_single_select_the_same_current_with_alias_and_extensions(isolated):
+    from da2.runtime import run_id, session
+    from da2.score_repo import ScoreRepository as scores
+    from taiko_store import PublicationStore
+
+    doc = example()
+    doc["profile"]["gameCostume"] = {"title": "達人"}
+    doc["songs"] = [
+        {"song_no": "00010", "level": 3, "high_score": 710000, "option_flg": [0, 1, 2, "03"]},
+        {"song_no": 20, "level": 3, "high_score": 990000, "good_cnt": 123, "_manual_override": True},
+        {"song_no": 10, "level": 4, "high_score": 930000, "tone_flg": [4], "ng_cnt": None},
+        {"song_no": 30, "level": 5, "high_score": 900000},
+    ]
+    with PublicationStore(isolated, ID).exclusive() as store:
+        old = store.commit({"current": json.dumps(example()).encode()})
+        receipt = store.commit({"current": json.dumps(doc).encode()})
+    with session("score", readonly=True) as cur:
+        run = run_id()
+        refs = scores.current_documents(cur, run)
+        assert refs == scores.current_documents(cur, run, [ID, ID, "10000002"])
+        assert set(refs) == {ID}
+        ref = refs[ID]
+        assert ref.revision == receipt["commitId"] != old["commitId"]
+        assert scores.load_current(cur, ref) == doc
+        assert scores.current_for_profile(cur, run, ID, title_only=True)["title"] == "達人"
+        opts = dict(song_no=10, aliases={10: 20})
+        row = scores.current_for_profile(cur, run, ID, **opts)
+        assert row["songNo"] == 20 and len(row["songs"]) == 2
+        assert row["songs"][0] == doc["songs"][1]
+        assert row["songs"][1]["tone_flg"] == [4] and row["songs"][1]["ng_cnt"] is None
+        assert scores.current_for_profile(cur, run, "10000002") == {"found": False}
+        with pytest.raises(ValueError):
+            scores.load_current(cur, ref._replace(full_state="delta"))

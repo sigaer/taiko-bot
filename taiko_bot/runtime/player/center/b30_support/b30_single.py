@@ -26,9 +26,10 @@ FONT_TITLE_FALLBACK_PATHS = [
 
 from taiko_bot.public_catalog_cache import rating_resources as _load_rating_resources
 
-def _compute_rating_for_entry(entry, rating_index, const_table):
+def _compute_rating_for_entry(entry, rating_index, const_table, *, duplicate_groups=None):
     return domain_single._compute_rating_for_entry(
-        entry, rating_index, const_table, duplicate_groups=build_duplicate_song_groups()
+        entry, rating_index, const_table,
+        duplicate_groups=build_duplicate_song_groups() if duplicate_groups is None else duplicate_groups,
     )
 
 def build_song_index(song_db: Iterable[Dict[str, Any]]) -> Dict[int, Dict[str, Any]]:

@@ -22,7 +22,7 @@ def revision(path):
 def _json(key):
     from da2 import catalog
     if len(key) == 3:
-        return catalog.read(key[1])
+        return catalog._read(*key)
     return json.loads(Path(key[0]).read_text(encoding='utf-8'))
 
 

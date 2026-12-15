@@ -14,12 +14,12 @@ from .runtime import activate, run_id
 from .runtime_score_import import _checksum
 from .score import COLUMNS
 from .score_repo import ScoreRepository
-from .verify_current import Excluded, deletion_evidence, inventory, prove
+from .verify_current import Excluded, archive_reference, deletion_evidence, inventory, prove
 
 
 def _projection(cur, scope, proof):
     """Match only this source's exact current observation and its typed rows."""
-    ref = ScoreRepository.current_reference(cur, *scope)
+    ref = archive_reference(cur, *scope)
     origin = ref[1]
     rows = {name: [] for name in COLUMNS}
     rows["source"] = [(scope[2], "current_only", True)]
