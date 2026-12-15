@@ -20,3 +20,67 @@ def test_incomplete_catalog_is_not_substituted_for_a_valid_snapshot():
     for invalid in ({}, [], [None], ["untrusted"]):
         prior = {SONGS: [], "taiko_song_database.json": invalid}
         assert "cached_wiki" not in with_wiki_cache(prior, {})
+
+
+def roster(*ids, day=2):
+    from types import SimpleNamespace
+    from taiko_bot.offline.wahlap_catalog import fetch_catalog
+    rows = [dict(id=sid, song_name=f'Song {sid}', type='new', level_4=9) for sid in ids]
+    result = SimpleNamespace(raise_for_status=lambda: None,
+                             json=lambda: {'data': {'total': len(rows), 'list': rows}})
+    return fetch_catalog(lambda *a, **kw: result, headers={}, now=f'2026-01-0{day}T02:00:00Z')
+
+
+def test_refresh_existing_rows_and_keep_manual_fields_and_independent_charts():
+    from da2.catalog_daily import RAW, mainland, maintained_fields
+    raw = [dict(id=1, song_name='former', type='api', level_4=8, level_5=0, shelf_status=0)]
+    current = [dict(raw[0], type='local', bpm='101-150', level_5=10, legacy_ids=[901])]
+    snapshot = roster(901, 2)
+    rows, _ = mainland(current, snapshot)
+    # A supplementary source can still describe a different release.
+    songs = [dict(rows[0], song_name='former', level_4=8), rows[1]]
+    renewed = maintained_fields({SONGS: current, RAW: raw}, rows, songs, snapshot)
+    assert songs[0]['id'] == 1 and songs[0]['song_name'] == 'Song 901'
+    assert songs[0]['level_4'] == 9 and songs[0]['level_5'] == 10
+    assert songs[0]['type'] == 'local' and renewed[0]['type'] == 'new'
+    assert songs[0]['bpm'] == '101-150' and songs[0]['legacy_ids'] == [901]
+    assert songs[1]['id'] == 2
+    assert songs[0]['arcade_availability']['cn']['levels'] == {'4': 9}
+
+
+def test_truncated_success_outage_then_removal_and_return():
+    import pytest
+    from da2.catalog_daily import mainland
+    from taiko_bot.offline.catalog_availability import retain_mainland
+    songs, _ = mainland([], roster(1, 2, 3))
+    with pytest.raises(ValueError, match='Incomplete Wahlap'):
+        mainland(songs, roster(1))
+    cached = [dict(s, shelf_status=1) for s in songs] + [{'id': 99, 'shelf_status': 1}]
+    retain_mainland(cached, songs)
+    cn = cached[0]['arcade_availability']['cn']
+    assert cached[0]['shelf_status'] == 0 and cn['freshness'] == 'cache'
+    assert cn['status'] == 'available' and cn['observed_at'] == roster(1)['observed_at']
+    assert cached[-1]['arcade_availability']['cn']['status'] == 'unknown'
+    removed, _ = mainland(cached, roster(2, 3, day=3))
+    prior = removed[0]['arcade_availability']['cn']
+    assert removed[0]['shelf_status'] == 1 and prior['status'] == 'absent'
+    assert prior['last_seen_at'] == cn['observed_at'] and prior['observed_at'] != prior['last_seen_at']
+    assert 'last_seen_at' not in removed[-1]['arcade_availability']['cn']
+    back, _ = mainland(removed, roster(1, 2, 3, day=4))
+    record = back[0]['arcade_availability']['cn']
+    assert record['status'] == 'available' and record['freshness'] == 'live'
+    assert record['last_seen_at'] == record['observed_at'] and back[0]['shelf_status'] == 0
+
+
+def test_catalog_admits_unrated_charts_but_rejects_duplicate_and_orphan_constants():
+    import pytest
+    from da2.catalog_daily import validate_projection
+    songs = [dict(id=1, level_4=7, level_5=9), dict(id=2, level_3=5)]
+    base = 'id,difficulty\n1,oni\n'
+    validate_projection(songs, songs, base)
+    validate_projection(songs, songs, base + '1,edit\n2,hard\n')
+    for more in ('1,oni\n', '2,edit\n', '17,hard\n'):
+        with pytest.raises(ValueError, match='chart|duplicate'):
+            validate_projection(songs, songs, base + more)
+    with pytest.raises(ValueError, match='identity'):
+        validate_projection(songs, songs[:1], base)

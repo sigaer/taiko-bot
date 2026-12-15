@@ -107,9 +107,8 @@ def _score_context(context, *, rows, sessions, scope, cutoff, now, features, rhy
 
 
 def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, cutoff):
-    from .r3_special_inputs import _dataset
     from taiko_bot.runtime.player.center.recommendation_support import score_calculator, score_estimator
-    from .inputs import stamp
+    from .inputs import v2_dataset
     from .contracts import plain
     rows = [dict(canonicalChartId=c.chart_id,song_id=int(c.chart_id.split(':')[1]),level=c.course,
                  title=c.title,star=c.stars,currentPB=c.current_pb,familyId=c.family,
@@ -123,8 +122,7 @@ def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, c
     ceilings = {key:score_ceiling(meta) for key,meta in metadata.items()}
     for row in rows:
         row['scoreCeiling'] = ceilings.get((row['song_id'],row['level']))
-    path = songs / 'constants_id_v2.csv'
-    dataset = _dataset(path, stamp(path))
+    dataset = v2_dataset(songs / 'constants_id_v2.csv')
     v2 = GroupedV2Session(rows,dataset=dataset,metadata=metadata,ceilings=ceilings,default_ids=families,
                           input_revision=snapshot.fingerprint)
     scope = dict(profile=snapshot.fingerprint,region='CN',catalogRevision=snapshot.catalog_revision,

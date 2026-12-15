@@ -9,7 +9,9 @@ import tempfile
 
 from . import runtime
 from taiko_bot.catalog_identity import canonical_song_id, identity_map
-from taiko_bot.offline.catalog_availability import apply_mainland_snapshot, annotate_availability
+from taiko_bot.offline.catalog_availability import (
+    apply_mainland_snapshot, annotate_availability, chart_levels, retain_mainland,
+)
 from taiko_bot.offline.ourtaiko_catalog import merge_catalog
 
 BASE = Path('/opt/taiko-da2/final-1214/charts')
@@ -32,7 +34,8 @@ def read_catalog():
         cur.execute('SELECT revision FROM catalog.release WHERE run_id=%s', (run,))
         parent, = cur.fetchone()
         cur.execute('SELECT name,original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
-                    (run, [SONGS, RAW, V1, V2, TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json', 'title_wikitable.json']))
+                    (run, [SONGS, RAW, V1, V2, TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json',
+                     'title_wikitable.json', 'title_song_relations.json', 'cn_song_positions.json', 'ourtaiko_charts.json']))
         return parent, {name: bytes(blob).decode('utf-8-sig') if name == V2 else json.loads(bytes(blob))
                         for name, blob in cur}
 
@@ -60,11 +63,18 @@ def isolated(label, compute):
 
 def mainland(current, snapshot):
     from taiko_bot.offline.song_update_task import _merge_wahlap_song_without_roll_metadata
+    from taiko_bot.offline.wahlap_catalog import validate_snapshot
+    validate_snapshot(snapshot)
     aliases = identity_map(current)
     national = [{**row, 'id': canonical_song_id(row['id'], aliases)} for row in snapshot['rows']]
     first = {}
     for song in national:
         first.setdefault(song['id'], song)
+    # A success response with a truncated total can pass all page checks.
+    # Do not use it as evidence that most previously listed songs disappeared.
+    listed = {s['id'] for s in current if str(s.get('shelf_status')) == '0'}
+    if len(listed - first.keys()) > len(listed & first.keys()) or any(not chart_levels(s) for s in national):
+        raise ValueError('Incomplete Wahlap roster or missing course levels')
     songs = []
     for song in current:
         incoming = first.pop(song['id'], None)
@@ -104,7 +114,9 @@ def chart_data(current, rows, charts, inputs, root, paths):
     if report['redirects']:
         raise ValueError('catalog identity redirects require a corresponding PG history migration')
     snapshot = inputs.get('wahlap')
-    if snapshot and wiki:
+    if snapshot is None:
+        retain_mainland(result, current)
+    if wiki:
         evidence = dict(freshness='live', observed_at=datetime.now(timezone.utc).isoformat(), cache_mtime=None)
         if not inputs.get('wiki'):
             evidence = dict(freshness='cache', observed_at=None, cache_mtime=inputs.get('wiki_observed_at'))
@@ -157,52 +169,93 @@ def with_wiki_cache(previous, inputs):
     return inputs
 
 
+def maintained_fields(previous, rows, songs, snapshot):
+    """Keep local corrections and record the actual upstream value for the next refresh."""
+    from taiko_bot.regional_progress import valid_star
+    raw_by_id = {s['id']: s for s in previous[RAW]}
+    maintained = {s['id']: s for s in previous[SONGS]}
+    fresh = {s['id']: s for s in rows}
+    raw = []
+    for song in songs:
+        sid = song['id']
+        old, old_raw = maintained.get(sid, {}), raw_by_id.get(sid, {})
+        incoming = fresh.get(sid, song)
+        national = snapshot and str(incoming.get('shelf_status')) == '0'
+        source = deepcopy(incoming if national or not old_raw else old_raw)
+        source['shelf_status'] = song['shelf_status']
+        source['arcade_availability'] = song['arcade_availability']
+        for key in ('song_name', 'song_name_jp', 'subtitle', 'type', 'bpm', 'tag', 'artists'):
+            if key in old_raw and key in old and old_raw[key] != old[key]:
+                song[key] = old[key]
+            elif national and key in incoming and incoming[key] != old_raw.get(key):
+                song[key] = incoming[key]
+        for index in range(1, 6):
+            key = f'level_{index}'
+            source.setdefault(key, '-')
+            # Wiki/TJA can cover additional courses and revisions. Only carry a
+            # change to an existing matching course through from the CN API.
+            level = valid_star(source[key])
+            if national and level and level != valid_star(old_raw.get(key)):
+                if not old or valid_star(old.get(key)) == valid_star(old_raw.get(key)):
+                    song[key] = level
+        raw.append(source)
+    return raw
+
+
+def validate_projection(previous, songs, constants_csv):
+    """A course may lack a constant. A constant must identify exactly one course."""
+    from taiko_bot.offline.catalog_constants import DIFFICULTIES
+    by_id = {int(row['id']): chart_levels(row) for row in songs}
+    if (len(by_id) != len(songs) or any(int(s['id']) not in by_id for s in previous)
+            or identity_map(songs) != identity_map(previous)):
+        raise ValueError('Ambiguous or reassigned song identity')
+    seen = set()
+    for row in csv.DictReader(io.StringIO(constants_csv)):
+        sid = int(row['id'])
+        level = DIFFICULTIES.get(row['difficulty'])
+        if not level or str(level) not in by_id.get(sid, {}) or (sid, level) in seen:
+            raise ValueError('Missing chart or duplicate V2 constant')
+        seen.add((sid, level))
+    if not seen:
+        raise ValueError('Empty V2 chart catalog')
+
+
 def update_songs(previous, inputs, charts, documents):
     from taiko_bot.offline import song_update_task as task
     from taiko_bot.offline.song_positions import position_snapshot
     current = previous[SONGS]
     inputs = with_wiki_cache(previous, inputs)
-    if 'wahlap' in inputs:
-        rows, national = mainland(current, inputs['wahlap'])
+    snapshot = inputs.get('wahlap')
+    observation = isolated('Wahlap', lambda: mainland(current, snapshot)) if snapshot else None
+    if observation:
+        rows, national = observation
         if 'pages' in inputs:
             positions = isolated('positions', lambda: position_snapshot(national, official_pages=inputs['pages']))
             if positions:
                 documents['cn_song_positions.json'] = positions[0]
                 print('positions:', len(positions[2]), '/', len(positions[1]))
     else:
+        inputs = dict(inputs, wahlap=None)
         rows = deepcopy(current)
+        retain_mainland(rows, current)
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         (root / 'assets/catalog_sources').mkdir(parents=True)
         (root / 'assets/catalog_sources/ourtaiko').symlink_to(BASE / 'ourtaiko')
         songs, mapping = chart_data(current, rows, charts, inputs, root, previous[MAPPING])
+        raw = maintained_fields(previous, rows, songs, inputs.get('wahlap'))
         payload = deepcopy(previous[PARAMETERS])
 
         def calculate():
             content = constants(songs, previous[V2], root, mapping, payload)
-            documents[PARAMETERS] = payload
+            if any(value != previous[PARAMETERS].get(key) for key, value in payload.items() if key != 'generatedAt'):
+                documents[PARAMETERS] = payload
             return content
 
         v2 = isolated('V2', calculate)
         if v2:
             documents[V2] = v2
-    # Preserve manual changes to maintained fields, including edits between two
-    # official refreshes. Keep the API fields separately for the next comparison.
-    raw_by_id = {s['id']: s for s in previous[RAW]}
-    maintained = {s['id']: s for s in current}
-    fresh = {s['id']: s for s in rows}
-    raw = []
-    for song in songs:
-        sid = song['id']
-        old, old_raw = maintained.get(sid, {}), raw_by_id.get(sid, {})
-        raw_song = deepcopy(fresh.get(sid, song))
-        for key, value in old.items():
-            if key in old_raw and old_raw[key] != value and key in ('song_name', 'song_name_jp', 'subtitle', 'type', 'bpm', 'tag', 'artists'):
-                song[key] = value
-                raw_song[key] = old_raw[key]
-        for index in range(1, 6):
-            raw_song.setdefault(f'level_{index}', '-')
-        raw.append(raw_song)
+    validate_projection(current, songs, documents.get(V2, previous[V2]))
     documents.update({SONGS: songs, RAW: raw, 'ourtaiko_charts.json': charts})
     mapping.update({int(s['id']): s['tja_path'] for s in songs
                     if s.get('tja_path') and s.get('resource_source') != 'ourtaiko'})
@@ -217,7 +270,7 @@ def update_songs(previous, inputs, charts, documents):
         print('Pattern index:', patterns[1]['matched_song_count'], 'retained:',
               len(patterns[1]['retained_song_ids']), 'unmatched:', len(patterns[1]['skipped_song_ids']))
     print('songs:', len(songs), 'available:', sum(int(s['shelf_status']) == 0 for s in songs))
-    rating = previous[V1]
+    rating = deepcopy(previous[V1])
     changed = task._fill_missing_rating_song_ids(rating['songs'], songs)
     changed += task._refresh_rating_song_local_metadata(rating['songs'], songs)
     if changed:
@@ -234,4 +287,9 @@ def publish(inputs, charts):
         if relations:
             documents.update({TITLES: titles, 'title_song_relations.json': relations})
             print('titles:', len(inputs['titles']))
-    write_catalog(parent, documents)
+    # Skip unchanged large datasets instead of rewriting their rows and history.
+    changed = {name: value for name, value in documents.items() if value != previous.get(name)}
+    # PG compares the ID order of the maintained catalog and its raw input.
+    if SONGS in changed or RAW in changed:
+        changed.update({SONGS: documents[SONGS], RAW: documents[RAW]})
+    write_catalog(parent, changed)

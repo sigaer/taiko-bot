@@ -30,7 +30,7 @@ def parse_dojo_song_reference(text: str) -> tuple[str, str, int] | None:
     return '20' + match['year'], grade, order
 
 
-def query_dojo_song(reference: tuple[str, str, int], songs_dir: Path, song_index):
+def query_dojo_song(reference: tuple[str, str, int], songs_dir: Path, song_index, legacy=None):
     year, grade_name, order = reference
     filename = (f'grade_dojo_nijiiro_{year}_simple.json' if year in {'2025', '2026'}
                 else 'grade_dojo_nijiiro_history_simple.json')
@@ -55,6 +55,8 @@ def query_dojo_song(reference: tuple[str, str, int], songs_dir: Path, song_index
             break
         # The client index already excludes hidden songs. Never resolve missing
         # or unavailable entries through fuzzy title/alias matching.
+        if legacy and sid not in song_index.id_to_title:
+            sid = legacy.get(sid, sid)
         if sid > 0 and not song.get('unavailable') and sid in song_index.id_to_title:
             return [[sid, song_index.id_to_title[sid]]], 'exact_id'
         break

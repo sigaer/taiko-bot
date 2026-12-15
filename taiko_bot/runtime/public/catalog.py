@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from types import MappingProxyType
 import hashlib
 import json
 import logging
@@ -19,6 +20,8 @@ from time import monotonic
 
 from taiko_application.query import SongQueryContext, query_music
 from taiko_application.query.song_index import SongIndex, build_song_index
+from taiko_application.query.song_matching import normalize_song_query
+from taiko_bot.catalog_identity import identity_map
 
 _logger = logging.getLogger(__name__)
 
@@ -33,8 +36,17 @@ class CatalogSnapshot:
     revision: str
     signatures: tuple
     index: SongIndex
+    legacy: MappingProxyType
+    aliases: MappingProxyType
+
+    def song_id(self, value):
+        sid = int(value)
+        return self.legacy.get(sid, sid)
 
     def query(self, text, similarity, **options):
+        token = normalize_song_query(text or '').removeprefix('id')
+        if token.isdecimal() and int(token) in self.legacy:
+            text = f'id{self.song_id(token)}'
         return query_music(SongQueryContext(songs=(), aliases=(), groups_by_id={},
             groups_by_title={}, similarity=similarity, query=text, index=self.index, **options))
 
@@ -47,21 +59,35 @@ def dataset(path):
 
 
 def _signature(path):
-    from da2 import catalog
-    if catalog.enabled(path):
-        return catalog.stamp(path)
     st = path.stat()
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
-def _read(path):
-    # Keep only the two public JSON payloads temporarily, never private files.
-    from da2 import catalog
-    if catalog.enabled(path):
-        data = json.dumps(catalog.read(path), ensure_ascii=False).encode()
-    else:
-        data = path.read_bytes()
-    return data, hashlib.sha256(data).hexdigest()
+def _search_snapshot(key, revision, signature, songs, aliases, profile):
+    _validate(songs, aliases)
+    if profile == 'client':
+        from sakura_taiko_core.chart.visibility import is_song_publicly_visible, normalize_song_id
+        songs = [row for row in songs if is_song_publicly_visible(row)]
+        visible_ids = {normalize_song_id(row.get('id')) for row in songs}
+        visible_ids.discard(None)
+        aliases = [row for row in aliases if normalize_song_id(row.get('id')) in visible_ids]
+    legacy = identity_map(songs) if profile == 'center' else {}
+    # Aliases can still be filed under a former ID. Fold their targets, not
+    # their spelling. Ambiguous aliases retain all distinct candidate songs.
+    lookup, aligned = {}, []
+    for row in aliases:
+        raw = str(row.get('id', ''))
+        if not raw.isdecimal():
+            aligned.append(row)
+            continue
+        sid = legacy.get(int(raw), int(raw))
+        aligned.append({**row, 'id': sid} if sid != int(raw) else row)
+        title, values = lookup.get(sid, ('', ()))
+        values = tuple(dict.fromkeys((*values, *(row.get('aliases') or ()))))
+        lookup[sid] = (title or row.get('song_name_jp') or '', values)
+    index = build_song_index(songs, aligned, collapse_versions=profile == 'center')
+    return CatalogSnapshot(key, revision, signature, index, MappingProxyType(legacy),
+                           MappingProxyType(lookup))
 
 
 def _validate(songs, aliases):
@@ -98,7 +124,11 @@ class CatalogStore:
     def get(self, songs_path, aliases_path, profile):
         paths = Path(songs_path), Path(aliases_path)
         from da2 import catalog
-        file_backed = not any(catalog.enabled(path) for path in paths)
+        file_backed = not catalog.run_id()
+
+        def signatures():
+            return tuple(_signature(path) for path in paths) if file_backed else catalog.stamps(paths)
+
         key = (*paths, profile)
         # Serialize reads/rebuilds; no reader can observe half of a replacement.
         with self._lock:
@@ -106,42 +136,30 @@ class CatalogStore:
             old = self._snapshot if self._snapshot and self._snapshot.key == key else None
             signature = None
             try:
-                signature = tuple(_signature(path) for path in paths)
-                if old and old.signatures == signature and now < self._verify_after:
+                signature = signatures()
+                if old and old.signatures == signature and (not file_backed or now < self._verify_after):
                     return old
                 if file_backed and old and self._failed == (key, signature) and now < self._verify_after:
                     return old
                 for _ in range(2):
-                    song_bytes, songs_hash = _read(paths[0])
-                    alias_bytes, aliases_hash = _read(paths[1])
-                    revision = hashlib.sha256(f'{profile}:{songs_hash}:{aliases_hash}'.encode()).hexdigest()
+                    if file_backed:
+                        data = [path.read_bytes() for path in paths]
+                        hashes = [hashlib.sha256(payload).hexdigest() for payload in data]
+                    else:
+                        hashes = [stamp[-1] for stamp in signature]
+                    revision = hashlib.sha256(f'{profile}:{hashes[0]}:{hashes[1]}'.encode()).hexdigest()
                     if old and old.revision == revision:
-                        after = tuple(_signature(path) for path in paths)
-                        if after == signature:
-                            snapshot = old if old.signatures == after else CatalogSnapshot(key, revision, after, old.index)
-                            self._snapshot = snapshot
-                            self._verify_after = now + 30.0
-                            self._failed = None
-                            return snapshot
-                        signature = after
-                        continue
-                    songs, aliases = json.loads(song_bytes), json.loads(alias_bytes)
-                    del song_bytes, alias_bytes
-                    _validate(songs, aliases)
-                    if profile == 'client':
-                        from sakura_taiko_core.chart.visibility import is_song_publicly_visible, normalize_song_id
-                        songs = [row for row in songs if is_song_publicly_visible(row)]
-                        visible_ids = {normalize_song_id(row.get('id')) for row in songs}
-                        visible_ids.discard(None)
-                        aliases = [row for row in aliases if normalize_song_id(row.get('id')) in visible_ids]
-                    index = build_song_index(songs, aliases, collapse_versions=profile == 'center')
-                    after = tuple(_signature(path) for path in paths)
+                        snapshot = old if old.signatures == signature else replace(old, signatures=signature)
+                    else:
+                        songs, aliases = map(json.loads, data) if file_backed else map(catalog.read, paths)
+                        snapshot = _search_snapshot(key, revision, signature, songs, aliases, profile)
+                    after = signatures()
                     if after == signature:
-                        snapshot = CatalogSnapshot(key, revision, after, index)
                         self._snapshot = snapshot
                         self._failed = None
                         self._verify_after = now + 30.0
-                        self.loads += 1
+                        if not old or old.revision != revision:
+                            self.loads += 1
                         return snapshot
                     signature = after
                 raise CatalogChangedError('song catalogs changed during preparation')

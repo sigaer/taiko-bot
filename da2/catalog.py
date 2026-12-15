@@ -117,6 +117,16 @@ def aliases():
         return dict(cur.fetchall())
 
 
+def stamps(paths):
+    """Read both parts of the public search index in one statement."""
+    run = run_id()
+    names = [Path(path).name for path in paths]
+    with session("catalog", readonly=True) as cur:
+        cur.execute("SELECT name,digest FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)", (run, names))
+        hashes = dict(cur.fetchall())
+    return tuple((run, name, hashes[name]) for name in names)
+
+
 def stamp(path):
     name = Path(path).name
     with session("catalog", readonly=True) as cur:
@@ -213,6 +223,20 @@ def _v2_snapshot(run, name, digest):
 
 def read(path):
     return _read(*stamp(path))
+
+
+def song(song_id):
+    """Resolve numeric aliases without materializing the search index or the entire catalog."""
+    run = run_id()
+    with session("catalog", readonly=True) as cur:
+        cur.execute("""SELECT attributes FROM catalog.item WHERE run_id=%s AND name='song_data.json'
+                         AND song_id=coalesce((SELECT current_id FROM catalog.song_alias
+                           WHERE run_id=%s AND legacy_id=%s),%s)::text LIMIT 2""",
+                    (run, run, int(song_id), int(song_id)))
+        rows = cur.fetchall()
+        if len(rows) > 1:
+            raise ValueError("Ambiguous song ID")
+        return rows[0][0] if rows else None
 
 
 def songs():

@@ -3,20 +3,13 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
-from .inputs import read_constants
 from statistics import median
 
-from sakura_taiko_core.parser.v2_dataset import parse_v2_dataset_csv
 from sakura_taiko_core.score.v2 import compute_all_v2_from_userdata_records
 
 from .crown import _count
-from .inputs import read, stamp
+from .inputs import read, v2_dataset
 from .specialist_p2_profile import PROFILE
-
-
-@lru_cache(maxsize=2)
-def _dataset(path, file_stamp):
-    return parse_v2_dataset_csv(read_constants(path), loaded_at_monotonic=0)
 
 
 @lru_cache(maxsize=2)
@@ -42,8 +35,7 @@ class Inputs:
 
 
 def prepare(current, songs, index, families, ambiguous):
-    path = Path(songs) / 'constants_id_v2.csv'
-    dataset = _dataset(path, stamp(path))
+    dataset = v2_dataset(Path(songs) / 'constants_id_v2.csv')
     observed, records = set(), {}
     available = {(r['song'], r['course']) for cid, r in index.items()
                  if cid not in ambiguous and bound(r)}

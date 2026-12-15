@@ -8,7 +8,14 @@ from sakura_taiko_core.rating import v1 as core_v1, v2 as core_v2
 
 
 @pytest.fixture(autouse=True)
-def clear_v2_song_cache():
+def clear_v2_song_cache(tmp_path, monkeypatch):
+    # This client-side CSV fixture has no installed song pack. Exercise the
+    # real identity reader on an independent catalog, even on the center host.
+    path = tmp_path / 'song_data.json'
+    path.write_text('[{"id":100,"song_name":"Test Song"}]', encoding="utf-8")
+    domain = taikob_v2._domain
+    groups = domain._group_cache
+    monkeypatch.setattr(domain, '_group_cache', lambda: groups(path))
     taikob_v2._load_v2_song_map.cache_clear()
     yield
     taikob_v2._load_v2_song_map.cache_clear()

@@ -401,3 +401,17 @@ def test_real_catalog_differential(profile):
     compare_queries(songs, aliases, profile, ['waruloo', 'warulooo', 'waruioo', '毒loca', '毒ＬＯＣＡ',
                     'さいたま２０００', 'ｉｄ６４９', 'ｐｏｉｓｏｎ　ｃａｎｄｙ', '哥', '歌', '幽宣',
                     'night of knigts', 'zxqvjkzz', '里彁', '鬼千本桜'])
+
+
+def test_center_legacy_lookup_shares_one_song_and_preserves_ambiguous_aliases(host):
+    catalog, provider, _, publish, _ = host
+    publish([dict(id=7, song_name_jp='Alpha', legacy_ids=[901]), dict(id=8, song_name_jp='Beta')],
+            [dict(id=901, aliases=['first', 'both']), dict(id=7, aliases=['second']),
+             dict(id=8, aliases=['both'])])
+    for name in ('901', 'ID901', 'ＩＤ ９０１'):
+        assert provider.query_with_mode(name) == ([[7, 'Alpha']], 'exact_id')
+    assert provider.query_with_mode('first')[0] == [[7, 'Alpha']]
+    assert provider.query_with_mode('both')[0] == [[7, 'Alpha'], [8, 'Beta']]
+    assert provider.brief(901) == provider.brief(7)
+    assert provider.aliases(901)[1] == provider.aliases(7)[1] == ['first', 'both', 'second']
+    assert catalog._store.loads == 1

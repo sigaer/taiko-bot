@@ -8,6 +8,20 @@ from .acceptance import digest
 from .bot import PUBLIC_FILES, catalog_stamp
 
 
+def v2_dataset(path):
+    """Use the same published charts as Rating, including the same ignored IDs."""
+    from da2 import catalog
+    if catalog.run_id():
+        return catalog.v2_snapshot()
+    return _offline_v2(path, stamp(path))
+
+
+@lru_cache(maxsize=2)
+def _offline_v2(path, file_stamp):
+    from sakura_taiko_core.parser.v2_dataset import parse_v2_dataset_csv
+    return parse_v2_dataset_csv(read_constants(path), loaded_at_monotonic=0)
+
+
 def read_constants(path):
     from da2 import catalog
     if catalog.enabled(path):
