@@ -13,7 +13,7 @@ BUDGET = {
     "bot": (16, ("score", "principal", "growth", "catalog", "portfolio", "compute", "control")),
     "viewer": (32, ("identity", "product", "annual", "catalog", "community", "ugc", "admin", "control")),
     "worker": (12, ("compute", "catalog", "portfolio", "growth", "score")),
-    "sync": (8, ("principal", "score", "control")),
+    "sync": (8, ("principal", "score", "control", "catalog")),
     "timer": (4, ("control", "growth", "score", "portfolio")),
 }
 RESERVE = 20

@@ -1,5 +1,6 @@
 """Owner-authorized sync to PostgreSQL. Viewer owns receipts, cooldown and log."""
 
+import os
 import re
 from contextlib import contextmanager
 from uuid import NAMESPACE_URL, uuid5
@@ -33,6 +34,8 @@ def dispatch(request, binding, digest, root):
     if any(key not in targets or targets[key].kind != "local" for key in ids):
         raise service.AccountSyncError(400, "invalid_targets", "同步目标无效。")
     request_id = request["requestId"]
+    if os.environ.get("TAIKO_VIEWER_ACCOUNT_WORKER") == "1" and not request.get("credential"):
+        raise service.AccountSyncError(403, "owner_required", "账号归属无效。")
     store = PublicationStore(root, binding.taiko_id)
     if request.get("credential"):
         store.repository.viewer_owner = request
@@ -48,13 +51,19 @@ def dispatch(request, binding, digest, root):
         except RequestConflict:
             raise service.AccountSyncError(409, "request_conflict", "同步请求已处理或结果待核对。") from None
         success = sum(bool(result["ok"]) for result in results)
-        return {
+        result = {
             "status": "success" if success == len(ids) else "partial" if success else "failed",
             "targetIdsJson": service._json(ids),
             "resultsJson": service._json(results),
             "originalBytes": len(data.raw_buffer),
             "compressedBytes": len(data.compressed_buffer),
         }
+        if request.get("credential"):
+            from psycopg2.extras import Json
+            cursor.execute("SELECT product.commit_sync(%s,%s,%s,%s,%s)",
+                           (request_id, digest, request["userId"], binding.taiko_id, Json(result)))
+            return cursor.fetchone()[0]
+        return result
 
 
 class RequestConflict(Exception):
