@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import time
-from uuid import uuid4
 
 from . import runtime
 
@@ -83,16 +82,6 @@ def begin(repo):
     from .runtime_score_binding import authorize_native
     authorize_native(repo.store, repo.wahlap_actor)
     repo._check_access(True)
-    baseline = repo.sealed
     repo.cursor.execute("SELECT score.admit_wahlap(%s,%s)", (repo.wahlap_actor, repo.identity))
     kind, = repo.cursor.fetchone()
-    if kind == "new":
-        repo.adopt()
-    elif kind == "current_only":
-        if not baseline:
-            raise ValueError("missing sealed baseline")
-        repo.sealed = None
-        repo.append(dict(schema=1, identity=repo.identity, sequence=0, commitId=uuid4().hex,
-                         files={"current": {k: baseline[k] for k in ("sha256", "bytes")}},
-                         fileMtimes={"current": baseline["mtime"]},
-                         fileCtimes={"current": baseline["ctime"]}), None)
+    repo.activate(kind)

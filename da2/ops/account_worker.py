@@ -26,22 +26,12 @@ def authorize(cur, request, admit=False):
 
 def start_write(repo, request):
     repo._check_access(True)
-    baseline = repo.sealed
     if "manual" in request:
         from da2 import manual
         kind = manual.begin(repo, request)
     else:
         kind = authorize(repo.cursor, request, True)
-    if kind == "new":
-        repo.adopt()
-    elif kind == "current_only":
-        if not baseline:
-            raise ValueError("missing baseline")
-        from uuid import uuid4
-        repo.sealed = None
-        repo.append(dict(schema=1, identity=repo.identity, sequence=0, commitId=uuid4().hex,
-                         files={"current": {k: baseline[k] for k in ("sha256", "bytes")}},
-                         fileMtimes={"current": baseline["mtime"]}, fileCtimes={"current": baseline["ctime"]}), None)
+    repo.activate(kind)
 
 
 def lock_charts(repo, charts):

@@ -64,6 +64,7 @@ class PostgresScoreRepository:
         self.viewer_owner = None
         self.proxy_actor = None
         self.hiroba_actor = None
+        self.merged_owner = None
         self.sealed = None
         self.deleted = False
 
@@ -94,6 +95,9 @@ class PostgresScoreRepository:
                     start_write(self, self.viewer_owner)
                 elif self.proxy_actor and not shared:
                     from .proxy_scores import begin
+                    begin(self)
+                elif self.merged_owner and not shared:
+                    from .merged import begin
                     begin(self)
                 elif self.hiroba_actor and not shared:
                     from .hiroba import begin
@@ -235,6 +239,22 @@ class PostgresScoreRepository:
 
     def document(self, digest):
         return ScoreRepository.document(self.cursor, *self.scope, digest)
+
+    def activate(self, origin):
+        """Initialize a PG journal only after the channel has authorized this origin."""
+        if origin == "managed":
+            return
+        if origin == "new":
+            self.adopt()
+            return
+        if origin != "current_only" or not self.sealed:
+            raise PublicationError("Missing authorized score baseline")
+        baseline, self.sealed = self.sealed, None
+        self.append(dict(
+            schema=1, identity=self.identity, sequence=0, commitId=uuid4().hex,
+            files={"current": {k: baseline[k] for k in ("sha256", "bytes")}},
+            fileMtimes={"current": baseline["mtime"]}, fileCtimes={"current": baseline["ctime"]},
+        ), None)
 
     def adopt(self):
         # A brand-new source has an empty genesis, never an implicit import from the old tree.

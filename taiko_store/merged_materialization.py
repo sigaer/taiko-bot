@@ -55,7 +55,7 @@ def materialize(root, identity_key, ids, profile_id, virtual_id, *, on_current=N
             missing, currents, total = [], {}, 0
             for slot, identity in enumerate(ids, 1):
                 view = views[identity]
-                if view.current_only is not None:
+                if view.current_only is not None and view.manifest is None:
                     raise PublicationError("Merged sources require complete publications")
                 if view.manifest is not None:
                     # Incremental materialization reads current objects only.
@@ -82,6 +82,8 @@ def materialize(root, identity_key, ids, profile_id, virtual_id, *, on_current=N
             dependency_hash = hashlib.sha256(json.dumps(dependency, sort_keys=True,
                 separators=(",", ":")).encode()).hexdigest()
             store = PublicationStore(root, virtual_id, max_file_bytes=MAX_BYTES)
+            if store.repository is not None:
+                store.repository.merged_owner = (identity_key, tuple(ids), profile_id)
             with store.exclusive():
                 previous = store.view()
                 if store.repository is None and previous is None and (root / (virtual_id + "data.json")).exists():
@@ -100,7 +102,7 @@ def materialize(root, identity_key, ids, profile_id, virtual_id, *, on_current=N
                 incremental = (isinstance(old, dict)
                     and isinstance(old.get("_meta"), dict)
                     and sorted(old["_meta"].get("merge_topology") or []) == sorted(ids)
-                    and any(key.startswith("history/") for key in previous["files"]))
+                    and bool(store.reader().history_names()))
                 staged = {}
                 if incremental:
                     if _comparable(old) != _comparable(merged):

@@ -3,7 +3,6 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from uuid import uuid4
 
 from . import runtime
 from .ops.hiroba_vault import transform
@@ -87,18 +86,9 @@ def bind(actor, identities, email, encrypted):
 def begin(repo):
     actor, current_only = repo.hiroba_actor
     repo._check_access(True)
-    baseline = repo.sealed
     repo.cursor.execute("SELECT score.admit_hiroba(%s,%s,%s)", (actor, repo.identity, current_only))
     kind, = repo.cursor.fetchone()
-    if kind == "new":
-        repo.adopt()
-    elif kind == "current_only":
-        if not baseline:
-            raise ValueError("Missing Hiroba baseline")
-        repo.sealed = None
-        repo.append(dict(schema=1, identity=repo.identity, sequence=0, commitId=uuid4().hex,
-                         files={"current": {k: baseline[k] for k in ("sha256", "bytes")}},
-                         fileMtimes={"current": baseline["mtime"]}, fileCtimes={"current": baseline["ctime"]}), None)
+    repo.activate(kind)
 
 
 def _authorization(actor, identity, current_only):
