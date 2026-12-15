@@ -12,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.17-pg-293ed0eb61'
-PATCH_HASH = '293ed0eb61d1cbf306cc9c2c01c776b414bb5db88dfd56c5f123eb744ae69849'
+PATCH = ROOT.parent / 'viewer-1.28.18-pg-8e3900aa6c'
+PATCH_HASH = '8e3900aa6c4342392ba9a01063b9a5b96195a1ce2010b801d2978689acf28343'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -291,7 +291,7 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-a322fb1aef/bot', ['.'], 'a322fb1aef758942ed70c33cec977a9b3014c61d23c63e67f73aff554ca6598a')
+        verify(ROOT.parent/'bot-0.47.1-11d7b8551d/bot', ['.'], '11d7b8551dac709fa946634847c480a973aa496af1caafa20131df3bb01e1ae7')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
@@ -341,7 +341,7 @@ def main():
         run('systemctl','is-active','taiko-da2@bot')
         print('Bot 0.47.1 PG active')
         return
-    if sys.argv[1:] != ['viewer','1.28.17'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.17':
+    if sys.argv[1:] != ['viewer','1.28.18'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.18':
         raise RuntimeError('Unknown release')
     verify(ROOT, ['./server','./public'], VIEWER)
     for unit in ('taiko-da2-www.socket', 'taiko-da2-www.service',
