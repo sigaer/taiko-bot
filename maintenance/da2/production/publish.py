@@ -12,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.9-pg-127cdd126a'
-PATCH_HASH = '127cdd126a96e8201fc973e37470d33360351ada552e1eca8896913f8d87e093'
+PATCH = ROOT.parent / 'viewer-1.28.12-pg-5ec9ccb5e0'
+PATCH_HASH = '5ec9ccb5e0a149751118f61eb345f002691708fb3b1ba00fbadbe704e0c90b66'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -317,7 +317,7 @@ def main():
         run('systemctl','is-active','taiko-da2@bot')
         print('Bot 0.47.1 PG active')
         return
-    if sys.argv[1:] != ['viewer','1.28.9'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.9':
+    if sys.argv[1:] != ['viewer','1.28.12'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.12':
         raise RuntimeError('Unknown release')
     verify(ROOT, ['./server','./public'], VIEWER)
     for unit in ('taiko-da2-www.socket', 'taiko-da2-www.service',
