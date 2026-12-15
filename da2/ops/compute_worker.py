@@ -68,6 +68,9 @@ def compute(kind, args):
     if not isinstance(args, list) or not all(isinstance(v, str) and len(v) <= 256 for v in args):
         raise ValueError("invalid arguments")
     with redirect_stdout(io.StringIO()):
+        if kind == "chart":
+            from .viewer_charts import render_chart
+            return render_chart(args)
         if kind == "progress":
             return render(args)
         if kind == "portfolio":

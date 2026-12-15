@@ -20,6 +20,9 @@ SONG_DATA_PATH = BASE / "songs" / "song_data.json"
 @lru_cache(maxsize=4)
 def _load_song_data_mtime(path_str: str) -> Tuple[int, List[Dict[str, Any]]]:
     path = Path(path_str)
+    from da2 import catalog
+    if catalog.enabled(path):
+        return 0, catalog.read(path)
     mtime_ns = path.stat().st_mtime_ns
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, list):

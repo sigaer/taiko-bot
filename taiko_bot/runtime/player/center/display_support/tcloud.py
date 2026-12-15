@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 
-from functools import lru_cache
 
 from io import BytesIO
 
@@ -31,10 +30,13 @@ def _resolve_font_path() -> str | None:
             return path
     return None
 
-@lru_cache(maxsize=1)
 def _load_song_name_map() -> Dict[int, str]:
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
-        data = json.load(f)
+    from da2 import catalog
+    if catalog.enabled(SONG_DATA_PATH):
+        data = catalog.songs()
+    else:
+        with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
+            data = json.load(f)
     name_map: Dict[int, str] = {}
     if not isinstance(data, list):
         return name_map

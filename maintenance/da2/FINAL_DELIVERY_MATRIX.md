@@ -12,6 +12,10 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |成绩|当前成绩与历史回放|B production/recover_history.py、da2/score_history.py、taiko_store/reader.py|Bot、Viewer 读服务|PG score.history_snapshot、history_recovery、当前成绩|固定 1499 个来源，1283 个标记全量、208 个旧式全量。1491 个重放与原当前逐谱面相等，含 577 个旧链异常|无，原件与可展示数量分列|DA2-HISTORY-EVIDENCE.zip 中 per-source.csv、final.log、batch.log|PASS|
 |成绩|历史缺口隔离|B production/history.sql|Bot、Viewer 读服务|PG score.history_recovery|8 个仅当前，1 份未来增量单列。2 个标识不可寻址且无绑定，未并入账号|缺少原始基线或确认身份，维持隔离|state.log、per-source.csv|EXCEPTION ACCEPTED|
 |成绩|历史页面数据、变化与趋势|B taiko_store/bridge.py、V growth-history/service.ts、B center/b30_history.py|Viewer 1.28.4、Bot 0.47.1|PG score、catalog、product|1489 个有历史的来源完成应用读回。5 个绑定样本读取正式 Viewer 服务，含新旧混合与 1307 份快照。隔离 OneBot 返回走势和成绩图片|无，Viewer 测试到历史服务层|viewer.log、history-commands.log、dedup.log、ratings.log|PASS|
+|成绩|Viewer 个人趋势、最佳成绩、推荐和词云出图|V services/account/charts.ts、B da2/ops/viewer_charts.py|Viewer、compute.socket|PG score、catalog|现行绑定前后核验，只读计算。V1 Top20 90 日趋势与 Bot 解码后逐像素一致|无，限正式制品计算和浏览器隔离回放|DA2-DISPLAY-1215.log，4 项出图，趋势和 B20 浏览器回放|PASS|
+|成绩|本人登录后在公网生成趋势图并查看|V pages/tools/trend.vue|Viewer|PG identity、score|未登录 API 返回 401，未使用本人凭据|真实用户会话生成及收图待验证|DA2-DISPLAY-1215.log|NOT STARTED|
+|展示|小咚称号和个人布局|B center/display_settings.py、display_host_support|Bot|PG catalog.mydon_showcase、taiko_custom_titles|读取正式称号与展示设置|无，限已测样本|DA2-DISPLAY-1215.log，143 条与 5 个槽位，隔离命令出图|PASS|
+|查询|歌曲排行真实上游结果|B center/query_cluster.py|Bot|PG catalog、score，Wahlap|地区、曲目读取及隔离期间提示已验证|待验证真实上游榜单及发送|DA2-DISPLAY-1215.log，仅内部|NOT STARTED|
 |成绩|真实更新后继续保存和去重|B da2/runtime_score.py、production/history_cursor.sql|Bot、Worker|PG score.business_revision、score.observation|原进度继续递增，既有 3 份同源备份只计一次，首次续写 44 变 45|无|after-update.log、rollback.log、state.log|PASS|
 |练习|历史目标、余额和推荐候选|B makina/continuous_settlement.py、portfolio/service.py、production/practice.py|Bot、Worker、practice.timer|PG growth、portfolio、score|179 条区间或游玩证据、6 条仅确认达标。8 个有奖励的来源余额相符。实算 1194 个候选|2 个多绑定游标按原规则隔离|practice.log、standing.log、business.log、sync.log|PASS|
 |同步|保存、去重、回执|B da2/events.py、V server/infrastructure/da2/sync.ts|Sync、Viewer|PG score、product|独立库提交与生产回滚|无|W3 历史 403 条及冲突，W4 重启单回执|PASS|

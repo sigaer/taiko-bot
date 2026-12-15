@@ -51,6 +51,15 @@ def authorization(store, identity):
     return token
 
 
+def ranking_authorization():
+    """Public song ranking requests only. No player score lease or sync."""
+    if not enabled():
+        return None
+    with runtime.session("score", readonly=True) as cur:
+        token = latest(cur)
+    return token if metadata(token)[1] > time.time() else None
+
+
 def reserve(identity, seconds):
     with runtime.session("score") as cur:
         cur.execute("""INSERT INTO score.wahlap_slot(run_id,source_id) VALUES (%s,%s)

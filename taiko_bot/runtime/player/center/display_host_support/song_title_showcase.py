@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import html
 
-import json
+from da2 import catalog
+from taiko_bot.runtime.public.catalog import dataset
 
 import re
 
@@ -483,8 +484,8 @@ def _load_song_lookup() -> Tuple[
     const_by_title_level: Dict[Tuple[str, int], float] = {}
     level_by_song_level: Dict[Tuple[int, int], float] = {}
 
-    if SONG_DATA_PATH.exists():
-        payload = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
+    if (catalog.enabled(SONG_DATA_PATH) or SONG_DATA_PATH.exists()):
+        payload = dataset(SONG_DATA_PATH)
         if isinstance(payload, list):
             for row in payload:
                 if not isinstance(row, dict):
@@ -507,8 +508,8 @@ def _load_song_lookup() -> Tuple[
                     for normalized_title in _song_lookup_keys(value):
                         title_to_song_ids.setdefault(normalized_title, set()).add(song_id)
 
-    if RATING_DB_PATH.exists():
-        payload = json.loads(RATING_DB_PATH.read_text(encoding="utf-8"))
+    if (catalog.enabled(RATING_DB_PATH) or RATING_DB_PATH.exists()):
+        payload = dataset(RATING_DB_PATH)
         songs = payload.get("songs") or {}
         rows = songs.values() if isinstance(songs, dict) else songs
         if isinstance(rows, Iterable):
@@ -573,8 +574,8 @@ def _load_api_song_title_relations() -> Tuple[SongTitleRelation, ...]:
 
 @lru_cache(maxsize=1)
 def _load_legacy_base_song_title_relations() -> Tuple[SongTitleRelation, ...]:
-    if TITLE_TABLE_JP_PATH.exists():
-        payload = json.loads(TITLE_TABLE_JP_PATH.read_text(encoding="utf-8"))
+    if (catalog.enabled(TITLE_TABLE_JP_PATH) or TITLE_TABLE_JP_PATH.exists()):
+        payload = dataset(TITLE_TABLE_JP_PATH)
         rows = payload.get("rows") or []
         relations: List[SongTitleRelation] = []
 
@@ -633,9 +634,9 @@ def _load_legacy_base_song_title_relations() -> Tuple[SongTitleRelation, ...]:
             deduped[key] = item
         return tuple(deduped.values())
 
-    if not TITLE_RELATIONS_PATH.exists():
+    if not (catalog.enabled(TITLE_RELATIONS_PATH) or TITLE_RELATIONS_PATH.exists()):
         return ()
-    payload = json.loads(TITLE_RELATIONS_PATH.read_text(encoding="utf-8"))
+    payload = dataset(TITLE_RELATIONS_PATH)
     grouped: Dict[Tuple[str, str, str, str], List[str]] = {}
     source_rows: Dict[Tuple[str, str, str, str], int] = {}
 
@@ -673,9 +674,9 @@ def _load_legacy_base_song_title_relations() -> Tuple[SongTitleRelation, ...]:
 
 @lru_cache(maxsize=1)
 def _load_legacy_all_perfect_relations() -> Tuple[SongTitleRelation, ...]:
-    if not TITLE_TABLE_CN_PATH.exists():
+    if not (catalog.enabled(TITLE_TABLE_CN_PATH) or TITLE_TABLE_CN_PATH.exists()):
         return ()
-    payload = json.loads(TITLE_TABLE_CN_PATH.read_text(encoding="utf-8"))
+    payload = dataset(TITLE_TABLE_CN_PATH)
     rows = payload.get("rows") or []
     relations: List[SongTitleRelation] = []
 

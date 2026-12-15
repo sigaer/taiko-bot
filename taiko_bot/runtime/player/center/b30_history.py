@@ -120,7 +120,7 @@ def _build_daily_rating_points_from_view(
     results_from_records_fn: Optional[
         Callable[[List[Dict[str, Any]]], List[Any]]
     ] = None,
-    _publication_store, snapshots,
+    _publication_store, snapshots, persist_measurements: bool = True,
 ) -> Tuple[TrendImageStatus, List[TrendPoint]]:
     from .b30_daily import archive, archive_path, needs_measurement, store_measurement
     ceiling = history_time_ceiling()
@@ -165,7 +165,11 @@ def _build_daily_rating_points_from_view(
 
     points: List[TrendPoint] = []
     from contextlib import nullcontext
-    with archive(user_id, namespace, userdata_dir=_publication_store.root, publication_store=_publication_store) if namespace else nullcontext({}) as days:
+    manager = archive(user_id, namespace, userdata_dir=_publication_store.root,
+                      publication_store=_publication_store, writable=persist_measurements) if namespace else nullcontext({})
+    with manager as stored:
+        # Web computations may fill missing days locally, never update the shared archive.
+        days = stored if persist_measurements else dict(stored)
         for captured, snapshot in snapshots:
             check_cancelled()
             day = captured.date().isoformat()

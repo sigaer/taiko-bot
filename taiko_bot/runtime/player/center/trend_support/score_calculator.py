@@ -465,6 +465,11 @@ def generate_rating_trend_image_with_status(
     """
     读取用户历史快照，按天聚合后生成六维/综合或单维走势图。
     """
+    # The Viewer compute worker skips plotting imports until an image is requested.
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib import font_manager
+
     status, daily_points = prepared_points
     if not daily_points:
         return status, None

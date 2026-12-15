@@ -124,6 +124,11 @@ FROM taiko_custom_titles
 """
 
 def list_custom_titles(*, connection_factory=None) -> List[CustomTitleRecord]:
+    from da2 import runtime
+    if runtime.run_id():
+        with runtime.session("catalog", readonly=True) as cur:
+            cur.execute(_CUSTOM_TITLE_SELECT + " ORDER BY id ASC")
+            return [_row_to_record(row) for row in cur]
     if connection_factory is None:
         ensure_custom_title_table()
         connection_factory = get_taiko_db_connection

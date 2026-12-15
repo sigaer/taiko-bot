@@ -1,5 +1,5 @@
 """Shared public catalog access for Taiko settings and query commands."""
-import json
+from ..public.catalog import dataset
 from ..public.config import root, profile
 from ..public.provider import query_with_mode, rejected_fuzzy
 
@@ -7,7 +7,7 @@ def queryMusic(query):
     return query_with_mode(query)[0]
 
 def load_song_data(*, include_hidden=False):
-    payload = json.loads((root() / 'songs/song_data.json').read_text(encoding='utf-8'))
+    payload = dataset(root() / 'songs/song_data.json')
     if profile() == 'center' or include_hidden or not isinstance(payload,list):
         return payload
     from sakura_taiko_core.chart.visibility import is_song_publicly_visible

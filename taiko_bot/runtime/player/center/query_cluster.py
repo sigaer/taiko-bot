@@ -161,8 +161,8 @@ def _build_city_arcade_forward_messages(
 
 
 def load_region_map() -> Dict[str, int]:
-    with REGION_MAP_PATH.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    from ...public.catalog import dataset
+    return dataset(REGION_MAP_PATH)
 
 def _parse_rank_diff_token(token: str) -> Optional[int]:
     t = token.strip()
@@ -647,14 +647,19 @@ async def song_rank_handle(event: MessageEvent):
             diff_ids.append(i)
     if not diff_ids:
         await _finish_text_reply(song_rank, event, '该歌曲没有可用难度。')
+    from da2 import runtime, wahlap
     try:
-        with open(root() / 'config.json', 'r') as f:
-            config = json.load(f)
-        authorization = config.get('cookie')
-    except Exception:
+        if runtime.run_id():
+            authorization = wahlap.ranking_authorization()
+        else:
+            with open(root() / 'config.json', 'r') as f:
+                authorization = json.load(f).get('cookie')
+    except Exception as exc:
+        logger.warning("Ranking credential unavailable: {}", type(exc).__name__)
         authorization = None
     if not authorization:
-        await _finish_text_reply(song_rank, event, '缺少登录cookie，请检查 config.json。')
+        await _finish_text_reply(song_rank, event, 'Wahlap 排行查询暂不可用，请稍后重试。')
+        return
     headers = _build_taiko_headers(authorization)
     sections: List[Tuple[str, Optional[List[Tuple[int, str, Optional[int]]]]]] = []
     async with httpx.AsyncClient(timeout=20) as client:

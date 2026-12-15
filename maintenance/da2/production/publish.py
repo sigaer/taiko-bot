@@ -1,5 +1,6 @@
 """Publish verified installed PG services. Never open the old global edge marker."""
 import json
+from hashlib import sha256
 from pathlib import Path
 import shutil
 import subprocess as sp
@@ -11,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.4-pg'
-PATCH_HASH = '6466c12a27a37b17673dd1377c32fb80714887de745362bdbf19a67752a93e72'
+PATCH = ROOT.parent / 'viewer-1.28.4-pg-1cd8bbff5e'
+PATCH_HASH = '1cd8bbff5eb5d7926e953dd227fe18d38c7f51654295d9331a6fd06464b12f2e'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -92,9 +93,10 @@ def deploy_patch():
     import time
     verify(PATCH, ['./server','./public'], PATCH_HASH)
     path = Path('/etc/systemd/system/taiko-da2@viewer.service.d/viewer-pg.conf')
-    if path.exists() and path.read_bytes() == (HERE/path.name).read_bytes():
+    previous = path.read_bytes() if path.exists() else None
+    if previous == (HERE/path.name).read_bytes():
         return
-    if path.exists():
+    if previous is not None and sha256(previous).hexdigest() != '3c325b4a6d1bc517913c0226f62158029b05687059f48f6b9a8108aa47578f7f':
         raise RuntimeError('Unrecognized drop-in')
     run('install','-m644',str(HERE/path.name),str(path))
     try:
@@ -114,7 +116,10 @@ def deploy_patch():
             raise RuntimeError('Invalid simulation mapping')
         print('Chart coverage',result['coverage'],result['dataQuality'])
     except BaseException:
-        path.unlink()
+        if previous is None:
+            path.unlink()
+        else:
+            path.write_bytes(previous)
         run('systemctl','daemon-reload')
         run('systemctl','restart','taiko-da2@viewer')
         run('systemctl','start','taiko-da2-internal.target')
@@ -244,7 +249,7 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-dc4addc136/bot', ['.'], 'dc4addc136decac78d29662532177957ecfadd20c940dc39d5580ab1852e3efe')
+        verify(ROOT.parent/'bot-0.47.1-6a65db9f0b/bot', ['.'], '6a65db9f0b2e36a6d3171bfb162cd651cb514030f39d4705e34d8ec27bc21a1e')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
