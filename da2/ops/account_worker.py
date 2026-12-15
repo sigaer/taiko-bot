@@ -27,7 +27,11 @@ def authorize(cur, request, admit=False):
 def start_write(repo, request):
     repo._check_access(True)
     baseline = repo.sealed
-    kind = authorize(repo.cursor, request, True)
+    if "manual" in request:
+        from da2 import manual
+        kind = manual.begin(repo, request)
+    else:
+        kind = authorize(repo.cursor, request, True)
     if kind == "new":
         repo.adopt()
     elif kind == "current_only":
@@ -163,6 +167,9 @@ def main():
         with redirect_stdout(io.StringIO()):
             if action in ("ranking", "search"):
                 value = query(action, body)
+            elif action == "manual":
+                from da2 import manual
+                value = manual.dispatch(body)
             elif action == "token":
                 value = token(body)
             elif action == "sync":
@@ -173,6 +180,9 @@ def main():
     except Exception as error:
         print("account", action, type(error).__name__, file=sys.stderr)
         result = dict(ok=False, status=503, message="成绩服务暂不可用，请稍后重试")
+        if action == "manual":
+            from da2 import manual
+            result = manual.response(error)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False), flush=True)
 
 
