@@ -65,6 +65,8 @@ Miku 原有 /uploadTaikoLogin 由 sekai-upload 5225 接收。请求仅通过 roo
 
 ## 日常检查
 
+歌曲排行及单曲指标使用 `/usr/share/fonts/NotoSansCJKSC-Black.ttf`。迁机或替换字体后，以 `runuser -u taiko-bot -- test -r /usr/share/fonts/NotoSansCJKSC-Black.ttf` 检查读取权限。保留原属主和其他用户权限，仅为 taiko-bot 设置此文件的只读 ACL。有 setfacl 的环境可执行 `setfacl -m u:taiko-bot:r-- /usr/share/fonts/NotoSansCJKSC-Black.ttf`。排行每次出图重新加载字体，无需重启。验证样图应使用 Noto Sans CJK SC Black，正文和表头 22、分区 25、标题 32 像素。字体加载失败时 Pillow 会退回 10 像素默认字体，即使输出图片成功也要核对字形。
+
 在本机以 root 执行。以下命令仅读状态，不产生业务请求。
 
 ```bash
