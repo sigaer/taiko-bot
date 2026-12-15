@@ -10,6 +10,7 @@ Group=taiko-pg
 SupplementaryGroups=taiko-db
 Environment=PATH=/opt/taiko-pg/16.16/bin:/usr/bin:/bin
 EnvironmentFile=/etc/taiko-da2/instance.env
+BindReadOnlyPaths=@PACKAGE@/da2:/opt/taiko-da2/current/lib/python3.11/site-packages/da2
 ExecStart=/opt/taiko-da2/current/bin/python -IB -m da2.ops.local_backup --scope taiko-full --system-id ${TAIKO_DA2_SYSTEM_ID} --apply
 PrivateNetwork=yes
 PrivateTmp=yes

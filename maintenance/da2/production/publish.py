@@ -201,7 +201,7 @@ def deploy_patch():
         install_unit(path.name, path)
         run('systemctl','daemon-reload')
         run('systemctl','restart','taiko-da2@viewer')
-        run('systemctl','restart','taiko-da2-www.service')
+        run('systemctl','start','taiko-da2-www.service')
         run('systemctl','start','taiko-da2-internal.target')
         for _ in range(40):
             time.sleep(0.25)
@@ -224,7 +224,7 @@ def deploy_patch():
             path.write_bytes(previous)
         run('systemctl','daemon-reload')
         run('systemctl','restart','taiko-da2@viewer')
-        run('systemctl','restart','taiko-da2-www.service')
+        run('systemctl','start','taiko-da2-www.service')
         run('systemctl','start','taiko-da2-internal.target')
         raise
 
@@ -374,7 +374,7 @@ def bot_units():
     bot = root / 'taiko-da2@bot.service.d'
     for name in ('taiko-da2-internal.target', 'taiko-da2@.service', 'taiko-da2-read@.service',
                  'taiko-da2-compute@.service', 'taiko-da2-account.socket',
-                 'taiko-da2-account@.service', 'taiko-da2-backup.service'):
+                 'taiko-da2-account@.service', 'taiko-da2-backup.service', 'taiko-da2-watch.service'):
         install_unit(name, root / name)
     assets = install_unit('bot-internal.conf', bot / 'bot-internal.conf')
     business = install_unit('bot-business.conf', bot / 'bot-business.conf')

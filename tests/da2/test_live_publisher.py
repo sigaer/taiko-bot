@@ -31,6 +31,10 @@ def test_installed_services_use_same_package(publisher):
     p = publisher
     for name in ("bot-business.conf", "taiko-da2-account@.service", "taiko-da2-login@.service"):
         assert str(p.PACKAGE / "bot").encode() in p.unit_bytes(name)
+    for job in ("watch", "backup"):
+        data = p.unit_bytes(f"taiko-da2-{job}.service")
+        assert f"BindReadOnlyPaths={p.PACKAGE}/bot/da2:".encode() in data
+        assert b'User=taiko-pg' in data
     assert str(p.PATCH / "server/index.mjs").encode() in p.unit_bytes("viewer-pg.conf")
 
 

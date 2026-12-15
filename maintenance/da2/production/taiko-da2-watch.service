@@ -8,6 +8,7 @@ Type=oneshot
 User=taiko-pg
 Group=taiko-db
 SupplementaryGroups=taiko-pg
+BindReadOnlyPaths=@PACKAGE@/da2:/opt/taiko-da2/current/lib/python3.11/site-packages/da2
 ExecStart=/opt/taiko-da2/current/bin/python -IB -m da2.ops.watch --scope taiko-full --apply metrics
 NoNewPrivileges=yes
 ProtectHome=yes
