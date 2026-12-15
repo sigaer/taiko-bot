@@ -98,7 +98,7 @@ async def bind_handle(event: MessageEvent, match=RegexMatched()):
             await _finish_image_reply(
                 bind,
                 event,
-                WAHLAP_BIND_TUTORIAL_IMAGE_PATH,
+                WAHLAP_BIND_TUTORIAL_IMAGE_PATH.read_bytes(),
                 prefix_text="请按照下图教程查看并填写你的鼓众广场ID。",
                 quick_actions=True,
                 prefer_markdown_image=True,

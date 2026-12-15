@@ -31,6 +31,7 @@ from .messages import get_group_key
 from .messages import get_identity_key
 from .messages import is_qq_official_group_event
 import json
+import os
 from .song_title_query import extract_player_nickname
 from .song_title_query import load_song_title_query_entries
 from nonebot import logger
@@ -260,13 +261,28 @@ async def custom_title_add_handle(matcher: Matcher, event: MessageEvent):
     group_name = _default_group_scope_name(event)
     creator_name = _extract_uploader_nickname(event) or event.get_user_id()
     creator_id = get_identity_key(event=event) or event.get_user_id()
-    try:
-        record = create_custom_title(title_name=parsed.title_name, song_id=song_id, difficulty_level=parsed.difficulty_level, achievement_type=parsed.achievement_type, song_title=song_title, creator_type='bot-user', creator_id=creator_id, creator_name=creator_name, source='bot-custom-title', group_id=group_id, group_name=group_name, enforce_cooldown=True)
-    except CustomTitleError as exc:
-        await matcher.finish(str(exc))
-    except Exception:
-        logger.exception('custom_title_create_failed actor=%s song_id=%s level=%s', creator_id, song_id, parsed.difficulty_level)
-        await matcher.finish('称号保存失败，请稍后再试。')
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from .manual_account import call_bot_api, ManualAccountApiError
+        try:
+            await call_bot_api("custom-title", dict(
+                titleName=parsed.title_name, songId=song_id, difficultyLevel=parsed.difficulty_level,
+                achievementType=parsed.achievement_type, creatorId=str(creator_id),
+                creatorName=creator_name, groupId=group_id, groupName=group_name,
+            ))
+        except ManualAccountApiError as exc:
+            await matcher.finish(str(exc))
+        except Exception:
+            logger.exception("custom_title_create_failed song_id={}", song_id)
+            await matcher.finish("称号保存失败，请稍后再试。")
+        record = parsed
+    else:
+        try:
+            record = create_custom_title(title_name=parsed.title_name, song_id=song_id, difficulty_level=parsed.difficulty_level, achievement_type=parsed.achievement_type, song_title=song_title, creator_type='bot-user', creator_id=creator_id, creator_name=creator_name, source='bot-custom-title', group_id=group_id, group_name=group_name, enforce_cooldown=True)
+        except CustomTitleError as exc:
+            await matcher.finish(str(exc))
+        except Exception:
+            logger.exception('custom_title_create_failed actor=%s song_id=%s level=%s', creator_id, song_id, parsed.difficulty_level)
+            await matcher.finish('称号保存失败，请稍后再试。')
     difficulty = CUSTOM_TITLE_LEVEL_LABELS[record.difficulty_level]
     achievement = CUSTOM_TITLE_ACHIEVEMENT_LABELS[record.achievement_type]
     style = {'silver': '银色', 'gold': '金色', 'rainbow': '彩虹'}[CUSTOM_TITLE_ACHIEVEMENT_STYLES[record.achievement_type]]
@@ -299,7 +315,20 @@ async def tset_alias_handle(matcher: Matcher, event: MessageEvent):
     song_title = results[0][1]
     from da2.runtime import run_id
     if run_id():
-        await matcher.finish("当前曲库只读，无法修改别名。")
+        from da2.runtime import session
+        try:
+            with session("catalog") as cur:
+                cur.execute("SELECT catalog.bot_add_alias(%s,%s,%s,%s,%s,%s)", (
+                    int(song_id), alias_to_add, str(event.get_user_id()), _extract_uploader_nickname(event),
+                    _event_group_scope_id(event), _default_group_scope_name(event),
+                ))
+                added, = cur.fetchone()
+        except Exception:
+            logger.exception("alias_write_failed song_id={}", song_id)
+            await matcher.finish("保存失败，请稍后再试。")
+        if not added:
+            await matcher.finish("该别名已存在，无需重复添加。")
+        await matcher.finish(f'已添加别名：{alias_to_add} -> {song_title} (id{song_id})')
     alias_data = load_alias_data()
     target_entry = None
     for entry in alias_data:

@@ -20,7 +20,7 @@ FILES = (
 OPTIONAL = ("song_alias.json", "song_score.json", "taiko_goku_all_levels_stream.json")
 
 
-SUPPLEMENTS = ("song_difficulty.json", "music_donda_list.json", "grade_dojo_nijiiro_2025_simple.json",
+SUPPLEMENTS = ("cn_song_positions.json", "arcade_map-v1", "song_difficulty.json", "music_donda_list.json", "grade_dojo_nijiiro_2025_simple.json",
                "grade_dojo_nijiiro_2026_simple.json",
                "grade_dojo_nijiiro_history_simple.json", "region_map.json", "city.json", "tja_note_counts.json",
                "twso_data.json", "analyze_result_filtered.json", "branch_audio_manifest.json", "progress-options-v1",

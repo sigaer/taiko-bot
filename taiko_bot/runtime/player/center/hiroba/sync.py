@@ -169,6 +169,7 @@ def _save_hiroba_userdata_from_pages(
     request_delay: float,
     progress: ProgressCallback,
     publication_store=None,
+    publish=None,
 ) -> str:
     level_label = _level_label(levels)
     merged = merge_song_refs(genre_pages)
@@ -189,7 +190,7 @@ def _save_hiroba_userdata_from_pages(
     details: List[HirobaScoreDetail] = []
     if total == 0:
         userdata = build_userdata(profile, details, achievement)
-        save_userdata(taiko_no, userdata, source="hiroba", **({"publication_store": publication_store} if publication_store is not None else {}))
+        (publish or save_userdata)(taiko_no, userdata, source="hiroba", **({"publication_store": publication_store} if publication_store is not None else {}))
         _report(progress, "同步完成", force=True)
         return taiko_no
 
@@ -245,7 +246,7 @@ def _save_hiroba_userdata_from_pages(
     state_root = os.getenv("TAIKO_MAKINA_STATE")
     if started_at and state_root:
         options["on_commit"] = after_commit(state_root, taiko_no, userdata, observations)
-    save_userdata(taiko_no, userdata, source="hiroba", **options)
+    (publish or save_userdata)(taiko_no, userdata, source="hiroba", **options)
     _report(progress, "同步完成", force=True)
     return taiko_no
 
@@ -260,6 +261,7 @@ def sync_hiroba_userdata(
     request_delay: float = 0.15,
     progress: ProgressCallback = None,
     publication_store=None,
+    publish=None,
 ) -> str:
     requested_taiko_no = str(taiko_no or "").strip()
     if requested_taiko_no:
@@ -268,7 +270,7 @@ def sync_hiroba_userdata(
             raise HirobaError(cooldown_msg)
 
     sync_levels = resolve_hiroba_sync_levels(levels)
-    if taiko_no and not token:
+    if taiko_no and not token and "TAIKO_DA2_RUN_ID" not in os.environ:
         delete_hiroba_token(taiko_no)
     cached_token = token
     client = HirobaClient(token=cached_token)
@@ -304,7 +306,7 @@ def sync_hiroba_userdata(
         except HirobaUpdateScoreError as error:
             if error.result != "701":
                 raise
-            if requested_taiko_no:
+            if requested_taiko_no and "TAIKO_DA2_RUN_ID" not in os.environ:
                 delete_hiroba_token(requested_taiko_no)
             _relogin("检测到 Hiroba 同步状态异常(701)，正在重新登录后重试...")
             client.update_score()
@@ -365,7 +367,7 @@ def sync_hiroba_userdata(
             max_workers=max_workers,
             request_delay=request_delay,
             progress=progress,
-            publication_store=publication_store,
+            publication_store=publication_store, publish=publish,
         )
     except Exception:
         release_hiroba_sync_slot(taiko_no)
@@ -379,6 +381,7 @@ def sync_public_hiroba_userdata(
     request_delay: float = 0.15,
     progress: ProgressCallback = None,
     publication_store=None,
+    publish=None,
 ) -> str:
     requested_taiko_no = str(taiko_no or "").strip()
     if not requested_taiko_no:
@@ -429,7 +432,7 @@ def sync_public_hiroba_userdata(
             max_workers=max_workers,
             request_delay=request_delay,
             progress=progress,
-            publication_store=publication_store,
+            publication_store=publication_store, publish=publish,
         )
     except Exception:
         release_hiroba_sync_slot(taiko_no)
@@ -445,6 +448,7 @@ def sync_bound_hiroba_userdata(
     request_delay: float = 0.15,
     progress: ProgressCallback = None,
     publication_store=None,
+    publish=None,
 ) -> str:
     if email and password:
         _report(progress, "检测到已保存 Hiroba 凭据，优先使用凭据登录同步完整成绩...", force=True)
@@ -456,7 +460,7 @@ def sync_bound_hiroba_userdata(
             max_workers=max_workers,
             request_delay=request_delay,
             progress=progress,
-            publication_store=publication_store,
+            publication_store=publication_store, publish=publish,
         )
     try:
         return sync_public_hiroba_userdata(
@@ -465,7 +469,7 @@ def sync_bound_hiroba_userdata(
             max_workers=max_workers,
             request_delay=request_delay,
             progress=progress,
-            publication_store=publication_store,
+            publication_store=publication_store, publish=publish,
         )
     except HirobaProfilePrivateError as error:
         raise HirobaError(

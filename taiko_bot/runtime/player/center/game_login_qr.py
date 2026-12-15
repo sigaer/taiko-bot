@@ -5,6 +5,7 @@ from taiko_bot.runtime.paths import root as _runtime_root
 
 
 import os
+import time
 import base64
 
 import binascii
@@ -34,7 +35,15 @@ class GameLoginQrError(RuntimeError):
 
 def load_wahlap_authorization(config_path: Path = CONFIG_PATH) -> str:
     if "TAIKO_DA2_RUN_ID" in os.environ:
-        raise GameLoginQrError("Wahlap 上游同步暂未开放。")
+        from da2 import wahlap
+        try:
+            with wahlap.runtime.session("score", readonly=True) as cur:
+                token = wahlap.latest(cur) if wahlap.enabled() else None
+            if token and wahlap.metadata(token)[1] > time.time():
+                return token
+        except Exception:
+            raise GameLoginQrError("无法读取华立登录凭证。") from None
+        raise GameLoginQrError("缺少有效的华立登录凭证。")
     try:
         with config_path.open("r", encoding="utf-8") as config_file:
             config = json.load(config_file)

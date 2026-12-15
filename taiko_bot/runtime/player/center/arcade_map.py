@@ -4,6 +4,7 @@ from ...public.config import root
 import asyncio
 import html
 import json
+import logging
 import os
 import re
 import time
@@ -269,6 +270,15 @@ def _load_bemanicn_credentials() -> tuple[str, str]:
     if email and password:
         return email, password
 
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        try:
+            credentials = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "taiko-bemanicn"
+            login = json.loads(credentials.read_bytes())
+            if login.get("email") and login.get("password"):
+                return login["email"], login["password"]
+        except (KeyError, ValueError, OSError):
+            pass
+        raise RuntimeError("未配置 BEMANICN 登录信息，暂时无法查询太鼓地图。")
     try:
         with CONFIG_PATH.open("r", encoding="utf-8") as f:
             config = json.load(f)
@@ -370,12 +380,40 @@ def _normalize_tak_map_row(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _load_tak_map_snapshot_disk() -> Optional[tuple[int, tuple[dict[str, Any], ...], str]]:
-    if not TAK_MAP_CACHE_PATH.exists():
-        return None
+def _read_snapshot(path: Path, city_code: Optional[str] = None) -> Optional[dict]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.catalog import read
+        snapshot = read("arcade_map-v1")
+        if city_code is None:
+            return snapshot["taklistSnapshot"]
+        return next((item for item in snapshot["citySnapshots"]
+                     if item["result"]["city"]["city_code"] == city_code), None)
     try:
-        payload = json.loads(TAK_MAP_CACHE_PATH.read_text(encoding="utf-8"))
-    except Exception:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _write_snapshot(path: Path, payload: dict, city_code: Optional[str] = None) -> None:
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime import session
+        try:
+            with session("catalog") as cur:
+                cur.execute("SELECT catalog.bot_arcade_cache(%s,%s::jsonb)", (city_code, data))
+        except Exception as exc:
+            # A cache failure must not discard a successful upstream result.
+            logging.getLogger(__name__).warning("Map cache publication failed (%s)", type(exc).__name__)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = path.with_suffix(".tmp")
+    temp_path.write_text(data, encoding="utf-8")
+    temp_path.replace(path)
+
+
+def _load_tak_map_snapshot_disk() -> Optional[tuple[int, tuple[dict[str, Any], ...], str]]:
+    payload = _read_snapshot(TAK_MAP_CACHE_PATH)
+    if payload is None:
         return None
     if payload.get("schema_version") != TAK_MAP_CACHE_SCHEMA_VERSION:
         return None
@@ -399,7 +437,6 @@ def _write_tak_map_snapshot_disk(
     *,
     fetched_at_epoch: Optional[int] = None,
 ) -> None:
-    TAK_MAP_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": TAK_MAP_CACHE_SCHEMA_VERSION,
         "fetched_at_epoch": int(
@@ -408,12 +445,7 @@ def _write_tak_map_snapshot_disk(
         "latest": latest,
         "taklist": list(taklist),
     }
-    temp_path = TAK_MAP_CACHE_PATH.with_suffix(".tmp")
-    temp_path.write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    temp_path.replace(TAK_MAP_CACHE_PATH)
+    _write_snapshot(TAK_MAP_CACHE_PATH, payload)
 
 
 async def _fetch_tak_map_snapshot_remote(
@@ -689,12 +721,8 @@ def _is_disk_cache_fresh(
 
 
 def _load_city_disk_cache(city_code: str) -> Optional[tuple[int, CityShopQueryResult]]:
-    cache_path = _city_disk_cache_path(city_code)
-    if not cache_path.exists():
-        return None
-    try:
-        payload = json.loads(cache_path.read_text(encoding="utf-8"))
-    except Exception:
+    payload = _read_snapshot(_city_disk_cache_path(city_code), city_code)
+    if payload is None:
         return None
     if payload.get("schema_version") != MAP_DISK_CACHE_SCHEMA_VERSION:
         return None
@@ -718,18 +746,12 @@ def _write_city_disk_cache(
     cached_at_epoch: Optional[int] = None,
 ) -> None:
     cache_path = _city_disk_cache_path(city_code)
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": MAP_DISK_CACHE_SCHEMA_VERSION,
         "cached_at_epoch": int(cached_at_epoch if cached_at_epoch is not None else time.time()),
         "result": _serialize_city_shop_query_result(result),
     }
-    temp_path = cache_path.with_suffix(".tmp")
-    temp_path.write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    temp_path.replace(cache_path)
+    _write_snapshot(cache_path, payload, city_code)
 
 
 def _map_inertia_headers() -> dict[str, str]:

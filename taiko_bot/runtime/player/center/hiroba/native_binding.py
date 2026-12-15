@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import re
+import os
 
 from uuid import uuid4
 
@@ -77,6 +78,9 @@ def bind_native_hiroba(principal, email, password, *, target="", connection_fact
         identities = tuple(found["taikoIds"])
         if not identities:
             raise NativeHirobaDenied()
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.hiroba import bind
+            return bind(principal, identities, email, found["passwordEnc"])
         connection = connection_factory(); cursor = connection.cursor(); _gate(cursor, principal)
         connection.begin(); rows, virtual = _read(cursor, principal)
         if len(set(row.identity for row in rows) | set(identities)) > 128:
@@ -121,6 +125,10 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
         raise NativeHirobaDenied()
     connection = cursor = None
     try:
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.hiroba import synchronize
+            return synchronize(principal, identity, userdata_root, current_only, include_image,
+                               show_all, progress, sync, render)
         connection = connection_factory(); cursor = connection.cursor()
         rows, virtual = _read(cursor, principal, locked=False)
         expected = next((row for row in rows if row.identity == identity and row.source == "hiroba"), None)

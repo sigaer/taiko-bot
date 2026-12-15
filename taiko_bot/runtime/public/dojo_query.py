@@ -1,7 +1,7 @@
 """Resolve structured dan song references from the existing progress catalogs."""
 from __future__ import annotations
 
-import json
+from .catalog import dataset
 import re
 import unicodedata
 from pathlib import Path
@@ -37,7 +37,7 @@ def query_dojo_song(reference: tuple[str, str, int], songs_dir: Path, song_index
     # These are the same public datasets used by progress, including client caches.
     # Read only on a structured query so data corrections are immediately visible.
     try:
-        payload = json.loads((songs_dir / filename).read_text(encoding='utf-8'))
+        payload = dataset(songs_dir / filename)
     except FileNotFoundError:
         return [], None
     if year not in {'2025', '2026'}:

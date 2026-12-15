@@ -51,6 +51,9 @@ def validate_index(payload):
 
 def load_index(path: Path):
     try:
+        from da2 import catalog
+        if catalog.enabled(path):
+            return validate_index(catalog.read(path))
         with path.open('rb') as handle:
             blob = handle.read(MAX_INDEX_BYTES + 1)
         if len(blob) > MAX_INDEX_BYTES:

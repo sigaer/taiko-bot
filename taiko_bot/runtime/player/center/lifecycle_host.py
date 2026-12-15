@@ -131,7 +131,7 @@ WAHLAP_BIND_TUTORIAL_IMAGE_PATH = Path(
     str(_runtime_root() / 'docs/鼓众广场绑定教程.png')
 )
 
-TAIKO_FORUM_BASE_URL = "https://forum.sakura-bot.cn"
+TAIKO_FORUM_BASE_URL = "https://viewer.sakura-bot.cn"
 
 DEVELOPER_QQ_EXPORT_DIR = Path(str(_runtime_root() / 'output/developer_userdata_exports'))
 
@@ -469,6 +469,11 @@ async def _fetch_developer_userdata_via_forum(
     return payload
 
 def append_bind_qq_action_log(entry: Dict[str, Any]) -> None:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime import session
+        with session("principal") as cur:
+            cur.execute("SELECT principal.log_qq_migration(%s::jsonb)", (json.dumps(entry),))
+        return
     BIND_QQ_ACTION_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     if BIND_QQ_ACTION_LOG_PATH.exists():
         try:
@@ -901,7 +906,13 @@ def _load_wahlap_cookie() -> str:
 async def _fetch_bind_player_profile(
     user_id: str,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-    auth = _load_wahlap_cookie()
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        try:
+            auth = load_wahlap_authorization()
+        except GameLoginQrError as error:
+            return None, str(error)
+    else:
+        auth = _load_wahlap_cookie()
     if not auth:
         return None, "未配置鼓众 cookie，暂时无法验证绑定。"
 
@@ -1282,6 +1293,16 @@ def _format_multi_bind_summary(entry: Optional[Dict[str, Any]]) -> str:
         marker = "（当前）" if idx == current_slot else ""
         source = _infer_bind_source(str(taiko_id), entry.get("sources") or {})
         if source == "manual":
+            if "TAIKO_DA2_RUN_ID" in os.environ:
+                from da2.runtime import session
+                with session("principal", readonly=True) as cur:
+                    cur.execute("""SELECT nickname FROM identity.taiko_manual_accounts
+                                WHERE taiko_id=%s""", (taiko_id,))
+                    row = cur.fetchone()
+                if not row:
+                    raise ValueError("手动账号资料暂不可用")
+                parts.append(f"u{idx}:{row[0]}(手动){marker}")
+                continue
             nickname = "手动账号"
             db = _get_taiko_db_connection()
             cursor = db.cursor()

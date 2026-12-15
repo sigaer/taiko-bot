@@ -48,9 +48,11 @@ def manage(identity, principal, action):
     from taiko_bot.runtime.player.center import score_token_authority as auth
 
     tokens = auth.tokens
-    store = PublicationStore(tokens._userdata_root(), identity)
-    with store.exclusive():
-        cursor = store.repository.cursor
+    # Token management serializes against score writes but never creates a
+    # journal. A valid imported current-only source may not have a head yet.
+    with runtime.session("score") as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                       (f"score/{runtime.run_id()}/{identity}",))
         _lock(cursor, principal)
         selected = auth.read_bot_current_binding(cursor, principal, score_contract=True)
         auth._external(selected, identity)
@@ -61,7 +63,11 @@ def manage(identity, principal, action):
             return {"taiko_id": identity, "revoked": cursor.rowcount > 0}
         if action != "issue":
             raise auth._denied()
-        store.repository.require_active_writer()
+        cursor.execute("""SELECT EXISTS(SELECT FROM score.tombstone t JOIN score.source s
+            USING(run_id,partition_key,source_id) WHERE s.run_id=%s AND s.source_id=%s
+            AND NOT s.current_present AND t.logical_name='current')""", (runtime.run_id(), identity))
+        if cursor.fetchone()[0]:
+            raise auth._unavailable()
         token = tokens.generate_public_score_token()
         if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{48}", token):
             raise auth._unavailable()
