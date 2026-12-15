@@ -73,7 +73,10 @@ def compute(kind, args):
             return render_chart(args)
         if kind == "progress":
             return render(args)
-        if kind == "developer":
+        if kind == "merged":
+            from .merged_source import merged_source
+            payload = merged_source(args)
+        elif kind == "developer":
             from .developer_analysis import analyze
             payload = analyze(args)
         elif kind == "my-don-titles":
