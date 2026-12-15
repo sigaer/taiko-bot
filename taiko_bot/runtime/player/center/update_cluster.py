@@ -84,7 +84,7 @@ async def update_handle(event: MessageEvent):
         await _finish_image_reply(update,event,image,prefix_text=success_message,quick_actions=True,
             prefer_markdown_image=True,markdown_image_name='taikoupdate')
         return
-    await _finish_text_reply(update,event,success_message,quick_actions=True)
+    await _finish_text_reply(update,event,with_dan_promotion(update_result["message"], update_result),quick_actions=True)
 
 @update_typo.handle()
 async def update_typo_handle(event: MessageEvent):

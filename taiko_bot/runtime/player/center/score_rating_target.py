@@ -19,7 +19,8 @@ RATING_PATH = root() / "songs/rating_structured_with_ids.json"
 
 
 def load_rating_config(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    from taiko_bot.public_catalog_cache import load_public_json
+    return load_public_json(path)
 
 
 def get_song_rating_info(

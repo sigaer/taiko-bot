@@ -155,10 +155,12 @@ def _acquire(store, prove, include_image, show_all, sync, render):
             if not isinstance(image, bytes) or not 0 < len(image) <= 16 * 1024**2:
                 image = None
         except Exception:
-            image = None  # Preserve existing text-only success.
+            image = None
     prove()
     messages = {0: "更新成功！", -1: "更新失败，怎么回事呢？", 404: "请确认绑定鼓众ID是否正确？"}
     response = {"ok": result == 0, "message": messages[result], "image": image}
+    if result == 0 and include_image and image is None:
+        response["message"] += " 成绩变化图生成失败，请检查曲库和图片资源。"
     if promotion:
         response["danPromotion"] = promotion
     return response

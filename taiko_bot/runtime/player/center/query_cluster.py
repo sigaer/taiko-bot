@@ -316,7 +316,7 @@ def _load_alias_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
     try:
         return ImageFont.truetype(font_path, size)
     except Exception:
-        return ImageFont.load_default()
+        raise RuntimeError("Ranking font unavailable")
 
 def _wrap_text(
     draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_w: int
@@ -549,21 +549,25 @@ def _build_taiko_headers(authorization: str) -> Dict[str, str]:
 def _extract_rankings(
     payload: Dict[str, Any], diff_id: int
 ) -> Optional[List[Tuple[int, str, Optional[int]]]]:
-    if "status" in payload and payload.get("status") not in (0, "0"):
+    if not isinstance(payload, dict) or payload.get("status", 0) not in (0, "0"):
         return None
     data = payload.get("data", {}) if isinstance(payload, dict) else {}
-    rank_data = data.get("rank_data", [])
+    if not isinstance(data, dict) or "rank_data" not in data:
+        return None
+    rank_data = data["rank_data"]
     if isinstance(rank_data, dict):
         rank_data = [rank_data]
     target = None
     for item in rank_data:
-        if item.get("level") == diff_id:
+        if str(item.get("level")) == str(diff_id):
             target = item
             break
     if target is None and rank_data:
-        target = rank_data[0]
+        return None
     if not target:
         return []
+    if not isinstance(target.get("rankings"), list):
+        return None
 
     rankings = []
     for entry in target.get("rankings", []) or []:
@@ -611,7 +615,11 @@ async def song_rank_handle(event: MessageEvent):
     arg_str = (m.group(1) or '').strip()
     if not arg_str:
         await song_rank.finish('歌曲别名为必填参数。示例：歌曲排行 歌名 困难 广东')
-    region_map = load_region_map()
+    try:
+        region_map = load_region_map()
+    except (OSError, ValueError, KeyError):
+        await _finish_text_reply(song_rank, event, "排行地区数据暂不可用，请稍后重试。")
+        return
     song_alias, diff_id, province_id, province_name = _parse_song_rank_args(arg_str, region_map)
     if not song_alias:
         await song_rank.finish('歌曲别名为必填参数。示例：歌曲排行 歌名 困难 广东')

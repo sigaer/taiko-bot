@@ -166,8 +166,8 @@ def _city_alias_candidates(name: str) -> set[str]:
 
 @lru_cache(maxsize=1)
 def _load_city_entries() -> tuple[CityEntry, ...]:
-    with CITY_DATA_PATH.open("r", encoding="utf-8") as f:
-        payload = json.load(f)
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(CITY_DATA_PATH)
     entries: list[CityEntry] = []
     for item in payload:
         if not isinstance(item, dict):

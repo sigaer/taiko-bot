@@ -169,7 +169,10 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
                 except Exception:
                     image = None  # Existing product permits text-only success.
             prove(); connection.commit(); store._require_lock(write=True)
-            return {"ok": True, "message": "Hiroba 更新成功！", "image": image}
+            message = "Hiroba 更新成功！"
+            if include_image and image is None:
+                message += " 成绩变化图生成失败，请检查曲库和图片资源。"
+            return {"ok": True, "message": message, "image": image}
     except Exception as error:
         if connection is not None:
             try: connection.rollback()

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from .duplicate_versions import default_song_id_for_query
+from ..duplicate_versions import default_song_id_for_query
 
 from .title_catalog import build_title_rarity_lookup, load_title_catalog_items, normalize_title_display, title_catalog_cache
 

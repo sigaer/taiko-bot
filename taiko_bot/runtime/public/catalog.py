@@ -3,8 +3,7 @@
 The cache owns one finite catalog, not unbounded roots/profiles or query keys.
 Each unpinned acquisition stats both inputs (including inode/ctime), with a
 30-second hash backstop for same-tick in-place rewrites. Build under a writer
-lock and publish one frozen object only after a stable read. Corruption retains
-last-good in memory, not on disk.
+lock and publish one frozen object only after a stable read. Only file-backed profiles may retain a previous valid snapshot.
 """
 from __future__ import annotations
 
@@ -66,7 +65,7 @@ def _read(path):
 
 
 def _validate(songs, aliases):
-    if not isinstance(songs, list) or not isinstance(aliases, list):
+    if not songs or not isinstance(songs, list) or not isinstance(aliases, list):
         raise ValueError('song catalogs must be arrays')
     for row in songs:
         if not isinstance(row, dict):
@@ -98,6 +97,8 @@ class CatalogStore:
 
     def get(self, songs_path, aliases_path, profile):
         paths = Path(songs_path), Path(aliases_path)
+        from da2 import catalog
+        file_backed = not any(catalog.enabled(path) for path in paths)
         key = (*paths, profile)
         # Serialize reads/rebuilds; no reader can observe half of a replacement.
         with self._lock:
@@ -108,7 +109,7 @@ class CatalogStore:
                 signature = tuple(_signature(path) for path in paths)
                 if old and old.signatures == signature and now < self._verify_after:
                     return old
-                if old and self._failed == (key, signature) and now < self._verify_after:
+                if file_backed and old and self._failed == (key, signature) and now < self._verify_after:
                     return old
                 for _ in range(2):
                     song_bytes, songs_hash = _read(paths[0])
@@ -153,7 +154,7 @@ class CatalogStore:
                     _logger.warning('Song catalog reload failed (%s); last-good=%s', type(error).__name__, old is not None)
                 self._failed = None if isinstance(error, CatalogChangedError) else failed
                 self._verify_after = now + 30.0
-                if old is not None:
+                if file_backed and old is not None:
                     return old
                 raise
 

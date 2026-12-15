@@ -363,12 +363,9 @@ def _get_font_by_path(path: Path, size_px: int) -> ImageFont.ImageFont:
 def _load_song_title_map() -> Dict[int, str]:
     title_map: Dict[int, str] = {}
     from taiko_bot.public_catalog_cache import load_public_json
-    try:
-        data = load_public_json(SONG_DATA_PATH)
-    except FileNotFoundError:
-        return title_map
+    data = load_public_json(SONG_DATA_PATH)
     if not isinstance(data, list):
-        return title_map
+        raise ValueError("Invalid song catalog")
     for row in data:
         if not isinstance(row, dict):
             continue
@@ -384,12 +381,9 @@ def _load_song_title_map() -> Dict[int, str]:
 def _load_song_display_map() -> Dict[int, Dict[str, Any]]:
     song_map: Dict[int, Dict[str, Any]] = {}
     from taiko_bot.public_catalog_cache import load_public_json
-    try:
-        data = load_public_json(SONG_DATA_PATH)
-    except FileNotFoundError:
-        return song_map
+    data = load_public_json(SONG_DATA_PATH)
     if not isinstance(data, list):
-        return song_map
+        raise ValueError("Invalid song catalog")
     for row in data:
         if not isinstance(row, dict):
             continue
@@ -442,11 +436,10 @@ def _is_current_playable_song(song_no: int) -> bool:
 def _build_my_don_song_map(
     songs: Iterable[Dict[str, Any]],
 ) -> Dict[Tuple[int, int], Dict[str, Any]]:
-    return {
-        key: song
-        for key, song in _build_song_map(songs).items()
-        if _is_current_playable_song(key[0])
-    }
+    from .display_support.draw_dress import _playable_records
+    from taiko_bot.public_catalog_cache import song_index
+    return _build_song_map(_playable_records(list(songs), song_index(SONG_DATA_PATH)))
+
 
 def _snapshot_is_full(payload: Dict[str, Any]) -> bool:
     meta = payload.get("_meta")
@@ -1791,12 +1784,8 @@ def _pick_highest_rating_song_name(songs: Iterable[Dict[str, Any]]) -> Optional[
     if not records:
         return None
 
-    try:
-        from .score_calculator import compute_all_from_userdata_records
-
-        results = compute_all_from_userdata_records(records)
-    except Exception:
-        results = []
+    from .score_calculator import compute_all_from_userdata_records
+    results = compute_all_from_userdata_records(records)
 
     if results:
         top = max(results, key=lambda item: float(getattr(item, "AI_rating", 0.0) or 0.0))

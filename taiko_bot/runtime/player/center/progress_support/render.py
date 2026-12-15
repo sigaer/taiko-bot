@@ -34,7 +34,6 @@ PROGRESS_BG_PATH = BASE / "assets" / "templates" / "progress_bg.png"
 
 DEFAULT_PROGRESS_FONT_PATH = str(BASE / "assets" / "fonts" / "DDFont.ttf")
 
-_song_data = progress_data.load(PATH_SONG_DATA)
 
 
 def _crown_icon_path(assets_base: Path, entry: Dict[str, Any]) -> str | None:
@@ -126,9 +125,7 @@ def _truncate_to_width(
 def _load_note_count_map() -> Dict[Tuple[int, int], int]:
     cache = getattr(_load_note_count_map, "_cache", None)
     mapping: Dict[Tuple[int, int], int] = {}
-    mtime_ns = progress_data.stamp(PATH_RATING_STRUCT)
-    if mtime_ns is None:
-        return mapping
+    mtime_ns = (progress_data.stamp(PATH_RATING_STRUCT), progress_data.stamp(PATH_SONG_DATA))
     if cache and cache.get("mtime_ns") == mtime_ns:
         return cache["mapping"]
     payload = progress_data.load(PATH_RATING_STRUCT)
@@ -148,7 +145,7 @@ def _load_note_count_map() -> Dict[Tuple[int, int], int]:
         key = (song_id, level)
         if combo > mapping.get(key, 0):
             mapping[key] = combo
-    for song in _song_data:
+    for song in progress_data.load(PATH_SONG_DATA):
         try:
             song_id = int(song.get("id"))
         except Exception:

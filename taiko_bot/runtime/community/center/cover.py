@@ -160,8 +160,8 @@ async def handle_cover(bot: Bot, event: MessageEvent):
     song_id_str = str(int(match.group(1)))
     async with serialized(("cover", song_id_str)):
         save_path = COVER_DIR / f"{song_id_str}.png"
-        with open(SONG_DATA_PATH, "r", encoding="utf-8") as catalog:
-            db_data = json.load(catalog)
+        from taiko_bot.public_catalog_cache import load_public_json
+        db_data = load_public_json(SONG_DATA_PATH)
         id_list = [song["id"] for song in db_data]
         if int(song_id_str) not in id_list:
             await cover_cmd.finish("歌曲ID不存在，请确认后再上传封面。")

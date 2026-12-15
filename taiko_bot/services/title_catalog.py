@@ -149,6 +149,12 @@ def refresh_title_catalog_cache(*, config_path: Path = TITLE_API_CONFIG_PATH, ca
 
 
 def load_title_catalog_cache(*, cache_path: Path = TITLE_API_CACHE_PATH) -> List[Dict[str, Any]]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2 import catalog
+        items = _deserialize_title_catalog(catalog.read(cache_path))
+        if not items:
+            raise ValueError("Missing official titles")
+        return items
     try:
         payload = json.loads(cache_path.read_text(encoding="utf-8"))
         return _deserialize_title_catalog(payload) if isinstance(payload, dict) else []
@@ -169,9 +175,6 @@ def _catalog_version() -> tuple:
 
 @lru_cache(maxsize=1)
 def _load_catalog_generation(version: tuple) -> Tuple[Dict[str, Any], ...]:
-    if "TAIKO_DA2_RUN_ID" in os.environ:
-        from da2 import catalog
-        return tuple(_deserialize_title_catalog(catalog.read(TITLE_API_CACHE_PATH)))
     return tuple(load_title_catalog_cache(cache_path=TITLE_API_CACHE_PATH))
 
 

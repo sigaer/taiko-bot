@@ -73,7 +73,10 @@ def compute(kind, args):
             return render_chart(args)
         if kind == "progress":
             return render(args)
-        if kind == "portfolio":
+        if kind == "recommendation-tool":
+            from .viewer_charts import recommendation_tool
+            payload = recommendation_tool(args)
+        elif kind == "portfolio":
             payload = portfolio(args)
         elif kind == "growth":
             from taiko_bot.offline.growth_compute import compute_growth

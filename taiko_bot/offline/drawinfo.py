@@ -183,15 +183,14 @@ from taiko_application.score import (
 def _load_note_count_map() -> Dict[Tuple[int, int], int]:
     cache = getattr(_load_note_count_map, "_cache", None)
     mapping: Dict[Tuple[int, int], int] = {}
+    from taiko_bot.public_catalog_cache import load_public_json, revision
     rating_path = Path(RATING_DB_PATH)
-    if not rating_path.exists():
-        return mapping
-    mtime_ns = rating_path.stat().st_mtime_ns
+    song_data_path = ROOT_DIR / "songs" / "song_data.json"
+    mtime_ns = (revision(rating_path), revision(song_data_path))
     if cache and cache.get("mtime_ns") == mtime_ns:
         return cache["mapping"]
 
-    with rating_path.open("r", encoding="utf-8") as f:
-        payload = json.load(f)
+    payload = load_public_json(rating_path)
     songs = payload.get("songs", {})
     items = songs.values() if isinstance(songs, dict) else songs
     for item in items:
@@ -209,34 +208,29 @@ def _load_note_count_map() -> Dict[Tuple[int, int], int]:
         if combo > mapping.get(key, 0):
             mapping[key] = combo
 
-    song_data_path = ROOT_DIR / "songs" / "song_data.json"
-    if song_data_path.exists():
+    song_rows = load_public_json(song_data_path)
+    for song in song_rows:
+        if not isinstance(song, dict):
+            continue
         try:
-            song_rows = json.loads(song_data_path.read_text(encoding="utf-8"))
+            song_id = int(song.get("id"))
         except Exception:
-            song_rows = []
-        for song in song_rows:
-            if not isinstance(song, dict):
+            continue
+        combos = song.get("max_combo") or []
+        if not isinstance(combos, list):
+            continue
+        for level, value in enumerate(combos, start=1):
+            if value in (None, "", "-"):
                 continue
             try:
-                song_id = int(song.get("id"))
+                combo = int(value)
             except Exception:
                 continue
-            combos = song.get("max_combo") or []
-            if not isinstance(combos, list):
+            if combo <= 0:
                 continue
-            for level, value in enumerate(combos, start=1):
-                if value in (None, "", "-"):
-                    continue
-                try:
-                    combo = int(value)
-                except Exception:
-                    continue
-                if combo <= 0:
-                    continue
-                key = (song_id, level)
-                if combo > mapping.get(key, 0):
-                    mapping[key] = combo
+            key = (song_id, level)
+            if combo > mapping.get(key, 0):
+                mapping[key] = combo
 
     _load_note_count_map._cache = {"mtime_ns": mtime_ns, "mapping": mapping}
     return mapping
@@ -287,17 +281,13 @@ def _collect_entries_for_song(
 
 
 def _load_rating_song_index(path: str = RATING_DB_PATH) -> dict:
-    if not os.path.exists(path):
-        return {}
-    try:
-        mtime = os.path.getmtime(path)
-    except Exception:
-        mtime = None
+    from taiko_bot.public_catalog_cache import load_public_json, revision
+    mtime = revision(path)
     cached = _RATING_INDEX_CACHE
     if cached.get("mtime") == mtime and cached.get("index"):
         return cached["index"]
 
-    payload = json.load(open(path, "r", encoding="utf-8"))
+    payload = load_public_json(path)
     songs = payload.get("songs", {})
     const_map = (payload.get("const_table") or {}).get("const_to_score") or {}
     index = {}
@@ -314,10 +304,7 @@ def _load_rating_song_index(path: str = RATING_DB_PATH) -> dict:
 
     _RATING_INDEX_CACHE["mtime"] = mtime
     _RATING_INDEX_CACHE["index"] = index
-    try:
-        _RATING_INDEX_CACHE["const_table"] = build_const_table(const_map)
-    except Exception:
-        _RATING_INDEX_CACHE["const_table"] = []
+    _RATING_INDEX_CACHE["const_table"] = build_const_table(const_map)
     return index
 
 

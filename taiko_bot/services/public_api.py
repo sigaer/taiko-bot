@@ -31,13 +31,13 @@ MAX_PUBLIC_SCORE_BODY_BYTES = 16 * 1024
 
 
 def load_song_data() -> Any:
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    from taiko_bot.public_catalog_cache import load_public_json
+    return load_public_json(SONG_DATA_PATH)
 
 
 def load_alias_data() -> Any:
-    with ALIAS_DATA_PATH.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    from taiko_bot.public_catalog_cache import load_public_json
+    return load_public_json(ALIAS_DATA_PATH)
 
 
 def normalize_song_id(value: Any) -> Optional[int]:

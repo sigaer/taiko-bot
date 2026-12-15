@@ -326,10 +326,14 @@ def _playable_records(songs, catalog):
     """Use one catalog revision for both panels. Unknown and delisted songs stay excluded."""
     if not catalog:
         raise ValueError("MyDon song catalog unavailable")
-    return [
-        song for (song_id, _), song in _build_song_map(songs).items()
-        if song_id in catalog and _safe_int(catalog[song_id].get("shelf_status"), 0) == 0
+    distinct = _build_song_map(songs)
+    records = [
+        song for (song_id, level), song in distinct.items()
+        if song_id in catalog and 1 <= level <= 5 and int(catalog[song_id]["shelf_status"]) == 0
     ]
+    if songs and not records:
+        raise ValueError("MyDon has no matching playable charts")
+    return records
 
 
 def _to_int(value: Any, default: int = 0) -> int:
@@ -1090,12 +1094,8 @@ def _pick_highest_rating_song_name(records, catalog) -> Optional[str]:
     if not records:
         return None
 
-    try:
-        from taiko_bot.runtime.player.center.b30_support.score_calculator import compute_all_from_userdata_records
-
-        results = compute_all_from_userdata_records(records)
-    except Exception:
-        results = []
+    from taiko_bot.runtime.player.center.b30_support.score_calculator import compute_all_from_userdata_records
+    results = compute_all_from_userdata_records(records)
 
     if results:
         top = max(results, key=lambda item: float(getattr(item, "AI_rating", 0.0) or 0.0))

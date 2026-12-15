@@ -100,8 +100,8 @@ async def _ensure_group_feature_manage_permission(
 
 def load_alias_data():
     """读取 song_alias.json（dict 列表）"""
-    with open("songs/song_alias.json", "r", encoding="utf-8") as f:
-        return json.load(f)
+    from ...public.catalog import dataset
+    return dataset(root() / "songs/song_alias.json")
 
 def save_alias_data(data: List[Dict[str, Any]]) -> None:
     with open("songs/song_alias.json", "w", encoding="utf-8") as f:
@@ -297,6 +297,9 @@ async def tset_alias_handle(matcher: Matcher, event: MessageEvent):
         await matcher.finish(msg.strip())
     song_id = str(results[0][0])
     song_title = results[0][1]
+    from da2.runtime import run_id
+    if run_id():
+        await matcher.finish("当前曲库只读，无法修改别名。")
     alias_data = load_alias_data()
     target_entry = None
     for entry in alias_data:

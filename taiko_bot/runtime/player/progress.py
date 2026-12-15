@@ -49,14 +49,12 @@ def modules():
 def build_ports(current, history, render, dani, catalog, failure=None):
     # Public catalogs and request parsing belong to Host preparation. Renderers
     # receive only captured current/history, including the captured dress profile.
-    import json
     def names():
-        path = render.BASE / 'songs/music_donda_list.json'
-        try:
-            value = json.loads(path.read_text(encoding='utf-8'))
-            return set(value) if isinstance(value, dict) else set()
-        except Exception:
-            return set()
+        from taiko_bot.progress_data import load
+        value = load(render.BASE / 'songs/music_donda_list.json')
+        if not isinstance(value, dict) or not value:
+            raise ProgressCatalogUnavailable("进度曲目列表暂不可用。")
+        return set(value)
     def captured_render(function, **kwargs):
         if failure is not None and not failure.missing:
             raise ValueError(failure.message)

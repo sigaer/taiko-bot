@@ -123,7 +123,7 @@ def stamp(path):
         cur.execute("SELECT digest FROM catalog.dataset WHERE run_id=%s AND name=%s", (run_id(), name))
         row = cur.fetchone()
         if not row:
-            raise KeyError("unavailable PostgreSQL catalog dataset")
+            raise ValueError(f"PostgreSQL catalog unavailable: {name}")
         return run_id(), name, row[0]
 
 
@@ -131,21 +131,49 @@ def stamp(path):
 def _read(run, name, digest):
     with session("catalog", readonly=True) as cur:
         cur.execute(
-            """SELECT external_key,attributes FROM catalog.item WHERE run_id=%s AND name=%s
-                       ORDER BY ordinal""",
-            (run, name),
+            """SELECT d.row_count,i.ordinal,i.external_key,i.attributes
+                 FROM catalog.dataset d JOIN catalog.item i USING(run_id,name)
+                WHERE d.run_id=%s AND d.name=%s AND d.digest=%s ORDER BY i.ordinal""",
+            (run, name, digest),
         )
         rows = cur.fetchall()
+    return _decode(name, rows)
+
+
+def _decode(name, rows):
+    """Never publish a partial revision, including a missing ordinal zero."""
+    if not rows or len(rows) != rows[0][0] or any(row[1] != i for i, row in enumerate(rows)):
+        raise ValueError(f"Incomplete PostgreSQL catalog: {name}")
+    values = [row[3] for row in rows]
     if name in SUPPLEMENTS:
-        row, = rows
-        return row[1]
+        if len(values) != 1 or not values[0]:
+            raise ValueError(f"Empty PostgreSQL supplement: {name}")
+        value = values[0]
+        if name.startswith("grade_dojo_") and not value.get("grades" if "history" not in name else "versions"):
+            raise ValueError(f"Invalid dojo catalog: {name}")
+        return value
     if name == FILES[2]:
-        return {**rows[0][1], "songs": dict(rows[1:])}
+        songs = {row[2]: row[3] for row in rows[1:]}
+        if not songs or None in songs or len(songs) != len(rows)-1 or not values[0].get("const_table", {}).get("const_to_score"):
+            raise ValueError("Incomplete PostgreSQL rating catalog")
+        return {**values[0], "songs": songs}
     if name == FILES[4]:
+        if len(values) < 2:
+            raise ValueError("Empty PostgreSQL V2 catalog")
         stream = io.StringIO(newline="")
-        csv.writer(stream).writerows(row for _, row in rows)
+        csv.writer(stream).writerows(values)
         return stream.getvalue()
-    return [row for _, row in rows]
+    if name in FILES[:2]:
+        ids = {int(song["id"]) for song in values}
+        levels = {f"level_{level}" for level in range(1, 6)}
+        if len(ids) != len(values) or any(
+            str(song.get("shelf_status")) not in {"0", "1", "2"} or not levels.issubset(song)
+            for song in values
+        ):
+            raise ValueError(f"Invalid PostgreSQL song catalog: {name}")
+        if not any(str(song["shelf_status"]) == "0" for song in values):
+            raise ValueError(f"No playable songs in PostgreSQL catalog: {name}")
+    return values
 
 
 def read(path):

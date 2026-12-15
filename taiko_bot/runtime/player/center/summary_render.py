@@ -11,13 +11,12 @@
   - 模板：assets/templates/ 下的4种模板
   - 用户数据：显式 userdata 参数（禁止按 user_id 重读）
   - 歌曲库：songs/song_data.json
-  - 刷分库：songs/twso_cn_data.json
+  - 刷分库：songs/twso_data.json
   - score_calculator.py：用于雷达图与best10文本（路径可改）
 """
 
 from __future__ import annotations
 import os
-import json
 import math
 from io import BytesIO
 from pathlib import Path
@@ -51,7 +50,6 @@ NAME_PLATE_DIR = ASSETS_DIR / "name_plate"
 NAME_PLATE_DANI_DIR = ASSETS_DIR / "name_plate_dani"
 
 SONG_DB_PATH = Path("./songs/song_data.json")
-TWSO_CN_PATH = Path("./songs/twso_cn_data.json")
 
 # 你上传的 score_calculator.py 若在其它位置，请修改这里
 
@@ -118,11 +116,6 @@ BEST10_TEXT_BOX = (90, 3780, 414, 4920)
 # =========================
 # 基础工具函数
 # =========================
-
-
-def load_json(path: Path) -> Any:
-    with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
 
 
 def safe_int(x, default=0) -> int:
@@ -427,28 +420,13 @@ def paste_contain(
 
 
 def load_song_db() -> Dict[int, Dict[str, Any]]:
-    if not SONG_DB_PATH.exists():
-        return {}
-    data = load_json(SONG_DB_PATH)
-    if isinstance(data, list):
-        return {safe_int(x.get("id")): x for x in data}
-    if isinstance(data, dict) and isinstance(data.get("songs"), list):
-        return {safe_int(x.get("id")): x for x in data["songs"]}
-    return {}
+    from taiko_bot.public_catalog_cache import song_index
+    return song_index(SONG_DB_PATH)
 
 
 def find_twso_record(user_id: int) -> Optional[Dict[str, Any]]:
-    if not TWSO_CN_PATH.exists():
-        return None
-    data = load_json(TWSO_CN_PATH)
-    if isinstance(data, dict) and "data" in data:
-        data = data["data"]
-    if not isinstance(data, list):
-        return None
-    for x in data:
-        if safe_int(x.get("taiko_no")) == safe_int(user_id):
-            return x
-    return None
+    from .twso import find_player
+    return find_player(str(user_id))
 
 
 def count_random_speed(songs: List[Dict[str, Any]]) -> Tuple[int, int]:

@@ -12,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.4-pg-1cd8bbff5e'
-PATCH_HASH = '1cd8bbff5eb5d7926e953dd227fe18d38c7f51654295d9331a6fd06464b12f2e'
+PATCH = ROOT.parent / 'viewer-1.28.4-pg-b7e0b445ff'
+PATCH_HASH = 'b7e0b445ff8316fc75ce1d2ed369404abb0ed52d0525cafacb194b54d7d9bf8e'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -96,7 +96,7 @@ def deploy_patch():
     previous = path.read_bytes() if path.exists() else None
     if previous == (HERE/path.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != '3c325b4a6d1bc517913c0226f62158029b05687059f48f6b9a8108aa47578f7f':
+    if previous is not None and sha256(previous).hexdigest() != '07e9dd0a072ae9c5ff56bf24649cecfe3c219a59baa60130ab1f4568b6157ee3':
         raise RuntimeError('Unrecognized drop-in')
     run('install','-m644',str(HERE/path.name),str(path))
     try:
@@ -249,12 +249,20 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-2711e6a64d/bot', ['.'], '2711e6a64ddf70850284abca29406c254f1ade427d51931dca2ae3fd677d27ee')
+        verify(ROOT.parent/'bot-0.47.1-8ab221d100/bot', ['.'], '8ab221d1001f2d7947c3622e0fd7c73de4f8f541245ad51da73f24261548bb85')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
                 raise RuntimeError('invalid message credentials')
         bot_runtime()
+        for filename, directory in (
+            ("bot-internal.conf", "/etc/systemd/system/taiko-da2@bot.service.d"),
+            ("taiko-da2-compute@.service", "/etc/systemd/system"),
+        ):
+            unit = Path(directory, filename)
+            if unit.read_bytes() != (HERE/filename).read_bytes():
+                run("install", "-m644", str(HERE/filename), str(unit))
+                run("systemctl", "daemon-reload")
         score_consumers()
         path=Path('/etc/systemd/system/taiko-da2@bot.service.d/bot-business.conf')
         if not path.exists() or path.read_bytes()!=(HERE/path.name).read_bytes():

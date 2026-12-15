@@ -43,16 +43,42 @@ def render_chart(args):
             else:
                 image = viewer.generate_top_N_image(scores, dynamic_origin=origin, **opts)
     elif kind == "recommend":
-        size, key, label = params
-        if key not in ("rating", "daigouryoku", "stamina", "speed", "accuracy_power", "rhythm", "complex"):
-            raise ValueError("invalid recommendation dimension")
-        n = _count(size, 50)
-        recs = viewer.compute_recommendations_for_user(user, best_key=key, limit=n)
-        image = viewer.generate_recommend_image(
-            recs, title="以下是可供参考的推荐歌曲", subtitle=f"维度：{label}  数量：{n}",
-            user_id=user, font_path="assets/fonts/DDFont.ttf")
+        _, image = _recommendations(user, *params, include_image=True)
+        if image is None:
+            raise ValueError("no eligible recommendations")
     elif kind == "cloud" and not params:
         image = viewer.render_tcloud_image(user)
     else:
         raise ValueError("invalid account chart")
     return image.getvalue() if hasattr(image, "getvalue") else image
+
+
+def _recommendations(user, size, key, label, *, include_image):
+    from taiko_bot.offline import viewer
+
+    if key not in ("rating", "daigouryoku", "stamina", "speed", "accuracy_power", "rhythm", "complex"):
+        raise ValueError("invalid recommendation dimension")
+    count = _count(size, 50)
+    rows = viewer.compute_recommendations_for_user(user, best_key=key, limit=count)
+    image = None
+    if include_image and rows:
+        image = viewer.generate_recommend_image(
+            rows, title="以下是可供参考的推荐歌曲", subtitle=f"维度：{label}  数量：{count}",
+            user_id=user, font_path="assets/fonts/DDFont.ttf")
+    return rows, image
+
+
+def recommendation_tool(args):
+    """Export exactly the rows shown in the image, under the same score lease."""
+    import base64
+    from taiko_bot.offline.recommendation_intelligence import project_ordinary_recommendations
+
+    source, size, key, label, image_flag = args
+    if not re.fullmatch(r"[1-9][0-9]{0,24}", source):
+        raise ValueError("invalid account")
+    rows, image = _recommendations(int(source), size, key, label, include_image=_flag(image_flag))
+    result = project_ordinary_recommendations(rows, basis="big_song" if key == "daigouryoku" else key)
+    if image is not None:
+        data = image.getvalue() if hasattr(image, "getvalue") else image
+        result["image"] = base64.b64encode(data).decode("ascii")
+    return result

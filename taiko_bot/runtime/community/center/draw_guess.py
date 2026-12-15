@@ -285,8 +285,8 @@ async def _finish_image_reply(
 
 def load_song_data():
     """读取 song_data.json（dict 列表）"""
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    from taiko_bot.public_catalog_cache import load_public_json
+    return load_public_json(SONG_DATA_PATH)
 
 def get_song_title_by_id(song_id: str) -> str:
     data = load_song_data()

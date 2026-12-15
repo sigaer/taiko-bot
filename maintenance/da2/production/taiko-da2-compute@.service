@@ -34,3 +34,5 @@ BindReadOnlyPaths=/home/sigaer/taiko/assets/icons:/tmp/da2/assets/icons
 BindReadOnlyPaths=/home/sigaer/taiko/assets/cover:/tmp/da2/assets/cover
 BindReadOnlyPaths=/home/sigaer/taiko/assets/dress:/tmp/da2/assets/dress
 BindReadOnlyPaths=/home/sigaer/taiko/assets/name_plate:/tmp/da2/assets/name_plate
+BindReadOnlyPaths=/home/sigaer/taiko/assets/name_plate_custom:/tmp/da2/assets/name_plate_custom
+BindReadOnlyPaths=/home/sigaer/taiko/assets/name_plate_dani:/tmp/da2/assets/name_plate_dani

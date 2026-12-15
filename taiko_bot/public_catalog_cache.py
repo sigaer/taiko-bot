@@ -27,7 +27,10 @@ def _json(key):
 
 
 def load_public_json(path):
-    return _json(revision(path))
+    value = _json(revision(path))
+    if not value:
+        raise ValueError(f"Empty public catalog: {Path(path).name}")
+    return value
 
 
 @lru_cache(maxsize=4)

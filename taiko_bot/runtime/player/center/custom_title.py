@@ -216,11 +216,8 @@ def list_custom_titles() -> List[CustomTitleRecord]:
         db.close()
 
 def _load_song_title_map() -> Dict[int, str]:
-    try:
-        from taiko_bot.public_catalog_cache import load_public_json
-        payload = load_public_json(SONG_DATA_PATH)
-    except Exception:
-        return {}
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(SONG_DATA_PATH)
     result: Dict[int, str] = {}
     for item in payload if isinstance(payload, list) else []:
         if not isinstance(item, dict):
