@@ -73,11 +73,23 @@ def _shelf(songs, stamps, reconciled):
     return frozenset(reconciled_stars(merged, raw) if reconciled else offered_stars(merged, raw))
 
 
-def shelf(songs, policy_version=None):
+def shelf(songs, policy_version=None, *, song_ids=None):
     from . import policy
     if policy_version is None:
         policy_version = policy.selected()
-    return _shelf(songs, tuple(stamp(songs/name) for name in PUBLIC_FILES[:2]), policy_version == policy.R3)
+    from da2 import catalog
+    if catalog.run_id():
+        if song_ids is not None:
+            from .cn_shelf import offered_stars, reconciled_stars
+            merged, raw = catalog.sheet_songs(song_ids)
+            if not merged or not raw:
+                return frozenset()
+            charts = reconciled_stars if policy_version == policy.R3 else offered_stars
+            return frozenset(charts(merged, raw))
+        stamps = catalog.stamps(PUBLIC_FILES[:2])
+    else:
+        stamps = tuple(stamp(songs/name) for name in PUBLIC_FILES[:2])
+    return _shelf(songs, stamps, policy_version == policy.R3)
 
 
 def player_inputs(root, player):

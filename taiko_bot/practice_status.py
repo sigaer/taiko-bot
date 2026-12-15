@@ -40,3 +40,30 @@ def label(action, fact):
     if state == 'progressed':
         return ADVANCED
     return _OPEN.get(state, '继续练习')
+
+
+def current_values(actions, observations):
+    """Goals with no Makina baseline: the standing of the authorized current score alone."""
+    from taiko_bot.makina.evidence import _met, crown_stage, goal_measurement
+    values = {}
+    for action in actions:
+        item = observations[action['chart_id']]
+        if item['state'] != 'present':
+            continue
+        module = action['module']
+        spec = dict(predicate=action)
+        version = ((action.get('evidence') or {}).get('details') or {}).get('factVersion')
+        if version:
+            spec['factVersion'] = version
+        met = score = None
+        if module == 'crown':
+            current = crown_stage(item)
+        else:
+            field = {'pb': 'high_score', 'flag': 'best_score_rank'}.get(module)
+            current = goal_measurement(spec, item, field) if field else None
+            score = goal_measurement(spec, item, 'high_score') if field else None
+        if current is not None:
+            if module != 'specialist':
+                met = _met(spec, item)
+            values[action['actionId']] = dict(state='unknown', current=current, met=met, score=score)
+    return values

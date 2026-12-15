@@ -120,6 +120,55 @@ def test_verified_shards_promote_once_without_sqlite(db, tmp_path, monkeypatch):
         assert result[0][0]['commitId'] == '1'
 
 
+def test_viewer_tracks_only_the_last_acknowledged_sheet(world, monkeypatch):
+    from experience import World
+    from taiko_bot.portfolio.publications import catch_up
+    from taiko_bot.portfolio.viewer_read import ViewerReader, ViewerReadError
+
+    pool = World.pool
+    def cards(*args, **kwargs):
+        return [dict(a, status='待练习', currentScore=820000) for a in pool(*args, **kwargs)]
+    monkeypatch.setattr(World, 'pool', staticmethod(cards))
+    w = world()
+    fx = w.fx
+    bridge = ViewerReader(fx.batches, fx.userdata, fx.songs)
+    def read(**kwargs):
+        return bridge.read(fx.player, lambda: None, **kwargs)
+    sheet = read()
+    assert len(sheet.action_ids) == 9
+    w.play()
+    catch_up(fx.batches, fx.userdata, fx.songs, fx.player)
+    events = fx.store.events()
+    receipt = fx.store.held_receipt()
+    current = read()
+    assert current.source_sequence == sheet.source_sequence + 1
+    assert current.source_publication_id == fx.publication['commitId']
+    assert current.batch_id == sheet.batch_id and current.action_ids == sheet.action_ids
+    changed = read(batch_id=sheet.batch_id, action_id='a2').card
+    assert (changed.current_score, changed.target, changed.score_gap) == (970000, 900000, 0)
+    assert changed.status == '已达成目标'
+    with bridge.grant(fx.player, lambda: None) as grant:
+        assert grant.includes(sheet.source_publication_id, sheet.source_sequence)
+        assert not grant.includes('0' * 32, sheet.source_sequence)
+        assert not grant.includes(sheet.source_publication_id, current.source_sequence)
+    assert receipt == fx.store.held_receipt() and events == fx.store.events()
+    w.play()
+    # A second sync can commit before the first catch-up head is consumed.
+    assert read().source_sequence == current.source_sequence + 1
+    assert read().batch_id == sheet.batch_id
+    catch_up(fx.batches, fx.userdata, fx.songs, fx.player)
+    with w.engine.ledger.snapshot() as tx:
+        assert tx.execute('SELECT count(*) FROM reward').fetchone() == (0,)
+    # A generated batch is not a delivery. Switch only after the Bot acknowledges it.
+    replacement = fx.offer(cards())
+    assert replacement['batchId'] != sheet.batch_id and read().batch_id == sheet.batch_id
+    fx.store.deliver(replacement['batchId'], ['a2'], record_sheet=True)
+    assert list(read().action_ids) == ['a2']
+    with pytest.raises(ViewerReadError) as exc:
+        read(batch_id=sheet.batch_id, action_id='a2')
+    assert exc.value.status == 404
+
+
 def test_frozen_delivery_progress_and_cross_week_recovery(world):
     from taiko_bot.makina.engine import week_start
     from taiko_bot.portfolio.publications import catch_up

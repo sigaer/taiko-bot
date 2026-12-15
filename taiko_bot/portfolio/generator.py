@@ -94,7 +94,9 @@ def _cohort(descriptor, player, songs, current, snapshot):
                                   'AI_rating',20)
     if online:
         from .pg_cohort import evidence
-        return evidence(snapshot.charts, str(player), rating, datetime.fromisoformat(snapshot.as_of))
+        meta = current.get('_meta') or {}
+        return evidence(snapshot.charts, str(player), rating, datetime.fromisoformat(snapshot.as_of),
+                        members=meta.get('merge_topology') or ())
     data = read(descriptor['cohort'])
     if data['playerId'] != player or data['ownerExcluded'] is not True:
         raise ValueError('cohort account exclusion binding mismatch')

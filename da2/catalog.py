@@ -239,6 +239,24 @@ def song(song_id):
         return rows[0][0] if rows else None
 
 
+def sheet_songs(song_ids):
+    """CN and raw records for the offered charts, from a single catalog snapshot."""
+    found = {}
+    with session("catalog", readonly=True) as cur:
+        cur.execute("""SELECT d.name,d.row_count,i.attributes FROM catalog.dataset d
+                       LEFT JOIN catalog.item i ON i.run_id=d.run_id AND i.name=d.name AND i.song_id=ANY(%s)
+                       WHERE d.run_id=%s AND d.name=ANY(%s)""",
+                    (sorted(set(map(str, song_ids))), run_id(), list(FILES[:2])))
+        for name, size, item in cur.fetchall():
+            if size:
+                rows = found.setdefault(name, [])
+                if item is not None:
+                    rows.append(item)
+    if len(found) != 2:
+        raise ValueError("Missing CN song catalog")
+    return found[FILES[0]], found[FILES[1]]
+
+
 def songs():
     return read(FILES[0])
 

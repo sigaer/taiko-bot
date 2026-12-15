@@ -32,6 +32,7 @@ class ViewerReadGrant:
     sequence: int
     fingerprint: str
     _view: object = field(repr=False)
+    _scores: dict = field(repr=False)
     _authorize: object = field(repr=False)
     _issuer: object = field(repr=False)
 
@@ -43,8 +44,45 @@ class ViewerReadGrant:
         if (self._view.store.identity != player_id or
                 self._view.publication != dict(commitId=self.publication_id, sequence=self.sequence) or
                 self._view.store.reader().publication != self._view.publication or
-                digest(self._view.decoded()) != self.fingerprint):
+                digest(self._scores) != self.fingerprint):
             raise PermissionError('Viewer grant Publication mismatch')
+
+
+    def includes(self, snapshot, sequence):
+        """Only carry an acknowledged sheet forward along this account's score history."""
+        if type(sequence) is not int or not 0 < sequence < self.sequence:
+            return False
+        repo = self._view.store.repository
+        with repo.read_command():
+            repo.cursor.execute("""SELECT 1 FROM score.business_revision WHERE
+              (run_id,partition_key,source_id,commit_id,sequence)=(%s,%s,%s,%s,%s)""",
+                                (*repo.scope, snapshot, sequence))
+            return repo.cursor.fetchone() is not None
+
+    def standing(self, actions, baseline, delivery, policy_version):
+        """Project current measurements without writing outcomes or reading the reward ledger."""
+        from taiko_bot.practice_status import current_values
+        from . import policy
+        from .outcomes import observe, settle, _same_lineage
+        from .batch import _time
+
+        current = observe(self._scores, {a['chart_id'] for a in actions},
+                          require_unique=True, r3=policy_version == policy.R3)
+        visible = [a for a in actions if a['chart_id'] in baseline
+                   and _same_lineage(baseline[a['chart_id']], current[a['chart_id']])
+                   and current[a['chart_id']]['sourceAccount'] == self.player_id
+                   and not current[a['chart_id']]['topology']
+                   and current[a['chart_id']]['state'] != 'ambiguous']
+        values = current_values(visible, current)
+        # Specialist goals require evidence of a play after the delivery.
+        practice = [dict(a, deliveredAt=delivery['at']) for a in visible if a['module'] == 'specialist']
+        if practice:
+            batch = dict(playerId=self.player_id, batchId=delivery['batch'], deliveredActions=practice,
+                         policyVersion=policy_version)
+            for event in settle(batch, baseline, current, self.publication_id, _time()):
+                if event['eventType'] == 'AttemptRecorded' and event['payload'].get('attempted') is True:
+                    values[event['actionId']] = dict(state='achieved')
+        return [dict(a, _standing=values.get(a['actionId'], {})) for a in visible]
 
 
 class ViewerReader:
@@ -66,8 +104,9 @@ class ViewerReader:
                 publication = view.publication
                 if publication is None:
                     raise ViewerReadError(404, 'PUBLICATION_NOT_FOUND', 'No current native Publication.')
+                scores = view.decoded()
                 grant = ViewerReadGrant(player_id, publication['commitId'], publication['sequence'],
-                                        digest(view.decoded()), view, authorize, _ISSUER)
+                                        digest(scores), view, scores, authorize, _ISSUER)
                 grant.verify(player_id)
             except FileNotFoundError as error:
                 raise ViewerReadError(404, 'PUBLICATION_NOT_FOUND', 'No current native Publication.') from error
@@ -79,10 +118,10 @@ class ViewerReader:
             store = BatchStore(self.batch_root, player_id)
             if not store.exists() or store.cursor() is None:
                 raise ViewerReadError(404, 'BATCH_NOT_FOUND', 'No recommendation batch exists.')
-            def eligible(policy_version):
-                return shelf(self.songs_root, policy_version)
+            def eligible(policy_version, song_ids=None):
+                return shelf(self.songs_root, policy_version, song_ids=song_ids)
             sheet = store.current_display(grant.publication_id, grant.fingerprint, eligible,
-                                          sequence=grant.sequence)
+                                          sequence=grant.sequence, grant=grant)
             if sheet is None:
                 raise ViewerReadError(409, 'PUBLICATION_MISMATCH',
                                       'The batch does not match the current Publication. Retry after Bot catch-up.')

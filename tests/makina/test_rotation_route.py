@@ -102,7 +102,7 @@ class RotationRoute(unittest.TestCase):
     def call(self, operation='rotate', *, owner=True):
         actor = self.fake_entry.helpers.get_identity_key()
         private = SimpleNamespace(authorized_target=SimpleNamespace(actor=actor, principal=actor if owner else 'other',
-                                  user_id=self.player), current_failure=None, current=self.current)
+                                  user_id=self.player, members=(self.player,)), current_failure=None, current=self.current)
         self.provider.recommendation_publication = self.publication
         self.provider.recommendation_observed_at = 1
         try:

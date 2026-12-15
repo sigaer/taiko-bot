@@ -22,6 +22,24 @@ class SourceFacts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 project(current,'p',t)
 
+    def test_virtual_profile_can_plan_but_keeps_no_source_clock(self):
+        t = datetime.now(timezone.utc)
+        player = 'u0_onebot_v11_9'
+        meta = {'source': 'merged-bind', 'full': True, 'merge_topology': ['123456', '000012345678']}
+        row = dict(song_no=3, level=4, stage_cnt=4, clear_cnt=3, high_score=910000,
+                   update_datetime='2025-01-01', highscore_datetime='2024-12-01')
+        payload = dict(songs=[row], _meta=meta)
+        item = project(payload, player, t)[0]['song:3:course:4']
+        self.assertEqual((item['high_score'], item['stage_cnt'], item['clear_cnt']), (910000, 4, 3))
+        self.assertNotIn('update_datetime', item)
+        self.assertNotIn('highscore_datetime', item)
+        with self.assertRaises(ValueError):
+            project(payload, '123456', t)
+        for changed in (dict(source='wahlap'), dict(full=False), dict(mergeTopology=['123']),
+                        dict(merge_topology=['7', '7']), dict(merge_topology=['12', 'u0_a'])):
+            with self.assertRaises(ValueError):
+                project(dict(payload, _meta=dict(meta, **changed)), player, t)
+
     def test_conflicts_and_future(self):
         t = datetime.fromisoformat('2026-12-06T12:00:00+00:00')
         r = dict(song_no=1, level=4, high_score='800000')

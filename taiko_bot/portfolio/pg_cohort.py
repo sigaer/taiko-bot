@@ -14,10 +14,10 @@ from .r3_facts import ICONS
 VERSION = 'pg-current-pb-v1'
 
 
-def _members(cur, run, at, owner, aliases, rating_center):
+def _members(cur, run, at, excluded, aliases, rating_center):
     docs = ScoreRepository.current_documents(cur, run)
     docs = {d.document_id: d for d in docs.values()
-            if d.source_id != owner and d.writer_source in ('wahlap', 'hiroba')
+            if d.source_id not in excluded and d.writer_source in ('wahlap', 'hiroba')
             and d.source_id.isascii() and d.source_id.isdecimal()
             and (len(d.source_id) == 12 if d.writer_source == 'hiroba' else 5 <= len(d.source_id) <= 11)
             and d.source_account in (None, d.source_id)
@@ -92,8 +92,8 @@ def _achievement(source, plays, clears, fcs, dfs, icon):
                  for i, n in enumerate(counts, 1))
 
 
-def _read(cur, run, keys, at, owner, aliases, center, *, near_only):
-    members, ratings, locks, edits = _members(cur, run, at, owner, aliases, center if near_only else None)
+def _read(cur, run, keys, at, excluded, aliases, center, *, near_only):
+    members, ratings, locks, edits = _members(cur, run, at, excluded, aliases, center if near_only else None)
     if near_only:
         members = {k: members[k] for k in ratings}
     songs = {song for song, _ in keys}
@@ -152,14 +152,14 @@ def chart_distribution(song, course, *, rating_center, owner_id=None):
         raise ValueError('invalid chart')
     with runtime.session('score', readonly=True) as cur:
         players, totals = _read(cur, runtime.run_id(), {chart}, datetime.now(timezone.utc),
-                                owner_id, aliases, rating_center, near_only=False)
+                                {owner_id}, aliases, rating_center, near_only=False)
     result = LocalCohortIndex(players).query(_identity(*chart), owner_id=owner_id, rating_center=rating_center)
     result.update(counts=totals.get(chart, dict(played=0,clear=0,fullCombo=0,dondafulCombo=0)),
                   ratingDefinition='v1-top20 matched to current document', sampleVersion=VERSION)
     return result
 
 
-def evidence(charts, owner, center, at):
+def evidence(charts, owner, center, at, *, members=()):
     """One read per new decision. Near peers only. No player IDs leave this function."""
     keys = {(int(c.chart_id.split(':')[1]), c.course): c for c in charts
             if c.current_pb and c.current_pb > 0 and c.course in (4, 5)}
@@ -167,7 +167,7 @@ def evidence(charts, owner, center, at):
         return 'unavailable', {}
     aliases = catalog.aliases()
     with runtime.session('score', readonly=True) as cur:
-        players, _ = _read(cur, runtime.run_id(), keys, at, owner, aliases, center, near_only=True)
+        players, _ = _read(cur, runtime.run_id(), keys, at, {owner, *members}, aliases, center, near_only=True)
     index = LocalCohortIndex(players)
     result = {cid: dict(source='local-userdata', **row) for cid, row in
               index.conditioned_scores(owner_id=owner, rating_center=center).items()}

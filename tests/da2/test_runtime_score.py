@@ -954,4 +954,8 @@ def test_current_chart_samples_ignore_identity_multipliers_and_exclude_self(isol
     obs = refs[chart.chart_id]
     assert obs["playerCount"] == 6 and obs["q50"] == 400000 and obs["source"] == "local-userdata"
     assert cohort_summary(obs, chart.current_pb)["quality"] == "limited"
+    # Both real members, including their other bindings, must not be peers of u0.
+    _, merged = evidence([chart], "u0_onebot_v11_9", 10, datetime.now(timezone.utc),
+                         members=[ID, "10000002"])
+    assert merged[chart.chart_id]["playerCount"] == 5
     assert evidence([chart], ID, 13, datetime.now(timezone.utc))[1] == {}

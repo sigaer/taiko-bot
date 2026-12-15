@@ -320,27 +320,45 @@ class BatchStore:
             db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
         return self._view(db, row, material, state)
 
-    def _current_display_batch(self, snapshot_id, fingerprint, eligible, *, sequence=None, evidence_action=None):
+    def _current_display_batch(self, snapshot_id, fingerprint, eligible, *, sequence=None, evidence_action=None, grant=None):
         """Read just the current, still-offered display actions without recording a delivery."""
         if not self.exists():
             return None
         with self._transaction(read=True) as db:
             if not store_queries.ready(db, 'batches'):
                 return None
-            row = _latest(db)
-            if (row is None or publication_state.head(db) or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint)
-                    or sequence is not None and row['sequence'] != sequence):
+            from .sheet_history import receipt
+            delivery = receipt(db) if grant and getattr(db, 'postgres', False) else None
+            row = _by_id(db, delivery['batch']) if delivery else _latest(db)
+            if row is None:
+                return None
+            head = publication_state.head(db)
+            if head:
+                same = (head['snapshot'], head['sequence'], head['fingerprint']) == (snapshot_id, sequence, fingerprint)
+                if not delivery or not (same or grant.includes(head['snapshot'], head['sequence'])):
+                    return None
+            updated = (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint) or (
+                sequence is not None and row['sequence'] != sequence)
+            if updated and not (delivery and grant.includes(row['snapshot'], row['sequence'])):
                 return None
             material = json.loads(row['material'])
-            if callable(eligible):
-                eligible = eligible(material.get('policyVersion', policy.LEGACY))
             pool = material['candidatePool']
             state = json.loads(row['state'])
             if 'displayIds' not in state:
                 self._choose_display(pool, state)
             by_id = {a['actionId']: a for a in pool}
+            ids = json.loads(delivery['actions']) if delivery else state['displayIds']
+            if callable(eligible):
+                version = material.get('policyVersion', policy.LEGACY)
+                if grant and getattr(db, 'postgres', False):
+                    eligible = eligible(version, {by_id[k]['chart_id'].split(':')[1] for k in ids})
+                else:
+                    eligible = eligible(version)
+            actions = [by_id[k] for k in ids if by_id[k]['chart_id'] in eligible and k not in state['invalidated']]
+            if updated:
+                actions = grant.standing(actions, json.loads(row['baseline']), delivery, material.get('policyVersion'))
             extra = {}
-            if evidence_action in state['displayIds'] and evidence_action not in state['invalidated']:
+            if evidence_action in ids and evidence_action not in state['invalidated']:
                 chart = by_id[evidence_action]['chart_id']
                 if chart in eligible:
                     baseline = json.loads(row['baseline']).get(chart, {})
@@ -353,11 +371,11 @@ class BatchStore:
             if 'displayPolicy' in material:
                 extra['displayPolicy'] = material['displayPolicy']
             extra['displayLimits'] = state.get('displayLimits', {})
-            return dict(**extra, batchId=row['id'], sourcePublicationId=row['snapshot'], sourceSequence=row['sequence'],
-                        fingerprint=row['fingerprint'], generatedAt=material['generatedAt'],
+            return dict(**extra, batchId=row['id'], sourcePublicationId=snapshot_id,
+                        sourceSequence=row['sequence'] if sequence is None else sequence,
+                        fingerprint=fingerprint, generatedAt=material['generatedAt'],
                         catalogRevision=material['catalogRevision'], cohortRevision=material['cohortRevision'],
-                        displayActions=[by_id[k] for k in state['displayIds']
-                                        if by_id[k]['chart_id'] in eligible and k not in state['invalidated']])
+                        displayActions=actions)
 
     def makina_display(self, grant):
         """Read persisted owner assignments; only Makina sidecar receipts may be created."""
@@ -446,11 +464,11 @@ class BatchStore:
         grant.verify(self.player_id)
         return statuses
 
-    def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None):
+    def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None, grant=None):
         """Collapsed Viewer projection for a caller with a verified visibility grant."""
         from .presentation import project_viewer
 
-        batch = self._current_display_batch(snapshot_id, fingerprint, eligible, sequence=sequence)
+        batch = self._current_display_batch(snapshot_id, fingerprint, eligible, sequence=sequence, grant=grant)
         return project_viewer(batch) if batch is not None else None
 
     def held_receipt(self, *, growth=True):
@@ -556,15 +574,15 @@ class BatchStore:
             raise PermissionError('missing Viewer read grant')
         grant.verify(self.player_id)
         detail = self._visible_detail(batch_id, action_id, grant.publication_id, grant.fingerprint,
-                                      eligible, sequence=grant.sequence, evidence=evidence)
+                                      eligible, sequence=grant.sequence, evidence=evidence, grant=grant)
         grant.verify(self.player_id)
         return detail
 
-    def _visible_detail(self, batch_id, action_id, publication_id, fingerprint, eligible, *, sequence=None, evidence=False):
+    def _visible_detail(self, batch_id, action_id, publication_id, fingerprint, eligible, *, sequence=None, evidence=False, grant=None):
         from .viewer_detail import project_detail, project_evidence_detail
 
         batch = self._current_display_batch(publication_id, fingerprint, eligible, sequence=sequence,
-                                            evidence_action=action_id if evidence else None)
+                                            evidence_action=action_id if evidence else None, grant=grant)
         if batch is not None and batch['batchId'] == batch_id:
             for action in batch['displayActions']:
                 if action['actionId'] == action_id:

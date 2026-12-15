@@ -9,10 +9,9 @@ import math
 import re
 from pathlib import Path
 
-from .viewer_client import ViewerClientError
-
 
 def _invalid():
+    from .viewer_client import ViewerClientError
     return ViewerClientError("中心历史响应无效，请稍后重试。", status_code=503)
 
 
