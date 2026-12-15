@@ -246,13 +246,13 @@ def test_binding_and_token(isolated, monkeypatch):
     from taiko_bot.runtime.player.center.bot_binding_metadata import (
         read_bot_binding_metadata,
     )
-    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from da2 import wahlap
 
-    def refresh(identity, *, publication_store):
-        save_userdata(identity, example(), source="wahlap", publication_store=publication_store)
-        return 0
+    def refresh(identity):
+        assert identity == ID
+        return example()
 
-    monkeypatch.setattr(tokens, "getUserData", refresh)
+    monkeypatch.setattr(wahlap, "fetch_for_bot", refresh)
     assert bind("upsert", ID, source="wahlap").first_binding
     entry = bind("upsert", "10000002", source="hiroba").entry
     assert read_bot_binding_metadata([PRINCIPAL], connection_factory=forbid)[PRINCIPAL] == entry
@@ -275,6 +275,28 @@ def test_binding_and_token(isolated, monkeypatch):
         tokens.fetch_latest_userdata_by_token(second)
     assert e.value.status_code == 401
     assert bind("remove", ID, force_last=True).entry is None
+
+
+def test_public_token_revoked_during_pull_cannot_publish(isolated, monkeypatch):
+    from da2 import wahlap
+    from taiko_bot.runtime.player.center import public_score_token as tokens
+    from da2.runtime import session, run_id
+
+    bind("upsert", ID, source="wahlap")
+    token = tokens.issue_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["token"]
+
+    def revoke(identity):
+        assert identity == ID
+        assert tokens.revoke_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["revoked"]
+        return example()
+
+    monkeypatch.setattr(wahlap, "fetch_for_bot", revoke)
+    with pytest.raises(tokens.PublicScoreTokenError) as error:
+        tokens.fetch_latest_userdata_by_token(token)
+    assert error.value.status_code == 401
+    with session("score", readonly=True) as cursor:
+        cursor.execute("SELECT count(*) FROM score.commit_record WHERE run_id=%s", (run_id(),))
+        assert cursor.fetchone() == (0,)
 
 
 def test_native_wahlap_and_merged_bind(isolated, monkeypatch):
@@ -485,7 +507,8 @@ def test_private_source_writer_reproves_owner_and_developer(isolated, authority,
     owner = {"kind": "owner", "binding": job["binding"]}
     app = {"kind": "developer", "applicationId": "67"}
     operation = uuid4().hex
-    assert update(actor, owner, operation)["sequence"] == 2
+    # Each authorized pull publishes once, including the local target.
+    assert update(actor, owner, operation)["sequence"] == 1
     with pytest.raises(SourceAuthorityError) as e:
         update(actor, owner, operation)
     assert e.value.status == 409
@@ -496,8 +519,8 @@ def test_private_source_writer_reproves_owner_and_developer(isolated, authority,
     with pytest.raises(SourceAuthorityError):
         update(actor, owner, uuid4().hex)
     assert len(calls) == 1
-    assert update(developer, owner, uuid4().hex)["sequence"] == 4
-    assert update(developer, app, uuid4().hex)["sequence"] == 6
+    assert update(developer, owner, uuid4().hex)["sequence"] == 2
+    assert update(developer, app, uuid4().hex)["sequence"] == 3
     with laboratory() as conn, transaction(conn, "identity", "loader") as cur:
         cur.execute(
             """INSERT INTO identity.web_taiko_binding_revocations
@@ -766,7 +789,7 @@ def test_bearer_preserves_unarchived_score_and_reproves_grant(isolated, monkeypa
     from hashlib import sha256
 
     from taiko_bot.runtime.player.center import public_score_token as tokens
-    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from da2 import wahlap
     from taiko_store import PublicationError, PublicationStore
 
     bind("upsert", ID, source="wahlap")
@@ -781,11 +804,7 @@ def test_bearer_preserves_unarchived_score_and_reproves_grant(isolated, monkeypa
         assert store.reader().current_raw() == raw
     token = tokens.issue_public_score_token_for_taiko_id(ID, identity_key=PRINCIPAL)["token"]
 
-    def refresh(identity, *, publication_store):
-        save_userdata(identity, example(800), source="wahlap", publication_store=publication_store)
-        return 0
-
-    monkeypatch.setattr(tokens, "getUserData", refresh)
+    monkeypatch.setattr(wahlap, "fetch_for_bot", lambda identity: example(800))
     assert tokens.fetch_latest_userdata_by_token(token)["data"]["songs"] == example(800)["songs"]
     with store.shared():
         view = store.reader()
@@ -812,7 +831,7 @@ def test_bearer_preserves_unarchived_score_and_reproves_grant(isolated, monkeypa
 
     monkeypatch.setattr(tokens, "_resolve_token_binding", revoke_after_lookup)
     monkeypatch.setattr(tokens, "_load_local_userdata", forbid)
-    monkeypatch.setattr(tokens, "getUserData", forbid)
+    monkeypatch.setattr(wahlap, "fetch_for_bot", forbid)
     with pytest.raises(tokens.PublicScoreTokenError) as error:
         tokens.fetch_latest_userdata_by_token(token)
     assert error.value.status_code == 401

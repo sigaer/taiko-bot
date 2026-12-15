@@ -1,9 +1,7 @@
 """Authenticated local Viewer sync. This service owns Source EX and SQL.
 
-Wahlap acquisition and compatible local-target observations are independent
-file commits, as in the actual runtime. A late SQL failure does not undo an
-already authorized observation. One SQL transaction owns the current binding,
-cooldown, sync log and minimal request receipt. No HTTP body is an actor grant.
+PostgreSQL publishes the local score, history and acquisition outcome in
+one transaction. The Viewer projects that outcome to the public sync log.
 """
 import hashlib
 import json
@@ -25,6 +23,20 @@ class AccountSyncError(Exception):
     code: str
     message: str
     data: object = None
+
+
+def acquisition_error(error):
+    messages = {"wahlap_user_not_found": "未找到该鼓众 ID 的成绩，请确认绑定账号。",
+                "wahlap_sync_failed": "从鼓众广场拉取成绩失败，请稍后重试。"}
+    return AccountSyncError(error.status, error.code, messages.get(error.code, "同步服务暂不可用，请稍后重试。"))
+
+
+def failed_result(target_ids, error):
+    results = [dict(targetId=target, label="Sakura bot", ok=False, statusCode=int(error.status),
+                    message=error.message, receivedBytes=0, decompressedBytes=0, songCount=None)
+               for target in target_ids]
+    return dict(status="failed", targetIdsJson=_json(target_ids), resultsJson=_json(results),
+                originalBytes=0, compressedBytes=0)
 
 
 def _json(value):
@@ -121,7 +133,10 @@ def _acquire_and_dispatch(store, target_ids):
     for target_id in target_ids:
         target = targets[target_id]
         try:
-            results.append(dispatcher.dispatch_to_target(target, userdata, publication_store=store))
+            if target.kind == "local" and store.repository is not None:
+                results.append(dispatcher.local_result(target, userdata))
+            else:
+                results.append(dispatcher.dispatch_to_target(target, userdata, publication_store=store))
         except PublicationError:
             raise
         except Exception:
@@ -204,8 +219,7 @@ def run_account_sync(request, *, connection_factory=None, userdata_root=None):
         raise
     except dispatcher.RequestError as error:
         _rollback(connection)
-        messages = {"wahlap_user_not_found": "未找到该鼓众 ID 的成绩，请确认绑定账号。", "wahlap_sync_failed": "从鼓众广场拉取成绩失败，请稍后重试。"}
-        raise AccountSyncError(error.status, error.code, messages.get(error.code, "同步服务暂不可用，请稍后重试。")) from None
+        raise acquisition_error(error) from None
     except Exception:
         _rollback(connection)
         raise AccountSyncError(503, "sync_unavailable", "同步服务暂不可用，请稍后重试。") from None

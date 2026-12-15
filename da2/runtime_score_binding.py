@@ -96,25 +96,43 @@ def fetch(token_hash):
         expected = tokens._resolve_token_binding(cursor, token_hash)
     identity = expected["taiko_id"]
     from taiko_bot.runtime.player.center.source_mutation import AuthorizedPublicationStore
+    from . import wahlap, hiroba
     from .public_scores import provider
 
     store = AuthorizedPublicationStore(tokens._userdata_root(), identity)
     store.repository.public_token = token_hash, expected
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_bot.services.sync_dispatch_server import RequestError
+    from .score_repo import ScoreRepository
+
+    with runtime.session("score", readonly=True) as cur:
+        if tokens._resolve_token_binding(cur, token_hash) != expected:
+            raise tokens.PublicScoreTokenError(401, "invalid_token", "成绩查询 token 无效。")
+        doc = ScoreRepository.current_documents(cur, runtime.run_id(), [identity]).get(identity)
+    previous = {"_meta": {"source": doc.writer_source}} if doc else None
+    source, credentials = provider(identity, previous)
+    data = notify = None
+    if source == "hiroba":
+        if not tokens.peek_hiroba_sync_cooldown(identity):
+            try:
+                data, notify = hiroba.fetch(identity, credentials)
+            except Exception:
+                if not doc:
+                    raise tokens.PublicScoreTokenError(502, "update_failed", "拉取 Hiroba 成绩失败，请稍后重试。") from None
+    else:
+        try:
+            data = wahlap.fetch_for_bot(identity)
+        except RequestError as error:
+            if error.status == 404:
+                raise tokens.PublicScoreTokenError(404, "user_not_found", "鼓众广场未找到该绑定 ID 的玩家成绩。") from None
+            raise tokens.PublicScoreTokenError(502, "update_failed", "拉取鼓众成绩失败，请稍后重试。") from None
+
     with store.exclusive():
         cursor = store.repository.cursor
         tokens._require_token_binding(cursor, token_hash, expected)
         store.repository.require_active_writer()
-        try:
-            previous = tokens._load_local_userdata(identity, publication_store=store)
-        except tokens.PublicScoreTokenError as error:
-            if error.status_code != 404:
-                raise
-            previous = None
-        source, credentials = provider(identity, previous)
-        store.authorize()
-        tokens._refresh_public_token_userdata(
-            identity, source, credentials, has_local_payload=previous is not None, publication_store=store
-        )
+        if data is not None and store.repository.current_digest(cursor) == (doc.digest if doc else None):
+            save_userdata(identity, data, source=source, on_commit=notify, publication_store=store)
         store.authorize()
         payload = tokens._load_local_userdata(identity, publication_store=store)
         cursor.execute(
@@ -128,24 +146,25 @@ def fetch(token_hash):
         return {"ok": True, "taikoId": identity, "fetchedAt": stamp, "data": payload}
 
 
-def authorize_native(store, principal):
-    from taiko_bot.runtime.player.center.bot_binding_authority import (
-        BotBindingDenied,
-        read_bot_current_binding,
-    )
+def current_wahlap(cursor, principal, identity):
+    from taiko_bot.runtime.player.center.bot_binding_authority import BotBindingDenied, read_bot_current_binding
     from taiko_bot.runtime.player.center.native_wahlap_update import NativeWahlapDenied
+    try:
+        current = read_bot_current_binding(cursor, principal, score_contract=True)
+    except BotBindingDenied:
+        raise NativeWahlapDenied() from None
+    if current.taiko_id != identity or current.source != "wahlap":
+        raise NativeWahlapDenied()
+    return current
 
+
+def authorize_native(store, principal):
+    from taiko_bot.runtime.player.center.native_wahlap_update import NativeWahlapDenied
     cursor = store.repository.cursor
     _lock(cursor, principal)
 
     def read():
-        try:
-            current = read_bot_current_binding(cursor, principal, score_contract=True)
-        except BotBindingDenied:
-            raise NativeWahlapDenied() from None
-        if current.taiko_id != store.identity or current.source != "wahlap":
-            raise NativeWahlapDenied()
-        return current
+        return current_wahlap(cursor, principal, store.identity)
 
     expected = read()
     store.repository.require_active_writer()

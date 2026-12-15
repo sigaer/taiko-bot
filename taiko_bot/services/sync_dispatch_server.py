@@ -397,25 +397,30 @@ def forward_compressed_payload(
     }
 
 
+def local_result(target: SyncTarget, userdata: LocalUserdata) -> dict[str, Any]:
+    """Describe the committed snapshot without creating a second history row."""
+    songs = userdata.parsed.get("songs", [])
+    song_count = len(songs) if isinstance(songs, list) else 0
+    return {
+        "targetId": target.id,
+        "label": target.label,
+        "ok": True,
+        "statusCode": HTTPStatus.OK,
+        "message": f"{target.label} 已刷新 userdata 与历史快照",
+        "receivedBytes": len(userdata.compressed_buffer),
+        "decompressedBytes": len(userdata.raw_buffer),
+        "songCount": song_count,
+    }
+
+
 def dispatch_to_target(target: SyncTarget, userdata: LocalUserdata, *, publication_store=None) -> dict[str, Any]:
     if "TAIKO_DA2_RUN_ID" in os.environ and (
         target.kind != "local" or target.endpoint or get_target_map().get(target.id) != target
     ):
         raise RequestError("unverified_dispatch_target")
-    songs = userdata.parsed.get("songs", [])
-    song_count = len(songs) if isinstance(songs, list) else 0
     if target.kind == "local":
         write_local_snapshot(userdata.userid, userdata.parsed, **({"publication_store": publication_store} if publication_store is not None else {}))
-        return {
-            "targetId": target.id,
-            "label": target.label,
-            "ok": True,
-            "statusCode": HTTPStatus.OK,
-            "message": f"{target.label} 已刷新 userdata 与历史快照",
-            "receivedBytes": len(userdata.compressed_buffer),
-            "decompressedBytes": len(userdata.raw_buffer),
-            "songCount": song_count,
-        }
+        return local_result(target, userdata)
     return forward_compressed_payload(target, userdata.userid, userdata.compressed_buffer)
 
 

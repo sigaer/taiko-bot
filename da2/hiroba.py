@@ -104,6 +104,27 @@ def _authorization(actor, identity, current_only):
         return (card, envelope[0] if envelope else None), envelope
 
 
+def fetch(identity, credentials):
+    """Collect a verified card and preserve its optional observation callback."""
+    from taiko_bot.runtime.player.center.hiroba.sync import sync_bound_hiroba_userdata
+    from taiko_store import PublicationError
+
+    result = None
+
+    def collect(card, data, *, source, on_commit=None):
+        nonlocal result
+        if (result is not None or source != "hiroba" or card != identity
+                or str(data["profile"]["userid"]) != identity):
+            raise PublicationError("Hiroba source mismatch")
+        result = data, on_commit
+
+    email, password = credentials or (None, None)
+    actual = sync_bound_hiroba_userdata(identity, email=email, password=password, publish=collect)
+    if actual != identity or not result:
+        raise PublicationError("Missing Hiroba observation")
+    return result
+
+
 def synchronize(actor, identity, root, current_only, include_image, show_all, progress, sync, render):
     """Acquire outside the transaction and prove the same card again under Source EX."""
     from taiko_bot.runtime.player.center.hiroba.native_binding import NativeHirobaDenied, NativeHirobaUnavailable
@@ -114,6 +135,10 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
 
     expected, envelope = _authorization(actor, identity, current_only)
     email, password = _decode(identity, envelope) or (None, None)
+    store = AuthorizedPublicationStore(root, identity)
+    store.repository.hiroba_actor = (actor, current_only)
+    with runtime.session("score", readonly=True) as cur:
+        digest = store.repository.current_digest(cur)
     image = None
     committed = False
 
@@ -121,8 +146,6 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
         nonlocal committed, image
         if committed or source != "hiroba" or card != identity or str(data["profile"]["userid"]) != identity:
             raise NativeHirobaDenied()
-        store = AuthorizedPublicationStore(root, identity)
-        store.repository.hiroba_actor = (actor, current_only)
 
         def prove():
             store._require_lock(write=True)
@@ -132,6 +155,7 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
         with store.exclusive():
             store.authorize = prove
             prove()
+            store.repository.check_observation(digest)
             previous = capture_previous_userdata(store) if include_image else None
             save_userdata(card, data, source=source, publication_store=store, on_commit=on_commit)
             prove()

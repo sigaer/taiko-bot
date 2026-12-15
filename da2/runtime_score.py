@@ -198,6 +198,14 @@ class PostgresScoreRepository:
         if self.deleted or self.sealed is not None:
             raise PublicationError("Source cannot be reacquired automatically")
 
+    def current_digest(self, cursor):
+        doc = ScoreRepository.current_documents(cursor, self.run, [self.identity]).get(self.identity)
+        return doc.digest if doc else None
+
+    def check_observation(self, digest):
+        if self.current_digest(self.cursor) != digest:
+            raise PublicationError("Score changed during acquisition")
+
     def current_metadata(self):
         ref = ScoreRepository.current_reference(self.cursor, *self.scope)
         if not ref:

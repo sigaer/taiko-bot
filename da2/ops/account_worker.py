@@ -65,7 +65,7 @@ def token(request):
     if request["binding"]["source"] not in ("wahlap", "hiroba") or action not in ("issue", "status", "revoke"):
         raise ValueError("invalid action")
     issued, revoked = None, False
-    available = bool(login()) if action == "status" else None
+    available = (request["binding"]["source"] == "hiroba" or bool(login())) if action == "status" else None
     with runtime.session("score") as cur:
         cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
                     ("score/" + runtime.run_id() + "/" + source,))
@@ -119,17 +119,13 @@ def query(action, body):
 
 
 def sync(request):
-    from taiko_bot.runtime.player.center.account_sync import run_account_sync, AccountSyncError
+    from taiko_bot.runtime.player.center.account_sync import run_account_sync, AccountSyncError, failed_result
     try:
         return run_account_sync(request)
     except AccountSyncError as exc:
         # A definite failure ends the reservation. An interrupted connection
         # never generates a result, so an unknown effect cannot be retried.
-        results = [dict(targetId=target, label="Sakura bot", ok=False, statusCode=int(exc.status),
-                        message=exc.message, receivedBytes=0, decompressedBytes=0, songCount=None)
-                   for target in request["targetIds"]]
-        return dict(status="failed", targetIdsJson=json.dumps(request["targetIds"]),
-                    resultsJson=json.dumps(results, ensure_ascii=False), originalBytes=0, compressedBytes=0)
+        return failed_result(request["targetIds"], exc)
 
 
 def main():

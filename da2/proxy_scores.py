@@ -85,7 +85,8 @@ def update(actor, body):
     from taiko_bot.runtime.player.center.source_mutation import AuthorizedPublicationStore
     from taiko_bot.runtime.player.center.update_comparison import capture_previous_userdata, dan_promotion
     from taiko_bot.runtime.player.center.draw_dress import render_update_changes_image
-    from taiko_bot.services.sync_dispatch_server import refresh_userdata_from_wahlap, write_local_snapshot
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from . import wahlap
 
     sid, provider = body['source'], body['platform']
     if provider not in ('wahlap', 'hiroba') or not isinstance(sid, str) or not sid.isascii() or not sid.isdecimal():
@@ -107,24 +108,28 @@ def update(actor, body):
         store._require_lock(write=True)
         authorize(store.repository.cursor, actor, scope, None, sid, provider, grant)
 
+    with runtime.session('score', readonly=True) as cur:
+        baseline = store.repository.current_digest(cur)
+    try:
+        if provider == 'wahlap':
+            data, notify = wahlap.fetch_for_bot(sid), None
+        else:
+            data, notify = hiroba.fetch(sid, (email, password))
+    except Exception:
+        raise Denied(502, '上游成绩拉取失败，原成绩已保留。') from None
+
     image = promotion = None
     with store.exclusive():
         store.authorize = prove
         prove()
         previous = capture_previous_userdata(store) if provider == 'wahlap' or body['includeImage'] else None
-        if provider == 'wahlap':
-            refresh_userdata_from_wahlap(sid, publication_store=store)
-            current = store.reader().document()
-            promotion = dan_promotion(previous, current)
-            write_local_snapshot(sid, current, publication_store=store)
-        else:
-            from taiko_bot.runtime.player.center.hiroba.sync import sync_hiroba_userdata
-            result = sync_hiroba_userdata(email, password, taiko_no=sid, publication_store=store)
-            if result != sid:
-                raise Denied(502, 'Hiroba 成绩账号不匹配。')
+        store.repository.check_observation(baseline)
+        save_userdata(sid, data, source=provider, publication_store=store, on_commit=notify)
         prove()
         reader = store.reader()
         userdata = reader.document()
+        if provider == 'wahlap':
+            promotion = dan_promotion(previous, userdata)
         if body['includeImage']:
             try:
                 image = render_update_changes_image(int(sid), show_all=body['showAll'], score_view=reader,
@@ -141,3 +146,75 @@ def update(actor, body):
                 imageMimeType='image/png' if image else None,
                 imageFilename=f'taiko-{prefix}-{sid}.png' if image else None,
                 **({'danPromotion': promotion} if promotion else {}))
+
+
+def account_sync(actor, request, *, replay):
+    """Viewer-owned Hiroba pull. Only the Bot principal can use this credential."""
+    from datetime import datetime, timezone
+    from taiko_bot.runtime.player.center import account_sync as service
+    from taiko_bot.runtime.player.center.source_mutation import AuthorizedPublicationStore
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from . import runtime_score_sync as sync
+
+    user, sid = request["userId"], request["binding"]["taiko_id"]
+    key, digest = request["requestId"], request["requestHash"]
+    if not actor.get("session") or actor.get("tokenId") or user != actor["userId"]:
+        raise Denied()
+    if replay:
+        with runtime.session("principal") as cur:
+            authorize(cur, actor, "hiroba_sync", None, sid, "hiroba", "owner")
+            cur.execute("""SELECT result FROM principal.bot_proxy_receipt
+                WHERE run_id=%s AND operation='hiroba_sync' AND request_id=%s AND actor_id=%s
+                  AND principal=%s AND intent=%s""", (runtime.run_id(), key, user, sid, digest))
+            prior = cur.fetchone()
+            return prior[0] if prior else None
+
+    binding, digest = service.validate_sync_request(request)
+    ids = request["targetIds"]
+    targets = service.dispatcher.get_target_map()
+    if binding.source != "hiroba" or any(k not in targets or targets[k].kind != "local" for k in ids):
+        raise Denied()
+    store = AuthorizedPublicationStore(os.getenv("TAIKO_USERDATA_DIR") or "/tmp/da2/userdata", sid)
+    repo = store.repository
+    repo.proxy_actor = (actor, "hiroba")
+
+    def prove(cur):
+        authorize(cur, actor, "hiroba_sync", None, sid, "hiroba", "owner")
+        sync._authorize(cur, request, binding, digest)
+
+    with runtime.session("score") as cur:
+        prove(cur)
+        baseline = repo.current_digest(cur)
+    op = sync._claim("score-sync", key, digest.encode())
+
+    def complete(cur, result):
+        prove(cur)
+        sync._finish(cur, op)
+        result["completedAt"] = datetime.now(timezone.utc).isoformat()
+        # Both roles already belong to this service. The small proxy receipt
+        # and the score commit must survive (or roll back) together.
+        cur.execute("SET LOCAL ROLE da2_principal_app")
+        cur.execute("""INSERT INTO principal.bot_proxy_receipt
+            (run_id,request_id,principal,operation,actor_id,intent,result)
+            VALUES (%s,%s,%s,'hiroba_sync',%s,%s,%s)""",
+            (runtime.run_id(), key, sid, user, digest, json.dumps(result)))
+        cur.execute("SET LOCAL ROLE da2_score_app")
+        return result
+
+    try:
+        saved = credentials(actor, "hiroba_sync", sid)
+        data, notify = hiroba.fetch(sid, saved)
+    except Exception:
+        with runtime.session("score") as cur:
+            return complete(cur, service.failed_result(ids, service.AccountSyncError(
+                502, "hiroba_sync_failed", "Hiroba 拉取失败，请检查公开设置或已保存的登录凭据。")))
+    with store.exclusive():
+        cur = repo.cursor
+        store.authorize = lambda: prove(cur)
+        prove(cur)
+        repo.require_active_writer()
+        if repo.current_digest(cur) != baseline:
+            return complete(cur, service.failed_result(ids, service.AccountSyncError(
+                409, "score_changed", "拉取期间成绩已变化，已保留最新成绩。")))
+        save_userdata(sid, data, source="hiroba", on_commit=notify, publication_store=store)
+        return complete(cur, sync.local_outcome(store, ids, targets))

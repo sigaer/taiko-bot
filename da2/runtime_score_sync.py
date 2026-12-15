@@ -38,8 +38,10 @@ def dispatch(request, binding, digest, root):
         raise service.AccountSyncError(403, "owner_required", "账号归属无效。")
     store = PublicationStore(root, binding.taiko_id)
     if request.get("credential"):
-        store.repository.viewer_owner = request
-        store.authorize = lambda: _authorize(store.repository.cursor, request, binding, digest)
+        if binding.source != "wahlap":
+            raise service.AccountSyncError(409, "provider_mismatch", "请使用对应平台的同步服务。")
+        return _viewer_sync(request, binding, digest, store, targets)
+
     with store.exclusive():
         cursor = store.repository.cursor
         _authorize(cursor, request, binding, digest)
@@ -49,21 +51,72 @@ def dispatch(request, binding, digest, root):
                 data, results = service._acquire_and_dispatch(store, ids)
                 _authorize(cursor, request, binding, digest)
         except RequestConflict:
-            raise service.AccountSyncError(409, "request_conflict", "同步请求已处理或结果待核对。") from None
-        success = sum(bool(result["ok"]) for result in results)
-        result = {
-            "status": "success" if success == len(ids) else "partial" if success else "failed",
-            "targetIdsJson": service._json(ids),
-            "resultsJson": service._json(results),
-            "originalBytes": len(data.raw_buffer),
-            "compressedBytes": len(data.compressed_buffer),
-        }
-        if request.get("credential"):
-            from psycopg2.extras import Json
-            cursor.execute("SELECT product.commit_sync(%s,%s,%s,%s,%s)",
-                           (request_id, digest, request["userId"], binding.taiko_id, Json(result)))
-            return cursor.fetchone()[0]
-        return result
+            raise conflict() from None
+        return outcome(ids, data, results)
+
+
+def outcome(ids, data, results):
+    success = sum(bool(item["ok"]) for item in results)
+    return {
+        "status": "success" if success == len(ids) else "partial" if success else "failed",
+        "targetIdsJson": service._json(ids),
+        "resultsJson": service._json(results),
+        "originalBytes": len(data.raw_buffer),
+        "compressedBytes": len(data.compressed_buffer),
+    }
+
+
+def local_outcome(store, ids, targets):
+    data = service.dispatcher.read_local_userdata(store.identity, publication_store=store)
+    return outcome(ids, data, [service.dispatcher.local_result(targets[key], data) for key in ids])
+
+
+def conflict():
+    return service.AccountSyncError(409, "request_conflict", "同步请求已处理或结果待核对。")
+
+
+def _viewer_sync(request, binding, digest, store, targets):
+    from psycopg2.extras import Json
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from .ops import account_worker
+    from . import wahlap
+
+    repo, ids = store.repository, request["targetIds"]
+    with runtime.session("score") as cur:
+        account_worker.authorize(cur, request)
+        _authorize(cur, request, binding, digest)
+        previous = repo.current_digest(cur)
+    token = account_worker.login()
+    try:
+        op = _claim("score-sync", request["requestId"], digest.encode())
+    except RequestConflict:
+        raise conflict() from None
+
+    def complete(cur, result):
+        _authorize(cur, request, binding, digest)
+        _finish(cur, op)
+        cur.execute("SELECT product.commit_sync(%s,%s,%s,%s,%s)",
+                    (request["requestId"], digest, request["userId"], binding.taiko_id, Json(result)))
+        return cur.fetchone()[0]
+
+    # No network call under either the binding lock or the publication lock.
+    # A failed first pull must not even create an empty source.
+    try:
+        data = wahlap.fetch(binding.taiko_id, token)
+    except service.dispatcher.RequestError as exc:
+        with runtime.session("score") as cur:
+            account_worker.authorize(cur, request)
+            return complete(cur, service.failed_result(ids, service.acquisition_error(exc)))
+    repo.viewer_owner = request
+    with store.exclusive():
+        cur = repo.cursor
+        _authorize(cur, request, binding, digest)
+        repo.require_active_writer()
+        if repo.current_digest(cur) != previous:
+            return complete(cur, service.failed_result(ids, service.AccountSyncError(
+                409, "score_changed", "拉取期间成绩已变化，已保留最新成绩。")))
+        save_userdata(binding.taiko_id, data, source="wahlap", publication_store=store)
+        return complete(cur, local_outcome(store, ids, targets))
 
 
 class RequestConflict(Exception):
@@ -72,6 +125,12 @@ class RequestConflict(Exception):
 
 @contextmanager
 def _acquiring(cursor, kind, request_id, payload):
+    op = _claim(kind, request_id, payload)
+    yield
+    _finish(cursor, op)
+
+
+def _claim(kind, request_id, payload):
     scope = f"{kind}/{runtime.run_id()}/{request_id}"
     op = str(uuid5(NAMESPACE_URL, scope))
     # The effect fence must survive failure of the source transaction.
@@ -82,7 +141,10 @@ def _acquiring(cursor, kind, request_id, payload):
             raise RequestConflict() from None
         if not claimed or events.claim(fence, "score", op) != (request_id,):
             raise RequestConflict()
-    yield
+    return op
+
+
+def _finish(cursor, op):
     cursor.execute(
         "UPDATE score.outbox SET status='delivered' WHERE operation_id=%s AND status='unknown'", (op,)
     )

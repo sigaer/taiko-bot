@@ -57,12 +57,30 @@ def update_native_wahlap(
     connection = cursor = None
     try:
         if "TAIKO_DA2_RUN_ID" in os.environ:
-            from da2.runtime_score_binding import authorize_native
+            from da2.runtime_score_binding import authorize_native, current_wahlap
+            from da2 import runtime, wahlap
 
             store = AuthorizedPublicationStore(userdata_root, identity)
-            from da2.wahlap import enabled
-            if enabled():
+            if wahlap.enabled():
                 store.repository.wahlap_actor = principal
+            if sync is None:
+                from .userdata_storage import save_userdata
+                from taiko_bot.services.sync_dispatch_server import RequestError
+                with runtime.session("score", readonly=True) as cur:
+                    expected = current_wahlap(cur, principal, identity)
+                    digest = store.repository.current_digest(cur)
+                try:
+                    data = wahlap.fetch_for_bot(identity)
+                except RequestError as exc:
+                    raise UpstreamError("未找到该鼓众 ID 的成绩。" if exc.status == 404
+                                        else "鼓众上游暂时不可用，本次未更新。") from None
+
+                def sync(card, *, publication_store):
+                    if current_wahlap(store.repository.cursor, principal, card) != expected:
+                        raise NativeWahlapDenied()
+                    store.repository.check_observation(digest)
+                    save_userdata(card, data, source="wahlap", publication_store=publication_store)
+                    return 0
             with store.exclusive():
                 prove = authorize_native(store, principal)
                 result = _acquire(store, prove, include_image, show_all, sync, render)

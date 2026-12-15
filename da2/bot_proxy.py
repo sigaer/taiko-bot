@@ -47,6 +47,8 @@ def dispatch(request):
             return proxy_scores.status(actor, body['target'])
         if op == 'hiroba_bind':
             return proxy_scores.bind(actor, body)
+        if op in ('account_hiroba', 'account_hiroba_receipt'):
+            return proxy_scores.account_sync(actor, body, replay=op == 'account_hiroba_receipt')
         if op == 'update':
             return proxy_scores.update(actor, body)
         raise Denied()

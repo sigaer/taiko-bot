@@ -37,6 +37,15 @@ def getUserData(user_id, *, publication_store=None):
     else:
         with open(os.getenv("TAIKO_WAHLAP_CONFIG_PATH") or str(_runtime_root() / 'config.json'), "r") as f:
             AUTHORIZATION = json.load(f)["cookie"]
+    userdata = fetch_userdata(user_id, AUTHORIZATION)
+    if not isinstance(userdata, dict):
+        return userdata
+    save_userdata(user_id, userdata, source="wahlap", publication_store=publication_store)
+    return 0
+
+
+def fetch_userdata(user_id, authorization):
+    """Complete all four upstream requests before acquiring a publication lease."""
     url = "https://wl-taiko.wahlap.net/api/user/all/songs"
     data = {
         "page": 1,
@@ -49,7 +58,7 @@ def getUserData(user_id, *, publication_store=None):
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36 MicroMessenger/7.0.20.1781(0x6700143B) NetType/WIFI MiniProgramEnv/Windows WindowsWechat/WMPF WindowsWechat(0x63090a13) UnifiedPCWindowsWechat(0xf2541020) XWEB/16459",
         "Content-Type": "application/json",
         "Referer": "https://servicewechat.com/wxeafab0667490cd23/21/page-frame.html",
-        "Authorization": AUTHORIZATION,
+        "Authorization": authorization,
     }
     search_url = "https://wl-taiko.wahlap.net/api/user/search/player"
     search_data = {"keyword": user_id, "page": 1, "pageSize": 10}
@@ -81,7 +90,10 @@ def getUserData(user_id, *, publication_store=None):
     res = song_response.json()
     if res["message"] == "用户不存在":
         return 404
-    song_list = res["data"]["playedRecords"]["scoreInfo"]
+    records = res["data"]["playedRecords"]
+    if records.get("userid") is not None and str(records["userid"]).strip() != str(user_id).strip():
+        raise PublicationError("Source scores mismatch")
+    song_list = records["scoreInfo"]
     if not isinstance(song_list, list):
         raise PublicationError("Missing upstream records")
     for song in song_list:
@@ -97,7 +109,7 @@ def getUserData(user_id, *, publication_store=None):
     panel_data = _select_search_player((res.get("data") or {}).get("players"), user_id)
     if panel_data is None:
         return 404
-    if publication_store is not None and str(panel_data.get('userid') or '').strip()!=str(user_id).strip():
+    if str(panel_data.get('userid') or '').strip()!=str(user_id).strip():
         raise PublicationError('Source profile mismatch')
 
     if prof_response.status_code not in [200, 201]:
@@ -108,11 +120,9 @@ def getUserData(user_id, *, publication_store=None):
         return -1
     dojo_res = dojo_response.json()
     dojo_data = normalize_wahlap_dojo_scores(dojo_res)
-    userdata = {
+    return {
         "profile": panel_data,
         "songs": song_list,
         "achievement": count_data,
         "dojo": dojo_data,
     }
-    save_userdata(user_id, userdata, source="wahlap", **({"publication_store": publication_store} if publication_store is not None else {}))
-    return 0

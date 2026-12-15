@@ -87,7 +87,8 @@ def _acquire(store, request, proof, cursor, cache_root):
         refresh_userdata_from_wahlap(identity, publication_store=store)
         current = read_local_userdata(identity, publication_store=store).parsed
         promotion = dan_promotion(previous, current)
-        write_local_snapshot(identity, current, publication_store=store)
+        if store.repository is None:
+            write_local_snapshot(identity, current, publication_store=store)
         del current
     else:
         from .hiroba.credentials import decrypt_password

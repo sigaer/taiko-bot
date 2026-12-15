@@ -40,24 +40,50 @@ def latest(cur):
     return cipher().decrypt(blob[:12], blob[12:], runtime.run_id().encode()).decode("ascii")
 
 
+def active_login(cur):
+    token = latest(cur)
+    if not token or metadata(token)[1] <= time.time():
+        raise UpstreamError("Wahlap 登录凭据已过期，请等待管理员更新后重试。")
+    return token
+
+
+def fetch_for_bot(identity):
+    if not enabled():
+        raise UpstreamError("Wahlap 上游同步暂未开放，本次未更新。")
+    with runtime.session("score", readonly=True) as cur:
+        token = active_login(cur)
+    return fetch(identity, token)
+
+
+def fetch(identity, token):
+    from taiko_bot.runtime.player.center.update_user import fetch_userdata
+    from taiko_bot.services.sync_dispatch_server import RequestError
+    try:
+        if token:
+            data = fetch_userdata(identity, token)
+            if isinstance(data, dict):
+                return data
+            if data == 404:
+                raise RequestError("wahlap_user_not_found", 404)
+    except RequestError:
+        raise
+    except Exception:
+        pass
+    raise RequestError("wahlap_sync_failed", 502)
+
+
 def authorization(store, identity):
     if (os.getenv("TAIKO_VIEWER_ACCOUNT_WORKER") == "1" and store is not None
             and str(identity) == store.identity and store.repository.viewer_owner):
         store.authorize()
-        token = latest(store.repository.cursor)
-        if metadata(token)[1] <= time.time():
-            raise UpstreamError("Wahlap 登录凭据已过期，请等待管理员更新后重试。")
-        return token
+        return active_login(store.repository.cursor)
     proxy = store is not None and getattr(store.repository, "proxy_actor", None)
     if (not enabled() or store is None or str(identity) != store.identity
             or not (store.repository.wahlap_actor or (proxy and proxy[1] == "wahlap")
                     or getattr(store.repository, "public_token", None))):
         raise UpstreamError("Wahlap 上游同步暂未开放，本次未更新。")
     store.authorize()
-    token = latest(store.repository.cursor)
-    if metadata(token)[1] <= time.time():
-        raise UpstreamError("Wahlap 登录凭据已过期，请等待管理员更新后重试。")
-    return token
+    return active_login(store.repository.cursor)
 
 
 def ranking_authorization():
