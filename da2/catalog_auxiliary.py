@@ -7,13 +7,15 @@ import sys
 from . import runtime
 from .catalog_daily import SONGS, V1, dump, write_catalog
 
+BRANCH = 'branch_audio_manifest.json'
 SCORES = 'song_score.json'
 STREAM = 'taiko_goku_all_levels_stream.json'
 LINES = 'taiko_goku_onis.json'
 
 
 def project(task):
-    names = {'rating': [SONGS, V1, SCORES], 'scores': [SONGS, SCORES, STREAM], 'images': [SONGS]}[task]
+    names = {'rating': [SONGS, V1, SCORES], 'scores': [SONGS, SCORES, STREAM], 'images': [SONGS],
+             'audio': [SONGS], 'song-mirror': [SONGS], 'branch-mirror': [BRANCH], 'v1-mirror': [V1]}[task]
     with runtime.session('catalog', readonly=True) as cur:
         run = runtime.run_id()
         cur.execute('SELECT revision FROM catalog.release WHERE run_id=%s', (run,))
@@ -40,12 +42,17 @@ def collect(task, data):
 
 def commit(task, batch):
     docs = batch['updated']
-    expected = {'rating': {V1}, 'scores': {SCORES, LINES}}[task]
+    expected = {'rating': {V1}, 'scores': {SCORES, LINES}, 'audio': {BRANCH}}[task]
     if set(docs) != expected or any(not v for v in docs.values()):
         raise ValueError('incomplete public catalog result')
     if task == 'rating' and not docs[V1].get('songs'):
         raise ValueError('empty ratings')
+    if task == 'audio' and not docs[BRANCH].get('songs'):
+        raise ValueError('empty branch manifest')
     write_catalog(batch['parent'], docs)
+    if task == 'audio' and batch['failed']:
+        print('Some audio files were unavailable. Retained previous OSS manifest.', file=sys.stderr)
+        raise SystemExit(2)
 
 
 def main(task, action):

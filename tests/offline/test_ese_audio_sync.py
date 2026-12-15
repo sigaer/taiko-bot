@@ -421,3 +421,20 @@ def test_metadata_matcher_resolves_same_title_by_chart_data(tmp_path: Path):
     selected = next(iter(matched[42].values()))
     assert selected["tja_path"] == current_path
     assert selected["match_strategy"] == "metadata"
+
+
+def test_bpmchange_comment_is_removed_only_in_staged_input(tmp_path):
+    chart = tmp_path / 'test.tja'
+    raw = b'BPM:118\r\n#BPMCHANGE 118 //23\r\n1000, //24\r\n'
+    chart.write_bytes(raw)
+    stage = ese_audio_sync._stage_song_inputs(chart, None, None, tmp_path / 'input')
+    assert stage.read_bytes() == raw.replace(b' //23', b'')
+    assert chart.read_bytes() == raw
+
+
+def test_media_task_refuses_other_oss_prefixes_and_invalid_paths(monkeypatch):
+    monkeypatch.setenv('TAIKO_DAILY_OSS', 'test')
+    with pytest.raises(ValueError):
+        ese_audio_sync._upload_outputs('oss://synthetic/pure', {'123.mp3': None}, True)
+    with pytest.raises(ValueError):
+        ese_audio_sync._upload_outputs(ese_audio_sync.OSS_PURE_AUDIO_PREFIX, {'../123.mp3': None}, True)

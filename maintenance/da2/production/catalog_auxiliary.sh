@@ -14,12 +14,28 @@ worker=(-p User=taiko-worker -p PrivateNetwork=yes -p SupplementaryGroups=taiko-
 publish_public() {
  systemd-run "${common[@]}" "${worker[@]}" "$runtime" -IB -m da2.catalog_auxiliary "$@"
 }
+mirror() {
+ local options=()
+ case "$1" in
+   audio)
+     options+=(-p BindReadOnlyPaths=/home/sigaer/git/tja2audio:/run/taiko-daily/tja2audio
+       --setenv=TAIKO_TJA2AUDIO=/run/taiko-daily/tja2audio) ;;
+   chart-mirror)
+     options+=(-p BindReadOnlyPaths=/home/sigaer/taiko/assets/fumens:/run/taiko-daily/fumens) ;;
+ esac
+ systemd-run "${common[@]}" "${options[@]}" -p User=taiko-worker -p InaccessiblePaths=-/run/taiko-da2-pg \
+  --setenv=HOME=/tmp -p LoadCredential=ossutil:/root/.ossutilconfig \
+  "$runtime" -IB -m da2.catalog_mirrors "$1" --publish
+}
 case "${1:-}" in
   rating|scores)
     publish_public "$1" project |
-      systemd-run "${common[@]}" -p DynamicUser=yes -p InaccessiblePaths=-/run/taiko-da2-pg \
+      systemd-run "${common[@]}" -p DynamicUser=yes --setenv=MIHOMO_PROXY=http://127.0.0.1:33233 -p InaccessiblePaths=-/run/taiko-da2-pg \
       "$runtime" -IB -m da2.catalog_auxiliary "$1" collect |
       publish_public "$1" commit ;;
   images) publish_public images project ;;
+  audio) publish_public audio project | mirror audio | publish_public audio commit ;;
+  song-mirror|branch-mirror|v1-mirror) publish_public "$1" project | mirror "$1" ;;
+  chart-mirror) mirror "$1" ;;
   *) exit 64 ;;
 esac

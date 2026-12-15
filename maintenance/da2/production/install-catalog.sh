@@ -7,7 +7,7 @@ install -d -m755 "$root/public" "$writer/renderer/scripts" "$writer/renderer/nod
 for file in taiko-bot-{,core-,cover-,dress-,nameplate-,fumens-}assets.zip taiko-bot-fumens-renamed.zip; do
  if [[ ! -e "$root/public/$file" ]]; then ln "$root/$file" "$root/public/$file"; fi
 done
-install -m644 "$base"/{catalog_auxiliary.sh,catalog_ancillary.sh,catalog_images.sh,install_charts.py} "$writer/"
+install -m644 "$base"/{ese_refresh.py,ese_refresh.sh,catalog_auxiliary.sh,catalog_ancillary.sh,catalog_images.sh,install_charts.py} "$writer/"
 install -m644 "$base/../../../scripts/build_open_resource_archives.sh" "$writer/"
 viewer="$base/../../../../taiko-forum/taiko_viewer"
 if [[ -f "$viewer/scripts/extract_title_song_relations.py" ]]; then

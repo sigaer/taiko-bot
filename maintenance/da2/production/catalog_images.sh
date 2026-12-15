@@ -19,7 +19,8 @@ for operation in wiki render; do
    "$runtime" -IB -m da2.catalog_images "$operation" |
   systemd-run "${common[@]}" -p PrivateNetwork=yes -p CapabilityBoundingSet= \
    -p BindPaths="$assets/fumens:/run/taiko-daily/fumens" -p BindPaths="$packages:/run/taiko-daily/packages" \
-   /usr/bin/python3 -IB "$here/install_charts.py" || status=1
+   /usr/bin/python3 -IB "$here/install_charts.py" "$operation" |
+  bash "$here/catalog_auxiliary.sh" chart-mirror || status=1
 done
 if [[ -e "$packages/.fumens-pending" ]]; then
  systemd-run "${common[@]}" -p PrivateNetwork=yes -p CapabilityBoundingSet= \

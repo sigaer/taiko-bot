@@ -23,7 +23,9 @@ for line in sys.stdin.buffer:
         try:
             os.link(img.name, target)
             pending.touch()
+            if sys.argv[1:] == ['wiki']:
+                print(target.relative_to(image_dir))
             added += 1
         except FileExistsError:
             pass
-print('new chart images:', added)
+print('new chart images:', added, file=sys.stderr)

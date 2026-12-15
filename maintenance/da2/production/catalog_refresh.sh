@@ -12,7 +12,7 @@ database=(-p SupplementaryGroups=taiko-db -p EnvironmentFile=/etc/taiko-da2/inst
  -p EnvironmentFile=/etc/taiko-da2/accepted-run.env -p EnvironmentFile=/etc/taiko-da2/internal.env
  --setenv=TAIKO_DA2_MODE=production --setenv=HOST=127.0.0.1)
 {
- systemd-run "${common[@]}" -p DynamicUser=yes -p InaccessiblePaths=-/run/taiko-da2-pg "$runtime" -IB "$script" fetch
+ systemd-run "${common[@]}" -p DynamicUser=yes --setenv=MIHOMO_PROXY=http://127.0.0.1:33233 -p InaccessiblePaths=-/run/taiko-da2-pg "$runtime" -IB "$script" fetch
  systemd-run "${common[@]}" "${database[@]}" -p User=taiko-bot --setenv=TAIKO_DA2_SERVICE=bot \
   -p LoadCredentialEncrypted=da2-bot:/etc/credstore.encrypted/taiko-da2/da2-bot \
   -p LoadCredentialEncrypted=taiko-wahlap:/etc/credstore.encrypted/taiko-da2/taiko-wahlap "$runtime" -IB "$script" official

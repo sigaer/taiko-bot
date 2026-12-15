@@ -43,7 +43,7 @@ except Exception:
 
 SONG_DATA_PATH = Path(str(_runtime_root() / 'songs/song_data.json'))
 ESE_SYNC_REPO_PATH = Path("/home/sigaer/git/ESE_autosync")
-TJA2AUDIO_ROOT = Path("/home/sigaer/git/tja2audio")
+TJA2AUDIO_ROOT = Path(os.environ.get("TAIKO_TJA2AUDIO", "/home/sigaer/git/tja2audio"))
 TJA2AUDIO_MAIN = TJA2AUDIO_ROOT / "main.py"
 OSS_MIX_AUDIO_PREFIX = "oss://sigaer/mix"
 OSS_DRUM_AUDIO_PREFIX = "oss://sigaer/drum"
@@ -137,6 +137,8 @@ def _normalize_subprocess_output(value):
 
 
 def _run(cmd, cwd=None, check=True, timeout=COMMAND_TIMEOUT_SECONDS, env=None):
+    if cmd[0] == "ossutil" and os.environ.get("TAIKO_DAILY_OSS"):
+        cmd = [*cmd, "-c", os.environ["TAIKO_DAILY_OSS"]]
     cmd_text = " ".join(str(part) for part in cmd)
     try:
         result = subprocess.run(
@@ -731,6 +733,8 @@ def _normalize_title(text):
 def _find_music_path(tja_dir: Path, wave_field: str | None):
     if wave_field:
         candidate = (tja_dir / wave_field).resolve()
+        if not candidate.is_relative_to(tja_dir.resolve()) or ".." in Path(wave_field).parts:
+            return None
         if candidate.is_file():
             return candidate
         # A declared source is authoritative. Picking another file here can
@@ -754,7 +758,15 @@ def _symlink_or_copy(src: Path, dst: Path):
 
 def _stage_song_inputs(tja_path: Path, wave_field: str | None, music_path: Path | None, stage_dir: Path):
     stage_tja = stage_dir / tja_path.name
-    _symlink_or_copy(tja_path, stage_tja)
+    # tja2audio reads the whole BPMCHANGE argument as a float. Exclude
+    # measure-number comments in its temporary input, preserving source bytes.
+    raw = tja_path.read_bytes()
+    clean = re.sub(rb"(?im)^(#BPMCHANGE[ \t]+[+-]?[0-9]+(?:\.[0-9]+)?)[ \t]*//[^\r\n]*", rb"\1", raw)
+    if raw == clean:
+        _symlink_or_copy(tja_path, stage_tja)
+    else:
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        stage_tja.write_bytes(clean)
     if music_path is None:
         return stage_tja
     _symlink_or_copy(music_path, stage_dir / music_path.name)
@@ -1365,6 +1377,12 @@ def _upload_outputs(side_prefix, local_files, dry_run):
     uploaded = []
     failed = []
     for target_name, local_path in sorted(local_files.items()):
+        if os.environ.get("TAIKO_DAILY_OSS") and side_prefix not in (
+                OSS_PURE_AUDIO_PREFIX, OSS_MIX_AUDIO_PREFIX, OSS_DRUM_AUDIO_PREFIX):
+            raise ValueError("unexpected audio destination")
+        if not re.fullmatch(
+                r"[1-9][0-9]*(?:_(?:EASY|NORMAL|HARD|ONI|EDIT)(?:_(?:普通|玄人|达人))?)?\.mp3", target_name):
+            raise ValueError("unexpected audio destination")
         oss_target = f"{side_prefix}/{target_name}"
         if dry_run:
             uploaded.append({"target": target_name, "oss_target": oss_target, "dry_run": True})
@@ -1409,6 +1427,11 @@ def _process_candidate(candidate, dry_run=False):
     with tempfile.TemporaryDirectory(prefix=f"ese_audio_{candidate['song']['id']}_") as tmpdir:
         tmpdir_path = Path(tmpdir)
         stage_dir = tmpdir_path / "input"
+        if candidate["wave_field"] and (Path(candidate["wave_field"]).is_absolute()
+                or ".." in Path(candidate["wave_field"]).parts):
+            item["failed"].append({"stage": "invalid_wave_path"})
+            item["success"] = False
+            return item
         _stage_song_inputs(
             candidate["tja_path"],
             candidate["wave_field"],
@@ -1559,7 +1582,8 @@ def _sync_priority(candidate):
     return -release_day, int(song["id"])
 
 
-def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False, include_other=False):
+def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False, include_other=False,
+                        *, repository=None, manifest_sink=None):
     report = {
         "generated_at": _now_text(),
         "mode": mode,
@@ -1584,7 +1608,7 @@ def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False,
         if not TJA2AUDIO_MAIN.exists():
             raise FileNotFoundError(f"tja2audio 不存在: {TJA2AUDIO_MAIN}")
 
-        report["repo"] = _ensure_ese_repo()
+        report["repo"] = _ensure_ese_repo() if repository is None else repository
         repo_path = Path(report["repo"]["repo_path"])
         mix_existing = _collect_existing_objects(OSS_MIX_AUDIO_PREFIX, object_kind="chart")
         drum_existing = _collect_existing_objects(OSS_DRUM_AUDIO_PREFIX, object_kind="chart")
@@ -1702,7 +1726,9 @@ def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False,
             mix_existing,
             source_revision=report["repo"].get("revision", ""),
         )
-        if not dry_run:
+        if manifest_sink is not None:
+            manifest_sink(branch_manifest)
+        elif not dry_run:
             write_branch_audio_manifest(branch_manifest)
         report["branch_audio_manifest"] = {
             "path": str(BRANCH_AUDIO_MANIFEST_PATH),
@@ -1742,7 +1768,8 @@ def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False,
         report["error"] = str(exc)
         report["success"] = False
 
-    _write_report(report)
+    if manifest_sink is None:
+        _write_report(report)
     return report
 
 
