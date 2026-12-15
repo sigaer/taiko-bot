@@ -32,3 +32,13 @@ def test_installed_services_use_same_package(publisher):
     for name in ("bot-business.conf", "taiko-da2-account@.service", "taiko-da2-login@.service"):
         assert str(p.PACKAGE / "bot").encode() in p.unit_bytes(name)
     assert str(p.PATCH / "server/index.mjs").encode() in p.unit_bytes("viewer-pg.conf")
+
+
+def test_installed_unit_is_stable_on_second_publish(publisher, tmp_path):
+    unit = tmp_path / "bot-business.conf"
+    assert publisher.install_unit(unit.name, unit)
+    assert not publisher.install_unit(unit.name, unit)
+    assert b"@PACKAGE@" not in unit.read_bytes()
+    unit.write_text("old build")
+    assert publisher.install_unit(unit.name, unit)
+    assert unit.read_bytes() == publisher.unit_bytes(unit.name)

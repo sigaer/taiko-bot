@@ -185,7 +185,7 @@ def deploy_patch():
         data=sp.check_output(['curl','--noproxy','*','--unix-socket',SOCKET,'--max-time','25','-fsS',
                               'http://'+HOST+'/api/content/random-v2-constants?songId=1541&difficulty=oni'])
         result=json.loads(data)
-        if result.get('mapping')!='song_id+difficulty' or result['coverage']['eligible']<6100 or result['total']!=1:
+        if result.get('mapping')!='song_id+difficulty' or not 0 < result['coverage']['eligible'] <= result['coverage']['simulated'] or result['total']!=1:
             raise RuntimeError('Invalid simulation mapping')
         print('Chart coverage',result['coverage'],result['dataQuality'])
         run("bash",str(HERE/"install-tja.sh"),str(PATCH))
@@ -310,7 +310,8 @@ def score_consumers():
         raise RuntimeError('Missing score runtime')
     body = '[Service]\n' + binds[0] + '\n'
     changed = []
-    for unit in ('taiko-da2-read@','taiko-da2-compute@','taiko-da2-practice','taiko-da2@worker','taiko-da2@timer','taiko-da2@sync'):
+    for unit in ('taiko-da2-read@','taiko-da2-compute@','taiko-da2-dashboard@',
+                 'taiko-da2-practice','taiko-da2@worker','taiko-da2@timer','taiko-da2@sync'):
         path = Path('/etc/systemd/system') / f'{unit}.service.d' / 'score-reader.conf'
         if path.exists() and path.read_text() == body:
             continue

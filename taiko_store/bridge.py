@@ -9,9 +9,10 @@ import argparse
 import base64
 from hashlib import sha256
 import json
+import os
 import signal
 import sys
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from datetime import datetime
 
 from .publication import PublicationStore, PublicationError
@@ -89,6 +90,7 @@ def main(*, viewer_owner=None):
     store = PublicationStore(args.root, args.identity)
     if store.repository is not None:
         store.repository.bridge = args.mode == "write"
+        store.repository.stream_reads = args.mode == "read" and "TAIKO_DA2_MODE" in os.environ
         store.repository.viewer_owner = viewer_owner
     lease = store.shared() if args.mode == "read" else store.exclusive()
     staged = {}
@@ -96,12 +98,16 @@ def main(*, viewer_owner=None):
         with lease:
             if args.mode == "write" and store.repository is None:
                 store.collect(generations=SCORE_EVIDENCE_GENERATIONS)
-            captured = store.reader() if store.repository is not None else None
-            ready = {"ready": True, "schema": store.schema, "view": captured.manifest if captured else store.view()}
-            if store.repository is not None:
-                ready["storage"] = "postgres"
-                if store.repository.sealed is not None and ready["view"] is None:
-                    ready["currentOnly"] = store.repository.sealed
+            def reading(*, opening=False):
+                return store.repository.read_command(opening=opening) if store.repository else nullcontext()
+
+            with reading(opening=True):
+                captured = store.reader() if store.repository is not None else None
+                ready = {"ready": True, "schema": store.schema, "view": captured.manifest if captured else store.view()}
+                if store.repository is not None:
+                    ready["storage"] = "postgres"
+                    if store.repository.sealed is not None and ready["view"] is None:
+                        ready["currentOnly"] = store.repository.sealed
             send(ready)
             while True:
                 raw = sys.stdin.buffer.readline(MAX_MESSAGE_BYTES + 1)
@@ -118,18 +124,23 @@ def main(*, viewer_owner=None):
                     send({"finished": True})
                     return 0
                 if method == "read-object":
-                    send(read_object_chunk(store, message, staged, captured))
+                    with reading():
+                        chunk = read_object_chunk(store, message, staged, captured)
+                    send(chunk)
                     continue
                 if method == "read-daily" and store.repository is not None:
                     from .daily import daily_archive
                     namespace = message.get("namespace", "v1-top20")
-                    with daily_archive(store, namespace, writable=False) as days:
-                        send({"version": 1, "namespace": namespace, "days": days})
+                    with reading(), daily_archive(store, namespace, writable=False) as days:
+                        response = {"version": 1, "namespace": namespace, "days": days}
+                    send(response)
                     continue
                 if method == "file-times":
                     if staged:
                         raise PublicationError("Staged metadata is unavailable")
-                    send({"times": (captured or store.reader()).file_times(message.get("key"))})
+                    with reading():
+                        times = (captured or store.reader()).file_times(message.get("key"))
+                    send({"times": times})
                     continue
                 if args.mode != "write":
                     raise PublicationError("Read lease does not accept mutations")

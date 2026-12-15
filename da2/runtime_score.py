@@ -60,6 +60,8 @@ class PostgresScoreRepository:
         self.cursor = None
         self.stages = {}
         self.bridge = False
+        self.stream_reads = False
+        self._reader_connection = None
         self.wahlap_actor = None
         self.viewer_owner = None
         self.proxy_actor = None
@@ -70,11 +72,54 @@ class PostgresScoreRepository:
         self.deleted = False
 
     @contextmanager
+    def _read_stream(self):
+        """Keep the shared source lock, without holding a snapshot across pipe waits."""
+        from .db import transaction
+
+        # The pool always runs DISCARD ALL on return, including EOF and timeout.
+        # Take the session lock before opening the first repeatable-read snapshot.
+        with runtime.dedicated("score") as conn:
+            with transaction(conn, "score") as cur:
+                cur.execute("SELECT set_config('lock_timeout',%s,true)",
+                            (f"{max(1, int(self.store.lock_timeout * 1000))}ms",))
+                cur.execute("SELECT pg_advisory_lock_shared(hashtextextended(%s,0))",
+                            (f"score/{self.run}/{self.identity}",))
+            self._reader_connection = conn
+            try:
+                yield
+            finally:
+                self._reader_connection = None
+                self.sealed = None
+                self.deleted = False
+
+    @contextmanager
+    def read_command(self, *, opening=False):
+        if self._reader_connection is None:
+            yield
+            return
+        from .db import transaction
+        from .ops.production import validate
+
+        with transaction(self._reader_connection, "score") as cur:
+            validate(cur, "score")
+            self.cursor = cur
+            try:
+                if opening:
+                    self._check_access(True)
+                yield
+            finally:
+                self.cursor = None
+
+    @contextmanager
     def lease(self, mode):
         """Hold Source SH/EX until transaction exit. A pipe can commit several commands under EX."""
         if self.run != runtime.run_id():
             raise PublicationError("Runtime changed during a publication")
         shared = mode == "shared"
+        if shared and self.stream_reads:
+            with self._read_stream():
+                yield
+            return
         # Acquire the lock before observing a head. A REPEATABLE READ
         # snapshot taken before a blocking SH lock can return a stale head.
         with runtime.session("score") as owner, ExitStack() as batch:

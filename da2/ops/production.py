@@ -39,18 +39,9 @@ def settings():
 
 
 def target():
-    if "TAIKO_DA2_WRITE_TRIAL" not in os.environ:
-        return DATABASE
-    if os.environ["TAIKO_DA2_WRITE_TRIAL"]=="wave5":
-        if (os.environ.get("TAIKO_DA2_RUN_ID")!="b19487b5-992e-466c-8851-c7fab839db21"
-                or os.environ.get("TAIKO_DA2_MODE")!="production"
-                or os.environ.get("HOST")!="127.0.0.1"):
-            raise ValueError("invalid service trial")
-        return "taiko_da2_wave5"
-    if (os.environ["TAIKO_DA2_WRITE_TRIAL"] != "wave4" or os.environ.get("TAIKO_DA2_MODE") != "production"
-            or os.environ.get("TAIKO_DA2_RUN_ID") != "e417d258-bd3e-47da-8b61-2bb15e43e03b"):
-        raise ValueError("invalid isolated write target")
-    return "taiko_da2_wave4"
+    if "TAIKO_DA2_WRITE_TRIAL" in os.environ:
+        raise ValueError("retired database target")
+    return DATABASE
 
 
 def pool():
@@ -88,7 +79,7 @@ def acceptance(domain, *, readonly=True):
     if cur is not None and domain == "score":
         yield cur
         return
-    with _lease(domain, write=not readonly and (target() != DATABASE or internal_writer())) as cur:
+    with _lease(domain, write=not readonly and internal_writer()) as cur:
         yield cur
 
 
@@ -123,7 +114,7 @@ def _lease(domain, *, trial=False, write=False):
 
 def validate(cur, domain, *, trial=False, write=False):
     service, run, _, pin = settings()
-    if write and target() == DATABASE and not internal_writer():
+    if write and not internal_writer():
         raise ValueError("production commits are disabled")
     if write:
         cur.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE")
