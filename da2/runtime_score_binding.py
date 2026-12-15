@@ -3,8 +3,6 @@
 import re
 from datetime import datetime, timezone
 
-from taiko_store import PublicationStore
-
 from . import runtime
 
 
@@ -97,7 +95,11 @@ def fetch(token_hash):
     with runtime.session("score", readonly=True) as cursor:
         expected = tokens._resolve_token_binding(cursor, token_hash)
     identity = expected["taiko_id"]
-    store = PublicationStore(tokens._userdata_root(), identity)
+    from taiko_bot.runtime.player.center.source_mutation import AuthorizedPublicationStore
+    from .public_scores import provider
+
+    store = AuthorizedPublicationStore(tokens._userdata_root(), identity)
+    store.repository.public_token = token_hash, expected
     with store.exclusive():
         cursor = store.repository.cursor
         tokens._require_token_binding(cursor, token_hash, expected)
@@ -108,22 +110,16 @@ def fetch(token_hash):
             if error.status_code != 404:
                 raise
             previous = None
-        source = tokens._resolve_local_userdata_source(previous)
-        if not source:
-            cursor.execute("SELECT DISTINCT source FROM principal.bindings WHERE id=%s", (identity,))
-            providers = cursor.fetchall()
-            if providers == [("wahlap",)]:
-                source = "wahlap"
-        if source != "wahlap":
-            # Credential references cannot be resolved by the isolated score app.
-            raise tokens.PublicScoreTokenError(503, "score_unavailable", "成绩服务暂时不可用，请稍后重试。")
+        source, credentials = provider(identity, previous)
+        store.authorize()
         tokens._refresh_public_token_userdata(
-            identity, source, None, has_local_payload=previous is not None, publication_store=store
+            identity, source, credentials, has_local_payload=previous is not None, publication_store=store
         )
+        store.authorize()
         payload = tokens._load_local_userdata(identity, publication_store=store)
         cursor.execute(
             """UPDATE score.public_score_tokens SET last_used_at=now(),updated_at=now()
-                          WHERE id=%s AND token_hash=%s AND taiko_id=%s""",
+                          WHERE run_id=da2_endpoint.authorized_run() AND id=%s AND token_hash=%s AND taiko_id=%s""",
             (expected["token_row_id"], token_hash, identity),
         )
         if cursor.rowcount != 1:

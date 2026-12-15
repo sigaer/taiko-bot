@@ -50,7 +50,8 @@ def authorization(store, identity):
         return token
     proxy = store is not None and getattr(store.repository, "proxy_actor", None)
     if (not enabled() or store is None or str(identity) != store.identity
-            or not (store.repository.wahlap_actor or (proxy and proxy[1] == "wahlap"))):
+            or not (store.repository.wahlap_actor or (proxy and proxy[1] == "wahlap")
+                    or getattr(store.repository, "public_token", None))):
         raise UpstreamError("Wahlap 上游同步暂未开放，本次未更新。")
     store.authorize()
     token = latest(store.repository.cursor)

@@ -1,0 +1,33 @@
+[Unit]
+Description=Taiko catalog and bearer score HTTP API
+After=taiko-da2-pg.service
+Requires=taiko-da2-pg.service
+Requires=taiko-da2-public-score.socket
+After=taiko-da2-public-score.socket
+[Service]
+User=taiko-worker
+SupplementaryGroups=taiko-db
+Environment=TAIKO_DA2_MODE=production TAIKO_DA2_SERVICE=worker HOST=127.0.0.1
+EnvironmentFile=/etc/taiko-da2/instance.env
+EnvironmentFile=/etc/taiko-da2/accepted-run.env
+# Public HTTP has read-only PG access. Signed renewal requires an operator
+# policy, the internal writer environment and key, none supplied by default.
+LoadCredentialEncrypted=da2-worker:/etc/credstore.encrypted/taiko-da2/da2-worker
+BindReadOnlyPaths=@PACKAGE@:/opt/taiko-da2/final-1214/bot
+Environment=HOME=/tmp TZ=Asia/Shanghai TAIKO_RUNTIME_ENV_FILE=/dev/null TAIKO_SONG_PROFILE=center TAIKO_RUNTIME_ROOT=/tmp/da2 TAIKO_CENTER_ROOT=/tmp/da2 TAIKO_USERDATA_DIR=/tmp/da2/userdata
+WorkingDirectory=/tmp
+StandardOutput=null
+StandardError=journal
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/etc/taiko-runtime.env -/etc/taiko-viewer.env -/run/mysqld -/tmp/mysql.sock
+NoNewPrivileges=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+LimitCORE=0
+ExecStart=/opt/taiko-da2/bot-env/bin/python -IBu -m taiko_bot.services.public_api --host 0.0.0.0 --port 9999
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=multi-user.target

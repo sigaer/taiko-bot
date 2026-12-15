@@ -30,7 +30,7 @@ def call(port, method, path, body=None, headers=None):
         return reply.status, {k:v for k,v in reply.getheaders() if k not in {"Date","Server"}}, data
     finally: connection.close()
 
-def test_public_http_contract_and_config_bytes(tmp_path,monkeypatch):
+def test_public_http_contract_and_signed_control_boundary(tmp_path,monkeypatch):
     old=types.ModuleType("frozen_public_api");old.__file__=str(tmp_path/"server.py")
     with patch.dict(sys.modules,{"plugins.utils.public_score_token":tokens}):
         exec((Path(__file__).parent/"fixtures/public_api_legacy.py").read_text(),old.__dict__)
@@ -41,8 +41,6 @@ def test_public_http_contract_and_config_bytes(tmp_path,monkeypatch):
         monkeypatch.setattr(module,"fetch_latest_userdata_by_token",lambda value:{"status":"ok","data":{"profile":{"userid":"123"}}})
     cases=[("GET","/api/song_data",None,200),("GET","/missing",None,404),("HEAD","/api/song_data",None,405),
         ("OPTIONS","/api/public-score/by-token",None,204),("OPTIONS","/api/token",None,204),
-        ("POST","/api/token",b"{",400),("POST","/api/token",b"[]",400),("POST","/api/token",b"{}",400),
-        ("POST","/api/token",b'{"token":" synthetic "}',200),
         ("POST","/api/public-score/by-token",b'{}',400),("POST","/api/public-score/by-token",b'[]',400),
         ("POST","/api/public-score/by-token",b'\xff',400),("POST","/api/public-score/by-token",b'x'*16385,413),
         ("POST","/api/public-score/by-token",b'{"token":"synthetic"}',200)]
@@ -51,8 +49,12 @@ def test_public_http_contract_and_config_bytes(tmp_path,monkeypatch):
             expected=call(old_port,method,path,body);actual=call(new_port,method,path,body)
             assert actual[0]==status
             assert actual==expected
-        assert json.loads(config.read_text())=={"cookie":"synthetic"}
-        assert config.read_bytes()==b'{\n    "cookie": "synthetic"\n}\n'
+        # The frozen fixture predates the mandatory signed credential control.
+        # Anonymous requests must never enter its legacy writer.
+        for raw in (b"{", b"[]", b"{}", b'{"token":" synthetic "}'):
+            status, headers, body = call(new_port, "POST", "/api/token", raw)
+            assert status == 401 and json.loads(body) == {"error": "credential_update_denied"}
+            assert "no-store" in headers["Cache-Control"] and not config.exists()
         aliases.write_text('invalid')
         assert call(new_port,"GET","/api/song_data")==call(old_port,"GET","/api/song_data")
         assert call(new_port,"GET","/api/song_data")[0]==500

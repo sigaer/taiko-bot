@@ -28,12 +28,19 @@ def verify(base, names, digest):
         raise RuntimeError('Unverified artifact')
 
 
+def public_api_ready():
+    return (Path('/run/taiko-da2-public-score.sock').is_socket()
+            and sp.run(['systemctl','is-active','--quiet','taiko-da2-public.service']).returncode == 0)
+
+
 def render(key, original):
     _, host, count = SITES[key]
     line = 'server_name ' + host + ';'
     if original.count(line) != count:
         raise RuntimeError('Vhost changed')
     if key == 'upload' and Path('/run/taiko-da2-login.sock').is_socket():
+        return original
+    if key == 'sakura' and public_api_ready():
         return original
     if key in ('upload','sakura'):
         return original.replace(line, line + '\n' + (EDGE / (key+'.inc')).read_text())
@@ -53,7 +60,7 @@ def switch():
     if SOCKET in viewer.read_text():
         if any('taiko_da2_closed' in (BASE/SITES[k][0]).read_text() for k in ('viewer','forum')):
             raise RuntimeError('Unexpected maintenance rule')
-        if 'taiko_da2_closed' not in (BASE/SITES['sakura'][0]).read_text():
+        if not public_api_ready() and 'taiko_da2_closed' not in (BASE/SITES['sakura'][0]).read_text():
             raise RuntimeError('Missing legacy edge guard')
         run(NGINX, '-t', '-c', CONF)
         return
@@ -186,6 +193,14 @@ def login_edge():
 def message_edge():
     ws = BASE / 'taiko-onebot.conf'
     changed = {}
+    if public_api_ready():
+        site = BASE / SITES['sakura'][0]
+        before = site.read_text()
+        if 'taiko_da2_closed' in before:
+            guard = (EDGE / 'sakura.inc').read_text()
+            if before.count(guard) != 1:
+                raise RuntimeError('unrecognized score maintenance guard')
+            changed[site] = before.replace(guard, '')
     for site in ('viewer', 'forum'):
         path = BASE / SITES[site][0]
         text = path.read_text()
@@ -313,6 +328,8 @@ def main():
                 time.sleep(.5)
         else:
             raise RuntimeError('message transport did not start')
+        run('bash',str(HERE/'install-public.sh'))
+        run('bash',str(HERE/'loopback/install.sh'))
         message_edge()
         login_edge()
         for task in ('catalog','practice'):

@@ -118,8 +118,10 @@ def _normalize_bearer_token(token: str) -> str:
 
 
 def _resolve_token_binding(cursor, token_hash: str, *, lock: bool = False) -> Dict[str, Any]:
+    scope = " AND run_id=current_setting('taiko.run_id')::uuid" if "TAIKO_DA2_RUN_ID" in os.environ else ""
     cursor.execute(
-        "SELECT id, taiko_id FROM public_score_tokens WHERE token_hash=%s LIMIT 1" + (" FOR UPDATE" if lock else ""),
+        "SELECT id, taiko_id FROM public_score_tokens WHERE token_hash=%s" + scope + " LIMIT 1"
+        + (" FOR UPDATE" if lock else ""),
         (token_hash,),
     )
     row = cursor.fetchone()
