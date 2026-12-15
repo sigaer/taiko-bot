@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-ROOT = Path('/opt/taiko-da2/final-1214')
+ROOT = Path('/opt/taiko-da2/runtime')
 ENGINE = Path('/opt/taiko-da2/random-model')
 MODEL = 'ourtaiko-v2-62a3a597'
 NAMES = ['subConstant1','mainConstant','subConstant2','stamina','handspeed','burst','complex','rhythm']
@@ -27,7 +27,7 @@ def calculate(rows):
         song = row['song']
         sid, diff = int(row['song_id']),row['difficulty']
         try:
-            root = ROOT / 'charts' / song.get('resource_source','ese')
+            root = (ROOT / 'charts').resolve() / song.get('resource_source','ese')
             path = root/song['tja_path']
             if root.name not in ('ese','ourtaiko') or not path.is_relative_to(root) or path.resolve(strict=True)!=path or path.stat().st_size>524288:
                 raise ValueError('invalid chart')

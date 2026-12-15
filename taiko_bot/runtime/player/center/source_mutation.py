@@ -96,6 +96,8 @@ def _acquire(store, request, proof, cursor, cache_root):
 
         email, password = request["email"].strip(), request["password"].strip()
         if not email or not password:
+            if store.repository is not None:
+                raise SourceAuthorityError(409, "hiroba_credentials_missing")
             cursor.execute(
                 "SELECT email,password_enc FROM web_hiroba_credentials WHERE taiko_no=%s LIMIT 1", (identity,)
             )
@@ -107,7 +109,12 @@ def _acquire(store, request, proof, cursor, cache_root):
         if resolved != identity:
             raise PublicationError("Source acquisition mismatch")
     proof()
-    view = store.reader()
+    return private_result(store, request, store.reader(), previous, promotion, cache_root)
+
+
+def private_result(store, request, view, previous, promotion, cache_root):
+    """Keep the private CLI's publication and disposable image contract."""
+    identity = request["source"]
     publication = view.publication
     if publication is None:
         raise PublicationError("Source publication missing")
@@ -123,7 +130,8 @@ def _acquire(store, request, proof, cursor, cache_root):
         image_bytes, image_hash = len(image), hashlib.sha256(image).hexdigest()
         directory = Path(cache_root) / "source-render"
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if directory.is_symlink() or directory.stat().st_mode & 0o077:
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise PublicationError("Source render directory invalid")
         # Parent death can leave a private disposable artifact. Keep
         # admission finite and remove only old owned nonce files.
@@ -148,7 +156,7 @@ def _acquire(store, request, proof, cursor, cache_root):
         with os.fdopen(fd, "wb") as output:
             output.write(image)
         del image
-    proof()
+    store.authorize()
     store._require_lock(write=True)
     result = {
         "operationId": request["operationId"],

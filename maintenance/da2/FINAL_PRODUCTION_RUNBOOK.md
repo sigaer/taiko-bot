@@ -14,11 +14,9 @@
 |后台|taiko-da2@worker、@timer、@sync 三个 service|前两项仅处理内部发布。Sync 每 30 秒检查未决采集，无自动外发|
 |保护|taiko-da2-freeze.service、taiko-da2-backup.timer、taiko-da2-watch.timer|旧数据只读、同机基备及 WAL、运行告警。不得停止共享 MySQL、Nginx 或 Miku|
 
-源码工作树位于 /root/.codex/worktrees/da2-postgresql。验收包在 /opt/taiko-da2/final-1214，依赖环境在 /opt/taiko-da2/current。凭据由 systemd 分别装载，不打印、不复制。/home/sigaer/taiko 是保留的生产数据树。旧服务保留禁启。PG 热修包在 /opt/taiko-da2/viewer-1.28.4-pg。
+以两仓库的 `migration/da2-postgresql` 分支及 Bot 的 `maintenance/da2/production/release.json` 为准。该文件固定 Bot、Viewer 及启动程序的摘要。依赖位于 `/opt/taiko-da2/runtime` 和 `/opt/taiko-da2/current`。`/opt/taiko-da2/bot-env/bin/python -IB` 供无人值守作业和隔离探针使用。`runtime/bot` 是服务内部的只读挂载点。由 systemd 分别装载凭据，Viewer 通过 `LoadCredential=bilibili-session` 只读接收首页动态所需的会话。保持 `ProtectHome` 和旧服务禁启状态。
 
-## 12 月 15 日更新
-
-Viewer 1.28.4 使用 /opt/taiko-da2/viewer-1.28.4-pg-1cd8bbff5e。构建使用 TAIKO_DA2_BUILD=1，避免预渲染时读取本地曲库。恢复到新实例时在 wahlap.sql 之后应用 production/showcase.sql，给 Bot 开放当前运行批次的只读展示字段。先部署 Bot 与计算 Worker，再切换 Viewer。首次从上一版 PG 配置升级时会校验已有配置摘要，启动自检失败时自动恢复该 PG 配置。趋势网页缺失的日测量仅在请求内计算，禁止为出图开启 Worker 写权限。
+恢复时保留已核验的 Node、Python 依赖、图表、字体、静态谱面和练习模型。`runtime/charts` 可能是指向同机已有谱面库的链接，备份与清理前先确认其目标。首次内网安装的 `install-internal.sh` 依次接收 Bot wheel、Viewer 构建目录和已核验的 Node 与 Python 依赖目录，后者含 `node` 与 `lib`。仅更新业务版本时走正式发布。Viewer 使用 `TAIKO_DA2_BUILD=1` 构建。
 
 ## 正式发布
 
@@ -26,27 +24,29 @@ Viewer 1.28.4 使用 /opt/taiko-da2/viewer-1.28.4-pg-1cd8bbff5e。构建使用 T
 
 ```bash
 cd /root/.codex/worktrees/da2-postgresql
-taiko-bot/scripts/deploy_taiko.sh 0.47.1 0
-taiko-forum/scripts/deploy_forum_web.sh 1.28.4
+manifest=taiko-bot/maintenance/da2/production/release.json
+bot=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["bot"]["version"])' "$manifest")
+viewer=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["viewer"]["version"])' "$manifest")
+taiko-bot/scripts/deploy_taiko.sh "$bot" 0 && taiko-forum/scripts/deploy_forum_web.sh "$viewer"
 ```
 
-Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子进程依赖及自动任务。Viewer 脚本校验验收包和热修包，按 systemd drop-in 启动，检查公网首页与论坛。Viewer 的 Nginx 配置持久化在 /www/server/panel/vhost/nginx。www 专用套接字 /run/taiko-da2-www.sock 通过 systemd-socket-proxyd 进入 Viewer 的网络空间。静态目录保留已验收构建，未命中的新哈希由当前 Nitro 服务提供。旧论坛通过现有 ACME 账户续证，HTTP 验证目录 /www/wwwroot/taiko-forum-acme。所有 Nginx 改动先用 /www/server/nginx/sbin/nginx -t -c /www/server/nginx/conf/nginx.conf 校验，再对同一配置执行 -s reload。不得停共享服务。
+Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子进程依赖及自动任务。Viewer 脚本校验验收包和热修包，按 systemd drop-in 启动，检查公网首页与论坛。Viewer 的 Nginx 配置持久化在 /www/server/panel/vhost/nginx。www 专用套接字 /run/taiko-da2-www.sock 通过 systemd-socket-proxyd 进入 Viewer 的网络空间。静态目录应指向清单指定的 Viewer 制品。旧论坛通过现有 ACME 账户续证，HTTP 验证目录 /www/wwwroot/taiko-forum-acme。所有 Nginx 改动先用 /www/server/nginx/sbin/nginx -t -c /www/server/nginx/conf/nginx.conf 校验，再对同一配置执行 -s reload。不得停共享服务。
 
-新机恢复须从备份恢复已核验制品、模型目录、PG 数据与凭据。仅在缺失对应对象时按顺序部署 production 下的 random_increment.sql、catalog_refresh.sql、ugc_registry.sql、bot-timeout.sql、wahlap.sql。脚本相对本手册目录。使用独立实例的本机管理角色，不能把导入账户交给应用。既有生产库不重放初始化 SQL。保留 /etc/taiko-da2/maintenance 和 accepted-run.env 的旧服务保护，禁止创建 /run/taiko-da2-edge.open。
+新机恢复须从备份恢复已核验制品、模型目录、PG 数据与凭据。核对 production/current_binding.sql 的当前项约束和 production/sync_logs.sql 的 JSONB 与签名列。旧 PG 备份如仍有节点引用，先使用支持两种回读格式的 Viewer，按 scripts/backfill_sync_logs.ts 的预检和应用步骤处理当前授权批次并比对签名，再切换到直接回读的版本。仅在缺失对应对象时按顺序部署 production 下的 random_increment.sql、catalog_refresh.sql、ugc_registry.sql、bot-timeout.sql、wahlap.sql。脚本相对本手册目录。使用独立实例的本机管理角色，不能把导入账户交给应用。既有生产库不重放初始化 SQL。保留 /etc/taiko-da2/maintenance 和 accepted-run.env 的旧服务保护，禁止创建 /run/taiko-da2-edge.open。
 
 ## 历史读取与增量续写
 
-12 月 14 日已完成一次性导入。正常部署和重启只使用 PG，不重新读取旧文件。生产版本见 ac51111。按以下顺序处理历史相关故障。
+12 月 14 日已完成一次性导入。正常部署和重启只使用 PG，不重新读取旧文件。首批导入记录见 ac51111。按以下顺序处理历史相关故障。
 
 1. 在固定运行批次用 DA2-HISTORY-EVIDENCE.zip 内 state.sql 只读核对。首批 1500 个来源含 23:00:11 之前已续写的 1 个，按 1499 个来源报告时应排除该例。每天新增的成绩不改变原始名单。检查 score.history_recovery 的 files、gaps、matches_current，后者仅比较迁移时当前值。匿名明细与身份对照密钥保存在主机受限目录 /root/da2-history-1214，禁止公开对照文件。
 2. score.history_snapshot 记录最初全量及可确认增量。通过源、序号和谱面定位，时间按上海时区处理。完整快照清空旧谱面集合，增量按歌曲与难度覆盖，再执行删除。源标识不可寻址、未来记录和无基线分别隔离。只用已确认的成绩来源，不拿文件时间当游玩时间。
 3. 业务读服务在共享租约内把 PG 快照与后续 PG 变更合并，按原文件名去重。匹配基线摘要、完整读回和同源标记同时成立才略过过渡备份。永久替换或删除使用墓碑，禁止修改旧档案。普通读请求不追溯旧提交链。score.business_revision 和 score.business_head 供已有推荐与练习游标继续使用，诊断进度时不可直接比较 score.head 的局部序号。
 4. 本批次已按顺序应用 production/history.sql 与 production/history_cursor.sql。仅在恢复缺失的独立数据库时从受保护备份恢复上述表、策略和视图。production/recover_history.py 是离线导入工具，绑定独立 PG socket 及 taiko-pg 对等身份，按 --run、--as-of、--root、--key 确定范围。默认仅预览，--apply 对每个来源做摘要验证和单独提交，拒绝覆盖不同的回执。history_cursor.py 仅提取可验证的旧进度，不参与历史准入。不得挂到服务启动路径。
-5. 通过 scripts/deploy_taiko.sh 0.47.1 0 发布已核验的 PG 制品。检查 taiko-da2-read@、taiko-da2-compute@、taiko-da2@worker、taiko-da2-practice 的 score-reader.conf 和 Bot 使用同一制品。对变更来源在隔离的正式 Bot 身份下运行 production/verify_history.py，位置参数是按分区键排序的起止序号。只针对发生变更的来源读回，不重跑全批次。核对 Bot 日志同一追踪号的 incoming、matched、sent，以及成绩写入与两个 Outbox。无正式来信时只做隔离请求，禁止主动向测试群发送消息。
+5. 通过上方正式发布命令更新已核验的 PG 制品。检查 taiko-da2-read@、taiko-da2-compute@、taiko-da2@worker、taiko-da2-practice 的 score-reader.conf 和 Bot 使用同一制品。对变更来源在隔离的正式 Bot 身份下运行 production/verify_history.py，位置参数是按分区键排序的起止序号。只针对发生变更的来源读回，不重跑全批次。核对 Bot 日志同一追踪号的 incoming、matched、sent，以及成绩写入与两个 Outbox。无正式来信时只做隔离请求，禁止主动向测试群发送消息。
 
 ## Bot 消息与国服同步
 
-发布使用 0.47.1 补丁目录 /opt/taiko-da2/bot-0.47.1-2711e6a64d/bot。解包摘要由 publish.py 核对。保留原始制品和系统凭据 taiko-qq、taiko-wahlap，恢复时还需恢复加密凭据对应的主机密钥及 PG 备份。不能用旧 .env.prod 启动服务。QQ 图片由 /var/cache/taiko-da2-qq 发布，公开 URL 前缀不变。
+发布目录使用清单中的版本和摘要前十位。解包摘要由 publish.py 核对。保留原始制品和系统凭据 taiko-qq、taiko-wahlap，恢复时还需恢复加密凭据对应的主机密钥及 PG 备份。不能用旧 .env.prod 启动服务。QQ 图片由 /var/cache/taiko-da2-qq 发布，公开 URL 前缀不变。
 
 Nginx 只转发 37564 的 /onebot/v11/ws 到本机 37563。/etc/taiko-da2/onebot-peers.inc 记录原客户端来源和 X-Self-ID 的组合，onebot-auth.inc 向本机代理加认证。两文件均为 root 0600。客户端地址变化时按原授权核实并只改该组合，校验 Nginx 后平滑重载。不得公开后端端口。消息路由每进程持有一个 PG 会话，每个适配器账号持有一把会话锁。按存活锁计数，历史行不代表连接在线。
 
@@ -108,24 +108,29 @@ Viewer 的流量聚合仅使用本站 Nginx 日志和 PG admin 表。每分钟�
 ## 公网和自动任务
 
 ```bash
-for path in / /my /forum /api/forum/home /api/account/auth/me /annual /api/account/manual; do
+for path in / /my /forum /api/forum/home /api/account/auth/me /account/profile /account/songs /annual; do
   curl --noproxy '*' --max-time 15 -sS -o /dev/null -w "$path %{http_code} %{remote_ip} tls=%{ssl_verify_result}\n" "https://viewer.sakura-bot.cn$path"
+done
+for action in manual songs/create songs/update songs/import songs/delete bindings/current; do
+  curl --noproxy '*' --max-time 15 -sS -o /dev/null -w "$action %{http_code}\n" \
+    -H 'Origin: https://viewer.sakura-bot.cn' -H 'Content-Type: application/json' --data '{}' \
+    "https://viewer.sakura-bot.cn/api/account/$action"
 done
 journalctl -u taiko-da2-https.service --since '15 minutes ago' -o cat
 systemctl list-timers 'taiko-da2-*'
 systemctl show taiko-da2-{catalog,https,practice,watch,backup}.service -p Id -p Result
 ```
 
-首页、个人页、论坛、论坛 API、会话状态预期 200。年度报告 410，人工操作 403。匿名成绩、工单、审核类 API 应拒绝。Miku 登录续期的无效 JSON 对象预期 400，旧成绩令牌入口仍拒绝。
+首页、个人页、论坛、论坛 API、会话状态预期 200。旧年度报告 410。未携带会话的手动操作、成绩写入及切换请求预期 401。如出现 Nginx 403，应核对站点规则。内部路由保持隔离。匿名成绩、工单、审核类 API 应拒绝。Miku 登录续期的无效 JSON 对象预期 400，旧成绩令牌入口仍拒绝。
 
 - https.timer 每分钟经公网域名验证 TLS 和页面。失败写入 journal。watch.timer 检查 PG，backup.timer 执行本机备份。没有接入新的对外告警渠道。
 - Bot 通过 PG 通知及轮询预计算。TAIKO_R21_STATE 只用作既有材料定位键，ProtectHome 保持开启。Bot 的独立 Python 环境为 /opt/taiko-da2/bot-env。冷计算占用 PG 锁时，只有 taiko_bot 在 taiko_da2 的事务空闲时限为 120 秒。
 - practice.timer 每两分钟复核已有游标和更新的成绩头。多绑定、源不匹配、无完整头均不自动结算。检查 practice 的 synchronized、unconfirmed、deferred。不得代用户确认绑定、消费或发送消息。
-- catalog.timer 按上海时间 09:42 运行。无数据库凭据的采集进程只请求 OurTaiko 正式 API。输入通过管道交给隔离的 Worker。完整性通过才记录快照，新增 ID 经两份目录一致性检查，归档旧版本、更新目录、模型版本及 UGC 在同一事务完成。失败保留有效版本。旧字段差异不覆盖。新媒体需有可确认的谱面和音频。
+- catalog.timer 按上海时间 09:42 运行。独立进程分别采集 OurTaiko 等公开资料和 Wahlap 官方歌曲、称号。隔离 Worker 使用 PG 一致发布。国服状态仅取自 Wahlap。官方数据失效时核对最近成功时间和拒收原因，保留已发布状态。核对现有歌曲的修订、本地修正、旧 ID、定数、别名和 UGC 引用。
 - 仅对 PG 新定数行中缺少结果的谱面执行 random_increment.py。固定模拟模型在 /opt/taiko-da2/random-model，来自已验收实验的 experiment_core.py、run_experiment.py 及 inputs/runtime。活动结果以 PG 为准。规则改变时按受影响键另行发布，禁止清空已有结果或整批重算。补算成功才通知 Viewer 载入，无法确认的行继续排除。
 
 ## 局部处置
 
-先核对故障组件与依赖。必要时单独执行 systemctl restart taiko-da2@viewer 或对应实例。Viewer 重启期间 socket 排队，代理就绪后转发。若新热修无法运行，可移出 /etc/systemd/system/taiko-da2@viewer.service.d/viewer-pg.conf 至受控备份目录，执行 systemctl daemon-reload 和 systemctl restart taiko-da2@viewer，回到同一 PG 验收构建。保留 Nginx 人工写入拒绝，并单独关闭随机页面。切回已修复构建后恢复该 drop-in。
+先核对故障组件与依赖。必要时单独重启对应实例。Viewer 启动自检失败时发布程序恢复上一份 PG 配置。手动回退须选与现有数据库格式兼容的已验收制品和清单，重走发布流程，复查实际脚本地址、静态目录、首页动态及账号写入路由。保留已经提交的业务结果。同步响应中断时先按原请求号查回执。
 
 若发现自动任务错误，仅停对应的 taiko-da2-practice.timer 或 taiko-da2-catalog.timer，检查正在运行的同名 service 及事务结果。处理部署问题不得回退到旧数据源、清空队列或使用历史 final_runtime.py stop 收回全体登录权。冷启动入口为 taiko-da2-internal.target 与 taiko-da2-www.socket。系统重启后逐实例检查活性、只读挂载、定时任务及实际 HTTPS。未经独立授权不启用外部操作，不处置历史数据。

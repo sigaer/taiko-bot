@@ -3,17 +3,14 @@ from __future__ import annotations
 import os
 from typing import Any, Dict
 
-import pymysql
 from .runtime_env import load_runtime_environment
 from taiko_bot.runtime.request_timing import measured
-
-if "TAIKO_DA2_RUN_ID" not in os.environ:
-    load_runtime_environment()
 
 
 def _db_config() -> Dict[str, Any]:
     if "TAIKO_DA2_RUN_ID" in os.environ:
         raise RuntimeError("Legacy business database is disabled")
+    load_runtime_environment()
     user = os.getenv("TAIKO_DB_USER", "").strip()
     password = os.getenv("TAIKO_DB_PASSWORD", "")
     if not user or not password:
@@ -30,5 +27,11 @@ def _db_config() -> Dict[str, Any]:
 
 
 @measured("db.connect")
-def get_taiko_db_connection():
-    return pymysql.connect(**_db_config())
+def get_taiko_db_connection(*, timeout: int | None = None):
+    """Only the standalone pre-PG commands require the optional MySQL client."""
+    config = _db_config()
+    if timeout is not None:
+        config.update(connect_timeout=5, read_timeout=timeout, write_timeout=timeout)
+    import pymysql
+
+    return pymysql.connect(**config)

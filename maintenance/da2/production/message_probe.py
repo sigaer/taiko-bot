@@ -12,8 +12,7 @@ assert os.environ.get("HOST") == "127.0.0.1" and os.listdir("/sys/class/net") ==
 assert not (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "taiko-qq").exists()
 Path("/tmp/da2").mkdir(exist_ok=True)
 os.chdir("/tmp/da2")
-import sys
-sys.path[:0] = ["/opt/taiko-da2/final-1214/" + part for part in ("bot", "lib", "ops")]
+# Run via bot-env so maintenance commands and services use the same wheel.
 import nonebot
 from taiko_bot.bootstrap import create_app
 from nonebot.adapters.qq import Bot

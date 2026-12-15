@@ -12,7 +12,8 @@ async def update_main():
   from taiko_bot.runtime.player.center import update_user,userdata_storage,daily_ability,draw_dress
   from taiko_bot.runtime.player.center.native_wahlap_update import update_native_wahlap
   os.environ.update(TAIKO_DB_USER='fixture',TAIKO_DB_PASSWORD='fixture',TAIKO_DB_NAME='taiko_lifecycle_test')
-  userdata_storage.pymysql=types.SimpleNamespace(connect=lambda **kwargs:db.connect())
+  userdata_storage.get_taiko_db_connection=db.connect
+  userdata_storage.pymysql=types.SimpleNamespace(connect=lambda **kwargs:db.connect())  # Frozen pre-DA2 fixture
   userdata_storage.datetime=FixedTime
   userdata_storage.uuid=types.SimpleNamespace(uuid4=lambda:types.SimpleNamespace(hex='f'*32))
   def response(url,**kwargs):

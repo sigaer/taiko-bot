@@ -132,6 +132,14 @@ def trial(conn, hidden, family, source, sample, stats):
     if family == 'growth':
         return _award(hidden, sample, stats)
     player, value = sample
+    if family == 'practice':
+        # The isolated run has no live source yet. Practice RLS requires one
+        # before importing watches, even when the evidence is already verified.
+        from taiko_store import PublicationStore
+
+        with PublicationStore(hidden, player).exclusive() as store:
+            require(store.reader().publication is None, 'nonempty_probe_source')
+            store.commit({'current': b'{"profile":{},"songs":[]}'})
     receipt = promote(conn, family, source, player)
     require(not receipt['resumed'], 'nonempty_probe_scope')
     if family == 'portfolio':

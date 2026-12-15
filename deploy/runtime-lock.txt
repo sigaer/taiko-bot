@@ -1,5 +1,4 @@
 # Validated standalone center runtime; install with the private wheelhouse.
-aiomysql==0.3.2
 aliyun-python-sdk-core==2.16.1
 aliyun-python-sdk-kms==2.16.5
 annotated-doc==0.0.5
@@ -78,7 +77,6 @@ pydantic_core==2.50.1
 pydub==0.25.1
 Pygments==2.21.0
 pygtrie==2.6.2
-PyMySQL==1.2.3
 pyparsing==3.3.3
 python-dateutil==2.9.0.post0
 python-discovery==1.6.2

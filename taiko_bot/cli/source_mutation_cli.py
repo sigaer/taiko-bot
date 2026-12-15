@@ -4,9 +4,10 @@ import logging
 import os
 import signal
 import sys
+import tempfile
 from contextlib import redirect_stdout
-import pymysql
-from taiko_bot.runtime.player.center.taiko_db import _db_config
+from functools import partial
+from taiko_bot.runtime.player.center.taiko_db import get_taiko_db_connection
 from taiko_bot.runtime.player.center.source_mutation import run_source_mutation
 from taiko_bot.runtime.player.center.viewer_source_authority import SourceAuthorityError
 class Discard:
@@ -21,12 +22,14 @@ def main():
         try: request=json.loads(raw)
         except (ValueError,UnicodeError): raise SourceAuthorityError(400,"invalid_request") from None
         if isinstance(request,dict) and request.get("scope")=="hiroba_sync":signal.alarm(900)
-        factory=None
-        if "TAIKO_DA2_RUN_ID" not in os.environ:
-            config=_db_config()
-            factory=lambda:pymysql.connect(**config,connect_timeout=5,read_timeout=45,write_timeout=45)
+        # Source images are transient in the caller's private tmp namespace.
+        pg = "TAIKO_DA2_RUN_ID" in os.environ
         with redirect_stdout(Discard()):
-            result=run_source_mutation(request,connection_factory=factory,userdata_root=os.environ["TAIKO_USERDATA_DIR"],cache_root=os.environ["TAIKO_ACCOUNT_CACHE_DIR"])
+            result = run_source_mutation(
+                request, connection_factory=partial(get_taiko_db_connection, timeout=45),
+                userdata_root="/tmp/da2/userdata" if pg else os.environ["TAIKO_USERDATA_DIR"],
+                cache_root=os.environ.get("TAIKO_ACCOUNT_CACHE_DIR") or tempfile.gettempdir(),
+            )
         print(json.dumps({"ok":True,"result":result},ensure_ascii=False,separators=(",",":")))
     except SourceAuthorityError as error:
         print(json.dumps({"ok":False,"status":error.status,"error":error.code},separators=(",",":")))

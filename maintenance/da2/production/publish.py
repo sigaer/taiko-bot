@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
-ROOT = Path('/opt/taiko-da2/final-1214')
+ROOT = Path('/opt/taiko-da2/runtime')
 RELEASE = json.loads((HERE / 'release.json').read_text())
 
 
@@ -190,8 +190,10 @@ def deploy_patch():
     if previous == unit_bytes(path.name) and old_mounts == (HERE/mounts.name).read_bytes():
         return
     if previous is not None:
-        # Only the release directory may differ in an otherwise known drop-in.
-        normalize = lambda b: re.sub(rb'/opt/taiko-da2/viewer-[0-9.]+-pg-[a-f0-9]{10}/server/', b'@VIEWER@/server/', b)
+        # The verified node and guard used to live in the rehearsal directory.
+        def normalize(body):
+            body = re.sub(rb'/opt/taiko-da2/final-1214/(?=node |guard[.]mjs )', b'/opt/taiko-da2/runtime/', body)
+            return re.sub(rb'/opt/taiko-da2/viewer-[0-9.]+-pg-[a-f0-9]{10}/server/', b'@VIEWER@/server/', body)
         if normalize(previous) != normalize(unit_bytes(path.name)):
             raise RuntimeError('Unrecognized Viewer configuration')
     try:
@@ -316,14 +318,26 @@ def bot_runtime():
     if not (env/'bin/python').exists():
         run('/usr/bin/python3','-I','-m','venv','--without-pip',str(env))
     site = env/'lib/python3.11/site-packages'
-    (site/'taiko.pth').write_text(
-        f'{ROOT}/lib\n{ROOT}/bot\n{ROOT}/ops\n'
+    # Background commands without a mount must use the same verified wheel.
+    # Replace the path file atomically, including for concurrently spawned jobs.
+    path = site/'taiko.pth'
+    body = (
+        f'{PACKAGE}/bot\n{ROOT}/lib\n{ROOT}/ops\n'
         '/opt/taiko-da2/current/lib/python3.11/site-packages\n'
         'import sys,legacy_guard; sys.addaudithook(legacy_guard.guard)\n')
-    run(str(env/'bin/python'),'-IB','-c','import dotenv, psycopg2, numpy, legacy_guard')
-    target = 'taiko-da2-internal.target'
-    run('install','-m644',str(HERE/target),'/etc/systemd/system/')
-    run('systemctl','daemon-reload')
+    if not path.exists() or path.read_text() != body:
+        temp = path.with_suffix('.new')
+        temp.write_text(body)
+        temp.chmod(0o644)
+        temp.replace(path)
+    run(str(env/'bin/python'), '-IB', '-c', """
+from importlib.util import find_spec
+from pathlib import Path
+import dotenv, psycopg2, numpy, legacy_guard, sys
+for name in ('da2', 'taiko_bot', 'taiko_runtime', 'sakura_command_routing'):
+    if not Path(find_spec(name).origin).is_relative_to(sys.argv[1]):
+        raise RuntimeError('Unexpected installed package: ' + name)
+""", str(PACKAGE/'bot'))
 
 
 def score_consumers():
@@ -335,8 +349,12 @@ def score_consumers():
         raise RuntimeError('Missing score runtime')
     body = '[Service]\n' + binds[0] + '\n'
     changed = []
-    for unit in ('taiko-da2-read@','taiko-da2-compute@','taiko-da2-dashboard@',
-                 'taiko-da2-practice','taiko-da2@worker','taiko-da2@timer','taiko-da2@sync'):
+    units = ['taiko-da2-read@','taiko-da2-compute@','taiko-da2-dashboard@',
+             'taiko-da2-practice','taiko-da2@worker','taiko-da2@timer','taiko-da2@sync']
+    makina = ROOT.parent / 'makina'
+    if (makina/'catalog.py').exists():
+        units.extend(['taiko-da2-makina-catalog@','taiko-da2-makina-knowledge@'])
+    for unit in units:
         path = Path('/etc/systemd/system') / f'{unit}.service.d' / 'score-reader.conf'
         if path.exists() and path.read_text() == body:
             continue
@@ -346,12 +364,33 @@ def score_consumers():
         tmp.chmod(0o644)
         tmp.replace(path)
         changed.append(unit)
-    if changed:
-        run('systemctl','daemon-reload')
+    return changed
+
+
+def bot_units():
+    # Install the launcher, service templates and wheel mounts together. An
+    # incoming connection must not see a new launcher with the old mount.
+    root = Path('/etc/systemd/system')
+    bot = root / 'taiko-da2@bot.service.d'
+    for name in ('taiko-da2-internal.target', 'taiko-da2@.service', 'taiko-da2-read@.service',
+                 'taiko-da2-compute@.service', 'taiko-da2-account.socket',
+                 'taiko-da2-account@.service', 'taiko-da2-backup.service'):
+        install_unit(name, root / name)
+    assets = install_unit('bot-internal.conf', bot / 'bot-internal.conf')
+    business = install_unit('bot-business.conf', bot / 'bot-business.conf')
+    changed = score_consumers()
+    run('systemctl','daemon-reload')
+    run('systemctl','enable','--now','taiko-da2-account.socket')
+    makina = ROOT.parent / 'makina/catalog.py'
+    if makina.exists():
+        install_unit('makina/catalog.py', makina)
     for service in ('taiko-da2@worker', 'taiko-da2@timer', 'taiko-da2@sync'):
         if service in changed:
             run('systemctl','restart',service)
             run('systemctl','is-active',service)
+    if assets or business:
+        run('systemctl','restart','taiko-da2@bot.service')
+        run('systemctl','start','taiko-da2-internal.target')
 
 
 def main():
@@ -372,24 +411,7 @@ def main():
         bot_runtime()
         run("install","-m644",str(HERE/"taiko-bot-proxy.conf"),"/etc/tmpfiles.d/")
         run("systemd-tmpfiles","--create","/etc/tmpfiles.d/taiko-bot-proxy.conf")
-        for name in ('taiko-da2-account.socket','taiko-da2-account@.service','taiko-da2-backup.service'):
-            install_unit(name, Path('/etc/systemd/system')/name)
-        run('systemctl','daemon-reload')
-        run('systemctl','enable','--now','taiko-da2-account.socket')
-        for filename, directory in (
-            ("bot-internal.conf", "/etc/systemd/system/taiko-da2@bot.service.d"),
-            ("taiko-da2-compute@.service", "/etc/systemd/system"),
-        ):
-            unit = Path(directory, filename)
-            if unit.read_bytes() != (HERE/filename).read_bytes():
-                run("install", "-m644", str(HERE/filename), str(unit))
-                run("systemctl", "daemon-reload")
-        score_consumers()
-        path=Path('/etc/systemd/system/taiko-da2@bot.service.d/bot-business.conf')
-        if install_unit(path.name, path):
-            run('systemctl','daemon-reload')
-            run('systemctl','restart','taiko-da2@bot.service')
-            run('systemctl','start','taiko-da2-internal.target')
+        bot_units()
         import socket
         import time
         for _ in range(60):

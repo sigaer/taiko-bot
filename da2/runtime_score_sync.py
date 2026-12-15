@@ -160,13 +160,14 @@ def _authorization(actor, request):
     if not isinstance(grant, dict):
         denied()
     binding = application = None
+    provider = "wahlap" if request["scope"] == "wahlap_update" else "hiroba"
     if grant.get("kind") == "owner":
         selected = grant.get("binding")
         if (
             not isinstance(selected, dict)
             or selected.get("taiko_id") != request["source"]
             or selected.get("manual_account_id")
-            or selected.get("source") != "wahlap"
+            or selected.get("source") != provider
         ):
             denied()
         binding = str(selected.get("id"))
@@ -184,7 +185,7 @@ def _authorization(actor, request):
         actor["credential"],
         binding,
         request["source"],
-        "wahlap",
+        provider,
         actor["tokenId"] if developer else None,
         application,
     )
@@ -193,9 +194,29 @@ def _authorization(actor, request):
 def mutate_source(request, actor, root, cache_root):
     from taiko_bot.runtime.player.center import source_mutation as source
 
-    if request["scope"] != "wahlap_update" or request["includeImage"]:
-        # Hiroba secrets and the complete dressing/render catalogs are offline.
-        raise source.SourceAuthorityError(503, "source_unavailable")
+    if os.getenv("TAIKO_DA2_MODE") in ("production", "acceptance"):
+        from taiko_bot.runtime.player.center.viewer_source_authority import proxy_actor, denied
+        from .proxy_scores import update, Denied
+
+        grant = request.get("grant")
+        account = proxy_actor(actor, grant)
+        provider = "wahlap" if request["scope"] == "wahlap_update" else "hiroba"
+        if grant["kind"] == "owner":
+            binding = grant.get("binding")
+            if (not isinstance(binding, dict) or binding.get("source") != provider
+                    or binding.get("taiko_id") != request["source"] or binding.get("manual_account_id")
+                    or not re.fullmatch("[1-9][0-9]{0,19}", str(binding.get("id")))):
+                denied()
+            account["bindingId"] = str(binding["id"])
+        try:
+            return update(account, dict(request, platform=provider), cache_root=cache_root)
+        except Denied as exc:
+            code = {403: "denied", 409: "hiroba_credentials_missing"}.get(exc.status, "source_unavailable")
+            raise source.SourceAuthorityError(exc.status, code) from None
+        except RequestConflict:
+            raise source.SourceAuthorityError(409, "request_conflict") from None
+
+    # Standalone score contracts run without the production Bot identity.
     params = _authorization(actor, request)
     store = source.AuthorizedPublicationStore(root, request["source"])
     with store.exclusive():

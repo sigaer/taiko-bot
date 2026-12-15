@@ -81,7 +81,7 @@ def begin(repo):
     repo.activate(kind)
 
 
-def update(actor, body):
+def update(actor, body, *, cache_root=None):
     from taiko_bot.runtime.player.center.source_mutation import AuthorizedPublicationStore
     from taiko_bot.runtime.player.center.update_comparison import capture_previous_userdata, dan_promotion
     from taiko_bot.runtime.player.center.draw_dress import render_update_changes_image
@@ -110,6 +110,11 @@ def update(actor, body):
 
     with runtime.session('score', readonly=True) as cur:
         baseline = store.repository.current_digest(cur)
+    if cache_root is not None:
+        from .runtime_score_sync import _claim, _finish
+
+        intent = json.dumps([actor['userId'], sid, provider, grant]).encode()
+        op = _claim('source-update', body['operationId'], intent)
     try:
         if provider == 'wahlap':
             data, notify = wahlap.fetch_for_bot(sid), None
@@ -130,6 +135,12 @@ def update(actor, body):
         userdata = reader.document()
         if provider == 'wahlap':
             promotion = dan_promotion(previous, userdata)
+        if cache_root is not None:
+            from taiko_bot.runtime.player.center.source_mutation import private_result
+
+            result = private_result(store, body, reader, previous, promotion, cache_root)
+            _finish(store.repository.cursor, op)
+            return result
         if body['includeImage']:
             try:
                 image = render_update_changes_image(int(sid), show_all=body['showAll'], score_view=reader,

@@ -15,7 +15,7 @@ BEGIN
   AND id=t AND token_hash=h AND status='active' AND revoked_at IS NULL FOR SHARE;
  IF NOT FOUND THEN RETURN NULL; END IF;
  PERFORM 1 FROM product.web_developer_applications WHERE run_id=r AND user_id=u AND id=app AND status='approved' FOR SHARE;
- RETURN CASE WHEN FOUND THEN 'approved' ELSE 'active' END;
+ RETURN CASE WHEN FOUND THEN 'approved/'||app::text ELSE 'active' END;
 END $$;
 ALTER FUNCTION product.bot_proxy_token(numeric,numeric,text) OWNER TO da2_product_owner;
 REVOKE ALL ON FUNCTION product.bot_proxy_token(numeric,numeric,text) FROM PUBLIC;
@@ -44,10 +44,17 @@ BEGIN
  ELSE
   dev:=product.bot_proxy_token(u,t,a->>'tokenHash');
   IF dev IS NULL THEN RETURN NULL; END IF;
-  IF dev='approved' AND verified=1 THEN RETURN 'developer'; END IF;
+  -- Private jobs may pin an already verified grant. The live credential
+  -- and current ownership are still checked under the same locks.
+  IF dev LIKE 'approved/%' AND verified=1 AND NOT (a ?| ARRAY['bindingId','qqBindingId','serviceRevision']) THEN
+   IF a ? 'applicationId' AND dev IS DISTINCT FROM 'approved/'||(a->>'applicationId') THEN RETURN NULL; END IF;
+   RETURN 'developer';
+  END IF;
   SELECT * INTO g FROM identity.taiko_source_service_grants WHERE run_id=r AND developer_token_id=t
     AND developer_user_id=u AND status='active' AND (expires_at IS NULL OR expires_at>clock_timestamp() AT TIME ZONE 'Asia/Shanghai') FOR SHARE;
-  IF FOUND AND g.service_name ~ '^[A-Za-z0-9_-]{1,64}$' AND g.revision_nonce ~ '^[a-f0-9]{32}$'
+  IF FOUND AND NOT (a ?| ARRAY['bindingId','qqBindingId','applicationId'])
+    AND (NOT a ? 'serviceRevision' OR g.revision_nonce=a->>'serviceRevision')
+    AND g.service_name ~ '^[A-Za-z0-9_-]{1,64}$' AND g.revision_nonce ~ '^[a-f0-9]{32}$'
     AND EXISTS(SELECT FROM identity.document_node n WHERE n.run_id=r AND n.partition_key=g.partition_key
       AND n.document_id=g.scopes_json_document AND n.path ~ '^/[0-9]+$' AND n.string_value=sc)
     AND (sc<>'hiroba_bind' OR g.principals_json_document IS NOT NULL)
@@ -57,10 +64,12 @@ BEGIN
       AND n.document_id=g.sources_json_document AND ((n.path='' AND n.string_value='*') OR (n.path ~ '^/[0-9]+$' AND n.string_value=s))))
     THEN RETURN 'service/'||g.revision_nonce; END IF;
  END IF;
+ IF a ?| ARRAY['serviceRevision','applicationId'] THEN RETURN NULL; END IF;
  IF p IS NOT NULL THEN
   q:=regexp_replace(p,'^onebot_v11:','');
   IF q !~ '^[1-9][0-9]{4,14}$' THEN RETURN NULL; END IF;
   PERFORM 1 FROM identity.web_user_qq_bindings WHERE run_id=r AND user_id=u AND qq_number=q
+      AND (NOT a ? 'qqBindingId' OR id::text=a->>'qqBindingId')
       AND status='active' AND verified_at IS NOT NULL FOR SHARE;
   IF NOT FOUND THEN RETURN NULL; END IF;
  END IF;
@@ -69,6 +78,7 @@ BEGIN
   SELECT b.id INTO owner_id FROM identity.web_taiko_bindings b
    WHERE b.run_id=r AND b.user_id=u AND (s IS NULL OR b.taiko_id=s)
     AND b.source IN ('wahlap','hiroba') AND b.manual_account_id IS NULL
+    AND (NOT a ? 'bindingId' OR b.id::text=a->>'bindingId')
     AND (provider IS NULL OR b.source=provider)
     AND NOT EXISTS(SELECT FROM identity.web_taiko_binding_revocations v WHERE v.run_id=r AND v.binding_id=b.id)
    ORDER BY b.id LIMIT 1 FOR SHARE;

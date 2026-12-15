@@ -3,7 +3,7 @@ set -euo pipefail
 here=/opt/taiko-da2/publisher/production
 runtime=/opt/taiko-da2/bot-env/bin/python
 bot=$(systemctl show taiko-da2@worker --property=BindReadOnlyPaths --value |
-  tr ' ' '\n' | sed -n 's|:/opt/taiko-da2/final-1214/bot:rbind$||p')
+  tr ' ' '\n' | sed -n 's|:/opt/taiko-da2/runtime/bot:rbind$||p')
 assets=/home/sigaer/taiko/assets
 packages=/home/sigaer/taiko-open-resources/public
 common=(--pipe --wait --quiet --collect -p ProtectHome=yes -p ProtectSystem=strict -p PrivateTmp=yes -p NoNewPrivileges=yes
@@ -14,8 +14,8 @@ for operation in wiki render; do
  if [[ "$operation" == render ]]; then network=(-p PrivateNetwork=yes); fi
  bash "$here/catalog_auxiliary.sh" images |
   systemd-run "${common[@]}" "${network[@]}" -p User=taiko-worker \
-   -p BindReadOnlyPaths="$assets/fumens:/run/taiko-daily/fumens" -p BindReadOnlyPaths="$bot:/opt/taiko-da2/final-1214/bot" \
-   --setenv=TAIKO_OFFLINE_ROOT=/tmp/daily --setenv=HOME=/tmp --setenv=PATH=/opt/taiko-da2/final-1214:/usr/bin:/bin \
+   -p BindReadOnlyPaths="$assets/fumens:/run/taiko-daily/fumens" -p BindReadOnlyPaths="$bot:/opt/taiko-da2/runtime/bot" \
+   --setenv=TAIKO_OFFLINE_ROOT=/tmp/daily --setenv=HOME=/tmp --setenv=PATH=/opt/taiko-da2/runtime:/usr/bin:/bin \
    "$runtime" -IB -m da2.catalog_images "$operation" |
   systemd-run "${common[@]}" -p PrivateNetwork=yes -p CapabilityBoundingSet= \
    -p BindPaths="$assets/fumens:/run/taiko-daily/fumens" -p BindPaths="$packages:/run/taiko-daily/packages" \

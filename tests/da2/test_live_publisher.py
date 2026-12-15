@@ -42,3 +42,26 @@ def test_installed_unit_is_stable_on_second_publish(publisher, tmp_path):
     unit.write_text("old build")
     assert publisher.install_unit(unit.name, unit)
     assert unit.read_bytes() == publisher.unit_bytes(unit.name)
+
+
+def test_service_updates_load_matching_paths_before_any_restart(publisher, monkeypatch):
+    calls = []
+
+    def install(name, path):
+        calls.append(name)
+        return True
+
+    def mounts():
+        calls.append('wheel mounts')
+        return ['taiko-da2@worker', 'taiko-da2@timer', 'taiko-da2@sync']
+
+    monkeypatch.setattr(publisher, 'install_unit', install)
+    monkeypatch.setattr(publisher, 'score_consumers', mounts)
+    monkeypatch.setattr(publisher, 'run', lambda *args: calls.append(args[1]))
+    publisher.bot_units()
+    assert calls.count('daemon-reload') == 1
+    reload = calls.index('daemon-reload')
+    for name in ('taiko-da2@.service', 'taiko-da2-read@.service', 'taiko-da2-compute@.service',
+                 'bot-business.conf', 'wheel mounts'):
+        assert calls.index(name) < reload < calls.index('restart')
+    assert calls.count('restart') == 4

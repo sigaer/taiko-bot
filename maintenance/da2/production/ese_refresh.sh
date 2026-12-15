@@ -10,5 +10,5 @@ common=(--pipe --wait --quiet --collect -p ProtectHome=yes -p ProtectSystem=stri
 systemd-run "${common[@]}" --setenv=MIHOMO_PROXY=http://127.0.0.1:33233 -p User=taiko-worker -p StateDirectory=taiko-da2-ese \
  /usr/bin/python3 -IB "$script" fetch |
 systemd-run "${common[@]}" -p PrivateNetwork=yes -p CapabilityBoundingSet=CAP_CHOWN \
- -p ReadWritePaths="$state" -p ReadWritePaths=/opt/taiko-da2/final-1214/charts/ese \
+ -p ReadWritePaths="$state" -p ReadWritePaths=/opt/taiko-da2/runtime/charts/ese \
  /usr/bin/python3 -IB "$script" install

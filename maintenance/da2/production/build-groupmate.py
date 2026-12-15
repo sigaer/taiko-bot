@@ -1,9 +1,10 @@
 """Replace the storage adapter of pinned nonebot-plugin-groupmate-taiko 0.1.0 at packaging."""
 from hashlib import sha256
 from pathlib import Path
+import sys
 
-source = Path('/opt/taiko-da2/wave3-1214/lib/nonebot_plugin_groupmate_taiko/__init__.py')
-target = Path('/opt/taiko-da2/final-1214/lib/nonebot_plugin_groupmate_taiko/__init__.py')
+source = Path(sys.argv[1]) / 'nonebot_plugin_groupmate_taiko/__init__.py'
+target = Path('/opt/taiko-da2/runtime/lib/nonebot_plugin_groupmate_taiko/__init__.py')
 body = source.read_bytes()
 if (sha256(body).hexdigest() != 'd0476f2bcf81b4f18b73f7c3d858410507f68de8c2a87fe335dafeadfdb47354'
         or Path('/etc/taiko-da2/internal.env').exists() or target.resolve() != target or target.samefile(source)):

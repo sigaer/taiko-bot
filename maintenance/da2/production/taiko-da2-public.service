@@ -14,7 +14,7 @@ EnvironmentFile=/etc/taiko-da2/accepted-run.env
 # Public HTTP has read-only PG access. Signed renewal requires an operator
 # policy, the internal writer environment and key, none supplied by default.
 LoadCredentialEncrypted=da2-worker:/etc/credstore.encrypted/taiko-da2/da2-worker
-BindReadOnlyPaths=@PACKAGE@:/opt/taiko-da2/final-1214/bot
+BindReadOnlyPaths=@PACKAGE@:/opt/taiko-da2/runtime/bot
 Environment=HOME=/tmp TZ=Asia/Shanghai TAIKO_RUNTIME_ENV_FILE=/dev/null TAIKO_SONG_PROFILE=center TAIKO_RUNTIME_ROOT=/tmp/da2 TAIKO_CENTER_ROOT=/tmp/da2 TAIKO_USERDATA_DIR=/tmp/da2/userdata
 WorkingDirectory=/tmp
 StandardOutput=null

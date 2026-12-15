@@ -14,7 +14,7 @@ from taiko_bot.offline.catalog_availability import (
 )
 from taiko_bot.offline.ourtaiko_catalog import merge_catalog
 
-BASE = Path('/opt/taiko-da2/final-1214/charts')
+BASE = Path('/opt/taiko-da2/runtime/charts').resolve()
 CALCULATOR = Path('/opt/taiko-da2/tja-runtime/calculate.py')
 SONGS, RAW = 'song_data.json', 'song_data_raw.json'
 V1, V2 = 'rating_structured_with_ids.json', 'constants_id_v2.csv'

@@ -61,7 +61,7 @@ def main():
         _, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
         if uid != pwd.getpwnam(name).pw_uid:
             raise SystemExit("Invalid caller")
-    base = Path("/opt/taiko-da2/final-1214")
+    base = Path("/opt/taiko-da2/runtime")
     sys.path[:0] = [str(base / folder) for folder in ("bot", "lib", "ops")]
     from legacy_guard import guard
     sys.addaudithook(guard)

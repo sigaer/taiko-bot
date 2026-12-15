@@ -28,7 +28,8 @@ install -m644 "$src"/{publish.py,release.json,dashboard.py,taiko-da2-dashboard.s
 if [[ "$component" == viewer ]]; then
   exec python3 -IB "$dest/production/publish.py" viewer "$version"
 fi
-install -m644 "$src"/{launch.py,bot-business.conf,bot-internal.conf,taiko-da2-compute@.service,taiko-onebot.conf,login.py,taiko-da2-login*,taiko-da2-account*,taiko-da2-backup.service,taiko-bot-proxy.conf,taiko-da2-internal.target} "$dest/production/"
+install -D -m644 "$src/makina/catalog.py" "$dest/production/makina/catalog.py"
+install -m644 "$src"/{taiko-da2@.service,taiko-da2-read@.service,bot-business.conf,bot-internal.conf,taiko-da2-compute@.service,taiko-onebot.conf,login.py,taiko-da2-login*,taiko-da2-account*,taiko-da2-backup.service,taiko-bot-proxy.conf,taiko-da2-internal.target} "$dest/production/"
 install -m644 "$src"/{catalog_refresh.py,catalog_refresh.sh,random_increment.py,practice.py,taiko-da2-catalog.*,taiko-da2-practice.*} "$dest/production/"
 install -m644 "$src"/{install-public.sh,taiko-da2-public*,taiko-da2-titles*} "$dest/production/"
 install -d -m755 "$dest/production/loopback"

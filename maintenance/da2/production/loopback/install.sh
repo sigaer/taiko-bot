@@ -3,12 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 bot=$(systemctl show taiko-da2@worker -p BindReadOnlyPaths --value |
-  tr ' ' '\n' | sed -n 's|:/opt/taiko-da2/final-1214/bot:rbind$||p')
+  tr ' ' '\n' | sed -n 's|:/opt/taiko-da2/runtime/bot:rbind$||p')
 test -f "$bot/taiko_bot/services/viewer_bridge.py"
 unit=/etc/systemd/system/taiko-da2-loopback
 changed=0
 mount="[Service]
-BindReadOnlyPaths=$bot:/opt/taiko-da2/final-1214/bot"
+BindReadOnlyPaths=$bot:/opt/taiko-da2/runtime/bot"
 cmp -s listen.py /opt/taiko-da2/loopback/listen.py &&
   cmp -s taiko-da2-loopback@.service "$unit@.service" &&
   cmp -s bridge.conf "$unit@worker.service.d/bridge.conf" &&

@@ -1,14 +1,13 @@
 """Private bounded stdin worker; not an HTTP/unauthenticated sync gateway."""
 import json
 import sys
-import os
 import signal
-import pymysql
+from functools import partial
 
 # This private CLI loads real leaf modules without the Bot plugin registry or
 # the aggregate utils initializer (which preloads drawing/catalog services).
 
-from taiko_bot.runtime.player.center.taiko_db import _db_config
+from taiko_bot.runtime.player.center.taiko_db import get_taiko_db_connection
 from taiko_bot.runtime.player.center.account_sync import AccountSyncError, run_account_sync
 
 
@@ -26,11 +25,7 @@ def main():
             request = json.loads(raw)
         except (ValueError, UnicodeError):
             raise AccountSyncError(400, "invalid_request", "同步请求内容无效。") from None
-        # Captured configuration is supplied by the actual application's pool.
-        factory = None
-        if "TAIKO_DA2_RUN_ID" not in os.environ:
-            config = _db_config()
-            factory = lambda: pymysql.connect(**config, connect_timeout=5, read_timeout=45, write_timeout=45)
+        factory = partial(get_taiko_db_connection, timeout=45)
         result = run_account_sync(request, connection_factory=factory)
         print(json.dumps({"ok": True, "result": result}, ensure_ascii=False, separators=(",", ":")))
     except AccountSyncError as error:

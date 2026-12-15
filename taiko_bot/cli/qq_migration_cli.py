@@ -3,11 +3,9 @@ import json
 import logging
 import signal
 import sys
-import types
-from pathlib import Path
 from contextlib import redirect_stdout
-import pymysql
-from taiko_bot.runtime.player.center.taiko_db import _db_config
+from functools import partial
+from taiko_bot.runtime.player.center.taiko_db import get_taiko_db_connection
 from taiko_bot.runtime.player.center.viewer_qq_migration import run_viewer_qq_migration
 from taiko_bot.runtime.player.center.bot_qq_migration import QqMigrationDenied
 from taiko_bot.runtime.player.center.viewer_source_authority import SourceAuthorityError
@@ -21,7 +19,7 @@ def main():
         if len(raw)>65536:raise SourceAuthorityError(400,'invalid_request')
         try:request=json.loads(raw)
         except (ValueError,UnicodeError):raise SourceAuthorityError(400,'invalid_request') from None
-        config=_db_config();factory=lambda:pymysql.connect(**config,connect_timeout=5,read_timeout=10,write_timeout=10)
+        factory = partial(get_taiko_db_connection, timeout=10)
         with redirect_stdout(Discard()):result=run_viewer_qq_migration(request,connection_factory=factory)
         print(json.dumps({'ok':True,'result':result},ensure_ascii=False,separators=(',',':')))
     except (QqMigrationDenied,SourceAuthorityError) as error:

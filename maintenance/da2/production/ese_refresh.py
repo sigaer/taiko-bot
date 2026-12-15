@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-ESE = Path('/opt/taiko-da2/final-1214/charts/ese')
+ESE = Path('/opt/taiko-da2/runtime/charts').resolve() / 'ese'
 STATE = Path('/opt/taiko-da2/ese-published')
 REPO = Path('/var/lib/taiko-da2-ese/git')
 SOURCE = 'https://ese.tjadataba.se/ESE/ESE'

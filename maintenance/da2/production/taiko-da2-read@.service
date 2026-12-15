@@ -13,7 +13,7 @@ Environment=TAIKO_RUNTIME_ENV_FILE=/dev/null
 EnvironmentFile=/etc/taiko-da2/instance.env
 EnvironmentFile=/etc/taiko-da2/accepted-run.env
 LoadCredentialEncrypted=da2-worker:/etc/credstore.encrypted/taiko-da2/da2-worker
-ExecStart=/opt/taiko-da2/current/bin/python -IBu /opt/taiko-da2/final-1214/launch.py read
+ExecStart=/opt/taiko-da2/current/bin/python -IBu /opt/taiko-da2/runtime/launch.py read
 StandardInput=socket
 StandardOutput=socket
 StandardError=null

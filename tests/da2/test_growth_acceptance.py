@@ -11,7 +11,10 @@ import pytest
 
 from test_growth_postgres import db, execute
 
-pytestmark = pytest.mark.skipif(not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')
+pytestmark = [
+    pytest.mark.usefixtures("score_contracts"),
+    pytest.mark.skipif(not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster'),
+]
 
 
 @pytest.mark.parametrize('spare', [False, True])
@@ -56,6 +59,9 @@ def test_promoted_run_aggregate_checks_and_disposable_replays(db, tmp_path, monk
     runs['ledger_run'] = engine.run
     monkeypatch.setenv('TAIKO_DA2_RUN_ID', target)
     monkeypatch.setattr(sqlite3, 'connect', lambda *a, **k: pytest.fail('legacy SQLite'))
+    # Archived practice evidence only belongs to a live source on the target.
+    with PublicationStore(tmp_path / 'target', w.fx.player).exclusive() as source:
+        source.commit({'current': b'{"profile":{},"songs":[]}'})
     for family in inputs:
         promote(conn, family, runs[family+'_run'], w.fx.player)
     promote(conn, 'portfolio', runs['portfolio_run'], 'empty')
@@ -84,7 +90,9 @@ def test_promoted_run_aggregate_checks_and_disposable_replays(db, tmp_path, monk
     process = subprocess.run(args, capture_output=True, text=True, timeout=45)
     assert process.returncode == 0, process.stdout
     assert w.fx.player not in process.stdout and w.fx.actor not in process.stdout
-    assert dict(json.loads(process.stdout), isolated_writes=report['isolated_writes']) == report
+    result = json.loads(process.stdout)
+    assert result.pop('denied_attempts') == {}
+    assert dict(result, isolated_writes=report['isolated_writes']) == report
     # Drift only this disposable test fixture after all successful read checks.
     with ledger() as tx:
         tx.execute('UPDATE profile SET sand=sand+1')

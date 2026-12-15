@@ -1,24 +1,18 @@
 from __future__ import annotations
-from taiko_bot.runtime.paths import root as _runtime_root
-
-
-
-
-import os
 
 import hashlib
-
+import os
 from datetime import datetime, timedelta
-
 from typing import Any, Dict, Optional, Set, Tuple
 
-import pymysql
+import ujson as json
 
+from taiko_bot.runtime.paths import root as _runtime_root
 from taiko_store import PublicationStore, PublicationError
 from taiko_store.retention import SCORE_EVIDENCE_GENERATIONS
 from taiko_store.score_baseline import ensure_legacy_history_baseline, has_full_history
 
-import ujson as json
+from taiko_bot.runtime.player.center.taiko_db import get_taiko_db_connection
 
 TAIKO_SONG_DIR = str(_runtime_root() / 'userdata/')
 
@@ -26,22 +20,8 @@ def _load_locked_song_keys(user_id: str) -> Set[Tuple[int, int]]:
     if "TAIKO_DA2_RUN_ID" in os.environ:
         from da2.runtime_score import locked_song_keys
         return locked_song_keys(user_id)
-    host = os.getenv("TAIKO_DB_HOST", "127.0.0.1")
-    port = int(os.getenv("TAIKO_DB_PORT", "3306"))
-    db_user = os.getenv("TAIKO_DB_USER", "")
-    password = os.getenv("TAIKO_DB_PASSWORD")
-    database = os.getenv("TAIKO_DB_NAME", "taiko")
-    if not db_user or not password:
-        raise PublicationError("Score write-lock database is not configured")
     try:
-        connection = pymysql.connect(
-            host=host,
-            port=port,
-            user=db_user,
-            password=password,
-            database=database,
-            charset="utf8mb4",
-        )
+        connection = get_taiko_db_connection()
     except Exception as error:
         raise PublicationError("Score write-lock database is unavailable") from error
 

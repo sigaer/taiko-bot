@@ -126,15 +126,23 @@ def token(actor, body):
 
 
 def qq(actor, body):
-    from taiko_bot.runtime.player.center.bot_qq_migration import issue_qq_migration_code, migrate_qq_bindings
+    from taiko_bot.runtime.player.center.bot_qq_migration import (
+        QqMigrationAuthorityError, issue_qq_migration_code, migrate_qq_bindings,
+    )
 
     p, captured = principal(body), {}
 
     def verify(cur, data):
-        grant = authorize(cur, actor, 'bind_migrate', p)
+        try:
+            grant = authorize(cur, actor, 'bind_migrate', p)
+            if data:
+                for rows, _ in data.values():
+                    check_members(cur, actor, grant, 'bind_migrate', p, rows)
+        except Denied as exc:
+            # The migration transaction distinguishes an authorization denial
+            # from an unknown commit outcome by the domain exception type.
+            raise QqMigrationAuthorityError(exc.status) from None
         if data:
-            for rows, _ in data.values():
-                check_members(cur, actor, grant, 'bind_migrate', p, rows)
             captured.update(_payload(p, data[p], cur))
 
     if body['action'] == 'issue':

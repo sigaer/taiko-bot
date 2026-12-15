@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 import time
 
-sys.path[:0] = ["/opt/taiko-da2/final-1214/" + part for part in ("bot", "lib", "ops")]
+# Run via bot-env so maintenance commands and services use the same wheel.
 from da2 import runtime
 from taiko_store.publication import PublicationStore
 from taiko_bot.runtime.player.center.b30_history import _history_snapshot_inputs, _reconstruct_user_snapshots
