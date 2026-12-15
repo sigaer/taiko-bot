@@ -143,9 +143,8 @@ def title_relations(titles, songs, wiki):
     return build_relations(wiki, api_payload=titles, song_catalog=songs)
 
 
-def update_songs(previous, inputs, charts, documents):
-    from taiko_bot.offline import song_update_task as task
-    from taiko_bot.offline.song_positions import position_snapshot
+def with_wiki_cache(previous, inputs):
+    """Keep the last complete PG input distinct from a successful network read."""
     current = previous[SONGS]
     if not inputs.get('wiki'):
         cached = previous.get('taiko_song_database.json')
@@ -153,8 +152,16 @@ def update_songs(previous, inputs, charts, documents):
             records = (song.get('arcade_availability', {}).get('overseas', {}) for song in current)
             stamp = next((r.get('observed_at') or r.get('cache_mtime') for r in records
                           if r.get('observed_at') or r.get('cache_mtime')), None)
-            inputs = dict(inputs, cached_wiki=cached, wiki_observed_at=stamp)
             print('Wiki unavailable, reusing the last complete PG input')
+            return dict(inputs, cached_wiki=cached, wiki_observed_at=stamp)
+    return inputs
+
+
+def update_songs(previous, inputs, charts, documents):
+    from taiko_bot.offline import song_update_task as task
+    from taiko_bot.offline.song_positions import position_snapshot
+    current = previous[SONGS]
+    inputs = with_wiki_cache(previous, inputs)
     if 'wahlap' in inputs:
         rows, national = mainland(current, inputs['wahlap'])
         if 'pages' in inputs:

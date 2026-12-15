@@ -411,7 +411,8 @@ def main() -> None:
     server_address = (args.host, args.port)
     httpd = ThreadingHTTPServer(server_address, SongDataHandler)
     logging.info(
-        "Serving %s at http://%s:%s%s", SONG_DATA_PATH, args.host, args.port, API_PATH
+        "Serving %s at http://%s:%s%s",
+        "PG catalog" if "TAIKO_DA2_RUN_ID" in os.environ else SONG_DATA_PATH, args.host, args.port, API_PATH
     )
 
     try:

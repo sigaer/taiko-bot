@@ -62,3 +62,21 @@ def test_public_http_contract_and_signed_control_boundary(tmp_path,monkeypatch):
             def denied(_):raise tokens.PublicScoreTokenError(401,"invalid_token","合成拒绝")
             monkeypatch.setattr(module,"fetch_latest_userdata_by_token",denied)
         assert call(new_port,"POST","/api/public-score/by-token",b'{"token":"synthetic"}')==call(old_port,"POST","/api/public-score/by-token",b'{"token":"synthetic"}')
+
+
+def test_pg_bearer_refresh_uses_scoped_service_and_no_legacy_writer(monkeypatch):
+    from da2 import public_scores
+
+    monkeypatch.setenv("TAIKO_DA2_RUN_ID", "93f026d2-7a1f-460f-9750-db225b47a951")
+    def forbid(*args):
+        pytest.fail("unexpected legacy access")
+
+    monkeypatch.setattr(live, "fetch_latest_userdata_by_token", forbid)
+    monkeypatch.setattr(live, "update_cookie", forbid)
+    expected = {"ok": True, "taikoId": "31", "data": {"songs": [{"high_score": 900001}]}}
+    with patch.object(public_scores, "request", return_value=expected) as refresh, server(live) as port:
+        status, headers, body = call(port, "POST", "/api/public-score/by-token", b'{"token":" synthetic "}')
+        assert status == 200 and json.loads(body) == expected
+        assert headers["Cache-Control"] == "no-store"
+        refresh.assert_called_once_with("synthetic")
+        assert call(port, "POST", "/api/token", b"{}")[0] == 401
