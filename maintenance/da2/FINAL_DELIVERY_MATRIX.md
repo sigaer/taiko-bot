@@ -17,6 +17,8 @@ W1 指 /mnt/data/DA2-Wave1/status.md，W2 指 [导入与回放](../../docs/da2-s
 |展示|小咚曲目成就、评级与总游玩数|B center/display_support/draw_dress.py、metric.py|Bot 0.47.1|PG score、catalog|五个难度的成就和当前面板评级按在架谱面计算，总游玩数保留原口径|无，限九个来源与隔离双端回复|DA2-MYDON-1215.log，216 项数值一致，另有两项回归测试|PASS|
 |运行|正式 Bot 的系统账号和数据库角色|B production/bot-business.conf、launch.py、da2/ops/resident.py|taiko-da2@bot|systemd、PG|UID 0，数据库登录 taiko_bot，各业务域独立角色|无|DA2-MYDON-1215.log，实际进程与 PG 会话|PASS|
 |展示|小咚称号和个人布局|B center/display_settings.py、display_host_support|Bot|PG catalog.mydon_showcase、taiko_custom_titles|读取正式称号与展示设置|无，限已测样本|DA2-DISPLAY-1215.log，143 条与 5 个槽位，隔离命令出图|PASS|
+|展示|个人页我的小咚图片与候选|V server/utils/account/my-don.ts、B da2/ops/viewer_charts.py|Viewer 1.28.7、compute|PG identity、score、catalog|四账号三布局并发读取，两个账号核对 48 项绘制值、85 项自定义称号|未核对浏览器登录态|[生产核对](VIEWER_MYDON_1215.md)|服务通过|
+|展示|个人页称号保存|V server/infrastructure/da2/my-don.ts|Viewer 1.28.7|PG identity|同一事务更新布局与有序称号|只做事务回滚测试|[生产核对](VIEWER_MYDON_1215.md)|事务内通过|
 |查询|歌曲排行真实上游结果|B center/query_cluster.py|Bot|PG catalog、score，Wahlap|地区、曲目读取及隔离期间提示已验证|待验证真实上游榜单及发送|DA2-DISPLAY-1215.log，仅内部|NOT STARTED|
 |成绩|真实更新后继续保存和去重|B da2/runtime_score.py、production/history_cursor.sql|Bot、Worker|PG score.business_revision、score.observation|原进度继续递增，既有 3 份同源备份只计一次，首次续写 44 变 45|无|after-update.log、rollback.log、state.log|PASS|
 |练习|历史目标、余额和推荐候选|B makina/continuous_settlement.py、portfolio/service.py、production/practice.py|Bot、Worker、practice.timer|PG growth、portfolio、score|179 条区间或游玩证据、6 条仅确认达标。8 个有奖励的来源余额相符。实算 1194 个候选|2 个多绑定游标按原规则隔离|practice.log、standing.log、business.log、sync.log|PASS|

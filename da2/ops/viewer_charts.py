@@ -12,8 +12,33 @@ def _count(value, maximum):
     return int(value)
 
 
+def _my_don_source(source):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", source):
+        raise ValueError("invalid My Don source")
+    return source
+
+
+def my_don_titles(args):
+    source, = args
+    from taiko_bot.offline.viewer import _current
+    from taiko_bot.runtime.player.center.song_title_showcase import (
+        list_song_title_showcase_candidates, serialize_showcase_titles,
+    )
+
+    songs = _current(_my_don_source(source)).get("songs")
+    if not isinstance(songs, list):
+        raise ValueError("missing My Don scores")
+    return serialize_showcase_titles(list_song_title_showcase_candidates(songs))
+
+
 def render_chart(args):
     source, kind, *params = args
+    if kind == "my-don":
+        layout, *titles = params
+        if layout not in {"nickname", "full", "full_gold"} or len(titles) > 5:
+            raise ValueError("invalid My Don layout or slots")
+        from taiko_bot.offline.viewer import render_my_don_image
+        return render_my_don_image(_my_don_source(source), title_overrides=titles, showcase_layout=layout)
     if not re.fullmatch(r"[1-9][0-9]{0,24}", source):
         raise ValueError("invalid account")
     user = int(source)

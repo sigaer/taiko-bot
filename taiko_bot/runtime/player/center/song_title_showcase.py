@@ -1030,6 +1030,8 @@ def list_song_title_showcase_candidates(
 
         result.extend(list_custom_title_showcase_candidates(songs))
     except Exception:
+        if catalog.run_id():
+            raise
         # 自定义称号数据库故障不应影响既有“我的小咚”生成。
         pass
     result.sort(key=_showcase_sort_key)
@@ -1078,6 +1080,8 @@ def infer_song_title_showcase(
 
         custom_titles = list_custom_title_showcase_candidates(songs)
     except Exception:
+        if catalog.run_id():
+            raise
         # 自定义称号数据库故障不应影响“我的小咚”其余内容生成。
         custom_titles = []
 

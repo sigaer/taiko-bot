@@ -200,7 +200,12 @@ def list_custom_titles() -> List[CustomTitleRecord]:
     if "TAIKO_DA2_RUN_ID" in os.environ:
         from da2.runtime import session
         with session("catalog", readonly=True) as cursor:
-            cursor.execute(f"{_CUSTOM_TITLE_SELECT} ORDER BY id ASC")
+            if os.getenv("TAIKO_DA2_SERVICE") == "worker":
+                cursor.execute("""SELECT id,title_name,title_key,song_id,difficulty_level,
+                    NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,achievement_type
+                    FROM catalog.mydon_title_rules ORDER BY id""")
+            else:
+                cursor.execute(f"{_CUSTOM_TITLE_SELECT} ORDER BY id ASC")
             return [_row_to_record(row) for row in cursor]
     ensure_custom_title_table()
     db = get_taiko_db_connection()
@@ -303,6 +308,8 @@ def list_custom_title_showcase_candidates(
         try:
             resolved_records = list_custom_titles()
         except Exception:
+            if "TAIKO_DA2_RUN_ID" in os.environ:
+                raise
             logging.exception("failed_to_load_custom_titles_for_showcase")
             return []
     else:

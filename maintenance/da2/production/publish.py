@@ -12,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.6-pg-a617b9dead'
-PATCH_HASH = 'a617b9dead0d462d2d9193793dcee3a4d1fb22d8237843e1baf8575763fb1470'
+PATCH = ROOT.parent / 'viewer-1.28.7-pg-6b39493069'
+PATCH_HASH = '6b394930698060cde4f40fe8629b2cc99636ada7bf448e180b7ed45f8af5cbde'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -114,7 +114,7 @@ def deploy_patch():
     previous = path.read_bytes() if path.exists() else None
     if previous == (HERE/path.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != '256f96b49d058fdaf6a0dc9e98fe99d5d9349c9759e5458d4d464533084ccd49':
+    if previous is not None and sha256(previous).hexdigest() != 'e5a196579e6573cf9dd5cf8c8e15f0997c33d75df5bcc9412420a6b869b7d9c3':
         raise RuntimeError('Unrecognized drop-in')
     run('install','-m644',str(HERE/path.name),str(path))
     try:
@@ -269,7 +269,7 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-3e70b3db7e/bot', ['.'], '3e70b3db7ed50134ab3f1c69c604fa77f30ac66acbab0090b9d5a5b8b8ec1d3b')
+        verify(ROOT.parent/'bot-0.47.1-6f304a614b/bot', ['.'], '6f304a614b663249024410af50cd7feff74cdd4643c7137ef32d383c8fc0ea33')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
@@ -310,7 +310,7 @@ def main():
         run('systemctl','is-active','taiko-da2@bot')
         print('Bot 0.47.1 PG active')
         return
-    if sys.argv[1:] != ['viewer','1.28.6'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.6':
+    if sys.argv[1:] != ['viewer','1.28.7'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.7':
         raise RuntimeError('Unknown release')
     verify(ROOT, ['./server','./public'], VIEWER)
     for unit in ('taiko-da2-www.socket', 'taiko-da2-www.service',
