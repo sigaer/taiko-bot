@@ -46,6 +46,9 @@ BEGIN
     OR ('song_data.json'=ANY(names))<>('song_data_raw.json'=ANY(names)) THEN
    RAISE EXCEPTION 'invalid daily catalog publication';
  END IF;
+ IF 'title_catalog_cache.json'=ANY(names) THEN
+   PERFORM pg_advisory_xact_lock(hashtextextended('titles/'||rid, 0));
+ END IF;
  SELECT * INTO STRICT prev FROM catalog.release WHERE run_id=rid FOR UPDATE;
  IF prev.revision IS DISTINCT FROM parent THEN RAISE EXCEPTION 'catalog changed, recalculate from current rows'; END IF;
  SELECT model_revision INTO STRICT prev_model FROM catalog.growth_model WHERE run_id=rid;

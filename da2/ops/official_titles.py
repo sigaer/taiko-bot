@@ -21,7 +21,8 @@ def refresh(fetch):
     if not titles:
         raise ValueError("Incomplete title response")
     with runtime.session("catalog") as cur:
-        cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s FOR UPDATE", (runtime.run_id(),))
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("titles/" + runtime.run_id(),))
+        cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (runtime.run_id(),))
         parent, = cur.fetchone()
         cur.execute("SELECT digest,attributes FROM catalog.dataset JOIN catalog.item USING(run_id,name) "
                     "WHERE run_id=%s AND name=%s AND ordinal=0", (runtime.run_id(), NAME))
