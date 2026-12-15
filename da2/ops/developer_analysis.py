@@ -4,14 +4,17 @@ import re
 
 def analyze(args):
     from taiko_bot.offline.viewer import _current
+    source, kind = args
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", source):
+        raise ValueError("invalid source")
+    return analyze_songs(_current(source).get("songs"), kind)
+
+
+def analyze_songs(songs, kind):
     from taiko_bot.offline import score_calculator as sc
     from taiko_application.query import RecommendationContext
     from taiko_application.query.recommendation import project_ordinary_recommendations, project_player_rating
 
-    source, kind = args
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", source):
-        raise ValueError("invalid source")
-    songs = _current(source).get("songs")
     if not isinstance(songs, list) or len(songs) > 20000:
         raise ValueError("invalid scores")
     if kind == "recommendations":
