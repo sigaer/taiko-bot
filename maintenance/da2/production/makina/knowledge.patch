@@ -1,0 +1,14 @@
+--- index.mjs
++++ index.mjs
+@@ -0,0 +1 @@
++import { querySongs } from './songs.mjs';
+@@ -8 +9 @@
+-  'taiko-songs': '/home/sigaer/taiko/songs',
++  'taiko-songs': 'postgres:public',
+@@ -31,0 +33 @@
++  if (source === 'taiko-songs') throw new Error('Use the public catalog adapter');
+@@ -89,0 +92 @@
++  if (source === 'taiko-songs') return querySongs(input, PUBLIC_SONGS, redact, MAX_OUTPUT);
+@@ -133 +136 @@
+-        try { details = queryPublic(args); } catch (error) { details = {error: error.code === 'EACCES' ? 'Not readable in the public knowledge scope' : error.message}; }
++        try { details = await queryPublic(args); } catch (error) { details = {error: error.code === 'EACCES' ? 'Not readable in the public knowledge scope' : error.message}; }

@@ -1,0 +1,27 @@
+[Unit]
+Description=Makina public Taiko charts from PostgreSQL
+After=taiko-da2-pg.service taiko-da2-makina-catalog.socket
+Requires=taiko-da2-pg.service taiko-da2-makina-catalog.socket
+PartOf=taiko-da2-internal.target
+ConditionPathExists=/etc/taiko-da2/internal.env
+ConditionPathExists=/etc/taiko-da2/accepted-run.env
+[Service]
+Type=exec
+WorkingDirectory=/
+EnvironmentFile=/etc/openclaw-taiko/chart-adapter.env
+ExecStart=/usr/bin/python3.11 -IB /opt/taiko-da2/makina/adapter.py
+Restart=always
+RestartSec=3
+PrivateTmp=yes
+PrivateMounts=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+InaccessiblePaths=-/home/sigaer/taiko/songs -/home/sigaer/taiko/userdata -/run/taiko-da2-pg -/run/mysqld
+TasksMax=128
+MemoryMax=768M
+UMask=0022
+[Install]
+WantedBy=taiko-da2-internal.target
