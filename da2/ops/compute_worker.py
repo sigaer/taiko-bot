@@ -73,7 +73,10 @@ def compute(kind, args):
             return render_chart(args)
         if kind == "progress":
             return render(args)
-        if kind == "my-don-titles":
+        if kind == "developer":
+            from .developer_analysis import analyze
+            payload = analyze(args)
+        elif kind == "my-don-titles":
             from .viewer_charts import my_don_titles
             payload = my_don_titles(args)
         elif kind == "recommendation-tool":

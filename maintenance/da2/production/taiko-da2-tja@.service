@@ -1,0 +1,24 @@
+[Unit]
+Description=Offline single-file TJA calculation
+[Service]
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -IB /opt/taiko-da2/tja.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/run/taiko-da2-pg -/etc/taiko-da2 -/run/mysqld
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+MemoryHigh=384M
+MemoryMax=512M
+MemorySwapMax=0
+CPUQuota=100%
+TasksMax=32
+RuntimeMaxSec=25
+TimeoutStopSec=2
+KillMode=control-group
+OOMPolicy=stop
