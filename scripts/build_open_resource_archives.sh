@@ -32,6 +32,7 @@ build_zip() {
     zip -qr "$STAGING_DIR/$output_name" "$@"
   )
   unzip -tq "$STAGING_DIR/$output_name" >/dev/null
+  chmod 0644 "$STAGING_DIR/$output_name"
   mv -f "$STAGING_DIR/$output_name" "$OUTPUT_DIR/$output_name"
 }
 

@@ -112,12 +112,15 @@ def deploy_patch():
     verify(PATCH, ['./server','./public'], PATCH_HASH)
     path = Path('/etc/systemd/system/taiko-da2@viewer.service.d/viewer-pg.conf')
     previous = path.read_bytes() if path.exists() else None
-    if previous == (HERE/path.name).read_bytes():
+    mounts = path.with_name('viewer-internal.conf')
+    old_mounts = mounts.read_bytes()
+    if previous == (HERE/path.name).read_bytes() and old_mounts == (HERE/mounts.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != 'd37e454a1e59007189995eeb92f7741724822448ab9d46e05131e3eb98160ae2':
+    if previous is not None and sha256(previous).hexdigest() != '60713cffc04aded12dc5e483e8efa2698562ec8d7a599629d5b19095d52b96f6':
         raise RuntimeError('Unrecognized drop-in')
-    run('install','-m644',str(HERE/path.name),str(path))
     try:
+        run('install','-m644',str(HERE/mounts.name),str(mounts))
+        run('install','-m644',str(HERE/path.name),str(path))
         run('systemctl','daemon-reload')
         run('systemctl','restart','taiko-da2@viewer')
         run('systemctl','restart','taiko-da2-www.service')
@@ -136,8 +139,9 @@ def deploy_patch():
         print('Chart coverage',result['coverage'],result['dataQuality'])
         run("bash",str(HERE/"install-tja.sh"),str(PATCH))
     except BaseException:
+        mounts.write_bytes(old_mounts)
         if previous is None:
-            path.unlink()
+            path.unlink(missing_ok=True)
         else:
             path.write_bytes(previous)
         run('systemctl','daemon-reload')
@@ -270,7 +274,7 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-fba586baea/bot', ['.'], 'fba586baea17210a66bc52287e8fc8f7d0e01e509c65e5a6e4032adb5bd58b72')
+        verify(ROOT.parent/'bot-0.47.1-b44b56fb13/bot', ['.'], 'b44b56fb1310ea881ee96a64cf9a3fa5c355c26a66600ab437da7209c01ec5fa')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
