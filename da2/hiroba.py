@@ -59,15 +59,20 @@ def public_login(identity):
     return _decode(identity, envelope)
 
 
-def bind(actor, identities, email, encrypted):
-    from taiko_bot.runtime.player.center.bot_binding_mutation import _read, _apply
-    from taiko_bot.runtime.player.center.hiroba.native_binding import NativeHirobaBinding, NativeHirobaDenied
-
+def seal_credentials(identities, email, encrypted):
     sealed = {}
     for card in identities:
         doc = json.dumps(dict(taiko_no=card, email=email, password_enc=encrypted)).encode()
         ref = "da2-hiroba-" + sha256(doc).hexdigest()
         sealed[card] = (ref, transform("encrypt", ref, doc))
+    return sealed
+
+
+def bind(actor, identities, email, encrypted):
+    from taiko_bot.runtime.player.center.bot_binding_mutation import _read, _apply
+    from taiko_bot.runtime.player.center.hiroba.native_binding import NativeHirobaBinding, NativeHirobaDenied
+
+    sealed = seal_credentials(identities, email, encrypted)
     with runtime.session("principal") as cur:
         _lock(cur, actor)
         rows, virtual = _read(cur, actor)
@@ -130,7 +135,7 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
     from taiko_bot.runtime.player.center.hiroba.native_binding import NativeHirobaDenied, NativeHirobaUnavailable
     from taiko_bot.runtime.player.center.hiroba.sync import sync_bound_hiroba_userdata
     from taiko_bot.runtime.player.center.source_mutation import AuthorizedPublicationStore
-    from taiko_bot.runtime.player.center.update_comparison import capture_previous_userdata
+    from taiko_bot.runtime.player.center.update_comparison import capture_previous_userdata, changes_image
     from taiko_bot.runtime.player.center.userdata_storage import save_userdata
 
     expected, envelope = _authorization(actor, identity, current_only)
@@ -159,16 +164,12 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
             previous = capture_previous_userdata(store) if include_image else None
             save_userdata(card, data, source=source, publication_store=store, on_commit=on_commit)
             prove()
-            if include_image:
-                try:
-                    from taiko_bot.runtime.player.center.draw_dress import render_update_changes_image
-                    image = (render or render_update_changes_image)(
-                        int(identity), show_all=show_all, score_view=store.reader(), previous_userdata=previous)
-                    if not isinstance(image, bytes) or not 0 < len(image) <= 16 * 1024**2:
-                        image = None
-                except Exception:
-                    image = None
+            current = store.reader().decoded() if include_image else None
         committed = True
+        if include_image:
+            image = changes_image(identity, show_all, previous, render=render, current_userdata=current)
+            if _authorization(actor, identity, current_only)[0] != expected:
+                raise NativeHirobaDenied()
 
     (sync or sync_bound_hiroba_userdata)(identity, email=email, password=password, progress=progress,
                                         publish=publish)

@@ -959,3 +959,35 @@ def test_current_chart_samples_ignore_identity_multipliers_and_exclude_self(isol
                          members=[ID, "10000002"])
     assert merged[chart.chart_id]["playerCount"] == 5
     assert evidence([chart], ID, 13, datetime.now(timezone.utc))[1] == {}
+
+
+def test_native_image_uses_committed_pair_and_rechecks_current_binding(isolated):
+    from taiko_bot.runtime.player.center.native_wahlap_update import NativeWahlapDenied, update_native_wahlap
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_store.reader import read_current_json
+
+    bind("upsert", "10000002", source="wahlap")
+    bind("upsert", ID, source="wahlap")
+    save_userdata(ID, example(500), source="wahlap")
+    observed = []
+
+    def acquire(identity, *, publication_store):
+        save_userdata(identity, example(600), source="wahlap", publication_store=publication_store)
+        return 0
+
+    def render(identity, *, previous_userdata, current_userdata, show_all):
+        def score(doc):
+            return doc["songs"][0]["high_score"]
+
+        # A new transaction can already read the update and change the selected
+        # slot. Do not give the stale request an image after that change.
+        published = read_current_json(isolated, str(identity))
+        observed.append((score(previous_userdata), score(current_userdata), score(published)))
+        bind("switch", 1)
+        return b"captured"
+
+    with pytest.raises(NativeWahlapDenied):
+        update_native_wahlap(PRINCIPAL, ID, connection_factory=forbid, userdata_root=isolated,
+                             include_image=True, sync=acquire, render=render)
+    assert observed == [(500, 600, 600)]
+    assert read_current_json(isolated, ID)["songs"][0]["high_score"] == 600

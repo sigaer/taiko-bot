@@ -109,22 +109,26 @@ def _acquire(store, request, proof, cursor, cache_root):
         if resolved != identity:
             raise PublicationError("Source acquisition mismatch")
     proof()
-    return private_result(store, request, store.reader(), previous, promotion, cache_root)
-
-
-def private_result(store, request, view, previous, promotion, cache_root):
-    """Keep the private CLI's publication and disposable image contract."""
-    identity = request["source"]
-    publication = view.publication
-    if publication is None:
-        raise PublicationError("Source publication missing")
-    image_bytes, image_hash = 0, None
+    view = store.reader()
+    image = None
     if request["includeImage"]:
         from .draw_dress import render_update_changes_image
 
         image = render_update_changes_image(
             int(identity), show_all=request["showAll"], score_view=view, previous_userdata=previous
         )
+    proof()
+    store._require_lock(write=True)
+    return private_result(request, view.publication, image, promotion, cache_root)
+
+
+def private_result(request, publication, image, promotion, cache_root):
+    """Keep the private CLI's publication and disposable image contract."""
+    identity = request["source"]
+    if publication is None:
+        raise PublicationError("Source publication missing")
+    image_bytes, image_hash = 0, None
+    if request["includeImage"]:
         if not isinstance(image, bytes) or not 0 < len(image) <= 16 * 1024**2:
             raise PublicationError("Source image limit")
         image_bytes, image_hash = len(image), hashlib.sha256(image).hexdigest()
@@ -156,8 +160,6 @@ def private_result(store, request, view, previous, promotion, cache_root):
         with os.fdopen(fd, "wb") as output:
             output.write(image)
         del image
-    store.authorize()
-    store._require_lock(write=True)
     result = {
         "operationId": request["operationId"],
         "source": identity,

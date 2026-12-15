@@ -2076,13 +2076,18 @@ def render_update_changes_image(
     user_id: int,
     save_path: Optional[Path | str] = None,
     show_all: bool = False,
-    *, score_view=None, previous_userdata=_PREVIOUS_FROM_HISTORY,
+    *, score_view=None, previous_userdata=_PREVIOUS_FROM_HISTORY, current_userdata=None,
 ) -> bytes:
-    if score_view is None:
+    if current_userdata is not None:
+        if previous_userdata is _PREVIOUS_FROM_HISTORY:
+            raise ValueError("A captured update needs its own previous scores")
+        userdata = current_userdata
+    elif score_view is None:
         with score_read_view(os.getenv("TAIKO_USERDATA_DIR") or USERDATA_DIR, str(user_id)) as view:
             return render_update_changes_image(user_id, save_path=save_path, show_all=show_all,
                 score_view=view, previous_userdata=previous_userdata)
-    userdata = score_view.decoded()
+    else:
+        userdata = score_view.decoded()
 
     left_sections: List[Dict[str, Any]] = []
     right_sections: List[Dict[str, Any]] = []

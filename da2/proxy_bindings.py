@@ -40,6 +40,8 @@ def receipt(cur, actor, scope, p, grant, key, body, operation):
         if prior[0] != intent:
             raise Denied(409, '请求标识已用于其他操作。')
         return prior[1]
+    if operation is None:  # Check for a completed login before contacting Hiroba.
+        return None
     effect = operation()
     cur.execute('''INSERT INTO principal.bot_proxy_receipt
                    (run_id,request_id,principal,operation,actor_id,intent,result)

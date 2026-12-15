@@ -12,7 +12,7 @@ from .bot_binding_authority import normalize_bot_principal
 from .bot_binding_mutation import _read, principal_lock_name
 
 from .source_mutation import AuthorizedPublicationStore
-from .update_comparison import capture_previous_userdata, dan_promotion
+from .update_comparison import capture_previous_userdata, changes_image, dan_promotion
 
 _admission = threading.BoundedSemaphore(2)
 
@@ -63,12 +63,14 @@ def update_native_wahlap(
             store = AuthorizedPublicationStore(userdata_root, identity)
             if wahlap.enabled():
                 store.repository.wahlap_actor = principal
+            if sync is None or include_image:
+                with runtime.session("score", readonly=True) as cur:
+                    expected = current_wahlap(cur, principal, identity)
+                    if sync is None:
+                        digest = store.repository.current_digest(cur)
             if sync is None:
                 from .userdata_storage import save_userdata
                 from taiko_bot.services.sync_dispatch_server import RequestError
-                with runtime.session("score", readonly=True) as cur:
-                    expected = current_wahlap(cur, principal, identity)
-                    digest = store.repository.current_digest(cur)
                 try:
                     data = wahlap.fetch_for_bot(identity)
                 except RequestError as exc:
@@ -83,10 +85,15 @@ def update_native_wahlap(
                     return 0
             with store.exclusive():
                 prove = authorize_native(store, principal)
-                result = _acquire(store, prove, include_image, show_all, sync, render)
+                result, previous, current = _acquire(store, prove, sync)
                 if not result["ok"] and store.repository.wahlap_actor:
                     raise UpstreamError(result["message"])
-                return result
+            if result["ok"] and include_image:
+                _add_image(result, identity, show_all, previous, render, current_userdata=current)
+                with runtime.session("score", readonly=True) as cur:
+                    if current_wahlap(cur, principal, identity) != expected:
+                        raise NativeWahlapDenied()
+            return result
         connection = connection_factory()
         cursor = connection.cursor()
         rows, virtual = _read(cursor, principal, locked=False)
@@ -109,7 +116,10 @@ def update_native_wahlap(
                 if active_virtual or current != expected:
                     raise NativeWahlapDenied()
 
-            response = _acquire(store, prove, include_image, show_all, sync, render)
+            response, previous, _ = _acquire(store, prove, sync)
+            if response["ok"] and include_image:
+                _add_image(response, identity, show_all, previous, render, score_view=store.reader())
+                prove()
             connection.commit()
             store._require_lock(write=True)
             return response
@@ -146,7 +156,13 @@ def update_native_wahlap(
         _admission.release()
 
 
-def _acquire(store, prove, include_image, show_all, sync, render):
+def _add_image(result, identity, show_all, previous, render, **scores):
+    result["image"] = changes_image(identity, show_all, previous, render=render, **scores)
+    if result["image"] is None:
+        result["message"] += " 成绩变化图生成失败，请检查曲库和图片资源。"
+
+
+def _acquire(store, prove, sync):
     identity = store.identity
     store.authorize = prove
     prove()
@@ -159,26 +175,11 @@ def _acquire(store, prove, include_image, show_all, sync, render):
     prove()
     if type(result) is not int or result not in (0, -1, 404):
         raise NativeWahlapUnavailable()
-    image = None
-    promotion = dan_promotion(previous, store.reader().decoded()) if result == 0 else None
-    if result == 0 and include_image:
-        try:
-            if render is None:
-                from .draw_dress import render_update_changes_image
-
-                render = render_update_changes_image
-            image = render(
-                int(identity), show_all=show_all, score_view=store.reader(), previous_userdata=previous
-            )
-            if not isinstance(image, bytes) or not 0 < len(image) <= 16 * 1024**2:
-                image = None
-        except Exception:
-            image = None
+    current = store.reader().decoded() if result == 0 else None
+    promotion = dan_promotion(previous, current) if result == 0 else None
     prove()
     messages = {0: "更新成功！", -1: "更新失败，怎么回事呢？", 404: "请确认绑定鼓众ID是否正确？"}
-    response = {"ok": result == 0, "message": messages[result], "image": image}
-    if result == 0 and include_image and image is None:
-        response["message"] += " 成绩变化图生成失败，请检查曲库和图片资源。"
+    response = {"ok": result == 0, "message": messages[result], "image": None}
     if promotion:
         response["danPromotion"] = promotion
-    return response
+    return response, previous, current

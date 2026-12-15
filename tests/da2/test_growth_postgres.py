@@ -540,3 +540,31 @@ def test_earlier_practice_reconciles_the_same_memory_without_new_rewards(db, mon
             assert memories.reconcile(tx, 'synthetic', {'practice': 1}, {}, new_evidence=True) == []
             assert [tuple(row) for row in memories.album(tx, 'synthetic')] == [('practice', stamp, moment.chart, '')]
         assert tx.execute('SELECT count(*) FROM reward').fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("interactive", (False, True))
+def test_calculation_slot_holds_only_session_locks(db, monkeypatch, interactive):
+    from da2.growth import calculation_slot
+
+    conn, run = db
+    monkeypatch.setenv("TAIKO_DA2_RUN_ID", run)
+    key = run + "/portfolio-worker"
+
+    def slot_state():
+        with conn, conn.cursor() as cur:
+            cur.execute("""
+                SELECT a.state, a.xact_start IS NULL
+                FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+                WHERE l.locktype='advisory' AND l.granted AND l.objsubid=1
+                  AND (l.classid::bigint << 32 | l.objid::bigint) = hashtextextended(%s,0)
+                """, (key,))
+            return cur.fetchall()
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        with calculation_slot(interactive, .01):
+            assert slot_state() == [('idle', True)]
+            raise RuntimeError("cancelled")
+    assert slot_state() == []
+    with calculation_slot(not interactive, .01):
+        assert slot_state() == [('idle', True)]
+    assert slot_state() == []

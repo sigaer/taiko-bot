@@ -93,13 +93,17 @@ class ScoreReadView:
         raw()/current_raw() retain the original verified bytes, hashes and
         publication lineage. No stored score or history object is rewritten.
         """
+        return self.normalize(self.document(key))
+
+    def normalize(self, document):
+        """Resolve IDs on an already loaded document without querying it twice."""
+        self._check()
         if self.store.repository is not None:
             from taiko_bot.catalog_identity import load_identity_map, normalize_score_payload
-            self._check()
             if not hasattr(self, "_catalog_aliases"):
                 self._catalog_aliases = load_identity_map(self.store.root.parent / "songs/song_data.json")
-            return normalize_score_payload(self.document(key), self._catalog_aliases)
-        return _normalize(self.store, self.document(key))
+            return normalize_score_payload(document, self._catalog_aliases)
+        return _normalize(self.store, document)
 
     def history_raw(self, name):
         return self.raw("history/" + _history_name(name))

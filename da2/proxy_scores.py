@@ -1,6 +1,5 @@
 """Use native score acquisition with an independently verified proxy grant."""
 import base64
-from hashlib import sha256
 import json
 import os
 
@@ -14,62 +13,78 @@ def credentials(actor, scope, sid):
         authorize(cur, actor, scope, None, sid, 'hiroba' if scope == 'hiroba_sync' else None)
         cur.execute('SELECT ref,blob FROM principal.proxy_credential(%s::jsonb,%s,NULL,%s)',
                     (json.dumps(actor), scope, sid))
-        return hiroba._decode(sid, cur.fetchone())
+        envelope = cur.fetchone()
+    return hiroba._decode(sid, envelope)
 
 
 def status(actor, sid):
     return dict(ok=True, taikoId=sid, hasCredentials=bool(credentials(actor, 'hiroba_credential_status', sid)))
 
 
+def _save_cards(cur, actor, grant, p, sealed):
+    ids = list(sealed)
+    for sid in ids:
+        authorize(cur, actor, 'hiroba_bind', p, sid, 'hiroba', grant)
+    if p:
+        rows, virtual = _read(cur, p)
+        check_members(cur, actor, grant, 'hiroba_bind', p, rows)
+        for sid in ids:
+            _apply(cur, p, rows, virtual, 'upsert', sid, 'hiroba', False, postgres=True)
+            cur.execute('UPDATE principal.bind SET visible=0 WHERE qq=%s AND id=%s', (p, sid))
+            rows, virtual = _read(cur, p)
+        if ids:
+            preferred = next(i for i, row in enumerate(rows, 1) if row.identity == ids[0])
+            _apply(cur, p, rows, virtual, 'switch', preferred, None, False, postgres=True)
+    for sid in sorted(ids):
+        cur.execute('SELECT principal.proxy_store(%s::jsonb,%s,%s,%s,%s)',
+                    (json.dumps(actor), p, sid, *sealed[sid]))
+    return ids
+
+
 def bind(actor, body):
     from taiko_bot.runtime.player.center.hiroba.private_credentials import run_private_credentials, CredentialWorkerError
     from .proxy_bindings import principal
+    from .db import transaction
+    from .ops.production import validate
     p = principal(body) if body['principal'] else None
     target = body['target'] or None
     request = dict(operationId=body['id'], target=target or '', principal=p or '',
                    email=body['email'], password=body['password'])
-    with runtime.session('principal') as cur:
-        grant = authorize(cur, actor, 'hiroba_bind', p, target, 'hiroba')
-    intent = run_private_credentials(dict(request, mode='fingerprint'))['intentHash']
-    with runtime.session('principal') as cur:
-        if p:
-            _lock(cur, p)
-        authorize(cur, actor, 'hiroba_bind', p, target, 'hiroba', grant)
 
-        def save():
+    intent = run_private_credentials(dict(request, mode='fingerprint'))['intentHash']
+    # Only equal request IDs wait for each other during the remote login.
+    # The session lock is cleared on pool return, including on exceptions.
+    with runtime.dedicated('principal') as conn:
+        with transaction(conn, 'principal') as cur:
+            validate(cur, 'principal', write=True)
+            cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', ('hiroba-login/' + body['id'],))
+            grant = authorize(cur, actor, 'hiroba_bind', p, target, 'hiroba')
+            args = (actor, 'hiroba_bind', p or '', grant, body['id'], intent)
+            prior = receipt(cur, *args, None)
+        if prior is None:
             try:
                 found = run_private_credentials(dict(request, mode='discover'))
             except CredentialWorkerError:
                 raise Denied(502, 'Hiroba 登录失败，请检查邮箱、密码和账号。') from None
-            ids = found['taikoIds']
+            sealed = hiroba.seal_credentials(found['taikoIds'], body['email'], found['passwordEnc'])
+
+        with transaction(conn, 'principal') as cur:
+            validate(cur, 'principal', write=True)
+            if p:
+                _lock(cur, p)
+            authorize(cur, actor, 'hiroba_bind', p, target, 'hiroba', grant)
+
+            ids = prior
+            if ids is None:
+                ids = receipt(cur, *args, lambda: _save_cards(cur, actor, grant, p, sealed))
             for sid in ids:
                 authorize(cur, actor, 'hiroba_bind', p, sid, 'hiroba', grant)
-            if p:
+            result = None
+            if p and ids:
                 rows, virtual = _read(cur, p)
                 check_members(cur, actor, grant, 'hiroba_bind', p, rows)
-                for sid in ids:
-                    _apply(cur, p, rows, virtual, 'upsert', sid, 'hiroba', False, postgres=True)
-                    cur.execute('UPDATE principal.bind SET visible=0 WHERE qq=%s AND id=%s', (p, sid))
-                    rows, virtual = _read(cur, p)
-                if ids:
-                    preferred = next(i for i, row in enumerate(rows, 1) if row.identity == ids[0])
-                    _apply(cur, p, rows, virtual, 'switch', preferred, None, False, postgres=True)
-            for sid in sorted(ids):
-                doc = json.dumps(dict(taiko_no=sid, email=body['email'], password_enc=found['passwordEnc'])).encode()
-                ref = 'da2-hiroba-' + sha256(doc).hexdigest()
-                cur.execute('SELECT principal.proxy_store(%s::jsonb,%s,%s,%s,%s)',
-                            (json.dumps(actor), p, sid, ref, hiroba.transform('encrypt', ref, doc)))
-            return ids
-
-        ids = receipt(cur, actor, 'hiroba_bind', p or '', grant, body['id'], intent, save)
-        for sid in ids:
-            authorize(cur, actor, 'hiroba_bind', p, sid, 'hiroba', grant)
-        result = None
-        if p and ids:
-            rows, virtual = _read(cur, p)
-            check_members(cur, actor, grant, 'hiroba_bind', p, rows)
-            result = _payload(p, (rows, virtual), cur)
-        return dict(ok=True, taikoIds=ids, bind=result)
+                result = _payload(p, (rows, virtual), cur)
+            return dict(ok=True, taikoIds=ids, bind=result)
 
 
 def begin(repo):
@@ -83,8 +98,7 @@ def begin(repo):
 
 def update(actor, body, *, cache_root=None):
     from taiko_bot.runtime.player.center.source_mutation import AuthorizedPublicationStore
-    from taiko_bot.runtime.player.center.update_comparison import capture_previous_userdata, dan_promotion
-    from taiko_bot.runtime.player.center.draw_dress import render_update_changes_image
+    from taiko_bot.runtime.player.center.update_comparison import capture_previous_userdata, changes_image, dan_promotion
     from taiko_bot.runtime.player.center.userdata_storage import save_userdata
     from . import wahlap
 
@@ -135,21 +149,20 @@ def update(actor, body, *, cache_root=None):
         userdata = reader.document()
         if provider == 'wahlap':
             promotion = dan_promotion(previous, userdata)
+        current = reader.normalize(userdata) if body['includeImage'] else None
         if cache_root is not None:
-            from taiko_bot.runtime.player.center.source_mutation import private_result
-
-            result = private_result(store, body, reader, previous, promotion, cache_root)
+            publication = reader.publication
             _finish(store.repository.cursor, op)
-            return result
-        if body['includeImage']:
-            try:
-                image = render_update_changes_image(int(sid), show_all=body['showAll'], score_view=reader,
-                                                    previous_userdata=previous)
-                if not isinstance(image, bytes) or not 0 < len(image) <= 16 * 1024**2:
-                    image = None
-            except Exception:
-                image = None
         prove()
+    if body['includeImage']:
+        image = changes_image(sid, body['showAll'], previous, current_userdata=current)
+        # Another request may revoke the session or change the binding during rendering.
+        with runtime.session('principal') as cur:
+            authorize(cur, actor, scope, None, sid, provider, grant)
+    if cache_root is not None:
+        from taiko_bot.runtime.player.center.source_mutation import private_result
+
+        return private_result(body, publication, image, promotion, cache_root)
     description = '更新成功，成绩已写入中心设备。' if provider == 'wahlap' else 'Hiroba 更新成功，成绩已写入中心设备。'
     prefix = 'update' if provider == 'wahlap' else 'hiroba-update'
     return dict(ok=True, taikoId=sid, source=provider, message=description, userdata=userdata,

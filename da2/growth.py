@@ -11,7 +11,8 @@ import re
 
 from psycopg2.extras import register_default_jsonb
 
-from .runtime import run_id, session
+from .db import transaction
+from .runtime import dedicated, run_id, session
 
 
 class Row(tuple):
@@ -241,23 +242,26 @@ def evidence_version(player):
 def calculation_slot(interactive, retry):
     """Foreground waiters take priority over the next queued precompute.
 
-    These session locks have dedicated connections. The session closes on
-    every exit path, including cancellation and abandoned worker calls.
+    Session locks survive COMMIT and are released when the dedicated
+    connection closes or returns to the pool. Keep CPU work and retry
+    sleeps outside transactions.
     """
     import time
 
     priority = run_id() + '/portfolio-priority'
     worker = run_id() + '/portfolio-worker'
-    with session('portfolio') as cur:
+    with dedicated('portfolio') as conn:
         if interactive:
-            cur.execute('SELECT pg_advisory_lock_shared(hashtextextended(%s,0))', (priority,))
-            cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (worker,))
+            with transaction(conn, 'portfolio') as cur:
+                cur.execute('SELECT pg_advisory_lock_shared(hashtextextended(%s,0))', (priority,))
+                cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (worker,))
         else:
             while True:
-                cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (priority,))
-                cur.execute('SELECT pg_try_advisory_lock(hashtextextended(%s,0))', (worker,))
-                acquired, = cur.fetchone()
-                cur.execute('SELECT pg_advisory_unlock(hashtextextended(%s,0))', (priority,))
+                with transaction(conn, 'portfolio') as cur:
+                    cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (priority,))
+                    cur.execute('SELECT pg_try_advisory_lock(hashtextextended(%s,0))', (worker,))
+                    acquired, = cur.fetchone()
+                    cur.execute('SELECT pg_advisory_unlock(hashtextextended(%s,0))', (priority,))
                 if acquired:
                     break
                 time.sleep(retry)
