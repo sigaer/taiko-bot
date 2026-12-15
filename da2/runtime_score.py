@@ -164,7 +164,9 @@ class PostgresScoreRepository:
             raise PublicationError("Not a pipe lease")
         self.transaction.close()
         self.stages.clear()
-        self.cursor = self.transaction.enter_context(runtime.session("score"))
+        # Viewer batches publish once. Opening another transaction after COMMIT
+        # can lose the acknowledgement if the connection pool is unavailable.
+        self.cursor = None if self.viewer_owner else self.transaction.enter_context(runtime.session("score"))
 
     def receipt(self, cid=None):
         if cid is None:

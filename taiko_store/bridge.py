@@ -180,7 +180,7 @@ def main(*, viewer_owner=None):
                         if viewer_owner:
                             viewer_owner = None
                             args.mode = "read"
-                        captured = store.reader()
+                        captured = None if store.repository.viewer_owner else store.reader()
                     send({"published": True, "view": view})
                 elif store.repository is not None and method in {"backup", "purge-archives", "verify-backup", "restore-backup"}:
                     raise PublicationError("File backups are disabled")
