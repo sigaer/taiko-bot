@@ -79,6 +79,11 @@ BEGIN
  END IF;
  IF sid IS NULL OR sid !~ '^98[0-9]{16}$' THEN RAISE EXCEPTION 'invalid id' USING ERRCODE='P0400'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('manual-source/'||r||'/'||sid,0));
+ IF who='bot' AND op='delete' THEN
+  PERFORM 1 FROM identity.web_user_accounts owner JOIN identity.web_taiko_bindings link
+   ON link.run_id=owner.run_id AND link.user_id=owner.id
+   WHERE link.run_id=r AND link.taiko_id=sid AND link.source='manual' FOR UPDATE OF owner;
+ END IF;
  SELECT id,user_id INTO b,v FROM identity.web_taiko_bindings WHERE run_id=r AND taiko_id=sid
    AND source='manual' AND manual_account_id=sid FOR UPDATE;
  SELECT qq INTO q FROM principal.bind WHERE run_id=r AND id=sid AND source='manual' ORDER BY row_id LIMIT 1 FOR UPDATE;
@@ -106,7 +111,9 @@ BEGIN
  ELSIF op IN ('create','claim') THEN
   IF who='viewer' THEN
    IF v IS NOT NULL AND v<>u THEN RAISE EXCEPTION 'held' USING ERRCODE='P0410'; END IF;
-   UPDATE identity.web_taiko_bindings SET is_current=0,updated_at=stamp WHERE run_id=r AND user_id=u AND is_current<>0;
+   IF b IS NULL AND (SELECT count(*) FROM identity.web_taiko_bindings WHERE run_id=r AND user_id=u)>=128
+     THEN RAISE EXCEPTION 'too many bindings' USING ERRCODE='P0413'; END IF;
+   UPDATE identity.web_taiko_bindings SET is_current=0,updated_at=stamp WHERE run_id=r AND user_id=u AND is_current=1;
    IF b IS NULL THEN
     INSERT INTO identity.web_taiko_bindings(run_id,partition_key,id,user_id,taiko_id,source,manual_account_id,
         is_current,verified_title,mydon_showcase_layout,created_at,updated_at)
@@ -153,9 +160,12 @@ BEGIN
   IF b IS NOT NULL AND (op='delete' OR who='viewer') THEN
    DELETE FROM product.web_player_goals WHERE run_id=r AND binding_id=b AND user_id=v;
    DELETE FROM identity.web_taiko_binding_mydon_showcase_titles WHERE run_id=r AND binding_id=b;
-   DELETE FROM identity.web_taiko_bindings WHERE run_id=r AND user_id=v AND id=b AND source='manual';
-   UPDATE identity.web_taiko_bindings SET is_current=(id=(SELECT min(id) FROM identity.web_taiko_bindings
-     WHERE run_id=r AND user_id=v))::int,updated_at=stamp WHERE run_id=r AND user_id=v;
+   DELETE FROM identity.web_taiko_bindings WHERE run_id=r AND user_id=v AND id=b AND source='manual'
+     RETURNING is_current INTO idx;
+   IF idx=1 THEN
+     UPDATE identity.web_taiko_bindings SET is_current=1,updated_at=stamp
+      WHERE run_id=r AND user_id=v AND id=(SELECT min(id) FROM identity.web_taiko_bindings WHERE run_id=r AND user_id=v);
+   END IF;
   END IF;
   IF q IS NOT NULL AND (op='delete' OR who='bot') THEN
    DELETE FROM principal.bind WHERE run_id=r AND id=sid AND qq=q AND source='manual';

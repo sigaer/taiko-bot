@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-package=$(sed -n 's|^BindReadOnlyPaths=\(/opt/taiko-da2/bot-[^:]*\):/opt/taiko-da2/final-1214/bot$|\1|p' bot-business.conf)
+package=${1:?verified bot package required}
 test -f "$package/da2/public_scores.py"
 install -m644 taiko-da2-titles.socket taiko-da2-public-score.socket /etc/systemd/system/
 for unit in taiko-da2-titles.service taiko-da2-public.service taiko-da2-public-score@.service; do

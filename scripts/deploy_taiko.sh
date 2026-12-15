@@ -1,15 +1,34 @@
 #!/usr/bin/env bash
 # Publish only the approved installed PG release. Business data stays in place.
 set -euo pipefail
-[[ $# == 2 && "$1" == 0.47.1 && "$2" == 0 ]] || exit 64
+[[ $# == 2 ]] || exit 64
+component=bot
+version=$1
+if [[ "$1" == --viewer ]]; then
+  component=viewer
+  version=$2
+elif [[ "$2" != 0 ]]; then
+  exit 64
+fi
 exec 9>/run/lock/taiko-da2-publish.lock
 flock -n 9 || exit 75
 src=$(cd "$(dirname "$0")/../maintenance/da2/production" && pwd)
 dest=/opt/taiko-da2/publisher
+python3 -IB - "$src" "$component" "$version" <<'PYTHON'
+import sys
+sys.path.insert(0, sys.argv[1])
+from publish import artifact
+if artifact(sys.argv[2])[0] != sys.argv[3]:
+    sys.exit("Release manifest and version disagree")
+PYTHON
 install -d -m755 "$dest/production" "$dest/edge"
 install -m644 "$src"/../{live_edge,policy,fences,host}.py "$dest/"
 install -m644 "$src"/../edge/*.inc "$dest/edge/"
-install -m644 "$src"/{publish.py,launch.py,dashboard.py,taiko-da2-dashboard.socket,taiko-da2-dashboard@.service,taiko-da2-www.*,taiko-da2-https.*,bot-business.conf,bot-internal.conf,taiko-da2-compute@.service,taiko-onebot.conf,login.py,taiko-da2-login*,taiko-da2-account*,taiko-da2-backup.service,taiko-da2-tja*,tja.py,install-tja.sh,taiko-bot-proxy.conf,viewer-internal.conf,viewer-pg.conf,taiko-da2-internal.target} "$dest/production/"
+install -m644 "$src"/{publish.py,release.json,dashboard.py,taiko-da2-dashboard.socket,taiko-da2-dashboard@.service,taiko-da2-www.*,taiko-da2-https.*,taiko-da2-tja*,tja.py,install-tja.sh,viewer-internal.conf,viewer-pg.conf} "$dest/production/"
+if [[ "$component" == viewer ]]; then
+  exec python3 -IB "$dest/production/publish.py" viewer "$version"
+fi
+install -m644 "$src"/{launch.py,bot-business.conf,bot-internal.conf,taiko-da2-compute@.service,taiko-onebot.conf,login.py,taiko-da2-login*,taiko-da2-account*,taiko-da2-backup.service,taiko-bot-proxy.conf,taiko-da2-internal.target} "$dest/production/"
 install -m644 "$src"/{catalog_refresh.py,catalog_refresh.sh,random_increment.py,practice.py,taiko-da2-catalog.*,taiko-da2-practice.*} "$dest/production/"
 install -m644 "$src"/{install-public.sh,taiko-da2-public*,taiko-da2-titles*} "$dest/production/"
 install -d -m755 "$dest/production/loopback"

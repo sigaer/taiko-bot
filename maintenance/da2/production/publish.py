@@ -2,6 +2,7 @@
 import json
 from hashlib import sha256
 from pathlib import Path
+import re
 import shutil
 import subprocess as sp
 import sys
@@ -12,13 +13,38 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.18-pg-8e3900aa6c'
-PATCH_HASH = '8e3900aa6c4342392ba9a01063b9a5b96195a1ce2010b801d2978689acf28343'
+RELEASE = json.loads((HERE / 'release.json').read_text())
+
+
+def artifact(name):
+    version, digest = RELEASE[name]['version'], RELEASE[name]['sha256']
+    if not re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', version) or not re.fullmatch('[0-9a-f]{64}', digest):
+        raise ValueError('Invalid release version or checksum')
+    prefix = f'{name}-{version}-' + ('pg-' if name == 'viewer' else '')
+    return version, ROOT.parent / (prefix + digest[:10]), digest
+
+
+BOT_VERSION, PACKAGE, BOT_HASH = artifact('bot')
+VIEWER_VERSION, PATCH, PATCH_HASH = artifact('viewer')
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
-BOT = '11b3a44f214ee79d44366fd2929dbfeb529762247be8f7f1316a8dbbdf04b52d'
-VIEWER = '636eda4787facf610c108bbe2d1b91ed94a51a61bb7c6e46c24f28e2c14f4c3b'
+
+
+def unit_bytes(name):
+    return ((HERE / name).read_text().replace('@PACKAGE@', str(PACKAGE / 'bot'))
+            .replace('@VIEWER@', str(PATCH))).encode()
+
+
+def install_unit(name, path):
+    data = unit_bytes(name)
+    if path.exists() and path.read_bytes() == data:
+        return False
+    temp = path.with_suffix('.da2-new')
+    temp.write_bytes(data)
+    temp.chmod(0o644)
+    temp.replace(path)
+    return True
 
 
 def verify(base, names, digest):
@@ -31,6 +57,14 @@ def verify(base, names, digest):
 def public_api_ready():
     return (Path('/run/taiko-da2-public-score.sock').is_socket()
             and sp.run(['systemctl','is-active','--quiet','taiko-da2-public.service']).returncode == 0)
+
+
+def strip_retired_rules(original):
+    retired = {
+        'if ($uri ~* ^/api/account/(?:manual|songs/(?:create|update|import|delete))(?:/|$)) { return 403; }',
+        'if ($uri ~* ^/taiko-api/guide/) { return 403; }',
+    }
+    return ''.join(row for row in original.splitlines(keepends=True) if row.strip() not in retired)
 
 
 def render(key, original):
@@ -46,58 +80,68 @@ def render(key, original):
         return original.replace(line, line + '\n' + (EDGE / (key+'.inc')).read_text())
     if key == 'forum':
         return original
-    rules = r"""
-    # DA2 Viewer PG ingress
-    if ($uri ~* ^/api/(?:taiko/)?internal(?:/|$)) { return 403; }
-    """
-    return (original.replace(line, line + rules)
-            .replace('http://127.0.0.1:3100;', 'http://unix:' + SOCKET + ':;')
-            .replace('/home/sigaer/taiko/taiko-forum/taiko_viewer/.output/public/', str(ROOT)+'/public/'))
+    # Keep the internal boundary even on a site that was switched previously.
+    guard = 'if ($uri ~* ^/api/(?:taiko/)?internal(?:/|$)) { return 403; }'
+    if guard not in original:
+        original = original.replace(line, line + '\n    # DA2 Viewer PG ingress\n    ' + guard)
+    text = strip_retired_rules(original)
+    text = text.replace('http://127.0.0.1:3100;', 'http://unix:' + SOCKET + ':;')
+    text = text.replace('/home/sigaer/taiko/taiko-forum/taiko_viewer/.output/public/', str(PATCH)+'/public/')
+    return re.sub(r'/opt/taiko-da2/(?:final-1214|viewer-[0-9.]+-pg(?:-[a-f0-9]{10})?)/public/',
+                  str(PATCH)+'/public/', text)
 
 
 def switch():
-    viewer = BASE / SITES['viewer'][0]
-    if SOCKET in viewer.read_text():
+    connected = SOCKET in (BASE / SITES['viewer'][0]).read_text()
+    if connected:
         if any('taiko_da2_closed' in (BASE/SITES[k][0]).read_text() for k in ('viewer','forum')):
             raise RuntimeError('Unexpected maintenance rule')
         if not public_api_ready() and 'taiko_da2_closed' not in (BASE/SITES['sakura'][0]).read_text():
             raise RuntimeError('Missing legacy edge guard')
-        run(NGINX, '-t', '-c', CONF)
-        return
-    prior = Path(tempfile.mkdtemp(prefix='da2-nginx-',dir='/root'))
-    run(NGINX,'-t','-c',CONF)
-    changed = []
-    try:
-        for key,(name,host,_) in SITES.items():
-            path = BASE/name
-            txt = path.read_text()
+    changed = {}
+    for key in (('viewer',) if connected else SITES):
+        name, host, count = SITES[key]
+        path = BASE / name
+        text = path.read_text()
+        before = text
+        if not connected:
             line = 'server_name ' + host + ';'
             snippet = line+'\n'+(EDGE/(key+'.inc')).read_text()
-            if txt.count(snippet) != SITES[key][2]:
+            if text.count(snippet) != count:
                 raise RuntimeError('Unexpected config drift')
-            updated = render(key, txt.replace(snippet,line))
-            if updated == txt:
-                continue
-            shutil.copy2(path, prior/name)
-            changed.append(path)
+            text = text.replace(snippet, line)
+        updated = render(key, text)
+        if updated != before:
+            changed[path] = updated
+    run(NGINX, '-t', '-c', CONF)
+    if not changed:
+        return
+    # Retain only the directly preceding config for each site, outside nginx includes.
+    prior = Path('/var/lib/taiko-maintenance/previous-vhosts')
+    prior.mkdir(mode=0o700, parents=True, exist_ok=True)
+    saved = []
+    try:
+        for path, body in changed.items():
+            shutil.copy2(path, prior/path.name)
             temp = path.with_suffix('.da2-new')
             shutil.copy2(path, temp)
-            temp.write_text(updated)
+            temp.write_text(body)
             temp.replace(path)
+            saved.append(path)
         run(NGINX,'-t','-c',CONF)
         run(NGINX,'-c',CONF,'-s','reload')
     except BaseException:
-        for path in reversed(changed):
-            if (prior/path.name).exists():
-                shutil.copy2(prior/path.name,path)
+        for path in reversed(saved):
+            shutil.copy2(prior/path.name, path)
         raise
-    print('Original vhosts saved in', prior)
 
 
 def prepare_player():
     # Keep private releases under /var/lib untouched. Publish only the manifest allowlist.
     manifest = json.loads((PATCH / 'public/practice-player/release.json').read_bytes())
-    version = '2ec933fb07d8bd7b'
+    version = RELEASE['player']
+    if not re.fullmatch('[a-f0-9]{16}', version):
+        raise ValueError('Invalid player version')
     src = Path('/var/lib/taiko/practice-player') / version
     if manifest != json.loads((src / 'release.json').read_bytes()) or manifest['path'] != f'/player/{version}/index.html':
         raise ValueError('Practice player release mismatch')
@@ -114,18 +158,20 @@ def prepare_player():
 
 def deploy_patch():
     import time
-    verify(PATCH, ['./server','./public'], PATCH_HASH)
     path = Path('/etc/systemd/system/taiko-da2@viewer.service.d/viewer-pg.conf')
     previous = path.read_bytes() if path.exists() else None
     mounts = path.with_name('viewer-internal.conf')
     old_mounts = mounts.read_bytes()
-    if previous == (HERE/path.name).read_bytes() and old_mounts == (HERE/mounts.name).read_bytes():
+    if previous == unit_bytes(path.name) and old_mounts == (HERE/mounts.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != '2ad6fd156d121bcc981dc3831bef1efc9f3911867744f45fa6b294630245e1d6':
-        raise RuntimeError('Unrecognized drop-in')
+    if previous is not None:
+        # Only the release directory may differ in an otherwise known drop-in.
+        normalize = lambda b: re.sub(rb'/opt/taiko-da2/viewer-[0-9.]+-pg-[a-f0-9]{10}/server/', b'@VIEWER@/server/', b)
+        if normalize(previous) != normalize(unit_bytes(path.name)):
+            raise RuntimeError('Unrecognized Viewer configuration')
     try:
-        run('install','-m644',str(HERE/mounts.name),str(mounts))
-        run('install','-m644',str(HERE/path.name),str(path))
+        install_unit(mounts.name, mounts)
+        install_unit(path.name, path)
         run('systemctl','daemon-reload')
         run('systemctl','restart','taiko-da2@viewer')
         run('systemctl','restart','taiko-da2-www.service')
@@ -159,7 +205,7 @@ def deploy_patch():
 def login_edge():
     import http.client
     for name in ('taiko-da2-login.socket','taiko-da2-login@.service'):
-        run('install','-m644',str(HERE/name),'/etc/systemd/system/')
+        install_unit(name, Path('/etc/systemd/system')/name)
     run('systemctl','daemon-reload')
     run('systemctl','enable','--now','taiko-da2-login.socket')
     conn = http.client.HTTPConnection('127.0.0.1', 5225, timeout=5)
@@ -208,10 +254,9 @@ def message_edge():
                                'alias /var/cache/taiko-da2-qq/;')
         if 'alias /var/cache/taiko-da2-qq/;' not in updated:
             raise RuntimeError('unrecognized QQ image alias')
-        if site == 'viewer':
-            # Keep the internal API boundary. The PG account handlers enforce session,
-            # binding ownership and CSRF. Guide uses the original configured upstream.
-            updated = updated.replace('    if ($uri ~* ^/api/account/(?:manual|songs/(?:create|update|import|delete))(?:/|$)) { return 403; }\n', '').replace('    if ($uri ~* ^/taiko-api/guide/) { return 403; }\n', '')
+        if site == 'viewer' and SOCKET in text:
+            # A Bot-only release must not move the Viewer asset directory.
+            updated = strip_retired_rules(updated)
         if text != updated:
             changed[path] = updated
     if not ws.exists() or ws.read_text() != (HERE / ws.name).read_text():
@@ -258,14 +303,14 @@ def bot_runtime():
 
 def score_consumers():
     # New socket leases pick up the verified wheel; existing leases finish
-    # untouched. Only the resident observation worker needs a restart.
-    binds = [line for line in (HERE/'bot-business.conf').read_text().splitlines()
+    # untouched. Reload only the residents whose package changed.
+    binds = [line for line in unit_bytes('bot-business.conf').decode().splitlines()
              if line.startswith('BindReadOnlyPaths=') and line.endswith(f':{ROOT}/bot')]
     if len(binds) != 1:
         raise RuntimeError('Missing score runtime')
     body = '[Service]\n' + binds[0] + '\n'
     changed = []
-    for unit in ('taiko-da2-read@','taiko-da2-compute@','taiko-da2-practice','taiko-da2@worker'):
+    for unit in ('taiko-da2-read@','taiko-da2-compute@','taiko-da2-practice','taiko-da2@worker','taiko-da2@timer','taiko-da2@sync'):
         path = Path('/etc/systemd/system') / f'{unit}.service.d' / 'score-reader.conf'
         if path.exists() and path.read_text() == body:
             continue
@@ -277,9 +322,10 @@ def score_consumers():
         changed.append(unit)
     if changed:
         run('systemctl','daemon-reload')
-    if 'taiko-da2@worker' in changed:
-        run('systemctl','restart','taiko-da2@worker')
-        run('systemctl','is-active','taiko-da2@worker')
+    for service in ('taiko-da2@worker', 'taiko-da2@timer', 'taiko-da2@sync'):
+        if service in changed:
+            run('systemctl','restart',service)
+            run('systemctl','is-active',service)
 
 
 def main():
@@ -289,9 +335,9 @@ def main():
     run('systemctl','start','taiko-da2-internal.target')
     for name in ('pg.service','@bot','@viewer','@worker','@sync','@timer','read.socket','compute.socket'):
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
-    if sys.argv[1:] == ['bot','0.47.1']:
-        verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-5a9e9c71f5/bot', ['.'], '5a9e9c71f51c29dfe8f15bc53f972c0bb239ca042e26b063a0efc9e9ecb47bc1')
+    verify(ROOT, ['./node','./guard.mjs','./launch.py'], RELEASE['runtime'])
+    if sys.argv[1:] == ['bot', BOT_VERSION]:
+        verify(PACKAGE / 'bot', ['.'], BOT_HASH)
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
@@ -300,7 +346,7 @@ def main():
         run("install","-m644",str(HERE/"taiko-bot-proxy.conf"),"/etc/tmpfiles.d/")
         run("systemd-tmpfiles","--create","/etc/tmpfiles.d/taiko-bot-proxy.conf")
         for name in ('taiko-da2-account.socket','taiko-da2-account@.service','taiko-da2-backup.service'):
-            run('install','-m644',str(HERE/name),'/etc/systemd/system/')
+            install_unit(name, Path('/etc/systemd/system')/name)
         run('systemctl','daemon-reload')
         run('systemctl','enable','--now','taiko-da2-account.socket')
         for filename, directory in (
@@ -313,8 +359,7 @@ def main():
                 run("systemctl", "daemon-reload")
         score_consumers()
         path=Path('/etc/systemd/system/taiko-da2@bot.service.d/bot-business.conf')
-        if not path.exists() or path.read_bytes()!=(HERE/path.name).read_bytes():
-            run('install','-m644',str(HERE/path.name),str(path))
+        if install_unit(path.name, path):
             run('systemctl','daemon-reload')
             run('systemctl','restart','taiko-da2@bot.service')
             run('systemctl','start','taiko-da2-internal.target')
@@ -328,7 +373,7 @@ def main():
                 time.sleep(.5)
         else:
             raise RuntimeError('message transport did not start')
-        run('bash',str(HERE/'install-public.sh'))
+        run('bash',str(HERE/'install-public.sh'),str(PACKAGE/'bot'))
         run('bash',str(HERE/'loopback/install.sh'))
         message_edge()
         login_edge()
@@ -339,11 +384,11 @@ def main():
         run('systemctl','enable','--now','taiko-da2-practice.timer','taiko-da2-catalog.timer',
             'taiko-da2-storage-maintenance.timer','taiko-da2-tmp-cleanup.timer')
         run('systemctl','is-active','taiko-da2@bot')
-        print('Bot 0.47.1 PG active')
+        print('Bot', BOT_VERSION, BOT_HASH[:10], 'PG active')
         return
-    if sys.argv[1:] != ['viewer','1.28.18'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.18':
+    if sys.argv[1:] != ['viewer', VIEWER_VERSION] or json.loads((PATCH/'server/package.json').read_text())['version'] != VIEWER_VERSION:
         raise RuntimeError('Unknown release')
-    verify(ROOT, ['./server','./public'], VIEWER)
+    verify(PATCH, ['./server','./public'], PATCH_HASH)
     for unit in ('taiko-da2-www.socket', 'taiko-da2-www.service',
                  'taiko-da2-dashboard.socket', 'taiko-da2-dashboard@.service'):
         run('install','-m644',str(HERE/unit),'/etc/systemd/system/')
@@ -357,13 +402,20 @@ def main():
         run('install','-m644',str(file),'/etc/systemd/system/')
     run('systemctl','daemon-reload')
     run('systemctl','enable','--now','taiko-da2-https.timer')
-    for uri in ('/', '/api/forum/home'):
+    for uri in ('/', '/api/forum/home', '/api/account/auth/me', '/api/content/songs'):
         result=sp.check_output(['curl','--noproxy','*','--max-time','15','-fsS','-o','/dev/null',
                                 '-w','%{http_code} %{remote_ip} %{ssl_verify_result}','https://'+HOST+uri],text=True)
         code,ip,tls=result.split()
         if (code,tls)!=('200','0'):
             raise RuntimeError('Public HTTPS unavailable')
         print(HOST+uri,code,ip,'tls',tls)
+    for route in ('bindings/current','manual','songs/create','songs/update','songs/import','songs/delete'):
+        status = sp.check_output(['curl','--noproxy','*','--max-time','10','-sS','-o','/dev/null','-w','%{http_code}',
+                                  '-H','Content-Type: application/json','--data','{}',
+                                  'https://'+HOST+'/api/account/'+route], text=True)
+        if status != '401':
+            raise RuntimeError('Unexpected unauthenticated status on '+route+': '+status)
+    print('Account routes require authentication')
 
 
 if __name__ == '__main__':

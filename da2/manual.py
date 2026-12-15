@@ -91,6 +91,7 @@ def response(error):
         'P0409': (409, '创建请求内容已变化'),
         'P0410': (409, '该账号已被其他 viewer 用户持有'),
         'P0411': (409, '该账号已被其他 bot 身份持有'),
+        'P0413': (409, '绑定账号数量已达上限'),
         'P0412': (409, '这是最后一个持有端，请使用永久删除并二次确认'),
     }.get(getattr(error, 'pgcode', None), (503, '手动账号服务暂不可用'))
     return dict(ok=False, status=status, message=message)
