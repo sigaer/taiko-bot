@@ -9,6 +9,6 @@ dest=/opt/taiko-da2/publisher
 install -d -m755 "$dest/production" "$dest/edge"
 install -m644 "$src"/../{live_edge,policy,fences,host}.py "$dest/"
 install -m644 "$src"/../edge/*.inc "$dest/edge/"
-install -m644 "$src"/{publish.py,launch.py,dashboard.py,taiko-da2-dashboard.socket,taiko-da2-dashboard@.service,taiko-da2-www.*,taiko-da2-https.*,bot-business.conf,bot-internal.conf,taiko-da2-compute@.service,taiko-onebot.conf,login.py,taiko-da2-login*,taiko-da2-account*,taiko-da2-backup.service,viewer-pg.conf,taiko-da2-internal.target} "$dest/production/"
+install -m644 "$src"/{publish.py,launch.py,dashboard.py,taiko-da2-dashboard.socket,taiko-da2-dashboard@.service,taiko-da2-www.*,taiko-da2-https.*,bot-business.conf,bot-internal.conf,taiko-da2-compute@.service,taiko-onebot.conf,login.py,taiko-da2-login*,taiko-da2-account*,taiko-da2-backup.service,taiko-da2-tja.*,tja.py,install-tja.sh,taiko-bot-proxy.conf,viewer-pg.conf,taiko-da2-internal.target} "$dest/production/"
 install -m644 "$src"/{catalog_refresh.py,catalog_refresh.sh,random_increment.py,practice.py,taiko-da2-catalog.*,taiko-da2-practice.*} "$dest/production/"
 exec python3 -IB "$dest/production/publish.py" bot "$1"

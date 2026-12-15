@@ -12,8 +12,8 @@ from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/opt/taiko-da2/final-1214')
-PATCH = ROOT.parent / 'viewer-1.28.8-pg-8e13354f7e'
-PATCH_HASH = '8e13354f7ebc1a8c001c6a8cd4e29e18bd66aa9138285f6c325435f1db2b1bf5'
+PATCH = ROOT.parent / 'viewer-1.28.9-pg-127cdd126a'
+PATCH_HASH = '127cdd126a96e8201fc973e37470d33360351ada552e1eca8896913f8d87e093'
 EDGE = HERE.parent / 'edge'
 SOCKET = '/run/taiko-da2-www.sock'
 HOST = 'viewer.sakura-bot.cn'
@@ -114,7 +114,7 @@ def deploy_patch():
     previous = path.read_bytes() if path.exists() else None
     if previous == (HERE/path.name).read_bytes():
         return
-    if previous is not None and sha256(previous).hexdigest() != '17a6350d83a7744b4cd57190e223707fdc41e8262360fae4692e8e7ddb4f4291':
+    if previous is not None and sha256(previous).hexdigest() != '0843571f48f74f903f1c2e3c45da3c16769c68e3c55db37a82524fd9de468d4d':
         raise RuntimeError('Unrecognized drop-in')
     run('install','-m644',str(HERE/path.name),str(path))
     try:
@@ -134,6 +134,7 @@ def deploy_patch():
         if result.get('mapping')!='song_id+difficulty' or result['coverage']['eligible']<6100 or result['total']!=1:
             raise RuntimeError('Invalid simulation mapping')
         print('Chart coverage',result['coverage'],result['dataQuality'])
+        run("bash",str(HERE/"install-tja.sh"),str(PATCH))
     except BaseException:
         if previous is None:
             path.unlink()
@@ -269,12 +270,14 @@ def main():
         run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     if sys.argv[1:] == ['bot','0.47.1']:
         verify(ROOT/'bot', ['.'], BOT)
-        verify(ROOT.parent/'bot-0.47.1-7a2cda4046/bot', ['.'], '7a2cda404630e5c6f919accb2ddd9eff16e916d8e8a4b84f97c34bb67279bc0e')
+        verify(ROOT.parent/'bot-0.47.1-f5644db630/bot', ['.'], 'f5644db6305e6a5c140216a87b06e47ef99712e1bb9dd5fff75753c425979b42')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
             if not Path(path).stat().st_size or Path(path).stat().st_mode & 0o077:
                 raise RuntimeError('invalid message credentials')
         bot_runtime()
+        run("install","-m644",str(HERE/"taiko-bot-proxy.conf"),"/etc/tmpfiles.d/")
+        run("systemd-tmpfiles","--create","/etc/tmpfiles.d/taiko-bot-proxy.conf")
         for name in ('taiko-da2-account.socket','taiko-da2-account@.service','taiko-da2-backup.service'):
             run('install','-m644',str(HERE/name),'/etc/systemd/system/')
         run('systemctl','daemon-reload')
@@ -314,7 +317,7 @@ def main():
         run('systemctl','is-active','taiko-da2@bot')
         print('Bot 0.47.1 PG active')
         return
-    if sys.argv[1:] != ['viewer','1.28.8'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.8':
+    if sys.argv[1:] != ['viewer','1.28.9'] or json.loads((PATCH/'server/package.json').read_text())['version'] != '1.28.9':
         raise RuntimeError('Unknown release')
     verify(ROOT, ['./server','./public'], VIEWER)
     for unit in ('taiko-da2-www.socket', 'taiko-da2-www.service',
