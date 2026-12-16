@@ -1007,3 +1007,36 @@ def test_native_image_uses_committed_pair_and_rechecks_current_binding(isolated)
                              include_image=True, sync=acquire, render=render)
     assert observed == [(500, 600, 600)]
     assert read_current_json(isolated, ID)["songs"][0]["high_score"] == 600
+
+
+def test_first_sync_distinguishes_empty_inventory_from_deleted_or_historical_scores(isolated):
+    from hashlib import sha256
+
+    from da2.db import laboratory
+    from da2.runtime import run_id
+
+    def blocked(cur, sid):
+        cur.execute("SELECT score.has_prior_score(%s)", (sid,))
+        return cur.fetchone()[0]
+
+    with laboratory() as conn, conn.cursor() as cur:
+        run = run_id()
+        for sid, files in (("70123456", {}), ("701234560001", {"history/old.json": []}),
+                           ("70123457", {})):
+            assert not blocked(cur, sid)
+            prefix = (run, "runtime", sid)
+            cur.execute("INSERT INTO score.source VALUES (%s,%s,%s,'manifest',false)", prefix)
+            assert blocked(cur, sid)  # no evidence
+            card = "70123456" if sid == "70123457" else sid
+            body = json.dumps(["f" * 64, card, files, "withheld"]).encode()
+            digest = sha256(body).hexdigest()
+            cur.execute("INSERT INTO score.raw_record VALUES (%s,%s,%s,%s,%s,%s)",
+                        (*prefix, digest, len(body), body))
+            cur.execute("INSERT INTO score.source_gap VALUES (%s,%s,%s,'wave3_withheld',%s,NULL)",
+                        (*prefix, digest))
+            assert blocked(cur, sid) == (bool(files) or card != sid)
+        empty = "70123456"
+        cur.execute("INSERT INTO score.deleted_bundle VALUES (%s,'runtime','prior',%s,NULL,'manual')",
+                    (run, empty))
+        assert blocked(cur, empty)
+        conn.rollback()

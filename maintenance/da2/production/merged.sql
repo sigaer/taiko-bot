@@ -28,8 +28,7 @@ BEGIN
        WHERE c.run_id=r AND c.partition_key=k AND c.source_id=sid AND o.ordinal=0
        AND o.logical_name='current' AND o.writer_source='merged-bind' AND coalesce(o.source_account,sid)=sid;
     IF baseline IS NULL THEN RAISE EXCEPTION 'unverified merged baseline'; END IF;
- ELSIF typ IS NOT NULL OR EXISTS(SELECT FROM score.source WHERE source_id=sid)
- OR EXISTS(SELECT FROM score.deleted_bundle WHERE source_id=sid) THEN
+ ELSIF typ IS NOT NULL OR score.has_prior_score(sid) THEN
     RAISE EXCEPTION 'excluded source';
  END IF;
  INSERT INTO score.native_origin(run_id,partition_key,source_id,baseline_digest) VALUES(r,k,sid,baseline);

@@ -18,6 +18,26 @@ CREATE POLICY active_seal ON score.current_seal AS RESTRICTIVE FOR SELECT TO da2
   AND n.partition_key=current_seal.partition_key AND n.source_id=current_seal.source_id
   AND n.baseline_digest=current_seal.digest));
 
+-- First sync for a verified card. An empty inventory has no scores to
+-- overwrite. A missing current with old files or a deletion is different.
+CREATE OR REPLACE FUNCTION score.has_prior_score(sid text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT EXISTS(SELECT FROM score.deleted_bundle WHERE source_id=sid)
+     OR EXISTS(SELECT FROM score.deleted_file WHERE logical_name=sid||'data.json')
+     OR EXISTS(
+         SELECT FROM score.source s WHERE s.source_id=sid AND NOT (
+           s.kind='manifest' AND NOT s.current_present AND sid ~ '^[0-9]{1,14}$'
+           AND EXISTS (
+             SELECT FROM score.source_gap g JOIN score.raw_record b USING(run_id,partition_key,source_id)
+              WHERE (g.run_id,g.partition_key,g.source_id)=(s.run_id,s.partition_key,s.source_id)
+                AND g.issue='wave3_withheld' AND g.reference=b.digest
+                -- Inventory is [snapshot, card, files, disposition].
+                AND convert_from(b.original_bytes,'UTF8')::jsonb ->> 1 = sid
+                AND convert_from(b.original_bytes,'UTF8')::jsonb -> 2 = '{}'::jsonb)))
+$$;
+ALTER FUNCTION score.has_prior_score(text) OWNER TO da2_score_owner;
+REVOKE ALL ON FUNCTION score.has_prior_score(text) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION score.admit_wahlap(actor text,sid text) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE r uuid:=da2_endpoint.authorized_run(); k text:='score/'||encode(sha256(convert_to(sid,'UTF8')),'hex');
@@ -44,8 +64,7 @@ BEGIN
        AND coalesce(o.source_account,sid)=sid
        AND convert_from(b.original_bytes,'UTF8')::jsonb #>> '{profile,userid}'=sid;
     IF baseline IS NULL THEN RAISE EXCEPTION 'unverified baseline'; END IF;
- ELSIF typ IS NOT NULL OR EXISTS(SELECT FROM score.source WHERE source_id=sid)
- OR EXISTS(SELECT FROM score.deleted_bundle WHERE source_id=sid) THEN
+ ELSIF typ IS NOT NULL OR score.has_prior_score(sid) THEN
     RAISE EXCEPTION 'excluded source';
  END IF;
  INSERT INTO score.native_origin(run_id,partition_key,source_id,baseline_digest) VALUES(r,k,sid,baseline);

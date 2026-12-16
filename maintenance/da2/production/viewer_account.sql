@@ -56,8 +56,7 @@ BEGIN
     WHERE c.run_id=r AND c.partition_key=k AND c.source_id=s AND o.ordinal=0 AND o.logical_name='current'
       AND coalesce(o.source_account,s)=s AND convert_from(a.original_bytes,'UTF8')::jsonb #>> '{profile,userid}'=s;
    IF baseline IS NULL THEN RAISE EXCEPTION 'unverified baseline'; END IF;
- ELSIF typ IS NOT NULL OR EXISTS(SELECT FROM score.source WHERE source_id=s)
-    OR EXISTS(SELECT FROM score.deleted_bundle WHERE source_id=s) THEN RAISE EXCEPTION 'excluded source';
+ ELSIF typ IS NOT NULL OR score.has_prior_score(s) THEN RAISE EXCEPTION 'excluded source';
  END IF;
  INSERT INTO score.native_origin(run_id,partition_key,source_id,baseline_digest) VALUES(r,k,s,baseline);
  IF typ='current_only' THEN
