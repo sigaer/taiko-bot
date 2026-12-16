@@ -4,6 +4,8 @@ from taiko_bot.offline.paths import root as _runtime_root
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
+from taiko_bot.offline.paths import ESE, ESE_REVISION
+from contextlib import contextmanager
 import argparse
 import sys
 from difflib import SequenceMatcher
@@ -42,7 +44,7 @@ except Exception:
     )
 
 SONG_DATA_PATH = Path(str(_runtime_root() / 'songs/song_data.json'))
-ESE_SYNC_REPO_PATH = Path("/home/sigaer/git/ESE_autosync")
+ESE_SYNC_REPO_PATH = ESE
 TJA2AUDIO_ROOT = Path(os.environ.get("TAIKO_TJA2AUDIO", "/home/sigaer/git/tja2audio"))
 TJA2AUDIO_MAIN = TJA2AUDIO_ROOT / "main.py"
 OSS_MIX_AUDIO_PREFIX = "oss://sigaer/mix"
@@ -377,35 +379,6 @@ def _inspect_git_repo(repo_path: Path):
     }
 
 
-def _backup_repo_path(repo_path: Path, reason: str):
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    safe_reason = str(reason or "backup").strip().replace(" ", "_")
-    safe_reason = "".join(ch for ch in safe_reason if ch.isalnum() or ch in {"_", "-"})
-    if not safe_reason:
-        safe_reason = "backup"
-    backup_path = repo_path.parent / f"{repo_path.name}_{safe_reason}_{timestamp}"
-    shutil.move(str(repo_path), str(backup_path))
-    return backup_path
-
-
-def _repair_managed_repo(repo_path: Path, dirty_status: str):
-    _run_repo_git(
-        ["git", "restore", "--source=HEAD", "--staged", "--worktree", "."],
-        repo_path,
-    )
-    _run_repo_git(["git", "clean", "-fd"], repo_path)
-    repaired = _inspect_git_repo(repo_path)
-    if repaired["status"]:
-        raise RuntimeError(
-            "自动镜像自修复后仍存在未提交修改:\n"
-            f"before:\n{dirty_status}\n\nafter:\n{repaired['status']}"
-        )
-    return (
-        "自动镜像存在未提交修改，已自动恢复并继续同步:\n"
-        f"{dirty_status}"
-    )
-
-
 def _ensure_sparse_checkout(repo_path: Path):
     desired_dirs = tuple(ESE_CATEGORY_DIRS)
     enabled_result = _run_repo_git(
@@ -495,69 +468,21 @@ def _update_managed_snapshot(repo_path: Path):
     return {"previous_revision": old, "backup_ref": backup_ref}
 
 
+@contextmanager
+def temporary_checkout():
+    """For maintenance that actually needs a writable Git tree."""
+    with tempfile.TemporaryDirectory(prefix="taiko-ese-") as work:
+        checkout = Path(work) / "repo"
+        _clone_ese_repo(checkout)
+        yield checkout
+
+
 def _ensure_ese_repo():
-    repo_notes = []
-    backup_path = None
-
-    if ESE_SYNC_REPO_PATH.exists():
-        cleanup_result = _cleanup_stale_repo_lock_files(
-            ESE_SYNC_REPO_PATH,
-            reason="preflight",
-        )
-        cleanup_note = _format_lock_cleanup_note(cleanup_result)
-        if cleanup_note:
-            repo_notes.append(cleanup_note)
-        rebuild_reason = ""
-        try:
-            repo_state = _inspect_git_repo(ESE_SYNC_REPO_PATH)
-            if _normalize_repo_url(repo_state["remote_url"]) != _normalize_repo_url(ESE_REPO_URL):
-                _run_repo_git(
-                    ["git", "remote", "set-url", "origin", ESE_REPO_URL],
-                    ESE_SYNC_REPO_PATH,
-                )
-                repo_notes.append(f"自动镜像远端已迁移到: {ESE_REPO_URL}")
-                repo_state = _inspect_git_repo(ESE_SYNC_REPO_PATH)
-            dirty_status = repo_state["status"]
-            if dirty_status:
-                try:
-                    repo_notes.append(_repair_managed_repo(ESE_SYNC_REPO_PATH, dirty_status))
-                except Exception as exc:
-                    rebuild_reason = "dirty"
-                    repo_notes.append(f"自动镜像自修复失败，已重建镜像并继续同步: {exc}")
-        except Exception as exc:
-            rebuild_reason = "invalid"
-            repo_notes.append(f"自动镜像无效，已重建镜像并继续同步: {exc}")
-        if rebuild_reason:
-            backup_path = _backup_repo_path(ESE_SYNC_REPO_PATH, rebuild_reason)
-
-    if not ESE_SYNC_REPO_PATH.exists():
-        _clone_ese_repo(ESE_SYNC_REPO_PATH)
-
-    sparse_updated = _ensure_sparse_checkout(ESE_SYNC_REPO_PATH)
-    if sparse_updated:
-        repo_notes.append("已刷新 ESE 自动镜像 sparse-checkout 目录配置")
-    recovered = _update_managed_snapshot(ESE_SYNC_REPO_PATH)
-    if recovered:
-        repo_notes.append(f"镜像历史无法快进，已跟随官方快照；旧版本保存在 {recovered['backup_ref']}")
-    if _ensure_sparse_checkout(ESE_SYNC_REPO_PATH):
-        repo_notes.append("拉取后已重新应用 ESE 自动镜像 sparse-checkout 目录配置")
-
-    revision = _run_repo_git(["git", "rev-parse", "HEAD"], ESE_SYNC_REPO_PATH).stdout.strip()
-    repo_info = {
-        "repo_path": str(ESE_SYNC_REPO_PATH),
-        "repo_url": ESE_REPO_URL,
-        "branch": ESE_BRANCH,
-        "revision": revision,
-        "categories": list(ESE_CATEGORY_DIRS),
-        "managed_mirror": True,
-    }
-    if recovered:
-        repo_info["history_recovery"] = recovered
-    if backup_path is not None:
-        repo_info["backup_repo_path"] = str(backup_path)
-    if repo_notes:
-        repo_info["notes"] = repo_notes
-    return repo_info
+    revision = ESE_REVISION.read_text().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", revision) or not ESE_SYNC_REPO_PATH.is_dir():
+        raise ValueError("DA2 ESE publication unavailable")
+    return {"repo_path": str(ESE_SYNC_REPO_PATH), "revision": revision,
+            "managed_mirror": False, "categories": list(ESE_CATEGORY_DIRS)}
 
 
 def _read_text_with_fallback(path: Path):

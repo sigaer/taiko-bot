@@ -30,9 +30,8 @@ class MountTests(unittest.TestCase):
         stub = SimpleNamespace(CONFIG=None, ROOTS=[self.live], groups=None)
         with patch.dict(sys.modules, review_service=stub), patch.object(sys, 'path', sys.path.copy()):
             spec.loader.exec_module(a)
-        a.DA2_ESE = True
+        a.ROOTS = (self.live,)
         a.ESE_REVISION = self.revision
-        a.ESE_ROOT = a.LEGACY_ESE = self.live
 
     def check(self):
         return check_ese.check(self.old, self.live, self.revision)
@@ -64,21 +63,13 @@ class MountTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'pointer'):
             self.check()
 
-    def test_opt_in_and_changed_bind_root(self):
-        a = self.adapter
-        a.LEGACY_ESE = self.old
+    def test_no_legacy_mount_and_no_git_metadata(self):
+        self.assertIsNotNone(self.adapter.ese_stamp())
+        (self.live / '.git').mkdir()
         with self.assertRaises(RuntimeError):
-            a.ese_stamp()
-        a.DA2_ESE = False
-        self.assertIsNone(a.ese_stamp())
+            self.adapter.ese_stamp()
 
-    def test_same_root_read_write_is_insufficient(self):
-        with patch.object(os, 'statvfs', return_value=SimpleNamespace(f_flag=0)):
-            with self.assertRaises(RuntimeError):
-                self.adapter.ese_stamp()
-
-    @patch('os.statvfs', return_value=SimpleNamespace(f_flag=os.ST_RDONLY))
-    def test_in_place_release_and_concurrent_publication(self, _statvfs):
+    def test_in_place_release_and_concurrent_publication(self):
         a = self.adapter
         def stamp():
             stream = BytesIO(b'      ' + json.dumps([[name, 'v', 2] for name in a.FILES]).encode())

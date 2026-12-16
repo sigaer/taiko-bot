@@ -106,7 +106,7 @@ def command(name, cold=False, bridge=False, *, case=None, asset=None):
                     + ":/run/taiko-public/packages/"
                     + file
                 )
-            source = "/home/sigaer/git/ESE_autosync"
+            source = "/opt/taiko-da2/runtime/charts/ese"
             if case == "w5-sample":
                 require(asset is not None and asset.parent == SECRET.parent and asset.resolve() == asset)
                 source = str(asset)
@@ -114,7 +114,7 @@ def command(name, cold=False, bridge=False, *, case=None, asset=None):
                 [
                     "LoadCredential=qa-password:" + str(SECRET),
                     "BindReadOnlyPaths=" + source + ":/run/taiko-public/ese",
-                    "BindReadOnlyPaths=/home/sigaer/taiko/assets/catalog_sources/ourtaiko:/run/taiko-public/ourtaiko",
+                    "BindReadOnlyPaths=/opt/taiko-da2/runtime/charts/ourtaiko:/run/taiko-public/ourtaiko",
                     "InaccessiblePaths=-/run/taiko-public/ese/.git",
                 ]
             )

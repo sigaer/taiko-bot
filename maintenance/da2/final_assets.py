@@ -14,8 +14,8 @@ from wave3 import admin, RUN, require
 from wave3_verify import verify_grants
 
 BASE = Path("/opt/taiko-da2/final-1214/charts")
-SOURCES = {"ese": Path("/home/sigaer/git/ESE_autosync"),
-           "ourtaiko": Path("/home/sigaer/taiko/assets/catalog_sources/ourtaiko")}
+SOURCES = {name: (Path("/opt/taiko-da2/runtime/charts") / name).resolve()
+           for name in ("ese", "ourtaiko")}
 
 
 def checked(root, rel, types):
@@ -53,7 +53,14 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")
+    parser.add_argument("--source", type=Path, help="Prepared chart tree for initial installation")
     args = parser.parse_args()
+    if args.apply and args.source is None:
+        parser.error("Initial installation requires an independent --source")
+    if args.source:
+        for name in SOURCES:
+            SOURCES[name] = (args.source / name).resolve(strict=True)
+            require(not SOURCES[name].is_relative_to(BASE))
     require(sys.flags.isolated and Path("/etc/taiko-da2/maintenance").is_file())
     with closing(admin()) as conn, conn.cursor() as cur:
         cur.execute("SET TRANSACTION READ ONLY")

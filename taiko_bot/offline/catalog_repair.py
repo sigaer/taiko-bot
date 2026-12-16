@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from taiko_bot.offline.paths import ESE
 import shutil
 
 from .catalog_chart_sync import reconcile_charts, catalog_changes
@@ -37,8 +38,6 @@ def prepare(root, stage, *, ese_root, calculator, refresh=False):
     charts = json.loads((directory/'ourtaiko_charts.json').read_text())
     if refresh:
         import requests
-        from .ese_audio_sync import _ensure_ese_repo
-        _ensure_ese_repo()
         response = requests.get('https://taiko.wiki/api/song', timeout=30)
         response.raise_for_status()
         wiki = response.json()
@@ -120,7 +119,7 @@ def main():
     if not os.environ.get('QA_RUN_ID'):parser.error('Run through the memory QA wrapper')
     if args.stage.resolve().is_relative_to(args.root/'songs'):parser.error('Stage outside the live catalog')
     if not (args.stage/'report.json').exists():
-        prepare(args.root,args.stage,ese_root=Path('/home/sigaer/git/ESE_autosync'),
+        prepare(args.root,args.stage,ese_root=ESE,
                 calculator=args.root/'taiko-forum/taiko_viewer/.tja-runtime/calculate.py',refresh=args.refresh)
     if args.apply:publish(args.root,args.stage)
     report=json.loads((args.stage/'report.json').read_text())

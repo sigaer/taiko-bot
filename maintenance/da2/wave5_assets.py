@@ -8,7 +8,7 @@ from wave3 import require
 
 @contextmanager
 def sample(root):
-    release = Path("/home/sigaer/git/ESE_autosync")
+    release = Path("/opt/taiko-da2/runtime/charts/ese").resolve()
     album = Path("07 Game Music/Naked Glow")
     user = pwd.getpwnam("taiko-viewer")
     with tempfile.TemporaryDirectory(dir=root) as trial:

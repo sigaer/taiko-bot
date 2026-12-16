@@ -48,6 +48,16 @@ class PersonalSupportTests(unittest.TestCase):
             self.assertTrue(all(r['rating_gain'] > 0 for r in revised.rows))
             self.assertEqual(self.rec(limit=5, profile=profile).rows, revised.rows[:5])
 
+    def test_two_point_stretch_does_not_displace_a_better_half_point_goal(self):
+        self.records[-1].update(good_cnt=951, ng_cnt=49)
+        rows = self.rec(limit=50).rows
+        stretch = next(r for r in rows if r['song_id'] == 21)
+        self.assertEqual(stretch['accuracy_step'], .02)
+        easier = [r for r in rows if r['accuracy_step'] == .005
+                  and r['rating_gain'] > stretch['rating_gain']]
+        self.assertTrue(easier)
+        self.assertTrue(all(rows.index(r) < rows.index(stretch) for r in easier))
+
     def test_no_evidence_for_one_axis_or_below_reference_preserves_baseline(self):
         chart = self.songs[21, 4]
         self.songs[21, 4] = replace(chart, stamina=14)

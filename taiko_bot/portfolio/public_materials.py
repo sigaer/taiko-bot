@@ -103,7 +103,7 @@ def read_json(path):
         return catalog.read(path)
     if catalog.run_id():
         from da2 import compute
-        return compute.document(path)
+        return load('json', (path,), lambda: compute.document(path))
     path = Path(path)
 
     def read():

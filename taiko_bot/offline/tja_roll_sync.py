@@ -15,6 +15,7 @@ import shutil
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from taiko_bot.offline.paths import ESE
 from typing import Any, Dict, List, Mapping, MutableMapping, Sequence
 
 from .chart_roll_metadata import apply_chart_roll_metadata_overrides
@@ -37,7 +38,7 @@ from .song_tja_mapping import (
 from .tja_roll_parser import parse_tja_roll_metadata, read_tja_text
 
 DEFAULT_SONG_DATA = Path(str(_runtime_root() / 'songs/song_data.json'))
-DEFAULT_TJA_ROOT = Path("/home/sigaer/git/ESE_autosync")
+DEFAULT_TJA_ROOT = ESE
 DEFAULT_REPORT = Path(str(_runtime_root() / 'logs/tja_roll_sync_audit.json'))
 COURSES = ("easy", "normal", "hard", "oni", "ura")
 COURSE_INDEX = {course: index for index, course in enumerate(COURSES, start=1)}

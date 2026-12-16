@@ -35,10 +35,10 @@ import sys
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from taiko_bot.offline.paths import ESE
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 ROOT_DIR = Path(str(_runtime_root()))
-DEFAULT_GIT_ROOT = Path("/home/sigaer/git")
 DEFAULT_SONG_DATA_PATH = ROOT_DIR / "songs/song_data.json"
 DEFAULT_OUTPUT_PATH = ROOT_DIR / "songs/analyze_result_filtered.json"
 DEFAULT_REPORT_PATH = ROOT_DIR / "songs/analyze_result_filtered_report.json"
@@ -55,17 +55,6 @@ from .chart_analysis import (  # noqa: E402
     load_tja_file,
     parse_bpm_number,
 )
-
-
-def resolve_latest_tja_root(git_root: Path) -> Path:
-    candidates = [
-        path
-        for path in git_root.iterdir()
-        if path.is_dir() and path.name.startswith("ESE_autosync")
-    ]
-    if not candidates:
-        raise FileNotFoundError(f"未在 {git_root} 下找到任何 ESE_autosync 目录")
-    return max(candidates, key=lambda path: (path.stat().st_mtime, path.name))
 
 
 def find_override_path(song_id: int, tja_root: Path) -> Optional[str]:
@@ -208,7 +197,7 @@ def rebuild_pattern_index(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="为查配置重建当前在线曲目索引")
-    parser.add_argument("--tja-root", help="TJA 根目录，默认自动选择最新 ESE_autosync")
+    parser.add_argument("--tja-root", help="TJA 根目录，默认读取 DA2 已发布曲库")
     parser.add_argument("--song-data", default=str(DEFAULT_SONG_DATA_PATH))
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PATH))
     parser.add_argument("--report-output", default=str(DEFAULT_REPORT_PATH))
@@ -219,7 +208,7 @@ def main() -> int:
     mapping = load_song_tja_mapping(Path(args.mapping)) if args.mapping else None
     report = rebuild_pattern_index(
         json.loads(Path(args.song_data).read_text(encoding="utf-8")),
-        tja_root=Path(args.tja_root) if args.tja_root else resolve_latest_tja_root(DEFAULT_GIT_ROOT),
+        tja_root=Path(args.tja_root) if args.tja_root else ESE,
         song_tja_mapping=mapping, output_path=Path(args.output),
         report_path=Path(args.report_output), allow_partial=args.allow_partial,
     )

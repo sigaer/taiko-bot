@@ -5,6 +5,7 @@ No recommendation lifecycle, score records or shared portfolio state is written.
 """
 from dataclasses import dataclass
 from math import ceil, isfinite
+from statistics import median
 
 from sakura_taiko_core.chart.catalog import _get_recommend_identity_key
 from sakura_taiko_core.rating.v2 import (
@@ -122,11 +123,20 @@ def recommend(records, songs, available, defaults, profile, full_score_refs, lim
                 is_unplayed=False, **goal))
             break
     if supported_outside:
-        # Work on all positive-gain scenarios before truncation. Preserve M0
-        # within each group, preferring outsiders only on equal tier and gain.
+        # Keep the more profitable small steps ahead of stretches. A two-point
+        # goal must compete on net gain even against the remaining small steps.
+        small = [r['rating_gain'] for r in rows if r['tier'] == 0]
+        midpoint = median(small) if small else 0
         def priority(row):
             key = row['song_id'], row['level']
-            return (key not in supported, row['tier'], -row['rating_gain'], key not in supported_outside, key)
+            tier = row['tier']
+            if tier == 0 and (key in supported or row['rating_gain'] > midpoint):
+                band = 0
+            elif key in supported:
+                band = tier
+            else:
+                band = tier + 2
+            return (band, -row['rating_gain'], tier, key not in supported_outside, key)
         rows.sort(key=priority)
     else:
         rows.sort(key=lambda r: (r['tier'], -r['rating_gain'], r['song_id'], r['level']))

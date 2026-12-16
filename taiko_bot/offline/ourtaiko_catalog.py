@@ -10,6 +10,7 @@ from collections import defaultdict
 import json
 import logging
 from pathlib import Path
+from taiko_bot.offline.paths import ESE
 import unicodedata
 
 import requests
@@ -246,7 +247,7 @@ def refresh_catalog(songs, *, root: Path, fetch=True, persist=True):
     from .catalog_resources import enrich_resources
     mapping_path = root / "songs/song_id2tjapath.json"
     mapping = json.loads(mapping_path.read_text(encoding="utf-8")) if mapping_path.is_file() else {}
-    report["resources"] = enrich_resources(merged, charts, assignments, Path("/home/sigaer/git/ESE_autosync"), mapping,
+    report["resources"] = enrich_resources(merged, charts, assignments, ESE, mapping,
                                           runtime_root=root, download_missing=fetch)
     from .catalog_reconcile import reconcile_catalog, load_legacy_provenance
     merged, report["reconciliation"] = reconcile_catalog(

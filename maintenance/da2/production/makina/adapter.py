@@ -13,23 +13,21 @@ import tempfile
 PARSER = Path("/opt/openclaw-taiko/chart-adapter/releases/performance-r0-20261202")
 TOOLS = PARSER / "integrations/parser"
 sys.path.insert(0, str(TOOLS))
-from review_service import CONFIG, ROOTS, groups
+from review_service import CONFIG, groups
 
 CATALOG = "/run/taiko-da2-makina-catalog.sock"
 FILES = ["song_data.json", "song_alias.json", "song_id2tjapath.json"]
 STOP = False
-DA2_ESE = os.environ.get("TAIKO_MAKINA_DA2_ESE") == "1"
-ESE_ROOT = Path("/opt/taiko-da2/runtime/charts/ese")
-LEGACY_ESE = Path("/home/sigaer/git/ESE_autosync")
+CHARTS = Path("/opt/taiko-da2/runtime/charts")
+EXTRAS = Path("/home/sigaer/taiko/assets/catalog_sources/ourtaiko")
+ROOTS = (CHARTS / "ese", CHARTS / "ourtaiko", EXTRAS)
 ESE_REVISION = Path("/opt/taiko-da2/ese-published/revision")
 
 
 def ese_stamp():
-    if not DA2_ESE:
-        return None
-    # A bind mount pins its source. Restart the unit to rebind after a root swap.
-    if not LEGACY_ESE.samefile(ESE_ROOT) or not os.statvfs(LEGACY_ESE).f_flag & os.ST_RDONLY:
-        raise RuntimeError("Expected read-only Makina mount of published ESE")
+    # The child binds the published tree directly. Never expose Git metadata.
+    if any((root / ".git").exists() for root in ROOTS):
+        raise RuntimeError("Unexpected Git directory in chart source")
     # ese_refresh atomically replaces this marker after installing individual files.
     marker = ESE_REVISION.stat()
     return marker.st_dev, marker.st_ino, marker.st_mtime_ns
@@ -65,7 +63,7 @@ def launch(root, projected, policy):
                TAIKO_READONLY_BEARER=os.environ["TAIKO_READONLY_BEARER"])
     return subprocess.Popen([
         "unshare", "--mount", "--pid", "--fork", "--kill-child", "--propagation", "private",
-        "/bin/bash", TOOLS / "production_namespace.sh", root, PARSER,
+        "/bin/bash", Path(__file__).with_name("namespace.sh"), root, PARSER,
         *(PARSER / "runtime" / name for name in ("bundle", "pwsh", "deps")),
         str(identity.pw_uid), str(identity.pw_gid), projected,
     ], env=env, pass_fds=(policy,))

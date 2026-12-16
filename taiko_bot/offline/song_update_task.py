@@ -2283,12 +2283,6 @@ def merge_wiki_songs(old_data, database_data, filtered_database, raw_data):
 
 
 def sync_song_data_with_taiko_database(*, wahlap_snapshot):
-    # Refresh before matching: a newly added course must be usable in this run.
-    from .ese_audio_sync import _ensure_ese_repo
-    try:
-        _ensure_ese_repo()
-    except Exception:
-        logger.exception("ESE 更新失败，使用现有资源并报告未解决谱面")
     wiki_evidence = {}
     database_data = _load_optional_wiki_database(evidence=wiki_evidence)
 

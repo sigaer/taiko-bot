@@ -108,3 +108,17 @@ def test_missing_note_counts_fill_maintained_songs_without_overwriting_values():
             {'course':'normal_p1','branch':'unbranched','totalNotes':123}]
     fill_missing_note_counts(song,charts,{3:7,4:9,5:10})
     assert song['max_combo']==['-','-',462,728,'-']
+
+
+def test_published_sources_are_read_only_even_through_a_staging_link(tmp_path, monkeypatch):
+    from taiko_bot.offline import catalog_downloads as downloads
+    live = tmp_path / 'published'
+    live.mkdir()
+    monkeypatch.setattr(downloads, 'CHARTS', live)
+    assert downloads.resource_root('/home/sigaer/taiko') == live / 'ourtaiko'
+    linked = tmp_path / 'linked'
+    linked.symlink_to(live)
+    session = Session(b'abc')
+    with pytest.raises(ValueError, match='isolated'):
+        download_file(descriptor(b'abc'), linked/'new.tja', maximum=4, session=session)
+    assert not session.calls and not list(live.iterdir())

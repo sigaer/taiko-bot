@@ -1,0 +1,17 @@
+--- production_namespace.sh
++++ namespace.sh
+@@ -40,9 +40,11 @@
+ ro "$deps" /deps
+ ro "$bundle" /bundle
+ ro "$pwsh" /pwsh
+-ro /home/sigaer/git/ESE_autosync /sources/ese
+-ro "$root/empty" /sources/ese/.git
+-ro /home/sigaer/taiko/assets/catalog_sources/ourtaiko /sources/ourtaiko
++charts=/opt/taiko-da2/runtime/charts
++extras=/home/sigaer/taiko/assets/catalog_sources/ourtaiko
++ro "$charts/ese" /sources/ese
++mkdir -p "$root/sources/ourtaiko"
++mount -t overlay overlay -o "ro,nodev,nosuid,noexec,lowerdir=$charts/ourtaiko:$extras" "$root/sources/ourtaiko"
+ for file in song_data.json song_alias.json song_id2tjapath.json; do ro "$catalog_view/$file" "/catalog/$file"; done
+ # Capabilities are cleared on leaving UID 0. No supplementary groups or inherited host cwd.
+ cd "$root"

@@ -14,6 +14,7 @@ import io
 import json
 import math
 from pathlib import Path
+from taiko_bot.offline.paths import ESE
 import shutil
 
 from .catalog_resources import safe_resource, single_levels
@@ -197,7 +198,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=root())
     parser.add_argument("--calculator", type=Path, default=Path("/home/sigaer/taiko/taiko-forum/taiko_viewer/.tja-runtime/calculate.py"))
-    parser.add_argument("--tja-root", type=Path, default=Path("/home/sigaer/git/ESE_autosync"))
+    parser.add_argument("--tja-root", type=Path, default=ESE)
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()
     path = args.root / "songs/song_data.json"

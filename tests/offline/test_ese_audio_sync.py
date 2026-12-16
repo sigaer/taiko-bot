@@ -438,3 +438,15 @@ def test_media_task_refuses_other_oss_prefixes_and_invalid_paths(monkeypatch):
         ese_audio_sync._upload_outputs('oss://synthetic/pure', {'123.mp3': None}, True)
     with pytest.raises(ValueError):
         ese_audio_sync._upload_outputs(ese_audio_sync.OSS_PURE_AUDIO_PREFIX, {'../123.mp3': None}, True)
+
+
+def test_published_revision_uses_no_git_and_workspace_is_temporary(tmp_path, monkeypatch):
+    revision = tmp_path / 'revision'
+    revision.write_text('a'*40)
+    monkeypatch.setattr(ese_audio_sync, 'ESE_REVISION', revision)
+    monkeypatch.setattr(ese_audio_sync, 'ESE_SYNC_REPO_PATH', tmp_path)
+    monkeypatch.setattr(ese_audio_sync, '_clone_ese_repo', lambda target: target.mkdir())
+    assert ese_audio_sync._ensure_ese_repo()['revision'] == 'a'*40
+    with ese_audio_sync.temporary_checkout() as checkout:
+        assert checkout != tmp_path and checkout.is_dir()
+    assert not checkout.exists() and revision.is_file()
