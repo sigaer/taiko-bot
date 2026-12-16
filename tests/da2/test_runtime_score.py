@@ -662,6 +662,19 @@ def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, mon
                 "SELECT count(*) FROM score.partition WHERE run_id=%s AND status='quarantined'", (source.run,)
             )
             assert cursor.fetchone()[0] >= 4
+    # Both a verified import without a journal and a brand-new card must
+    # reach score admission. Taking the provider slot grants no write access.
+    from taiko_bot.runtime.player.center.hiroba import cooldown
+
+    for sid in (legacy, "123456789012"):
+        assert cooldown.acquire_hiroba_sync_slot(sid) is None
+        assert cooldown.peek_hiroba_sync_cooldown(sid)
+        assert cooldown.acquire_hiroba_sync_slot(sid)
+        cooldown.release_hiroba_sync_slot(sid)
+        assert cooldown.peek_hiroba_sync_cooldown(sid) is None
+        with pytest.raises(PublicationError), PublicationStore(isolated, sid).exclusive():
+            pytest.fail("unauthorized score write")
+
     with session("score") as cursor:
         cursor.execute("UPDATE score.source SET kind='managed' WHERE source_id=%s", (ID,))
         assert cursor.rowcount == 0

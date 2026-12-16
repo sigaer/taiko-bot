@@ -481,7 +481,8 @@ def hiroba_cooldown(source, action, *, seconds=None):
     with runtime.session("score", readonly=action == "peek") as cur:
         run = runtime.run_id()
         if action != "peek":
-            _require_live_run(cur, run, source)
+            # Rate limiting precedes the first publication. Only the score
+            # writer may admit a new card or promote a verified baseline.
             cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (f"hiroba/{run}/{source}",))
         if action == "release":
             cur.execute("DELETE FROM score.hiroba_cooldown WHERE source_id=%s", (source,))

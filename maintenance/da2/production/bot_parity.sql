@@ -149,9 +149,10 @@ BEGIN
    OR (actor IS NOT NULL AND (actor !~ '^(onebot_v11|qq_official):.+$' OR NOT EXISTS(
        SELECT FROM principal.bind b WHERE b.run_id=r AND b.id=sid AND b.qq=actor AND b.source='hiroba')))
  THEN RAISE EXCEPTION 'invalid Hiroba access'; END IF;
+ -- A verified binding may use this card from either Bot channel.
+ -- configured_by_qq records who supplied the credential, not the channel of use.
  RETURN QUERY SELECT c.secret_ref,e.ciphertext FROM principal.web_hiroba_credentials c
-  JOIN principal.hiroba_envelope e USING(run_id,secret_ref) WHERE c.run_id=r AND c.taiko_no=sid
-   AND (actor IS NULL OR c.configured_by_qq=actor);
+  JOIN principal.hiroba_envelope e USING(run_id,secret_ref) WHERE c.run_id=r AND c.taiko_no=sid;
 END $$;
 ALTER FUNCTION principal.bot_hiroba(text,text) OWNER TO da2_principal_owner;
 REVOKE ALL ON FUNCTION principal.bot_hiroba(text,text) FROM PUBLIC;

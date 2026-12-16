@@ -348,7 +348,9 @@ async def bind_hiroba_handle(event: MessageEvent, match=RegexMatched()):
         slot = result.entry["current_index"] + 1
         summary = _format_bind_entry_summary_safe(result.entry)
         reply_msg = f"已切换到 u{slot}：{result.taiko_ids[0]}\n当前绑定：{summary}"
-    except Exception:
+    except Exception as error:
+        from .hiroba.native_binding import log_hiroba_failure
+        log_hiroba_failure("bind", error)
         await _finish_text_reply(bind_hiroba, event, "Hiroba 绑定结果暂无法确认，请查询当前绑定后再重试。")
         return
 

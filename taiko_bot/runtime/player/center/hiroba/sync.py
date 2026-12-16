@@ -224,14 +224,7 @@ def _save_hiroba_userdata_from_pages(
             try:
                 observed = future.result()
             except Exception as exc:
-                song_no, level = futures[future]
-                logger.warning(
-                    "hiroba detail fetch failed for taiko_no=%s song_no=%s level=%s: %s",
-                    taiko_no,
-                    song_no,
-                    level,
-                    exc,
-                )
+                logger.warning("hiroba detail fetch failed: %s", type(exc).__name__)
                 continue
             if observed is not None:
                 detail, observation = observed

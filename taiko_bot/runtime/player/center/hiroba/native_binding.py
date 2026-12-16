@@ -3,8 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import logging
 import re
 import os
+import traceback
 
 from uuid import uuid4
 
@@ -18,6 +20,20 @@ from ..update_comparison import capture_previous_userdata
 from .private_credentials import run_private_credentials
 
 from .credentials import decrypt_password
+
+def log_hiroba_failure(operation, error):
+    """Report the failing code without exception text, arguments or frame locals."""
+    chain = []
+    # Provider errors can include login payloads and request URLs. Native
+    # exceptions hide their cause from the caller but retain it as context.
+    for _ in range(4):
+        frames = [f"{frame.f_code.co_name}:{line}" for frame, line in traceback.walk_tb(error.__traceback__)]
+        chain.append(f"{type(error).__name__} " + " > ".join(frames[-5:]))
+        error = error.__cause__ or error.__context__
+        if error is None:
+            break
+    logging.getLogger(__name__).warning("hiroba %s failed: %s", operation, " <- ".join(chain))
+
 
 class NativeHirobaUnavailable(RuntimeError):
     def __init__(self):
@@ -150,10 +166,9 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
                     raise NativeHirobaDenied()
             store.authorize = prove; prove()
             previous = capture_previous_userdata(store) if include_image else None
-            # A public/profile binding is not authority to borrow another
-            # principal's global login. Preserve public synchronization there.
+            # The already verified card binding authorizes both Bot channels.
             email, password = None, None
-            if credentials and credentials[2] == principal:
+            if credentials:
                 try:
                     password = decrypt_password(credentials[1])
                 except Exception:

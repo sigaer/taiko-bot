@@ -139,6 +139,9 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
     from taiko_bot.runtime.player.center.userdata_storage import save_userdata
 
     expected, envelope = _authorization(actor, identity, current_only)
+    route = "personal" if envelope else "public"
+    channel = "qq" if actor.startswith("qq_official:") else "onebot"
+    print("hiroba sync begin", channel, route, flush=True)
     email, password = _decode(identity, envelope) or (None, None)
     store = AuthorizedPublicationStore(root, identity)
     store.repository.hiroba_actor = (actor, current_only)
@@ -166,6 +169,7 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
             prove()
             current = store.reader().decoded() if include_image else None
         committed = True
+        print("hiroba sync committed", channel, route, flush=True)
         if include_image:
             image = changes_image(identity, show_all, previous, render=render, current_userdata=current)
             if _authorization(actor, identity, current_only)[0] != expected:
