@@ -64,7 +64,7 @@ def _personal_support(prior, target, chart, best20, songs, defaults):
     return False
 
 
-def recommend(records, songs, available, defaults, profile, full_score_refs, limit=20, *, explore=False):
+def recommend(records, songs, available, defaults, profile, full_score_refs, limit=20):
     if not 1 <= limit <= 50:
         raise ValueError('Recommendation count must be between 1 and 50')
     results = compute_all_v2_from_userdata_records(
@@ -110,7 +110,7 @@ def recommend(records, songs, available, defaults, profile, full_score_refs, lim
             gain = after - baseline
             if not isfinite(gain) or gain <= GAIN_EPSILON:
                 continue
-            if explore and len(results) > 20 and _personal_support(
+            if len(results) > 20 and _personal_support(
                     prior, target, chart, best20, songs, defaults):
                 supported.add(key)
                 if outside:
