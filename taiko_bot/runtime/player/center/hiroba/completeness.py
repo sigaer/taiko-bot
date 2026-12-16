@@ -69,6 +69,18 @@ def checked_list(html, genre):
     return refs
 
 
+def chart_detail_html(html):
+    # Section tables reuse high_score and judgment classes. Strip only the
+    # marked sections before both parsing and attesting the chart totals.
+    if not html or "section_crown" not in html:
+        return html
+    dom = _page(html)  # Reject a truncated document before HTML repair.
+    for table in dom.select(".scoreDetailTable"):
+        if table.select_one(".section_crown") and table.select_one(".section_lavel"):
+            table.decompose()
+    return str(dom)
+
+
 def check_detail(html, detail, task):
     # Core fills absent fields with zero. Require an explicit score, including 0.
     if detail is None or (detail.song_no, detail.level) != task:

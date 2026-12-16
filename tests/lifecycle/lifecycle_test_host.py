@@ -3,6 +3,8 @@ import inspect
 from importlib import import_module
 class UnitHost:
  def __init__(self):
+  # Use the production import order before resolving the cluster helpers.
+  import_module('taiko_bot.runtime.player.entry')
   object.__setattr__(self,'modules',[import_module('taiko_bot.runtime.player.center.'+name) for name in ('lifecycle_host','identity_cluster','manual_cluster','update_cluster')])
  def __getattr__(self,name):
   for module in self.modules:

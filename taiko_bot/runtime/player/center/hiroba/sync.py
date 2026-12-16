@@ -17,7 +17,7 @@ from .client import HirobaClient, HirobaError, HirobaLoginCard, HirobaOtpRequire
 
 from .cooldown import acquire_hiroba_sync_slot, peek_hiroba_sync_cooldown, release_hiroba_sync_slot
 
-from .completeness import GENRES, IncompleteScores, check_detail, checked_list
+from .completeness import GENRES, IncompleteScores, chart_detail_html, check_detail, checked_list
 from .credentials import delete_hiroba_token
 
 from .normalize import build_userdata
@@ -139,6 +139,7 @@ def _fetch_score_detail_with_retry(
     def read(attempt):
         html = get_client(reset=attempt > 0).fetch_score_detail(*task, **(fetch_kwargs or {}))
         time.sleep(request_delay)
+        html = chart_detail_html(html)
         result = (parse_observed_detail(html, *task, started_at) if started_at
                   else (parse_score_detail(html, *task), {}))
         if result is None:

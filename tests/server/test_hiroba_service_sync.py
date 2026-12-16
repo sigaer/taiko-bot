@@ -191,3 +191,34 @@ def test_detail_redirect_cannot_supply_another_chart():
     _check_score_response(response, "score_detail.php", {"song_no": "12", "level": 4})
     with pytest.raises(HirobaError):
         _check_score_response(response, "score_detail.php", {"song_no": "12", "level": 5})
+
+
+@pytest.mark.parametrize("started", [None, "2026-12-16T15:00:00+08:00"])
+@pytest.mark.parametrize("sections_first", [False, True])
+def test_hiroba_section_records_do_not_replace_the_chart_total(started, sections_first):
+    from types import SimpleNamespace
+    from taiko_bot.runtime.player.center.hiroba import sync
+
+    status = '<div class="scoreDetailStatus"><img class="crown" src="crown_large_1_640.png"></div>'
+    total = ('<div class="scoreDetailTable"><div class="high_score">912340点</div>'
+             '<div class="good_cnt">567</div></div>')
+    section = ('<div class="section_lavel">区間</div><div class="section_crown"></div>'
+               '<div class="high_score">123450点</div><div class="good_cnt">123</div>')
+    sections = '<div class="scoreDetailTable">' + section * 5 + '</div>'
+
+    def fetch(main, end="</html>"):
+        body = sections + main if sections_first else main + sections
+        page = '<html><div class="scoreDetail">' + status + body + '</div>' + end
+        client = SimpleNamespace(fetch_score_detail=lambda *args: page)
+        return sync._fetch_score_detail_with_retry(
+            lambda reset: client, ("10", 4), started_at=started, request_delay=0, max_attempts=1)
+
+    detail, observed = fetch(total)
+    assert (detail.score, detail.good) == (912340, 567)
+    if started:
+        assert "high_score" in observed["required_counters"]
+    for invalid in ("", total * 2, total.replace("912340", "--")):
+        with pytest.raises(sync.IncompleteScores):
+            fetch(invalid)
+    with pytest.raises(sync.IncompleteScores):
+        fetch(total, end="")

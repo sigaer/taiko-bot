@@ -1113,8 +1113,14 @@ def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
                     return '<div id="content">指定されたページは存在しません</div>'
                 if fault == "invalid":
                     return "<html>service unavailable</html>"
-            return ('<div class="scoreDetailStatus"><img class="crown" src="crown_large_2_640.png"></div>'
-                    f'<div class="high_score">{points if song == "1" else 800000}点</div>')
+            status = '<div class="scoreDetailStatus"><img class="crown" src="crown_large_2_640.png"></div>'
+            total = f'<div class="scoreDetailTable"><div class="high_score">{points if song == "1" else 800000}点</div></div>'
+            if song != "1":
+                return status + total
+            section = ('<div class="section_lavel">区間</div><div class="section_crown"></div>'
+                       '<div class="high_score">123450点</div>')
+            sections = '<div class="scoreDetailTable">' + section * 5 + '</div>'
+            return status + ("" if fault == "sections_only" else total) + sections
 
     monkeypatch.setattr(sync, "HirobaClient", Upstream)
     monkeypatch.setattr(sync, "login_hiroba_service_client", Upstream)
@@ -1153,7 +1159,8 @@ def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
     assert baseline[3][2] > 0
     cooldown.release_hiroba_sync_slot(card)
     points = 900000
-    for route, fault in [("personal", "timeout"), ("public", "empty"), ("otp", "invalid"), ("public", "list")]:
+    for route, fault in [("personal", "timeout"), ("public", "empty"), ("otp", "invalid"),
+                         ("public", "list"), ("otp", "sections_only")]:
         with pytest.raises(sync.IncompleteScores, match="原成绩已保留"):
             run()
         assert calls[3 if fault == "list" else "1"] == 3
@@ -1161,7 +1168,7 @@ def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
         assert cooldown.peek_hiroba_sync_cooldown(card) is None
         assert snapshot() == baseline
 
-    fault = None
+    route, fault = "otp", None
     assert run() == card
     updated = snapshot()
     assert updated[0][0]["high_score"] == points and len(updated[2]) == 2
