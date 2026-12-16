@@ -7,6 +7,24 @@ import sys
 import traceback
 
 
+def _warm_public(root, songs):
+    # Use the same revision-checked readers as prepare() and score_charts().
+    # Never construct a synthetic player, join a cohort or write a pool.
+    from . import r3_quality, r3_special  # noqa: F401 - import scoring dependencies in this worker
+    from .catalog_material import load_material
+    from .inputs import read, v2_dataset
+    from .public_materials import read_json
+    from .r3_quality_scores import metadata
+
+    root, songs = Path(root), Path(songs)
+    load_material(root, songs, read(root / 'inputs/catalog.json'))
+    for filename in ('song_data.json', 'song_data_raw.json', 'rating_structured_with_ids.json'):
+        read_json(songs / filename)
+    metadata(songs)
+    v2_dataset(songs / 'constants_id_v2.csv')
+    return True
+
+
 def execute(request):
     request = dict(request)
     os.environ['TAIKO_COMPUTE_ONLY'] = '1'
@@ -16,6 +34,8 @@ def execute(request):
         version = request.pop('policy', policy.LEGACY)
         if version == policy.R3:
             from .r3_generator import generate
+            if request.pop('public_only', False):
+                return _warm_public(**request)
         elif version == policy.LEGACY:
             from .generator import generate
         else:

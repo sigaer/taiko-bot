@@ -367,20 +367,18 @@ def _target_score_required_dims(*, chart: Dict[str, Any], feature: Dict[str, flo
 def _required_dims_for_target_accuracy(*, feature: Dict[str, float], target_accuracy: float, const_table: List[Tuple[float, float]]) -> Optional[Dict[str, float]]:
     return core_required_dims_for_target_accuracy(feature=feature, target_accuracy=target_accuracy, const_table=const_table)
 
-def _single_dim_overflow_slack(profile: UserProfile, required_dims: Dict[str, float], dim: str) -> float:
-    if dim not in TARGET_SCORE_MULTIDIM_DIMS:
-        return 0.0
-    active_dims = [candidate_dim for candidate_dim in TARGET_SCORE_MULTIDIM_DIMS if _required_capacity_usage_ratio(profile, required_dims, candidate_dim) >= TARGET_SCORE_MULTIDIM_OVERFLOW_TRIGGER]
-    if active_dims == [dim]:
-        return TARGET_SCORE_SINGLE_DIM_OVERFLOW_SLACK
-    if dim in active_dims and len(active_dims) >= 2:
-        return -TARGET_SCORE_MULTIDIM_OVERFLOW_PENALTY
-    return 0.0
+def _dimension_overflow_slacks(profile: UserProfile, required_dims: Dict[str, float]) -> Dict[str, float]:
+    # All thresholds for one target use the same set of active dimensions.
+    active = [dim for dim in TARGET_SCORE_MULTIDIM_DIMS
+              if _required_capacity_usage_ratio(profile, required_dims, dim) >= TARGET_SCORE_MULTIDIM_OVERFLOW_TRIGGER]
+    slack = TARGET_SCORE_SINGLE_DIM_OVERFLOW_SLACK if len(active) == 1 else -TARGET_SCORE_MULTIDIM_OVERFLOW_PENALTY
+    return dict.fromkeys(active, slack)
 
 def _exceeds_target_score_dim_limits(profile: UserProfile, required_dims: Dict[str, float]) -> bool:
+    slacks = _dimension_overflow_slacks(profile, required_dims)
     for dim in TARGET_SCORE_DIM_KEYS:
         threshold = _safe_float(TARGET_SCORE_DIM_THRESHOLDS.get(dim), 0.0)
-        threshold += _single_dim_overflow_slack(profile, required_dims, dim)
+        threshold += slacks.get(dim, 0.0)
         capacity = _safe_float(profile.user_dim_capacity.get(dim), 0.0)
         required = _safe_float(required_dims.get(dim), 0.0)
         if required > capacity + threshold:

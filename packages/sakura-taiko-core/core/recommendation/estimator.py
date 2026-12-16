@@ -11,7 +11,7 @@ from ..score.forecast import ChartPerformanceForecast, build_chart_performance_f
 from .support import chart_title_key, clamp, entry_age_days, safe_float, safe_int
 from .entries import resolve_best_entry_for_chart, resolve_chart_feature
 from .target_score import required_dims_for_target_accuracy, score_target_tolerance, target_score_required_dims
-from .center import TARGET_RECOMMENDATION_PRIMARY_TOPN, TARGET_RECOMMENDATION_PROFILE_DISCOUNT, _build_rating_results_profile, _build_score_history_profile, _const_match, _discount_user_profile, _profile_match, _single_dim_overflow_slack, _score_target_capacity_pressure_penalty, _score_target_likelihood
+from .center import TARGET_RECOMMENDATION_PRIMARY_TOPN, TARGET_RECOMMENDATION_PROFILE_DISCOUNT, _build_rating_results_profile, _build_score_history_profile, _const_match, _discount_user_profile, _profile_match, _dimension_overflow_slacks, _score_target_capacity_pressure_penalty, _score_target_likelihood
 
 ROLL_SPEED_CAP = 35.0
 STABLE_RATE_QUANTILE = 0.55
@@ -199,10 +199,14 @@ def _round_to_1000(value: float) -> int:
     return int(math.floor(max(0.0, float(value)) / 1000.0 + 0.5) * 1000)
 
 def _weighted_quantile(values: Iterable[Optional[float]], weights: Iterable[float], quantile: float, *, default: float) -> float:
+    return _quantile_from_pairs(_weighted_pairs(values, weights), quantile, default=default)
+
+def _weighted_pairs(values: Iterable[Optional[float]], weights: Iterable[float]) -> List[Tuple[float, float]]:
     pairs = [(float(value), max(0.0, float(weight))) for value, weight in zip(values, weights) if value is not None and math.isfinite(float(value)) and (float(weight) > 0)]
-    if not pairs:
-        return default
     pairs.sort(key=lambda item: item[0])
+    return pairs
+
+def _quantile_from_pairs(pairs: List[Tuple[float, float]], quantile: float, *, default: float) -> float:
     total = sum((weight for _, weight in pairs))
     if total <= 0:
         return default
@@ -561,8 +565,9 @@ def _difficulty_band_cap(samples: List[HistorySample], target_const: float) -> D
     max_const = max((sample.const_value for sample in selected), default=target_const)
     const_gap = max(0.0, target_const - max_const)
     weights = _const_window_weights(selected, target_const, used_window)
-    stable_ratio = _weighted_quantile((sample.score_ratio for sample in selected), weights, STABLE_CAP_QUANTILE, default=1.0)
-    pb_ratio = _weighted_quantile((sample.score_ratio for sample in selected), weights, PB_CAP_QUANTILE, default=stable_ratio)
+    pairs = _weighted_pairs((sample.score_ratio for sample in selected), weights)
+    stable_ratio = _quantile_from_pairs(pairs, STABLE_CAP_QUANTILE, default=1.0)
+    pb_ratio = _quantile_from_pairs(pairs, PB_CAP_QUANTILE, default=stable_ratio)
     stable_ratio = clamp(stable_ratio + STABLE_CAP_SLACK - STABLE_CAP_CONST_DECAY * const_gap, MIN_CAP_RATIO, 1.0)
     pb_ratio = clamp(pb_ratio + PB_CAP_SLACK - PB_CAP_CONST_DECAY * const_gap, stable_ratio, 1.0)
     return DifficultyBandCap(stable_ratio, pb_ratio, len(selected), True)
@@ -602,21 +607,23 @@ def _objective_score_cap_ratio(capacity_profile: Any, feature: Dict[str, float])
 def _dims_within_capacity(capacity_profile: Any, required_dims: Optional[Dict[str, float]], dim_tolerances: Dict[str, float]) -> bool:
     if required_dims is None:
         return True
+    slacks = _dimension_overflow_slacks(capacity_profile, required_dims)
     for dim, raw_threshold in dim_tolerances.items():
         threshold = max(0.01, safe_float(raw_threshold, 0.0))
-        threshold += _single_dim_overflow_slack(capacity_profile, required_dims, dim)
+        threshold += slacks.get(dim, 0.0)
         capacity = safe_float(getattr(capacity_profile, 'user_dim_capacity', {}).get(dim), 0.0)
         required = safe_float(required_dims.get(dim), 0.0)
         if required > capacity + threshold:
             return False
     return True
 
-def _candidate_precision_penalty(*, chart: Dict[str, Any], feature: Dict[str, float], profile: ScoreEstimatorProfile, tolerance: Dict[str, int | float | bool], accuracy_cap: float, accuracy_power_cap: float) -> Optional[float]:
+def _candidate_precision_penalty(*, chart: Dict[str, Any], required_dims: Optional[Dict[str, float]], tolerance: Dict[str, int | float | bool], accuracy_cap: float, accuracy_power_cap: float) -> Optional[float]:
     note_count = max(1, safe_int(chart.get('max_combo'), 1))
     max_ok = max(0, safe_int(tolerance.get('max_ok'), 0))
     required_accuracy_rate = clamp(1.0 - 0.5 * max_ok / note_count, 0.0, 1.0)
-    precision_dims = required_dims_for_target_accuracy(feature=feature, target_accuracy=required_accuracy_rate, const_table=profile.const_table)
-    required_accuracy_power = safe_float(precision_dims.get('accuracy_power'), 0.0) if isinstance(precision_dims, dict) else 0.0
+    # Reachable tolerances bound max_ok to [0, note_count], so the capacity
+    # check already computed all six dimensions at this exact accuracy.
+    required_accuracy_power = safe_float(required_dims.get('accuracy_power'), 0.0) if isinstance(required_dims, dict) else 0.0
     if required_accuracy_rate > accuracy_cap or required_accuracy_power > accuracy_power_cap:
         return None
     accuracy_pressure = clamp((required_accuracy_rate - (accuracy_cap - PRECISION_ACCURACY_SOFT_WIDTH)) / PRECISION_ACCURACY_SOFT_WIDTH, 0.0, 1.0)
@@ -630,7 +637,7 @@ def _candidate_score_likelihood(*, chart: Dict[str, Any], feature: Dict[str, flo
     required_dims = target_score_required_dims(chart=chart, feature=feature, target_score=target_score, tolerance=tolerance, const_table=profile.const_table)
     if not _dims_within_capacity(capacity_profile, required_dims, dim_tolerances):
         return None
-    precision_penalty = _candidate_precision_penalty(chart=chart, feature=feature, profile=profile, tolerance=tolerance, accuracy_cap=accuracy_cap, accuracy_power_cap=accuracy_power_cap)
+    precision_penalty = _candidate_precision_penalty(chart=chart, required_dims=required_dims, tolerance=tolerance, accuracy_cap=accuracy_cap, accuracy_power_cap=accuracy_power_cap)
     if precision_penalty is None:
         return None
     likelihood = _score_target_likelihood(chart=chart, entry=None, target_score=target_score, tolerance=tolerance, profile=capacity_profile, feature=feature, profile_match=profile_match, const_match=const_match, today=today)
@@ -692,7 +699,8 @@ def _estimate_snapshot_for_target(*, chart: Dict[str, Any], feature: Dict[str, f
         return None
     return _build_snapshot_from_target_score(chart=chart, ceiling=ceiling, profile_match=profile_match, target_score=best_score, roll_speed_ips=clamp(global_roll, 0.0, ROLL_SPEED_CAP), neighbor_count=neighbor_count)
 
-def _estimate_with_profile(profile: ScoreEstimatorProfile, song_id: int, level: int, *, today: date) -> ChartScoreEstimate:
+def _estimate_with_profile(profile: ScoreEstimatorProfile, song_id: int, level: int, *, today: date,
+                           evidence_out: Optional[Dict[str, List[Tuple[HistorySample, float]]]] = None) -> ChartScoreEstimate:
     if level not in (4, 5):
         raise ValueError(f'unsupported level: {level}')
     title_key = profile.title_keys_by_id.get(song_id, '')
@@ -714,6 +722,9 @@ def _estimate_with_profile(profile: ScoreEstimatorProfile, song_id: int, level: 
     pool_samples = exact_pool if len(exact_pool) >= EXACT_POOL_MIN else pooled_pool
     target_vector = _chart_vector(chart, feature)
     neighbors, precision_evidence = _select_chart_evidence(filtered_samples, target_vector, level)
+    if evidence_out is not None:
+        # Only the requesting chart's explanation consumes these, never the profile cache.
+        evidence_out.update(neighbors=neighbors, precision=precision_evidence)
     precision_profile = _build_precision_evidence_profile(precision_evidence, level)
     stable_profile_match = _profile_match(profile.stable_profile, feature)
     stable_const_match = _const_match(profile.stable_profile, feature)

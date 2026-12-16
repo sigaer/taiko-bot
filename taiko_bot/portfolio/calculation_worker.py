@@ -91,6 +91,9 @@ class CalculationWorker:
     def calculate(self, request, *, timeout=900):
         # Includes pipe writes and reads: a stopped worker cannot block forever.
         with self.lock:
+            # A foreground request may have already started this same worker.
+            if request.get('public_only') and self.process is not None and self.process.poll() is None:
+                return False
             revision = public_revision(request['root'], request['songs'])
             if self.process is None or self.process.poll() is not None or revision != self.revision:
                 self._start(revision)
@@ -137,3 +140,12 @@ atexit.register(_worker.close)
 
 def calculate(request):
     return _worker.calculate(request)
+
+
+def warm_public(root, songs):
+    """Prime one DA2 interpreter, without an account, score or batch."""
+    from . import policy
+    if 'TAIKO_DA2_RUN_ID' not in os.environ or policy.selected() != policy.R3:
+        return False
+    return _worker.calculate(dict(root=str(root), songs=str(songs),
+                                  policy=policy.R3, public_only=True), timeout=60)

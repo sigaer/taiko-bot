@@ -35,7 +35,8 @@ class PublicationMonitor:
         if self.postgres:
             from da2.score_wakeup import watch
             self.listener = asyncio.create_task(watch(self._schedule, self.queue.retry_seconds))
-            self.queue.start()
+            from .calculation_worker import warm_public
+            self.queue.start(warmup=partial(warm_public, self.root, self.songs))
             return
         self.fd = self.lib.inotify_init1(os.O_NONBLOCK|os.O_CLOEXEC)
         if self.fd == -1:

@@ -52,7 +52,15 @@ class PrecomputeQueue:
         self.pending[player] = Pending(version, first, min(first + self.limit, now + self.delay))
         self.changed.set()
 
-    async def _run(self):
+    async def _run(self, warmup=None):
+        # Only the existing consumer waits. Bot startup and held sheets do not.
+        if warmup is not None:
+            started = monotonic()
+            try:
+                if await asyncio.to_thread(warmup):
+                    LOG.info('R3 public inputs ready in %.3fs', monotonic() - started)
+            except Exception as error:
+                LOG.warning('R3 public warmup skipped (%s)', type(error).__name__)
         while True:
             self.changed.clear()
             if not self.pending:
@@ -79,8 +87,8 @@ class PrecomputeQueue:
             finally:
                 self.running = None
 
-    def start(self):
-        self.task = asyncio.create_task(self._run())
+    def start(self, *, warmup=None):
+        self.task = asyncio.create_task(self._run(warmup))
 
     async def close(self):
         if self.task:
