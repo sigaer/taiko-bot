@@ -41,13 +41,15 @@ def archive_lock(store, path, *, write=True):
 
 
 @contextmanager
-def daily_archive(store, namespace="v1-top20", *, writable=True):
+def daily_archive(store, namespace="v1-top20", *, writable=True, window=None):
     store._require_lock()
     if not isinstance(namespace, str) or not re.fullmatch(r"[a-z0-9-]{1,64}", namespace):
         raise PublicationError("Invalid daily namespace")
+    if window is not None and (writable or store.repository is None):
+        raise PublicationError("Daily windows require a read-only PG lease")
     if store.repository is not None:
         from da2.runtime_score_daily import archive
-        with archive(store, namespace, writable) as days:
+        with archive(store, namespace, writable, window) as days:
             yield days
         return
     directory = store.root / store.identity

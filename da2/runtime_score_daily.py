@@ -15,7 +15,7 @@ def _encoded(value):
 
 
 @contextmanager
-def archive(store, namespace, writable):
+def archive(store, namespace, writable, window=None):
     repo = store.repository
     if writable and (repo.sealed is None or not store.reader().manifest):
         repo.require_active_writer()
@@ -29,7 +29,7 @@ def archive(store, namespace, writable):
         if writable:
             cursor.execute("SAVEPOINT daily_archive")
         try:
-            with _days(cursor, store, namespace, writable) as days:
+            with _days(cursor, store, namespace, writable, window) as days:
                 yield days
         except BaseException:
             if writable:
@@ -41,15 +41,20 @@ def archive(store, namespace, writable):
 
 
 @contextmanager
-def _days(cursor, store, namespace, writable):
+def _days(cursor, store, namespace, writable, window):
     scope = (*store.repository.scope, namespace)
     if writable:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", ("daily/" + "/".join(scope),))
-    cursor.execute(
-        """SELECT day,payload FROM score.daily_measurement
-        WHERE (run_id,partition_key,source_id,namespace)=(%s,%s,%s,%s) ORDER BY day""",
-        scope,
-    )
+    query = """SELECT day,payload FROM score.daily_measurement
+               WHERE (run_id,partition_key,source_id,namespace)=(%s,%s,%s,%s)"""
+    args = scope
+    if window is not None:
+        start, end = date.fromisoformat(window["from"]), date.fromisoformat(window["to"])
+        if start > end:
+            raise PublicationError("Invalid daily window")
+        query += " AND day BETWEEN %s AND %s"
+        args = (*scope, start, end)
+    cursor.execute(query + " ORDER BY day", args)
     days = {key.isoformat(): value for key, value in cursor}
     before = {key: _encoded(row) for key, row in days.items()}
     yield days

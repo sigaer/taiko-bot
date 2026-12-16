@@ -772,7 +772,8 @@ def test_daily_pipe_returns_current_pg_namespace(isolated):
     from taiko_store import PublicationStore
     from taiko_store.daily import daily_archive
 
-    frozen = {"2026-01-02": {"dimensions": {"test": 0.25}, "rating": 1}}
+    frozen = {day: {"dimensions": {"test": 0.25}, "rating": i}
+              for i, day in enumerate(["2026-01-01", "2026-01-02", "2026-01-03", "2765-01-01"])}
     with PublicationStore(isolated, ID).exclusive() as store:
         store.commit({"current": json.dumps(example()).encode()})
         with daily_archive(store) as days:
@@ -789,13 +790,23 @@ def test_daily_pipe_returns_current_pg_namespace(isolated):
             "--root",
             str(isolated),
         ],
-        input='{"method":"read-daily"}\n{"method":"finish"}\n',
+        input='{"method":"read-daily"}\n'
+              '{"method":"read-daily","window":{"from":"2026-01-02","to":"2026-01-03"}}\n'
+              '{"method":"read-daily","window":{"from":"2026-01-01","to":"2026-01-01"}}\n'
+              '{"method":"read-daily","window":{"from":"2026-01-04","to":"2026-01-04"}}\n'
+              '{"method":"finish"}\n',
         text=True,
         capture_output=True,
         timeout=20,
         check=True,
     )
-    assert json.loads(child.stdout.splitlines()[1]) == {"version": 1, "namespace": "v1-top20", "days": frozen}
+    lines = child.stdout.splitlines()
+    assert json.loads(lines[1]) == {"version": 1, "namespace": "v1-top20", "days": frozen}
+    assert json.loads(lines[2])["days"] == {k: frozen[k] for k in ("2026-01-02", "2026-01-03")}
+    assert json.loads(lines[3])["days"] == {"2026-01-01": frozen["2026-01-01"]}
+    assert json.loads(lines[4])["days"] == {}
+    with PublicationStore(isolated, ID).shared() as store, daily_archive(store, writable=False) as days:
+        assert days == frozen
 
 
 def test_bearer_preserves_unarchived_score_and_reproves_grant(isolated, monkeypatch):

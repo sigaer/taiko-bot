@@ -69,3 +69,33 @@ def test_service_updates_load_matching_paths_before_any_restart(publisher, monke
                  'bot-business.conf', 'wheel mounts'):
         assert calls.index(name) < reload < calls.index('restart')
     assert calls.count('restart') == 4
+
+
+@pytest.mark.parametrize('mount_changed,code_changed,active,renew', [
+    (True, False, True, True),
+    (False, True, True, True),
+    (False, False, True, False),
+    (True, True, False, False),
+])
+def test_makina_renews_only_active_changed_lease(
+    publisher, monkeypatch, tmp_path, mount_changed, code_changed, active, renew,
+):
+    from types import SimpleNamespace
+
+    calls = []
+    code = tmp_path / 'makina/catalog.py'
+    code.parent.mkdir()
+    code.touch()
+    monkeypatch.setattr(publisher, 'ROOT', tmp_path / 'runtime')
+    monkeypatch.setattr(publisher, 'install_unit', lambda name, path: code_changed and path == code)
+    monkeypatch.setattr(publisher, 'score_consumers',
+                        lambda: ['taiko-da2-makina-catalog@'] if mount_changed else [])
+    monkeypatch.setattr(publisher.sp, 'run', lambda args: SimpleNamespace(returncode=int(not active)))
+    monkeypatch.setattr(publisher, 'run', lambda *args: calls.append(args))
+    publisher.bot_units()
+    actions = [call[1:] for call in calls if 'makina' in call[-1]]
+    assert actions == ([
+        ('stop', 'taiko-da2-makina.service'),
+        ('stop', 'taiko-da2-makina-catalog@*.service'),
+        ('start', 'taiko-da2-makina.service'),
+    ] if renew else [])

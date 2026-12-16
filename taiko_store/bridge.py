@@ -131,7 +131,7 @@ def main(*, viewer_owner=None):
                 if method == "read-daily" and store.repository is not None:
                     from .daily import daily_archive
                     namespace = message.get("namespace", "v1-top20")
-                    with reading(), daily_archive(store, namespace, writable=False) as days:
+                    with reading(), daily_archive(store, namespace, writable=False, window=message.get("window")) as days:
                         response = {"version": 1, "namespace": namespace, "days": days}
                     send(response)
                     continue

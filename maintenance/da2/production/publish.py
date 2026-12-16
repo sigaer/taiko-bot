@@ -383,7 +383,17 @@ def bot_units():
     run('systemctl','enable','--now','taiko-da2-account.socket')
     makina = ROOT.parent / 'makina/catalog.py'
     if makina.exists():
-        install_unit('makina/catalog.py', makina)
+        updated = install_unit('makina/catalog.py', makina)
+        if updated or 'taiko-da2-makina-catalog@' in changed:
+            # The adapter holds one connection for its entire lifetime.
+            # Close that lease before reconnecting to the single-slot socket.
+            service = 'taiko-da2-makina.service'
+            if sp.run(['systemctl', 'is-active', '--quiet', service]).returncode == 0:
+                run('systemctl', 'stop', service)
+                try:
+                    run('systemctl', 'stop', 'taiko-da2-makina-catalog@*.service')
+                finally:
+                    run('systemctl', 'start', service)
     for service in ('taiko-da2@worker', 'taiko-da2@timer', 'taiko-da2@sync'):
         if service in changed:
             run('systemctl','restart',service)
