@@ -20,7 +20,7 @@
 
 ## 正式发布
 
-0.47.3 在空构建目录用跟踪的源码和 config/makina 的五份规则生成 wheel，保留原 sakura_command_routing。中心制品在 bot/ 内使用 runtime/lib 的 sakura_taiko_core 基线（排除字节码），仅用源码 packages/sakura-taiko-core/core/recommendation/estimator.py 替换其中同名模块。替换前文件 SHA-256 为 `48f18cb0fea5a57d430d682ff214a6bde0c9ac991532d6a959bd95bb9b4b77e5`。整包核对 release.json 后发布。共享运行库不改动。后续构建保留这项修复，直到正式 Core 依赖已包含同一实现。
+0.47.4 在空目录用跟踪的源码和 config/makina 的五份规则生成 wheel。保留 0.47.3 的 sakura_command_routing 和私有 sakura_taiko_core 0.1.1 基线，排除字节码。将同一提交下 packages/sakura-taiko-core/core/recommendation/ 的 center.py 和 estimator.py 一并放入 bot/sakura_taiko_core/recommendation/，逐文件比对，并在实际计算子进程确认 _SUPPORTS_EVIDENCE 为真。整包核对 release.json 后发布。共享运行库保持不变。后续构建保留这两个模块，直到正式 Core 依赖包含同一实现。见[普通推荐隔离对照](../../docs/recommendation-r3-first-generation.md)。
 
 [曲库适配器](production/makina/README.md)独立安装。一次性发布工具 final_assets.py 的写入模式从独立的 --source 获取两套准备好的素材。已发布曲库只作读取，日常增量由原 ESE 日更负责。离线任务要写 Git 树时使用 ese_audio_sync.temporary_checkout() 的临时目录。
 

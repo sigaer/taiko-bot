@@ -6,7 +6,7 @@ from math import isfinite
 from da2 import catalog, runtime
 from da2.score_repo import ScoreRepository
 from taiko_bot.catalog_identity import canonical_song_id
-from taiko_bot.recommendation_pilot.local_cohort_r172 import LocalCohortIndex
+from taiko_bot.recommendation_pilot.local_cohort_r172 import LocalCohortIndex, _reference
 from taiko_bot.recommendation_pilot.rating_mapping_r14 import kernel_weight
 from .acceptance import digest
 from .r3_facts import ICONS
@@ -82,13 +82,25 @@ def _achievement(source, plays, clears, fcs, dfs, icon):
     rank = ICONS.get(icon) if source == 'hiroba' else None
     if not (plays and plays > 0) and rank is None:
         return None
-    counts = (clears, fcs, dfs)
-    earned = max((i for i, n in enumerate(counts, 1) if n and n > 0), default=0)
-    if rank is not None and rank < earned:
-        return None
-    highest = earned if rank is None else rank
-    return tuple(True if highest >= i else False if rank is not None or n is not None else None
-                 for i, n in enumerate(counts, 1))
+    earned = (3 if dfs and dfs > 0 else 2 if fcs and fcs > 0 else
+              1 if clears and clears > 0 else 0)
+    if rank is not None:
+        return None if rank < earned else (rank >= 1, rank >= 2, rank >= 3)
+    return (True if earned >= 1 else False if clears is not None else None,
+            True if earned >= 2 else False if fcs is not None else None,
+            True if earned >= 3 else False if dfs is not None else None)
+
+
+def _conditioned(facts, ratings, center):
+    # _read has already resolved aliases, excluded the owner and all conflicts,
+    # and deduplicated account/chart pairs, including conflicting achievements.
+    weights = {key: kernel_weight(value, center) for key, value in ratings.items()}
+    pairs = defaultdict(list)
+    for (key, chart), fact in facts.items():
+        score = fact[0]
+        if type(score) is int and score > 0:
+            pairs[chart].append((score, weights[key]))
+    return {_identity(*chart): _reference(values) for chart, values in pairs.items()}
 
 
 def _read(keys, at, excluded, aliases, center, *, near_only):
@@ -107,7 +119,7 @@ def _read(keys, at, excluded, aliases, center, *, near_only):
         songs = {song for song, _ in keys}
         songs.update(old for old, new in aliases.items() if new in songs)
         if not members or not songs:
-            return [], {}, omissions
+            return ({} if near_only else []), {}, omissions
         cur.execute("""SELECT document_id,ordinal,song_no,level,high_score,stage_cnt,
                               clear_cnt,full_combo_cnt,dondaful_combo_cnt,hiroba_crown
                        FROM score.chart_score_compact
@@ -135,16 +147,16 @@ def _read(keys, at, excluded, aliases, center, *, near_only):
             facts[pair] = fact
     for pair in conflicts:
         facts.pop(pair, None)
-    if not near_only:
-        omissions['editedOrConflicting'] = len(conflicts)
+    if near_only:
+        return _conditioned(facts, ratings, center), {}, omissions
+    omissions['editedOrConflicting'] = len(conflicts)
     players = {k: dict(accountId=d.source_id, rating=ratings.get(k), charts=[]) for k, d in members.items()}
     totals = defaultdict(lambda: dict(played=0, clear=0, fullCombo=0, dondafulCombo=0))
     for (key, chart), (score, clear, fc, df) in facts.items():
-        if not near_only:
-            row = totals[chart]
-            row['played'] += 1
-            for name, achieved in (('clear',clear), ('fullCombo',fc), ('dondafulCombo',df)):
-                row[name] += int(achieved is True)
+        row = totals[chart]
+        row['played'] += 1
+        for name, achieved in (('clear',clear), ('fullCombo',fc), ('dondafulCombo',df)):
+            row[name] += int(achieved is True)
         if score and score > 0:
             players[key]['charts'].append(dict(canonicalChartId=_identity(*chart), score=score,
                                                clear=clear, fullCombo=fc, dondafulCombo=df))
@@ -182,8 +194,6 @@ def evidence(charts, owner, center, at, *, members=()):
     if not keys or not center or not isfinite(center):
         return 'unavailable', {}
     aliases = catalog.aliases()
-    players, _, _ = _read(keys, at, {owner, *members}, aliases, center, near_only=True)
-    index = LocalCohortIndex(players)
-    result = {cid: dict(source='local-userdata', **row) for cid, row in
-              index.conditioned_scores(owner_id=owner, rating_center=center).items()}
+    scores, _, _ = _read(keys, at, {owner, *members}, aliases, center, near_only=True)
+    result = {cid: dict(source='local-userdata', **row) for cid, row in scores.items()}
     return VERSION + '/' + digest([center, result]), result

@@ -231,6 +231,7 @@ def _build_fixture_paths(tmp_path: Path, charts: list[dict], rating_rows: list[d
         },
     )
     _write_json(song_data_path, song_rows)
+    _write_json(tmp_path / "song_data_raw.json", song_rows)
     return scoreline_path, rating_path, song_data_path
 
 

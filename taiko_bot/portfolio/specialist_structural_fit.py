@@ -26,15 +26,15 @@ def structure_reason(entry,axis):
     return d['description']
 
 
-def extend_without_constants(charts,index,ratings,observed,ambiguous,history,rows,ranks):
+def extend_without_constants(charts,index,ratings,observed,ambiguous,history,rows,ranks,*,neighbors=None):
     """Compare to nearest rated, played charts before consulting fit or performance.
 
     An unmeasured target never receives an invented native V2 demand. Precision
     retains its explicit native accuracy_power contract from the accepted round.
     """
-    lookup=defaultdict(list)
-    for peer in observed:
-        lookup[charts[peer].stars].append(peer)
+    if neighbors is None:
+        from .structure_index import StructureIndex
+        neighbors = StructureIndex(index, observed)
     tracked_axes=[axis for axis in AXES if axis in ranks]
     retrieved=defaultdict(int)
     for cid,entry in index.items():
@@ -45,14 +45,14 @@ def extend_without_constants(charts,index,ratings,observed,ambiguous,history,row
             continue
         candidates=[]
         clock=entry['timing']
-        for star in range(target.stars-1,target.stars+2):
-            for peer in lookup[star]:
-                other=index[peer]
-                if (charts[peer].family==target.family or entry['noteSignature']==other['noteSignature']
-                        or abs(clock['whole']['median2sHz']-other['timing']['whole']['median2sHz'])>2.5
-                        or not .72<=clock['activeSeconds']/other['timing']['activeSeconds']<=1.40):
-                    continue
-                candidates.append(peer)
+        for peer in neighbors.candidates(cid):
+            other=index[peer]
+            if (abs(target.stars-charts[peer].stars)>1 or charts[peer].family==target.family
+                    or entry['noteSignature']==other['noteSignature']
+                    or abs(clock['whole']['median2sHz']-other['timing']['whole']['median2sHz'])>2.5
+                    or not .72<=clock['activeSeconds']/other['timing']['activeSeconds']<=1.40):
+                continue
+            candidates.append(peer)
         for axis in tracked_axes:
             reason=structure_reason(entry,axis)
             if not reason:

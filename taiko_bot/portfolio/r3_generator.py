@@ -32,14 +32,14 @@ class Inputs:
     player: str
     observed: float
     ambiguous: set
-    deep: list
+    deep: list | None
     issues: dict
     scoring: dict = field(default_factory=dict)
     cohort_revision: str = 'unavailable'
     cohort: dict = field(default_factory=dict)
 
 
-def prepare(root, player, publication, fingerprint, current, songs, observed_at, at):
+def prepare(root, player, publication, fingerprint, current, songs, observed_at, at, *, defer=False):
     from . import r3_special
 
     if fingerprint != digest(current) or not publication or observed_at > at.timestamp():
@@ -58,12 +58,21 @@ def prepare(root, player, publication, fingerprint, current, songs, observed_at,
     profile = _v2_profile(current, songs/'constants_id_v2.csv', snapshot.charts, defaults, set(),
                           include_reached_complex=True, prepared=special_inputs)
     descriptor = player_inputs(root, player)
-    deep = [action_row(charts[a.chart_id], a) for a in generator._specialist(
-        charts, index, profile, descriptor.get('history', {}), ambiguous, all_directions=True)]
-    cohort_revision, cohort = generator._cohort(descriptor, player, songs, current, snapshot)
-    return Inputs(snapshot, current, songs, index, profile, families, rhythm, descriptor,
-                  accepted_portfolio(descriptor), player, observed_at, ambiguous, deep, issues,
-                  cohort_revision=cohort_revision, cohort=cohort)
+    data = Inputs(snapshot, current, songs, index, profile, families, rhythm, descriptor,
+                  accepted_portfolio(descriptor), player, observed_at, ambiguous, None, issues)
+    if not defer:
+        _prepare_evidence(data)
+    return data
+
+
+def _prepare_evidence(data):
+    charts = {c.chart_id: c for c in data.snapshot.charts}
+    data.deep = [action_row(charts[a.chart_id], a) for a in generator._specialist(
+        charts, data.index, data.profile, data.descriptor.get('history', {}), data.ambiguous,
+        all_directions=True)]
+    data.cohort_revision, cohort = generator._cohort(
+        data.descriptor, data.player, data.songs, data.current, data.snapshot)
+    data.cohort.update(cohort)
 
 
 def compose(data, arm='R3-M3'):
@@ -73,13 +82,23 @@ def compose(data, arm='R3-M3'):
     expand, strict = ARMS[arm]
     s = data.snapshot
     diagnostics = {}
+    special_counts = {}
+    trainings = None
+
+    def prepare_special():
+        nonlocal trainings
+        trainings = r3_special.generate(
+            s, data.current, data.songs, data.index, data.profile, data.families,
+            data.descriptor, data.ambiguous, data.deep, arm='S5' if expand else 'S0',
+            diagnostics=special_counts, reserves=arm == 'R3-M3')
+
     scores = r3_quality.generate(s, data.current, data.songs, data.index, data.profile, data.families,
                                  data.cohort, data.rhythm, data.descriptor, data.archive, data.player, data.observed,
-                                 expand=expand, strict=strict, diagnostics=diagnostics, prepared=data.scoring)
-    special_counts = {}
-    trainings = r3_special.generate(s, data.current, data.songs, data.index, data.profile, data.families,
-                                    data.descriptor, data.ambiguous, data.deep,
-                                    arm='S5' if expand else 'S0', diagnostics=special_counts, reserves=arm == 'R3-M3')
+                                 expand=expand, strict=strict, diagnostics=diagnostics, prepared=data.scoring,
+                                 prepare_evidence=(lambda: _prepare_evidence(data)) if data.deep is None else None,
+                                 prepare_special=prepare_special if data.deep is None else None)
+    if trainings is None:  # empty Publication or a replay with shared scoring inputs
+        prepare_special()
     families_by_source = special_counts.pop('qualifiedFamilies')
     diagnostics['specialist'] = dict(special_counts, uniquePersonalFamilies=len(set().union(*families_by_source.values())))
     # Freeze observations on an arm-owned
@@ -126,5 +145,5 @@ def generate(root, player, publication, fingerprint, current, songs, observed_at
     from taiko_bot.runtime.player.center.recommendation_support.score_line import published_scorelines
     with published_scorelines():
         data = prepare(root, player, publication, fingerprint, current, songs, observed_at,
-                       as_of or datetime.now(timezone.utc))
+                       as_of or datetime.now(timezone.utc), defer=True)
         return compose(data)

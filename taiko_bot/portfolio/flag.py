@@ -119,10 +119,11 @@ def _core_row(chart, metadata, profile, target_key, today):
                                                             requested_target_key=target_key, reaches_by_target=reaches)
 
 
-def prepare(snapshot, *, records, songs_dir):
+def prepare(snapshot, *, records, songs_dir, profile=None):
     """Offline precomputation for this Publication and catalog only."""
     as_of = datetime.fromisoformat(snapshot.as_of)
-    profile = _profile(records, songs_dir, as_of.date())
+    if profile is None:
+        profile = _profile(records, songs_dir, as_of.date())
     results = {}
     for chart in snapshot.charts:
         step = next_flag(chart.record)

@@ -374,6 +374,12 @@ def _dimension_overflow_slacks(profile: UserProfile, required_dims: Dict[str, fl
     slack = TARGET_SCORE_SINGLE_DIM_OVERFLOW_SLACK if len(active) == 1 else -TARGET_SCORE_MULTIDIM_OVERFLOW_PENALTY
     return dict.fromkeys(active, slack)
 
+def _single_dim_overflow_slack(profile: UserProfile, required_dims: Dict[str, float], dim: str) -> float:
+    """Single-dimension query exported by the Bot's offline prediction adapters."""
+    if dim not in TARGET_SCORE_MULTIDIM_DIMS:
+        return 0.0
+    return _dimension_overflow_slacks(profile, required_dims).get(dim, 0.0)
+
 def _exceeds_target_score_dim_limits(profile: UserProfile, required_dims: Dict[str, float]) -> bool:
     slacks = _dimension_overflow_slacks(profile, required_dims)
     for dim in TARGET_SCORE_DIM_KEYS:
@@ -423,17 +429,22 @@ def _excess_dim_norm(profile: UserProfile, required_dims: Dict[str, float], dim:
 
 def _score_target_capacity_pressure_penalty(profile: UserProfile, required_dims: Dict[str, float]) -> float:
     penalty = 0.0
+    usage = {dim: _required_capacity_usage_ratio(profile, required_dims, dim) for dim in TARGET_SCORE_EDGE_STARTS}
     for dim, start in TARGET_SCORE_EDGE_STARTS.items():
-        usage_ratio = _required_capacity_usage_ratio(profile, required_dims, dim)
+        usage_ratio = usage[dim]
         edge_norm = _clamp((usage_ratio - start) / max(0.01, TARGET_SCORE_EDGE_WIDTH), 0.0, 1.5)
         penalty += edge_norm * _safe_float(TARGET_SCORE_EDGE_WEIGHTS.get(dim), 0.0)
     penalty = _clamp(penalty, 0.0, TARGET_SCORE_EDGE_MAX_PENALTY)
-    return penalty + _score_target_pair_pressure_penalty(profile, required_dims)
+    return penalty + _pair_pressure_from_usage(usage)
 
 def _score_target_pair_pressure_penalty(profile: UserProfile, required_dims: Dict[str, float]) -> float:
+    return _pair_pressure_from_usage({dim: _required_capacity_usage_ratio(profile, required_dims, dim)
+                                      for dim in TARGET_SCORE_MULTIDIM_DIMS})
+
+def _pair_pressure_from_usage(usage: Dict[str, float]) -> float:
     norms: List[float] = []
     for dim in TARGET_SCORE_MULTIDIM_DIMS:
-        usage_ratio = _required_capacity_usage_ratio(profile, required_dims, dim)
+        usage_ratio = usage[dim]
         norm = _clamp((usage_ratio - TARGET_SCORE_MULTIDIM_START) / max(0.01, TARGET_SCORE_MULTIDIM_WIDTH), 0.0, 1.0)
         if norm >= TARGET_SCORE_MULTIDIM_MIN_NORM:
             norms.append(norm)

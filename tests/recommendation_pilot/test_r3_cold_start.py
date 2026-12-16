@@ -58,7 +58,11 @@ class PublicStartup(unittest.TestCase):
             self.assertFalse(calculation_worker.warm_public(self.root, self.songs))
             submit.assert_not_called()
             selected.return_value = policy.R3
-            calculation_worker.warm_public(self.root, self.songs)
+            with patch('taiko_bot.portfolio.inputs.shelf') as shelf, \
+                    patch('taiko_bot.portfolio.sheet_image.warm_templates') as warm:
+                calculation_worker.warm_public(self.root, self.songs)
+                shelf.assert_called_once_with(self.songs, policy.R3)
+                warm.assert_called_once_with()
             submit.assert_called_once_with(dict(root=str(self.root), songs=str(self.songs),
                                                 policy=policy.R3, public_only=True), timeout=60)
 

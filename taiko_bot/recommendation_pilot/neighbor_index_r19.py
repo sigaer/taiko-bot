@@ -29,11 +29,13 @@ class NeighborIndex:
             self.names = [name for name, _ in self.scale]
             self.widths = np.array([width for _, width in self.scale], dtype=np.float64)
             self.ordered = self._prepare_order()
+            self.complete = self.valid.all()
+            self.counts = self.valid.sum(axis=0)
 
     def _prepare_order(self):
         """Integer keys that reproduce the original sort and family deduplication in numpy.
 
-        rank is each row's place in a stable sort by canonicalChartId, so equal ids keep
+        by_id is the stable ordering by canonicalChartId, so equal ids keep
         row order exactly as the original stable list sort does. Equal family ids (by
         hash and ==, as the original seen-set compares them) share one code.
         """
@@ -42,8 +44,7 @@ class NeighborIndex:
             by_id = sorted(range(len(ids)), key=ids.__getitem__)
         except TypeError:  # ids that do not compare: keep the original sort, which decides per pair
             return False
-        self.rank = np.empty(len(ids), dtype=np.int64)
-        self.rank[by_id] = np.arange(len(ids), dtype=np.int64)
+        self.by_id = np.asarray(by_id, dtype=np.intp)
         self.family_codes = {}
         self.family = np.array([self.family_codes.setdefault(row['familyId'], len(self.family_codes))
                                 for row, _ in self.rows], dtype=np.int64)
@@ -97,20 +98,31 @@ class NeighborIndex:
         code = self.family_codes.get(family)
         if code is not None:
             eligible &= self.family != code
-        rows = np.flatnonzero(eligible)
+        rows = self.by_id[eligible[self.by_id]]
         if not len(rows):
             return []
         near = distances[rows]
         if np.isnan(near).any():  # NaN has no place in the original comparison sort; let it decide
             return None
-        rows = rows[np.lexsort((self.rank[rows], near))]
-        _, first = np.unique(self.family[rows], return_index=True)
-        first.sort()
-        chosen = rows[first[:want]]
+        rows = rows[np.argsort(near, kind="stable")]
+        if len(self.family_codes) == len(self.rows):
+            chosen = rows[:want]
+        else:
+            # Python dict preserves the first occurrence. Stop as soon as all
+            # requested distinct families are known, even for very large fits.
+            chosen = self._distinct(rows, want)
         if not explain:
             return [(d, self.rows[i][0]) for d, i in zip(distances[chosen].tolist(), chosen.tolist())]
         return [(distance, self.rows[i][0], diffs) for distance, i, diffs
                 in zip(distances[chosen].tolist(), chosen.tolist(), self._explain_many(values, chosen))]
+
+    def _distinct(self, rows, want):
+        first = {}
+        for i in rows.tolist():
+            first.setdefault(self.rows[i][0]['familyId'], i)
+            if len(first) == want:
+                break
+        return np.fromiter(first.values(), dtype=np.intp)[:want]
 
     def _explain_many(self, values, chosen):
         """_explain for every chosen row at once, with the same values and the same stable order.
@@ -148,13 +160,20 @@ class NeighborIndex:
         if not used:
             return np.full(len(self.rows), np.nan), np.zeros(len(self.rows), dtype=np.int64)
         left = np.array([values[i] for i in used], dtype=np.float64)
-        valid = self.valid[used]
+        all_features = len(used) == len(values)
+        valid = self.valid if all_features else self.valid[used]
+        columns = self.columns if all_features else self.columns[used]
+        widths = self.widths if all_features else self.widths[used]
         with np.errstate(over='ignore', under='ignore', invalid='ignore', divide='ignore'):
-            diff = np.abs(left[:, None] - self.columns[used]) / self.widths[used][:, None]
-            # cumsum adds one feature at a time in feature order, exactly like the original
-            # per-feature loop; a sum() reduction could pair terms and move tie distances.
-            total = np.cumsum(np.where(valid, diff * diff, 0.0), axis=0)[-1]
-            count = valid.sum(axis=0)
+            diff = left[:, None] - columns
+            np.abs(diff, out=diff)
+            diff /= widths[:, None]
+            diff *= diff
+            if not self.complete:
+                diff[~valid] = 0.0
+            # Ordered accumulation preserves ties without a second full matrix.
+            total = np.cumsum(diff, axis=0, out=diff)[-1]
+            count = self.counts if all_features else valid.sum(axis=0)
             return np.sqrt(total / count), count
 
     def _distances(self, values, family):

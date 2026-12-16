@@ -110,8 +110,12 @@ class ResidualCalibration:
             source='inner grouped OOF only; no external validation/final holdout labels',
             notSuccessProbability=True)
 
-    def apply(self, target):
-        near = self.error_index.nearest(target, 24)
+    def apply(self, target, *, explain=True):
+        if explain:
+            near = self.error_index.nearest(target, 24)
+        else:
+            # R3 consumes the two identities for residuals, then discards matches.
+            near = [(d, r, None) for d, r in self.error_index.nearest_rows(target, 24)]
         families = len(near)
         base = dict(status='unknown', familyCount=families, selectedMode=self.mode,
             correctedPB=None, interval=None, medianAbsoluteNormalizedError=None,

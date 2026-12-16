@@ -124,6 +124,28 @@ def index(path):
     return header, {row["id"]: row for row in rows}
 
 
+def rhythm_bindings(path):
+    """Read just the seed fields used to validate the active index's rhythm evidence."""
+    with session("compute", readonly=True) as cur:
+        kind, _, count = _version(cur, path)
+        if kind != "index":
+            raise ValueError("incorrect input kind")
+        cur.execute("""
+            SELECT CASE WHEN ordinal=0 THEN attributes END,
+                   x.id, x."sourceHash", x.course, x.stars, x.notes
+              FROM compute.input_row,
+                   LATERAL jsonb_to_record(attributes) AS x(
+                       id jsonb, "sourceHash" jsonb, course jsonb, stars jsonb, notes jsonb)
+             WHERE run_id=%s AND locator=%s ORDER BY ordinal
+        """, (run_id(), _locator(path)))
+        if not count or cur.rowcount != count:
+            raise ValueError("incomplete compute revision")
+        header = cur.fetchone()[0]
+        rows = {cid: dict(sourceHash=source, course=course, stars=stars, notes=notes)
+                for _, cid, source, course, stars, notes in cur}
+    return header, rows
+
+
 def sequences(path):
     if run_id():
         yield from _read(path, "sequence")

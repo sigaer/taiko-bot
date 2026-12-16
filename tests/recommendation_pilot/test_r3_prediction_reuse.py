@@ -79,6 +79,17 @@ class PredictionReuse(unittest.TestCase):
             self.assertEqual(ratio.call_count, len(dims))
         self.assertTrue(core._dims_within_capacity(profile, None, {}))
 
+    def test_offline_adapters_query_the_same_overflow_policy(self):
+        from taiko_bot.offline import score_estimator, target_recommend
+        dims = center.TARGET_SCORE_MULTIDIM_DIMS
+        profile = SimpleNamespace(user_dim_capacity=dict.fromkeys(dims, 100.))
+        for required in ({}, {dims[0]: 120.}, dict.fromkeys(dims, 120.)):
+            slacks = center._dimension_overflow_slacks(profile, required)
+            for key in (*dims, 'accuracy_power'):
+                for adapter_module in (score_estimator, target_recommend):
+                    self.assertEqual(adapter_module._single_dim_overflow_slack(profile, required, key),
+                                     slacks.get(key, 0.))
+
     def test_quantiles_preserve_missing_values_ties_and_default(self):
         pairs = core._weighted_pairs([None, 1., 2., 3., 2., float('nan')], [9, 0, 1, 2, 1, 4])
         self.assertEqual(core._quantile_from_pairs(pairs, .5, default=-1.), 2.)

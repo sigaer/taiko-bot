@@ -31,11 +31,11 @@ def structure_distance(target,other,axis):
     return max(deltas),median(deltas)
 
 
-def references(cid,axis,charts,structures,ratings,observed):
+def references(cid,axis,charts,structures,ratings,observed,*,neighbors=None):
     target=structures[cid]
     rating=ratings[cid]
     distances=[]
-    for other,counts in observed.items():
+    for other in (neighbors.candidates(cid) if neighbors else observed):
         if charts[cid].family==charts[other].family or target['noteSignature']==structures[other]['noteSignature']:
             continue
         model=ratings[other]

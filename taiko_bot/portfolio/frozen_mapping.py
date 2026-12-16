@@ -52,9 +52,11 @@ class FrozenMapping(Mapping):
 def freeze(value):
     if value is None or type(value) in (str, int, float, bool):
         return value
+    if type(value) is dict:
+        return FrozenMapping(value)
     if isinstance(value, FrozenMapping):
         return value
-    if type(value) is dict or isinstance(value, Mapping):
+    if isinstance(value, Mapping):
         return FrozenMapping(value)
     if isinstance(value, (list, tuple)):
         return tuple(freeze(v) for v in value)

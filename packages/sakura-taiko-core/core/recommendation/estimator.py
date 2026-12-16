@@ -367,8 +367,9 @@ def _chart_evidence_score_cap(evidence: List[Tuple[HistorySample, float]], level
     if len(evidence) < CHART_EVIDENCE_MIN_SCORE_CAP_SAMPLES:
         return DifficultyBandCap(1.0, 1.0, len(evidence), False)
     weights = _chart_evidence_weights(evidence, level)
-    stable_ratio = clamp(_weighted_quantile((sample.score_ratio for sample, _ in evidence), weights, STABLE_CHART_SCORE_CAP_QUANTILE, default=1.0) + STABLE_CHART_SCORE_CAP_SLACK, MIN_CAP_RATIO, 1.0)
-    pb_ratio = clamp(_weighted_quantile((sample.score_ratio for sample, _ in evidence), weights, PB_CHART_SCORE_CAP_QUANTILE, default=stable_ratio) + PB_CHART_SCORE_CAP_SLACK, stable_ratio, 1.0)
+    score_ratio = _weighted_pairs((sample.score_ratio for sample, _ in evidence), weights)
+    stable_ratio = clamp(_quantile_from_pairs(score_ratio, STABLE_CHART_SCORE_CAP_QUANTILE, default=1.0) + STABLE_CHART_SCORE_CAP_SLACK, MIN_CAP_RATIO, 1.0)
+    pb_ratio = clamp(_quantile_from_pairs(score_ratio, PB_CHART_SCORE_CAP_QUANTILE, default=stable_ratio) + PB_CHART_SCORE_CAP_SLACK, stable_ratio, 1.0)
     return DifficultyBandCap(stable_ratio, pb_ratio, len(evidence), True)
 
 def _roll_speed_from_chart_evidence(evidence: List[Tuple[HistorySample, float]], pool_samples: List[HistorySample], level: int, quantile: float) -> float:
@@ -390,10 +391,12 @@ def _build_precision_evidence_profile(evidence: List[Tuple[HistorySample, float]
         return PrecisionEvidenceProfile(stable_accuracy_cap=PRECISION_ACCURACY_CAP_MAX, pb_accuracy_cap=PRECISION_ACCURACY_CAP_MAX, stable_accuracy_power_cap=PRECISION_ACCURACY_POWER_CAP_MAX, pb_accuracy_power_cap=PRECISION_ACCURACY_POWER_CAP_MAX, sample_count=0, has_evidence=False)
     samples = [sample for sample, _ in evidence]
     weights = _precision_evidence_weights(evidence, level)
-    stable_accuracy_cap = clamp(_weighted_quantile((sample.accuracy_rate for sample in samples), weights, STABLE_ACCURACY_CAP_QUANTILE, default=PRECISION_ACCURACY_CAP_MAX) + STABLE_ACCURACY_CAP_SLACK, 0.0, PRECISION_ACCURACY_CAP_MAX)
-    pb_accuracy_cap = clamp(_weighted_quantile((sample.accuracy_rate for sample in samples), weights, PB_ACCURACY_CAP_QUANTILE, default=stable_accuracy_cap) + PB_ACCURACY_CAP_SLACK, stable_accuracy_cap, PRECISION_ACCURACY_CAP_MAX)
-    stable_accuracy_power_cap = clamp(_weighted_quantile((sample.accuracy_power for sample in samples), weights, STABLE_ACCURACY_POWER_CAP_QUANTILE, default=PRECISION_ACCURACY_POWER_CAP_MAX) + STABLE_ACCURACY_POWER_CAP_SLACK, 0.0, PRECISION_ACCURACY_POWER_CAP_MAX)
-    pb_accuracy_power_cap = clamp(_weighted_quantile((sample.accuracy_power for sample in samples), weights, PB_ACCURACY_POWER_CAP_QUANTILE, default=stable_accuracy_power_cap) + PB_ACCURACY_POWER_CAP_SLACK, stable_accuracy_power_cap, PRECISION_ACCURACY_POWER_CAP_MAX)
+    accuracy_power = _weighted_pairs((sample.accuracy_power for sample in samples), weights)
+    accuracy_rate = _weighted_pairs((sample.accuracy_rate for sample in samples), weights)
+    stable_accuracy_cap = clamp(_quantile_from_pairs(accuracy_rate, STABLE_ACCURACY_CAP_QUANTILE, default=PRECISION_ACCURACY_CAP_MAX) + STABLE_ACCURACY_CAP_SLACK, 0.0, PRECISION_ACCURACY_CAP_MAX)
+    pb_accuracy_cap = clamp(_quantile_from_pairs(accuracy_rate, PB_ACCURACY_CAP_QUANTILE, default=stable_accuracy_cap) + PB_ACCURACY_CAP_SLACK, stable_accuracy_cap, PRECISION_ACCURACY_CAP_MAX)
+    stable_accuracy_power_cap = clamp(_quantile_from_pairs(accuracy_power, STABLE_ACCURACY_POWER_CAP_QUANTILE, default=PRECISION_ACCURACY_POWER_CAP_MAX) + STABLE_ACCURACY_POWER_CAP_SLACK, 0.0, PRECISION_ACCURACY_POWER_CAP_MAX)
+    pb_accuracy_power_cap = clamp(_quantile_from_pairs(accuracy_power, PB_ACCURACY_POWER_CAP_QUANTILE, default=stable_accuracy_power_cap) + PB_ACCURACY_POWER_CAP_SLACK, stable_accuracy_power_cap, PRECISION_ACCURACY_POWER_CAP_MAX)
     return PrecisionEvidenceProfile(stable_accuracy_cap=stable_accuracy_cap, pb_accuracy_cap=pb_accuracy_cap, stable_accuracy_power_cap=stable_accuracy_power_cap, pb_accuracy_power_cap=pb_accuracy_power_cap, sample_count=len(samples), has_evidence=True)
 
 def _sigmoid_margin(value: float, width: float) -> float:

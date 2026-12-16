@@ -399,6 +399,17 @@ def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
     return y + height
 
 
+def warm_templates():
+    assets = ROOT / 'assets'
+    display = assets / 'fonts/FZPW_GBK.ttf'
+    # Resolve versioned font coverage once, without a player name or goal.
+    for font in (_font(28, True), _font(28), _load_font(display, 72, 0, _file_version(display))):
+        _width('推荐歌曲', font)
+    _pattern(assets, 'original-bg', (WIDTH, HEADER), '#FF7A33')
+    for module, tile in MODULE_TILES.items():
+        _pattern(assets, tile, (PANEL_WIDTH - 2 * EDGE, BAND - EDGE), MODULE_COLORS[module])
+
+
 def render_image(sheet, *, assets=None):
     assets = ROOT / 'assets' if assets is None else assets
     footer = FOOTER

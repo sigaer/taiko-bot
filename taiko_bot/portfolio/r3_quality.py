@@ -13,23 +13,29 @@ from .scoring_policy import offline_roll_policy
 
 
 def generate(snapshot, current, songs, index, profile, families, cohort, rhythm, descriptor,
-             archive, player, observed_at, *, expand=True, strict=True, diagnostics=None, prepared=None):
+             archive, player, observed_at, *, expand=True, strict=True, diagnostics=None, prepared=None,
+             prepare_evidence=None, prepare_special=None):
     if diagnostics is None:
         diagnostics = {}
     diagnostics.update({module: dict(evaluable=0, admitted=0, excluded={}) for module in ('pb','flag','crown')})
     if not current['songs']:
+        if prepare_evidence:
+            prepare_evidence()
         return []
     with offline_roll_policy():
         return _generate(snapshot, current, songs, index, profile, families, cohort, rhythm, descriptor,
                          archive, player, observed_at, expand=expand, strict=strict, diagnostics=diagnostics,
-                         cache={} if prepared is None else prepared)
+                         cache={} if prepared is None else prepared, prepare_evidence=prepare_evidence,
+                         prepare_special=prepare_special)
 
 
 def _generate(snapshot, current, songs, index, profile, families, cohort, rhythm, descriptor,
-              archive, player, observed_at, *, expand, strict, diagnostics, cache):
+              archive, player, observed_at, *, expand, strict, diagnostics, cache, prepare_evidence, prepare_special):
     as_of = datetime.fromisoformat(snapshot.as_of)
     cutoff = datetime.fromtimestamp(observed_at, timezone.utc)
     if cutoff > as_of:
+        if prepare_evidence:
+            prepare_evidence()
         return []
     source = (current.get('_meta') or {}).get('source')
     scope = (player, observed_at, id(current), id(index), id(profile), id(families), id(rhythm),
@@ -39,7 +45,7 @@ def _generate(snapshot, current, songs, index, profile, families, cohort, rhythm
     if not cache:
         cache.update(snapshot=snapshot, scope=scope, cohort=cohort,
                      inputs=_prepare(snapshot, current, songs, index, profile, families, cohort, rhythm,
-                                     descriptor, archive, player, cutoff))
+                                     descriptor, archive, player, cutoff, prepare_evidence, prepare_special))
     played, sources, scored, charts, original, retained, crown_material = cache['inputs']
     pbs, flags = {}, {}
     # A retained historical target cannot displace a currently qualified fresh action.
@@ -118,21 +124,32 @@ def _generate(snapshot, current, songs, index, profile, families, cohort, rhythm
 
 
 def _prepare(snapshot, current, songs, index, profile, families, cohort, rhythm, descriptor,
-             archive, player, cutoff):
+             archive, player, cutoff, prepare_evidence=None, prepare_special=None):
     from .achievement_p2 import prepare as prepare_crowns
     played = replace(snapshot, charts=[c for c in snapshot.charts if c.record])
     catalog = scores.metadata(songs)
     sources = {c.chart_id: scores.bound_metadata(c, index[c.chart_id], catalog) for c in played.charts}
+    # These inputs depend on the original Publication only. Build them while
+    # the children calibrate, before consulting the final per-chart decisions.
+    crowns = flag_profile = None
+
+    def prepare_targets():
+        nonlocal crowns, flag_profile
+        crowns = prepare_crowns(played, records=current['songs'], songs_dir=songs, feedback={})
+        flag_profile = flag._profile(current['songs'], songs, datetime.fromisoformat(snapshot.as_of).date())
+        if prepare_special:
+            prepare_special()
+
     scored = score_charts(played, current, songs, families, cohort, rhythm,
-                          descriptor.get('reviewedFamilies', []), cutoff)
+                          descriptor.get('reviewedFamilies', []), cutoff, prepare=prepare_evidence,
+                          prepare_targets=prepare_targets)
     axes, ratings, _, v2 = profile
     fit = flag_fit.prepare(scored, axes=axes, ratings=ratings, rating_v2=v2['ratingV2'], structures=index)
-    old_flags = flag.prepare(scored, records=current['songs'], songs_dir=songs)
+    old_flags = flag.prepare(scored, records=current['songs'], songs_dir=songs, profile=flag_profile)
     scored = replace(scored, context=dict(flag_rows=old_flags, flag_fit=fit))
     original = (*pb.generate(scored).candidates, *flag.generate(scored).candidates)
     retained = accepted_scores.protect(scored, player, archive, original)
     charts = {c.chart_id:c for c in scored.charts}
-    crowns = prepare_crowns(played, records=current['songs'], songs_dir=songs, feedback={})
     return played, sources, scored, charts, original, retained, crowns
 
 

@@ -147,5 +147,13 @@ def warm_public(root, songs):
     from . import policy
     if 'TAIKO_DA2_RUN_ID' not in os.environ or policy.selected() != policy.R3:
         return False
-    return _worker.calculate(dict(root=str(root), songs=str(songs),
-                                  policy=policy.R3, public_only=True), timeout=60)
+    ready = _worker.calculate(dict(root=str(root), songs=str(songs),
+                                   policy=policy.R3, public_only=True), timeout=60)
+    if ready:
+        # The shelf and sheet templates are consumed by the Bot, outside the
+        # calculation subprocess. Both caches are keyed by public revisions.
+        from .inputs import shelf
+        from .sheet_image import warm_templates
+        shelf(Path(songs), policy.R3)
+        warm_templates()
+    return ready
