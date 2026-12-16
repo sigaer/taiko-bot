@@ -367,7 +367,7 @@ async def bind_hiroba_handle(event: MessageEvent, match=RegexMatched()):
         event,
         f"{bind_mode_text}\n{reply_msg}\n"
         + ("已完成 Hiroba 同步（默认仅鬼/里）。" if synced_count == len(synced_ids)
-           else f"Hiroba 账号已绑定，已同步 {synced_count}/{len(synced_ids)} 个账号。可切换到失败账号后发送“更新hiroba”重试。"),
+           else f"Hiroba 账号已绑定，已同步 {synced_count}/{len(synced_ids)} 个账号。{getattr(result, 'sync_error', '')}可切换到失败账号后发送“更新hiroba”重试。"),
         quick_actions=True,
     )
 

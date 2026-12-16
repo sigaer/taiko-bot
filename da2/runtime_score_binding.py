@@ -116,6 +116,10 @@ def fetch(token_hash):
         if not tokens.peek_hiroba_sync_cooldown(identity):
             try:
                 data, notify = hiroba.fetch(identity, credentials)
+            except hiroba.IncompleteScores:
+                raise tokens.PublicScoreTokenError(
+                    502, "update_failed", str(hiroba.IncompleteScores(first=doc is None))
+                ) from None
             except Exception:
                 if not doc:
                     raise tokens.PublicScoreTokenError(502, "update_failed", "拉取 Hiroba 成绩失败，请稍后重试。") from None

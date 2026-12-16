@@ -134,6 +134,11 @@ def update(actor, body, *, cache_root=None):
             data, notify = wahlap.fetch_for_bot(sid), None
         else:
             data, notify = hiroba.fetch(sid, (email, password))
+    except hiroba.IncompleteScores:
+        if cache_root is not None:
+            with runtime.session("score") as cur:
+                _finish(cur, op)
+        raise Denied(502, str(hiroba.IncompleteScores(first=baseline is None))) from None
     except Exception:
         raise Denied(502, '上游成绩拉取失败，原成绩已保留。') from None
 
@@ -228,10 +233,13 @@ def account_sync(actor, request, *, replay):
     try:
         saved = credentials(actor, "hiroba_sync", sid)
         data, notify = hiroba.fetch(sid, saved)
-    except Exception:
+    except Exception as error:
+        message = (str(hiroba.IncompleteScores(first=baseline is None))
+                   if isinstance(error, hiroba.IncompleteScores)
+                   else "Hiroba 拉取失败，请检查公开设置或已保存的登录凭据。")
         with runtime.session("score") as cur:
             return complete(cur, service.failed_result(ids, service.AccountSyncError(
-                502, "hiroba_sync_failed", "Hiroba 拉取失败，请检查公开设置或已保存的登录凭据。")))
+                502, "hiroba_sync_failed", message)))
     with store.exclusive():
         cur = repo.cursor
         store.authorize = lambda: prove(cur)

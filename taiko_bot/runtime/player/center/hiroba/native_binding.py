@@ -19,6 +19,7 @@ from ..update_comparison import capture_previous_userdata
 
 from .private_credentials import run_private_credentials
 
+from .completeness import IncompleteScores
 from .credentials import decrypt_password
 
 def log_hiroba_failure(operation, error):
@@ -51,6 +52,7 @@ class NativeHirobaCredentialUnavailable(NativeHirobaUnavailable):
 class NativeHirobaBinding:
     taiko_ids: tuple[str, ...]
     entry: dict
+    sync_error: str = ""
 
 def _principal(value):
     if not isinstance(value, str) or value != value.strip():
@@ -200,7 +202,7 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
         if connection is not None:
             try: connection.rollback()
             except Exception: pass
-        if isinstance(error, (NativeHirobaDenied, NativeHirobaCredentialUnavailable)):
+        if isinstance(error, (NativeHirobaDenied, NativeHirobaCredentialUnavailable, IncompleteScores)):
             raise
         raise NativeHirobaUnavailable() from None
     finally:

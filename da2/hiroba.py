@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 
+from taiko_bot.runtime.player.center.hiroba.completeness import IncompleteScores
+
 from . import runtime
 from .ops.hiroba_vault import transform
 from .runtime_score_binding import _lock
@@ -179,11 +181,14 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
         nonlocal route
         route = "public_after_otp"
 
-    if sync is None:
-        sync_bound_hiroba_userdata(identity, email=email, password=password, progress=progress,
-                                   publish=publish, on_otp=public_after_otp)
-    else:
-        sync(identity, email=email, password=password, progress=progress, publish=publish)
+    try:
+        if sync is None:
+            sync_bound_hiroba_userdata(identity, email=email, password=password, progress=progress,
+                                       publish=publish, on_otp=public_after_otp)
+        else:
+            sync(identity, email=email, password=password, progress=progress, publish=publish)
+    except IncompleteScores:
+        raise IncompleteScores(first=digest is None) from None
     if not committed:
         raise NativeHirobaUnavailable()
     message = "Hiroba 更新成功！"

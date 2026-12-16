@@ -371,6 +371,18 @@ def _is_login_page_response(resp: requests.Response) -> bool:
     path = urlparse(resp.url).path or ""
     return path.endswith("/login.php")
 
+def _check_score_response(response, endpoint, params):
+    # The parser supplies the requested keys itself. A redirect must not
+    # silently substitute another genre, card, song or difficulty.
+    url = urlparse(response.url)
+    query = parse_qs(url.query)
+    if not url.path.endswith("/" + endpoint) or any(
+        query.get(key) != [str(params[key])]
+        for key in ("genre", "taiko_no", "song_no", "level") if key in params
+    ):
+        raise HirobaError("Unexpected score response")
+
+
 class HirobaClient:
     def __init__(self, token: Optional[str] = None, *, timeout: int = 30):
         if "TAIKO_DA2_RUN_ID" in os.environ:
@@ -631,6 +643,7 @@ class HirobaClient:
         resp.raise_for_status()
         if _is_login_page_response(resp):
             raise HirobaSessionExpiredError("Not logged in to Donder Hiroba")
+        _check_score_response(resp, "score_list.php", params)
         return resp.text
 
     def fetch_public_score_list(self, taiko_no: str, genre: int) -> str:
@@ -663,6 +676,7 @@ class HirobaClient:
             raise HirobaSessionExpiredError(
                 "Donder Hiroba session expired before reading score_detail.php"
             )
+        _check_score_response(resp, "score_detail.php", params)
         return resp.text
 
     def fetch_public_score_detail(self, taiko_no: str, song_no: str, level: int) -> str:

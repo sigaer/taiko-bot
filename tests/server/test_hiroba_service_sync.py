@@ -97,7 +97,7 @@ def test_sync_public_hiroba_userdata_releases_cooldown_on_failure(monkeypatch):
         lambda _html: {},
     )
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(HirobaError, match="部分成绩读取失败"):
         sync_public_hiroba_userdata("123456789012")
 
     assert released == ["123456789012"]
@@ -152,3 +152,42 @@ def test_public_profile_mismatch_never_reserves_or_writes(monkeypatch):
     monkeypatch.setattr(sync, "acquire_hiroba_sync_slot", lambda card: pytest.fail("wrong card"))
     with pytest.raises(HirobaError, match="does not match"):
         sync_public_hiroba_userdata("123456789012", publish=lambda *a, **k: pytest.fail("wrong card"))
+
+
+def test_invalid_detail_and_wrong_chart_are_retried(monkeypatch):
+    from taiko_bot.runtime.player.center.hiroba import sync
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(sync.time, "sleep", lambda _: None)
+    status = '<div class="scoreDetailStatus"><img class="crown" src="crown_large_2_640.png"></div>'
+    pages = iter([status, status + '<div class="high_score">--</div>',
+                  status + '<div class="high_score">0点</div>'])
+    client = SimpleNamespace(fetch_score_detail=lambda *args: next(pages))
+    fetch = lambda: sync._fetch_score_detail_with_retry(
+        lambda reset: client, ("10", 5), started_at=None, request_delay=0)
+    assert fetch()[0].score == 0
+    client.fetch_score_detail = lambda *args: status + '<div class="high_score">0点</div>'
+    monkeypatch.setattr(sync, "parse_score_detail", lambda *args: sync.HirobaScoreDetail("10", 4))
+    with pytest.raises(sync.IncompleteScores):
+        fetch()
+
+
+def test_incomplete_genre_cannot_look_like_unplayed_catalogue():
+    from taiko_bot.runtime.player.center.hiroba.completeness import checked_list, IncompleteScores
+    from test_hiroba_parser_crowns import SCORE_LIST_HTML
+
+    for page in ("<html></html>", "非公開のため閲覧できません" + SCORE_LIST_HTML,
+                 SCORE_LIST_HTML.replace("song_no=100&level=4", "level=4"),
+                 SCORE_LIST_HTML.replace("genre=6", "genre=7")):
+        with pytest.raises(IncompleteScores):
+            checked_list(page, 6)
+
+
+def test_detail_redirect_cannot_supply_another_chart():
+    from types import SimpleNamespace
+    from taiko_bot.runtime.player.center.hiroba.client import _check_score_response
+
+    response = SimpleNamespace(url="https://example.invalid/score_detail.php?song_no=12&level=4")
+    _check_score_response(response, "score_detail.php", {"song_no": "12", "level": 4})
+    with pytest.raises(HirobaError):
+        _check_score_response(response, "score_detail.php", {"song_no": "12", "level": 5})

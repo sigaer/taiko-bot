@@ -573,7 +573,7 @@ def test_hiroba_writer_concurrent_admission(isolated):
         taiko_no=ID,
         profile=sync.HirobaProfile(ID),
         achievement={},
-        genre_pages=[],
+        genre_pages=[{} for _ in sync.GENRES],
         started_at=None,
         get_detail_client=forbid,
         levels=None,
@@ -1051,3 +1051,124 @@ def test_first_sync_distinguishes_empty_inventory_from_deleted_or_historical_sco
                     (run, empty))
         assert blocked(cur, empty)
         conn.rollback()
+
+
+def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
+    from collections import Counter
+    from da2.db import laboratory
+    from da2 import hiroba
+    from taiko_bot.runtime.player.center.hiroba import sync, cooldown
+    from taiko_store import PublicationStore
+
+    card = "100000008881"
+    monkeypatch.setenv("TAIKO_MAKINA_STATE", str(isolated.parent / "proofs"))
+    calls = Counter()
+    route = "personal"
+    fault = "timeout"
+    count = 631
+    points = 0
+
+    class Upstream:
+        token = "synthetic"
+        timeout = 1
+
+        def __init__(self, **kwargs):
+            pass
+
+        def login(self, *args, **kwargs):
+            if route == "otp":
+                raise sync.HirobaOtpRequired()
+
+        def update_score(self):
+            assert route == "personal"
+
+        def fetch_mypage(self, *args):
+            return f'<div id="mydon_area"><div class="detail"><p>{card}</p></div></div>'
+
+        fetch_public_profile = fetch_mypage
+
+        def fetch_public_score_list(self, identity, genre):
+            assert identity == card
+            return self.fetch_score_list(genre)
+
+        def fetch_score_list(self, genre):
+            calls[genre] += 1
+            if genre == 3 and fault == "list":
+                return ""
+            crown = "played_2" if count else "none"
+            return "".join(
+                f'<li class="contentBox"><span class="songName">QA</span><div class="buttonList">'
+                f'<a href="score_detail.php?song_no={i}&level=4&genre={genre}">'
+                f'<img class="crown" src="crown_button_{crown}_640.png"></a></div></li>'
+                for i in range(genre, (count or 8) + 1, 8)
+            )
+
+        def fetch_score_detail(self, song, level, **kwargs):
+            assert bool(kwargs.get("other")) == (route != "personal")
+            calls[song] += 1
+            if song == "1":
+                if fault == "timeout" or (fault == "recover" and calls[song] == 1):
+                    raise TimeoutError()
+                if fault == "empty":
+                    return '<div id="content">指定されたページは存在しません</div>'
+                if fault == "invalid":
+                    return "<html>service unavailable</html>"
+            return ('<div class="scoreDetailStatus"><img class="crown" src="crown_large_2_640.png"></div>'
+                    f'<div class="high_score">{points if song == "1" else 800000}点</div>')
+
+    monkeypatch.setattr(sync, "HirobaClient", Upstream)
+    monkeypatch.setattr(sync, "login_hiroba_service_client", Upstream)
+    monkeypatch.setattr(sync.time, "sleep", lambda _: None)
+    monkeypatch.setattr(hiroba, "_authorization", lambda *args: ("authorized", None))
+    monkeypatch.setattr(hiroba, "_decode", lambda *args: None if route == "public" else ("qa", "qa"))
+
+    def run():
+        calls.clear()
+        return sync.sync_bound_hiroba_userdata(card, email=None if route == "public" else "qa",
+                                               password="qa", request_delay=0)
+
+    def snapshot():
+        with laboratory() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT (SELECT count(*) FROM score.commit_record),
+                        (SELECT count(*) FROM score.outbox), (SELECT count(*) FROM score.hiroba_receipt),
+                        (SELECT count(*) FROM score.tombstone), (SELECT count(*) FROM growth.outbox)""")
+            totals = cur.fetchone()
+        with PublicationStore(isolated, card).shared() as store:
+            view = store.reader()
+            return view.document()["songs"], store.view(), view.history_names(), totals
+
+    with pytest.raises(sync.IncompleteScores, match="未写入"):
+        hiroba.synchronize(PRINCIPAL, card, isolated, True, False, False, None, None, None)
+    with laboratory() as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM score.head WHERE source_id=%s AND run_id=%s", (card, os.environ["TAIKO_DA2_RUN_ID"]))
+        assert cur.fetchone() == (0,)
+    assert cooldown.peek_hiroba_sync_cooldown(card) is None
+
+    fault = "recover"
+    assert run() == card
+    assert calls["1"] == 2 and calls["2"] == 1
+    baseline = snapshot()
+    assert len(baseline[0]) == 631 and baseline[0][0]["high_score"] == 0
+    assert len(baseline[2]) == 1
+    assert baseline[3][2] > 0
+    cooldown.release_hiroba_sync_slot(card)
+    points = 900000
+    for route, fault in [("personal", "timeout"), ("public", "empty"), ("otp", "invalid"), ("public", "list")]:
+        with pytest.raises(sync.IncompleteScores, match="原成绩已保留"):
+            run()
+        assert calls[3 if fault == "list" else "1"] == 3
+        assert calls["2"] == (0 if fault == "list" else 1)
+        assert cooldown.peek_hiroba_sync_cooldown(card) is None
+        assert snapshot() == baseline
+
+    fault = None
+    assert run() == card
+    updated = snapshot()
+    assert updated[0][0]["high_score"] == points and len(updated[2]) == 2
+    assert updated[3][1] == baseline[3][1] + 1
+    with pytest.raises(sync.HirobaError, match="小时"):
+        run()
+    assert snapshot() == updated
+    card = "100000008882"
+    count = 0
+    assert run() == card and snapshot()[0] == []

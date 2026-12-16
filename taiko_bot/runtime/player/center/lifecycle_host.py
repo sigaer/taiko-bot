@@ -742,6 +742,7 @@ def _execute_hiroba_update(
     include_changes_image: bool = True,
     progress=None,
 ) -> Dict[str, Any]:
+    from .hiroba.completeness import IncompleteScores
     from .hiroba.native_binding import sync_native_hiroba, NativeHirobaCredentialUnavailable, log_hiroba_failure
     if not identity_key:
         return {"ok": False, "message": "请使用自己的 Hiroba 实账号更新。", "image": None}
@@ -753,6 +754,9 @@ def _execute_hiroba_update(
             connection_factory=_get_taiko_db_connection,
             userdata_root=Path(os.getenv("TAIKO_USERDATA_DIR") or str(_runtime_root() / 'userdata')),
             include_image=include_changes_image, show_all=show_all_changes, progress=progress)
+    except IncompleteScores as error:
+        log_hiroba_failure("update", error)
+        return {"ok": False, "message": str(error), "image": None}
     except NativeHirobaCredentialUnavailable as error:
         log_hiroba_failure("credential", error)
         return {"ok": False, "message": f"Hiroba 凭据无法读取，请发送“绑定hiroba 邮箱 密码 {taiko_id}”重新绑定后重试。", "image": None}
@@ -761,6 +765,8 @@ def _execute_hiroba_update(
         return {"ok": False, "message": "Hiroba 更新暂不可用，请稍后重试。", "image": None}
 
 def _execute_hiroba_bind(identity_key: str, email: str, password: str, target: str, progress=None):
+    from dataclasses import replace
+    from .hiroba.completeness import IncompleteScores
     from .hiroba.native_binding import bind_native_hiroba, sync_native_hiroba, log_hiroba_failure
     root = Path(os.getenv("TAIKO_USERDATA_DIR") or str(_runtime_root() / 'userdata'))
     result = bind_native_hiroba(identity_key, email, password, target=target,
@@ -773,6 +779,8 @@ def _execute_hiroba_bind(identity_key: str, email: str, password: str, target: s
             synced += 1
         except Exception as error:
             log_hiroba_failure("post_bind_update", error)
+            if isinstance(error, IncompleteScores):
+                result = replace(result, sync_error=str(error))
             break
     return result, synced
 

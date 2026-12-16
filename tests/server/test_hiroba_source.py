@@ -21,7 +21,7 @@ def hiroba(tmp_path,monkeypatch):
         def fetch_score_list(self,genre):
             type(self).genres.append(genre)
             if self.fail:raise RuntimeError("synthetic remote failure")
-            return SCORE_LIST_HTML if genre==1 else "<html></html>"
+            return SCORE_LIST_HTML if genre == 6 else SCORE_LIST_HTML.replace("genre=6", f"genre={genre}").replace("played_", "none_")
         def fetch_score_detail(self,song_no,level,**kwargs):return SCORE_DETAIL_HTML
     monkeypatch.setattr(sync,"HirobaClient",Client)
     monkeypatch.setattr(cooldown,"HIROBA_SYNC_COOLDOWN_PATH",tmp_path/"cooldown.json")
@@ -51,7 +51,7 @@ def test_private_hiroba_parser_writer_incremental_and_cooldown(hiroba):
 
 def test_failed_hiroba_fetch_releases_slot_and_allows_recovery(hiroba):
     client,fixture,db,req=hiroba;client.fail=True
-    with pytest.raises(RuntimeError):run(req,db,fixture)
+    with pytest.raises(sync.IncompleteScores):run(req,db,fixture)
     assert cooldown.peek_hiroba_sync_cooldown(IDENTITY) is None
     assert "rollback" in db.trace and db.trace[-1]=="close"
     client.fail=False
