@@ -218,8 +218,12 @@ def _chart_vector(chart: Dict[str, Any], feature: Dict[str, float]) -> Tuple[flo
     return (safe_float(feature.get('const'), 0.0) / 15.5, safe_float(feature.get('stamina'), 0.0) / 100.0, safe_float(feature.get('speed'), 0.0) / 100.0, safe_float(feature.get('rhythm'), 0.0) / 100.0, safe_float(feature.get('complex'), 0.0) / 100.0, safe_float(feature.get('hs_change'), 0.0) / 100.0, safe_float(chart.get('max_combo'), 0.0) / 2000.0, compute_rating_roll_capacity(chart).variable_roll_seconds / 20.0)
 
 def _vector_distance(left: Tuple[float, float, float, float, float, float, float, float], right: Tuple[float, float, float, float, float, float, float, float]) -> float:
-    diffs = [l - r for l, r in zip(left, right)]
-    return 2.2 * diffs[0] ** 2 + 1.4 * diffs[1] ** 2 + 1.6 * diffs[2] ** 2 + 1.2 * diffs[3] ** 2 + 1.2 * diffs[4] ** 2 + 0.8 * diffs[5] ** 2 + 0.6 * diffs[6] ** 2 + 0.5 * diffs[7] ** 2
+    # Both vectors have eight slots. Preserve Python ** and addition order,
+    # avoiding an intermediate list for every candidate / sample pair.
+    return (2.2 * (left[0] - right[0]) ** 2 + 1.4 * (left[1] - right[1]) ** 2
+            + 1.6 * (left[2] - right[2]) ** 2 + 1.2 * (left[3] - right[3]) ** 2
+            + 1.2 * (left[4] - right[4]) ** 2 + 0.8 * (left[5] - right[5]) ** 2
+            + 0.6 * (left[6] - right[6]) ** 2 + 0.5 * (left[7] - right[7]) ** 2)
 
 def _score_ceiling_35ips(chart: Dict[str, Any]) -> int:
     note_count = max(0, safe_int(chart.get('max_combo'), 0))
@@ -342,14 +346,10 @@ def _select_chart_evidence(samples: List[HistorySample], target_vector: Tuple[fl
     precision: List[Tuple[HistorySample, float]] = []
     for sample in samples:
         item = (sample, _vector_distance(sample.vector, target_vector))
-        if sample.level == level:
-            exact.append(item)
-        else:
-            pooled.append(item)
+        if item[1] <= CHART_EVIDENCE_MAX_DISTANCE:
+            (exact if sample.level == level else pooled).append(item)
         if sample.accuracy_rate > 0 and sample.accuracy_power > 0:
             precision.append(item)
-    exact = [item for item in exact if item[1] <= CHART_EVIDENCE_MAX_DISTANCE]
-    pooled = [item for item in pooled if item[1] <= CHART_EVIDENCE_MAX_DISTANCE]
     picked = heapq.nsmallest(SAME_LEVEL_NEIGHBORS, exact, key=lambda item: item[1])
     if len(picked) < TOTAL_NEIGHBORS:
         picked.extend(heapq.nsmallest(TOTAL_NEIGHBORS - len(picked), pooled, key=lambda item: item[1]))

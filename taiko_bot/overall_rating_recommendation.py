@@ -59,6 +59,10 @@ def recommend(records, songs, available, defaults, profile, full_score_refs, lim
     # After replacing any one chart, only the former Top21 can supply Top20.
     # Core still owns the complete weighted aggregation and high-rating branch.
     top = sorted(results, key=lambda r: (-r.AI_rating, r.song_id, r.level))[:21]
+    top_ids = [identity((r.song_id, r.level)) for r in top]
+    best20 = top[:20]
+    members = set(top_ids[:20])
+    cutoff = top[19].AI_rating if len(top) >= 20 else None
     offered, rows = set(), []
     for key in sorted(available, key=lambda k: (identity(k), k[0] != defaults.get(k[0], k[0]), k)):
         family = identity(key)
@@ -67,11 +71,16 @@ def recommend(records, songs, available, defaults, profile, full_score_refs, lim
                 or family in offered or not .75 <= prior.accuracy < 1):
             continue
         offered.add(family)
-        others = [r for r in top if identity((r.song_id, r.level)) != family]
+        outside = family not in members
+        others = best20 if outside else [r for ident, r in zip(top_ids, top) if ident != family]
         for tier, step in enumerate(ACCURACY_STEPS):
             goal = target_performance(prior, chart.total_notes, step)
             target = _calculate_v2_from_chart(chart, accuracy_per=goal['target_accuracy'],
                 bad_per=goal['target_bad_rate'], profile=profile)
+            # An outside chart must beat #20 to change either weighted sum.
+            # Still evaluate the next accuracy step when this one misses.
+            if outside and cutoff is not None and target.AI_rating <= cutoff:
+                continue
             after = aggregate([*others, target])
             gain = after - baseline
             if not isfinite(gain) or gain <= GAIN_EPSILON:
