@@ -24,16 +24,32 @@ class RhythmProfile:
                 result.append(dict(row, features=dict(row['features'], **structure['features']),
                     adjustedResidual=adjusted, groups=structure['groups']))
             return result
+        if calibration.mode.startswith('local-'):
+            calibration.fit_index.prime(calibration.fit, int(calibration.mode.split('-')[1]))
         self.train = observed((row, None) for row in calibration.fit)
         self.audit = observed(calibration.audited_rows)
         self.scale = scales(self.train, GENERAL_FEATURES+RHYTHM_FEATURES)
         self.train_index = NeighborIndex(self.train, self.scale)
         self.audit_index = NeighborIndex(self.audit, self.scale)
+        self.train_index.prime(self.audit, 5)
         radii = []
         for row in self.audit:
             near = self.train_index.nearest_rows(row, 5)
             if len(near) >= 5: radii.append(near[4][0])
         self.radius = quantile(radii, .9)
+
+    def prime(self, targets):
+        self.calibration.error_index.prime(targets, 24)
+        if self.calibration.mode.startswith('local-'):
+            self.calibration.fit_index.prime(targets, int(self.calibration.mode.split('-')[1]))
+        if self.radius is not None:
+            items = []
+            for target in targets:
+                structure = self.rhythm.get(target['canonicalChartId'], {})
+                if structure.get('eligibleForProfile') and structure.get('features'):
+                    items.append(dict(target, features=dict(target['features'], **structure['features'])))
+            self.train_index.prime(items, 24)
+            self.audit_index.prime(items, 24)
 
     def profile(self):
         groups = {}

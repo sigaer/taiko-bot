@@ -61,18 +61,33 @@ def prepare(root, player, publication, fingerprint, current, songs, observed_at,
     data = Inputs(snapshot, current, songs, index, profile, families, rhythm, descriptor,
                   accepted_portfolio(descriptor), player, observed_at, ambiguous, None, issues)
     if not defer:
-        _prepare_evidence(data)
+        Evidence(data)()
     return data
 
 
-def _prepare_evidence(data):
+@dataclass
+class Evidence:
+    data: Inputs
+
+    def __call__(self):
+        self.data.deep = self.specialist()
+        self.read_cohort()
+
+    def specialist(self):
+        return _specialist_rows(self.data)
+
+    def read_cohort(self):
+        data = self.data
+        data.cohort_revision, cohort = generator._cohort(
+            data.descriptor, data.player, data.songs, data.current, data.snapshot)
+        data.cohort.update(cohort)
+
+
+def _specialist_rows(data):
     charts = {c.chart_id: c for c in data.snapshot.charts}
-    data.deep = [action_row(charts[a.chart_id], a) for a in generator._specialist(
+    return [action_row(charts[a.chart_id], a) for a in generator._specialist(
         charts, data.index, data.profile, data.descriptor.get('history', {}), data.ambiguous,
         all_directions=True)]
-    data.cohort_revision, cohort = generator._cohort(
-        data.descriptor, data.player, data.songs, data.current, data.snapshot)
-    data.cohort.update(cohort)
 
 
 def compose(data, arm='R3-M3'):
@@ -95,7 +110,7 @@ def compose(data, arm='R3-M3'):
     scores = r3_quality.generate(s, data.current, data.songs, data.index, data.profile, data.families,
                                  data.cohort, data.rhythm, data.descriptor, data.archive, data.player, data.observed,
                                  expand=expand, strict=strict, diagnostics=diagnostics, prepared=data.scoring,
-                                 prepare_evidence=(lambda: _prepare_evidence(data)) if data.deep is None else None,
+                                 prepare_evidence=Evidence(data) if data.deep is None else None,
                                  prepare_special=prepare_special if data.deep is None else None)
     if trainings is None:  # empty Publication or a replay with shared scoring inputs
         prepare_special()

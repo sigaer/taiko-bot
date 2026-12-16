@@ -98,7 +98,7 @@ def _parallel(contexts, compute, timeout, workers, costs, parent):
         return result
 
 
-def score_splits(contexts, compute, *, timeout=120, costs=None, prepare=None):
+def score_splits(contexts, compute, *, timeout=120, costs=None, prepare=None, large_batch=False):
     # A failed child may force a complete serial replay. The parent's independent
     # read must neither run twice nor have its own exception mistaken for a crash.
     started = finished = False
@@ -112,7 +112,7 @@ def score_splits(contexts, compute, *, timeout=120, costs=None, prepare=None):
 
     if len(contexts) > 1 and _can_fork():
         try:
-            workers = min(len(contexts), worker_count())
+            workers = min(len(contexts), worker_count(large_batch=True) if large_batch else worker_count())
             if workers > 1:
                 return _parallel(contexts, compute, timeout, workers, costs, parent)
         except (OSError, RuntimeError, ValueError, EOFError, pickle.PickleError) as error:

@@ -11,7 +11,7 @@ def hundred(value):
     return int(value // 100) * 100
 
 
-def refine(row, previous, predictions, quality, fit, structure, residuals, *, as_of, owner_feedback=()):
+def refine(row, previous, predictions, quality, fit, structure, residuals, *, as_of, owner_feedback=(), owned=False):
     """The new layer never edits predictors, calibration labels or historical output.
 
     Lower-confidence stable bounds retain the V1 PB-to-stable gap. High simple
@@ -19,7 +19,8 @@ def refine(row, previous, predictions, quality, fit, structure, residuals, *, as
     bounded by both model intervals, unchanged Core and original B4. Quantile level
     is a declared challenge policy, not a learned personal success probability.
     """
-    d = deepcopy(previous)
+    # Live grouped scoring owns this temporary decision. Replays keep the original.
+    d = previous if owned else deepcopy(previous)
     support = independent_support(predictions, quality)
     negative = negative_signals(fit, quality)
     credible = [n for n, s in support.items() if s['valid']]

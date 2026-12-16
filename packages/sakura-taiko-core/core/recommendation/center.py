@@ -368,9 +368,11 @@ def _required_dims_for_target_accuracy(*, feature: Dict[str, float], target_accu
     return core_required_dims_for_target_accuracy(feature=feature, target_accuracy=target_accuracy, const_table=const_table)
 
 def _dimension_overflow_slacks(profile: UserProfile, required_dims: Dict[str, float]) -> Dict[str, float]:
-    # All thresholds for one target use the same set of active dimensions.
-    active = [dim for dim in TARGET_SCORE_MULTIDIM_DIMS
-              if _required_capacity_usage_ratio(profile, required_dims, dim) >= TARGET_SCORE_MULTIDIM_OVERFLOW_TRIGGER]
+    return _slacks_from_usage({dim: _required_capacity_usage_ratio(profile, required_dims, dim)
+                               for dim in TARGET_SCORE_MULTIDIM_DIMS})
+
+def _slacks_from_usage(usage: Dict[str, float]) -> Dict[str, float]:
+    active = [dim for dim in TARGET_SCORE_MULTIDIM_DIMS if usage[dim] >= TARGET_SCORE_MULTIDIM_OVERFLOW_TRIGGER]
     slack = TARGET_SCORE_SINGLE_DIM_OVERFLOW_SLACK if len(active) == 1 else -TARGET_SCORE_MULTIDIM_OVERFLOW_PENALTY
     return dict.fromkeys(active, slack)
 
@@ -428,8 +430,13 @@ def _excess_dim_norm(profile: UserProfile, required_dims: Dict[str, float], dim:
     return _clamp(max(0.0, _safe_float(required_dims.get(dim), 0.0) - _safe_float(profile.user_dim_capacity.get(dim), 0.0)) / divisor, 0.0, 10.0)
 
 def _score_target_capacity_pressure_penalty(profile: UserProfile, required_dims: Dict[str, float]) -> float:
+    return _pressure_from_usage(_target_usage(profile, required_dims))
+
+def _target_usage(profile: UserProfile, required_dims: Dict[str, float]) -> Dict[str, float]:
+    return {dim: _required_capacity_usage_ratio(profile, required_dims, dim) for dim in TARGET_SCORE_EDGE_STARTS}
+
+def _pressure_from_usage(usage: Dict[str, float]) -> float:
     penalty = 0.0
-    usage = {dim: _required_capacity_usage_ratio(profile, required_dims, dim) for dim in TARGET_SCORE_EDGE_STARTS}
     for dim, start in TARGET_SCORE_EDGE_STARTS.items():
         usage_ratio = usage[dim]
         edge_norm = _clamp((usage_ratio - start) / max(0.01, TARGET_SCORE_EDGE_WIDTH), 0.0, 1.5)

@@ -47,11 +47,13 @@ def family_summary(rows, key='normalizedResidual'):
     for row in rows:
         if number(row.get(key)):
             grouped.setdefault(row['familyId'], []).append(row[key])
-    values = [median(v) for v in grouped.values()]
+    values = [v[0] if len(v) == 1 else median(v) for v in grouped.values()]
+    ordered = sorted(v for v in values if number(v))
+    low = ordered[ceil(len(ordered) * .25) - 1] if ordered else None
+    high = ordered[ceil(len(ordered) * .75) - 1] if ordered else None
     return dict(sampleCount=len(rows), familyCount=len(values),
                 median=median(values) if values else None,
-                q25=quantile(values, .25), q75=quantile(values, .75),
-                spread=(quantile(values, .75)-quantile(values, .25)) if values else None,
+                q25=low, q75=high, spread=(high-low) if values else None,
                 negativeFraction=sum(v < 0 for v in values)/len(values) if values else None)
 
 

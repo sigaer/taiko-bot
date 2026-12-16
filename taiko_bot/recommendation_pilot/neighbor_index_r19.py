@@ -16,6 +16,7 @@ class NeighborIndex:
         self.minimum = max(2, len(scale) // 2)
         self.rows = [(row, self._values(row['features'])) for row in rows]
         self.cache = OrderedDict()
+        self.pending = {}
         # IEEE double operations are applied in the original feature order;
         # avoid a parallel/pairwise reduction that could change tie distances.
         self.vectorized = len(self.rows) >= 32 and all(
@@ -79,10 +80,44 @@ class NeighborIndex:
                  if left is not None and right is not None]
         return sorted(diffs, key=lambda item: -item[1])[:4]
 
+    def prime(self, targets, limit):
+        """Batch independent calibration lookups, preserving feature addition order."""
+        if not self.vectorized or not self.ordered or len(targets) < 16 or not self.scale:
+            return
+        for offset in range(0, len(targets), 32):
+            chunk = targets[offset:offset + 32]
+            keys = [(r['familyId'], self._values(r['features'])) for r in chunk]
+            if any(type(x) is int and abs(x) > 2**52 for _, v in keys for x in v):
+                continue
+            left = np.array([v for _, v in keys], dtype=np.float64).T
+            total = np.zeros((len(chunk), len(self.rows)))
+            count = np.zeros_like(total, dtype=np.int32)
+            with np.errstate(all='ignore'):
+                for i, width in enumerate(self.widths):
+                    valid = ~np.isnan(left[i, :, None]) & self.valid[i]
+                    diff = (left[i, :, None] - self.columns[i]) / width
+                    diff[~valid] = 0.
+                    total += diff * diff
+                    count += valid
+                distances = np.sqrt(total / count)
+            codes = np.array([self.family_codes.get(f, -1) for f, _ in keys])
+            eligible = (count >= self.minimum) & (self.family != codes[:, None])
+            if not np.isfinite(distances[eligible]).all():
+                continue
+            distances[~eligible] = np.inf
+            order = self.by_id[np.argsort(distances[:, self.by_id], axis=1, kind='stable')]
+            for key, row, ranked, n in zip(keys, distances, order, eligible.sum(axis=1)):
+                chosen = ranked[:min(n, limit)] if len(self.family_codes) == len(self.rows) else self._distinct(ranked[:n], limit)
+                self.pending[key] = (limit, [(d, self.rows[i][0]) for d, i in
+                                             zip(row[chosen].tolist(), chosen.tolist())])
+
     def nearest_rows(self, target, limit):
         """Distance and row only for calibration, without building unused explanations."""
         values = self._values(target['features'])
         family = target['familyId']
+        prepared = self.pending.pop((family, values), None)
+        if prepared and prepared[0] >= limit:
+            return prepared[1][:limit]
         chosen = self._chosen(values, family, limit, explain=False)
         if chosen is None:
             return [(d, row) for d, row, _ in self._chosen_by_list(values, family, limit)]

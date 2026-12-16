@@ -83,8 +83,13 @@ class CorePBSession:
             estimate = core._estimate_with_profile(profile, song, course, today=as_of.date())
         stable, pb = estimate.stable, estimate.pb
         identity = self.identity(song, course)
-        excluded = all(s.identity != identity for s in profile.samples)
-        exact = core._select_exact_pool(profile.samples, course)
+        history = profile.samples
+        if hasattr(history, 'exact_pool'):
+            excluded = identity not in history.positions
+            exact = history.exact_pool(course)
+        else:
+            excluded = all(s.identity != identity for s in history)
+            exact = core._select_exact_pool(history, course)
         same = len(exact) >= core.EXACT_POOL_MIN
         # A traceable hash of the actual scoring metadata, not a TJA fingerprint.
         source_hash = sha256(json.dumps(chart, sort_keys=True, ensure_ascii=False,

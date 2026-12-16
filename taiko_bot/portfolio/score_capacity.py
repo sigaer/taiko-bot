@@ -61,7 +61,7 @@ def cpu_capacity(proc=Path('/proc/self'), affinity=None):
     return 1
 
 
-def worker_count():
+def worker_count(*, large_batch=False):
     configured = os.environ.get(SETTING, '').strip()
     if configured and configured not in ('1', '2', '4'):
         LOG.warning('Invalid %s, using serial scoring', SETTING)
@@ -72,5 +72,7 @@ def worker_count():
         available = cpu_capacity()
     except (OSError, KeyError, ValueError, AttributeError):
         return 1
+    if large_batch and not configured and available >= 8:
+        return 6  # leave a CPU each for the parent and other services
     budget = min(available, int(configured)) if configured else available // 2
     return 4 if budget >= 4 else 2 if budget >= 2 else 1

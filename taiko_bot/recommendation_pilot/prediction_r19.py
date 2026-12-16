@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import replace
 from .pb_prediction_r173 import CorePBSession
+from .history_index import indexed
 from .v2_prediction_r18 import V2PBSession
 from .v2_neighbors import V2Neighbors
 
@@ -34,7 +35,7 @@ class GroupedCoreSession(CorePBSession):
             stable, pb = core._build_estimator_user_profiles(ratings, best, self.charts, self.base.features_by_key)
             # Keep descriptive PB lookup only; Core target likelihood passes entry=None.
             self.cached_profiles[key] = (replace(self.base, user_profile=stable,
-                stable_profile=stable, pb_profile=pb, samples=samples), ratings)
+                stable_profile=stable, pb_profile=pb, samples=indexed(samples)), ratings)
         return self.cached_profiles[key]
 
     def predict(self, row, *, explain=True, **kwargs):

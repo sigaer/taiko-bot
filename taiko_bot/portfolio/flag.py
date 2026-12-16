@@ -75,10 +75,11 @@ def _profile(records, songs_dir, today):
     with offline_roll_policy():
         samples = estimator._build_history_samples(best, titles, features, by_title, table,
                                                   default_ids=default_ids, chart_by_key=played, today=today)
+    from taiko_bot.recommendation_pilot.history_index import indexed
     # Per-chart V1 capacity from the original grouped forecast is supplied below.
     return estimator.ScoreEstimatorProfile(user_profile=None, stable_profile=None, pb_profile=None, best_map=best,
         title_keys_by_id=titles, features_by_key=features, features_by_title_level=by_title, const_table=table,
-        samples=samples, chart_by_key=played, default_ids=default_ids)
+        samples=indexed(samples), chart_by_key=played, default_ids=default_ids)
 
 
 def _core_row(chart, metadata, profile, target_key, today):
