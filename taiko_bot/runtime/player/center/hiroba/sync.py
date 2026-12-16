@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from .client import HirobaClient, HirobaError, HirobaLoginCard, HirobaProfilePrivateError, HirobaSessionExpiredError, HirobaUpdateScoreError
+from .client import HirobaClient, HirobaError, HirobaLoginCard, HirobaOtpRequired, HirobaProfilePrivateError, HirobaSessionExpiredError, HirobaUpdateScoreError
 
 from .cooldown import acquire_hiroba_sync_slot, peek_hiroba_sync_cooldown, release_hiroba_sync_slot
 
@@ -390,6 +390,8 @@ def sync_public_hiroba_userdata(
     started_at = observation_start() if os.getenv("TAIKO_MAKINA_STATE") else None
     profile_html = client.fetch_public_profile(requested_taiko_no)
     profile = parse_profile(profile_html)
+    if profile.taiko_no != requested_taiko_no:
+        raise HirobaError("Hiroba public profile does not match the requested card")
     achievement = parse_mypage_achievement(profile_html)
     taiko_no = profile.taiko_no
 
@@ -442,19 +444,23 @@ def sync_bound_hiroba_userdata(
     progress: ProgressCallback = None,
     publication_store=None,
     publish=None,
+    on_otp: Optional[Callable[[], None]] = None,
 ) -> str:
     if email and password:
         _report(progress, "检测到已保存 Hiroba 凭据，优先使用凭据登录同步完整成绩...", force=True)
-        return sync_hiroba_userdata(
-            email,
-            password,
-            taiko_no=taiko_no,
-            levels=levels,
-            max_workers=max_workers,
-            request_delay=request_delay,
-            progress=progress,
-            publication_store=publication_store, publish=publish,
-        )
+        try:
+            return sync_hiroba_userdata(
+                email, password, taiko_no=taiko_no, levels=levels, max_workers=max_workers,
+                request_delay=request_delay, progress=progress,
+                publication_store=publication_store, publish=publish,
+            )
+        except HirobaOtpRequired:
+            # Start a separate service session. Never forward a personal
+            # challenge, password or cookie to the public reader.
+            logger.warning("hiroba personal login requires OTP, requesting public scores")
+            if on_otp:
+                on_otp()
+            _report(progress, "个人登录需要本人验证，正在读取公开成绩。", force=True)
     try:
         return sync_public_hiroba_userdata(
             taiko_no,

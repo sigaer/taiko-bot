@@ -43,6 +43,15 @@ TRANSPORT_EXCEPTIONS = (
 class HirobaError(Exception):
     pass
 
+class HirobaOtpRequired(HirobaError):
+    """Only the account holder can complete the interactive login."""
+
+
+def _check_login_redirect(url: str) -> None:
+    if urlparse(url).path.endswith("/loginOtp.html"):
+        raise HirobaOtpRequired("Hiroba 登录需要本人完成一次性验证。")
+
+
 class HirobaSessionExpiredError(HirobaError):
     pass
 
@@ -156,6 +165,7 @@ def _resolve_passkey_oauth_url(session: requests.Session, page_url: str) -> str:
     return oauth_url
 
 def _resolve_oauth_start_url(session: requests.Session, redirect_url: str) -> str:
+    _check_login_redirect(redirect_url)
     if "passkeyInfo" in redirect_url:
         return _resolve_passkey_oauth_url(session, redirect_url)
 
@@ -168,6 +178,7 @@ def _resolve_oauth_start_url(session: requests.Session, redirect_url: str) -> st
         timeout=60,
         allow_redirects=True,
     )
+    _check_login_redirect(resp.url)
     if "passkeyInfo" in resp.url:
         return _resolve_passkey_oauth_url(session, resp.url)
     return redirect_url
@@ -303,6 +314,7 @@ def _complete_hiroba_oauth(
     }
     location = start_url
     for _ in range(12):
+        _check_login_redirect(location)
         resp = session.get(
             location,
             headers=oauth_headers,
@@ -330,6 +342,7 @@ def _complete_hiroba_oauth(
 
     final = session.get(location, headers=oauth_headers, timeout=60)
     final.raise_for_status()
+    _check_login_redirect(final.url)
     if "login_select.php" in final.url:
         _select_hiroba_card(
             session,

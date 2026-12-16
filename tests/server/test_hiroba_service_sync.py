@@ -101,3 +101,54 @@ def test_sync_public_hiroba_userdata_releases_cooldown_on_failure(monkeypatch):
         sync_public_hiroba_userdata("123456789012")
 
     assert released == ["123456789012"]
+
+
+def test_personal_otp_uses_independent_public_session(monkeypatch):
+    from taiko_bot.runtime.player.center.hiroba import client, sync
+
+    calls = []
+
+    def challenge(*args, **kwargs):
+        calls.append("personal")
+        # The interactive URL must not be fetched or exposed.
+        client._resolve_oauth_start_url(None, "https://example.invalid/loginOtp.html?code=private")
+
+    def public(card, **kwargs):
+        calls.append("public")
+        assert not {"email", "password", "token"} & kwargs.keys()
+        assert kwargs["publish"] is publisher
+        return card
+
+    publisher = object()
+    monkeypatch.setattr(sync, "sync_hiroba_userdata", challenge)
+    monkeypatch.setattr(sync, "sync_public_hiroba_userdata", public)
+    assert sync_bound_hiroba_userdata(
+        "123456789012", email="qa@example.invalid", password="qa", publish=publisher,
+        on_otp=lambda: calls.append("otp"),
+    ) == "123456789012"
+    assert calls == ["personal", "otp", "public"]
+
+
+def test_unrelated_login_failure_does_not_switch_accounts(monkeypatch):
+    from taiko_bot.runtime.player.center.hiroba import sync
+
+    def rejected(*args, **kwargs):
+        raise HirobaError("login rejected")
+
+    monkeypatch.setattr(sync, "sync_hiroba_userdata", rejected)
+    monkeypatch.setattr(sync, "sync_public_hiroba_userdata", lambda *a, **k: pytest.fail("wrong route"))
+    with pytest.raises(HirobaError, match="login rejected"):
+        sync_bound_hiroba_userdata("123456789012", email="qa@example.invalid", password="qa")
+
+
+def test_public_profile_mismatch_never_reserves_or_writes(monkeypatch):
+    from types import SimpleNamespace
+    from taiko_bot.runtime.player.center.hiroba import sync
+
+    monkeypatch.setattr(sync, "peek_hiroba_sync_cooldown", lambda card: None)
+    monkeypatch.setattr(sync, "login_hiroba_service_client", lambda timeout: SimpleNamespace(
+        fetch_public_profile=lambda card: "profile"))
+    monkeypatch.setattr(sync, "parse_profile", lambda _: HirobaProfile(taiko_no="123456789011"))
+    monkeypatch.setattr(sync, "acquire_hiroba_sync_slot", lambda card: pytest.fail("wrong card"))
+    with pytest.raises(HirobaError, match="does not match"):
+        sync_public_hiroba_userdata("123456789012", publish=lambda *a, **k: pytest.fail("wrong card"))

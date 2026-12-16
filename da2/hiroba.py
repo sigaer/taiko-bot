@@ -175,11 +175,20 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
             if _authorization(actor, identity, current_only)[0] != expected:
                 raise NativeHirobaDenied()
 
-    (sync or sync_bound_hiroba_userdata)(identity, email=email, password=password, progress=progress,
-                                        publish=publish)
+    def public_after_otp():
+        nonlocal route
+        route = "public_after_otp"
+
+    if sync is None:
+        sync_bound_hiroba_userdata(identity, email=email, password=password, progress=progress,
+                                   publish=publish, on_otp=public_after_otp)
+    else:
+        sync(identity, email=email, password=password, progress=progress, publish=publish)
     if not committed:
         raise NativeHirobaUnavailable()
     message = "Hiroba 更新成功！"
+    if route == "public_after_otp":
+        message += " 个人登录需要本人验证，本次同步了公开成绩。"
     if include_image and image is None:
         message += " 成绩变化图生成失败，请检查曲库和图片资源。"
     return {"ok": True, "message": message, "image": image}
