@@ -46,7 +46,9 @@ def guard(event, args):
 
 sys.addaudithook(guard)
 if sys.argv[1] == 'unit':
-    suite = unittest.defaultTestLoader.loadTestsFromNames(['test_overall_rating', 'test_overall_rating_render'])
+    suite = unittest.defaultTestLoader.loadTestsFromNames([
+        'test_overall_rating', 'test_overall_rating_render', 'test_recommendation_hot_paths',
+        'test_overall_explore'])
     successful = unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
 else:
     from dimension_v2 import smoke

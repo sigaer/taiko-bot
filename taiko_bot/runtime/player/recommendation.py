@@ -97,6 +97,8 @@ def prepare_result(request, private, provider):
             kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
         if isinstance(request, dimension_rec.OverallRatingRequest):
             kwargs['overall'] = True
+            if request.explore:
+                kwargs['subtitle'] = f'综合 Rating · 拓展试算 · {len(rows)} 首'
         image = module.generate_recommend_image(rows, **kwargs)
     if hasattr(image, 'getvalue'):
         image = image.getvalue()
