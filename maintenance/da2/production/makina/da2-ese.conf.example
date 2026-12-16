@@ -1,0 +1,3 @@
+[Service]
+Environment=TAIKO_MAKINA_DA2_ESE=1
+BindReadOnlyPaths=/opt/taiko-da2/runtime/charts/ese:/home/sigaer/git/ESE_autosync

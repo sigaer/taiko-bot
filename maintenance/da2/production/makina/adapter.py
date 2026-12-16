@@ -18,9 +18,25 @@ from review_service import CONFIG, ROOTS, groups
 CATALOG = "/run/taiko-da2-makina-catalog.sock"
 FILES = ["song_data.json", "song_alias.json", "song_id2tjapath.json"]
 STOP = False
+DA2_ESE = os.environ.get("TAIKO_MAKINA_DA2_ESE") == "1"
+ESE_ROOT = Path("/opt/taiko-da2/runtime/charts/ese")
+LEGACY_ESE = Path("/home/sigaer/git/ESE_autosync")
+ESE_REVISION = Path("/opt/taiko-da2/ese-published/revision")
+
+
+def ese_stamp():
+    if not DA2_ESE:
+        return None
+    # A bind mount pins its source. Restart the unit to rebind after a root swap.
+    if not LEGACY_ESE.samefile(ESE_ROOT) or not os.statvfs(LEGACY_ESE).f_flag & os.ST_RDONLY:
+        raise RuntimeError("Expected read-only Makina mount of published ESE")
+    # ese_refresh atomically replaces this marker after installing individual files.
+    marker = ESE_REVISION.stat()
+    return marker.st_dev, marker.st_ino, marker.st_mtime_ns
 
 
 def generation(stream, destination=None):
+    revision = ese_stamp()
     stream.write(b"chart\n" if destination else b"stamp\n")
     stream.flush()
     metadata = json.loads(stream.readline(4096))
@@ -36,7 +52,9 @@ def generation(stream, destination=None):
             target = destination / name
             target.write_bytes(raw)
             target.chmod(0o644)
-    return metadata, [(s.st_dev, s.st_ino) for root in ROOTS for s in [root.stat()]]
+    if revision != ese_stamp():
+        return None
+    return revision, metadata, [(s.st_dev, s.st_ino) for root in ROOTS for s in [root.stat()]]
 
 
 def launch(root, projected, policy):
@@ -55,6 +73,8 @@ def launch(root, projected, policy):
 
 def supervise(stream, projected, root):
     current = generation(stream, Path(projected))
+    if current is None:
+        return
     server, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     with server, child:
         proc = launch(root, projected, child.fileno())
