@@ -288,3 +288,21 @@ def test_bridge_publish_measures_once_and_skips_nonce_retry_and_deletion(tmp_pat
         signal.signal(signal.SIGALRM, handler)
     assert calls == ['111']
     assert all('error' not in row for row in replies)
+
+
+@pytest.mark.parametrize("version", ["v1", "v2", "v1-unmerged"])
+def test_empty_daily_sample_cannot_anchor_comparison(version):
+    stamp = '2026-11-12T12:00:00+08:00'
+    empty = {**legacy_row(stamp, 0), 'sampleCount': 0}
+    model = {**numeric_model(0), 'columns': {key: [] for key in summary.COLUMNS}, 'top': []}
+    empty['bxx'] = {'model': {**model, 'unmerged': model}}
+    days = {'2026-11-12': empty}
+    assert summary.comparison(days, records=[], version=version, count=20, captured=stamp)['baseline'] is None
+
+    # Existing same-day summaries may keep the first model without sampleCount.
+    first = summary.snapshot(empty)
+    later = legacy_row('2026-11-12T15:00:00+08:00', 9)
+    later['bxx'] = {'first': first, 'model': {**numeric_model(9), 'unmerged': numeric_model(9)}}
+    days['2026-11-12'] = later
+    assert summary.comparison(days, records=[1], version=version, count=20,
+                              captured=later['capturedAt'])['baseline']['rating'] == 9

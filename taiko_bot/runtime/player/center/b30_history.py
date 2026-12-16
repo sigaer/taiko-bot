@@ -102,6 +102,12 @@ def _limit_trend_points_to_recent_days(
     cutoff_date = latest_date - datetime.timedelta(days=max_days - 1)
     return [point for point in points if point[0].date() >= cutoff_date]
 
+def _archived_rating_points(days):
+    # A stored update without rated charts has no numerical trend point.
+    return [(datetime.datetime.fromisoformat(row["capturedAt"]).replace(tzinfo=None),
+             row["dimensions"], row["rating"]) for row in days.values() if row.get("sampleCount") != 0]
+
+
 @measured("history.rating_points")
 def _build_daily_rating_points_from_view(
     user_id: int,
@@ -132,9 +138,9 @@ def _build_daily_rating_points_from_view(
         if namespace and (_publication_store.repository is not None or
                           archive_path(user_id, namespace, userdata_dir=_publication_store.root).exists()):
             with archive(user_id, namespace, userdata_dir=_publication_store.root, publication_store=_publication_store, writable=False) as days:
-                frozen = sorted((datetime.datetime.fromisoformat(row["capturedAt"]).replace(tzinfo=None), row["dimensions"], row["rating"]) for row in days.values())
-            if frozen:
-                return "ok", _limit_trend_points_to_recent_days(frozen, max_days)
+                if days:
+                    frozen = _limit_trend_points_to_recent_days(sorted(_archived_rating_points(days)), max_days)
+                    return ("ok", frozen) if frozen else ("no_rating_data", [])
         return "no_snapshot", []
 
     latest_snapshot_date = snapshots[-1][0].date()
@@ -163,7 +169,6 @@ def _build_daily_rating_points_from_view(
             collapse_duplicate_versions=collapse_duplicate_versions)
     results_from_records_fn = results_from_records_fn or default_results
 
-    points: List[TrendPoint] = []
     from contextlib import nullcontext
     manager = archive(user_id, namespace, userdata_dir=_publication_store.root,
                       publication_store=_publication_store, writable=persist_measurements) if namespace else nullcontext({})
@@ -183,13 +188,8 @@ def _build_daily_rating_points_from_view(
                 store_measurement(days, captured, compute_dim_topn_means_fn(results, N),
                                   aggregate_topn_value_fn(results, "AI_rating", N), len(results),
                                   origin="historical-snapshot")
-            row = days[day]
-            points.append((datetime.datetime.fromisoformat(row["capturedAt"]).replace(tzinfo=None),
-                           row["dimensions"], row["rating"]))
-        if namespace:
-            # Persisted days remain readable even after source snapshot retention.
-            points = [(datetime.datetime.fromisoformat(row["capturedAt"]).replace(tzinfo=None),
-                       row["dimensions"], row["rating"]) for row in days.values()]
+        # Include persisted days after their source snapshots have expired.
+        points = _archived_rating_points(days)
 
     if not points:
         return "no_rating_data", []

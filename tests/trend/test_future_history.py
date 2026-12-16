@@ -91,3 +91,28 @@ def test_daily_builder_excludes_future_before_measurement_and_keeps_archive(tmp_
         assert build(retained) == ("ok", [(PAST, {"精度力": 10}, 10)])
         assert path.read_bytes() == before
     assert measured == [[song()]]
+
+
+def test_empty_measurement_days_preserve_archive_and_never_plot_zero(tmp_path):
+    store = PublicationStore(tmp_path, "123")
+    with store.exclusive():
+        store.commit({"current": b"{}"})
+
+    def points(snapshots):
+        with store.shared():
+            return b30_history._build_daily_rating_points_from_view(
+                "123", snapshots=snapshots, archive_namespace="v1-top20", _publication_store=store,
+                persist_measurements=False,
+            )
+
+    with store.shared(), b30_daily.archive("123", userdata_dir=tmp_path, publication_store=store) as days:
+        b30_daily.store_measurement(days, PAST, {"精度力": 0}, 0, 0)
+    assert points([]) == ("no_rating_data", [])
+    earlier = PAST - dt.timedelta(days=1)
+    with store.shared(), b30_daily.archive("123", userdata_dir=tmp_path, publication_store=store) as days:
+        b30_daily.store_measurement(days, earlier, {"精度力": 10}, 10, 1)
+    path = b30_daily.archive_path("123", userdata_dir=tmp_path)
+    original = path.read_bytes()
+    for retained in ([], [(PAST, {"_meta": {"full": True}, "songs": [song()]})]):
+        assert points(retained) == ("ok", [(earlier, {"精度力": 10}, 10)])
+    assert path.read_bytes() == original
