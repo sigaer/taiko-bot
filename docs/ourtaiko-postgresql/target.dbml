@@ -1,0 +1,133 @@
+Project ourtaiko_handoff_reference {
+  database_type: 'PostgreSQL'
+}
+
+Table ourtaiko_handoff.batch {
+  "id" uuid [not null]
+  "source_run" uuid [not null]
+  "catalog_revision" text [not null]
+  "catalog_digest" text [not null]
+  "exported_at" "timestamp with time zone" [not null]
+  "schema_version" integer [not null]
+  indexes {
+    (id) [pk]
+  }
+  Note: 'CHECK (schema_version = 1)'
+}
+
+Table ourtaiko_handoff.chart {
+  "batch_id" uuid [not null]
+  "song_id" bigint [not null]
+  "course" smallint [not null]
+  "side" text [not null]
+  "stars" smallint [not null]
+  "notes" bigint
+  "metadata" jsonb [not null]
+  indexes {
+    (batch_id, song_id, course, side) [pk]
+  }
+  Note: 'CHECK (course >= 1 AND course <= 5) | CHECK (notes >= 0) | CHECK (side = ANY (ARRAY[\'single\'::text, \'p1\'::text, \'p2\'::text])) | CHECK (stars >= 1 AND stars <= 10)'
+}
+
+Table ourtaiko_handoff.chart_score {
+  "batch_id" uuid [not null]
+  "source_id" text [not null]
+  "snapshot_key" text [not null]
+  "ordinal" integer [not null]
+  "song_id" bigint [not null]
+  "course" smallint [not null]
+  "side" text [not null]
+  "high_score" bigint
+  "good_cnt" bigint
+  "ok_cnt" bigint
+  "ng_cnt" bigint
+  "combo_cnt" bigint
+  "pound_cnt" bigint
+  "best_score_rank" bigint
+  "stage_cnt" bigint
+  "clear_cnt" bigint
+  "full_combo_cnt" bigint
+  "dondaful_combo_cnt" bigint
+  "raw_row" jsonb [not null]
+  indexes {
+    (batch_id, source_id, snapshot_key, ordinal) [pk]
+  }
+}
+
+Table ourtaiko_handoff.snapshot {
+  "batch_id" uuid [not null]
+  "source_id" text [not null]
+  "snapshot_key" text [not null]
+  "kind" text [not null]
+  "revision" text [not null]
+  "source_digest" text [not null]
+  "state" text [not null]
+  "time_basis" text [not null]
+  "observed_at" text
+  "mtime_ns" bigint [not null]
+  "ctime_ns" bigint [not null]
+  "payload" jsonb [not null]
+  "ordering" jsonb [not null]
+  indexes {
+    (batch_id, source_id, snapshot_key) [pk]
+  }
+  Note: 'CHECK (kind = ANY (ARRAY[\'current\'::text, \'history\'::text])) | CHECK (state = ANY (ARRAY[\'full\'::text, \'implicit_full\'::text, \'delta\'::text, \'unknown\'::text]))'
+}
+
+Table ourtaiko_handoff.song {
+  "batch_id" uuid [not null]
+  "id" bigint [not null]
+  "nijiiro_id" bigint
+  "title" text [not null]
+  "title_jp" text [not null]
+  "metadata" jsonb [not null]
+  indexes {
+    (batch_id, id) [pk]
+  }
+  Note: 'CHECK (jsonb_typeof(metadata) = \'object\'::text)'
+}
+
+Table ourtaiko_handoff.song_id {
+  "batch_id" uuid [not null]
+  "namespace" text [not null]
+  "external_id" text [not null]
+  "song_id" bigint [not null]
+  indexes {
+    (batch_id, namespace, external_id, song_id) [pk]
+  }
+  Note: 'CHECK (namespace = ANY (ARRAY[\'local\'::text, \'legacy\'::text, \'ourtaiko\'::text, \'official\'::text, \'nijiiro\'::text]))'
+}
+
+Table ourtaiko_handoff.source_account {
+  "batch_id" uuid [not null]
+  "source_id" text [not null]
+  "ourtaiko_user_id" text [not null]
+  "account_kind" text [not null]
+  "region" text [not null]
+  "authority_kind" text [not null]
+  indexes {
+    (batch_id, source_id) [pk]
+  }
+  Note: 'CHECK (account_kind = ANY (ARRAY[\'real\'::text, \'manual\'::text, \'merged\'::text])) | CHECK (authority_kind = ANY (ARRAY[\'managed\'::text, \'current_only\'::text])) | CHECK (region = ANY (ARRAY[\'cn\'::text, \'overseas\'::text, \'unknown\'::text]))'
+}
+
+Table ourtaiko_handoff.unresolved_score {
+  "batch_id" uuid [not null]
+  "source_id" text [not null]
+  "snapshot_key" text [not null]
+  "ordinal" integer [not null]
+  "reason" text [not null]
+  "raw_row" jsonb [not null]
+  indexes {
+    (batch_id, source_id, snapshot_key, ordinal) [pk]
+  }
+}
+
+Ref: ourtaiko_handoff.chart.(batch_id, song_id) > ourtaiko_handoff.song.(batch_id, id)
+Ref: ourtaiko_handoff.chart_score.(batch_id, song_id, course, side) > ourtaiko_handoff.chart.(batch_id, song_id, course, side)
+Ref: ourtaiko_handoff.chart_score.(batch_id, source_id, snapshot_key) > ourtaiko_handoff.snapshot.(batch_id, source_id, snapshot_key)
+Ref: ourtaiko_handoff.snapshot.(batch_id, source_id) > ourtaiko_handoff.source_account.(batch_id, source_id)
+Ref: ourtaiko_handoff.song.(batch_id) > ourtaiko_handoff.batch.(id)
+Ref: ourtaiko_handoff.song_id.(batch_id, song_id) > ourtaiko_handoff.song.(batch_id, id)
+Ref: ourtaiko_handoff.source_account.(batch_id) > ourtaiko_handoff.batch.(id)
+Ref: ourtaiko_handoff.unresolved_score.(batch_id, source_id, snapshot_key) > ourtaiko_handoff.snapshot.(batch_id, source_id, snapshot_key)

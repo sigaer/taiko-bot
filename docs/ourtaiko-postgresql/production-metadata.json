@@ -1,0 +1,1693 @@
+{
+  "columns": [
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "column": "name",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "column": "digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "column": "byte_size",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "column": "row_count",
+      "type": "integer",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "column": "original_bytes",
+      "type": "bytea",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "column": "name",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "column": "ordinal",
+      "type": "integer",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "column": "external_key",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "column": "song_id",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "column": "level",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "column": "attributes",
+      "type": "jsonb",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "column": "source_system",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "column": "source_snapshot",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "column": "mapping_version",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "column": "schema_version",
+      "type": "integer",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "release",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "release",
+      "column": "revision",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "release",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "song_alias",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "song_alias",
+      "column": "legacy_id",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "catalog",
+      "name": "song_alias",
+      "column": "current_id",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "ordinal",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "operation",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "song_no",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "level",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "high_score",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "good_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "ok_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "ng_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "combo_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "stage_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "clear_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "full_combo_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "dondaful_combo_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "pound_cnt",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "best_score_rank",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "field_mask",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "highscore_datetime",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "update_datetime",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "highscore_mode",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "hiroba_crown",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "hiroba_badge",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "option_0",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "option_1",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "option_2",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "option_3",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "column": "document_id",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "commit_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "sequence",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "parent_id",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "parent_state",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "manifest_digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "request_digest",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "column": "dependency_digest",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "column": "revision",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "column": "digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "column": "origin",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "column": "sealed_at",
+      "type": "timestamp with time zone",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "document_key",
+      "column": "document_id",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "document_key",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "document_key",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "document_key",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "document_key",
+      "column": "digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "column": "path",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "column": "kind",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "column": "text_value",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "column": "integer_value",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "column": "float_value",
+      "type": "double precision",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "column": "boolean_value",
+      "type": "boolean",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "column": "document_id",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "column": "commit_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "column": "sequence",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "baseline_digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "files",
+      "type": "integer",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "gaps",
+      "type": "integer",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "version",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "verified_at",
+      "type": "timestamp with time zone",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "prior_sequence",
+      "type": "bigint",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "prior_version",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "prior_parent",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "column": "matches_current",
+      "type": "boolean",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "ordinal",
+      "type": "integer",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "logical_name",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "sort_time",
+      "type": "timestamp without time zone",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "time_basis",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "mtime_ns",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "ctime_ns",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "observed_at",
+      "type": "timestamp without time zone",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "writer_source",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "kind",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "byte_size",
+      "type": "integer",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "column": "payload",
+      "type": "json",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "column": "logical_name",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "column": "digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "column": "mtime_ns",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "column": "ctime_ns",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "column": "source_system",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "column": "source_snapshot",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "column": "mapping_version",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "column": "schema_version",
+      "type": "integer",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "column": "created_at",
+      "type": "timestamp with time zone",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "native_origin",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "native_origin",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "native_origin",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "native_origin",
+      "column": "baseline_digest",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "native_origin",
+      "column": "admitted_at",
+      "type": "timestamp with time zone",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "revision",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "ordinal",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "logical_name",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "mtime_ns",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "ctime_ns",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "full_state",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "writer_source",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "source_account",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "time_basis",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "column": "observed_at",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "expected_count",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "imported_count",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "expected_hash",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "actual_hash",
+      "type": "text",
+      "not_null": false
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "difference_count",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "status",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "column": "updated_at",
+      "type": "timestamp with time zone",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "column": "digest",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "column": "byte_size",
+      "type": "bigint",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "column": "original_bytes",
+      "type": "bytea",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "source",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "source",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "source",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "source",
+      "column": "kind",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "source",
+      "column": "current_present",
+      "type": "boolean",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "column": "run_id",
+      "type": "uuid",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "column": "partition_key",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "column": "source_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "column": "commit_id",
+      "type": "text",
+      "not_null": true
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "column": "logical_name",
+      "type": "text",
+      "not_null": true
+    }
+  ],
+  "constraints": [
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "constraint": "dataset_check",
+      "kind": "c",
+      "definition": "CHECK (octet_length(original_bytes) = byte_size AND encode(sha256(original_bytes), 'hex'::text) = digest)"
+    },
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "constraint": "dataset_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, name)"
+    },
+    {
+      "schema": "catalog",
+      "name": "dataset",
+      "constraint": "dataset_run_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id) REFERENCES catalog.release(run_id)"
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "constraint": "item_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, name, ordinal)"
+    },
+    {
+      "schema": "catalog",
+      "name": "item",
+      "constraint": "item_run_id_name_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, name) REFERENCES catalog.dataset(run_id, name)"
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "constraint": "migration_run_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id)"
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "constraint": "migration_run_schema_version_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (schema_version) REFERENCES catalog.schema_history(version)"
+    },
+    {
+      "schema": "catalog",
+      "name": "migration_run",
+      "constraint": "migration_run_source_system_source_snapshot_mapping_version_key",
+      "kind": "u",
+      "definition": "UNIQUE (source_system, source_snapshot, mapping_version, schema_version)"
+    },
+    {
+      "schema": "catalog",
+      "name": "release",
+      "constraint": "release_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id)"
+    },
+    {
+      "schema": "catalog",
+      "name": "release",
+      "constraint": "release_run_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id) REFERENCES catalog.migration_run(run_id)"
+    },
+    {
+      "schema": "catalog",
+      "name": "song_alias",
+      "constraint": "song_alias_check",
+      "kind": "c",
+      "definition": "CHECK (current_id <> legacy_id)"
+    },
+    {
+      "schema": "catalog",
+      "name": "song_alias",
+      "constraint": "song_alias_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, legacy_id)"
+    },
+    {
+      "schema": "catalog",
+      "name": "song_alias",
+      "constraint": "song_alias_run_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id) REFERENCES catalog.release(run_id)"
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "constraint": "chart_score_document_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (document_id) REFERENCES score.document_key(document_id)"
+    },
+    {
+      "schema": "score",
+      "name": "chart_score_compact",
+      "constraint": "chart_score_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (document_id, ordinal)"
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "constraint": "commit_record_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id, commit_id)"
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "constraint": "commit_record_run_id_partition_key_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key) REFERENCES score.partition(run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "constraint": "commit_record_run_id_partition_key_source_id_commit_id_sequ_key",
+      "kind": "u",
+      "definition": "UNIQUE (run_id, partition_key, source_id, commit_id, sequence)"
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "constraint": "commit_record_run_id_partition_key_source_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id) REFERENCES score.source(run_id, partition_key, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "constraint": "commit_record_run_id_partition_key_source_id_manifest_dige_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id, manifest_digest) REFERENCES score.raw_record(run_id, partition_key, source_id, digest)"
+    },
+    {
+      "schema": "score",
+      "name": "commit_record",
+      "constraint": "commit_record_run_id_source_id_sequence_key",
+      "kind": "u",
+      "definition": "UNIQUE (run_id, source_id, sequence)"
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "constraint": "current_seal_check",
+      "kind": "c",
+      "definition": "CHECK (origin = 'headless'::text AND revision = 'legacy'::text OR origin = 'managed_current_only'::text AND revision ~ '^[0-9a-f]{32}$'::text)"
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "constraint": "current_seal_origin_check",
+      "kind": "c",
+      "definition": "CHECK (origin = ANY (ARRAY['headless'::text, 'managed_current_only'::text]))"
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "constraint": "current_seal_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "constraint": "current_seal_run_id_partition_key_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key) REFERENCES score.promotion(run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "current_seal",
+      "constraint": "current_seal_run_id_partition_key_source_id_digest_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id, digest) REFERENCES score.raw_record(run_id, partition_key, source_id, digest)"
+    },
+    {
+      "schema": "score",
+      "name": "document_key",
+      "constraint": "document_key_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (document_id)"
+    },
+    {
+      "schema": "score",
+      "name": "document_key",
+      "constraint": "document_key_run_id_partition_key_source_id_digest_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id, digest) REFERENCES score.raw_record(run_id, partition_key, source_id, digest)"
+    },
+    {
+      "schema": "score",
+      "name": "document_key",
+      "constraint": "document_key_run_id_partition_key_source_id_digest_key",
+      "kind": "u",
+      "definition": "UNIQUE (run_id, partition_key, source_id, digest)"
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "constraint": "field_value_document_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (document_id) REFERENCES score.document_key(document_id)"
+    },
+    {
+      "schema": "score",
+      "name": "field_value_compact",
+      "constraint": "field_value_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (document_id, path)"
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "constraint": "head_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "constraint": "head_run_id_partition_key_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key) REFERENCES score.partition(run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "constraint": "head_run_id_partition_key_source_id_commit_id_sequence_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id, commit_id, sequence) REFERENCES score.commit_record(run_id, partition_key, source_id, commit_id, sequence)"
+    },
+    {
+      "schema": "score",
+      "name": "head",
+      "constraint": "head_run_id_partition_key_source_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id) REFERENCES score.source(run_id, partition_key, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "history_recovery",
+      "constraint": "history_recovery_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "constraint": "history_snapshot_check",
+      "kind": "c",
+      "definition": "CHECK (digest = encode(sha256(convert_to(payload::text, 'UTF8'::name)), 'hex'::text) AND octet_length(payload::text) = byte_size AND byte_size >= 2 AND byte_size <= 67108864)"
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "constraint": "history_snapshot_kind_check",
+      "kind": "c",
+      "definition": "CHECK (kind = ANY (ARRAY['full'::text, 'implicit'::text, 'delta'::text, 'legacy_patch'::text]))"
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "constraint": "history_snapshot_ordinal_check",
+      "kind": "c",
+      "definition": "CHECK (ordinal > 0)"
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "constraint": "history_snapshot_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id, ordinal)"
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "constraint": "history_snapshot_run_id_partition_key_source_id_logical_nam_key",
+      "kind": "u",
+      "definition": "UNIQUE (run_id, partition_key, source_id, logical_name)"
+    },
+    {
+      "schema": "score",
+      "name": "history_snapshot",
+      "constraint": "history_snapshot_time_basis_check",
+      "kind": "c",
+      "definition": "CHECK (time_basis = ANY (ARRAY['filename'::text, 'mtime'::text]))"
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "constraint": "material_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id, logical_name)"
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "constraint": "material_run_id_partition_key_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key) REFERENCES score.partition(run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "constraint": "material_run_id_partition_key_source_id_digest_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id, digest) REFERENCES score.raw_record(run_id, partition_key, source_id, digest)"
+    },
+    {
+      "schema": "score",
+      "name": "material",
+      "constraint": "material_run_id_partition_key_source_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id) REFERENCES score.source(run_id, partition_key, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "constraint": "migration_run_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id)"
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "constraint": "migration_run_schema_version_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (schema_version) REFERENCES score.schema_history(version)"
+    },
+    {
+      "schema": "score",
+      "name": "migration_run",
+      "constraint": "migration_run_source_system_source_snapshot_mapping_version_key",
+      "kind": "u",
+      "definition": "UNIQUE (source_system, source_snapshot, mapping_version, schema_version)"
+    },
+    {
+      "schema": "score",
+      "name": "native_origin",
+      "constraint": "native_origin_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "native_origin",
+      "constraint": "native_origin_run_id_source_id_key",
+      "kind": "u",
+      "definition": "UNIQUE (run_id, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "constraint": "observation_check",
+      "kind": "c",
+      "definition": "CHECK ((ordinal = 0) = (logical_name = 'current'::text))"
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "constraint": "observation_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id, revision, ordinal)"
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "constraint": "observation_run_id_partition_key_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key) REFERENCES score.partition(run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "constraint": "observation_run_id_partition_key_source_id_digest_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id, digest) REFERENCES score.raw_record(run_id, partition_key, source_id, digest)"
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "constraint": "observation_run_id_partition_key_source_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id) REFERENCES score.source(run_id, partition_key, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "observation",
+      "constraint": "observation_run_id_source_id_revision_logical_name_key",
+      "kind": "u",
+      "definition": "UNIQUE (run_id, source_id, revision, logical_name)"
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "constraint": "partition_check",
+      "kind": "c",
+      "definition": "CHECK (status <> 'verified'::text OR expected_count = imported_count AND actual_hash IS NOT NULL AND expected_hash = actual_hash AND difference_count = 0)"
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "constraint": "partition_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "constraint": "partition_run_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id) REFERENCES score.migration_run(run_id)"
+    },
+    {
+      "schema": "score",
+      "name": "partition",
+      "constraint": "partition_status_check",
+      "kind": "c",
+      "definition": "CHECK (status = ANY (ARRAY['loading'::text, 'verified'::text, 'quarantined'::text, 'failed'::text]))"
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "constraint": "raw_record_check",
+      "kind": "c",
+      "definition": "CHECK (octet_length(original_bytes) = byte_size AND encode(sha256(original_bytes), 'hex'::text) = digest)"
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "constraint": "raw_record_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id, digest)"
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "constraint": "raw_record_run_id_partition_key_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key) REFERENCES score.partition(run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "raw_record",
+      "constraint": "raw_record_run_id_partition_key_source_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id) REFERENCES score.source(run_id, partition_key, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "source",
+      "constraint": "source_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "source",
+      "constraint": "source_run_id_partition_key_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key) REFERENCES score.partition(run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "source",
+      "constraint": "source_run_id_source_id_key",
+      "kind": "u",
+      "definition": "UNIQUE (run_id, source_id)"
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "constraint": "tombstone_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (run_id, partition_key, source_id, commit_id, logical_name)"
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "constraint": "tombstone_run_id_partition_key_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key) REFERENCES score.partition(run_id, partition_key)"
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "constraint": "tombstone_run_id_partition_key_source_id_commit_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id, commit_id) REFERENCES score.commit_record(run_id, partition_key, source_id, commit_id)"
+    },
+    {
+      "schema": "score",
+      "name": "tombstone",
+      "constraint": "tombstone_run_id_partition_key_source_id_fkey",
+      "kind": "f",
+      "definition": "FOREIGN KEY (run_id, partition_key, source_id) REFERENCES score.source(run_id, partition_key, source_id)"
+    }
+  ]
+}

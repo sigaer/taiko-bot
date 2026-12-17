@@ -1,0 +1,344 @@
+Project sakura_production_catalog_scores {
+  database_type: 'PostgreSQL'
+}
+
+Table catalog.dataset {
+  "run_id" uuid [not null]
+  "name" text [not null]
+  "digest" text [not null]
+  "byte_size" bigint [not null]
+  "row_count" integer [not null]
+  "original_bytes" bytea [not null]
+  indexes {
+    (run_id, name) [pk]
+  }
+  Note: 'CHECK (octet_length(original_bytes) = byte_size AND encode(sha256(original_bytes), \'hex\'::text) = digest)'
+}
+
+Table catalog.item {
+  "run_id" uuid [not null]
+  "name" text [not null]
+  "ordinal" integer [not null]
+  "external_key" text
+  "song_id" text
+  "level" text
+  "attributes" jsonb [not null]
+  indexes {
+    (run_id, name, ordinal) [pk]
+  }
+}
+
+Table catalog.migration_run {
+  "run_id" uuid [not null]
+  "source_system" text [not null]
+  "source_snapshot" text [not null]
+  "mapping_version" text [not null]
+  "schema_version" integer [not null]
+  "created_at" "timestamp with time zone" [not null]
+  indexes {
+    (run_id) [pk]
+    (source_system, source_snapshot, mapping_version, schema_version) [unique]
+  }
+  Note: 'FOREIGN KEY (schema_version) REFERENCES catalog.schema_history(version)'
+}
+
+Table catalog.release {
+  "run_id" uuid [not null]
+  "revision" text [not null]
+  "created_at" "timestamp with time zone" [not null]
+  indexes {
+    (run_id) [pk]
+  }
+}
+
+Table catalog.song_alias {
+  "run_id" uuid [not null]
+  "legacy_id" bigint [not null]
+  "current_id" bigint [not null]
+  indexes {
+    (run_id, legacy_id) [pk]
+  }
+  Note: 'CHECK (current_id <> legacy_id)'
+}
+
+Table score.chart_score_compact {
+  "ordinal" bigint [not null]
+  "operation" text [not null]
+  "song_no" text
+  "level" bigint
+  "high_score" bigint
+  "good_cnt" bigint
+  "ok_cnt" bigint
+  "ng_cnt" bigint
+  "combo_cnt" bigint
+  "stage_cnt" bigint
+  "clear_cnt" bigint
+  "full_combo_cnt" bigint
+  "dondaful_combo_cnt" bigint
+  "pound_cnt" bigint
+  "best_score_rank" bigint
+  "field_mask" bigint [not null]
+  "highscore_datetime" text
+  "update_datetime" text
+  "highscore_mode" bigint
+  "hiroba_crown" text
+  "hiroba_badge" text
+  "option_0" text
+  "option_1" text
+  "option_2" text
+  "option_3" text
+  "document_id" bigint [not null]
+  indexes {
+    (document_id, ordinal) [pk]
+  }
+}
+
+Table score.commit_record {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "commit_id" text [not null]
+  "sequence" bigint [not null]
+  "parent_id" text
+  "parent_state" text [not null]
+  "manifest_digest" text [not null]
+  "request_digest" text
+  "dependency_digest" text
+  indexes {
+    (run_id, partition_key, source_id, commit_id) [pk]
+    (run_id, partition_key, source_id, commit_id, sequence) [unique]
+    (run_id, source_id, sequence) [unique]
+  }
+}
+
+Table score.current_seal {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "revision" text [not null]
+  "digest" text [not null]
+  "origin" text [not null]
+  "sealed_at" "timestamp with time zone" [not null]
+  indexes {
+    (run_id, partition_key) [pk]
+  }
+  Note: 'CHECK (origin = \'headless\'::text AND revision = \'legacy\'::text OR origin = \'managed_current_only\'::text AND revision ~ \'^[0-9a-f]{32}$\'::text) | CHECK (origin = ANY (ARRAY[\'headless\'::text, \'managed_current_only\'::text])) | FOREIGN KEY (run_id, partition_key) REFERENCES score.promotion(run_id, partition_key)'
+}
+
+Table score.document_key {
+  "document_id" bigint [not null]
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "digest" text [not null]
+  indexes {
+    (document_id) [pk]
+    (run_id, partition_key, source_id, digest) [unique]
+  }
+}
+
+Table score.field_value_compact {
+  "path" text [not null]
+  "kind" text [not null]
+  "text_value" text
+  "integer_value" bigint
+  "float_value" "double precision"
+  "boolean_value" boolean
+  "document_id" bigint [not null]
+  indexes {
+    (document_id, path) [pk]
+  }
+}
+
+Table score.head {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "commit_id" text [not null]
+  "sequence" bigint [not null]
+  indexes {
+    (run_id, partition_key, source_id) [pk]
+  }
+}
+
+Table score.history_recovery {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "baseline_digest" text [not null]
+  "files" integer [not null]
+  "gaps" integer [not null]
+  "version" text [not null]
+  "verified_at" "timestamp with time zone" [not null]
+  "prior_sequence" bigint
+  "prior_version" text
+  "prior_parent" text
+  "matches_current" boolean [not null]
+  indexes {
+    (run_id, partition_key, source_id) [pk]
+  }
+}
+
+Table score.history_snapshot {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "ordinal" integer [not null]
+  "logical_name" text [not null]
+  "sort_time" "timestamp without time zone" [not null]
+  "time_basis" text [not null]
+  "mtime_ns" bigint [not null]
+  "ctime_ns" bigint [not null]
+  "observed_at" "timestamp without time zone"
+  "writer_source" text
+  "kind" text [not null]
+  "digest" text [not null]
+  "byte_size" integer [not null]
+  "payload" json [not null]
+  indexes {
+    (run_id, partition_key, source_id, ordinal) [pk]
+    (run_id, partition_key, source_id, logical_name) [unique]
+  }
+  Note: 'CHECK (digest = encode(sha256(convert_to(payload::text, \'UTF8\'::name)), \'hex\'::text) AND octet_length(payload::text) = byte_size AND byte_size >= 2 AND byte_size <= 67108864) | CHECK (kind = ANY (ARRAY[\'full\'::text, \'implicit\'::text, \'delta\'::text, \'legacy_patch\'::text])) | CHECK (ordinal > 0) | CHECK (time_basis = ANY (ARRAY[\'filename\'::text, \'mtime\'::text]))'
+}
+
+Table score.material {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "logical_name" text [not null]
+  "digest" text [not null]
+  "mtime_ns" bigint [not null]
+  "ctime_ns" bigint [not null]
+  indexes {
+    (run_id, partition_key, source_id, logical_name) [pk]
+  }
+}
+
+Table score.migration_run {
+  "run_id" uuid [not null]
+  "source_system" text [not null]
+  "source_snapshot" text [not null]
+  "mapping_version" text [not null]
+  "schema_version" integer [not null]
+  "created_at" "timestamp with time zone" [not null]
+  indexes {
+    (run_id) [pk]
+    (source_system, source_snapshot, mapping_version, schema_version) [unique]
+  }
+  Note: 'FOREIGN KEY (schema_version) REFERENCES score.schema_history(version)'
+}
+
+Table score.native_origin {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "baseline_digest" text
+  "admitted_at" "timestamp with time zone" [not null]
+  indexes {
+    (run_id, partition_key) [pk]
+    (run_id, source_id) [unique]
+  }
+}
+
+Table score.observation {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "revision" text [not null]
+  "ordinal" bigint [not null]
+  "logical_name" text [not null]
+  "digest" text [not null]
+  "mtime_ns" bigint [not null]
+  "ctime_ns" bigint [not null]
+  "full_state" text [not null]
+  "writer_source" text
+  "source_account" text
+  "time_basis" text [not null]
+  "observed_at" text
+  indexes {
+    (run_id, partition_key, source_id, revision, ordinal) [pk]
+    (run_id, source_id, revision, logical_name) [unique]
+  }
+  Note: 'CHECK ((ordinal = 0) = (logical_name = \'current\'::text))'
+}
+
+Table score.partition {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "expected_count" bigint [not null]
+  "imported_count" bigint [not null]
+  "expected_hash" text [not null]
+  "actual_hash" text
+  "difference_count" bigint [not null]
+  "status" text [not null]
+  "updated_at" "timestamp with time zone" [not null]
+  indexes {
+    (run_id, partition_key) [pk]
+  }
+  Note: 'CHECK (status <> \'verified\'::text OR expected_count = imported_count AND actual_hash IS NOT NULL AND expected_hash = actual_hash AND difference_count = 0) | CHECK (status = ANY (ARRAY[\'loading\'::text, \'verified\'::text, \'quarantined\'::text, \'failed\'::text]))'
+}
+
+Table score.raw_record {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "digest" text [not null]
+  "byte_size" bigint [not null]
+  "original_bytes" bytea [not null]
+  indexes {
+    (run_id, partition_key, source_id, digest) [pk]
+  }
+  Note: 'CHECK (octet_length(original_bytes) = byte_size AND encode(sha256(original_bytes), \'hex\'::text) = digest)'
+}
+
+Table score.source {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "kind" text [not null]
+  "current_present" boolean [not null]
+  indexes {
+    (run_id, partition_key, source_id) [pk]
+    (run_id, source_id) [unique]
+  }
+}
+
+Table score.tombstone {
+  "run_id" uuid [not null]
+  "partition_key" text [not null]
+  "source_id" text [not null]
+  "commit_id" text [not null]
+  "logical_name" text [not null]
+  indexes {
+    (run_id, partition_key, source_id, commit_id, logical_name) [pk]
+  }
+}
+
+Ref: catalog.dataset.(run_id) > catalog.release.(run_id)
+Ref: catalog.item.(run_id, name) > catalog.dataset.(run_id, name)
+Ref: catalog.release.(run_id) > catalog.migration_run.(run_id)
+Ref: catalog.song_alias.(run_id) > catalog.release.(run_id)
+Ref: score.chart_score_compact.(document_id) > score.document_key.(document_id)
+Ref: score.commit_record.(run_id, partition_key) > score.partition.(run_id, partition_key)
+Ref: score.commit_record.(run_id, partition_key, source_id) > score.source.(run_id, partition_key, source_id)
+Ref: score.commit_record.(run_id, partition_key, source_id, manifest_digest) > score.raw_record.(run_id, partition_key, source_id, digest)
+Ref: score.current_seal.(run_id, partition_key, source_id, digest) > score.raw_record.(run_id, partition_key, source_id, digest)
+Ref: score.document_key.(run_id, partition_key, source_id, digest) > score.raw_record.(run_id, partition_key, source_id, digest)
+Ref: score.field_value_compact.(document_id) > score.document_key.(document_id)
+Ref: score.head.(run_id, partition_key) > score.partition.(run_id, partition_key)
+Ref: score.head.(run_id, partition_key, source_id, commit_id, sequence) > score.commit_record.(run_id, partition_key, source_id, commit_id, sequence)
+Ref: score.head.(run_id, partition_key, source_id) > score.source.(run_id, partition_key, source_id)
+Ref: score.material.(run_id, partition_key) > score.partition.(run_id, partition_key)
+Ref: score.material.(run_id, partition_key, source_id, digest) > score.raw_record.(run_id, partition_key, source_id, digest)
+Ref: score.material.(run_id, partition_key, source_id) > score.source.(run_id, partition_key, source_id)
+Ref: score.observation.(run_id, partition_key) > score.partition.(run_id, partition_key)
+Ref: score.observation.(run_id, partition_key, source_id, digest) > score.raw_record.(run_id, partition_key, source_id, digest)
+Ref: score.observation.(run_id, partition_key, source_id) > score.source.(run_id, partition_key, source_id)
+Ref: score.partition.(run_id) > score.migration_run.(run_id)
+Ref: score.raw_record.(run_id, partition_key) > score.partition.(run_id, partition_key)
+Ref: score.raw_record.(run_id, partition_key, source_id) > score.source.(run_id, partition_key, source_id)
+Ref: score.source.(run_id, partition_key) > score.partition.(run_id, partition_key)
+Ref: score.tombstone.(run_id, partition_key) > score.partition.(run_id, partition_key)
+Ref: score.tombstone.(run_id, partition_key, source_id, commit_id) > score.commit_record.(run_id, partition_key, source_id, commit_id)
+Ref: score.tombstone.(run_id, partition_key, source_id) > score.source.(run_id, partition_key, source_id)
