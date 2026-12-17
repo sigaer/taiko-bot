@@ -23,6 +23,24 @@ PATTERN = re.compile(r'^/?taikob(?:\s*(50|[1-4]\d|[1-9]))?(?:\s*(.*))?$' if PROF
 def extract_match(event):
     return PATTERN.match(entry.helpers.extract_plain_text(event).strip())
 
+
+def extract_command(event):
+    match = extract_match(event)
+    if PROFILE != 'center' or match is None or match.group(2) is None:
+        return match
+    from .center import account_selector
+    text = entry.helpers.extract_plain_text(event).strip()
+    slot, rest = account_selector.take_account_argument(match.group(2))
+    if slot is None:
+        return match
+    cleaned = text[:match.start(2)] + rest
+    cleaned_match = PATTERN.match(cleaned)
+    if cleaned_match is None:
+        return match
+    account_selector.set_slot(event, slot)
+    return cleaned_match
+
+
 async def eligible(event: Event):
     return extract_match(event) is not None
 
@@ -101,7 +119,7 @@ async def taikob_handle(matcher: Matcher, event: Event):
 
 async def _handle_b30(matcher, event, trace):
     with phase("command.parse"):
-        command=prepare_b30(CommandContext(match=extract_match(event),profile=PROFILE),build_ports())
+        command=prepare_b30(CommandContext(match=extract_command(event),profile=PROFILE),build_ports())
     if isinstance(command,CommandResult):
         await entry.deliver(matcher,event,command)
         return

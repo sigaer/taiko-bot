@@ -19,6 +19,7 @@ from .bot_binding_authority import normalize_bot_principal
 from .binding_snapshot import native_binding, read_selection
 from .bot_binding_mutation import _entry
 from .materialization import materialize_merged_bind_userdata, MergedBindError
+from . import account_selector
 from ...request_timing import measured, phase
 
 
@@ -46,9 +47,13 @@ class TinfoHostProvider:
     def _snapshot(self, actor, principal):
         self._remaining()
         actor, principal = normalize_bot_principal(actor), normalize_bot_principal(principal)
+        self._selection_error = None
         rows, virtual, observation = read_selection(self._connection_factory, principal)
         if not rows:
             raise TinfoDenied(404)
+        rows, virtual, self._selection_error = account_selector.selected_rows(
+            principal, rows, virtual
+        )
         selected = next((row for row in rows if row.current), rows[0])
         if actor != principal and not selected.visible:
             raise TinfoDenied()
@@ -80,6 +85,10 @@ class TinfoHostProvider:
     def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False, recommendation_command=False, held_recommendation=None):
         rows, entry, observation = self._snapshot(actor, principal)
         self._initial = (actor, principal, observation)
+        if getattr(self, "_selection_error", None):
+            raise MergedBindError(
+                self._selection_error if actor == principal else "查不到呢，可能不给看哦~"
+            )
         virtual = entry["current_slot"] == 0
         ids = tuple(entry["ids"]) if virtual else (entry["ids"][entry["current_index"]],)
         profile = entry["ids"][entry["current_index"]]

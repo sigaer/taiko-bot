@@ -14,8 +14,24 @@ score_cmd.append_handler(host.handle_score)
 if entry.profile() == 'center':
     score_estimate_cmd = on_regex(r"^/?估分.*$", priority=5, rule=entry.feature_on('taiko'), block=True)
 
+    def extract_estimate_text(event):
+        import re
+        from .center import account_selector
+        text = entry.helpers.extract_plain_text(event)
+        match = re.match(r'^/?估分\s*(.*)$', text)
+        if match is None:
+            return text
+        slot, rest = account_selector.take_account_argument(match.group(1))
+        if slot is None:
+            return text
+        cleaned = text[:match.start(1)] + rest
+        account_selector.set_slot(event, slot)
+        account_selector.set_cleaned_text(event, cleaned)
+        return cleaned
+
     @score_estimate_cmd.handle()
     async def handle_estimate(matcher: Matcher, event: Event):
+        extract_estimate_text(event)
         actor = entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event))
         principal, _ = entry.helpers._resolve_requested_identity_key(event)
         provider = entry.create_provider()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 from .. import entry
 from .. import query_access
+from . import account_selector
 from ..summary_command import SUMMARY_PATTERN, handle_summary
 from taiko_application.private_input import thaw
 from nonebot.matcher import Matcher
@@ -596,9 +597,12 @@ quick_actions_panel = on_regex(
 
 song_rank = on_regex(SONG_RANK_COMMAND_PATTERN, rule=taiko_rule)
 
-summary = on_regex(SUMMARY_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
+_ACCOUNT_TOKEN = r'[uU](?:0|[1-9]\d*)'
+CENTER_SUMMARY_PATTERN = rf"^/?taiko2025(?:\s+{_ACCOUNT_TOKEN})?\s*$"
+CENTER_TWSO_PATTERN = rf"^/?查分(?:\s+{_ACCOUNT_TOKEN})?\s*$"
+summary = on_regex(CENTER_SUMMARY_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
 
-twso = on_regex(r"^/?查分$", rule=taiko_rule)
+twso = on_regex(CENTER_TWSO_PATTERN, rule=taiko_rule)
 
 city_arcade_query = on_regex(
     CITY_ARCADE_QUERY_REGEX.pattern, priority=10, rule=taiko_rule, block=True
@@ -696,12 +700,32 @@ async def song_rank_handle(event: MessageEvent):
 @summary.handle()
 async def summary_handle(event: MessageEvent, matcher: Matcher):
     import os
+
+    record_summary_account(event)
     if "TAIKO_DA2_RUN_ID" in os.environ:
         await _finish_text_reply(matcher, event, "虹2025报告已下线。")
         return
     await handle_summary(matcher, event, render_summary=render_summary)
 
-twso.append_handler(query_access.twso_handle)
+
+def record_summary_account(event):
+    text = entry.helpers.extract_plain_text(event)
+    match = re.match(rf"^/?taiko2025(?:\s+({_ACCOUNT_TOKEN}))?\s*$", text, re.I)
+    if match and match.group(1):
+        account_selector.set_slot(event, int(match.group(1)[1:]))
+
+
+@twso.handle()
+async def twso_handle(event: MessageEvent, matcher: Matcher):
+    record_twso_account(event)
+    await query_access.twso_handle(event, matcher)
+
+
+def record_twso_account(event):
+    text = entry.helpers.extract_plain_text(event)
+    match = re.match(rf"^/?查分(?:\s+({_ACCOUNT_TOKEN}))?\s*$", text, re.I)
+    if match and match.group(1):
+        account_selector.set_slot(event, int(match.group(1)[1:]))
 
 @city_arcade_query.handle()
 async def city_arcade_query_handle(bot: Bot, event: MessageEvent):

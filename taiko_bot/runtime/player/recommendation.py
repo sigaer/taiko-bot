@@ -105,7 +105,8 @@ def prepare_result(request, private, provider):
 
 @taikorec.handle()
 async def taikorec_handle(matcher: Matcher, event: Event):
-    unified_request = (unified_recommendation.parse_request(entry.helpers.extract_plain_text(event), ALIASES)
+    text = extract_command_text(event)
+    unified_request = (unified_recommendation.parse_request(text, ALIASES)
                        if UNIFIED is not None else None)
     if unified_request is not None:
         from ..request_timing import player_trace
@@ -113,6 +114,23 @@ async def taikorec_handle(matcher: Matcher, event: Event):
                           'rotate' if unified_request == 'rotate' else 'recommendation'):
             return await _handle(matcher, event, unified_request)
     return await _handle(matcher, event, None)
+
+
+def extract_command_text(event):
+    text = entry.helpers.extract_plain_text(event)
+    if PROFILE != 'center':
+        return text
+    from .center import account_selector
+    match = re.match(rf'^(?:{ALIASES})\s*(.*)$', text, re.I)
+    if match is None:
+        return text
+    slot, rest = account_selector.take_account_argument(match.group(1))
+    if slot is None:
+        return text
+    cleaned = text[:match.start(1)] + rest
+    account_selector.set_slot(event, slot)
+    account_selector.set_cleaned_text(event, cleaned)
+    return cleaned
 
 
 async def _handle(matcher, event, unified_request):

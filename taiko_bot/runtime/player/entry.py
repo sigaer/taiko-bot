@@ -26,7 +26,7 @@ require('feature_handler')
 from feature_handler.feature_handler import feature_on
 
 if profile() == 'center':
-    from .center import helpers, presentation
+    from .center import helpers, presentation, account_selector
     from .center.tinfo_provider import TinfoHostProvider, TinfoDenied, TinfoUnavailable, AuthorizedDelivery
     from .center.taiko_db import get_taiko_db_connection
 else:
@@ -35,8 +35,25 @@ else:
 
 PATTERN = re.compile(r'^/?tinfo\s?(.+)$')
 
+
+def parse_command(text):
+    text = (text or '').strip()
+    match = PATTERN.match(text)
+    if match is None:
+        return None
+    query = match.group(1)
+    slot = None
+    if profile() == 'center':
+        slot, rest = account_selector.take_account_argument(query)
+        if slot is not None:
+            query = rest
+            if not query.strip():
+                return None
+    return slot, query, text, match
+
+
 async def eligible(event: Event):
-    return PATTERN.match(helpers.extract_plain_text(event).strip()) is not None
+    return parse_command(helpers.extract_plain_text(event)) is not None
 
 music_info = (on_message(rule=feature_on('taiko') & Rule(eligible)) if profile() == 'center'
               else on_regex(PATTERN.pattern, rule=feature_on('taiko')))
@@ -63,6 +80,13 @@ async def deliver(matcher, event, result, *, rating_v2=False):
 
 @music_info.handle()
 async def music_info_handle(matcher: Matcher, event: Event):
+    parsed = parse_command(helpers.extract_plain_text(event))
+    if parsed is None:
+        return
+    slot, query, text, match = parsed
+    if slot is not None:
+        account_selector.set_slot(event, slot)
+        account_selector.set_cleaned_text(event, text[:match.start(1)] + query)
     actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
     principal, _ = helpers._resolve_requested_identity_key(event)
     provider = create_provider()
