@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # Switch only a previously verified installed release. Never copy business data.
 set -euo pipefail
+# Retired on the DA2 host: never let this legacy branch restart the old bot,
+# public API, sync receiver, song updater or viewer bridge. Deploy DA2 from the
+# migration/da2-postgresql worktree instead.
+if [[ -e /etc/taiko-da2/accepted-run.env ]]; then
+    echo 'Legacy taiko-bot deploy is retired on this DA2 host; use the migration/da2-postgresql deployment.' >&2
+    exit 2
+fi
 [[ $# == 2 || ( $# == 3 && "$3" == screen ) ]] || { echo 'Usage: deploy_taiko.sh VERSION LEGACY_NB_PID_OR_0 [screen]' >&2; exit 2; }
 version="$1"
 legacy_pid="$2"
