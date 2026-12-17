@@ -90,12 +90,13 @@ def test_resource_gaps_do_not_block_other_songs_or_escape_root(tmp_path):
     (tmp_path / "match.ogg").write_bytes(b"test")
     songs = [{"id": 100000}, {"id": 100001}]
     charts = [chart("a", tjaName="match.tja"), chart("b", tjaName="missing.tja")]
-    mapping = {}
+    mapping = {7: "existing.tja"}
     report = enrich_resources(songs, charts, {"a":100000, "b":100001}, tmp_path, mapping)
     assert report["matched"] == 1 and report["missing"] == 1
     assert songs[0]["audio_path"] == "match.ogg"
     assert songs[1]["tja_path"] == ""
-    assert mapping == {"100000": "match.tja"}
+    assert mapping == {7: "existing.tja", 100000: "match.tja"}
+    assert sorted(mapping) == [7, 100000]
     assert safe_resource(tmp_path, "../outside.tja") is None
 
 

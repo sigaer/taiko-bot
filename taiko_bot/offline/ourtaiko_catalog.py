@@ -15,7 +15,7 @@ import unicodedata
 
 import requests
 
-from .song_tja_mapping import write_song_tja_mapping
+from .song_tja_mapping import normalize_song_tja_mapping, write_song_tja_mapping
 
 API_URL = "https://database.ourtaiko.org/api/v1/charts"
 FULL_API_URL = "https://database.ourtaiko.org/api/v1/game/catalog"
@@ -246,7 +246,8 @@ def refresh_catalog(songs, *, root: Path, fetch=True, persist=True):
     merged, assignments, report = merge_catalog(songs, charts, mainland_ids=mainland_ids)
     from .catalog_resources import enrich_resources
     mapping_path = root / "songs/song_id2tjapath.json"
-    mapping = json.loads(mapping_path.read_text(encoding="utf-8")) if mapping_path.is_file() else {}
+    mapping = (normalize_song_tja_mapping(json.loads(mapping_path.read_text(encoding="utf-8")))
+               if mapping_path.is_file() else {})
     report["resources"] = enrich_resources(merged, charts, assignments, ESE, mapping,
                                           runtime_root=root, download_missing=fetch)
     from .catalog_reconcile import reconcile_catalog, load_legacy_provenance
@@ -255,11 +256,11 @@ def refresh_catalog(songs, *, root: Path, fetch=True, persist=True):
         provenance=load_legacy_provenance(root), mainland_ids=mainland_ids,
     )
     active_ids = {int(song["id"]) for song in merged}
-    mapping = {int(k): v for k, v in mapping.items() if int(k) in active_ids}
+    mapping = {sid: path for sid, path in mapping.items() if sid in active_ids}
     report["songs"] = len(merged)
     from .catalog_references import migrate_references
     report["references"] = migrate_references(root, merged, persist=persist)
     if persist:
-        write_song_tja_mapping(mapping_path, {int(k): v for k, v in mapping.items()})
+        write_song_tja_mapping(mapping_path, mapping)
     atomic_json(root / "logs/ourtaiko_catalog_report.json", report)
     return merged
