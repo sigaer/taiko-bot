@@ -29,9 +29,12 @@ def refresh(fetch):
         current, payload = cur.fetchone()
         if current != before or payload["titles"] == titles:
             return "current", len(payload["titles"])
+        from da2.slim import catalog as slim_catalog
+        core_revision = slim_catalog.core_revision(cur)
         # Never overwrite a concurrent daily refresh. Use the same catalog transaction.
         body = json.dumps({"titles": titles}, ensure_ascii=False, separators=(",", ":")).encode()
-        cur.execute("SELECT catalog.publish_daily(%s,%s,%s,NULL)", (parent, [NAME], [body]))
+        cur.execute("SELECT catalog.publish_daily_slim(%s,%s,%s,NULL,%s)",
+                    (parent, [NAME], [body], core_revision))
     return "published", len(titles)
 
 

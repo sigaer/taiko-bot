@@ -189,7 +189,14 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
     def business_content(value):
         meta = {k: v for k, v in (value.get("_meta") or {}).items()
                 if k not in ("ts", "synced_at", "content_sha256")}
-        return {**value, "_meta": meta}
+        content = {**value, "_meta": meta}
+        if isinstance(content.get("songs"), list):
+            content["songs"] = sorted(
+                content["songs"],
+                key=lambda song: (str(song.get("song_no")), str(song.get("level")),
+                                  str(song.get("side", "single"))),
+            )
+        return content
 
     repeated = (store.repository is not None and prev_data is not None and reader.manifest is not None
                 and business_content(prev_data) == business_content(userdata))

@@ -83,10 +83,8 @@ def transfer_publication(operation):
         aggregate, sequence, expected, cid, status = row
         if str(uuid5(NAMESPACE_URL,aggregate+"/"+cid)) != str(operation):
             raise ValueError("unexpected score operation")
-        cur.execute("""SELECT score.read_object(run_id,partition_key,source_id,manifest_digest)
-            FROM score.commit_record WHERE run_id=%s AND source_id=%s AND commit_id=%s""",
-                    (run, aggregate.split("/",2)[-1], cid))
-        payload = bytes(cur.fetchone()[0])
+        from taiko_store.publication import _json
+        payload = _json({"commitId": cid, "schema": 1})
         if sha256(payload).hexdigest()!=expected:
             raise ValueError("corrupt event")
         if status=="pending" and not claim(cur,"score",operation):

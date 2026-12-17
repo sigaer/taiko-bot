@@ -71,11 +71,13 @@ def _observe(task):
     run = runtime.run_id()
     with runtime.session("score", readonly=True) as cur:
         cur.execute(
-            """SELECT c.sequence FROM score.business_revision c JOIN score.outbox o
-            ON c.commit_id=o.effect_ref AND c.source_id=%s AND c.run_id=%s
+            """SELECT (sp.payload->'origin'->>'sequence')::bigint
+            FROM score.outbox o JOIN da2_slim.score_snapshot sp
+              ON sp.source_id=%s AND sp.payload->'origin'->>'commit_id'=o.effect_ref
+              AND sp.payload->'origin'->>'logical_name'='current'
             WHERE o.operation_id=%s AND o.aggregate_id=%s AND o.digest=%s AND o.sequence=%s
             AND o.kind='score.published' AND o.status='delivered'""",
-            (player, run, operation, aggregate, digest, sequence),
+            (player, operation, aggregate, digest, sequence),
         )
         rows = cur.fetchall()
         if len(rows) != 1:

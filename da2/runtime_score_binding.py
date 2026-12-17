@@ -63,9 +63,10 @@ def manage(identity, principal, action, *, authorize=None):
             return {"taiko_id": identity, "revoked": cursor.rowcount > 0}
         if action != "issue":
             raise auth._denied()
-        cursor.execute("""SELECT EXISTS(SELECT FROM score.tombstone t JOIN score.source s
-            USING(run_id,partition_key,source_id) WHERE s.run_id=%s AND s.source_id=%s
-            AND NOT s.current_present AND t.logical_name='current')""", (runtime.run_id(), identity))
+        cursor.execute("""SELECT EXISTS(SELECT FROM da2_slim.score_source s
+            WHERE s.id=%s AND NOT coalesce((s.extra->>'current_present')::boolean,true)
+              AND (coalesce((s.extra->>'deleted')::boolean,false)
+                   OR coalesce((s.extra->>'excluded')::boolean,false)))""", (identity,))
         if cursor.fetchone()[0]:
             raise auth._unavailable()
         token = tokens.generate_public_score_token()
@@ -103,12 +104,12 @@ def fetch(token_hash):
     store.repository.public_token = token_hash, expected
     from taiko_bot.runtime.player.center.userdata_storage import save_userdata
     from taiko_bot.services.sync_dispatch_server import RequestError
-    from .score_repo import ScoreRepository
+    from .slim import repository
 
     with runtime.session("score", readonly=True) as cur:
         if tokens._resolve_token_binding(cur, token_hash) != expected:
             raise tokens.PublicScoreTokenError(401, "invalid_token", "成绩查询 token 无效。")
-        doc = ScoreRepository.current_documents(cur, runtime.run_id(), [identity]).get(identity)
+        doc = repository.current_sources(cur, [identity]).get(identity)
     previous = {"_meta": {"source": doc.writer_source}} if doc else None
     source, credentials = provider(identity, previous)
     data = notify = None

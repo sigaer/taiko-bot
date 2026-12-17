@@ -26,11 +26,13 @@ def _heads():
 
     players = enrolled()
     with session('score', readonly=True) as cur:
-        cur.execute("""SELECT source_id,commit_id FROM score.head h
-                       WHERE run_id=%s AND source_id=ANY(%s)
-                         AND NOT EXISTS (SELECT 1 FROM score.current_seal s WHERE s.run_id=h.run_id AND s.source_id=h.source_id)""",
-                    (run_id(), players))
-        return dict(cur.fetchall())
+        cur.execute("""SELECT s.id,sp.payload->'origin'->>'commit_id'
+                       FROM da2_slim.score_source s
+                       JOIN da2_slim.score_snapshot sp
+                         ON sp.source_id=s.id AND sp.snapshot_key=s.last_snapshot_key
+                       WHERE s.id=ANY(%s) AND s.extra->>'current_present'='true'""",
+                    (players,))
+        return {row[0]: row[1] for row in cur if row[1]}
 
 
 async def _listen(conn, schedule, retry):

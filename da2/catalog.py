@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 from .runtime import run_id, session
+from .slim import catalog as slim_catalog
 
 FILES = (
     "song_data.json",
@@ -15,6 +16,7 @@ FILES = (
     "taiko_goku_onis.json",
     "constants_id_v2.csv",
 )
+SLIM_NAMES = (FILES[0], FILES[1])
 
 
 OPTIONAL = ("song_alias.json", "song_score.json", "taiko_goku_all_levels_stream.json")
@@ -73,10 +75,13 @@ def seed(conn, run_id, files):
             if cur.fetchone() != (version,):
                 raise ValueError("immutable catalog revision changed")
             cur.execute("SELECT name,digest FROM catalog.dataset WHERE run_id=%s", (run_id,))
-            if dict(cur.fetchall()) != {k: sha256(v).hexdigest() for k, v in files.items()}:
+            stored = dict(cur.fetchall())
+            if stored != {k: sha256(v).hexdigest() for k, v in files.items() if k not in SLIM_NAMES}:
                 raise ValueError("immutable dataset changed")
             return version
         for name, raw in files.items():
+            if name in SLIM_NAMES:
+                continue
             items = list(_items(name, raw))
             cur.execute(
                 "INSERT INTO catalog.dataset VALUES(%s,%s,%s,%s,%s,%s)",
@@ -97,8 +102,13 @@ def seed(conn, run_id, files):
             )
             if [r[0] for r in cur] != [item[-1] for item in items]:
                 raise ValueError("catalog roundtrip mismatch")
-        aliases = identity_map(json.loads(files[FILES[0]]))
-        copy_rows(cur, "catalog.song_alias", (run_id,), aliases.items())
+        songs = json.loads(files[FILES[0]])
+        slim_catalog.upsert(
+            cur, songs,
+            constants=files[FILES[4]].decode("utf-8-sig"),
+            raw_songs=json.loads(files[FILES[1]]),
+            aliases=identity_map(songs),
+        )
     return version
 
 
@@ -113,8 +123,7 @@ def revision():
 
 def aliases():
     with session("catalog", readonly=True) as cur:
-        cur.execute("SELECT legacy_id,current_id FROM catalog.song_alias WHERE run_id=%s", (run_id(),))
-        return dict(cur.fetchall())
+        return slim_catalog.legacy_map(cur)
 
 
 def stamps(paths):
@@ -122,14 +131,30 @@ def stamps(paths):
     run = run_id()
     names = [Path(path).name for path in paths]
     with session("catalog", readonly=True) as cur:
-        cur.execute("SELECT name,digest FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)", (run, names))
-        hashes = dict(cur.fetchall())
+        revision_value = None
+        if any(name in SLIM_NAMES for name in names):
+            cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (run,))
+            revision_value = cur.fetchone()[0]
+        regular = [name for name in names if name not in SLIM_NAMES]
+        hashes = {}
+        if regular:
+            cur.execute("SELECT name,digest FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)", (run, regular))
+            hashes = dict(cur.fetchall())
+        for name in names:
+            if name in SLIM_NAMES:
+                hashes[name] = sha256(f"slim:{name}:{revision_value}".encode()).hexdigest()
     return tuple((run, name, hashes[name]) for name in names)
 
 
 def stamp(path):
     name = Path(path).name
     with session("catalog", readonly=True) as cur:
+        if name in SLIM_NAMES:
+            cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (run_id(),))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError(f"PostgreSQL catalog unavailable: {name}")
+            return run_id(), name, sha256(f"slim:{name}:{row[0]}".encode()).hexdigest()
         cur.execute("SELECT digest FROM catalog.dataset WHERE run_id=%s AND name=%s", (run_id(), name))
         row = cur.fetchone()
         if not row:
@@ -221,40 +246,43 @@ def _v2_snapshot(run, name, digest):
     return V2DataSnapshot(MappingProxyType(charts), digest, time.monotonic())
 
 
+@lru_cache(maxsize=8)
+def _slim_read(run, name, digest):
+    with session("catalog", readonly=True) as cur:
+        merged, raw = slim_catalog.catalogue_rows(cur)
+    return raw if name == SLIM_NAMES[1] else merged
+
+
 def read(path):
-    return _read(*stamp(path))
+    key = stamp(path)
+    if Path(path).name in SLIM_NAMES:
+        return _slim_read(*key)
+    return _read(*key)
 
 
 def song(song_id):
     """Resolve numeric aliases without materializing the search index or the entire catalog."""
-    run = run_id()
     with session("catalog", readonly=True) as cur:
-        cur.execute("""SELECT attributes FROM catalog.item WHERE run_id=%s AND name='song_data.json'
-                         AND song_id=coalesce((SELECT current_id FROM catalog.song_alias
-                           WHERE run_id=%s AND legacy_id=%s),%s)::text LIMIT 2""",
-                    (run, run, int(song_id), int(song_id)))
-        rows = cur.fetchall()
+        aliases = slim_catalog.legacy_map(cur)
+        try:
+            sid = int(song_id)
+        except (TypeError, ValueError):
+            return None
+        sid = aliases.get(sid, sid)
+        rows, _ = slim_catalog.catalogue_rows(cur, [sid])
         if len(rows) > 1:
             raise ValueError("Ambiguous song ID")
-        return rows[0][0] if rows else None
+        return rows[0] if rows else None
 
 
 def sheet_songs(song_ids):
     """CN and raw records for the offered charts, from a single catalog snapshot."""
-    found = {}
+    try:
+        ids = sorted({int(value) for value in song_ids})
+    except (TypeError, ValueError):
+        raise ValueError("invalid song ids") from None
     with session("catalog", readonly=True) as cur:
-        cur.execute("""SELECT d.name,d.row_count,i.attributes FROM catalog.dataset d
-                       LEFT JOIN catalog.item i ON i.run_id=d.run_id AND i.name=d.name AND i.song_id=ANY(%s)
-                       WHERE d.run_id=%s AND d.name=ANY(%s)""",
-                    (sorted(set(map(str, song_ids))), run_id(), list(FILES[:2])))
-        for name, size, item in cur.fetchall():
-            if size:
-                rows = found.setdefault(name, [])
-                if item is not None:
-                    rows.append(item)
-    if len(found) != 2:
-        raise ValueError("Missing CN song catalog")
-    return found[FILES[0]], found[FILES[1]]
+        return slim_catalog.catalogue_rows(cur, ids)
 
 
 def songs():

@@ -146,4 +146,8 @@ def capture_snapshot(user_id, songs, captured, *, userdata_dir=None, publication
 
 def _current_reference(store):
     manifest = store.view() if store is not None else None
-    return manifest.get('files', {}).get('current', {}).get('sha256') if manifest else None
+    if not manifest:
+        return None
+    if manifest.get('lastSnapshotKey'):
+        return manifest['lastSnapshotKey']
+    return manifest.get('files', {}).get('current', {}).get('sha256')

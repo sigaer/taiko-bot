@@ -54,9 +54,10 @@ class ViewerReadGrant:
             return False
         repo = self._view.store.repository
         with repo.read_command():
-            repo.cursor.execute("""SELECT 1 FROM score.business_revision WHERE
-              (run_id,partition_key,source_id,commit_id,sequence)=(%s,%s,%s,%s,%s)""",
-                                (*repo.scope, snapshot, sequence))
+            repo.cursor.execute("""SELECT 1 FROM da2_slim.score_snapshot
+              WHERE source_id=%s AND payload->'origin'->>'commit_id'=%s
+                AND (payload->'origin'->>'sequence')::bigint=%s
+              LIMIT 1""", (repo.identity, snapshot, sequence))
             return repo.cursor.fetchone() is not None
 
     def standing(self, actions, baseline, delivery, policy_version):

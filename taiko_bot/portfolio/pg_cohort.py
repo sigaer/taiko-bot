@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from math import isfinite
 
 from da2 import catalog, runtime
-from da2.score_repo import ScoreRepository
+from da2.slim import repository as slim
 from taiko_bot.catalog_identity import canonical_song_id
 from taiko_bot.recommendation_pilot.local_cohort_r172 import LocalCohortIndex, _reference
 from taiko_bot.recommendation_pilot.rating_mapping_r14 import kernel_weight
@@ -15,7 +15,7 @@ VERSION = 'pg-current-pb-v1'
 
 
 def _members(cur, run, docs, at, excluded, aliases, rating_center):
-    docs = {d.document_id: d for d in docs.values()
+    docs = {d.source_id: d for d in docs.values()
             if d.source_id not in excluded and d.writer_source in ('wahlap', 'hiroba')
             and d.source_id.isascii() and d.source_id.isdecimal()
             and (len(d.source_id) == 12 if d.writer_source == 'hiroba' else 5 <= len(d.source_id) <= 11)
@@ -25,54 +25,42 @@ def _members(cur, run, docs, at, excluded, aliases, rating_center):
         return {}, {}, set(), set()
     # Read the latest measurement before detoasting the large BXX payload.
     # Never substitute a previous day from another score revision.
-    cur.execute("""SELECT document_id, payload->'rating' FROM (
-        SELECT DISTINCT ON (d.document_id) d.document_id,d.digest,m.payload
-        FROM score.document_key d JOIN score.daily_measurement m USING(run_id,partition_key,source_id)
-        WHERE d.run_id=%s AND d.document_id=ANY(%s) AND m.namespace='v1-top20'
+    cur.execute("""SELECT source_id, payload->'rating' FROM (
+        SELECT DISTINCT ON (m.source_id) m.source_id,m.payload
+        FROM score.daily_measurement m
+        JOIN da2_slim.score_source s ON s.id=m.source_id
+        WHERE m.run_id=%s AND m.source_id=ANY(%s) AND m.namespace='v1-top20'
           AND m.day <= (%s AT TIME ZONE 'Asia/Shanghai')::date
-        ORDER BY d.document_id,m.day DESC
-    ) latest WHERE payload#>>'{bxx,source}'=digest AND jsonb_typeof(payload->'rating')='number'""",
-                (run, list(docs), at))
+          AND m.payload->'bxx'->>'source'=s.last_snapshot_key
+          AND jsonb_typeof(m.payload->'rating')='number'
+        ORDER BY m.source_id,m.day DESC
+    ) latest""", (run, list(docs), at))
     ratings = {key: value for key, value in cur if isfinite(value) and value > 0}
     if rating_center is not None:
         docs = {k: docs[k] for k, value in ratings.items() if kernel_weight(value, rating_center) > 0}
     # Some complete pre-flag upstreams have no source_account. Require the
-    # matching game profile, the original writer, and an intact, non-delta array.
-    cur.execute("""SELECT document_id, path, kind, text_value, integer_value, boolean_value
-        FROM score.field_value_compact WHERE document_id=ANY(%s) AND
-        (path IN ('/profile/userid','/_meta/source','/songs','/songs_removed','/_meta/full',
-                  '/_meta/merge_topology','/_meta/mergeTopology','/_meta/member_ids')
-         OR path LIKE '/songs/%%/_manual_override')""", (list(docs),))
-    fields, edits = defaultdict(dict), set()
-    for key, path, kind, text, integer, flag in cur:
-        if path.endswith('/_manual_override'):
-            if flag is not False:
-                edits.add((key, int(path.split('/')[2])))
-        else:
-            fields[key][path] = (kind, text, integer, flag)
+    # matching game profile and writer from the direct source projection.
+    cur.execute("""SELECT cs.source_id,c.song_id,c.course
+        FROM da2_slim.chart_score cs JOIN da2_slim.chart c ON c.id=cs.chart_id
+        WHERE cs.source_id=ANY(%s) AND cs.extra ? '_manual_override'
+          AND cs.extra->'_manual_override' IS DISTINCT FROM 'false'::jsonb""", (list(docs),))
+    edits = set(cur.fetchall())
     members = {}
-    for key, d in docs.items():
-        f = fields[key]
-        if (f.get('/profile/userid', (None, None))[1] == d.source_id
-                and f.get('/_meta/source', (None, None))[1] == d.writer_source
-                and f.get('/songs', (None,))[0] == 'array'
-                and ('/_meta/full' not in f or f['/_meta/full'][3] is True)
-                and all(k not in f or f[k][:3] == ('array', None, 0)
-                        for k in ('/songs_removed','/_meta/merge_topology','/_meta/mergeTopology','/_meta/member_ids'))):
-            members[key] = d
-    unknown = [key for key, doc in members.items() if doc.full_state == 'unknown']
-    if unknown:
-        cur.execute("""SELECT document_id, count(*), bool_and(operation='upsert' AND song_no IS NOT NULL
-                        AND level BETWEEN 1 AND 5) FROM score.chart_score_compact
-                        WHERE document_id=ANY(%s) GROUP BY document_id""", (unknown,))
-        valid = {key for key, n, ok in cur if ok and n == fields[key]['/songs'][2]}
-        for key in set(unknown) - valid:
-            del members[key]
+    for source_id, d in docs.items():
+        profile = d.extra.get('profile') if isinstance(d.extra.get('profile'), dict) else {}
+        meta = d.extra.get('meta') if isinstance(d.extra.get('meta'), dict) else {}
+        if (d.extra.get('current_present') is True
+                and str(profile.get('userid')) == d.source_id
+                and (meta.get('source') or d.writer_source) == d.writer_source
+                and meta.get('full') is not False
+                and not meta.get('merge_topology') and not meta.get('mergeTopology')
+                and not meta.get('member_ids')):
+            members[source_id] = d
     cur.execute("""SELECT taiko_id, song_no, level FROM score.web_song_locks
                    WHERE run_id=%s AND is_locked=1""", (run,))
     locks = {(source, canonical_song_id(song, aliases), level) for source, song, level in cur}
     # A locked or edited chart can influence top-20 even on an unrelated chart.
-    mixed = {source for source, _, _ in locks} | {docs[key].source_id for key, _ in edits}
+    mixed = {source for source, _, _ in locks} | {source for source, _, _ in edits}
     ratings = {k: v for k, v in ratings.items() if k in members and members[k].source_id not in mixed}
     return members, ratings, locks, edits
 
@@ -106,7 +94,7 @@ def _conditioned(facts, ratings, center):
 def _read(keys, at, excluded, aliases, center, *, near_only):
     with runtime.session('score', readonly=True) as cur:
         run = runtime.run_id()
-        current = ScoreRepository.current_documents(cur, run)
+        current = slim.current_sources(cur)
         members, ratings, locks, edits = _members(cur, run, current, at, excluded, aliases, center if near_only else None)
         omissions = {}
         if near_only:
@@ -120,21 +108,22 @@ def _read(keys, at, excluded, aliases, center, *, near_only):
         songs.update(old for old, new in aliases.items() if new in songs)
         if not members or not songs:
             return ({} if near_only else []), {}, omissions
-        cur.execute("""SELECT document_id,ordinal,song_no,level,high_score,stage_cnt,
-                              clear_cnt,full_combo_cnt,dondaful_combo_cnt,hiroba_crown
-                       FROM score.chart_score_compact
-                       WHERE document_id=ANY(%s) AND ltrim(song_no, '0')=ANY(%s) AND level=ANY(%s)
-                         AND operation='upsert' AND highscore_mode=0""",
-                    (list(members), [str(s) for s in songs], list({level for _, level in keys})))
+        cur.execute("""SELECT cs.source_id,c.song_id,c.course,cs.high_score,cs.stage_cnt,
+                              cs.clear_cnt,cs.full_combo_cnt,cs.dondaful_combo_cnt,
+                              cs.extra->>'_hiroba_crown'
+                       FROM da2_slim.chart_score cs JOIN da2_slim.chart c ON c.id=cs.chart_id
+                       WHERE cs.source_id=ANY(%s) AND c.song_id=ANY(%s) AND c.course=ANY(%s)
+                         AND cs.extra->>'highscore_mode'='0'""",
+                    (list(members), list(songs), list({level for _, level in keys})))
         rows = cur.fetchall()
     facts, conflicts = {}, set()
-    for key, ordinal, song, level, score, plays, clears, fc, df, icon in rows:
+    for key, song, level, score, plays, clears, fc, df, icon in rows:
         doc = members[key]
-        chart = canonical_song_id(song, aliases), level
+        chart = song, level
         if chart not in keys:
             continue
         pair = key, chart
-        if (key, ordinal) in edits or (doc.source_id, *chart) in locks:
+        if (key, *chart) in edits or (doc.source_id, *chart) in locks:
             conflicts.add(pair)
             continue
         crowns = _achievement(doc.writer_source, plays, clears, fc, df, icon)

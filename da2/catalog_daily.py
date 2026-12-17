@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from . import runtime
+from .slim import catalog as slim_catalog
 from taiko_bot.catalog_identity import canonical_song_id, identity_map
 from taiko_bot.offline.catalog_availability import (
     apply_mainland_snapshot, annotate_availability, chart_levels, retain_mainland,
@@ -33,21 +34,57 @@ def read_catalog():
         run = runtime.run_id()
         cur.execute('SELECT revision FROM catalog.release WHERE run_id=%s', (run,))
         parent, = cur.fetchone()
+        merged, raw = slim_catalog.catalogue_rows(cur)
         cur.execute('SELECT name,original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
-                    (run, [SONGS, RAW, V1, V2, TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json',
+                    (run, [V1, V2, TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json',
                      'title_wikitable.json', 'title_song_relations.json', 'cn_song_positions.json', 'ourtaiko_charts.json']))
-        return parent, {name: bytes(blob).decode('utf-8-sig') if name == V2 else json.loads(bytes(blob))
-                        for name, blob in cur}
+        documents = {SONGS: merged, RAW: raw}
+        documents.update({name: bytes(blob).decode('utf-8-sig') if name == V2 else json.loads(bytes(blob))
+                          for name, blob in cur})
+        return parent, documents
 
 
 def write_catalog(parent, documents):
     if not documents:
         return
+    if (SONGS in documents) != (RAW in documents):
+        raise ValueError("song catalog and raw catalog must be published together")
+    other = {name: value for name, value in documents.items() if name not in (SONGS, RAW)}
     rows = list(csv.reader(io.StringIO(documents[V2]))) if V2 in documents else None
-    body = [(v if name == V2 else dump(v)).encode() for name, v in documents.items()]
+    body = [(v if name == V2 else dump(v)).encode() for name, v in other.items()]
     with runtime.session('catalog') as cur:
-        cur.execute('SELECT catalog.publish_daily(%s,%s,%s,%s::jsonb)',
-                    (parent, list(documents), body, dump(rows) if rows else None))
+        run = runtime.run_id()
+        if SONGS in documents:
+            songs, raw = documents[SONGS], documents[RAW]
+        else:
+            songs, raw = slim_catalog.catalogue_rows(cur)
+        if V2 in documents:
+            constants = documents[V2]
+        else:
+            cur.execute("SELECT convert_from(original_bytes,'UTF8') FROM catalog.dataset "
+                        "WHERE run_id=%s AND name=%s", (run, V2))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("active V2 constants dataset is missing")
+            constants = row[0]
+        if 'ourtaiko_charts.json' in documents:
+            charts = documents['ourtaiko_charts.json']
+        else:
+            cur.execute("SELECT attributes FROM catalog.item WHERE run_id=%s AND name=%s ORDER BY ordinal",
+                        (run, 'ourtaiko_charts.json'))
+            charts = []
+            for (value,) in cur:
+                if isinstance(value, list):
+                    charts.extend(value)
+                elif isinstance(value, dict):
+                    charts.append(value)
+        slim_catalog.upsert(
+            cur, songs, constants=constants, raw_songs=raw,
+            ourtaiko_charts=charts, aliases=identity_map(songs),
+        )
+        core_revision = slim_catalog.revision_digest(songs, raw)
+        cur.execute('SELECT catalog.publish_daily_slim(%s,%s,%s,%s::jsonb,%s)',
+                    (parent, list(other), body, dump(rows) if rows else None, core_revision))
         cur.execute('SELECT catalog.append_chart_registry()')
         print('PG catalog published:', ', '.join(documents), 'registered charts:', cur.fetchone()[0])
 

@@ -35,13 +35,13 @@ def request(stream, run, pin):
 
 def current(fields):
     from da2 import catalog, runtime
-    from da2.score_repo import ScoreRepository
+    from da2.slim import repository
 
     title = fields[1] == 'title'
     aliases = None if title else catalog.aliases()
     with runtime.session('score', readonly=True) as cur:
-        return ScoreRepository.current_for_profile(
-            cur, runtime.run_id(), fields[0], title_only=title,
+        return repository.current_for_profile(
+            cur, fields[0], title_only=title,
             song_no=int(fields[2]) if len(fields) == 3 else None, aliases=aliases)
 
 
