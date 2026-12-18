@@ -209,6 +209,9 @@ QA 最终导出 `handoff-export-final/manifest.json`（非生产写入）：
 - **OurTaiko handoff**：允许 101627 及其 4 张谱面暂不进入；目标覆盖
   3,000/3,001 首歌、12,835/12,839 张谱面（均 99.97%）。目标库仍需对 3,000 首歌完成
   `song_external_id` 映射；101627 不补映射、不使用内部 `da2` namespace。
+  **注意：当前 `import_bundle.py` 是整包校验，101627 的 5 个 issue 会使整笔拒绝并
+  写入 0 行。若保持 101627 映射为空又要导入其余 3,000 首，OurTaiko target 侧必须先
+  支持显式 skip/allowlist（或 partial 导入）；否则“3,000 首覆盖”不会自动变成导入结果。**
 - **TJA/随机增量/需要 TJA 的功能**：按 2,997/3,001（99.87%）统计；4 首无 TJA 的歌曲
   单独列为已知边界；不要求它们进入本次随机谱面链路。
 - **用户/成绩 handoff**：4 sources/318 scores/4 owners 是 QA 样本；生产 target 的实际
@@ -283,7 +286,8 @@ QA 最终导出 `handoff-export-final/manifest.json`（非生产写入）：
 **Phase 4 — OurTaiko 目标侧**
 
 - 保持 101627 外部身份为空，不添加内部 `da2` namespace；接受真实 handoff 的 5 个已知
-  问题。
+  问题；同时要求 OurTaiko target 侧支持对 101627 及其 4 张谱面的显式跳过/allowlist，
+  否则真实导入仍会整笔拒绝，不能得到 3,000 首的目标结果。
 - 验证 target 对 3,000 首歌的 `song_external_id` 映射；确认生产 owner/user 映射；
   以 3,000/3,001 歌、12,835/12,839 谱为覆盖率验收值。
 - 101627 的 4 张谱面、4 首无 TJA 歌曲、4 首无 OurTaiko 身份歌曲作为显式例外清单记录，
@@ -299,8 +303,9 @@ QA 最终导出 `handoff-export-final/manifest.json`（非生产写入）：
 1. “不要依赖 JSON”是否指 **范围 B（31 个非歌曲数据集 + 旧文件）全部**，还是先做范围 A
    的歌曲投影？建议先 A 后 B；A 可立即解决日更随机链路，但不会消除 rating/constants/
    titles 等旧 JSON。
-2. OurTaiko 是否按上述 99.97% 口径接受 101627 的空映射和 5 个已知导入问题？4 首无 TJA
-   歌曲是否允许不进入 TJA/随机链路？
+2. OurTaiko 是否按上述 99.97% 口径接受 101627 的空映射和 5 个已知导入问题，并确认
+   target 侧支持 skip/allowlist（否则整包拒绝）？4 首无 TJA 歌曲是否允许不进入
+   TJA/随机链路？
 3. target 侧实际歌曲映射、生产 owner/用户映射由谁提供、何时验收？
 4. `catalog.random_v2`/random_v2 状态是否继续保留为旧状态，还是同时纳入清理？
 5. 新核心 JSONB `extra` 是否也要求去除？若是，另立 schema 任务，不与本次旧 JSON 清单
