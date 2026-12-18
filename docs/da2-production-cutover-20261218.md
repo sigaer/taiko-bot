@@ -140,9 +140,19 @@
   release 更新为 `sha256:c9b4c09c…`、growth 更新为 `2cbc0978…`。核心曲库日更本身成功，
   `/api/song_data` 仍返回 3,001 首，Viewer 首页/歌曲接口仍为 200。
 - 接下来的 `random_increment.py` 找到 4 张待模拟谱面，但计算阶段全部被排除：
-  1548 hard/oni 为 `IsADirectoryError`（TJA 路径为目录），101627 hard/oni 为 `KeyError`
-  （缺少可用外部身份/映射）。最终 `published 0` 并抛出 `RuntimeError('unresolved charts')`，
-  `taiko-da2-catalog.service` 以退出码 1 失败；后续 `catalog_ancillary.sh` 未执行。
+  1548 hard/oni 为 `IsADirectoryError`（旧 `random_increment` 读取的旧 `catalog.item`
+  `song_data.json` 行中 1548 的 `tja_path`/`resource_source` 为空，解析到 charts 根目录），
+  101627 hard/oni 为 `KeyError`（缺少可用外部身份/映射）。最终 `published 0` 并抛出
+  `RuntimeError('unresolved charts')`，`taiko-da2-catalog.service` 以退出码 1 失败；后续
+  `catalog_ancillary.sh` 未执行。
+- 1548 说明：歌曲为 **よ～い！スターと！トビダスクール**（Yoi Start Tobidaschool，
+  2026-12-16 新曲，流行音乐，OurTaiko ID `c06224687edf92c10a011d0ec5b5b747`，国服未收录/
+  海外候选）。新六表 `da2_slim` 中 `tja_path` 为
+  `04 Children and Folk/Yoi Start Tobidaschool/Yoi Start Tobidaschool.tja`，实际 `.tja`/`.ogg`
+  文件位于 `/opt/taiko-da2/runtime/charts/ese/04 Children and Folk/Yoi Start Tobidaschool/`
+  （日更于 09:46 拉取）；**新核心的 TJA 文件是有效的**。问题在于旧 `random_increment` 仍读
+  旧 `catalog.item` 的 1548 行，且该行 `tja_path`/`resource_source` 为空；新核心该行的
+  `resource_source` 也是空，迁移旧 consumer 时需把空值按 `ese` 处理。
 - **推荐预计算错误（独立问题，已修复）**：Bot @bot 实际从 **09:31:08**（Bot 0.48.0 冷部署后，
   早于 09:42 日更）开始记录 `Recommendation preparation failed (ValueError)`；09:47 的日更
   时间重合不是触发原因。09:57 标准滚动部署 0.48.2（仅增加异常详情日志，站点不停），随后
@@ -177,8 +187,10 @@
   已核对；portfolio/recommendation 预计算在 fingerprint 迁移后已恢复、真实用户写入与
   precompute 正常。尚未以真实生产用户会话跑完整推荐算法和所有 UI 路径。
 - **OurTaiko / 1548 数据**：真实 bundle 的 `101627` 外部身份缺口仍在，交接验收尚未通过；
-  1548 的 TJA 路径为目录、101627 缺外部身份，直接阻断本次日更随机增量（推荐预计算已在
-  独立修复后正常运行）。六表切换未修改这些数据缺口，需业务/数据侧修复后再验证。
+  1548 并非新核心缺少 TJA 文件：新核心路径与 `ese` 资源文件均存在，阻断来自旧
+  `random_increment` 读取的旧 `song_data.json` 空 `tja_path`（且新核心 `resource_source`
+  为空需按 `ese` 处理）；101627 缺外部身份。两者直接阻断本次日更随机增量（推荐预计算已在
+  独立修复后正常运行）。
 - **每日曲库业务口径**：`catalog_daily` 的 `maintained_fields`/旧 raw 人工覆盖兼容尚未实现；
   上游日更可能覆盖本地手工标题/type 等值，需业务确认。
 - **回滚**：旧表、旧 release 产物和旧函数 SQL 均保留；但新服务已经完成 09:47 新核心曲库

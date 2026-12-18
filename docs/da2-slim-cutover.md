@@ -309,7 +309,7 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 **切换后仍待业务确认/处理**
 
 - 生产 live 数据验证已完成：当前 1,841/1,841、cohort 1,472/1,472、rating 536/536、来源元数据差异 0；结果见生产专文。
-- 日更 `random_increment`/`catalog_ancillary` 因 1548 TJA 路径为目录、101627 缺外部身份失败；核心曲库日更已成功，但 ancillary 未完成。
+- 日更 `random_increment`/`catalog_ancillary` 因 1548 旧投影空 `tja_path`（新核心路径/`ese` 文件有效）与 101627 缺外部身份失败；核心曲库日更已成功，但 ancillary 未完成。
 - 旧 `score`/`catalog` 读取者 practice/Makina 尚未切到六表；旧表继续保留。
 - 101627 的外部身份协议（补真实外部 ID，或双方确认允许内部 `da2` namespace）；当前真实 bundle 不能完整导入，生产交接前必须解决。
 - `catalog_daily.maintained_fields` 旧逻辑依赖 raw-vs-merged 差异检测本地手工修正（标题/type 等）。现在 raw 由核心生成，不能再用该差异识别本地覆盖；上游日更重发同字段时可能覆盖本地修正。需要业务确认旧行为是否保持，或设计显式 override，不能假定无影响。
