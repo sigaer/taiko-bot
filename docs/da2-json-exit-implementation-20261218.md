@@ -72,10 +72,28 @@
 
 ## Phase 2 — 31 个非歌曲数据集（待实施）
 
-计划从 B1 评分/常数/V2 开始，随后 B2 称号/搜索/别名/位置、B3 其他共享数据集。
-需要把 `catalog.v2_chart`、`catalog.random_v2`/`random_v2_increment` 和
-`catalog.ourtaiko_input` 等旧 catalog JSON 状态一并纳入去旧 JSON 决策；不能只替换
-31 个 dataset 名称而保留同一旧读取方式。具体新表/视图和实施证据在完成后补充。
+### B1a — V2 constants（代码完成，待统一发布）
+
+- 新增 `da2/catalog_store.py`：新 schema `da2_catalog`，首批表
+  `da2_catalog.chart_constant(chart_id, sub_constant_1, main_constant, sub_constant_2,
+  stamina, handspeed, burst, complex, rhythm)`；提供安装、旧 V2 回填和每日写入。
+- `da2/slim/catalog.upsert` 现在同时写入新 `chart_constant`；`_constants_csv` 解析全部
+  8 个 V2 常数。新日更后续发布会写新表，旧 `constants_id_v2` 暂时保留供回滚和
+  B1b 评分链路使用。
+- `random_increment.py` 的 V2 baseline 改为 `da2_catalog.chart_constant`；
+  `da2.catalog.v2_snapshot` 改为 `da2_slim.chart` + `da2_catalog.chart_constant`；
+  Viewer `constants.ts`/`random-v2.ts` 改为新表（random_v2 模型状态仍暂留旧表）。
+- QA 验证：新 schema/表安装与回填 6,151 行（QA 数据版本；生产为 6,155）；新
+  `_constants_csv` 解析 6,151；事务内全量 `write_chart_constants` 6,151 行；新
+  `v2_snapshot` 在 QA 可加载；Viewer TS 语法检查通过；新表角色 SELECT/INSERT 权限通过。
+- 生产尚未安装新 schema/表，也尚未发布；生产发布需先执行新 schema 安装与回填。
+- 仍待 B1b：旧 `constants_id_v2`/`catalog.v2_chart` 的日更计算、评分/rating 读取、
+  `catalog_daily` 和 admin 发布函数；`random_v2`/`random_v2_increment` 状态与
+  `catalog.ourtaiko_input` 仍属后续 B1 决策。
+
+### B1b/B2/B3 — 后续
+
+后续从 B1b 评分/旧 V2 读写清退开始，然后 B2 称号/搜索/别名/位置、B3 其余共享数据集。
 
 ## Phase 3 — 旧文件路径（待实施）
 

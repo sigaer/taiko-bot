@@ -213,11 +213,16 @@ def _decode(name, rows):
 
 def v2_snapshot():
     """Use the same typed, ordered projection as the constants API."""
-    return _v2_snapshot(*stamp(FILES[4]))
+    with session("catalog", readonly=True) as cur:
+        cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (run_id(),))
+        row = cur.fetchone()
+    if not row:
+        raise ValueError("catalog is not active")
+    return _v2_snapshot(run_id(), row[0])
 
 
 @lru_cache(maxsize=2)
-def _v2_snapshot(run, name, digest):
+def _v2_snapshot(run, revision):
     import math
     import time
     from types import MappingProxyType
@@ -225,25 +230,33 @@ def _v2_snapshot(run, name, digest):
     from sakura_taiko_core.parser.v2_dataset import DIFFICULTY_MAP, IGNORED_SONG_IDS, V2DataSnapshot
 
     with session("catalog", readonly=True) as cur:
+        cur.execute("""SELECT count(*) FROM da2_slim.chart
+            WHERE side='single' AND course IN (3,4,5) AND rating_constant IS NOT NULL""")
+        expected, = cur.fetchone()
         cur.execute("""
-            SELECT d.row_count,c.ordinal,c.song_id,c.difficulty,c.title,c.total_notes,
-                   c.sub_constant_1,c.main_constant,c.sub_constant_2,c.stamina,
-                   c.handspeed,c.burst,c.complex,c.rhythm
-              FROM catalog.v2_chart c JOIN catalog.dataset d USING(run_id)
-             WHERE d.run_id=%s AND d.name=%s AND d.digest=%s ORDER BY c.ordinal""", (run, name, digest))
+            SELECT c.song_id,
+                   CASE c.course WHEN 3 THEN 'hard' WHEN 4 THEN 'oni' WHEN 5 THEN 'edit' END,
+                   s.title,c.notes,
+                   k.sub_constant_1,k.main_constant,k.sub_constant_2,k.stamina,
+                   k.handspeed,k.burst,k.complex,k.rhythm
+              FROM da2_slim.chart c
+              JOIN da2_slim.song s ON s.id=c.song_id
+              JOIN da2_catalog.chart_constant k ON k.chart_id=c.id
+             WHERE c.side='single' AND c.course IN (3,4,5) AND c.rating_constant IS NOT NULL
+             ORDER BY c.song_id,c.course""")
         rows = cur.fetchall()
-    if not rows or len(rows) + 1 != rows[0][0]:
+    if not rows or len(rows) != expected:
         raise ValueError("Incomplete V2 catalog")
     charts = {}
-    for i, (_, ordinal, song, difficulty, title, *values) in enumerate(rows, 1):
+    for song, difficulty, title, notes, *values in rows:
         level = DIFFICULTY_MAP.get(difficulty.strip().lower())
-        if i != ordinal or not level or (song, level) in charts or not all(map(math.isfinite, values)):
+        if not level or (song, level) in charts or not all(map(math.isfinite, values)):
             raise ValueError("Invalid V2 chart")
         if song not in IGNORED_SONG_IDS:
-            charts[song, level] = V2SongData(song, level, title.strip(), *values)
+            charts[song, level] = V2SongData(song, level, title.strip(), notes, *values)
     if not charts:
         raise ValueError("No playable V2 chart")
-    return V2DataSnapshot(MappingProxyType(charts), digest, time.monotonic())
+    return V2DataSnapshot(MappingProxyType(charts), revision, time.monotonic())
 
 
 @lru_cache(maxsize=8)

@@ -87,8 +87,20 @@ def _external(values):
             yield text
 
 
+CONSTANT_FIELDS = (
+    "sub_constant_1",
+    "main_constant",
+    "sub_constant_2",
+    "stamina",
+    "handspeed",
+    "burst",
+    "complex",
+    "rhythm",
+)
+
+
 def _constants_csv(text):
-    """Return {(song_id, course): (main_constant, total_notes)} for V2 rows."""
+    """Return {(song_id, course): constants} for the published V2 rows."""
     if isinstance(text, bytes):
         text = text.decode("utf-8-sig")
     if isinstance(text, list):
@@ -117,16 +129,21 @@ def _constants_csv(text):
         course = DIFFICULTY_COURSE.get(str(row[difficulty_at]).strip().lower())
         if not course:
             continue
-        try:
-            main = float(row[main_at])
-        except (TypeError, ValueError):
-            main = None
+        values = {}
+        for name in CONSTANT_FIELDS:
+            index = columns.get(name)
+            try:
+                value = float(row[index]) if index is not None and index < len(row) and row[index].strip() else None
+            except (TypeError, ValueError):
+                value = None
+            values[name] = value
         try:
             notes = int(row[notes_at])
         except (TypeError, ValueError):
             notes = None
-        if main is not None or notes is not None:
-            result[(song_id, course)] = (main, notes if notes is not None and notes >= 0 else None)
+        if values["main_constant"] is not None or notes is not None:
+            values["total_notes"] = notes if notes is not None and notes >= 0 else None
+            result[(song_id, course)] = values
     return result
 
 
@@ -231,7 +248,9 @@ def project(songs, *, constants=None, raw_songs=None, ourtaiko_charts=None, alia
             matched = ourtaiko_entries.get(key)
             if matched:
                 extra_chart["ourtaiko_difficulty"] = matched[0] if len(matched) == 1 else matched
-            main, v2_notes = constants.get((sid, course), (None, None))
+            constant = constants.get((sid, course)) or {}
+            main = constant.get("main_constant")
+            v2_notes = constant.get("total_notes")
             max_combo = extra_chart.get("max_combo")
             notes = optional_integer(max_combo) if key[2] == "single" else None
             if (notes is None or notes <= 0) and key[2] == "single":
@@ -507,8 +526,11 @@ def chart_lookup(cursor, song_ids=None):
 def upsert(cursor, songs, *, constants=None, raw_songs=None, ourtaiko_charts=None,
            aliases=None, allowed_conflicts=("official",)):
     """Apply one current catalog document without changing stable song/chart IDs."""
+    parsed_constants = {} if constants is None else (
+        constants if isinstance(constants, dict) else _constants_csv(constants)
+    )
     projected = project(
-        songs, constants=constants, raw_songs=raw_songs,
+        songs, constants=parsed_constants, raw_songs=raw_songs,
         ourtaiko_charts=ourtaiko_charts, aliases=aliases,
     )
     fatal = [item for item in projected["conflicts"] if item.get("namespace") not in allowed_conflicts]
@@ -583,6 +605,8 @@ def upsert(cursor, songs, *, constants=None, raw_songs=None, ourtaiko_charts=Non
                 )
             else:
                 cursor.execute("DELETE FROM da2_slim.chart WHERE id=%s", (chart_id,))
+    from .. import catalog_store
+    catalog_store.write_chart_constants(cursor, song_ids, parsed_constants)
     # External identities are a complete per-song set. Return an explicit conflict
     # rather than moving an identifier between songs.
     desired_ids = {(namespace, value, sid) for namespace, value, sid in projected["external_ids"]}

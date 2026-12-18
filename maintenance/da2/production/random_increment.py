@@ -68,27 +68,25 @@ def pending():
         cur.execute("""SELECT song_id,difficulty,result->>'totalNotes' FROM catalog.random_v2_increment
             WHERE run_id=%s AND model=%s""", (run, MODEL))
         increments = {(sid, diff): int(notes) for sid, diff, notes in cur}
-        # Simulate exactly the published V2 chart set. Song/title/note count come
-        # from the six-table model; V2 baseline constants still come from the old
-        # constants projection until Phase 2 B1 replaces them.
+        # Simulate exactly the published V2 chart set from the new song/chart
+        # model and the new chart-constant table.
         cur.execute("""SELECT jsonb_build_object(
               'song_id', c.song_id,
               'difficulty', CASE c.course WHEN 3 THEN 'hard' WHEN 4 THEN 'oni' WHEN 5 THEN 'edit' END,
               'title', s.title,
               'total_notes', c.notes,
-              'sub_constant_1', v.sub_constant_1,
-              'main_constant', v.main_constant,
-              'sub_constant_2', v.sub_constant_2,
-              'stamina', v.stamina,
-              'handspeed', v.handspeed,
-              'burst', v.burst,
-              'complex', v.complex,
-              'rhythm', v.rhythm)
+              'sub_constant_1', k.sub_constant_1,
+              'main_constant', k.main_constant,
+              'sub_constant_2', k.sub_constant_2,
+              'stamina', k.stamina,
+              'handspeed', k.handspeed,
+              'burst', k.burst,
+              'complex', k.complex,
+              'rhythm', k.rhythm)
             FROM da2_slim.chart c
             JOIN da2_slim.song s ON s.id=c.song_id
-            JOIN catalog.v2_chart v ON v.run_id=%s AND v.song_id=c.song_id
-              AND v.difficulty=CASE c.course WHEN 3 THEN 'hard' WHEN 4 THEN 'oni' WHEN 5 THEN 'edit' END
-            WHERE c.side='single' AND c.course IN (3,4,5) AND c.rating_constant IS NOT NULL""", (run,))
+            JOIN da2_catalog.chart_constant k ON k.chart_id=c.id
+            WHERE c.side='single' AND c.course IN (3,4,5) AND c.rating_constant IS NOT NULL""")
         result = {}
         for row, in cur:
             key = row['song_id'],row['difficulty']
