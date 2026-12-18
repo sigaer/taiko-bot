@@ -401,7 +401,8 @@ def bot_units():
             run('systemctl','is-active',service)
     if assets or business:
         run('systemctl','restart','taiko-da2@bot.service')
-        run('systemctl','start','taiko-da2-internal.target')
+        if os.environ.get('TAIKO_DA2_COLD') != '1':
+            run('systemctl','start','taiko-da2-internal.target')
 
 
 def main():
