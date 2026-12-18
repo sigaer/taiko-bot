@@ -53,9 +53,10 @@ def main():
                 "new_views": timed(new_view, args.repeats)[0],
             }
             from da2.score_repo import ScoreRepository
+            from da2.slim import legacy
             from taiko_bot.catalog_identity import normalize_score_payload
             aliases = slim_catalog.legacy_map(cur)
-            old_docs = ScoreRepository.current_documents(cur, run)
+            old_docs = legacy.current_documents(cur, run)
             cur.execute("SELECT source_id,count(*) FROM da2_slim.chart_score GROUP BY source_id ORDER BY count(*),source_id")
             counts = cur.fetchall()
             if not counts:
@@ -70,7 +71,7 @@ def main():
             for name, (source_id, chart_count) in picks.items():
                 old_reference = old_docs.get(source_id)
                 def old_read(source_id=source_id, old_reference=old_reference):
-                    reference = ScoreRepository.current_documents(cur, run, [source_id]).get(source_id)
+                    reference = legacy.current_documents(cur, run, [source_id]).get(source_id)
                     doc = ScoreRepository.load_current(cur, reference)
                     return normalize_score_payload(doc, aliases)
                 def new_read(source_id=source_id):

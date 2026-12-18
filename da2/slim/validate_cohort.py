@@ -20,11 +20,11 @@ def main():
     conn = psycopg2.connect(service=args.service, application_name="da2-slim-cohort-validate", connect_timeout=10)
     report = {}
     try:
-        from da2.score_repo import ScoreRepository
+        from da2.slim import legacy
         from taiko_bot.portfolio import pg_cohort
         with conn, conn.cursor() as cur:
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            old = ScoreRepository.current_documents(cur, run)
+            old = legacy.current_documents(cur, run)
             new = slim.current_sources(cur)
             aliases = slim_catalog.legacy_map(cur)
             old_filtered = {

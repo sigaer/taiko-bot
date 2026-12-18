@@ -12,6 +12,9 @@
 
 > 重要口径：旧库 `score.source.current_present=true` 不等于旧读者认可的“有效当前文档”。旧 `CURRENT_DOCUMENTS` 还要求有效 head/current seal、verified partition、非墓碑等条件。隔离库快照中 `current_present=true` 有 2,041 个来源，但旧读者实际只认 1,843 个当前文档；其余 198 个为带 current seal 的 managed 行。迁移按旧读者结果搬迁当前态，并把没有有效当前的来源身份保留为排除证据。生产 live 核对时点不同，数字略有变化；切换时必须用当时的 live 数据重算，不能直接套用本文件的 QA 数字。
 
+>
+> **2026-12-18 更正**：“旧读者实际只认 1,843 个、其余 198 个为带 current seal 的 managed 行”不成立。这 198 个来源的封印已被原生更新取代，旧运行时角色经 `active_seal` 策略读的是 head；迁移与验证跑在管理连接上、策略不生效，才把它们算成无有效当前。根因、修正规则与补迁见 [da2-slim-superseded-seal-backfill-20261218.md](da2-slim-superseded-seal-backfill-20261218.md)。下文所有 1,843 / 229 / 1,475 / 538 口径均受此影响。
+
 ## 1. 生产只读核对
 
 生产 PostgreSQL 16.16，socket `/run/taiko-da2-pg:55432`，库 `taiko_da2`，当前 run `f7871147-2b02-4316-a7df-3dd104669a0f`。本轮只执行 SELECT / `pg_get_*`，没有生产写入。

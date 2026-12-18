@@ -22,6 +22,7 @@ from psycopg2.extras import Json, execute_values
 
 from . import catalog as slim_catalog
 from . import score as slim_score
+from .legacy import ACTIVE_SEAL_JOIN, CURRENT_RULE
 
 LOCK = "da2-slim-migration"
 
@@ -146,6 +147,377 @@ def _install_or_check(conn):
     install(conn)
 
 
+def current_query(only_sources=False):
+    """Old valid-current sources with their original bytes.
+
+    The seal join states the runtime's ``active_seal`` visibility explicitly;
+    see ``da2.slim.legacy`` for why the role-dependent form is wrong here.
+    """
+    return (
+        """
+          SELECT s.source_id,s.partition_key,s.kind,o.revision,o.digest,o.full_state,
+                 o.writer_source,o.source_account,o.mtime_ns,o.ctime_ns,r.original_bytes
+          FROM score.source s
+          JOIN score.partition p ON p.run_id=s.run_id AND p.partition_key=s.partition_key
+          LEFT JOIN score.head h ON h.run_id=s.run_id AND h.partition_key=s.partition_key
+            AND h.source_id=s.source_id
+        """
+        + ACTIVE_SEAL_JOIN
+        + """
+          JOIN score.observation o ON o.run_id=s.run_id AND o.partition_key=s.partition_key
+            AND o.source_id=s.source_id
+          JOIN score.raw_record r ON r.run_id=o.run_id AND r.partition_key=o.partition_key
+            AND r.source_id=o.source_id AND r.digest=o.digest
+          WHERE s.run_id=%s AND
+        """
+        + CURRENT_RULE
+        + (" AND s.source_id=ANY(%s)" if only_sources else "")
+        + " ORDER BY s.source_id"
+    )
+
+
+def load_context(cur, run):
+    """Binding, commit and recovery facts shared by every migrated source."""
+    binds, manual = _binding_maps(cur, run)
+    business = {}
+    cur.execute(
+        """SELECT source_id,commit_id,sequence,parent_id,request_digest
+           FROM score.business_revision WHERE run_id=%s""",
+        (run,),
+    )
+    for source_id, commit_id, sequence, parent, request in cur:
+        business[(source_id, commit_id)] = (sequence, parent, request)
+    recoveries = {}
+    cur.execute(
+        """SELECT source_id,baseline_digest,files,gaps,version,verified_at,prior_sequence,
+                  prior_version,prior_parent,matches_current
+           FROM score.history_recovery WHERE run_id=%s""",
+        (run,),
+    )
+    for row in cur:
+        recoveries[row[0]] = {
+            "baseline_digest": row[1], "files": row[2], "gaps": row[3],
+            "version": row[4], "verified_at": row[5].isoformat() if row[5] else None,
+            "prior_sequence": row[6], "prior_version": row[7], "prior_parent": row[8],
+            "matches_current": row[9],
+        }
+    return {"binds": binds, "manual": manual, "business": business, "recoveries": recoveries}
+
+
+def create_work_tables(cur, business):
+    """Transaction-scoped work tables that scope every later statement."""
+    cur.execute(
+        """CREATE TEMP TABLE slim_migration_source(
+               source_id text PRIMARY KEY, old_partition text NOT NULL, old_kind text NOT NULL,
+               old_revision text NOT NULL, old_digest text NOT NULL,
+               current_snapshot_key text NOT NULL, head_commit_id text NOT NULL,
+               head_sequence bigint NOT NULL, head_parent text,
+               head_request_hash text, writer_source text, source_account text
+           ) ON COMMIT DROP"""
+    )
+    cur.execute(
+        """CREATE TEMP TABLE slim_migration_commit(
+               source_id text NOT NULL, commit_id text NOT NULL, sequence bigint NOT NULL,
+               parent text, request_hash text, PRIMARY KEY(source_id,commit_id)
+           ) ON COMMIT DROP"""
+    )
+    cur.execute(
+        """CREATE TEMP TABLE slim_suppressed_baseline(
+               source_id text NOT NULL, logical_name text NOT NULL,
+               PRIMARY KEY(source_id,logical_name)
+           ) ON COMMIT DROP"""
+    )
+    execute_values(
+        cur,
+        "INSERT INTO slim_migration_commit VALUES %s",
+        [
+            (source_id, commit_id, sequence, parent, request)
+            for (source_id, commit_id), (sequence, parent, request) in business.items()
+        ],
+        page_size=500,
+    )
+
+
+def prepare_source(row, context):
+    """Classify one old current row; ``{"invalid": reason}`` when unusable."""
+    (source_id, _partition, old_kind, _revision, _digest, _full_state, writer_source,
+     source_account, _mtime_ns, _ctime_ns, original) = row
+    try:
+        document = json.loads(bytes(original))
+    except Exception:
+        return {"invalid": "invalid_json"}
+    if not isinstance(document, dict) or not isinstance(document.get("songs"), list):
+        return {"invalid": "nonstandard_document"}
+    if document.get("songs_removed"):
+        return {"invalid": "current_has_removals"}
+    meta = document.get("_meta") if isinstance(document.get("_meta"), dict) else {}
+    profile = document.get("profile") if isinstance(document.get("profile"), dict) else {}
+    meta_source = meta.get("source")
+    kind, region = _classify(
+        source_id, old_kind, meta_source, profile.get("_source"), writer_source,
+        context["binds"], context["manual"],
+    )
+    account = source_account or meta.get("source_account") or meta.get("sourceAccount")
+    writer = writer_source or meta_source
+    extra = slim_score.source_extra(
+        document, current_present=True, writer_source=writer, source_account=account,
+        storage_kind=old_kind,
+    )
+    return {"document": document, "kind": kind, "region": region, "extra": extra,
+            "writer": writer, "account": account}
+
+
+def store_scores(cur, source_id, document, *, legacy, songs, charts):
+    """Insert the projected current rows; returns (written, unmapped, anomalies)."""
+    rows, missing, odd = slim_score.project_rows(
+        cur, document, legacy=legacy, songs=songs, charts=charts
+    )
+    if rows:
+        execute_values(
+            cur,
+            "INSERT INTO da2_slim.chart_score(source_id,chart_id,"
+            + ",".join(slim_score.METRICS) + ",extra) VALUES %s",
+            [(source_id, chart_id, *values, Json(extra_row))
+             for chart_id, *values, extra_row in rows],
+            page_size=500,
+        )
+    return len(rows), missing, odd
+
+
+def current_snapshot_key(revision):
+    return f"legacy-observation:{revision}:0"
+
+
+def register_source(cur, row, prepared, context):
+    """Record the source in the work table that scopes the snapshot statements."""
+    source_id, partition_key, old_kind, revision, digest = row[:5]
+    head = _head_metadata(old_kind, source_id, revision, digest,
+                          context["business"], context["recoveries"])
+    execute_values(
+        cur,
+        "INSERT INTO slim_migration_source VALUES %s",
+        [(source_id, partition_key, old_kind, revision, digest, current_snapshot_key(revision),
+          head["commit_id"], head["sequence"], head["parent"], head["request_hash"],
+          prepared["writer"], prepared["account"])],
+    )
+
+
+def suppress_baselines(cur, run):
+    # Replicate the old history reader's proven duplicate-baseline rule
+    # before loading the new snapshots.  Only head-history candidates
+    # carrying the baseline marker are scanned, so this stays a small
+    # operation over the old tables instead of detoasting every new
+    # snapshot payload.
+    cur.execute(
+        """
+        WITH candidate AS (
+          SELECT src.source_id,o.logical_name,hr.files,hr.gaps,
+                 (SELECT count(*)
+                    FROM score.history_snapshot hs
+                   WHERE hs.run_id=%s AND hs.partition_key=src.old_partition
+                     AND hs.source_id=src.source_id
+                     AND NOT EXISTS (SELECT 1 FROM score.tombstone t
+                          WHERE (t.run_id,t.partition_key,t.source_id,t.logical_name)=
+                                (hs.run_id,hs.partition_key,hs.source_id,hs.logical_name))
+                     AND NOT EXISTS (SELECT 1 FROM score.observation ho
+                          WHERE ho.run_id=%s AND ho.partition_key=src.old_partition
+                            AND ho.source_id=src.source_id AND ho.revision=src.old_revision
+                            AND ho.logical_name LIKE 'history/%%'
+                            AND ho.logical_name=hs.logical_name)
+                 ) AS old_count
+          FROM slim_migration_source src
+          JOIN score.history_recovery hr ON hr.run_id=%s
+            AND hr.partition_key=src.old_partition AND hr.source_id=src.source_id
+          JOIN score.observation o ON o.run_id=%s
+            AND o.partition_key=src.old_partition AND o.source_id=src.source_id
+            AND o.revision=src.old_revision
+            AND o.logical_name LIKE 'history/%%_legacy-baseline_%%'
+          JOIN score.raw_record r ON r.run_id=o.run_id
+            AND r.partition_key=o.partition_key AND r.source_id=o.source_id
+            AND r.digest=o.digest
+          WHERE src.old_kind='managed'
+            AND hr.matches_current
+            AND left(hr.baseline_digest,16) IS NOT NULL
+            AND strpos(o.logical_name,
+                  '_legacy-baseline_'||left(hr.baseline_digest,16))>0
+            AND convert_from(r.original_bytes,'UTF8')::jsonb->'_meta'
+                  ->>'baseline_original_sha256'=hr.baseline_digest
+        )
+        INSERT INTO slim_suppressed_baseline(source_id,logical_name)
+        SELECT source_id,logical_name FROM candidate
+        WHERE old_count>0 AND old_count=files-gaps
+        ON CONFLICT DO NOTHING
+        """,
+        (run, run, run, run),
+    )
+    cur.execute("SELECT count(*) FROM slim_suppressed_baseline")
+    history_baseline_suppressed = cur.fetchone()[0]
+    return history_baseline_suppressed
+
+
+def insert_observation_snapshots(cur, run, conflict=""):
+    # Observation snapshots (current and historical publication states).
+    cur.execute(
+        """
+        INSERT INTO da2_slim.score_snapshot(source_id,snapshot_key,kind,observed_at,payload)
+        SELECT src.source_id,
+               'legacy-observation:'||o.revision||':'||o.ordinal,
+               CASE WHEN o.full_state='full' THEN 'full'
+                    WHEN o.full_state='delta' THEN 'delta'
+                    WHEN o.data->'_meta'->>'full'='true' THEN 'full'
+                    WHEN o.data->'_meta'->>'full'='false' THEN 'delta'
+                    ELSE 'unknown' END,
+               CASE WHEN o.observed_at ~ '(Z|[+-][0-9]{2}:[0-9]{2})$'
+                    THEN o.observed_at::timestamptz ELSE NULL END,
+               jsonb_build_object(
+                 'data',o.data,
+                 'origin',jsonb_build_object(
+                   'source','legacy','logical_name',o.logical_name,'ordinal',o.ordinal,
+                   'revision',o.revision,
+                   'commit_id',coalesce(cm.commit_id,src.head_commit_id),
+                   'sequence',coalesce(cm.sequence,src.head_sequence),
+                   'parent',coalesce(cm.parent,src.head_parent),
+                   'request_hash',cm.request_hash,
+                   'full_state',o.full_state,'kind',o.full_state,
+                   'writer_source',o.writer_source,'source_account',o.source_account,
+                   'time_basis',o.time_basis,'observed_at',o.observed_at,
+                   'mtime_ns',o.mtime_ns,'ctime_ns',o.ctime_ns,
+                   'source_digest',o.digest,'source_bytes',o.source_bytes,
+                   'current_present',(o.logical_name='current'),
+                   'visible',(o.revision=src.old_revision AND NOT o.deleted
+                              AND (src.old_kind='managed' OR o.logical_name='current')
+                              AND NOT EXISTS (SELECT 1 FROM slim_suppressed_baseline b
+                                   WHERE b.source_id=src.source_id
+                                     AND b.logical_name=o.logical_name)),
+                   'deleted',o.deleted,'recovered',false,
+                   'storage_kind',src.old_kind,
+                   'content_sha256',encode(sha256(convert_to(o.data_text,'UTF8')),'hex'),
+                   'content_bytes',octet_length(o.data_text)))
+        FROM (
+          SELECT o.*, octet_length(r.original_bytes) AS source_bytes,
+                 decoded.text::jsonb AS data, decoded.text AS data_text,
+                 EXISTS(SELECT 1 FROM score.tombstone t
+                        WHERE t.run_id=o.run_id AND t.partition_key=o.partition_key
+                          AND t.source_id=o.source_id AND t.logical_name=o.logical_name) AS deleted
+          FROM score.observation o
+          JOIN score.raw_record r ON r.run_id=o.run_id AND r.partition_key=o.partition_key
+            AND r.source_id=o.source_id AND r.digest=o.digest
+          CROSS JOIN LATERAL (SELECT convert_from(r.original_bytes,'UTF8') AS text) decoded
+          WHERE o.run_id=%s
+        ) o
+        JOIN slim_migration_source src ON src.source_id=o.source_id
+        LEFT JOIN slim_migration_commit cm ON cm.source_id=o.source_id AND cm.commit_id=o.revision
+        """ + conflict,
+        (run,),
+    )
+
+
+def insert_recovered_snapshots(cur, run, conflict=""):
+    # Recovered pre-cutover history is one observation per logical name.
+    cur.execute(
+        """
+        INSERT INTO da2_slim.score_snapshot(source_id,snapshot_key,kind,observed_at,payload)
+        SELECT src.source_id,'legacy-history:'||h.logical_name,
+               CASE WHEN h.kind='full' THEN 'full'
+                    WHEN h.kind='delta' THEN 'delta'
+                    WHEN h.data->'_meta'->>'full'='true' THEN 'full'
+                    WHEN h.data->'_meta'->>'full'='false' THEN 'delta'
+                    ELSE 'unknown' END,
+               NULL,
+               jsonb_build_object(
+                 'data',h.data,
+                 'origin',jsonb_build_object(
+                   'source','legacy','logical_name',h.logical_name,'ordinal',h.ordinal,
+                   'revision',src.old_revision,
+                   'commit_id',src.head_commit_id,'sequence',src.head_sequence,
+                   'parent',src.head_parent,'kind',h.kind,
+                   'writer_source',h.writer_source,'time_basis',h.time_basis,
+                   'observed_at',h.observed_at::text,'sort_time',h.sort_time::text,
+                   'mtime_ns',h.mtime_ns,'ctime_ns',h.ctime_ns,
+                   'source_digest',h.digest,'source_bytes',h.byte_size,
+                   'visible',(NOT h.deleted AND hr.source_id IS NOT NULL
+                              AND NOT EXISTS (SELECT 1 FROM slim_suppressed_baseline b
+                                   WHERE b.source_id=src.source_id
+                                     AND b.logical_name=h.logical_name)),
+                   'deleted',h.deleted,'recovered',true,
+                   'baseline_digest',hr.baseline_digest,
+                   'recovery_version',hr.version,
+                   'history_recovery',CASE WHEN hr.source_id IS NULL THEN NULL ELSE to_jsonb(hr) END,
+                   'content_sha256',encode(sha256(convert_to(h.data_text,'UTF8')),'hex'),
+                   'content_bytes',octet_length(h.data_text)))
+        FROM (
+          SELECT h.*, d.data, d.data::text AS data_text,
+                 EXISTS(SELECT 1 FROM score.tombstone t
+                        WHERE t.run_id=h.run_id AND t.partition_key=h.partition_key
+                          AND t.source_id=h.source_id AND t.logical_name=h.logical_name) AS deleted
+          FROM score.history_snapshot h
+          CROSS JOIN LATERAL (SELECT h.payload::jsonb AS data) d
+          WHERE h.run_id=%s
+        ) h
+        JOIN slim_migration_source src ON src.source_id=h.source_id
+        LEFT JOIN score.history_recovery hr ON hr.run_id=%s
+          AND hr.partition_key=src.old_partition AND hr.source_id=src.source_id
+        """ + conflict,
+        (run, run),
+    )
+
+
+def stamp_current_origin(cur, run):
+    # Put baseline/admission provenance on the current observation.
+    cur.execute(
+        """UPDATE da2_slim.score_snapshot sp
+           SET payload=jsonb_set(sp.payload,'{origin,history_recovery}',to_jsonb(hr),true)
+           FROM slim_migration_source src, score.history_recovery hr
+           WHERE sp.source_id=src.source_id AND sp.snapshot_key=src.current_snapshot_key
+             AND hr.run_id=%s AND hr.partition_key=src.old_partition AND hr.source_id=src.source_id""",
+        (run,),
+    )
+    cur.execute(
+        """UPDATE da2_slim.score_snapshot sp
+           SET payload=jsonb_set(sp.payload,'{origin,native_origin}',to_jsonb(no),true)
+           FROM slim_migration_source src, score.native_origin no
+           WHERE sp.source_id=src.source_id AND sp.snapshot_key=src.current_snapshot_key
+             AND no.run_id=%s AND no.partition_key=src.old_partition AND no.source_id=src.source_id""",
+        (run,),
+    )
+
+
+def remap_daily_measurements(cur, run):
+    # Daily measurements historically stored the current document digest as
+    # their reference.  Re-reference them to the stable snapshot token.
+    cur.execute(
+        """CREATE TEMP TABLE slim_digest_map ON COMMIT DROP AS
+           SELECT DISTINCT ON (o.source_id,o.digest)
+                  o.source_id,o.digest AS old_digest,
+                  'legacy-observation:'||o.revision||':'||o.ordinal AS snapshot_key
+           FROM score.observation o JOIN slim_migration_source src ON src.source_id=o.source_id
+           WHERE o.run_id=%s AND o.logical_name='current' AND o.ordinal=0
+           ORDER BY o.source_id,o.digest,(o.revision=src.old_revision) DESC,o.revision DESC""",
+        (run,),
+    )
+    cur.execute(
+        """WITH updated AS (
+             UPDATE score.daily_measurement m
+             SET payload=CASE
+               WHEN m.payload->>'source'=d.old_digest AND m.payload->'bxx'->>'source'=d.old_digest
+                 THEN jsonb_set(jsonb_set(m.payload,'{source}',to_jsonb(d.snapshot_key),true),
+                                '{bxx,source}',to_jsonb(d.snapshot_key),true)
+               WHEN m.payload->>'source'=d.old_digest
+                 THEN jsonb_set(m.payload,'{source}',to_jsonb(d.snapshot_key),true)
+               WHEN m.payload->'bxx'->>'source'=d.old_digest
+                 THEN jsonb_set(m.payload,'{bxx,source}',to_jsonb(d.snapshot_key),true)
+               ELSE m.payload END
+             FROM slim_digest_map d
+             WHERE m.run_id=%s AND m.source_id=d.source_id
+               AND (m.payload->>'source'=d.old_digest OR m.payload->'bxx'->>'source'=d.old_digest)
+             RETURNING 1)
+           SELECT count(*) FROM updated""",
+        (run,),
+    )
+    daily_updated = cur.fetchone()[0]
+    return daily_updated
+
+
 def migrate(conn, run_id, *, report_path=None, log=None, limit_sources=None):
     run = str(UUID(str(run_id)))
     started = time.monotonic()
@@ -211,82 +583,8 @@ def migrate(conn, run_id, *, report_path=None, log=None, limit_sources=None):
         charts = slim_catalog.chart_lookup(cur)
         timings["catalog"] = time.monotonic() - phase
         phase = time.monotonic()
-        binds, manual = _binding_maps(cur, run)
-        business = {}
-        cur.execute(
-            """SELECT source_id,commit_id,sequence,parent_id,request_digest
-               FROM score.business_revision WHERE run_id=%s""",
-            (run,),
-        )
-        for source_id, commit_id, sequence, parent, request in cur:
-            business[(source_id, commit_id)] = (sequence, parent, request)
-        recoveries = {}
-        cur.execute(
-            """SELECT source_id,baseline_digest,files,gaps,version,verified_at,prior_sequence,
-                      prior_version,prior_parent,matches_current
-               FROM score.history_recovery WHERE run_id=%s""",
-            (run,),
-        )
-        for row in cur:
-            recoveries[row[0]] = {
-                "baseline_digest": row[1], "files": row[2], "gaps": row[3],
-                "version": row[4], "verified_at": row[5].isoformat() if row[5] else None,
-                "prior_sequence": row[6], "prior_version": row[7], "prior_parent": row[8],
-                "matches_current": row[9],
-            }
-        cur.execute(
-            """CREATE TEMP TABLE slim_migration_source(
-                   source_id text PRIMARY KEY, old_partition text NOT NULL, old_kind text NOT NULL,
-                   old_revision text NOT NULL, old_digest text NOT NULL,
-                   current_snapshot_key text NOT NULL, head_commit_id text NOT NULL,
-                   head_sequence bigint NOT NULL, head_parent text,
-                   head_request_hash text, writer_source text, source_account text
-               ) ON COMMIT DROP"""
-        )
-        cur.execute(
-            """CREATE TEMP TABLE slim_migration_commit(
-                   source_id text NOT NULL, commit_id text NOT NULL, sequence bigint NOT NULL,
-                   parent text, request_hash text, PRIMARY KEY(source_id,commit_id)
-               ) ON COMMIT DROP"""
-        )
-        cur.execute(
-            """CREATE TEMP TABLE slim_suppressed_baseline(
-                   source_id text NOT NULL, logical_name text NOT NULL,
-                   PRIMARY KEY(source_id,logical_name)
-               ) ON COMMIT DROP"""
-        )
-        execute_values(
-            cur,
-            "INSERT INTO slim_migration_commit VALUES %s",
-            [
-                (source_id, commit_id, sequence, parent, request)
-                for (source_id, commit_id), (sequence, parent, request) in business.items()
-            ],
-            page_size=500,
-        )
-        current_query = """
-          SELECT s.source_id,s.partition_key,s.kind,o.revision,o.digest,o.full_state,
-                 o.writer_source,o.source_account,o.mtime_ns,o.ctime_ns,r.original_bytes
-          FROM score.source s
-          JOIN score.partition p ON p.run_id=s.run_id AND p.partition_key=s.partition_key
-          LEFT JOIN score.head h ON h.run_id=s.run_id AND h.partition_key=s.partition_key
-            AND h.source_id=s.source_id
-          LEFT JOIN score.current_seal seal ON seal.run_id=s.run_id
-            AND seal.partition_key=s.partition_key AND seal.source_id=s.source_id
-          JOIN score.observation o ON o.run_id=s.run_id AND o.partition_key=s.partition_key
-            AND o.source_id=s.source_id
-          JOIN score.raw_record r ON r.run_id=o.run_id AND r.partition_key=o.partition_key
-            AND r.source_id=o.source_id AND r.digest=o.digest
-          WHERE s.run_id=%s AND p.status='verified' AND s.current_present
-            AND o.ordinal=0 AND o.logical_name='current'
-            AND ((s.kind='managed' AND h.commit_id=o.revision AND seal.digest IS NULL)
-              OR (s.kind='current_only' AND h.commit_id IS NULL
-                  AND (seal.revision,seal.digest)=(o.revision,o.digest)))
-            AND NOT EXISTS (SELECT 1 FROM score.tombstone t WHERE
-              (t.run_id,t.partition_key,t.source_id,t.commit_id,t.logical_name)=
-              (s.run_id,s.partition_key,s.source_id,o.revision,'current'))
-          ORDER BY s.source_id
-        """
+        context = load_context(cur, run)
+        create_work_tables(cur, context["business"])
         kinds = Counter()
         regions = Counter()
         storage_kinds = Counter()
@@ -300,75 +598,37 @@ def migrate(conn, run_id, *, report_path=None, log=None, limit_sources=None):
         if limit_sources is not None:
             if limit_sources < 1:
                 raise ValueError("limit_sources must be positive")
-            source_cursor.execute(current_query + " LIMIT %s", (run, limit_sources))
+            source_cursor.execute(current_query() + " LIMIT %s", (run, limit_sources))
         else:
-            source_cursor.execute(current_query, (run,))
+            source_cursor.execute(current_query(), (run,))
         for row in source_cursor:
-            (source_id, partition_key, old_kind, revision, digest, full_state, writer_source,
-             source_account, mtime_ns, ctime_ns, original) = row
-            try:
-                document = json.loads(bytes(original))
-            except Exception:
-                invalid_docs.append({"source_id": source_id, "reason": "invalid_json"})
+            source_id = row[0]
+            prepared = prepare_source(row, context)
+            if "invalid" in prepared:
+                invalid_docs.append({"source_id": source_id, "reason": prepared["invalid"]})
                 continue
-            if not isinstance(document, dict) or not isinstance(document.get("songs"), list):
-                invalid_docs.append({"source_id": source_id, "reason": "nonstandard_document"})
-                continue
-            if document.get("songs_removed"):
-                invalid_docs.append({"source_id": source_id, "reason": "current_has_removals"})
-                continue
-            meta = document.get("_meta") if isinstance(document.get("_meta"), dict) else {}
-            profile = document.get("profile") if isinstance(document.get("profile"), dict) else {}
-            meta_source = meta.get("source")
-            profile_source = profile.get("_source")
-            kind, region = _classify(
-                source_id, old_kind, meta_source, profile_source, writer_source, binds, manual
-            )
-            account = source_account or meta.get("source_account") or meta.get("sourceAccount")
-            extra = slim_score.source_extra(
-                document, current_present=True,
-                writer_source=writer_source or meta_source, source_account=account,
-                storage_kind=old_kind,
-            )
             try:
                 execute_values(
                     cur,
                     "INSERT INTO da2_slim.score_source(id,kind,region,last_snapshot_key,extra) VALUES %s",
-                    [(source_id, kind, region, None, Json(extra))],
+                    [(source_id, prepared["kind"], prepared["region"], None, Json(prepared["extra"]))],
                 )
             except psycopg2.Error as error:
                 invalid_docs.append({"source_id": source_id, "reason": "source_insert_failed",
                                      "detail": error.pgcode})
                 continue
-            rows, missing, odd = slim_score.project_rows(
-                cur, document, legacy=legacy, songs=song_ids, charts=charts
+            written, missing, odd = store_scores(
+                cur, source_id, prepared["document"], legacy=legacy, songs=song_ids, charts=charts
             )
             for item in missing:
                 unmapped.append({"source_id": source_id, **item})
             for item in odd:
                 anomalies.append({"source_id": source_id, **item})
-            if rows:
-                execute_values(
-                    cur,
-                    "INSERT INTO da2_slim.chart_score(source_id,chart_id,"
-                    + ",".join(slim_score.METRICS) + ",extra) VALUES %s",
-                    [(source_id, chart_id, *values, Json(extra_row))
-                     for chart_id, *values, extra_row in rows],
-                    page_size=500,
-                )
-            inserted_scores += len(rows)
-            head = _head_metadata(old_kind, source_id, revision, digest, business, recoveries)
-            snapshot_key = f"legacy-observation:{revision}:0"
-            execute_values(
-                cur,
-                "INSERT INTO slim_migration_source VALUES %s",
-                [(source_id, partition_key, old_kind, revision, digest, snapshot_key,
-                  head["commit_id"], head["sequence"], head["parent"], head["request_hash"],
-                  writer_source or meta_source, account)],
-            )
-            kinds[kind] += 1
-            regions[region] += 1
-            storage_kinds[old_kind] += 1
+            inserted_scores += written
+            register_source(cur, row, prepared, context)
+            kinds[prepared["kind"]] += 1
+            regions[prepared["region"]] += 1
+            storage_kinds[row[2]] += 1
             inserted_sources += 1
             if log and inserted_sources % 200 == 0:
                 log({"phase": "current_sources", "done": inserted_sources})
@@ -419,217 +679,23 @@ def migrate(conn, run_id, *, report_path=None, log=None, limit_sources=None):
             )
         timings["excluded_sources"] = time.monotonic() - phase
         phase = time.monotonic()
-        # Replicate the old history reader's proven duplicate-baseline rule
-        # before loading the new snapshots.  Only head-history candidates
-        # carrying the baseline marker are scanned, so this stays a small
-        # operation over the old tables instead of detoasting every new
-        # snapshot payload.
-        cur.execute(
-            """
-            WITH candidate AS (
-              SELECT src.source_id,o.logical_name,hr.files,hr.gaps,
-                     (SELECT count(*)
-                        FROM score.history_snapshot hs
-                       WHERE hs.run_id=%s AND hs.partition_key=src.old_partition
-                         AND hs.source_id=src.source_id
-                         AND NOT EXISTS (SELECT 1 FROM score.tombstone t
-                              WHERE (t.run_id,t.partition_key,t.source_id,t.logical_name)=
-                                    (hs.run_id,hs.partition_key,hs.source_id,hs.logical_name))
-                         AND NOT EXISTS (SELECT 1 FROM score.observation ho
-                              WHERE ho.run_id=%s AND ho.partition_key=src.old_partition
-                                AND ho.source_id=src.source_id AND ho.revision=src.old_revision
-                                AND ho.logical_name LIKE 'history/%%'
-                                AND ho.logical_name=hs.logical_name)
-                     ) AS old_count
-              FROM slim_migration_source src
-              JOIN score.history_recovery hr ON hr.run_id=%s
-                AND hr.partition_key=src.old_partition AND hr.source_id=src.source_id
-              JOIN score.observation o ON o.run_id=%s
-                AND o.partition_key=src.old_partition AND o.source_id=src.source_id
-                AND o.revision=src.old_revision
-                AND o.logical_name LIKE 'history/%%_legacy-baseline_%%'
-              JOIN score.raw_record r ON r.run_id=o.run_id
-                AND r.partition_key=o.partition_key AND r.source_id=o.source_id
-                AND r.digest=o.digest
-              WHERE src.old_kind='managed'
-                AND hr.matches_current
-                AND left(hr.baseline_digest,16) IS NOT NULL
-                AND strpos(o.logical_name,
-                      '_legacy-baseline_'||left(hr.baseline_digest,16))>0
-                AND convert_from(r.original_bytes,'UTF8')::jsonb->'_meta'
-                      ->>'baseline_original_sha256'=hr.baseline_digest
-            )
-            INSERT INTO slim_suppressed_baseline(source_id,logical_name)
-            SELECT source_id,logical_name FROM candidate
-            WHERE old_count>0 AND old_count=files-gaps
-            ON CONFLICT DO NOTHING
-            """,
-            (run, run, run, run),
-        )
-        cur.execute("SELECT count(*) FROM slim_suppressed_baseline")
-        history_baseline_suppressed = cur.fetchone()[0]
+        history_baseline_suppressed = suppress_baselines(cur, run)
         timings["history_baseline_suppression"] = time.monotonic() - phase
         phase = time.monotonic()
-        # Observation snapshots (current and historical publication states).
-        cur.execute(
-            """
-            INSERT INTO da2_slim.score_snapshot(source_id,snapshot_key,kind,observed_at,payload)
-            SELECT src.source_id,
-                   'legacy-observation:'||o.revision||':'||o.ordinal,
-                   CASE WHEN o.full_state='full' THEN 'full'
-                        WHEN o.full_state='delta' THEN 'delta'
-                        WHEN o.data->'_meta'->>'full'='true' THEN 'full'
-                        WHEN o.data->'_meta'->>'full'='false' THEN 'delta'
-                        ELSE 'unknown' END,
-                   CASE WHEN o.observed_at ~ '(Z|[+-][0-9]{2}:[0-9]{2})$'
-                        THEN o.observed_at::timestamptz ELSE NULL END,
-                   jsonb_build_object(
-                     'data',o.data,
-                     'origin',jsonb_build_object(
-                       'source','legacy','logical_name',o.logical_name,'ordinal',o.ordinal,
-                       'revision',o.revision,
-                       'commit_id',coalesce(cm.commit_id,src.head_commit_id),
-                       'sequence',coalesce(cm.sequence,src.head_sequence),
-                       'parent',coalesce(cm.parent,src.head_parent),
-                       'request_hash',cm.request_hash,
-                       'full_state',o.full_state,'kind',o.full_state,
-                       'writer_source',o.writer_source,'source_account',o.source_account,
-                       'time_basis',o.time_basis,'observed_at',o.observed_at,
-                       'mtime_ns',o.mtime_ns,'ctime_ns',o.ctime_ns,
-                       'source_digest',o.digest,'source_bytes',o.source_bytes,
-                       'current_present',(o.logical_name='current'),
-                       'visible',(o.revision=src.old_revision AND NOT o.deleted
-                                  AND (src.old_kind='managed' OR o.logical_name='current')
-                                  AND NOT EXISTS (SELECT 1 FROM slim_suppressed_baseline b
-                                       WHERE b.source_id=src.source_id
-                                         AND b.logical_name=o.logical_name)),
-                       'deleted',o.deleted,'recovered',false,
-                       'storage_kind',src.old_kind,
-                       'content_sha256',encode(sha256(convert_to(o.data_text,'UTF8')),'hex'),
-                       'content_bytes',octet_length(o.data_text)))
-            FROM (
-              SELECT o.*, octet_length(r.original_bytes) AS source_bytes,
-                     decoded.text::jsonb AS data, decoded.text AS data_text,
-                     EXISTS(SELECT 1 FROM score.tombstone t
-                            WHERE t.run_id=o.run_id AND t.partition_key=o.partition_key
-                              AND t.source_id=o.source_id AND t.logical_name=o.logical_name) AS deleted
-              FROM score.observation o
-              JOIN score.raw_record r ON r.run_id=o.run_id AND r.partition_key=o.partition_key
-                AND r.source_id=o.source_id AND r.digest=o.digest
-              CROSS JOIN LATERAL (SELECT convert_from(r.original_bytes,'UTF8') AS text) decoded
-              WHERE o.run_id=%s
-            ) o
-            JOIN slim_migration_source src ON src.source_id=o.source_id
-            LEFT JOIN slim_migration_commit cm ON cm.source_id=o.source_id AND cm.commit_id=o.revision
-            """,
-            (run,),
-        )
+        insert_observation_snapshots(cur, run)
         timings["observation_snapshots"] = time.monotonic() - phase
         phase = time.monotonic()
-        # Recovered pre-cutover history is one observation per logical name.
-        cur.execute(
-            """
-            INSERT INTO da2_slim.score_snapshot(source_id,snapshot_key,kind,observed_at,payload)
-            SELECT src.source_id,'legacy-history:'||h.logical_name,
-                   CASE WHEN h.kind='full' THEN 'full'
-                        WHEN h.kind='delta' THEN 'delta'
-                        WHEN h.data->'_meta'->>'full'='true' THEN 'full'
-                        WHEN h.data->'_meta'->>'full'='false' THEN 'delta'
-                        ELSE 'unknown' END,
-                   NULL,
-                   jsonb_build_object(
-                     'data',h.data,
-                     'origin',jsonb_build_object(
-                       'source','legacy','logical_name',h.logical_name,'ordinal',h.ordinal,
-                       'revision',src.old_revision,
-                       'commit_id',src.head_commit_id,'sequence',src.head_sequence,
-                       'parent',src.head_parent,'kind',h.kind,
-                       'writer_source',h.writer_source,'time_basis',h.time_basis,
-                       'observed_at',h.observed_at::text,'sort_time',h.sort_time::text,
-                       'mtime_ns',h.mtime_ns,'ctime_ns',h.ctime_ns,
-                       'source_digest',h.digest,'source_bytes',h.byte_size,
-                       'visible',(NOT h.deleted AND hr.source_id IS NOT NULL
-                                  AND NOT EXISTS (SELECT 1 FROM slim_suppressed_baseline b
-                                       WHERE b.source_id=src.source_id
-                                         AND b.logical_name=h.logical_name)),
-                       'deleted',h.deleted,'recovered',true,
-                       'baseline_digest',hr.baseline_digest,
-                       'recovery_version',hr.version,
-                       'history_recovery',CASE WHEN hr.source_id IS NULL THEN NULL ELSE to_jsonb(hr) END,
-                       'content_sha256',encode(sha256(convert_to(h.data_text,'UTF8')),'hex'),
-                       'content_bytes',octet_length(h.data_text)))
-            FROM (
-              SELECT h.*, d.data, d.data::text AS data_text,
-                     EXISTS(SELECT 1 FROM score.tombstone t
-                            WHERE t.run_id=h.run_id AND t.partition_key=h.partition_key
-                              AND t.source_id=h.source_id AND t.logical_name=h.logical_name) AS deleted
-              FROM score.history_snapshot h
-              CROSS JOIN LATERAL (SELECT h.payload::jsonb AS data) d
-              WHERE h.run_id=%s
-            ) h
-            JOIN slim_migration_source src ON src.source_id=h.source_id
-            LEFT JOIN score.history_recovery hr ON hr.run_id=%s
-              AND hr.partition_key=src.old_partition AND hr.source_id=src.source_id
-            """,
-            (run, run),
-        )
+        insert_recovered_snapshots(cur, run)
         timings["recovered_snapshots"] = time.monotonic() - phase
         phase = time.monotonic()
-        # Put baseline/admission provenance on the current observation.
-        cur.execute(
-            """UPDATE da2_slim.score_snapshot sp
-               SET payload=jsonb_set(sp.payload,'{origin,history_recovery}',to_jsonb(hr),true)
-               FROM slim_migration_source src, score.history_recovery hr
-               WHERE sp.source_id=src.source_id AND sp.snapshot_key=src.current_snapshot_key
-                 AND hr.run_id=%s AND hr.partition_key=src.old_partition AND hr.source_id=src.source_id""",
-            (run,),
-        )
-        cur.execute(
-            """UPDATE da2_slim.score_snapshot sp
-               SET payload=jsonb_set(sp.payload,'{origin,native_origin}',to_jsonb(no),true)
-               FROM slim_migration_source src, score.native_origin no
-               WHERE sp.source_id=src.source_id AND sp.snapshot_key=src.current_snapshot_key
-                 AND no.run_id=%s AND no.partition_key=src.old_partition AND no.source_id=src.source_id""",
-            (run,),
-        )
+        stamp_current_origin(cur, run)
         cur.execute(
             """UPDATE da2_slim.score_source s SET last_snapshot_key=src.current_snapshot_key
                FROM slim_migration_source src WHERE s.id=src.source_id"""
         )
         timings["current_metadata"] = time.monotonic() - phase
         phase = time.monotonic()
-        # Daily measurements historically stored the current document digest as
-        # their reference.  Re-reference them to the stable snapshot token.
-        cur.execute(
-            """CREATE TEMP TABLE slim_digest_map ON COMMIT DROP AS
-               SELECT DISTINCT ON (o.source_id,o.digest)
-                      o.source_id,o.digest AS old_digest,
-                      'legacy-observation:'||o.revision||':'||o.ordinal AS snapshot_key
-               FROM score.observation o JOIN slim_migration_source src ON src.source_id=o.source_id
-               WHERE o.run_id=%s AND o.logical_name='current' AND o.ordinal=0
-               ORDER BY o.source_id,o.digest,(o.revision=src.old_revision) DESC,o.revision DESC""",
-            (run,),
-        )
-        cur.execute(
-            """WITH updated AS (
-                 UPDATE score.daily_measurement m
-                 SET payload=CASE
-                   WHEN m.payload->>'source'=d.old_digest AND m.payload->'bxx'->>'source'=d.old_digest
-                     THEN jsonb_set(jsonb_set(m.payload,'{source}',to_jsonb(d.snapshot_key),true),
-                                    '{bxx,source}',to_jsonb(d.snapshot_key),true)
-                   WHEN m.payload->>'source'=d.old_digest
-                     THEN jsonb_set(m.payload,'{source}',to_jsonb(d.snapshot_key),true)
-                   WHEN m.payload->'bxx'->>'source'=d.old_digest
-                     THEN jsonb_set(m.payload,'{bxx,source}',to_jsonb(d.snapshot_key),true)
-                   ELSE m.payload END
-                 FROM slim_digest_map d
-                 WHERE m.run_id=%s AND m.source_id=d.source_id
-                   AND (m.payload->>'source'=d.old_digest OR m.payload->'bxx'->>'source'=d.old_digest)
-                 RETURNING 1)
-               SELECT count(*) FROM updated""",
-            (run,),
-        )
-        daily_updated = cur.fetchone()[0]
+        daily_updated = remap_daily_measurements(cur, run)
         timings["daily_measurement"] = time.monotonic() - phase
         # Explicit consistency summary for the report.
         cur.execute(

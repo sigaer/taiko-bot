@@ -18,10 +18,10 @@ def main():
     conn = psycopg2.connect(service=args.service, application_name="da2-slim-history-validate", connect_timeout=10)
     report = {"run_id": run}
     try:
-        from da2.score_repo import ScoreRepository
+        from da2.slim import legacy
         with conn, conn.cursor() as cur:
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            docs = ScoreRepository.current_documents(cur, run)
+            docs = legacy.current_documents(cur, run)
             cur.execute(
                 """SELECT o.source_id,o.logical_name,
                           convert_from(r.original_bytes,'UTF8')::jsonb->'_meta'->>'baseline_original_sha256'

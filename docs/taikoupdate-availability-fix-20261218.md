@@ -77,3 +77,9 @@
   `2026-12-18T14:57:08`）。现在两条绑定共用该 current，`tinfo` 应能读到数据。
 - 这说明不是账号没有成绩，而是旧状态处于 managed + seal 的歧义分支，迁移保守排除；
   直接处理时使用最新上游成绩建立新 current，不能仅清除 excluded 标记。
+
+> **更正**：该来源并不歧义。封印 `58dc45…` 已在首次原生更新时记入
+> `score.native_origin.baseline_digest`，旧运行时读的是 head `39a1f22…`；迁移脚本在管理连接上
+> 不受 `active_seal` 策略约束，才判成两条规则都不满足。同类来源生产上共 202 个。重新拉取只建立
+> 新 current，旧历史不会回来；完整处理见
+> [da2-slim-superseded-seal-backfill-20261218.md](da2-slim-superseded-seal-backfill-20261218.md)。

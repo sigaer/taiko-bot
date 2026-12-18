@@ -18,10 +18,10 @@ def main():
     conn = psycopg2.connect(service=args.service, application_name="da2-slim-source-validate", connect_timeout=10)
     report = {}
     try:
-        from da2.score_repo import ScoreRepository
+        from da2.slim import legacy
         with conn, conn.cursor() as cur:
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            old = ScoreRepository.current_documents(cur, run)
+            old = legacy.current_documents(cur, run)
             new = slim.current_sources(cur)
             report["old"] = len(old)
             report["new"] = len(new)

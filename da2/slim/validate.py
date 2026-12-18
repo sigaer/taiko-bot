@@ -12,6 +12,7 @@ from uuid import UUID
 import psycopg2
 
 from . import catalog as slim_catalog
+from . import legacy
 from . import repository as slim
 
 
@@ -164,11 +165,21 @@ def validate(conn, run_id, *, migration_report=None, progress=None):
                     expected_unmapped.setdefault(str(row.get("source_id")), set()).add(
                         (number, level, side)
                     )
-        old_docs = ScoreRepository.current_documents(cur, run)
+        old_docs = legacy.current_documents(cur, run)
         new_sources = slim.current_sources(cur)
         report["old_sources"] = len(old_docs)
         report["new_sources"] = len(new_sources)
         report["source_ids_equal"] = set(old_docs) == set(new_sources)
+        # Sources the runtime served through a superseded seal.  They are the
+        # set an administrative connection drops with the runtime predicate,
+        # so list any that still lack a slim current.
+        superseded = legacy.superseded_seal_sources(cur, run) & set(old_docs)
+        report["superseded_seal"] = {
+            "old_current": len(superseded),
+            "missing_new_current": sorted(superseded - set(new_sources))[:200],
+        }
+        report["old_only_sources"] = sorted(set(old_docs) - set(new_sources))[:200]
+        report["new_only_sources"] = sorted(set(new_sources) - set(old_docs))[:200]
         cur.execute("SELECT DISTINCT source_id FROM score.source")
         old_source_id_set = {row[0] for row in cur}
         old_source_ids = len(old_source_id_set)
