@@ -24,7 +24,8 @@
   内容歌曲行一致但顺序不同；已备份并迁移这些 fingerprint，10:14:30 后不再出现该错误（§6.1）。
 - **完整回归未全绿**：六表核心、站点、公共 API、真实用户写入和推荐预计算已恢复；09:42
   首次正常日更的核心曲库发布成功，但 `random_increment`/`catalog_ancillary` 因
-  1548/101627 数据问题失败；practice/Makina 仍读旧表。详见 §6.1、§7。
+  旧 `random_increment` 的 1548/101627 旧投影路径问题失败；practice/Makina 仍读旧表。
+  详见 §6.1、§7。
 - 切换窗口：2026-12-18 09:17–09:33（站点与写入服务停止，约 16 分钟）。
   生产服务在 09:33 Viewer 部署完成后恢复对外。
 
@@ -142,7 +143,8 @@
 - 接下来的 `random_increment.py` 找到 4 张待模拟谱面，但计算阶段全部被排除：
   1548 hard/oni 为 `IsADirectoryError`（旧 `random_increment` 读取的旧 `catalog.item`
   `song_data.json` 行中 1548 的 `tja_path`/`resource_source` 为空，解析到 charts 根目录），
-  101627 hard/oni 为 `KeyError`（缺少可用外部身份/映射）。最终 `published 0` 并抛出
+  101627 hard/oni 为 `KeyError`（旧 `song_data.json` 行缺少 `tja_path` 键，不是外部身份为空
+  导致）。最终 `published 0` 并抛出
   `RuntimeError('unresolved charts')`，`taiko-da2-catalog.service` 以退出码 1 失败；后续
   `catalog_ancillary.sh` 未执行。
 - 1548 说明：歌曲为 **よ～い！スターと！トビダスクール**（Yoi Start Tobidaschool，
@@ -153,6 +155,13 @@
   （日更于 09:46 拉取）；**新核心的 TJA 文件是有效的**。问题在于旧 `random_increment` 仍读
   旧 `catalog.item` 的 1548 行，且该行 `tja_path`/`resource_source` 为空；新核心该行的
   `resource_source` 也是空，迁移旧 consumer 时需把空值按 `ese` 处理。
+- 101627 说明：歌曲为 **KAИNABI**（2026-12-17 新曲，南梦宫原创，non_arcade，
+  `shelf_status=2`）。`song_external_id` 中没有它的记录（`ourtaiko_ids` 也为空），但新核心
+  `da2_slim` 的 `tja_path` 为 `09 Namco Original/KAИNABI/KAИNABI.tja`，实际文件位于
+  `/opt/taiko-da2/runtime/charts/ese/09 Namco Original/KAИNABI/KAИNABI.tja`（7125 B，
+  09:46 拉取）。旧 `random_increment` 读的旧 `catalog.item` 行连 `tja_path` 键都没有，所以
+  报 `KeyError`；这也不是“外部身份为空”导致的。外部身份为空只影响 OurTaiko handoff/真实
+  bundle 的导出/导入；内部 runtime 和随机增量可以使用内部 song ID 与该 TJA 文件。
 - **推荐预计算错误（独立问题，已修复）**：Bot @bot 实际从 **09:31:08**（Bot 0.48.0 冷部署后，
   早于 09:42 日更）开始记录 `Recommendation preparation failed (ValueError)`；09:47 的日更
   时间重合不是触发原因。09:57 标准滚动部署 0.48.2（仅增加异常详情日志，站点不停），随后
@@ -180,24 +189,27 @@
   `makina/catalog.py` 仍从 `catalog.dataset` 读取旧 `song_data.json`/song_alias/song_id2tjapath。
   它们尚未切换到六表；因此旧表暂时不能删除，生产 Makina 仍会看到旧曲库结果。该两项是本次
   生产切换后最重要的未完成消费者。
-- **日更 ancillary 回归**：`random_increment` 与日更后续 ancillary 因 1548/101627 失败；
+- **日更 ancillary 回归**：`random_increment` 与日更后续 ancillary 因 1548/101627 旧投影
+  路径问题失败；
   核心曲库 `catalog_refresh` 已成功发布，但 `taiko-da2-catalog.service` 未完成，
   `catalog_ancillary.sh` 未执行。该失败与已修复的推荐预计算 fingerprint 冲突无关。
 - **完整推荐/PB/每日能力值端到端**：生产 PB cohort/rating、lock/edit、每日测量写入/FK
   已核对；portfolio/recommendation 预计算在 fingerprint 迁移后已恢复、真实用户写入与
   precompute 正常。尚未以真实生产用户会话跑完整推荐算法和所有 UI 路径。
-- **OurTaiko / 1548 数据**：真实 bundle 的 `101627` 外部身份缺口仍在，交接验收尚未通过；
-  1548 并非新核心缺少 TJA 文件：新核心路径与 `ese` 资源文件均存在，阻断来自旧
-  `random_increment` 读取的旧 `song_data.json` 空 `tja_path`（且新核心 `resource_source`
-  为空需按 `ese` 处理）；101627 缺外部身份。两者直接阻断本次日更随机增量（推荐预计算已在
-  独立修复后正常运行）。
+- **OurTaiko / 1548 / 101627**：`101627` 的外部身份缺口仍在，交接验收尚未通过；但它可以
+  暂时保持为空供内部 runtime 使用，不能把“内部运行”说成 handoff 已完成。1548/101627 的
+  日更失败来自旧 JSON projection：1548 旧 `song_data.json` 空 `tja_path`（新核心路径与
+  `ese` 资源文件均存在）；101627 旧 `song_data.json` 缺少 `tja_path` 键（新核心路径与
+  `ese` 文件也存在）。新核心 `resource_source` 为空，迁移旧 consumer 时需按 `ese` 处理。
+  两者都不需要在随机增量中使用外部身份；外部身份为空只阻断 OurTaiko handoff/真实 bundle
+  的导出导入。推荐预计算已在独立修复后正常运行。
 - **每日曲库业务口径**：`catalog_daily` 的 `maintained_fields`/旧 raw 人工覆盖兼容尚未实现；
   上游日更可能覆盖本地手工标题/type 等值，需业务确认。
 - **回滚**：旧表、旧 release 产物和旧函数 SQL 均保留；但新服务已经完成 09:47 新核心曲库
   日更，并收到真实用户写入（来源数不变、chart_score +6、snapshot +2、每日测量 +2）及
   采集请求；简单切回旧代码会丢掉这些新记录，不能声称无损回滚。若选择回滚，必须停写后按
   旧函数/旧产物恢复并单独处理新模型日更、用户数据和采集请求，不能直接旧库回放。当前仍
-  保持新服务对外，等待日更数据缺口（1548/101627）和旧消费者迁移决定。
+  保持新服务对外，等待旧 `random_increment` 迁移（1548/101627 旧投影）和旧消费者迁移决定。
 - 生产 base rotation 于 09:33:57 启动、09:39:39 成功完成（旧备份目录保留）；09:42 日更
   失败后的重试和后续事件纳入观察记录。
 

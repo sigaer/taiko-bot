@@ -300,7 +300,7 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 
 以下为切换前隔离阶段的未验证项，已按 2026-12-18 生产切换结果更新；逐项记录见[生产切换专文](da2-production-cutover-20261218.md)。
 
-- 生产 live run 的迁移、停写、冷切换、artifact 构建、Node/Nuxt build、Viewer/公共 API HTTP、release/cache 刷新与数据验证已执行；切换后首次 base backup 成功；首次正常日更的核心曲库发布成功，但 `random_increment`/`catalog_ancillary` 因 1548/101627 数据问题失败，详见专文 §6.1。Bot 推荐预计算的 portfolio fingerprint 冲突已在 0.48.2 诊断后修复，真实用户写入与 precompute 已恢复。
+- 生产 live run 的迁移、停写、冷切换、artifact 构建、Node/Nuxt build、Viewer/公共 API HTTP、release/cache 刷新与数据验证已执行；切换后首次 base backup 成功；首次正常日更的核心曲库发布成功，但 `random_increment`/`catalog_ancillary` 因 1548/101627 旧投影路径问题失败，详见专文 §6.1。Bot 推荐预计算的 portfolio fingerprint 冲突已在 0.48.2 诊断后修复，真实用户写入与 precompute 已恢复。
 - Viewer 完整单测/组合场景仍需补齐；生产 Node/Nuxt build 与公开 HTTP 已验证。
 - 生产 PB cohort/rating 数据层、Viewer HTTP、每日测量写入/FK 已核对；完整推荐算法端到端、Makina/practice 旧消费者切换到六表、Portfolio/每日能力值全链路仍未完成。生产 practice 仍读旧 `score.business_head`，Makina catalog 仍读旧 `catalog.dataset`；portfolio/recommendation 预计算已恢复。
 - 真实 101627 的 OurTaiko 外部身份映射；生产 handoff 的 target 实际映射与用户映射。
@@ -309,9 +309,9 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 **切换后仍待业务确认/处理**
 
 - 生产 live 数据验证已完成：当前 1,841/1,841、cohort 1,472/1,472、rating 536/536、来源元数据差异 0；结果见生产专文。
-- 日更 `random_increment`/`catalog_ancillary` 因 1548 旧投影空 `tja_path`（新核心路径/`ese` 文件有效）与 101627 缺外部身份失败；核心曲库日更已成功，但 ancillary 未完成。
+- 日更 `random_increment`/`catalog_ancillary` 因 1548 旧投影空 `tja_path`、101627 旧投影缺少 `tja_path` 键失败（新核心路径/`ese` 文件均有效）；101627 外部身份为空仅影响 handoff，不阻断内部 runtime。核心曲库日更已成功，但 ancillary 未完成。
 - 旧 `score`/`catalog` 读取者 practice/Makina 尚未切到六表；旧表继续保留。
-- 101627 的外部身份协议（补真实外部 ID，或双方确认允许内部 `da2` namespace）；当前真实 bundle 不能完整导入，生产交接前必须解决。
+- 101627 的外部身份协议：内部 runtime 可暂时保持为空；真实 bundle/OurTaiko handoff 仍因缺外部身份不能完整导入，交接前需补真实 ID 或双方确认内部 `da2` namespace。
 - `catalog_daily.maintained_fields` 旧逻辑依赖 raw-vs-merged 差异检测本地手工修正（标题/type 等）。现在 raw 由核心生成，不能再用该差异识别本地覆盖；上游日更重发同字段时可能覆盖本地修正。需要业务确认旧行为是否保持，或设计显式 override，不能假定无影响。
 - 旧 raw 字段（标题/type/placeholder/数组值）收敛到核心后的外部调用方验收；`song_alias.json` 搜索数据继续保留是明确的非旧表例外。
 - 每日测量/推荐域 run/partition 与 `score.partition`/`score.migration_run` 后续退出策略。
