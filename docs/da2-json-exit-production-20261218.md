@@ -2,14 +2,14 @@
 
 ## 结论
 
-生产已从 Bot 0.48.2 / Viewer 1.28.31 升级到 **Bot 0.48.3 / Viewer 1.28.32**，并安装、回填了新的 `da2_catalog` 共享核心。旧`catalog` 表、旧文件与旧发布制品保留；新共享核心作为活跃读取源，旧表仍由旧发布/回滚路径镜像。
+生产已从 Bot 0.48.2 / Viewer 1.28.31 升级到 **Bot 0.48.4 / Viewer 1.28.33**，并安装、回填了新的 `da2_catalog` 共享核心。旧 `catalog` 表、旧文件与旧发布制品保留；新共享核心是唯一活跃读写核心，旧表冻结为回滚快照。
 
 ## 制品与发布
 
 | 组件 | 版本 | 制品摘要 | 路径 |
 |---|---|---|---|
-| Bot | 0.48.3 | `4af599ddaf99763ba94dfa620edb301e9567a631dea2795b844c723a9618e75a` | `/opt/taiko-da2/bot-0.48.3-4af599ddaf` |
-| Viewer | 1.28.32 | `2ba1baa1801d13a4bb54cfcfc400bf44e26baab3b428940d110ef26811616f23` | `/opt/taiko-da2/viewer-1.28.32-pg-2ba1baa180` |
+| Bot | 0.48.4 | `7ec3bcd556c96518ec0f2e9db420c4c612f64ed0fa028f73fc5d1f90d8286f0e` | `/opt/taiko-da2/bot-0.48.4-7ec3bcd556` |
+| Viewer | 1.28.33 | `d9dcf620f1c557d0f7a1d7a1a6b2894bf082ed01f03d35cd70f7ebfe59a5745a` | `/opt/taiko-da2/viewer-1.28.33-pg-d9dcf620f1` |
 
 - 发布清单：`/opt/taiko-da2/publisher/production/release.json`。
 - 旧发布清单备份：`/var/tmp/taiko-switch/release-0.48.2.json`。
@@ -59,6 +59,21 @@
 - 最终 Bot 制品部署后，推荐 worker 未再出现此前的 TypeError/CalculationError；日志无新的推荐失败。
 - 旧表/旧文件未清理。
 
+## 二次收敛发布（0.48.4 / 1.28.33）
+
+- 新发布链路不再调用旧 `catalog.publish_daily_slim`：
+  - Bot 日更直接写新 shared store、`da2_catalog.rating_*`、新 `chart_constant`，再用
+    `da2_catalog.publish_release(parent, core_revision)` 更新非 JSON 的 release 表；
+  - 称号刷新直接写新 shared；管理端别名直接写新 shared；
+  - admin 歌曲发布的 release 计算改走 `da2_catalog.publish_release`；tset 别名后刷新新增长模型；
+  - `da2_admin_app` 获得 shared 写权限，`alias_action_id_seq` 获得序列使用权。
+- 旧表从此冻结；不再有活跃代码调用旧 `catalog.publish_daily_slim`/旧 alias 发布/旧 admin release 计算。
+- 生产 0.48.4 日更：Result=success，随机 0；release 保持
+  `sha256:4beb884166b7ac50b6ff0b60fe17c5a862b22ea5788199d47a8c3051217df251`，created_at 更新；
+  growth 保持 `8a0ee01d…`。旧 random increment 仍为 19，新为 23，旧表为冻结快照。
+- QA 已以真实 worker/bot/admin 角色回滚事务验证：完整新日更（含直接 shared 写入、release、
+  growth、append registry）、admin 歌曲发布、tset 别名刷新均成功。
+
 ## 数据一致性复核
 
 - 新 `rating_document` 与旧 `catalog.dataset` 的 `rating_structured_with_ids.json` 逐项相等
@@ -72,6 +87,6 @@
 ## 未完成/边界
 
 - 生产 OurTaiko target 不在本机数据库中（本机无 `ourtaiko_handoff` 目标 schema/database）；真实 handoff 的显式 skip 已在 QA target 验证，生产 target 实际导入/owner 映射仍由 target 侧执行验证。
-- 旧 `catalog.publish_daily_slim` 仍是回滚主写入，新共享 store 为镜像；旧表仍被写入。`da2/models.register_growth`、admin release revision、旧别名/`catalog.seed`、`makina/seed.py` 等旧路径未全部收敛。
+- 旧 `catalog.publish_daily_slim`、旧 alias 发布、旧 admin release 计算仍在仓库/数据库作为回滚快照工具保留，但已无活跃调用；旧表不再随日更更新。`da2/models.register_growth`、`catalog.seed`、`makina/seed.py` 等维护/种子路径仍引用旧表，不属于常驻服务。
 - 年度总结/practice 仍使用 user data 文件；旧 catalog 文件已改为新核心输入。
 - B2/B3 未宣称 31 个数据集已彻底清退；旧 `catalog.dataset/item` 仍保留作回滚/旧发布输入。

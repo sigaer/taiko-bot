@@ -1,6 +1,6 @@
 # 2026-12-18 · DA2 曲库与成绩六表精简
 
-Bot #33 / Viewer #61，分支 `migration/da2-postgresql`。六表模型、一次性迁移、Bot/Viewer/同步/推荐/每日测量适配及隔离验证已完成；**2026-12-18 已执行生产切换并部署旧 JSON 退出版本**，生产 Bot `0.48.3` / Viewer `1.28.32`，旧表/旧数据集保留、未删除。生产切换记录、生产数据验证结果、已发现遗留项与回滚边界见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)；实现、隔离验证、切换检查表与旧表退出清单见 [da2-slim-cutover.md](da2-slim-cutover.md)。生产核心、站点、公共 API、真实用户写入与推荐预计算已运行；推荐预计算的 portfolio fingerprint 冲突已在 0.48.2 诊断后迁移修复。完整回归仍有阻断：日更 `random_increment`/`catalog_ancillary` 因 1548/101627 旧投影路径问题失败；practice/Makina 仍读旧表；详见专文 §6.1/§7。
+Bot #33 / Viewer #61，分支 `migration/da2-postgresql`。六表模型、一次性迁移、Bot/Viewer/同步/推荐/每日测量适配及隔离验证已完成；**2026-12-18 已执行生产切换并部署旧 JSON 退出版本**，生产 Bot `0.48.4` / Viewer `1.28.33`，旧表/旧数据集保留、未删除。生产切换记录、生产数据验证结果、已发现遗留项与回滚边界见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)；实现、隔离验证、切换检查表与旧表退出清单见 [da2-slim-cutover.md](da2-slim-cutover.md)。生产核心、站点、公共 API、真实用户写入与推荐预计算已运行；推荐预计算的 portfolio fingerprint 冲突已在 0.48.2 诊断后迁移修复。完整回归仍有阻断：日更 `random_increment`/`catalog_ancillary` 因 1548/101627 旧投影路径问题失败；practice/Makina 仍读旧表；详见专文 §6.1/§7。
 
 以下保留 2026-12-14 Wave 2 记录。
 

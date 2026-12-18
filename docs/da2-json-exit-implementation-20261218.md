@@ -174,8 +174,8 @@
 
 ## Phase 5 — 发布、回归与清理（生产已部署，清理待全部验收）
 
-- 已完成生产部署：Bot 0.48.3 / Viewer 1.28.32，新 `da2_catalog` 安装与回填，SQL 函数更新，
-  日更成功（随机 4 张、release/growth 更新），Viewer/公共 API/单曲 V2/公共数据集 smoke 通过。
+- 已完成生产部署：最终 Bot 0.48.4 / Viewer 1.28.33，新 `da2_catalog` 安装与回填，SQL 函数更新，
+  新发布链路直接写新核心并冻结旧表；日更成功、Viewer/公共 API/单曲 V2/公共数据集 smoke 通过。
   完整执行与回滚信息见 [da2-json-exit-production-20261218.md](da2-json-exit-production-20261218.md)。
 - 部署中修复：V2 常量回填参数绑定、Viewer numeric/单曲 bigint 类型、Bot V2 numeric 推荐类型、
   growth 刷新函数 worker 权限。
