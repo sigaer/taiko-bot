@@ -18,7 +18,7 @@ GRANT SELECT ON score.business_revision, score.business_head TO da2_score_app;
 -- Enrollment can watch a recovered baseline without giving writers access to
 -- the sealed current score or issuing retroactive rewards.
 ALTER POLICY practice_source ON score.live_watch WITH CHECK (
- EXISTS (SELECT FROM score.source s WHERE s.run_id=live_watch.run_id AND s.source_id=live_watch.scope_key
- AND (s.kind='managed' OR (session_user='taiko_bot' AND EXISTS (
-  SELECT FROM score.history_recovery h WHERE h.run_id=s.run_id AND h.source_id=s.source_id)))));
+ EXISTS (SELECT FROM da2_slim.score_source s WHERE s.id=live_watch.scope_key
+ AND NOT coalesce((s.extra->>'excluded')::boolean,false)
+ AND NOT coalesce((s.extra->>'deleted')::boolean,false)));
 COMMIT;

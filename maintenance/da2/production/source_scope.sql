@@ -10,9 +10,11 @@ BEGIN
  LOOP
    IF NOT EXISTS (SELECT FROM pg_policy WHERE polname='practice_source' AND polrelid=format('score.%I',t)::regclass) THEN
      EXECUTE format('CREATE POLICY practice_source ON score.%I AS RESTRICTIVE TO da2_score_app
-        USING (EXISTS (SELECT FROM score.source s WHERE s.run_id=%I.run_id AND s.source_id=%I.scope_key))
-        WITH CHECK (EXISTS (SELECT FROM score.source s WHERE s.run_id=%I.run_id AND s.source_id=%I.scope_key AND s.kind=''managed''))',
-        t,t,t,t,t);
+        USING (EXISTS (SELECT FROM da2_slim.score_source s WHERE s.id=%I.scope_key))
+        WITH CHECK (EXISTS (SELECT FROM da2_slim.score_source s WHERE s.id=%I.scope_key
+          AND NOT coalesce((s.extra->>''excluded'')::boolean,false)
+          AND NOT coalesce((s.extra->>''deleted'')::boolean,false)))',
+        t,t,t);
    END IF;
  END LOOP;
 END $$;

@@ -30,6 +30,19 @@ $$;
 ALTER FUNCTION da2_slim.admit_source(text,text,text) OWNER TO da2_score_owner;
 REVOKE ALL ON FUNCTION da2_slim.admit_source(text,text,text) FROM PUBLIC;
 
+CREATE OR REPLACE FUNCTION da2_slim.readmit_source(sid text) RETURNS void
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+ UPDATE da2_slim.score_source
+    SET extra = extra - 'excluded' - 'exclusion_reason'
+  WHERE id=sid
+    AND coalesce((extra->>'excluded')::boolean,false)
+    AND NOT coalesce((extra->>'deleted')::boolean,false);
+END $$;
+ALTER FUNCTION da2_slim.readmit_source(text) OWNER TO da2_score_owner;
+REVOKE ALL ON FUNCTION da2_slim.readmit_source(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION da2_slim.readmit_source(text) TO taiko_db_admin;
+
 CREATE OR REPLACE FUNCTION score.admit_wahlap(actor text, sid text)
  RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE r uuid:=da2_endpoint.authorized_run();
@@ -44,6 +57,7 @@ BEGIN
  OR EXISTS(SELECT FROM principal.taiko_bind_identity_state WHERE run_id=r AND identity_key=actor AND current_virtual<>0)
  OR EXISTS(SELECT FROM score.taiko_source_lifecycle WHERE run_id=r AND taiko_id=sid)
  THEN RAISE EXCEPTION 'native source not active'; END IF;
+ PERFORM da2_slim.readmit_source(sid);
  RETURN da2_slim.admit_source(sid,'real','cn');
 END
 $$;
@@ -64,6 +78,7 @@ BEGIN
  OR (selected AND EXISTS(SELECT FROM principal.binding_states WHERE run_id=r AND identity_key=actor AND current_virtual<>0))
  OR EXISTS(SELECT FROM score.taiko_source_lifecycle WHERE run_id=r AND taiko_id=sid)
  THEN RAISE EXCEPTION 'native source not active'; END IF;
+ PERFORM da2_slim.readmit_source(sid);
  RETURN da2_slim.admit_source(sid,'real','overseas');
 END
 $$;
@@ -98,6 +113,7 @@ BEGIN
  OR EXISTS(SELECT FROM score.taiko_source_lifecycle WHERE run_id=r AND taiko_id=s)
  THEN RAISE EXCEPTION 'inactive grant'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('score/'||r||'/'||s,0));
+ PERFORM da2_slim.readmit_source(s);
  RETURN da2_slim.admit_source(s,'real',CASE provider WHEN 'wahlap' THEN 'cn' ELSE 'overseas' END);
 END
 $$;
@@ -171,6 +187,7 @@ BEGIN
  OR EXISTS(SELECT FROM score.taiko_source_lifecycle WHERE run_id=r AND taiko_id=s)
  THEN RAISE EXCEPTION 'inactive binding'; END IF;
  IF NOT admit THEN RETURN 'verified'; END IF;
+ PERFORM da2_slim.readmit_source(s);
  RETURN da2_slim.admit_source(s,'real',
    CASE provider WHEN 'wahlap' THEN 'cn' WHEN 'hiroba' THEN 'overseas' ELSE 'unknown' END);
 END

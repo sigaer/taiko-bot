@@ -136,7 +136,8 @@ def update_native_wahlap(
         if "TAIKO_DA2_RUN_ID" in os.environ:
             import traceback
             frames = traceback.extract_tb(error.__traceback__)[-5:]
-            print("wahlap failed", type(error).__name__, [(os.path.basename(f.filename), f.lineno) for f in frames])
+            print("wahlap failed", type(error).__name__, str(error)[:300],
+                  [(os.path.basename(f.filename), f.lineno) for f in frames])
         raise NativeWahlapUnavailable() from None
     finally:
         if cursor is not None:
