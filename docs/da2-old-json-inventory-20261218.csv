@@ -1,0 +1,64 @@
+layer,name,size_bytes,row_count,mtime,status,current_readers_or_paths
+db_dataset,README.md,2477,1,,legacy/rollback,catalog metadata/legacy; no primary active flow confirmed
+db_dataset,_index.json,3478228,1,,legacy/rollback,catalog metadata/legacy; no primary active flow confirmed
+db_dataset,analyze_result_filtered.json,3719996,1,,active-high,daily; Viewer public
+db_dataset,arcade_map-v1,747270,1,,active-high,old availability/Bot; shared
+db_dataset,branch_audio_manifest.json,97276,1,,active-high,daily audio; Viewer branch audio
+db_dataset,catalog_constants.json,1443318,1,,active-high,daily constants/model; old
+db_dataset,city.json,51686,1,,active-high,Viewer public/admin
+db_dataset,cn_song_positions.json,6134,1,,active-high,Bot song positions; daily
+db_dataset,constants_id_v2.csv,1103124,6156,,active-high,Viewer V2 constants/calculator/random-v2; Bot V2/rating; public random-v2; daily
+db_dataset,grade_dojo_nijiiro_2025_simple.json,20866,1,,active-high,Viewer public/Bot grade dojo
+db_dataset,grade_dojo_nijiiro_2026_simple.json,22937,1,,active-high,Viewer public/Bot grade dojo
+db_dataset,grade_dojo_nijiiro_history_simple.json,137659,1,,active-high,Viewer public/Bot grade dojo
+db_dataset,music_donda_list.json,36180,1,,active-high,Viewer public/admin
+db_dataset,ourtaiko_charts.json,6633858,1,,active-high,old OurTaiko merge/daily and old song projection; new incoming uses catalog.ourtaiko_input
+db_dataset,progress-options-v1,3432,1,,active-high,Viewer public
+db_dataset,rating_structured_with_ids.json,703237,1524,,active-high,Viewer ratings/content/detail/import/admin; Bot score/rating/portfolio; public dataset; daily rating
+db_dataset,region_map.json,732,1,,active-high,Viewer public
+db_dataset,song_alias.json,343613,2337,,active-high,Viewer search/developer/admin; Bot control routing/public API aliases/admin; daily
+db_dataset,song_data.json,5295732,3001,,active-high (stale for 1548/101627),random_increment; Makina adapter; catalog_auxiliary images/audio/scores/rating; legacy offline (stale for 1548/101627)
+db_dataset,song_data_raw.json,5292723,3001,,legacy/rollback,legacy raw/rollback; new song APIs use da2_slim; no primary active reader confirmed
+db_dataset,song_difficulty.json,3497,1,,active-high,Viewer public/admin
+db_dataset,song_id2tjapath.json,180990,1,,active-high,Makina; daily TJA mapping
+db_dataset,song_score.json,332470,1595,,active-high,daily scores; Viewer public; Bot scoreline
+db_dataset,taiko_goku_all_levels_stream.json,5896098,5253,,active-high,daily scoreline; Viewer public
+db_dataset,taiko_goku_onis.json,4115685,5255,,active-high,daily scores; Bot scoreline; Viewer public
+db_dataset,taiko_song_database.json,2660276,1,,active-high,daily wiki cache; old catalog consumers
+db_dataset,title_catalog_cache.json,190719,1,,active-high,titles service; Bot/Viewer title API/custom titles; daily
+db_dataset,title_song_relations.json,1191639,1,,active-high,title relations/Viewer public; daily
+db_dataset,title_wikitable.json,659822,1,,active-high,Viewer title data; daily
+db_dataset,title_wikitable_cn.json,650208,1,,active-high,Viewer title data; daily
+db_dataset,tja_note_counts.json,1255917,1,,active-high,Viewer public; old TJA metadata
+db_dataset,twso_cn_data.json,594853,1,,active-high,Viewer public/old twso
+db_dataset,twso_data.json,3880452,1,,active-high,Viewer public/old twso
+file_json,analyze_result_filtered.json,6043475,,2026-12-14 09:45,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,analyze_result_filtered_report.json,3024,,2026-12-14 09:45,file-legacy,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,branch_audio_manifest.json,151940,,2026-12-14 09:44,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,catalog_constants.json,2045227,,2026-12-14 10:10,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,cn_song_positions.json,6106,,2026-12-14 09:42,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,grade_dojo_nijiiro_2025_simple.json,20866,,2026-04-03 15:11,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,grade_dojo_nijiiro_2026_simple.json,22937,,2026-10-14 16:07,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,grade_dojo_nijiiro_history_simple.json,137659,,2026-11-30 21:10,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,_index.json,3478228,,2025-10-14 21:40,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,music_donda_list.json,36180,,2026-08-01 23:37,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,music_donda_list_raw.json,35929,,2026-08-01 23:31,file-legacy,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,ourtaiko_charts.json,8923544,,2026-12-14 09:43,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,rating_structured.json,811349,,2025-12-02 11:27,file-legacy,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,rating_structured_with_ids.json,976418,,2026-12-14 10:08,file-active-code,active-code-file: Viewer annual-summary resolves repoRoot/songs/rating_structured_with_ids.json; production root /nonexistent/da2; active Bot/Viewer read old DB dataset
+file_json,region_map.json,732,,2026-01-16 22:20,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,song_alias_diff.json,3297,,2026-01-24 21:30,file-legacy,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,song_alias.json,379211,,2026-12-12 09:42,file-active-code,active-code-file: Bot tset/management_cluster uses relative songs/song_alias.json; production root /tmp+PrivateTmp has no file; /home copy is archive
+file_json,song_alias_new.json,341047,,2026-12-12 09:42,file-legacy,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,song_data_back.json,436060,,2026-01-16 15:51,file-legacy,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,song_data.json,8773476,,2026-12-14 10:10,file-active-code,active-code-file: Viewer annual-summary resolves repoRoot/songs/song_data.json; production root /nonexistent/da2; /home copy is archive
+file_json,song_data_raw.json,8771223,,2026-12-14 09:42,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,song_difficulty.json,3497,,2026-11-13 09:42,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,song_id2tjapath.json,192635,,2026-12-14 09:43,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,song_score.json,437747,,2026-12-14 10:10,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,taiko_goku_all_levels_stream.json,5896098,,2026-09-17 16:13,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,taiko_goku_onis.json,5897678,,2026-12-14 11:05,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,taiko_song_database.json,4321826,,2026-12-14 09:42,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,tja_note_counts.json,1255917,,2026-01-11 12:15,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,twso_cn_data.json,594853,,2026-12-13 13:13,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
+file_json,twso_data.json,3880452,,2025-12-17 16:08,file-archive,archive/offline; active services read old DB datasets or da2_slim; /home file is not mounted; production roots /tmp/da2 and /nonexistent/da2 absent
