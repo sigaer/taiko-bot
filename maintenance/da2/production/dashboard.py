@@ -12,47 +12,35 @@ from da2.ops.production import acceptance, settings
 from da2.ops.resident import check_identity
 
 
+HISTORY = """SELECT DISTINCT ON (sp.source_id, sp.payload->'origin'->>'logical_name')
+           sp.source_id, sp.payload->'origin'->>'logical_name',
+           coalesce((sp.payload->'origin'->>'mtime_ns')::numeric,
+                    extract(epoch FROM sp.stored_at)*1e9)
+    FROM da2_slim.score_snapshot sp JOIN da2_slim.score_source s ON s.id=sp.source_id
+    WHERE s.extra->>'current_present'='true'
+      AND sp.payload->'origin'->>'logical_name' ~* %s
+      AND coalesce(sp.payload->'origin'->>'visible','false')='true'
+      AND coalesce(sp.payload->'origin'->>'deleted','false')<>'true'
+    ORDER BY sp.source_id, sp.payload->'origin'->>'logical_name',
+             coalesce((sp.payload->'origin'->>'sequence')::bigint,-1) DESC,
+             sp.stored_at DESC, sp.snapshot_key DESC"""
+
+
+def history_files(cur, pattern):
+    """The history index of every current source, as the score reader builds it."""
+    cur.execute(HISTORY, (pattern,))
+    return {(source, name): int(stamp) for source, name, stamp in cur}
+
+
 def upload_stats(cur, run):
-    """Combine the current publication and recovered history just as read_index does."""
-    cur.execute("""SELECT source_id,logical_name FROM score.tombstone WHERE run_id=%s""", (run,))
-    deleted = set(cur.fetchall())
-    cur.execute("""SELECT source_id FROM score.source WHERE run_id=%s AND current_present""", (run,))
-    live = {row[0] for row in cur}
-    cur.execute("""SELECT source_id,logical_name,to_timestamp(mtime_ns/1e9),partition_key,digest
-                   FROM score.visible_document WHERE run_id=%s AND logical_name ~* '^history/data_.+[.]json$'""", (run,))
-    files, candidates = {}, {}
-    for source, name, stamp, partition, digest in cur:
-        files[source, name] = stamp
-        if "_legacy-baseline_" in name:
-            candidates[source, name] = partition, digest
-    cur.execute("""SELECT source_id,logical_name,coalesce(to_timestamp(mtime_ns/1e9),sort_time)
-                   FROM score.history_snapshot WHERE run_id=%s""", (run,))
-    restored = Counter()
-    for source, name, stamp in cur:
-        key = source, name
-        if source in live and key not in deleted and key not in files:
-            restored[source] += 1
-            files[key] = stamp
-    # Exclude a cutover copy only if the whole baseline is present and its
-    # original document was identified in both its file name and metadata.
-    cur.execute("""SELECT source_id,baseline_digest,files-gaps FROM score.history_recovery
-                   WHERE run_id=%s AND matches_current""", (run,))
-    copies = {source: baseline for source, baseline, total in cur if total and restored[source] == total}
-    for (source, name), (partition, digest) in candidates.items():
-        baseline = copies.get(source)
-        if baseline and "_legacy-baseline_" + baseline[:16] in name:
-            cur.execute("""SELECT 1 FROM score.field_value WHERE run_id=%s AND partition_key=%s AND source_id=%s
-                         AND digest=%s AND path='/_meta/baseline_original_sha256' AND text_value=%s""",
-                        (run, partition, source, digest, baseline))
-            if cur.fetchone():
-                del files[source, name]
+    """Count the visible history files of the six-table core by upload day."""
+    files = history_files(cur, '^history/data_.+[.]json$')
     days, people = Counter(), defaultdict(set)
     shanghai = timezone(timedelta(hours=8))
     cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
     recent, uploaders = 0, set()
-    for (source, name), stamp in files.items():
-        if not name.lower().startswith("history/data_") or not name.lower().endswith(".json"):
-            continue
+    for (source, name), ns in files.items():
+        stamp = datetime.fromtimestamp(ns / 1e9, timezone.utc)
         day = stamp.astimezone(shanghai).date().isoformat()
         days[day] += 1
         people[day].add(source)
@@ -83,39 +71,26 @@ def projection(run):
     return dict(bindings=bindings, growth=growth, uploads=uploads)
 
 
+def owners(cur):
+    cur.execute("""SELECT id, coalesce(nullif(extra->'profile'->>'mydon_name',''),
+                                       extra->'profile'->'gameCostume'->>'mydon_name','')
+                   FROM da2_slim.score_source WHERE extra->>'current_present'='true' ORDER BY id""")
+    people = {key: [name.strip(), 0] for key, name in cur}
+    edits = history_files(
+        cur, '^history/data_.*_(web-account|manual-score|manual-score-delete|web-score-import)[.]json$')
+    latest = {}
+    for (source, _), ns in edits.items():
+        latest[source] = max(latest.get(source, 0), ns)
+    for key, ns in latest.items():
+        if key in people and ns:
+            people[key][1] = ns / 1000000
+    return people
+
+
 def archive_owners(run):
     """Only current player nicknames and last manual corrections for the archive search."""
     with acceptance("score") as cur:
-        cur.execute("""
-            SELECT s.source_id,
-                   coalesce(nullif(max(f.text_value) FILTER (WHERE f.path='/profile/mydon_name'),''),
-                            max(f.text_value) FILTER (WHERE f.path='/profile/gameCostume/mydon_name'),'')
-            FROM score.source s
-            LEFT JOIN score.current_seal c USING(run_id,partition_key,source_id)
-            LEFT JOIN score.visible_document v ON (v.run_id,v.partition_key,v.source_id)=
-               (s.run_id,s.partition_key,s.source_id) AND v.logical_name='current'
-            LEFT JOIN score.field_value f ON (f.run_id,f.partition_key,f.source_id,f.digest)=
-               (s.run_id,s.partition_key,s.source_id,coalesce(v.digest,c.digest))
-             AND f.path IN ('/profile/mydon_name','/profile/gameCostume/mydon_name')
-            WHERE s.run_id=%s AND s.current_present AND coalesce(v.digest,c.digest) IS NOT NULL
-            GROUP BY s.source_id ORDER BY s.source_id""", (run,))
-        people = {key: [name.strip(), 0] for key, name in cur}
-        cur.execute("""
-            WITH edits AS (
-              SELECT source_id,logical_name,mtime_ns FROM score.visible_document WHERE run_id=%s
-               AND logical_name ~ '^history/data_.*_(web-account|manual-score|manual-score-delete|web-score-import)[.]json$'
-              UNION ALL
-              SELECT h.source_id,h.logical_name,h.mtime_ns FROM score.history_snapshot h
-               WHERE h.run_id=%s
-                AND h.logical_name ~ '(^|/)data_.*_(web-account|manual-score|manual-score-delete|web-score-import)[.]json$'
-                AND NOT EXISTS (SELECT FROM score.tombstone t WHERE
-                 (t.run_id,t.partition_key,t.source_id,t.logical_name)=(h.run_id,h.partition_key,h.source_id,h.logical_name))
-            )
-            SELECT source_id,max(mtime_ns) FROM edits GROUP BY source_id""", (run, run))
-        for key, ns in cur:
-            if key in people and ns:
-                people[key][1] = int(ns) / 1000000
-    return dict(owners=people)
+        return dict(owners=owners(cur))
 
 
 def main():
