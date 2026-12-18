@@ -3,7 +3,7 @@
 BEGIN;
 
 CREATE OR REPLACE FUNCTION catalog.refresh_growth_model_slim(core_revision text) RETURNS void
-LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE r uuid:=da2_endpoint.authorized_run(); doc bytea; data bytea;
 BEGIN
  IF session_user NOT IN ('taiko_viewer','taiko_bot','taiko_worker') OR r IS NULL
