@@ -80,7 +80,8 @@ class PrecomputeQueue:
             try:
                 await asyncio.to_thread(self.prepare, player, work.version)
             except Exception as error:
-                LOG.warning('Recommendation preparation failed (%s)', type(error).__name__)
+                LOG.warning('Recommendation preparation failed (%s): %s',
+                            type(error).__name__, error, exc_info=True)
                 if player not in self.pending:
                     now = self.clock()
                     self.pending[player] = Pending(work.version, now, now + self.retry_seconds)
