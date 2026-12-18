@@ -1,3 +1,45 @@
+# 2026-12-18 · Bot 0.48.7 与旧数据清理
+
+生产 Bot **0.48.7**（制品 `bot-0.48.7-6bad43a38d`，SHA-256
+`6bad43a38d69d9d30530a972de077a9640a149796f683cfbb9127bc81aa85f4c`，17:37 用
+`scripts/deploy_taiko.sh 0.48.7 0` 发布）/ Viewer 1.28.33。
+
+**0.48.7：历史读取超时。** `slim.read_object` 每读一个历史对象都先重建并哈希当前文档
+（30–60 ms），历史文件多的账号读完全部历史要 40–50 秒，Viewer 成长页超时返回 503
+“成绩数据暂不可用”（17:27 实际发生一次）。恢复出来的活跃账号历史最多（186 个来源超过 100 个
+历史快照，31 个超过 300 个），所以补迁之后才明显。改为先按内容摘要查已存的观察，查不到再比对
+当前文档；并新增索引 `da2_slim.score_snapshot_content_idx`（已在线创建）。生产只读对比 428 个
+对象新旧结果逐字节相同；970 个历史文件的账号读完全部对象 50 秒 → 0.4 秒。
+
+**仪表盘改读六表。** `dashboard.py`（Viewer 的上传统计与存档昵称搜索）一直在读旧成绩表，切换后
+数字停在切换时刻。改为从 `da2_slim` 取可见历史索引与当前来源昵称；12-18 之前每天的上传数与
+人数、2,043 个昵称和最后修改时间与旧实现完全相同，差别只有切换后的新上传。
+
+**删除的旧数据**（逐项核实没有在线功能依赖后删除，不可恢复）：
+
+| 项 | 核实依据 | 释放 |
+| --- | --- | --- |
+| `/home/sigaer/taiko/userdata` 下全部旧 JSON（明文，未压缩；12.7 万个文件） | 自 12-14 冻结后没有任何文件被读取；旧 JSON 里 2,037 个有当前文件的账号全部在六表中有当前成绩；仍被排除的 31 个来源在旧 JSON 里本来就没有当前文件。目录保留为空并恢复只读挂载 | 9.9 GB |
+| QA 实例 `/var/lib/taiko-da2-slim-qa` | 无客户端连接、无配置引用；小报告文件移到 `/var/lib/taiko-da2-cutover-20261218/reports/slim-qa/` | 9.3 GB |
+| `/opt/taiko-bot`（切换前的发布与回滚包） | 无进程使用；只被已禁用的旧单元和被搁置的旧 cron 引用 | 3.3 GB |
+| 旧成绩表 `score.chart_score_compact`、`field_value_compact`、`raw_record`、`history_snapshot`、`document_node`、`observation`、`material`、`export_line`、`document_key`，视图 `score.chart_score`、`field_value`、`visible_document`、`visible_chart`、`visible_field`，函数 `score.read_object`、`object_size`、`has_prior_score`、`index_raw`、`write_chart_score`、`write_field_value` | 库内无保留表的外键/策略/函数依赖；已部署代码中只有迁移与验证工具引用；先移入隔离模式停用 11 分钟（期间 Bot 重启一次、有成绩更新和 Viewer 请求），数据库与各服务零报错后删除 | 2.5 GB（库 7.6 → 5.1 GB） |
+
+**保留未删**：`catalog` 模式的旧表（共 169 MB；`catalog.item`/`dataset` 等仍被在线函数和 Viewer
+引用）；`score` 模式里其余旧小表（`source`、`head`、`commit_record`、`current_seal`、
+`native_origin`、`tombstone`、`history_recovery` 等，合计几 MB；`score.partition` 上的策略经
+`score.unsealed` 读 `current_seal`）；`/home/sigaer/taiko/songs`（229 MB，旧曲库 JSON 与手工维护
+的表格图片，未在删除范围内）。
+
+**后果**：原始字节不再存在于任何地方，六表里的解析结果是唯一副本。`da2.slim.migrate`、
+`backfill`、`validate*`、`legacy`、`benchmark` 和 `da2/score_repo.py` 的旧读者不能再对生产库
+运行，仅作为记录保留。
+
+**未处理**：`/etc/taiko-da2/freeze.py` 用 `mountpoint -q` 的返回码 32 判断“不是挂载点”，本机
+util-linux 2.36.1 返回 1，重启后该脚本会对每个路径报 `unexpected writable mount` 而不重新加只读
+挂载。本次没有改这个保护脚本。
+
+---
+
 # 2026-12-18 · Bot 0.48.6 与分支收敛
 
 生产 Bot **0.48.6**（制品 `bot-0.48.6-2a42ce9fbc`）/ Viewer 1.28.33。本条之后 `main` 即生产代码：

@@ -2,6 +2,9 @@
 
 代码在 `main`（原分支 `fix/slim-superseded-seal-backfill`，基于 `migration/da2-postgresql` `59f8d34`）；Bot 0.48.6。
 
+> **2026-12-18 17:42 之后**：补迁所依据的旧成绩表和旧 JSON 已按要求删除（见
+> [da2-status.md](da2-status.md)）。本文的工具不能再对生产库运行，以下内容是执行记录。
+
 ## 结论
 
 六表切换把一批**最活跃**的来源误写成了 `excluded`：迁移前在 PostgreSQL 上做过原生

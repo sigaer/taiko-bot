@@ -280,7 +280,7 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 
 ## 9. 旧表/旧入口退出与清理条件
 
-本轮不删除任何旧表或旧数据集。清理必须等以下条件全部满足：
+本轮不删除任何旧表或旧数据集。清理必须等以下条件全部满足（2026-12-18 已按所有者要求提前清理了其中纯旧数据的 9 张成绩大表，范围与核实依据见 [da2-status.md](da2-status.md)；其余仍按下列条件）：
 
 1. 新服务已验收，所有活跃读写/推荐/管理/交接/导出都使用六表；旧表不再被任何服务/任务/函数/缓存读取。
 2. 生产已过观察窗口，确认新 admission 不依赖旧 `score.source`/`current_seal`/`tombstone`/`has_prior_score`/`deleted_bundle`；`daily_measurement` 已切到新 FK/策略；看门狗/Makina/portfolio/products 的旧读取已清理。
