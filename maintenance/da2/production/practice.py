@@ -5,12 +5,27 @@ import os
 from pathlib import Path
 import time
 
-from da2 import runtime
+from da2 import catalog, runtime
 from da2.ops.resident import check_identity
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.native import NativeReader
 from taiko_bot.makina import growth_sync
 from taiko_bot.runtime.player.center.tinfo_provider import TinfoHostProvider
+
+
+def materialize_catalog(root):
+    """Refresh the practice engine's song metadata from the new catalog core."""
+    target = Path(root) / "songs" / "song_data.json"
+    data = json.dumps(catalog.read("song_data.json"), ensure_ascii=False,
+                      separators=(",", ":")).encode("utf-8")
+    if target.exists() and target.read_bytes() == data:
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name("." + target.name + ".tmp")
+    temporary.write_bytes(data)
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, target)
+    return target
 
 
 def planned():
@@ -55,6 +70,7 @@ def recover(reader,engine,player,actor,head,prior):
 def main():
     check_identity('bot')
     root=Path(os.environ['TAIKO_CENTER_ROOT'])
+    materialize_catalog(root)
     provider=TinfoHostProvider(connection_factory=None,userdata_root=root/'userdata')
     reader=NativeReader(provider,root/'userdata',root/'songs',os.environ['TAIKO_R21_STATE'],os.environ['TAIKO_MAKINA_STATE'])
     engine=GrowthEngine(root/'growth.sqlite3')

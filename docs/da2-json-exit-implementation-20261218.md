@@ -154,7 +154,9 @@
   - 别名操作日志写入新 `da2_catalog.alias_action` 表；
   - 原 `logs/alias_action_log.json` 不再写入。
 - QA：别名服务新增/重复检测通过，新共享 store 可读回，日志写入成功；未触碰生产。
-- Viewer 年度总结、practice 的 userdata/songs 文件依赖尚未迁移；离线工具维持归档用途。
+- Viewer 年度总结改为从新核心读取 `da2_slim.song_data_item` 和新 rating 文档，生成到年度缓存目录后再交给生成器，不再读取 `repoRoot/songs/*.json`；生成器仍使用用户 userdata 文件（用户数据，不是旧 catalog JSON）。
+- practice 在启动时从新核心生成 `TAIKO_CENTER_ROOT/songs/song_data.json`，NativeReader 的用户数据仍来自用户 userdata 文件；旧 `songs/*.json` 不再作为输入。
+- 离线工具维持归档用途。
 
 ## Phase 4 — OurTaiko 部分导入（target 导入 CLI 完成，生产待执行）
 
