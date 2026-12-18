@@ -262,6 +262,9 @@ def install(conn):
         cur.execute(
             f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.shared_dataset, {SCHEMA}.shared_item TO da2_admin_app"
         )
+        cur.execute(
+            f"GRANT USAGE, SELECT ON SEQUENCE {SCHEMA}.alias_action_id_seq TO " + ", ".join(WRITE_ROLES)
+        )
     return True
 
 
