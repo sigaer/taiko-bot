@@ -7,6 +7,7 @@ the active runtime no longer reads the retired JSON projection.
 """
 
 import csv
+import hashlib
 import io
 import json
 import math
@@ -232,14 +233,28 @@ def install(conn):
                 PRIMARY KEY (name,ordinal)
             )"""
         )
+        cur.execute(
+            f"""CREATE TABLE IF NOT EXISTS {SCHEMA}.alias_action (
+                id bigserial PRIMARY KEY,
+                at timestamp with time zone NOT NULL DEFAULT now(),
+                action text NOT NULL,
+                user_id text,
+                user_nickname text,
+                group_id text,
+                group_name text,
+                song_id text,
+                song_title text,
+                alias text
+            )"""
+        )
         cur.execute("RESET ROLE")
         cur.execute(f"GRANT USAGE ON SCHEMA {SCHEMA} TO " + ", ".join(APP_ROLES))
         for name in ("chart_constant", "rating_const", "rating_song", "rating_item", "rating_document",
                      "random_v2", "random_v2_increment", "ourtaiko_input",
-                     "shared_dataset", "shared_item"):
+                     "shared_dataset", "shared_item", "alias_action"):
             cur.execute(f"GRANT SELECT ON {SCHEMA}.{name} TO " + ", ".join(APP_ROLES))
         for name in ("chart_constant", "rating_const", "rating_song", "random_v2_increment",
-                     "ourtaiko_input", "shared_dataset", "shared_item"):
+                     "ourtaiko_input", "shared_dataset", "shared_item", "alias_action"):
             cur.execute(
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.{name} TO " + ", ".join(WRITE_ROLES)
             )
@@ -559,6 +574,54 @@ def _copy_shared(cursor, run_id, names):
         )
         copied += 1
     return copied
+
+
+def read_shared_value(cursor, name):
+    cursor.execute(f"SELECT original_bytes FROM {SCHEMA}.shared_dataset WHERE name=%s", (name,))
+    row = cursor.fetchone()
+    if row is None:
+        raise ValueError(f"missing shared catalog dataset: {name}")
+    return json.loads(bytes(row[0]).decode("utf-8-sig"))
+
+
+def write_song_alias(cursor, rows):
+    if not isinstance(rows, list):
+        raise ValueError("song_alias must be an array")
+    body = json.dumps(rows, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    digest = hashlib.sha256(body).hexdigest()
+    cursor.execute(
+        f"""INSERT INTO {SCHEMA}.shared_dataset
+            (name,digest,byte_size,row_count,original_bytes,updated_at)
+            VALUES ('song_alias.json',%s,%s,%s,%s,now())
+            ON CONFLICT (name) DO UPDATE SET
+              digest=EXCLUDED.digest,byte_size=EXCLUDED.byte_size,row_count=EXCLUDED.row_count,
+              original_bytes=EXCLUDED.original_bytes,updated_at=now()""",
+        (digest, len(body), len(rows), body),
+    )
+    cursor.execute(f"DELETE FROM {SCHEMA}.shared_item WHERE name='song_alias.json'")
+    for ordinal, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError("invalid song_alias row")
+        cursor.execute(
+            f"""INSERT INTO {SCHEMA}.shared_item
+                (name,ordinal,external_key,song_id,level,attributes)
+                VALUES ('song_alias.json',%s,NULL,%s,%s,%s::jsonb)""",
+            (ordinal, None if row.get("id") is None else str(row.get("id")),
+             None if row.get("level") is None else str(row.get("level")),
+             json.dumps(row, ensure_ascii=False, allow_nan=False)),
+        )
+    return len(rows)
+
+
+def append_alias_action(cursor, record):
+    cursor.execute(
+        f"""INSERT INTO {SCHEMA}.alias_action
+            (action,user_id,user_nickname,group_id,group_name,song_id,song_title,alias)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (str(record.get("action") or "add_alias"), record.get("user_id"), record.get("user_nickname"),
+         record.get("group_id"), record.get("group_name"), record.get("song_id"),
+         record.get("song_title"), record.get("alias")),
+    )
 
 
 def migrate_shared(conn, run_id, names=None):

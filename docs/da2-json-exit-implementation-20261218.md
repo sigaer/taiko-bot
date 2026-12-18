@@ -142,9 +142,15 @@
   `makina/seed.py` 仍写旧表。B2/B3 尚未完成，不能宣称 31 个数据集已全部清退。
 - 生产新 schema 尚未安装和发布，旧表继续保留。
 
-## Phase 3 — 旧文件路径（待实施）
+## Phase 3 — 旧文件路径（tset 已完成，annual/practice 待实施）
 
-Bot `tset` 别名、Viewer 年度总结、practice 的旧文件依赖；离线工具保留只读归档。
+- Bot `tset` 的 center/client 两个实现均改走新的 DB 别名服务：
+  - 读 `da2_catalog.shared_dataset`（song_alias.json）；写新共享 store 并重建 song_alias item；
+  - 不再读写 `songs/song_alias.json`，不再调用旧 `catalog.bot_add_alias`；
+  - 别名操作日志写入新 `da2_catalog.alias_action` 表；
+  - 原 `logs/alias_action_log.json` 不再写入。
+- QA：别名服务新增/重复检测通过，新共享 store 可读回，日志写入成功；未触碰生产。
+- Viewer 年度总结、practice 的 userdata/songs 文件依赖尚未迁移；离线工具维持归档用途。
 
 ## Phase 4 — OurTaiko 部分导入（target 导入 CLI 完成，生产待执行）
 

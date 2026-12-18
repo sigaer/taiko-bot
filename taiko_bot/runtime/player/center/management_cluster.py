@@ -2,6 +2,7 @@ from __future__ import annotations
 from .. import entry
 from .nickname_host import prepare_nickname
 from ..management_access import queryMusic, rejected_fuzzy
+from taiko_bot.alias_service import add_song_alias
 from da2 import catalog, runtime
 from nonebot.adapters import Event as MessageEvent
 from typing import Any
@@ -263,12 +264,11 @@ async def tset_alias_handle(matcher: Matcher, event: MessageEvent):
     song_id = str(results[0][0])
     song_title = results[0][1]
     try:
-        with runtime.session("catalog") as cur:
-            cur.execute("SELECT catalog.bot_add_alias(%s,%s,%s,%s,%s,%s)", (
-                int(song_id), alias_to_add, str(event.get_user_id()), _extract_uploader_nickname(event),
-                _event_group_scope_id(event), _default_group_scope_name(event),
-            ))
-            added, = cur.fetchone()
+        added = add_song_alias(
+            int(song_id), alias_to_add, song_title, str(event.get_user_id()),
+            _extract_uploader_nickname(event), _event_group_scope_id(event),
+            _default_group_scope_name(event),
+        )
     except Exception:
         logger.exception("alias_write_failed song_id={}", song_id)
         await matcher.finish("保存失败，请稍后再试。")
