@@ -56,3 +56,24 @@
 - 现有有排除标记的来源会在下一次绑定用户成功更新时按需恢复，不一次性清除全库排除标记。
 - 用户若绑定的来源属于 `deleted` 或 `score.taiko_source_lifecycle`，仍会按既有规则拒绝。
 - 此次修复为数据库函数/策略与 Bot 诊断日志更新，无需 Viewer 发布。
+
+
+## 具体案例：2258735
+
+- 该鼓众 ID 有两条当前 Wahlap 绑定：OneBot `onebot_v11:1106865024` 和 QQ 官方
+  `qq_official:204E3C57BC20A36DF2079772ECA08A7A`。
+- 迁移前旧状态：
+  - `0eea0f20…` manifest run：`current_present=false`，分区为 `quarantined`，存在
+    `wave3_withheld` gap 和旧备份标记；
+  - `f7871147…` managed run：`current_present=true`，旧 `head` 为 `39a1f22…`（sequence 1），
+    `current_seal` 为 `58dc45…`（sequence 33，`managed_current_only`）；旧 userdata 的 current
+    发布也是 `58dc45…`（2026-12-13）。
+- 迁移的 managed 分支要求 `head.commit_id = current.revision AND seal.digest IS NULL`；
+  current_only 分支要求无 head。该来源同时有 head 和 seal，两条规则都不满足，于是被判为
+  “无有效 current”并写成 `excluded`；新核心没有写入任何 snapshot。
+- 直接在后台对该账号执行最新 Wahlap 拉取并发布成功（`{"ok": true, "message": "更新成功！"}`）：
+  新来源 `excluded=false`、`current_present=true`、region `cn`；current 快照
+  `runtime:c3421187adf34de88329728a232374d0:current`，1,489 首歌曲（synced_at
+  `2026-12-18T14:57:08`）。现在两条绑定共用该 current，`tinfo` 应能读到数据。
+- 这说明不是账号没有成绩，而是旧状态处于 managed + seal 的歧义分支，迁移保守排除；
+  直接处理时使用最新上游成绩建立新 current，不能仅清除 excluded 标记。
