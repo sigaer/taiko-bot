@@ -286,7 +286,8 @@ def migrate_chart_constants(conn, run_id):
                     handspeed=EXCLUDED.handspeed,
                     burst=EXCLUDED.burst,
                     complex=EXCLUDED.complex,
-                    rhythm=EXCLUDED.rhythm"""
+                    rhythm=EXCLUDED.rhythm""",
+            (run_id,),
         )
         migrated = cur.rowcount
         cur.execute(
