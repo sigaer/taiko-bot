@@ -1,6 +1,7 @@
 """DB-backed song alias management for bot commands."""
 
 from da2 import catalog_store, runtime
+from da2.slim import catalog as slim_catalog
 
 
 def add_song_alias(song_id, alias, title, actor, nickname="", group_id=None, group_name=None):
@@ -39,4 +40,6 @@ def add_song_alias(song_id, alias, title, actor, nickname="", group_id=None, gro
             "song_title": title,
             "alias": alias,
         })
+        core_revision = slim_catalog.core_revision(cur)
+        cur.execute("SELECT catalog.refresh_growth_model_slim(%s)", (core_revision,))
     return True

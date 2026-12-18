@@ -188,14 +188,7 @@ BEGIN
    WHERE other.namespace='official' AND other.external_id=d.external_id
      AND other.song_id<>d.song_id);
  core_rev:='sha256:'||encode(sha256(convert_to(p_songs::text,'UTF8')),'hex');
- SELECT 'sha256:'||encode(sha256(string_agg(convert_to(name,'UTF8')||decode('00'||digest,'hex'),
-        ''::bytea ORDER BY name COLLATE "C")),'hex') INTO new_rev
- FROM (
-   SELECT name,digest FROM catalog.dataset WHERE run_id=r AND name IN
-     ('rating_structured_with_ids.json','taiko_goku_onis.json','constants_id_v2.csv')
-   UNION ALL SELECT 'core_song_catalog',encode(sha256(convert_to(core_rev,'UTF8')),'hex')
- ) source;
- UPDATE catalog.release SET revision=new_rev,created_at=now() WHERE run_id=r;
+ new_rev:=da2_catalog.publish_release(prior.revision,core_rev);
  PERFORM catalog.refresh_growth_model_slim(core_rev);
  RETURN new_rev;
 END

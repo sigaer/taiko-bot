@@ -259,6 +259,9 @@ def install(conn):
             cur.execute(
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.{name} TO " + ", ".join(WRITE_ROLES)
             )
+        cur.execute(
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.shared_dataset, {SCHEMA}.shared_item TO da2_admin_app"
+        )
     return True
 
 
@@ -584,6 +587,57 @@ def read_shared_value(cursor, name):
     if row is None:
         raise ValueError(f"missing shared catalog dataset: {name}")
     return json.loads(bytes(row[0]).decode("utf-8-sig"))
+
+
+SHARED_MULTI = {
+    "song_alias.json",
+    "song_score.json",
+    "taiko_goku_onis.json",
+    "taiko_goku_all_levels_stream.json",
+}
+
+
+def write_shared_documents(cursor, documents):
+    """Write shared documents directly into the new catalog (no legacy reads)."""
+    written = []
+    for name, document in documents.items():
+        if name not in SHARED_NAMES:
+            raise ValueError(f"unknown shared catalog dataset: {name}")
+        body = json.dumps(document, ensure_ascii=False, allow_nan=False,
+                          separators=(",", ":")).encode("utf-8")
+        if name not in SHARED_MULTI:
+            items = [(0, None, None, document)]
+        else:
+            if not isinstance(document, list):
+                raise ValueError(f"shared catalog dataset is not an array: {name}")
+            items = []
+            for ordinal, row in enumerate(document):
+                if not isinstance(row, dict):
+                    raise ValueError(f"invalid row in shared catalog dataset: {name}")
+                items.append((ordinal,
+                              None if row.get("id") is None else str(row.get("id")),
+                              None if row.get("level") is None else str(row.get("level")),
+                              row))
+        cursor.execute(
+            f"""INSERT INTO {SCHEMA}.shared_dataset
+                (name,digest,byte_size,row_count,original_bytes,updated_at)
+                VALUES (%s,%s,%s,%s,%s,now())
+                ON CONFLICT (name) DO UPDATE SET
+                  digest=EXCLUDED.digest,byte_size=EXCLUDED.byte_size,row_count=EXCLUDED.row_count,
+                  original_bytes=EXCLUDED.original_bytes,updated_at=now()""",
+            (name, hashlib.sha256(body).hexdigest(), len(body), len(items), body),
+        )
+        cursor.execute(f"DELETE FROM {SCHEMA}.shared_item WHERE name=%s", (name,))
+        for ordinal, song_id, level, row in items:
+            cursor.execute(
+                f"""INSERT INTO {SCHEMA}.shared_item
+                    (name,ordinal,external_key,song_id,level,attributes)
+                    VALUES (%s,%s,NULL,%s,%s,%s::jsonb)""",
+                (name, ordinal, song_id, level,
+                 json.dumps(row, ensure_ascii=False, allow_nan=False)),
+            )
+        written.append(name)
+    return len(written)
 
 
 def write_song_alias(cursor, rows):

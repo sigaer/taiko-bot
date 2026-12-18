@@ -32,11 +32,9 @@ def refresh(fetch):
         from da2.slim import catalog as slim_catalog
         core_revision = slim_catalog.core_revision(cur)
         # Never overwrite a concurrent daily refresh. Use the same catalog transaction.
-        body = json.dumps({"titles": titles}, ensure_ascii=False, separators=(",", ":")).encode()
-        cur.execute("SELECT catalog.publish_daily_slim(%s,%s,%s,NULL,%s)",
-                    (parent, [NAME], [body], core_revision))
         from .. import catalog_store
-        catalog_store.copy_shared_from_legacy(cur, runtime.run_id(), [NAME])
+        catalog_store.write_shared_documents(cur, {NAME: {"titles": titles}})
+        cur.execute("SELECT da2_catalog.publish_release(%s,%s)", (parent, core_revision))
         cur.execute("SELECT catalog.refresh_growth_model_slim(%s)", (core_revision,))
     return "published", len(titles)
 

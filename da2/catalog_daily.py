@@ -52,8 +52,6 @@ def write_catalog(parent, documents):
     if (SONGS in documents) != (RAW in documents):
         raise ValueError("song catalog and raw catalog must be published together")
     other = {name: value for name, value in documents.items() if name not in (SONGS, RAW)}
-    rows = list(csv.reader(io.StringIO(documents[V2]))) if V2 in documents else None
-    body = [(v if name == V2 else dump(v)).encode() for name, v in other.items()]
     with runtime.session('catalog') as cur:
         run = runtime.run_id()
         if SONGS in documents:
@@ -81,10 +79,11 @@ def write_catalog(parent, documents):
         )
         if V1 in documents:
             catalog_store.write_rating(cur, documents[V1])
+        catalog_store.write_shared_documents(
+            cur, {name: value for name, value in other.items() if name not in (V1, V2)}
+        )
         core_revision = slim_catalog.revision_digest(songs, raw)
-        cur.execute('SELECT catalog.publish_daily_slim(%s,%s,%s,%s::jsonb,%s)',
-                    (parent, list(other), body, dump(rows) if rows else None, core_revision))
-        catalog_store.copy_shared_from_legacy(cur, run, [name for name in other if name not in (V1, V2)])
+        cur.execute('SELECT da2_catalog.publish_release(%s,%s)', (parent, core_revision))
         cur.execute('SELECT catalog.refresh_growth_model_slim(%s)', (core_revision,))
         cur.execute('SELECT catalog.append_chart_registry()')
         print('PG catalog published:', ', '.join(documents), 'registered charts:', cur.fetchone()[0])
