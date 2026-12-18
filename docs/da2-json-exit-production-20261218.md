@@ -41,16 +41,23 @@
 5. 新增长模型刷新在旧发布事务外由 worker 调用，最初因 `catalog.growth_model` 权限失败；函数改为 definer 后成功。
 6. 首次 Viewer 部署校验失败会自动回滚到 1.28.31；修复后重新构建并部署成功。
 
+## 生产日更结果
+
+- `taiko-da2-catalog.service` 本次运行 `Result=success`、`ExecMainStatus=0`，于 13:06:16 完成。
+- 随机增量：`charts to simulate 4`、`published 4`；新 increment 23，旧 increment 19。
+- 新表计数：random_increment 23、shared_dataset 29、rating_song 1,523、chart_constant 6,155。
+- release revision 更新为 `sha256:04b65f3e5d9a5f74c15a9b6ea69690a21011b1482890b7a29d9a30e719c0d84c`；
+  growth model revision 更新为 `062f1223dc1d55149ccdbe013711ce0a97c5fffc434f8541342e1d02207fc653`。
+
 ## 生产初步验证
 
 - Viewer HTTPS：`/`、`/api/forum/home`、`/api/account/auth/me`、`/api/content/songs` 均 200。
 - Viewer 模拟器：`/api/content/random-v2-constants?songId=1541&difficulty=oni` 返回 mapping、coverage、dataQuality；单曲 `/api/content/songs/528/v2` 200。
 - 公共数据集：`song_data`、`song_alias`、`rating_structured_with_ids`、`constants_id_v2` 200；`api/content/titles` 200。
 - 公共 API 本地 `:9999/api/song_data` 与 `/api/titles` 200。
-- 日更 12:51 运行：随机增量 `charts to simulate 4`、`published 4`；新 increment 从 19 增至 23。
-- 生产标题服务当前 923；practice 仍为 13 unconfirmed；Makina 服务 active。
-- 推荐 worker 在最终 Bot 制品修复后未再出现此前的 TypeError/CalculationError。
-- 生产日更的 rating/auxiliary 阶段仍在运行时；旧表/旧文件未清理。
+- 生产标题服务 923；practice 仍为 13 unconfirmed；Makina 服务 active。
+- 最终 Bot 制品部署后，推荐 worker 未再出现此前的 TypeError/CalculationError；日志无新的推荐失败。
+- 旧表/旧文件未清理。
 
 ## 未完成/边界
 

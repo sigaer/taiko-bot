@@ -172,7 +172,13 @@
 - 生产 target 的 3,000 首映射与 owner/用户映射仍须在 Phase 5 实际执行后验证。
 - 导出工具仍导出完整 3,001 首；当前由 target 在导入时显式 skip 实现部分导入。
 
-## Phase 5 — 发布、回归与清理（待实施）
+## Phase 5 — 发布、回归与清理（生产已部署，清理待全部验收）
 
-- 版本与制品构建、发布清单、Bot 日更/推荐/公共 API/Viewer/Makina 回归；
-- 全部消费者切换并验收后才清理旧 `catalog.dataset`/`catalog.item` 和旧文件。
+- 已完成生产部署：Bot 0.48.3 / Viewer 1.28.32，新 `da2_catalog` 安装与回填，SQL 函数更新，
+  日更成功（随机 4 张、release/growth 更新），Viewer/公共 API/单曲 V2/公共数据集 smoke 通过。
+  完整执行与回滚信息见 [da2-json-exit-production-20261218.md](da2-json-exit-production-20261218.md)。
+- 部署中修复：V2 常量回填参数绑定、Viewer numeric/单曲 bigint 类型、Bot V2 numeric 推荐类型、
+  growth 刷新函数 worker 权限。
+- 旧 `catalog` 表、旧发布写入、旧文件与旧制品仍保留；尚未达到全部验收，不清理旧
+  `catalog.dataset`/`catalog.item` 或旧文件。Production OurTaiko target 不在本机，需由
+  OurTaiko target 侧执行并验证 3,000 首导入/owner 映射。
