@@ -111,10 +111,22 @@
   旧日更 SQL 和离线工具仍读取旧 V1/V2；这些属于 B1b 的剩余写入/辅助路径，不能宣称旧
   V1/V2 已彻底清退。`random_v2`/`random_v2_increment` 状态仍留待 B1c。
 
-### B1c/B2/B3 — 后续
+### B1c — random_v2 状态与 OurTaiko 输入（代码完成，待统一发布）
 
-B1c 迁移 random_v2 状态与 `catalog.ourtaiko_input`；随后 B2 称号/搜索/别名/位置、B3 其余
-共享数据集。生产新 schema 尚未安装和发布，统一在 Phase 5 前处理。
+- `da2_catalog.install` 新增 `random_v2`、`random_v2_increment`、`ourtaiko_input` 新表。
+- `catalog_store.migrate_random_state` 从旧状态复制当前 run 的 manifest/summary/skipped、
+  19 条随机增量及 OurTaiko 输入；`save_random_chart` 按新 `chart_constant` 校验并写入新增量表。
+- `random_increment.pending/save` 全面改读/写新表；旧 `catalog.save_random_chart` 仅留回滚。
+- `da2/ourtaiko.py` 与日更 `catalog_refresh.py` 改读写新 `ourtaiko_input`。
+- Viewer `random-v2.ts` 改读新 random_v2/increment。
+- QA 验证：安装并回填 1 条 random_v2、19 条 increment、10 条 OurTaiko 输入（QA 数据版本）；
+  新表角色权限通过；`save_random_chart` 校验写入成功；`ourtaiko.stage` 写入/读取新表成功；
+  TS 语法检查通过。生产尚未安装/回填，统一在 Phase 5 前处理。
+
+### B2/B3 — 后续
+
+B2 迁移称号/搜索/别名/位置；B3 迁移其余共享数据集（仍使用旧 catalog.dataset/item 的读取者
+需逐一列出并替换）。生产新 schema 尚未安装和发布，旧表继续保留。
 
 ## Phase 3 — 旧文件路径（待实施）
 

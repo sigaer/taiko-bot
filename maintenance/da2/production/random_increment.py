@@ -57,7 +57,7 @@ def pending():
     import io
     with runtime.session('catalog', readonly=True) as cur:
         run = runtime.run_id()
-        cur.execute('SELECT manifest,summary,skipped FROM catalog.random_v2 WHERE run_id=%s', (run,))
+        cur.execute('SELECT manifest,summary,skipped FROM da2_catalog.random_v2 WHERE run_id=%s', (run,))
         manifest, raw, skipped = cur.fetchone()
         if json.loads(bytes(manifest))['model'] != MODEL:
             raise RuntimeError('unrecognized model')
@@ -65,7 +65,7 @@ def pending():
                 for x in csv.DictReader(io.StringIO(bytes(raw).decode('utf-8-sig')))}
         for x in csv.DictReader(io.StringIO(bytes(skipped).decode('utf-8-sig'))):
             done[int(x['id']), x['difficulty']] = None
-        cur.execute("""SELECT song_id,difficulty,result->>'totalNotes' FROM catalog.random_v2_increment
+        cur.execute("""SELECT song_id,difficulty,result->>'totalNotes' FROM da2_catalog.random_v2_increment
             WHERE run_id=%s AND model=%s""", (run, MODEL))
         increments = {(sid, diff): int(notes) for sid, diff, notes in cur}
         # Simulate exactly the published V2 chart set from the new song/chart
@@ -125,12 +125,12 @@ def pending():
 
 
 def save():
-    from da2 import runtime
+    from da2 import catalog_store, runtime
     saved = 0
     for line in sys.stdin:
+        item = json.loads(line)
         with runtime.session('catalog') as cur:
-            cur.execute('SELECT catalog.save_random_chart(%s::jsonb)', (line,))
-            saved += int(cur.fetchone()[0])
+            saved += int(catalog_store.save_random_chart(cur, runtime.run_id(), item))
     print(saved)
 
 

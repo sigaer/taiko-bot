@@ -9,6 +9,7 @@ the active runtime no longer reads the retired JSON projection.
 import csv
 import io
 import json
+import math
 
 SCHEMA = "da2_catalog"
 OWNER = "da2_catalog_owner"
@@ -20,6 +21,7 @@ APP_ROLES = (
     "da2_score_owner",
 )
 WRITE_ROLES = ("da2_catalog_app", "da2_catalog_loader", "da2_catalog_owner")
+MODEL = "ourtaiko-v2-62a3a597"
 CONSTANT_HEADER = (
     "id", "title", "difficulty", "totalNotes", "sub_constant_1", "main_constant",
     "sub_constant_2", "stamina", "handspeed", "burst", "complex", "rhythm",
@@ -147,11 +149,43 @@ def install(conn):
                                      FROM {SCHEMA}.rating_item WHERE ordinal > 0), '{{}}'::jsonb)
                        ) AS document"""
         )
+        cur.execute(
+            f"""CREATE TABLE IF NOT EXISTS {SCHEMA}.random_v2 (
+                run_id uuid PRIMARY KEY,
+                manifest bytea NOT NULL,
+                summary bytea NOT NULL,
+                skipped bytea NOT NULL,
+                constants_digest text NOT NULL,
+                paths_digest text NOT NULL,
+                created_at timestamp with time zone NOT NULL DEFAULT now()
+            )"""
+        )
+        cur.execute(
+            f"""CREATE TABLE IF NOT EXISTS {SCHEMA}.random_v2_increment (
+                run_id uuid NOT NULL REFERENCES {SCHEMA}.random_v2(run_id) ON DELETE CASCADE,
+                model text NOT NULL,
+                song_id bigint NOT NULL CHECK (song_id > 0),
+                difficulty text NOT NULL CHECK (difficulty IN ('hard','oni','edit')),
+                result jsonb NOT NULL CHECK (jsonb_typeof(result)='object'),
+                created_at timestamp with time zone NOT NULL DEFAULT now(),
+                PRIMARY KEY (run_id,model,song_id,difficulty)
+            )"""
+        )
+        cur.execute(
+            f"""CREATE TABLE IF NOT EXISTS {SCHEMA}.ourtaiko_input (
+                run_id uuid NOT NULL,
+                digest text NOT NULL CHECK (length(digest)=64),
+                charts jsonb NOT NULL CHECK (jsonb_array_length(charts) BETWEEN 1 AND 50000),
+                fetched_at timestamp with time zone NOT NULL DEFAULT now(),
+                PRIMARY KEY (run_id,digest)
+            )"""
+        )
         cur.execute("RESET ROLE")
         cur.execute(f"GRANT USAGE ON SCHEMA {SCHEMA} TO " + ", ".join(APP_ROLES))
-        for name in ("chart_constant", "rating_const", "rating_song", "rating_item", "rating_document"):
+        for name in ("chart_constant", "rating_const", "rating_song", "rating_item", "rating_document",
+                     "random_v2", "random_v2_increment", "ourtaiko_input"):
             cur.execute(f"GRANT SELECT ON {SCHEMA}.{name} TO " + ", ".join(APP_ROLES))
-        for name in ("chart_constant", "rating_const", "rating_song"):
+        for name in ("chart_constant", "rating_const", "rating_song", "random_v2_increment", "ourtaiko_input"):
             cur.execute(
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.{name} TO " + ", ".join(WRITE_ROLES)
             )
@@ -345,6 +379,99 @@ def migrate_rating(conn, run_id):
         document = json.loads(row[0])
         result = write_rating(cur, document)
     return result
+
+
+def migrate_random_state(conn, run_id):
+    """Copy the pinned simulation and OurTaiko staging rows for one release."""
+    with conn, conn.cursor() as cur:
+        cur.execute(
+            f"""INSERT INTO {SCHEMA}.random_v2
+                (run_id,manifest,summary,skipped,constants_digest,paths_digest)
+                SELECT run_id,manifest,summary,skipped,constants_digest,paths_digest
+                  FROM catalog.random_v2 WHERE run_id=%s
+                ON CONFLICT (run_id) DO UPDATE SET
+                  manifest=EXCLUDED.manifest,summary=EXCLUDED.summary,skipped=EXCLUDED.skipped,
+                  constants_digest=EXCLUDED.constants_digest,paths_digest=EXCLUDED.paths_digest""",
+            (run_id,),
+        )
+        cur.execute(
+            f"""INSERT INTO {SCHEMA}.random_v2_increment
+                (run_id,model,song_id,difficulty,result,created_at)
+                SELECT run_id,model,song_id,difficulty,result,created_at
+                  FROM catalog.random_v2_increment WHERE run_id=%s
+                ON CONFLICT (run_id,model,song_id,difficulty) DO UPDATE SET
+                  result=EXCLUDED.result,created_at=EXCLUDED.created_at""",
+            (run_id,),
+        )
+        increments = cur.rowcount
+        cur.execute(
+            f"""INSERT INTO {SCHEMA}.ourtaiko_input(run_id,digest,charts,fetched_at)
+                SELECT run_id,digest,charts,fetched_at FROM catalog.ourtaiko_input
+                 WHERE run_id=%s
+                ON CONFLICT (run_id,digest) DO NOTHING""",
+            (run_id,),
+        )
+        inputs = cur.rowcount
+        cur.execute(f"SELECT count(*) FROM {SCHEMA}.ourtaiko_input WHERE run_id=%s", (run_id,))
+        total_inputs = cur.fetchone()[0]
+    return {"increments": increments, "ourtaiko_inputs": inputs, "ourtaiko_total": total_inputs}
+
+
+def save_random_chart(cursor, run_id, item):
+    """Validate and store one pinned simulation result in the new catalog."""
+    if not isinstance(item, dict):
+        raise ValueError("invalid simulation row")
+    song_id = int(item.get("songId"))
+    difficulty = item.get("difficulty")
+    if difficulty not in ("hard", "oni", "edit"):
+        raise ValueError("invalid simulation difficulty")
+    cursor.execute(
+        f"""SELECT c.notes,k.sub_constant_1,k.main_constant,k.sub_constant_2,
+                   k.stamina,k.handspeed,k.burst,k.complex,k.rhythm
+              FROM da2_slim.chart c
+              JOIN {SCHEMA}.chart_constant k ON k.chart_id=c.id
+             WHERE c.song_id=%s AND c.side='single'
+               AND c.course=CASE %s WHEN 'hard' THEN 3 WHEN 'oni' THEN 4 WHEN 'edit' THEN 5 END""",
+        (song_id, difficulty),
+    )
+    row = cursor.fetchone()
+    if row is None:
+        raise ValueError("simulation chart missing")
+    notes, *constants = row
+    if (item.get("side") != "single" or item.get("branch") not in ("master", "unbranched")
+            or item.get("course") not in (difficulty, difficulty + "_single")
+            or int(item.get("totalNotes", -1)) != notes):
+        raise ValueError("simulation chart mismatch")
+    original = item.get("original")
+    if not isinstance(original, dict):
+        raise ValueError("simulation originals missing")
+    fields = ("subConstant1", "mainConstant", "subConstant2", "stamina",
+              "handspeed", "burst", "complex", "rhythm")
+    for key, value in zip(fields, constants):
+        actual = original.get(key)
+        if actual is None or value is None or abs(float(actual) - float(value)) > 1e-9 * max(
+                1.0, abs(float(actual)), abs(float(value))):
+            raise ValueError("simulation originals mismatch")
+    for mode in ("small", "large"):
+        mode_row = item.get(mode)
+        if not isinstance(mode_row, dict):
+            raise ValueError("simulation mode missing")
+        for field in fields:
+            mean = (mode_row.get(field) or {}).get("mean")
+            if (not isinstance(mean, (int, float)) or isinstance(mean, bool)
+                    or not math.isfinite(float(mean))):
+                raise ValueError("simulation mean invalid")
+    cursor.execute(
+        f"""INSERT INTO {SCHEMA}.random_v2_increment AS prior
+              (run_id,model,song_id,difficulty,result,created_at)
+            VALUES (%s,%s,%s,%s,%s::jsonb,clock_timestamp())
+            ON CONFLICT (run_id,model,song_id,difficulty) DO UPDATE SET
+              result=EXCLUDED.result,created_at=clock_timestamp()
+            WHERE prior.result->>'totalNotes' IS DISTINCT FROM EXCLUDED.result->>'totalNotes'""",
+        (run_id, MODEL, song_id, difficulty,
+         json.dumps(item, ensure_ascii=False, allow_nan=False)),
+    )
+    return cursor.rowcount > 0
 
 
 def rating_document(cursor):

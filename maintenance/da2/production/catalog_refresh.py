@@ -89,7 +89,7 @@ def stage():
     charts = inputs.pop('charts', None)
     run = runtime.run_id()
     with runtime.session('catalog') as cur:
-        cur.execute('SELECT digest,jsonb_array_length(charts) FROM catalog.ourtaiko_input WHERE run_id=%s ORDER BY fetched_at DESC LIMIT 1',(run,))
+        cur.execute('SELECT digest,jsonb_array_length(charts) FROM da2_catalog.ourtaiko_input WHERE run_id=%s ORDER BY fetched_at DESC LIMIT 1',(run,))
         previous, count = cur.fetchone()
         if charts and len(charts) >= count:
             digest = ourtaiko.stage(cur, run, charts)

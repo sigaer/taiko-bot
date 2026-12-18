@@ -16,9 +16,9 @@ def encode(charts):
 
 def stage(cur, run, charts):
     digest, body = encode(charts)
-    cur.execute("""INSERT INTO catalog.ourtaiko_input(run_id,digest,charts)
+    cur.execute("""INSERT INTO da2_catalog.ourtaiko_input(run_id,digest,charts)
         VALUES (%s,%s,%s::jsonb) ON CONFLICT (run_id,digest) DO NOTHING""", (run, digest, body))
-    cur.execute("""SELECT jsonb_array_length(charts) FROM catalog.ourtaiko_input
+    cur.execute("""SELECT jsonb_array_length(charts) FROM da2_catalog.ourtaiko_input
         WHERE run_id=%s AND digest=%s AND charts=%s::jsonb""", (run, digest, body))
     if cur.fetchone() != (len(charts),):
         raise ValueError('inconsistent API revision')
@@ -37,7 +37,7 @@ def collect():
 def read(digest):
     from .runtime import run_id, session
     with session('catalog', readonly=True) as cur:
-        cur.execute('SELECT charts FROM catalog.ourtaiko_input WHERE run_id=%s AND digest=%s',
+        cur.execute('SELECT charts FROM da2_catalog.ourtaiko_input WHERE run_id=%s AND digest=%s',
                     (run_id(), digest))
         row = cur.fetchone()
     if not row:
