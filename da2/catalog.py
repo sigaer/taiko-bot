@@ -251,8 +251,10 @@ def _v2_snapshot(run, revision):
             SELECT c.song_id,
                    CASE c.course WHEN 3 THEN 'hard' WHEN 4 THEN 'oni' WHEN 5 THEN 'edit' END,
                    s.title,c.notes,
-                   k.sub_constant_1,k.main_constant,k.sub_constant_2,k.stamina,
-                   k.handspeed,k.burst,k.complex,k.rhythm
+                   k.sub_constant_1::double precision,k.main_constant::double precision,
+                   k.sub_constant_2::double precision,k.stamina::double precision,
+                   k.handspeed::double precision,k.burst::double precision,
+                   k.complex::double precision,k.rhythm::double precision
               FROM da2_slim.chart c
               JOIN da2_slim.song s ON s.id=c.song_id
               JOIN da2_catalog.chart_constant k ON k.chart_id=c.id
