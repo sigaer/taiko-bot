@@ -1,4 +1,5 @@
 """A read-only systemd lease for the two fixed Makina callers."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,9 +26,18 @@ def request(peer, command):
 
 def snapshot(cur, run, names, bodies):
     column = ",original_bytes" if bodies else ""
+    from da2.slim import catalog as slim_catalog
+
+    regular = [name for name in names if name != "song_data.json"]
     cur.execute(f"""SELECT name,digest,byte_size{column} FROM catalog.dataset
-                     WHERE run_id=%s AND name=ANY(%s::text[])""", (run, list(names)))
+                     WHERE run_id=%s AND name=ANY(%s::text[])""", (run, regular))
     rows = {row[0]: row for row in cur}
+    if "song_data.json" in names:
+        songs, _raw = slim_catalog.catalogue_rows(cur)
+        body = json.dumps(songs, ensure_ascii=False, separators=(",", ":")).encode()
+        digest = hashlib.sha256(body).hexdigest()
+        rows["song_data.json"] = ("song_data.json", digest, len(body), body) if bodies else (
+            "song_data.json", digest, len(body))
     if set(rows) != set(names) or any(not 0 < row[2] <= 16 << 20 for row in rows.values()):
         raise ValueError("Public catalog unavailable")
     return [rows[name] for name in names]

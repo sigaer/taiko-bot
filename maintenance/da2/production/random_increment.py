@@ -27,7 +27,7 @@ def calculate(rows):
         song = row['song']
         sid, diff = int(row['song_id']),row['difficulty']
         try:
-            root = (ROOT / 'charts').resolve() / song.get('resource_source','ese')
+            root = (ROOT / 'charts').resolve() / (song.get('resource_source') or 'ese')
             path = root/song['tja_path']
             if root.name not in ('ese','ourtaiko') or not path.is_relative_to(root) or path.resolve(strict=True)!=path or path.stat().st_size>524288:
                 raise ValueError('invalid chart')
@@ -68,9 +68,27 @@ def pending():
         cur.execute("""SELECT song_id,difficulty,result->>'totalNotes' FROM catalog.random_v2_increment
             WHERE run_id=%s AND model=%s""", (run, MODEL))
         increments = {(sid, diff): int(notes) for sid, diff, notes in cur}
-        cur.execute("""SELECT to_jsonb(c)||jsonb_build_object('song',i.attributes)
-            FROM catalog.v2_chart c JOIN catalog.item i ON i.run_id=c.run_id AND i.name='song_data.json'
-            AND c.song_id::text=i.attributes->>'id' WHERE c.run_id=%s""", (run,))
+        # Simulate exactly the published V2 chart set. Song/title/note count come
+        # from the six-table model; V2 baseline constants still come from the old
+        # constants projection until Phase 2 B1 replaces them.
+        cur.execute("""SELECT jsonb_build_object(
+              'song_id', c.song_id,
+              'difficulty', CASE c.course WHEN 3 THEN 'hard' WHEN 4 THEN 'oni' WHEN 5 THEN 'edit' END,
+              'title', s.title,
+              'total_notes', c.notes,
+              'sub_constant_1', v.sub_constant_1,
+              'main_constant', v.main_constant,
+              'sub_constant_2', v.sub_constant_2,
+              'stamina', v.stamina,
+              'handspeed', v.handspeed,
+              'burst', v.burst,
+              'complex', v.complex,
+              'rhythm', v.rhythm)
+            FROM da2_slim.chart c
+            JOIN da2_slim.song s ON s.id=c.song_id
+            JOIN catalog.v2_chart v ON v.run_id=%s AND v.song_id=c.song_id
+              AND v.difficulty=CASE c.course WHEN 3 THEN 'hard' WHEN 4 THEN 'oni' WHEN 5 THEN 'edit' END
+            WHERE c.side='single' AND c.course IN (3,4,5) AND c.rating_constant IS NOT NULL""", (run,))
         result = {}
         for row, in cur:
             key = row['song_id'],row['difficulty']
@@ -78,7 +96,34 @@ def pending():
             if n == increments.get(key) or done.get(key, -1) in (n, None):
                 continue
             result[key] = None if key in result else row
-        return [row for row in result.values() if row]
+        pending_rows = [row for row in result.values() if row]
+        if not pending_rows:
+            return []
+        song_ids = sorted({row['song_id'] for row in pending_rows})
+        cur.execute("""SELECT id, extra->>'tja_path', title FROM da2_slim.song WHERE id=ANY(%s)""",
+                    (song_ids,))
+        songs = {
+            sid: {
+                'id': sid,
+                'tja_path': tja_path or '',
+                'song_name': title,
+                'resource_source': 'ese',
+                'max_combo': ['-'] * 5,
+                **{f'level_{level}': '-' for level in range(1, 6)},
+            }
+            for sid, tja_path, title in cur
+        }
+        cur.execute("""SELECT song_id,course,stars,notes FROM da2_slim.chart
+            WHERE side='single' AND course BETWEEN 1 AND 5 AND song_id=ANY(%s)""", (song_ids,))
+        for sid, course, stars, notes in cur:
+            song = songs.get(sid)
+            if song is None:
+                continue
+            song[f'level_{course}'] = stars
+            song['max_combo'][course - 1] = notes if notes is not None else '-'
+        for row in pending_rows:
+            row['song'] = songs[row['song_id']]
+        return pending_rows
 
 
 def save():

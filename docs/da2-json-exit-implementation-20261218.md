@@ -1,0 +1,94 @@
+# DA2 旧 JSON 退出实施记录（2026-12-18）
+
+状态：**进行中**。本记录按已确认的 Phase 0-5 顺序更新；只有完成全部阶段、测试和
+回滚门禁后才修改生产发布。
+
+用户确认（2026-12-18 12:02）：
+
+- 连同 **31 个非歌曲数据集**一起做，不只做歌曲 JSON。
+- 接受 OurTaiko 部分导入方案：**101627 外部身份保持为空**，接受真实 handoff 的
+  5 个已知问题；OurTaiko target 侧允许对 101627 及其 4 张谱面 skip/allowlist。
+- 4 首无 TJA 歌曲（1397、1549、1550、101622）不阻塞本目标；内部 runtime 可用内部 ID。
+- 按 Phase 0-5 依次实施；授权必要的重新部署、提交、推送和测试。
+
+旧表、旧文件和回滚 SQL 在所有阶段验收前保留，不删除。
+
+## Phase 0 — 范围与验收（已完成）
+
+- 旧 JSON 范围：保存于 `catalog.dataset`/`catalog.item` 的 33 个数据集（2 个歌曲、31 个
+  非歌曲）和 `/home/sigaer/taiko/songs` 下 30 个旧 JSON 文件；以及仍直接读写这些旧文件
+  的 3 个代码路径。
+- OurTaiko 验收口径：
+  - 真实 handoff 不含 101627 的可选 skip；目标覆盖 3,000/3,001 首歌、12,835/12,839 张谱面。
+  - 101627 不添加外部 ID、不添加 `da2:101627` 生产映射。
+  - TJA/随机增量按 2,997/3,001 首统计；4 首无 TJA 歌曲不进入 TJA/随机链路。
+  - 生产 target 实际歌曲映射、owner/用户映射仍须在 Phase 4 验证。
+- 旧表继续作为回滚点；本轮只读审计证据见
+  [da2-old-json-audit-20261218.md](da2-old-json-audit-20261218.md) 和
+  [da2-old-json-inventory-20261218.csv](da2-old-json-inventory-20261218.csv)。
+
+## Phase 1 — 旧歌曲 JSON 退出（代码完成，待统一发布）
+
+### 代码改动
+
+1. `maintenance/da2/production/random_increment.py`
+   - `pending()` 的歌曲/谱面输入改为 `da2_slim.chart` + `da2_slim.song`；
+     `song_data.json` 与 `catalog.v2_chart` 不再提供歌曲 TJA/标题/谱面音符数。
+   - 只对真正待模拟的歌曲查询谱面，构建模拟器需要的 `tja_path`、`max_combo`、
+     `level_1..5`；不再查询全量 `song_data_item`，避免 worker 的语句超时。
+   - `resource_source` 为空时按 `ese`；引擎仍为固定模型
+     `/opt/taiko-da2/random-model`，输入显式传入资源根。
+   - V2 baseline 常数（8 列）暂由旧 `catalog.v2_chart` 提供，留待 Phase 2 B1 迁移
+     `constants_id_v2` 后移除。**这是 Phase 1 的已知临时旧 JSON 依赖。**
+2. `da2/catalog_auxiliary.py`
+   - `images`/`audio`/`scores`/`rating`/`song-mirror` 的歌曲输入改为
+     `da2_slim.slim_catalog.catalogue_rows()`；不再读取旧 `song_data.json`。
+   - V1/score/branch 等非歌曲输入仍走旧投影，属于 Phase 2。
+3. `maintenance/da2/production/makina/catalog.py`
+   - Makina `song_data.json` 改为实时由 `da2_slim` 构造（含 1548/101627），并保持
+     socket 的元数据/字节接口；`song_alias.json`、`song_id2tjapath.json` 仍走旧投影，
+     属于 Phase 2。
+
+### 验证
+
+- `py_compile`：上述三个文件通过。
+- 生产只读验证：
+  - 新核心 V2 谱面集合 6,155 与旧 `catalog.v2_chart` 逐键一致，`notes` 0 差异；
+  - 待模拟集合仍为 4 张：1548 hard/oni、101627 hard/oni；
+  - 新核心 1548/101627 的 `tja_path`、TJA 资源文件都在 `ese` 下有效；
+  - 生产 worker 身份执行新 `pending()` 返回 4 行；固定模拟引擎
+    `/opt/taiko-da2/random-model/random_increment.py --compute` 对该 4 行输出 4 行、
+    stderr 为空；
+  - 新 `catalog_auxiliary.project('images'/'rating')` 读新核心 3,001 首歌，1548 存在；
+  - 新 Makina snapshot 返回 3 个文件，`song_data.json` 含 3,001 首、1548/101627 均在。
+- 生产未发布、未写 `random_v2_increment`；旧表和旧文件未动。
+
+### Phase 1 尚未关闭的事项
+
+- 统一发布/部署放到 Phase 5；届时需按 0.48.3 构建 Bot 制品、更新发布清单并跑生产日更。
+- `random_increment` 仍需要旧 V2 baseline 常数（Phase 2 B1）。
+- 旧文件代码路径（Bot `tset`、Viewer 年度总结、practice）留待 Phase 3。
+- 旧 `song_data.json`/`song_data_raw.json` 行仍在旧表作为回滚，不在 Phase 1 删除。
+
+## Phase 2 — 31 个非歌曲数据集（待实施）
+
+计划从 B1 评分/常数/V2 开始，随后 B2 称号/搜索/别名/位置、B3 其他共享数据集。
+需要把 `catalog.v2_chart`、`catalog.random_v2`/`random_v2_increment` 和
+`catalog.ourtaiko_input` 等旧 catalog JSON 状态一并纳入去旧 JSON 决策；不能只替换
+31 个 dataset 名称而保留同一旧读取方式。具体新表/视图和实施证据在完成后补充。
+
+## Phase 3 — 旧文件路径（待实施）
+
+Bot `tset` 别名、Viewer 年度总结、practice 的旧文件依赖；离线工具保留只读归档。
+
+## Phase 4 — OurTaiko 部分导入（待实施）
+
+- 保持 101627 外部 ID 为空；
+- 在 handoff 导出/导入工具和目标侧实现显式 skip/allowlist（当前契约整包拒绝，不能自动
+  得到 3,000 首导入）；
+- 验证生产 target 的 3,000 首映射和 owner/用户映射。
+
+## Phase 5 — 发布、回归与清理（待实施）
+
+- 版本与制品构建、发布清单、Bot 日更/推荐/公共 API/Viewer/Makina 回归；
+- 全部消费者切换并验收后才清理旧 `catalog.dataset`/`catalog.item` 和旧文件。

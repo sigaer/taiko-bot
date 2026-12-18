@@ -6,6 +6,7 @@ import sys
 
 from . import runtime
 from .catalog_daily import SONGS, V1, dump, write_catalog
+from .slim import catalog as slim_catalog
 
 BRANCH = 'branch_audio_manifest.json'
 SCORES = 'song_score.json'
@@ -20,9 +21,14 @@ def project(task):
         run = runtime.run_id()
         cur.execute('SELECT revision FROM catalog.release WHERE run_id=%s', (run,))
         parent, = cur.fetchone()
+        songs, _raw = slim_catalog.catalogue_rows(cur)
+        regular = [name for name in names if name != SONGS]
         cur.execute('SELECT name, original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
-                    (run, names))
-        return {'parent': parent, 'source': {k: json.loads(bytes(v)) for k, v in cur}}
+                    (run, regular))
+        source = {k: json.loads(bytes(v)) for k, v in cur}
+        if SONGS in names:
+            source[SONGS] = songs
+        return {'parent': parent, 'source': source}
 
 
 def collect(task, data):
