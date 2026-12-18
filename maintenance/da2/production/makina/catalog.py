@@ -29,8 +29,8 @@ def snapshot(cur, run, names, bodies):
     from da2.slim import catalog as slim_catalog
 
     regular = [name for name in names if name != "song_data.json"]
-    cur.execute(f"""SELECT name,digest,byte_size{column} FROM catalog.dataset
-                     WHERE run_id=%s AND name=ANY(%s::text[])""", (run, regular))
+    cur.execute(f"""SELECT name,digest,byte_size{column} FROM da2_catalog.shared_dataset
+                     WHERE name=ANY(%s::text[])""", (regular,))
     rows = {row[0]: row for row in cur}
     if "song_data.json" in names:
         songs, _raw = slim_catalog.catalogue_rows(cur)

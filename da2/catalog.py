@@ -132,17 +132,19 @@ def stamps(paths):
     names = [Path(path).name for path in paths]
     with session("catalog", readonly=True) as cur:
         revision_value = None
-        if any(name in SLIM_NAMES for name in names):
+        if any(name in SLIM_NAMES or name in (FILES[2], FILES[4]) for name in names):
             cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (run,))
             revision_value = cur.fetchone()[0]
-        regular = [name for name in names if name not in SLIM_NAMES]
+        regular = [name for name in names if name not in SLIM_NAMES and name not in (FILES[2], FILES[4])]
         hashes = {}
         if regular:
-            cur.execute("SELECT name,digest FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)", (run, regular))
+            cur.execute("SELECT name,digest FROM da2_catalog.shared_dataset WHERE name=ANY(%s)", (regular,))
             hashes = dict(cur.fetchall())
         for name in names:
             if name in SLIM_NAMES:
                 hashes[name] = sha256(f"slim:{name}:{revision_value}".encode()).hexdigest()
+            elif name in (FILES[2], FILES[4]):
+                hashes[name] = revision_value
     return tuple((run, name, hashes[name]) for name in names)
 
 
@@ -161,7 +163,7 @@ def stamp(path):
             if not row:
                 raise ValueError(f"PostgreSQL catalog unavailable: {name}")
             return run_id(), name, row[0]
-        cur.execute("SELECT digest FROM catalog.dataset WHERE run_id=%s AND name=%s", (run_id(), name))
+        cur.execute("SELECT digest FROM da2_catalog.shared_dataset WHERE name=%s", (name,))
         row = cur.fetchone()
         if not row:
             raise ValueError(f"PostgreSQL catalog unavailable: {name}")
@@ -179,9 +181,9 @@ def _read(run, name, digest):
             return catalog_store.constants_csv(cur)
         cur.execute(
             """SELECT d.row_count,i.ordinal,i.external_key,i.attributes
-                 FROM catalog.dataset d JOIN catalog.item i USING(run_id,name)
-                WHERE d.run_id=%s AND d.name=%s AND d.digest=%s ORDER BY i.ordinal""",
-            (run, name, digest),
+                 FROM da2_catalog.shared_dataset d JOIN da2_catalog.shared_item i USING(name)
+                WHERE d.name=%s ORDER BY i.ordinal""",
+            (name,),
         )
         rows = cur.fetchall()
     return _decode(name, rows)

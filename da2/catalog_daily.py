@@ -35,12 +35,12 @@ def read_catalog():
         cur.execute('SELECT revision FROM catalog.release WHERE run_id=%s', (run,))
         parent, = cur.fetchone()
         merged, raw = slim_catalog.catalogue_rows(cur)
-        cur.execute('SELECT name,original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
-                    (run, [TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json',
-                     'title_wikitable.json', 'title_song_relations.json', 'cn_song_positions.json', 'ourtaiko_charts.json']))
         documents = {SONGS: merged, RAW: raw}
-        documents.update({name: bytes(blob).decode('utf-8-sig') if name == V2 else json.loads(bytes(blob))
-                          for name, blob in cur})
+        documents.update(catalog_store.read_shared_documents(cur, [
+            TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json',
+            'title_wikitable.json', 'title_song_relations.json', 'cn_song_positions.json',
+            'ourtaiko_charts.json',
+        ]))
         documents[V1] = catalog_store.rating_document(cur)
         documents[V2] = catalog_store.constants_csv(cur)
         return parent, documents
@@ -67,8 +67,8 @@ def write_catalog(parent, documents):
         if 'ourtaiko_charts.json' in documents:
             charts = documents['ourtaiko_charts.json']
         else:
-            cur.execute("SELECT attributes FROM catalog.item WHERE run_id=%s AND name=%s ORDER BY ordinal",
-                        (run, 'ourtaiko_charts.json'))
+            cur.execute("SELECT attributes FROM da2_catalog.shared_item WHERE name=%s ORDER BY ordinal",
+                        ('ourtaiko_charts.json',))
             charts = []
             for (value,) in cur:
                 if isinstance(value, list):
@@ -84,6 +84,7 @@ def write_catalog(parent, documents):
         core_revision = slim_catalog.revision_digest(songs, raw)
         cur.execute('SELECT catalog.publish_daily_slim(%s,%s,%s,%s::jsonb,%s)',
                     (parent, list(other), body, dump(rows) if rows else None, core_revision))
+        catalog_store.copy_shared_from_legacy(cur, run, [name for name in other if name not in (V1, V2)])
         cur.execute('SELECT catalog.append_chart_registry()')
         print('PG catalog published:', ', '.join(documents), 'registered charts:', cur.fetchone()[0])
 

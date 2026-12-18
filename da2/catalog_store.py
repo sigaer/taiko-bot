@@ -22,6 +22,37 @@ APP_ROLES = (
 )
 WRITE_ROLES = ("da2_catalog_app", "da2_catalog_loader", "da2_catalog_owner")
 MODEL = "ourtaiko-v2-62a3a597"
+SHARED_NAMES = (
+    "title_catalog_cache.json",
+    "title_song_relations.json",
+    "title_wikitable.json",
+    "title_wikitable_cn.json",
+    "cn_song_positions.json",
+    "ourtaiko_charts.json",
+    "song_id2tjapath.json",
+    "taiko_song_database.json",
+    "song_score.json",
+    "taiko_goku_onis.json",
+    "taiko_goku_all_levels_stream.json",
+    "analyze_result_filtered.json",
+    "branch_audio_manifest.json",
+    "tja_note_counts.json",
+    "music_donda_list.json",
+    "song_difficulty.json",
+    "region_map.json",
+    "city.json",
+    "arcade_map-v1",
+    "grade_dojo_nijiiro_2025_simple.json",
+    "grade_dojo_nijiiro_2026_simple.json",
+    "grade_dojo_nijiiro_history_simple.json",
+    "progress-options-v1",
+    "catalog_constants.json",
+    "twso_data.json",
+    "twso_cn_data.json",
+    "_index.json",
+    "README.md",
+    "song_alias.json",
+)
 CONSTANT_HEADER = (
     "id", "title", "difficulty", "totalNotes", "sub_constant_1", "main_constant",
     "sub_constant_2", "stamina", "handspeed", "burst", "complex", "rhythm",
@@ -180,12 +211,35 @@ def install(conn):
                 PRIMARY KEY (run_id,digest)
             )"""
         )
+        cur.execute(
+            f"""CREATE TABLE IF NOT EXISTS {SCHEMA}.shared_dataset (
+                name text PRIMARY KEY,
+                digest text NOT NULL,
+                byte_size bigint NOT NULL,
+                row_count integer NOT NULL,
+                original_bytes bytea NOT NULL,
+                updated_at timestamp with time zone NOT NULL DEFAULT now()
+            )"""
+        )
+        cur.execute(
+            f"""CREATE TABLE IF NOT EXISTS {SCHEMA}.shared_item (
+                name text NOT NULL REFERENCES {SCHEMA}.shared_dataset(name) ON DELETE CASCADE,
+                ordinal integer NOT NULL,
+                external_key text,
+                song_id text,
+                level text,
+                attributes jsonb NOT NULL,
+                PRIMARY KEY (name,ordinal)
+            )"""
+        )
         cur.execute("RESET ROLE")
         cur.execute(f"GRANT USAGE ON SCHEMA {SCHEMA} TO " + ", ".join(APP_ROLES))
         for name in ("chart_constant", "rating_const", "rating_song", "rating_item", "rating_document",
-                     "random_v2", "random_v2_increment", "ourtaiko_input"):
+                     "random_v2", "random_v2_increment", "ourtaiko_input",
+                     "shared_dataset", "shared_item"):
             cur.execute(f"GRANT SELECT ON {SCHEMA}.{name} TO " + ", ".join(APP_ROLES))
-        for name in ("chart_constant", "rating_const", "rating_song", "random_v2_increment", "ourtaiko_input"):
+        for name in ("chart_constant", "rating_const", "rating_song", "random_v2_increment",
+                     "ourtaiko_input", "shared_dataset", "shared_item"):
             cur.execute(
                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.{name} TO " + ", ".join(WRITE_ROLES)
             )
@@ -472,6 +526,63 @@ def save_random_chart(cursor, run_id, item):
          json.dumps(item, ensure_ascii=False, allow_nan=False)),
     )
     return cursor.rowcount > 0
+
+
+def _copy_shared(cursor, run_id, names):
+    copied = 0
+    for name in names:
+        if name not in SHARED_NAMES:
+            raise ValueError(f"unknown shared catalog dataset: {name}")
+        cursor.execute(
+            "SELECT name FROM catalog.dataset WHERE run_id=%s AND name=%s", (run_id, name)
+        )
+        if cursor.fetchone() is None:
+            continue
+        cursor.execute(
+            f"""INSERT INTO {SCHEMA}.shared_dataset
+                (name,digest,byte_size,row_count,original_bytes,updated_at)
+                SELECT name,digest,byte_size,row_count,original_bytes,now()
+                  FROM catalog.dataset WHERE run_id=%s AND name=%s
+                ON CONFLICT (name) DO UPDATE SET
+                  digest=EXCLUDED.digest,byte_size=EXCLUDED.byte_size,
+                  row_count=EXCLUDED.row_count,original_bytes=EXCLUDED.original_bytes,
+                  updated_at=now()""",
+            (run_id, name),
+        )
+        cursor.execute(f"DELETE FROM {SCHEMA}.shared_item WHERE name=%s", (name,))
+        cursor.execute(
+            f"""INSERT INTO {SCHEMA}.shared_item
+                (name,ordinal,external_key,song_id,level,attributes)
+                SELECT name,ordinal,external_key,song_id,level,attributes
+                  FROM catalog.item WHERE run_id=%s AND name=%s ORDER BY ordinal""",
+            (run_id, name),
+        )
+        copied += 1
+    return copied
+
+
+def migrate_shared(conn, run_id, names=None):
+    with conn, conn.cursor() as cur:
+        return {"datasets": _copy_shared(cur, run_id, SHARED_NAMES if names is None else names)}
+
+
+def copy_shared_from_legacy(cursor, run_id, names):
+    return _copy_shared(cursor, run_id, names)
+
+
+def read_shared_documents(cursor, names):
+    result = {}
+    for name in names:
+        if name not in SHARED_NAMES:
+            raise ValueError(f"unknown shared catalog dataset: {name}")
+        cursor.execute(
+            f"SELECT original_bytes FROM {SCHEMA}.shared_dataset WHERE name=%s", (name,)
+        )
+        row = cursor.fetchone()
+        if row is None:
+            raise ValueError(f"missing shared catalog dataset: {name}")
+        result[name] = json.loads(bytes(row[0]).decode("utf-8-sig"))
+    return result
 
 
 def rating_document(cursor):

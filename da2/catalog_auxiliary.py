@@ -23,9 +23,7 @@ def project(task):
         parent, = cur.fetchone()
         songs, _raw = slim_catalog.catalogue_rows(cur)
         regular = [name for name in names if name not in (SONGS, V1)]
-        cur.execute('SELECT name, original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
-                    (run, regular))
-        source = {k: json.loads(bytes(v)) for k, v in cur}
+        source = catalog_store.read_shared_documents(cur, regular)
         if SONGS in names:
             source[SONGS] = songs
         if V1 in names:

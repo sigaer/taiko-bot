@@ -15,7 +15,7 @@ def refresh(fetch):
     with runtime.session("score", readonly=True) as cur:
         token = wahlap.latest(cur)
     with runtime.session("catalog", readonly=True) as cur:
-        cur.execute("SELECT digest FROM catalog.dataset WHERE run_id=%s AND name=%s", (runtime.run_id(), NAME))
+        cur.execute("SELECT digest FROM da2_catalog.shared_dataset WHERE name=%s", (NAME,))
         before, = cur.fetchone()
     titles = fetch(token=token)
     if not titles:
@@ -24,8 +24,8 @@ def refresh(fetch):
         cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("titles/" + runtime.run_id(),))
         cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (runtime.run_id(),))
         parent, = cur.fetchone()
-        cur.execute("SELECT digest,attributes FROM catalog.dataset JOIN catalog.item USING(run_id,name) "
-                    "WHERE run_id=%s AND name=%s AND ordinal=0", (runtime.run_id(), NAME))
+        cur.execute("SELECT digest,attributes FROM da2_catalog.shared_dataset JOIN da2_catalog.shared_item USING(name) "
+                    "WHERE name=%s AND ordinal=0", (NAME,))
         current, payload = cur.fetchone()
         if current != before or payload["titles"] == titles:
             return "current", len(payload["titles"])
@@ -35,6 +35,8 @@ def refresh(fetch):
         body = json.dumps({"titles": titles}, ensure_ascii=False, separators=(",", ":")).encode()
         cur.execute("SELECT catalog.publish_daily_slim(%s,%s,%s,NULL,%s)",
                     (parent, [NAME], [body], core_revision))
+        from .. import catalog_store
+        catalog_store.copy_shared_from_legacy(cur, runtime.run_id(), [NAME])
     return "published", len(titles)
 
 
