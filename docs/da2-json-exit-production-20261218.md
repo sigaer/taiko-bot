@@ -59,6 +59,16 @@
 - 最终 Bot 制品部署后，推荐 worker 未再出现此前的 TypeError/CalculationError；日志无新的推荐失败。
 - 旧表/旧文件未清理。
 
+## 数据一致性复核
+
+- 新 `rating_document` 与旧 `catalog.dataset` 的 `rating_structured_with_ids.json` 逐项相等
+  （1,523 songs / 63 constants）。
+- 29 个共享数据集的新旧原始字节全部相等；新/旧 item 行数均为 14,465。新 store 与旧表
+  在这次日更后保持一致（旧表仍是当前回滚镜像）。
+- 新 random increment 23 条、旧 random increment 19 条；新增 4 条只在活跃新表，旧随机器
+  不包含本次新增。这是旧表保留为快照、不是完整在线镜像的既有边界。
+- 新图表常数 6,155 行；旧 constants/V2 仍保留。
+
 ## 未完成/边界
 
 - 生产 OurTaiko target 不在本机数据库中（本机无 `ourtaiko_handoff` 目标 schema/database）；真实 handoff 的显式 skip 已在 QA target 验证，生产 target 实际导入/owner 映射仍由 target 侧执行验证。
