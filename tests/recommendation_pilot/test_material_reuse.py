@@ -24,6 +24,19 @@ from test_v2_prediction_r18 import fixture, prediction
 
 
 class PublicReuse(unittest.TestCase):
+    def test_pg_rhythm_reuses_only_the_current_public_revision(self):
+        from da2 import compute
+        with public_materials.PublicMaterials().activate(), patch('da2.catalog.run_id', return_value='run'), \
+                patch('da2.runtime.run_id', return_value='run'), patch('da2.catalog.enabled', return_value=False), \
+                patch.object(compute, 'stamp', return_value=('run', 'rhythm', 'a')) as stamp, \
+                patch.object(compute, 'document', side_effect=[{'v': 1}, {'v': 2}]) as read:
+            path = Path('/public/rhythm.json')
+            first = public_materials.read_json(path)
+            self.assertIs(public_materials.read_json(path), first)
+            stamp.return_value = ('run', 'rhythm', 'b')
+            self.assertEqual(public_materials.read_json(path), {'v': 2})
+            self.assertEqual(read.call_count, 2)
+
     def test_same_content_atomic_and_gzip_header_rewrites_reuse_parsed_material(self):
         with TemporaryDirectory() as directory, public_materials.PublicMaterials().activate():
             path = Path(directory)/'catalog.json'

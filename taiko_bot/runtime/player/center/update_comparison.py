@@ -5,6 +5,20 @@ from taiko_store import PublicationError
 from .dojo_version import dojo_payload_version
 
 
+def changes_image(identity, show_all, previous, *, render=None, **scores):
+    """An optional image failure must not lose a successful score update."""
+    try:
+        if render is None:
+            from .draw_dress import render_update_changes_image
+            render = render_update_changes_image
+        image = render(int(identity), show_all=show_all, previous_userdata=previous, **scores)
+        if isinstance(image, bytes) and 0 < len(image) <= 16 * 1024**2:
+            return image
+    except Exception:
+        return None
+    return None
+
+
 def capture_previous_userdata(store):
     store._require_lock(write=True)
     view = store.reader()

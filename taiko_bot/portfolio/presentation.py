@@ -7,12 +7,17 @@ from .batch_selection import DISPLAY_LIMIT
 from .bot import COURSES
 from .pb_targets import LABELS as PB_LABELS
 from .contracts import QUOTAS
-from .sheet_image import render_image
 from taiko_bot.practice_status import label, reached
 
 __all__ = ['named', 'parse_request', 'player_name', 'project_bot', 'project_viewer', 'project_settlement',
            'render_image']
 NAME_LIMIT = 32
+
+
+def render_image(*args, **kwargs):
+    # The read-only Viewer projection never loads the Bot's image renderer.
+    from .sheet_image import render_image as render
+    return render(*args, **kwargs)
 
 
 @dataclass(frozen=True)
@@ -168,11 +173,21 @@ def viewer_card(action):
     challenge = action.get('challenge')
     stage = None
     gap = None
-    if module in ('pb', 'flag'):
-        gap = target - current
+    fact = action.get('_standing')
+    if fact is not None:
+        if module in ('pb', 'flag'):
+            current = fact.get('score')
+        if module in ('flag', 'crown'):
+            labels = _BADGES if module == 'flag' else _CROWNS
+            value = fact.get('current')
+            status = labels[value] if type(value) is int and 0 <= value < len(labels) else '待确认'
+    if module in ('pb', 'flag') and current is None:
+        status, lines = '待确认', (f'待确认 → {target:,}',)
+    elif module in ('pb', 'flag'):
+        gap = max(0, target - current)
         if module == 'pb':
-            label = PB_LABELS.get(action['kind'], '稳定')
-            lines = (f'{current:,} → {label} {target:,}', f'差 {gap:,}')
+            pb_label = PB_LABELS.get(action['kind'], '稳定')
+            lines = (f'{current:,} → {pb_label} {target:,}', f'差 {gap:,}')
             if challenge is not None:
                 lines += (f'可选挑战 {challenge:,}',)
         else:
@@ -185,6 +200,10 @@ def viewer_card(action):
         goal = training
     else:
         lines = (f'{status} → {goal}',)
+    if fact is not None and (reached(fact) or module == 'pb' and current is not None):
+        status = label(action, fact)
+        if reached(fact):
+            lines = (f'{current:,} · {status}' if module == 'pb' else lines[0], goal if module == 'pb' else status)
     return ViewerCard(**_identity(action), lines=lines, module=module, kind=action['kind'],
                       status=status, goal=goal, current_score=current, target=target, score_gap=gap,
                       challenge=challenge, training_stage=stage)

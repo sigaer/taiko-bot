@@ -1,6 +1,4 @@
 """Whole-chart precision practice on a frozen native V2 profile and complete judgement evidence."""
-import gzip
-import json
 from itertools import groupby
 from math import inf, nextafter
 from operator import attrgetter
@@ -16,27 +14,23 @@ def measure_pool(path,refs):
     measured={}
     errors={}
     seen=set()
-    with gzip.open(path,'rt',encoding='utf-8') as stream:
-        for line in stream:
-            try:
-                sequence=json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(sequence,dict):
-                continue
-            cid=sequence.get('canonicalChartId')
-            if not isinstance(cid,str) or cid not in refs:
-                continue
-            if cid in seen:
-                measured.pop(cid,None)
-                errors[cid]='同一谱面有多条时序，来源不唯一'
-                continue
-            seen.add(cid)
-            source,total=refs[cid]
-            try:
-                measured[cid]=analyze(sequence,cid,source,total)
-            except (TypeError,KeyError,ValueError,ArithmeticError,IndexError):
-                errors[cid]='时序身份、音符数或间隔完整性校验未通过'
+    from da2.compute import sequences
+    for sequence in sequences(path):
+        if not isinstance(sequence,dict):
+            continue
+        cid=sequence.get('canonicalChartId')
+        if not isinstance(cid,str) or cid not in refs:
+            continue
+        if cid in seen:
+            measured.pop(cid,None)
+            errors[cid]='同一谱面有多条时序，来源不唯一'
+            continue
+        seen.add(cid)
+        source,total=refs[cid]
+        try:
+            measured[cid]=analyze(sequence,cid,source,total)
+        except (TypeError,KeyError,ValueError,ArithmeticError,IndexError):
+            errors[cid]='时序身份、音符数或间隔完整性校验未通过'
     return measured,errors
 
 

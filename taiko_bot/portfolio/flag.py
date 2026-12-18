@@ -2,7 +2,7 @@
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timedelta
-import json
+from .inputs import read
 from pathlib import Path
 
 from sakura_taiko_core.recommendation import center, estimator
@@ -70,16 +70,16 @@ def _profile(records, songs_dir, today):
     titles = support.load_song_title_keys(catalog)
     features, by_title, table = support.load_rating_support(songs / 'rating_structured_with_ids.json')
     default_ids, _ = identity_inputs(catalog)
-    with (songs / 'taiko_goku_onis.json').open(encoding='utf-8') as stream:
-        played, _ = build_chart_index(row for row in json.load(stream)
+    played, _ = build_chart_index(row for row in read(songs / 'taiko_goku_onis.json')
                                       if (_int(row.get('id')), _int(row.get('level'))) in best)
     with offline_roll_policy():
         samples = estimator._build_history_samples(best, titles, features, by_title, table,
                                                   default_ids=default_ids, chart_by_key=played, today=today)
+    from taiko_bot.recommendation_pilot.history_index import indexed
     # Per-chart V1 capacity from the original grouped forecast is supplied below.
     return estimator.ScoreEstimatorProfile(user_profile=None, stable_profile=None, pb_profile=None, best_map=best,
         title_keys_by_id=titles, features_by_key=features, features_by_title_level=by_title, const_table=table,
-        samples=samples, chart_by_key=played, default_ids=default_ids)
+        samples=indexed(samples), chart_by_key=played, default_ids=default_ids)
 
 
 def _core_row(chart, metadata, profile, target_key, today):
@@ -120,10 +120,11 @@ def _core_row(chart, metadata, profile, target_key, today):
                                                             requested_target_key=target_key, reaches_by_target=reaches)
 
 
-def prepare(snapshot, *, records, songs_dir):
+def prepare(snapshot, *, records, songs_dir, profile=None):
     """Offline precomputation for this Publication and catalog only."""
     as_of = datetime.fromisoformat(snapshot.as_of)
-    profile = _profile(records, songs_dir, as_of.date())
+    if profile is None:
+        profile = _profile(records, songs_dir, as_of.date())
     results = {}
     for chart in snapshot.charts:
         step = next_flag(chart.record)

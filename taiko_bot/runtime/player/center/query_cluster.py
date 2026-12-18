@@ -1,11 +1,12 @@
 from __future__ import annotations
 from .. import entry
 from .. import query_access
+from . import account_selector
 from ..summary_command import SUMMARY_PATTERN, handle_summary
 from taiko_application.private_input import thaw
 from nonebot.matcher import Matcher
 from .summary_host import render_summary
-from ...public.config import root
+from taiko_bot.runtime.paths import root
 from ..management_access import queryMusic, rejected_fuzzy, load_song_data
 from nonebot.adapters import Event as MessageEvent
 from typing import Any
@@ -161,8 +162,8 @@ def _build_city_arcade_forward_messages(
 
 
 def load_region_map() -> Dict[str, int]:
-    with REGION_MAP_PATH.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    from ...public.catalog import dataset
+    return dataset(REGION_MAP_PATH)
 
 def _parse_rank_diff_token(token: str) -> Optional[int]:
     t = token.strip()
@@ -316,7 +317,7 @@ def _load_alias_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
     try:
         return ImageFont.truetype(font_path, size)
     except Exception:
-        return ImageFont.load_default()
+        raise RuntimeError("Ranking font unavailable")
 
 def _wrap_text(
     draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_w: int
@@ -549,21 +550,25 @@ def _build_taiko_headers(authorization: str) -> Dict[str, str]:
 def _extract_rankings(
     payload: Dict[str, Any], diff_id: int
 ) -> Optional[List[Tuple[int, str, Optional[int]]]]:
-    if "status" in payload and payload.get("status") not in (0, "0"):
+    if not isinstance(payload, dict) or payload.get("status", 0) not in (0, "0"):
         return None
     data = payload.get("data", {}) if isinstance(payload, dict) else {}
-    rank_data = data.get("rank_data", [])
+    if not isinstance(data, dict) or "rank_data" not in data:
+        return None
+    rank_data = data["rank_data"]
     if isinstance(rank_data, dict):
         rank_data = [rank_data]
     target = None
     for item in rank_data:
-        if item.get("level") == diff_id:
+        if str(item.get("level")) == str(diff_id):
             target = item
             break
     if target is None and rank_data:
-        target = rank_data[0]
+        return None
     if not target:
         return []
+    if not isinstance(target.get("rankings"), list):
+        return None
 
     rankings = []
     for entry in target.get("rankings", []) or []:
@@ -592,9 +597,12 @@ quick_actions_panel = on_regex(
 
 song_rank = on_regex(SONG_RANK_COMMAND_PATTERN, rule=taiko_rule)
 
-summary = on_regex(SUMMARY_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
+_ACCOUNT_TOKEN = r'[uU](?:0|[1-9]\d*)'
+CENTER_SUMMARY_PATTERN = rf"^/?taiko2025(?:\s+{_ACCOUNT_TOKEN})?\s*$"
+CENTER_TWSO_PATTERN = rf"^/?查分(?:\s+{_ACCOUNT_TOKEN})?\s*$"
+summary = on_regex(CENTER_SUMMARY_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
 
-twso = on_regex(r"^/?查分$", rule=taiko_rule)
+twso = on_regex(CENTER_TWSO_PATTERN, rule=taiko_rule)
 
 city_arcade_query = on_regex(
     CITY_ARCADE_QUERY_REGEX.pattern, priority=10, rule=taiko_rule, block=True
@@ -611,7 +619,11 @@ async def song_rank_handle(event: MessageEvent):
     arg_str = (m.group(1) or '').strip()
     if not arg_str:
         await song_rank.finish('歌曲别名为必填参数。示例：歌曲排行 歌名 困难 广东')
-    region_map = load_region_map()
+    try:
+        region_map = load_region_map()
+    except (OSError, ValueError, KeyError):
+        await _finish_text_reply(song_rank, event, "排行地区数据暂不可用，请稍后重试。")
+        return
     song_alias, diff_id, province_id, province_name = _parse_song_rank_args(arg_str, region_map)
     if not song_alias:
         await song_rank.finish('歌曲别名为必填参数。示例：歌曲排行 歌名 困难 广东')
@@ -647,14 +659,19 @@ async def song_rank_handle(event: MessageEvent):
             diff_ids.append(i)
     if not diff_ids:
         await _finish_text_reply(song_rank, event, '该歌曲没有可用难度。')
+    from da2 import runtime, wahlap
     try:
-        with open(root() / 'config.json', 'r') as f:
-            config = json.load(f)
-        authorization = config.get('cookie')
-    except Exception:
+        if runtime.run_id():
+            authorization = wahlap.ranking_authorization()
+        else:
+            with open(root() / 'config.json', 'r') as f:
+                authorization = json.load(f).get('cookie')
+    except Exception as exc:
+        logger.warning("Ranking credential unavailable: {}", type(exc).__name__)
         authorization = None
     if not authorization:
-        await _finish_text_reply(song_rank, event, '缺少登录cookie，请检查 config.json。')
+        await _finish_text_reply(song_rank, event, 'Wahlap 排行查询暂不可用，请稍后重试。')
+        return
     headers = _build_taiko_headers(authorization)
     sections: List[Tuple[str, Optional[List[Tuple[int, str, Optional[int]]]]]] = []
     async with httpx.AsyncClient(timeout=20) as client:
@@ -682,9 +699,33 @@ async def song_rank_handle(event: MessageEvent):
 
 @summary.handle()
 async def summary_handle(event: MessageEvent, matcher: Matcher):
+    import os
+
+    record_summary_account(event)
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        await _finish_text_reply(matcher, event, "虹2025报告已下线。")
+        return
     await handle_summary(matcher, event, render_summary=render_summary)
 
-twso.append_handler(query_access.twso_handle)
+
+def record_summary_account(event):
+    text = entry.helpers.extract_plain_text(event)
+    match = re.match(rf"^/?taiko2025(?:\s+({_ACCOUNT_TOKEN}))?\s*$", text, re.I)
+    if match and match.group(1):
+        account_selector.set_slot(event, int(match.group(1)[1:]))
+
+
+@twso.handle()
+async def twso_handle(event: MessageEvent, matcher: Matcher):
+    record_twso_account(event)
+    await query_access.twso_handle(event, matcher)
+
+
+def record_twso_account(event):
+    text = entry.helpers.extract_plain_text(event)
+    match = re.match(rf"^/?查分(?:\s+({_ACCOUNT_TOKEN}))?\s*$", text, re.I)
+    if match and match.group(1):
+        account_selector.set_slot(event, int(match.group(1)[1:]))
 
 @city_arcade_query.handle()
 async def city_arcade_query_handle(bot: Bot, event: MessageEvent):

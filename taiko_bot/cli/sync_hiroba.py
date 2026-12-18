@@ -18,6 +18,9 @@ from taiko_bot.runtime.player.center.hiroba.sync import resolve_hiroba_sync_leve
 
 
 def main() -> int:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        print("Live Hiroba access is disabled for offline runs", file=sys.stderr)
+        return 2
     parser = argparse.ArgumentParser(description="Sync Donder Hiroba scores into taiko userdata")
     parser.add_argument("--email", default=os.getenv("HIROBA_EMAIL", ""))
     parser.add_argument("--password", default=os.getenv("HIROBA_PASSWORD", ""))

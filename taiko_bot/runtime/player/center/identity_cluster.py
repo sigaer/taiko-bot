@@ -98,7 +98,7 @@ async def bind_handle(event: MessageEvent, match=RegexMatched()):
             await _finish_image_reply(
                 bind,
                 event,
-                WAHLAP_BIND_TUTORIAL_IMAGE_PATH,
+                WAHLAP_BIND_TUTORIAL_IMAGE_PATH.read_bytes(),
                 prefix_text="请按照下图教程查看并填写你的鼓众广场ID。",
                 quick_actions=True,
                 prefer_markdown_image=True,
@@ -348,7 +348,9 @@ async def bind_hiroba_handle(event: MessageEvent, match=RegexMatched()):
         slot = result.entry["current_index"] + 1
         summary = _format_bind_entry_summary_safe(result.entry)
         reply_msg = f"已切换到 u{slot}：{result.taiko_ids[0]}\n当前绑定：{summary}"
-    except Exception:
+    except Exception as error:
+        from .hiroba.native_binding import log_hiroba_failure
+        log_hiroba_failure("bind", error)
         await _finish_text_reply(bind_hiroba, event, "Hiroba 绑定结果暂无法确认，请查询当前绑定后再重试。")
         return
 
@@ -365,7 +367,7 @@ async def bind_hiroba_handle(event: MessageEvent, match=RegexMatched()):
         event,
         f"{bind_mode_text}\n{reply_msg}\n"
         + ("已完成 Hiroba 同步（默认仅鬼/里）。" if synced_count == len(synced_ids)
-           else f"Hiroba 账号已绑定，已同步 {synced_count}/{len(synced_ids)} 个账号。可切换到失败账号后发送“更新hiroba”重试。"),
+           else f"Hiroba 账号已绑定，已同步 {synced_count}/{len(synced_ids)} 个账号。{getattr(result, 'sync_error', '')}可切换到失败账号后发送“更新hiroba”重试。"),
         quick_actions=True,
     )
 

@@ -1,20 +1,18 @@
 """Read-only public catalog inputs and fixed host presentation profiles."""
-import json
-from functools import lru_cache
 from taiko_application.query import ConstantQueryContext, PaginationContext
 from taiko_application.query import constant
 from .config import root, profile
 
-@lru_cache(maxsize=1)
+from .catalog import dataset
+
+
 def _load_song_index():
-    with (root()/'songs/song_data.json').open(encoding='utf-8') as handle:
-        songs = json.load(handle)
+    songs = dataset(root() / 'songs/song_data.json')
     return {int(s['id']):s for s in songs if s.get('id') is not None}
 
-@lru_cache(maxsize=1)
+
 def _load_rating_entries():
-    with (root()/'songs/rating_structured_with_ids.json').open(encoding='utf-8') as handle:
-        payload = json.load(handle)
+    payload = dataset(root() / 'songs/rating_structured_with_ids.json')
     songs = payload.get('songs') or {}
     return list(songs.values()) if isinstance(songs,dict) else songs if isinstance(songs,list) else []
 
@@ -45,8 +43,7 @@ def paginate_rows(rows, *, page, page_size=25):
 def pattern_data():
     relative = 'songs/analyze_result_filtered.json'
     try:
-        with (root()/relative).open(encoding='utf-8') as handle:
-            return json.load(handle)
+        return dataset(root() / relative)
     except OSError as error:
         # Keep the old public input filename in propagated diagnostics.
         error.filename = relative

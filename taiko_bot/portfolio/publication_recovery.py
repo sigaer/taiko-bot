@@ -4,6 +4,7 @@ from typing import NamedTuple
 from taiko_store.publication import PublicationError
 from taiko_store import practice_evidence
 from .acceptance import digest
+from .store_queries import ready
 
 
 class Position(NamedTuple):
@@ -14,7 +15,7 @@ class Position(NamedTuple):
 
 def positions(db):
     """Return the observation, latest selected version and whether it consumed the observation."""
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='publication_head'").fetchone():
+    if not ready(db, 'publication_head'):
         return None, None, False
     row = db.execute('SELECT sequence,snapshot,fingerprint FROM publication_head').fetchone()
     if not row:
@@ -37,7 +38,7 @@ def positions(db):
         return observed, selected, False
     conflict = db.execute(
         'SELECT 1 FROM batches WHERE (sequence=? OR snapshot=?) AND '
-        '(sequence IS NOT ? OR snapshot<>? OR fingerprint<>?) LIMIT 1',
+        '(sequence IS NULL OR sequence<>? OR snapshot<>? OR fingerprint<>?) LIMIT 1',
         (observed.sequence, observed.snapshot, *observed)).fetchone()
     if conflict:
         raise ValueError('conflicting historical publication')

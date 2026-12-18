@@ -38,8 +38,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
-DEFAULT_SONG_DIR = "/home/sigaer/git"
-from taiko_bot.offline.paths import root
+
+from taiko_bot.offline.paths import ESE, root
+
+DEFAULT_SONG_DIR = str(ESE)
 DEFAULT_OUTPUT_DIR = str(root() / "songs/analyze_result_raw")
 
 

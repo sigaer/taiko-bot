@@ -19,6 +19,7 @@ from .bot_binding_authority import normalize_bot_principal
 from .binding_snapshot import native_binding, read_selection
 from .bot_binding_mutation import _entry
 from .materialization import materialize_merged_bind_userdata, MergedBindError
+from . import account_selector
 from ...request_timing import measured, phase
 
 
@@ -46,9 +47,13 @@ class TinfoHostProvider:
     def _snapshot(self, actor, principal):
         self._remaining()
         actor, principal = normalize_bot_principal(actor), normalize_bot_principal(principal)
+        self._selection_error = None
         rows, virtual, observation = read_selection(self._connection_factory, principal)
         if not rows:
             raise TinfoDenied(404)
+        rows, virtual, self._selection_error = account_selector.selected_rows(
+            principal, rows, virtual
+        )
         selected = next((row for row in rows if row.current), rows[0])
         if actor != principal and not selected.visible:
             raise TinfoDenied()
@@ -80,6 +85,10 @@ class TinfoHostProvider:
     def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False, recommendation_command=False, held_recommendation=None):
         rows, entry, observation = self._snapshot(actor, principal)
         self._initial = (actor, principal, observation)
+        if getattr(self, "_selection_error", None):
+            raise MergedBindError(
+                self._selection_error if actor == principal else "查不到呢，可能不给看哦~"
+            )
         virtual = entry["current_slot"] == 0
         ids = tuple(entry["ids"]) if virtual else (entry["ids"][entry["current_index"]],)
         profile = entry["ids"][entry["current_index"]]
@@ -127,7 +136,7 @@ class TinfoHostProvider:
                 if virtual and (view.manifest is None or view.manifest.get("dependencyHash") != expected):
                     continue  # ExitStack releases all leases before preparation retries.
                 failure = None
-                raw = b""
+                current_digest = (view.current_only or {}).get("sha256", sha256(b"").hexdigest())
                 try:
                     with phase("data.current"):
                         # A held Bot sheet projects the current scores under its own
@@ -136,8 +145,8 @@ class TinfoHostProvider:
                                 and view.manifest and held_recommendation and held_recommendation(identity)):
                             current = None
                         else:
-                            if not recommendation_command or view.manifest is None:
-                                raw = view.current_raw()
+                            if store.repository is None and (not recommendation_command or view.manifest is None):
+                                current_digest = sha256(view.current_raw()).hexdigest()
                             current = view.decoded()
                     if summary_command:
                         from datetime import datetime
@@ -194,7 +203,7 @@ class TinfoHostProvider:
                         self.recommendation_observed_at = view.file_times('current')['mtime']
                 provenance = Provenance(
                     "native-publication" if publication else "native-legacy",
-                    _digest(publication) if publication else sha256(raw).hexdigest(),
+                    _digest(publication) if publication else current_digest,
                     None, expected, ids, profile)
                 if include_history or b30_command is not None or trend_command is not None:
                     from dataclasses import replace

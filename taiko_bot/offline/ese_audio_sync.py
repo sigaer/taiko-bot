@@ -4,6 +4,8 @@ from taiko_bot.offline.paths import root as _runtime_root
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
+from taiko_bot.offline.paths import ESE, ESE_REVISION
+from contextlib import contextmanager
 import argparse
 import sys
 from difflib import SequenceMatcher
@@ -42,8 +44,8 @@ except Exception:
     )
 
 SONG_DATA_PATH = Path(str(_runtime_root() / 'songs/song_data.json'))
-ESE_SYNC_REPO_PATH = Path("/home/sigaer/git/ESE_autosync")
-TJA2AUDIO_ROOT = Path("/home/sigaer/git/tja2audio")
+ESE_SYNC_REPO_PATH = ESE
+TJA2AUDIO_ROOT = Path(os.environ.get("TAIKO_TJA2AUDIO", "/home/sigaer/git/tja2audio"))
 TJA2AUDIO_MAIN = TJA2AUDIO_ROOT / "main.py"
 OSS_MIX_AUDIO_PREFIX = "oss://sigaer/mix"
 OSS_DRUM_AUDIO_PREFIX = "oss://sigaer/drum"
@@ -137,6 +139,8 @@ def _normalize_subprocess_output(value):
 
 
 def _run(cmd, cwd=None, check=True, timeout=COMMAND_TIMEOUT_SECONDS, env=None):
+    if cmd[0] == "ossutil" and os.environ.get("TAIKO_DAILY_OSS"):
+        cmd = [*cmd, "-c", os.environ["TAIKO_DAILY_OSS"]]
     cmd_text = " ".join(str(part) for part in cmd)
     try:
         result = subprocess.run(
@@ -375,35 +379,6 @@ def _inspect_git_repo(repo_path: Path):
     }
 
 
-def _backup_repo_path(repo_path: Path, reason: str):
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    safe_reason = str(reason or "backup").strip().replace(" ", "_")
-    safe_reason = "".join(ch for ch in safe_reason if ch.isalnum() or ch in {"_", "-"})
-    if not safe_reason:
-        safe_reason = "backup"
-    backup_path = repo_path.parent / f"{repo_path.name}_{safe_reason}_{timestamp}"
-    shutil.move(str(repo_path), str(backup_path))
-    return backup_path
-
-
-def _repair_managed_repo(repo_path: Path, dirty_status: str):
-    _run_repo_git(
-        ["git", "restore", "--source=HEAD", "--staged", "--worktree", "."],
-        repo_path,
-    )
-    _run_repo_git(["git", "clean", "-fd"], repo_path)
-    repaired = _inspect_git_repo(repo_path)
-    if repaired["status"]:
-        raise RuntimeError(
-            "自动镜像自修复后仍存在未提交修改:\n"
-            f"before:\n{dirty_status}\n\nafter:\n{repaired['status']}"
-        )
-    return (
-        "自动镜像存在未提交修改，已自动恢复并继续同步:\n"
-        f"{dirty_status}"
-    )
-
-
 def _ensure_sparse_checkout(repo_path: Path):
     desired_dirs = tuple(ESE_CATEGORY_DIRS)
     enabled_result = _run_repo_git(
@@ -493,69 +468,21 @@ def _update_managed_snapshot(repo_path: Path):
     return {"previous_revision": old, "backup_ref": backup_ref}
 
 
+@contextmanager
+def temporary_checkout():
+    """For maintenance that actually needs a writable Git tree."""
+    with tempfile.TemporaryDirectory(prefix="taiko-ese-") as work:
+        checkout = Path(work) / "repo"
+        _clone_ese_repo(checkout)
+        yield checkout
+
+
 def _ensure_ese_repo():
-    repo_notes = []
-    backup_path = None
-
-    if ESE_SYNC_REPO_PATH.exists():
-        cleanup_result = _cleanup_stale_repo_lock_files(
-            ESE_SYNC_REPO_PATH,
-            reason="preflight",
-        )
-        cleanup_note = _format_lock_cleanup_note(cleanup_result)
-        if cleanup_note:
-            repo_notes.append(cleanup_note)
-        rebuild_reason = ""
-        try:
-            repo_state = _inspect_git_repo(ESE_SYNC_REPO_PATH)
-            if _normalize_repo_url(repo_state["remote_url"]) != _normalize_repo_url(ESE_REPO_URL):
-                _run_repo_git(
-                    ["git", "remote", "set-url", "origin", ESE_REPO_URL],
-                    ESE_SYNC_REPO_PATH,
-                )
-                repo_notes.append(f"自动镜像远端已迁移到: {ESE_REPO_URL}")
-                repo_state = _inspect_git_repo(ESE_SYNC_REPO_PATH)
-            dirty_status = repo_state["status"]
-            if dirty_status:
-                try:
-                    repo_notes.append(_repair_managed_repo(ESE_SYNC_REPO_PATH, dirty_status))
-                except Exception as exc:
-                    rebuild_reason = "dirty"
-                    repo_notes.append(f"自动镜像自修复失败，已重建镜像并继续同步: {exc}")
-        except Exception as exc:
-            rebuild_reason = "invalid"
-            repo_notes.append(f"自动镜像无效，已重建镜像并继续同步: {exc}")
-        if rebuild_reason:
-            backup_path = _backup_repo_path(ESE_SYNC_REPO_PATH, rebuild_reason)
-
-    if not ESE_SYNC_REPO_PATH.exists():
-        _clone_ese_repo(ESE_SYNC_REPO_PATH)
-
-    sparse_updated = _ensure_sparse_checkout(ESE_SYNC_REPO_PATH)
-    if sparse_updated:
-        repo_notes.append("已刷新 ESE 自动镜像 sparse-checkout 目录配置")
-    recovered = _update_managed_snapshot(ESE_SYNC_REPO_PATH)
-    if recovered:
-        repo_notes.append(f"镜像历史无法快进，已跟随官方快照；旧版本保存在 {recovered['backup_ref']}")
-    if _ensure_sparse_checkout(ESE_SYNC_REPO_PATH):
-        repo_notes.append("拉取后已重新应用 ESE 自动镜像 sparse-checkout 目录配置")
-
-    revision = _run_repo_git(["git", "rev-parse", "HEAD"], ESE_SYNC_REPO_PATH).stdout.strip()
-    repo_info = {
-        "repo_path": str(ESE_SYNC_REPO_PATH),
-        "repo_url": ESE_REPO_URL,
-        "branch": ESE_BRANCH,
-        "revision": revision,
-        "categories": list(ESE_CATEGORY_DIRS),
-        "managed_mirror": True,
-    }
-    if recovered:
-        repo_info["history_recovery"] = recovered
-    if backup_path is not None:
-        repo_info["backup_repo_path"] = str(backup_path)
-    if repo_notes:
-        repo_info["notes"] = repo_notes
-    return repo_info
+    revision = ESE_REVISION.read_text().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", revision) or not ESE_SYNC_REPO_PATH.is_dir():
+        raise ValueError("DA2 ESE publication unavailable")
+    return {"repo_path": str(ESE_SYNC_REPO_PATH), "revision": revision,
+            "managed_mirror": False, "categories": list(ESE_CATEGORY_DIRS)}
 
 
 def _read_text_with_fallback(path: Path):
@@ -731,6 +658,8 @@ def _normalize_title(text):
 def _find_music_path(tja_dir: Path, wave_field: str | None):
     if wave_field:
         candidate = (tja_dir / wave_field).resolve()
+        if not candidate.is_relative_to(tja_dir.resolve()) or ".." in Path(wave_field).parts:
+            return None
         if candidate.is_file():
             return candidate
         # A declared source is authoritative. Picking another file here can
@@ -754,7 +683,15 @@ def _symlink_or_copy(src: Path, dst: Path):
 
 def _stage_song_inputs(tja_path: Path, wave_field: str | None, music_path: Path | None, stage_dir: Path):
     stage_tja = stage_dir / tja_path.name
-    _symlink_or_copy(tja_path, stage_tja)
+    # tja2audio reads the whole BPMCHANGE argument as a float. Exclude
+    # measure-number comments in its temporary input, preserving source bytes.
+    raw = tja_path.read_bytes()
+    clean = re.sub(rb"(?im)^(#BPMCHANGE[ \t]+[+-]?[0-9]+(?:\.[0-9]+)?)[ \t]*//[^\r\n]*", rb"\1", raw)
+    if raw == clean:
+        _symlink_or_copy(tja_path, stage_tja)
+    else:
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        stage_tja.write_bytes(clean)
     if music_path is None:
         return stage_tja
     _symlink_or_copy(music_path, stage_dir / music_path.name)
@@ -1365,6 +1302,12 @@ def _upload_outputs(side_prefix, local_files, dry_run):
     uploaded = []
     failed = []
     for target_name, local_path in sorted(local_files.items()):
+        if os.environ.get("TAIKO_DAILY_OSS") and side_prefix not in (
+                OSS_PURE_AUDIO_PREFIX, OSS_MIX_AUDIO_PREFIX, OSS_DRUM_AUDIO_PREFIX):
+            raise ValueError("unexpected audio destination")
+        if not re.fullmatch(
+                r"[1-9][0-9]*(?:_(?:EASY|NORMAL|HARD|ONI|EDIT)(?:_(?:普通|玄人|达人))?)?\.mp3", target_name):
+            raise ValueError("unexpected audio destination")
         oss_target = f"{side_prefix}/{target_name}"
         if dry_run:
             uploaded.append({"target": target_name, "oss_target": oss_target, "dry_run": True})
@@ -1409,6 +1352,11 @@ def _process_candidate(candidate, dry_run=False):
     with tempfile.TemporaryDirectory(prefix=f"ese_audio_{candidate['song']['id']}_") as tmpdir:
         tmpdir_path = Path(tmpdir)
         stage_dir = tmpdir_path / "input"
+        if candidate["wave_field"] and (Path(candidate["wave_field"]).is_absolute()
+                or ".." in Path(candidate["wave_field"]).parts):
+            item["failed"].append({"stage": "invalid_wave_path"})
+            item["success"] = False
+            return item
         _stage_song_inputs(
             candidate["tja_path"],
             candidate["wave_field"],
@@ -1559,7 +1507,8 @@ def _sync_priority(candidate):
     return -release_day, int(song["id"])
 
 
-def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False, include_other=False):
+def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False, include_other=False,
+                        *, repository=None, manifest_sink=None):
     report = {
         "generated_at": _now_text(),
         "mode": mode,
@@ -1584,7 +1533,7 @@ def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False,
         if not TJA2AUDIO_MAIN.exists():
             raise FileNotFoundError(f"tja2audio 不存在: {TJA2AUDIO_MAIN}")
 
-        report["repo"] = _ensure_ese_repo()
+        report["repo"] = _ensure_ese_repo() if repository is None else repository
         repo_path = Path(report["repo"]["repo_path"])
         mix_existing = _collect_existing_objects(OSS_MIX_AUDIO_PREFIX, object_kind="chart")
         drum_existing = _collect_existing_objects(OSS_DRUM_AUDIO_PREFIX, object_kind="chart")
@@ -1702,7 +1651,9 @@ def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False,
             mix_existing,
             source_revision=report["repo"].get("revision", ""),
         )
-        if not dry_run:
+        if manifest_sink is not None:
+            manifest_sink(branch_manifest)
+        elif not dry_run:
             write_branch_audio_manifest(branch_manifest)
         report["branch_audio_manifest"] = {
             "path": str(BRANCH_AUDIO_MANIFEST_PATH),
@@ -1742,7 +1693,8 @@ def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False,
         report["error"] = str(exc)
         report["success"] = False
 
-    _write_report(report)
+    if manifest_sink is None:
+        _write_report(report)
     return report
 
 

@@ -1,9 +1,8 @@
 """Owner-approved production numbers; each weekly budget freezes its own snapshot."""
 from dataclasses import asdict, dataclass
-from importlib.resources import files
-import json
+from .rule_config import read
 
-_RULES = json.loads(files(__package__).joinpath('continuous-rewards.v1.json').read_text(encoding='utf-8'))
+_RULES = read('continuous-rewards.v1.json')
 
 
 @dataclass(frozen=True)

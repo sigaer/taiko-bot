@@ -59,11 +59,13 @@ def _serialize_title_catalog(items: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     return {"titles": _deserialize_title_catalog({"titles": list(items)})}
 
 
-def fetch_title_catalog_items(*, config_path: Path = TITLE_API_CONFIG_PATH) -> List[Dict[str, Any]]:
+def fetch_title_catalog_items(*, config_path: Path = TITLE_API_CONFIG_PATH, token: str | None = None) -> List[Dict[str, Any]]:
     """Fetch every page; incomplete/unauthorized results never replace the file."""
     try:
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-        authorization = normalize_title_authorization(config.get("cookie") or "")
+        if token is None:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            token = config.get("cookie") or ""
+        authorization = normalize_title_authorization(token)
         if not authorization:
             raise ValueError("missing credential")
         rows: List[Dict[str, Any]] = []
@@ -149,6 +151,12 @@ def refresh_title_catalog_cache(*, config_path: Path = TITLE_API_CONFIG_PATH, ca
 
 
 def load_title_catalog_cache(*, cache_path: Path = TITLE_API_CACHE_PATH) -> List[Dict[str, Any]]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2 import catalog
+        items = _deserialize_title_catalog(catalog.read(cache_path))
+        if not items:
+            raise ValueError("Missing official titles")
+        return items
     try:
         payload = json.loads(cache_path.read_text(encoding="utf-8"))
         return _deserialize_title_catalog(payload) if isinstance(payload, dict) else []
@@ -157,6 +165,9 @@ def load_title_catalog_cache(*, cache_path: Path = TITLE_API_CACHE_PATH) -> List
 
 
 def _catalog_version() -> tuple:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2 import catalog
+        return catalog.run_id(), catalog.revision()
     try:
         stat = TITLE_API_CACHE_PATH.stat()
         return (stat.st_ino, stat.st_mtime_ns, stat.st_size)
@@ -169,8 +180,33 @@ def _load_catalog_generation(version: tuple) -> Tuple[Dict[str, Any], ...]:
     return tuple(load_title_catalog_cache(cache_path=TITLE_API_CACHE_PATH))
 
 
+def _check_official_titles():
+    import socket
+
+    global _next_refresh_attempt
+    endpoint = os.environ.get("TAIKO_TITLE_REFRESH_SOCKET")
+    if not endpoint:
+        return
+    with _refresh_lock:
+        now = time.monotonic()
+        if now < _next_refresh_attempt:
+            return
+        _next_refresh_attempt = now + TITLE_REFRESH_SECONDS
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+                conn.settimeout(29)
+                conn.connect(endpoint)
+                if conn.recv(2, socket.MSG_WAITALL) != b"ok":
+                    raise OSError("Title refresh unavailable")
+        except OSError:
+            _logger.warning("Using the last confirmed PG title catalog")
+
+
 def load_title_catalog_items() -> Tuple[Dict[str, Any], ...]:
     global _next_refresh_attempt
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        _check_official_titles()
+        return _load_catalog_generation(_catalog_version())
     with _refresh_lock:
         now = time.monotonic()
         version = _catalog_version()
@@ -204,10 +240,11 @@ def title_catalog_cache(function):
     @wraps(function)
     def wrapped(*args, **kwargs):
         nonlocal version
-        load_title_catalog_items()
-        current = _catalog_version()
+        # The cached tuple already belongs to one release. A relationship
+        # update can change title lookups even when the API list is identical.
+        current = load_title_catalog_items()
         with lock:
-            if current != version:
+            if current is not version:
                 cached.cache_clear()
                 version = current
             return cached(*args, **kwargs)

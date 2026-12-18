@@ -1,0 +1,13 @@
+[Unit]
+Description=Taiko knowledge plugin public catalog
+ConditionPathExists=/etc/taiko-da2/internal.env
+PartOf=taiko-da2-internal.target
+[Socket]
+ListenStream=/run/taiko-da2-makina-knowledge.sock
+SocketUser=openclaw
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes
+[Install]
+WantedBy=taiko-da2-internal.target

@@ -62,7 +62,7 @@ def enrich_resources(songs, charts, assignments, root, mapping, *, runtime_root=
                 report["audio"] += bool(safe_resource(current_root, song.get("audio_path")))
                 seen.add(sid)
                 continue
-            path = safe_resource(root, mapping.get(str(sid)) or mapping.get(sid))
+            path = safe_resource(root, mapping.get(sid))
             if path is None:
                 matches = []
                 for candidate in filenames.get(title_key(chart.get("tjaName")), []):
@@ -92,8 +92,8 @@ def enrich_resources(songs, charts, assignments, root, mapping, *, runtime_root=
             relative = path.relative_to(root).as_posix()
             if not song.get("tja_path"):
                 song["tja_path"] = relative
-            if not (mapping.get(str(sid)) or mapping.get(sid)):
-                mapping[str(sid)] = relative
+            if not mapping.get(sid):
+                mapping[sid] = relative
             wave = re.search(r"^\s*WAVE\s*:(.*)$", text, re.M | re.I)
             audio = safe_resource(root, str(path.parent.relative_to(root) / wave.group(1).strip())) if wave else None
             if not song.get("audio_path"):

@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import logging
 import re
+import os
+import traceback
 
 from uuid import uuid4
 
@@ -16,7 +19,22 @@ from ..update_comparison import capture_previous_userdata
 
 from .private_credentials import run_private_credentials
 
+from .completeness import IncompleteScores
 from .credentials import decrypt_password
+
+def log_hiroba_failure(operation, error):
+    """Report the failing code without exception text, arguments or frame locals."""
+    chain = []
+    # Provider errors can include login payloads and request URLs. Native
+    # exceptions hide their cause from the caller but retain it as context.
+    for _ in range(4):
+        frames = [f"{frame.f_code.co_name}:{line}" for frame, line in traceback.walk_tb(error.__traceback__)]
+        chain.append(f"{type(error).__name__} " + " > ".join(frames[-5:]))
+        error = error.__cause__ or error.__context__
+        if error is None:
+            break
+    logging.getLogger(__name__).warning("hiroba %s failed: %s", operation, " <- ".join(chain))
+
 
 class NativeHirobaUnavailable(RuntimeError):
     def __init__(self):
@@ -34,6 +52,7 @@ class NativeHirobaCredentialUnavailable(NativeHirobaUnavailable):
 class NativeHirobaBinding:
     taiko_ids: tuple[str, ...]
     entry: dict
+    sync_error: str = ""
 
 def _principal(value):
     if not isinstance(value, str) or value != value.strip():
@@ -77,6 +96,9 @@ def bind_native_hiroba(principal, email, password, *, target="", connection_fact
         identities = tuple(found["taikoIds"])
         if not identities:
             raise NativeHirobaDenied()
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.hiroba import bind
+            return bind(principal, identities, email, found["passwordEnc"])
         connection = connection_factory(); cursor = connection.cursor(); _gate(cursor, principal)
         connection.begin(); rows, virtual = _read(cursor, principal)
         if len(set(row.identity for row in rows) | set(identities)) > 128:
@@ -121,6 +143,10 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
         raise NativeHirobaDenied()
     connection = cursor = None
     try:
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.hiroba import synchronize
+            return synchronize(principal, identity, userdata_root, current_only, include_image,
+                               show_all, progress, sync, render)
         connection = connection_factory(); cursor = connection.cursor()
         rows, virtual = _read(cursor, principal, locked=False)
         expected = next((row for row in rows if row.identity == identity and row.source == "hiroba"), None)
@@ -142,10 +168,9 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
                     raise NativeHirobaDenied()
             store.authorize = prove; prove()
             previous = capture_previous_userdata(store) if include_image else None
-            # A public/profile binding is not authority to borrow another
-            # principal's global login. Preserve public synchronization there.
+            # The already verified card binding authorizes both Bot channels.
             email, password = None, None
-            if credentials and credentials[2] == principal:
+            if credentials:
                 try:
                     password = decrypt_password(credentials[1])
                 except Exception:
@@ -169,12 +194,15 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
                 except Exception:
                     image = None  # Existing product permits text-only success.
             prove(); connection.commit(); store._require_lock(write=True)
-            return {"ok": True, "message": "Hiroba 更新成功！", "image": image}
+            message = "Hiroba 更新成功！"
+            if include_image and image is None:
+                message += " 成绩变化图生成失败，请检查曲库和图片资源。"
+            return {"ok": True, "message": message, "image": image}
     except Exception as error:
         if connection is not None:
             try: connection.rollback()
             except Exception: pass
-        if isinstance(error, (NativeHirobaDenied, NativeHirobaCredentialUnavailable)):
+        if isinstance(error, (NativeHirobaDenied, NativeHirobaCredentialUnavailable, IncompleteScores)):
             raise
         raise NativeHirobaUnavailable() from None
     finally:

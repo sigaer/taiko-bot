@@ -7,6 +7,7 @@ Transport and delivery authorization remain on the event loop.
 """
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from threading import Event
 from taiko_application.score.cancellation import render_stop, check_cancelled
 from ..request_timing import phase
@@ -54,20 +55,25 @@ class RenderExecutor:
             raise RuntimeError('Render executor is shutting down')
         return slots, deadline
 
-    async def run(self, function, *, timeout=60):
+    async def run(self, function, *, timeout=60, inherit_context=False):
         with phase("render.queue"):
             slots, deadline = await self._reserve(timeout)
         loop = asyncio.get_running_loop()
         stop = Event()
-        def work():
+        context = copy_context() if inherit_context else None
+
+        def invoke():
             token = render_stop.set(stop)
             try:
                 check_cancelled()
                 return function()
             finally:
                 render_stop.reset(token)
+
         try:
-            future = loop.run_in_executor(self._pool, work)
+            future = (loop.run_in_executor(self._pool, context.run, invoke)
+                      if context is not None
+                      else loop.run_in_executor(self._pool, invoke))
         except BaseException:
             slots.release()
             self._admitted -= 1

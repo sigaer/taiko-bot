@@ -74,7 +74,7 @@ def _backfill(user, seed, store, view, files):
         for captured, name in files:
             if pending and pending.date() != captured.date():
                 flush(pending)
-            payload=json.loads(view.history_raw(name))
+            payload=view.document("history/"+name)
             meta=payload.get("_meta") or {}
             full=meta.get("full") or not meta and all(k in payload for k in ("songs","profile","achievement"))
             if full:

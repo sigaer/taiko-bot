@@ -17,6 +17,9 @@ PB_MODEL = 'pb-r3.3'
 
 
 def selected():
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.control import recommendation
+        return recommendation()[0]
     policy = os.environ.get('TAIKO_RECOMMENDATION_POLICY', LEGACY)
     if policy not in (LEGACY, R3):
         raise ValueError('unknown recommendation policy')

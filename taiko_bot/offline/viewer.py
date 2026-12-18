@@ -109,7 +109,7 @@ def generate_rating_trend_image(user_id, N=20, json_path='./songs/rating_structu
     from taiko_bot.runtime.player.center.trend_support.score_calculator import generate_rating_trend_image_with_status
     with score_read_view(_userdata_root(), str(user_id)) as view:
         snapshots = _reconstruct_user_snapshots(list(_history_snapshot_inputs(view)))
-        points = _build_daily_rating_points_from_view(user_id, N, json_path, max_days, _publication_store=view.store, snapshots=snapshots)
+        points = _build_daily_rating_points_from_view(user_id, N, json_path, max_days, _publication_store=view.store, snapshots=snapshots, persist_measurements=False)
         return generate_rating_trend_image_with_status(user_id, N, json_path, max_days, prepared_points=points, **kwargs)[1]
 
 

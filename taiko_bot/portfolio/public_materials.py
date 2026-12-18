@@ -18,6 +18,12 @@ _active = ContextVar('recommendation_public_materials', default=None)
 
 
 def file_stamp(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.stamp(path)
+    if catalog.run_id():
+        from da2 import compute
+        return compute.stamp(path)
     stat = Path(path).stat()
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
@@ -25,6 +31,9 @@ def file_stamp(path):
 @lru_cache(maxsize=64)
 def content_revision(path, stamp):
     """Hash once per file identity; gzip headers do not change parsed content."""
+    from da2.runtime import run_id
+    if run_id():
+        return 'sha256:' + stamp[2]
     hasher = sha256()
     try:
         with (gzip.open if path.suffix == '.gz' else open)(path, 'rb') as stream:
@@ -38,6 +47,9 @@ def content_revision(path, stamp):
 
 
 def revision(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return 'sha256:' + catalog.stamp(path)[2]
     return content_revision(path, file_stamp(path))
 
 
@@ -86,6 +98,12 @@ def load(kind, paths, reader):
 
 
 def read_json(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.read(path)
+    if catalog.run_id():
+        from da2 import compute
+        return load('json', (path,), lambda: compute.document(path))
     path = Path(path)
 
     def read():

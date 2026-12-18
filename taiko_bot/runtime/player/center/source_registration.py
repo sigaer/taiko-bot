@@ -2,6 +2,9 @@
 
 
 def ensure_registered(store, verify_authorization):
+    if store.repository is not None:
+        # An offline partition must be explicitly promoted. No legacy discovery.
+        return
     # Fast path never replaces an existing head, including deletion tombstones.
     with store.shared():
         if store.view() is not None:

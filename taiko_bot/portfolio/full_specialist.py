@@ -17,6 +17,8 @@ def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
             actual=judgements(charts[cid],row['notes'])
             if actual:
                 observed[cid]=actual
+    from .structure_index import StructureIndex
+    neighbors = StructureIndex(index, observed)
     evaluations={}
     ranks={}
     for axis,ids in pools.items():
@@ -40,7 +42,7 @@ def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
                 peers=None
                 transfer=None
                 if status=='similar':
-                    peers=references(cid,axis,charts,index,ratings,observed)
+                    peers=references(cid,axis,charts,index,ratings,observed,neighbors=neighbors)
                     row['reference']=peers
                     if not peers['eligible']:
                         reasons.append('独立相似谱数量或实绩支持不足')
@@ -82,7 +84,7 @@ def evaluate_pool(charts, index, ratings, pools, axes, history, ambiguous):
         for rank,cid in enumerate(ranks[axis],1):
             evaluations[cid][axis]['rank']=rank
     from .specialist_structural_fit import extend_without_constants
-    extra=extend_without_constants(charts,index,ratings,observed,ambiguous,history,evaluations,ranks)
+    extra=extend_without_constants(charts,index,ratings,observed,ambiguous,history,evaluations,ranks,neighbors=neighbors)
     if 'complex' in ranks:
         ranks['complex'] = rank_complex(ranks['complex'],evaluations,ratings,index,observed,axes['complex'])
     return evaluations,ranks,extra

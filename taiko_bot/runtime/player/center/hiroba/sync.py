@@ -13,16 +13,17 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from .client import HirobaClient, HirobaError, HirobaLoginCard, HirobaProfilePrivateError, HirobaSessionExpiredError, HirobaUpdateScoreError
+from .client import HirobaClient, HirobaError, HirobaLoginCard, HirobaOtpRequired, HirobaProfilePrivateError, HirobaSessionExpiredError, HirobaUpdateScoreError
 
 from .cooldown import acquire_hiroba_sync_slot, peek_hiroba_sync_cooldown, release_hiroba_sync_slot
 
+from .completeness import GENRES, IncompleteScores, chart_detail_html, check_detail, checked_list
 from .credentials import delete_hiroba_token
 
 from .normalize import build_userdata
 from .observation import after_commit, observation_start, parse_observed_detail
 
-from .parser import DEFAULT_HIROBA_SYNC_LEVELS, HirobaProfile, HirobaScoreDetail, enumerate_fetch_tasks, filter_song_refs_by_levels, merge_song_refs, parse_mypage_achievement, parse_profile, parse_score_detail, parse_score_list_page
+from .parser import DEFAULT_HIROBA_SYNC_LEVELS, HirobaProfile, HirobaScoreDetail, enumerate_fetch_tasks, filter_song_refs_by_levels, merge_song_refs, parse_mypage_achievement, parse_profile, parse_score_detail
 
 from .service import login_hiroba_service_client
 
@@ -111,38 +112,43 @@ def _build_thread_local_detail_client_factory(
 
     return _get_client
 
-def _fetch_score_detail_with_retry(
-    get_client: Callable[[bool], HirobaClient],
-    task: Tuple[str, int],
-    *,
-    request_delay: float,
-    fetch_kwargs: Optional[Dict[str, Any]] = None,
-    started_at: Optional[str],
-    max_attempts: int = 3,
-) -> Optional[tuple[HirobaScoreDetail, dict]]:
-    song_no, level = task
-    last_error: Optional[Exception] = None
-    effective_fetch_kwargs = dict(fetch_kwargs or {})
-    for attempt in range(1, max_attempts + 1):
+def _retry(read, attempts=3):
+    for attempt in range(attempts):
         try:
-            html = get_client(reset=attempt > 1).fetch_score_detail(
-                song_no,
-                level,
-                **effective_fetch_kwargs,
-            )
-            time.sleep(request_delay)
-            if started_at:
-                return parse_observed_detail(html, song_no, level, started_at)
-            detail = parse_score_detail(html, song_no, level)
-            return (detail, {}) if detail is not None else None
+            return read(attempt)
+        except (HirobaOtpRequired, HirobaProfilePrivateError):
+            raise
         except Exception as exc:
-            last_error = exc
-            if attempt >= max_attempts:
-                raise
-            time.sleep(min(0.4 * attempt, 1.2))
-    if last_error is not None:
-        raise last_error
-    return None
+            if attempt + 1 == attempts:
+                logger.warning("hiroba page incomplete: %s", type(exc).__name__)
+                raise IncompleteScores() from None
+            time.sleep(min(0.4 * (attempt + 1), 1.2))
+
+
+def _fetch_lists(fetch, request_delay):
+    pages = []
+    for genre in GENRES:
+        pages.append(_retry(lambda _, g=genre: checked_list(fetch(g), g)))
+        time.sleep(request_delay)
+    return pages
+
+
+def _fetch_score_detail_with_retry(
+    get_client, task, *, request_delay, started_at, fetch_kwargs=None, max_attempts=3,
+):
+    def read(attempt):
+        html = get_client(reset=attempt > 0).fetch_score_detail(*task, **(fetch_kwargs or {}))
+        time.sleep(request_delay)
+        html = chart_detail_html(html)
+        result = (parse_observed_detail(html, *task, started_at) if started_at
+                  else (parse_score_detail(html, *task), {}))
+        if result is None:
+            raise IncompleteScores()
+        check_detail(html, result[0], task)
+        return result
+
+    return _retry(read, max_attempts)
+
 
 def _login_hiroba_client(
     client: HirobaClient,
@@ -169,9 +175,17 @@ def _save_hiroba_userdata_from_pages(
     request_delay: float,
     progress: ProgressCallback,
     publication_store=None,
+    publish=None,
 ) -> str:
     level_label = _level_label(levels)
+    if len(genre_pages) != len(GENRES):
+        raise IncompleteScores()
     merged = merge_song_refs(genre_pages)
+    if detail_fetch_kwargs and detail_fetch_kwargs.get("other") and not merged and any(
+        any(achievement.get(field) or []) for field in ("ary_crown_count", "ary_score_rank_count")
+    ):
+        # All genres appear unplayed despite public evidence of played charts.
+        raise IncompleteScores()
     filtered = filter_song_refs_by_levels(merged, levels) if levels else merged
     tasks = enumerate_fetch_tasks(filtered, levels=levels)
     fallback_crowns = {
@@ -189,7 +203,7 @@ def _save_hiroba_userdata_from_pages(
     details: List[HirobaScoreDetail] = []
     if total == 0:
         userdata = build_userdata(profile, details, achievement)
-        save_userdata(taiko_no, userdata, source="hiroba", **({"publication_store": publication_store} if publication_store is not None else {}))
+        (publish or save_userdata)(taiko_no, userdata, source="hiroba", **({"publication_store": publication_store} if publication_store is not None else {}))
         _report(progress, "同步完成", force=True)
         return taiko_no
 
@@ -223,16 +237,9 @@ def _save_hiroba_userdata_from_pages(
             try:
                 observed = future.result()
             except Exception as exc:
-                song_no, level = futures[future]
-                logger.warning(
-                    "hiroba detail fetch failed for taiko_no=%s song_no=%s level=%s: %s",
-                    taiko_no,
-                    song_no,
-                    level,
-                    exc,
-                )
+                logger.warning("hiroba detail fetch failed: %s", type(exc).__name__)
                 continue
-            if observed is not None:
+            if observed is not None and (observed[0].song_no, observed[0].level) == futures[future]:
                 detail, observation = observed
                 observations[int(detail.song_no), detail.level] = observation
                 fallback_crown = fallback_crowns.get((detail.song_no, detail.level))
@@ -240,12 +247,14 @@ def _save_hiroba_userdata_from_pages(
                     detail.crown = fallback_crown
                 details.append(detail)
 
+    if len(details) != total or {(item.song_no, item.level) for item in details} != set(tasks):
+        raise IncompleteScores()
     userdata = build_userdata(profile, details, achievement)
     options = {"publication_store": publication_store} if publication_store is not None else {}
     state_root = os.getenv("TAIKO_MAKINA_STATE")
     if started_at and state_root:
         options["on_commit"] = after_commit(state_root, taiko_no, userdata, observations)
-    save_userdata(taiko_no, userdata, source="hiroba", **options)
+    (publish or save_userdata)(taiko_no, userdata, source="hiroba", **options)
     _report(progress, "同步完成", force=True)
     return taiko_no
 
@@ -260,6 +269,7 @@ def sync_hiroba_userdata(
     request_delay: float = 0.15,
     progress: ProgressCallback = None,
     publication_store=None,
+    publish=None,
 ) -> str:
     requested_taiko_no = str(taiko_no or "").strip()
     if requested_taiko_no:
@@ -268,7 +278,7 @@ def sync_hiroba_userdata(
             raise HirobaError(cooldown_msg)
 
     sync_levels = resolve_hiroba_sync_levels(levels)
-    if taiko_no and not token:
+    if taiko_no and not token and "TAIKO_DA2_RUN_ID" not in os.environ:
         delete_hiroba_token(taiko_no)
     cached_token = token
     client = HirobaClient(token=cached_token)
@@ -304,7 +314,7 @@ def sync_hiroba_userdata(
         except HirobaUpdateScoreError as error:
             if error.result != "701":
                 raise
-            if requested_taiko_no:
+            if requested_taiko_no and "TAIKO_DA2_RUN_ID" not in os.environ:
                 delete_hiroba_token(requested_taiko_no)
             _relogin("检测到 Hiroba 同步状态异常(701)，正在重新登录后重试...")
             client.update_score()
@@ -335,17 +345,13 @@ def sync_hiroba_userdata(
     if cooldown_msg:
         raise HirobaError(cooldown_msg)
     try:
-        genre_pages = []
-        for genre in range(1, 9):
-            genre_pages.append(
-                parse_score_list_page(
-                    _run_with_relogin(
-                        lambda genre=genre: client.fetch_score_list(genre),
-                        reason="读取成绩列表时发现 Hiroba 登录态已失效，正在重新登录...",
-                    )
-                )
+        def fetch(genre):
+            return _run_with_relogin(
+                lambda: client.fetch_score_list(genre),
+                reason="读取成绩列表时发现 Hiroba 登录态已失效，正在重新登录...",
             )
-            time.sleep(request_delay)
+
+        genre_pages = _fetch_lists(fetch, request_delay)
 
         detail_token = str(client.token or "").strip()
         if not detail_token:
@@ -365,7 +371,7 @@ def sync_hiroba_userdata(
             max_workers=max_workers,
             request_delay=request_delay,
             progress=progress,
-            publication_store=publication_store,
+            publication_store=publication_store, publish=publish,
         )
     except Exception:
         release_hiroba_sync_slot(taiko_no)
@@ -379,6 +385,7 @@ def sync_public_hiroba_userdata(
     request_delay: float = 0.15,
     progress: ProgressCallback = None,
     publication_store=None,
+    publish=None,
 ) -> str:
     requested_taiko_no = str(taiko_no or "").strip()
     if not requested_taiko_no:
@@ -394,6 +401,8 @@ def sync_public_hiroba_userdata(
     started_at = observation_start() if os.getenv("TAIKO_MAKINA_STATE") else None
     profile_html = client.fetch_public_profile(requested_taiko_no)
     profile = parse_profile(profile_html)
+    if profile.taiko_no != requested_taiko_no:
+        raise HirobaError("Hiroba public profile does not match the requested card")
     achievement = parse_mypage_achievement(profile_html)
     taiko_no = profile.taiko_no
 
@@ -401,12 +410,7 @@ def sync_public_hiroba_userdata(
     if cooldown_msg:
         raise HirobaError(cooldown_msg)
     try:
-        genre_pages = []
-        for genre in range(1, 9):
-            genre_pages.append(
-                parse_score_list_page(client.fetch_public_score_list(taiko_no, genre))
-            )
-            time.sleep(request_delay)
+        genre_pages = _fetch_lists(lambda genre: client.fetch_public_score_list(taiko_no, genre), request_delay)
 
         detail_token = str(client.token or "").strip()
         if not detail_token:
@@ -429,7 +433,7 @@ def sync_public_hiroba_userdata(
             max_workers=max_workers,
             request_delay=request_delay,
             progress=progress,
-            publication_store=publication_store,
+            publication_store=publication_store, publish=publish,
         )
     except Exception:
         release_hiroba_sync_slot(taiko_no)
@@ -445,19 +449,24 @@ def sync_bound_hiroba_userdata(
     request_delay: float = 0.15,
     progress: ProgressCallback = None,
     publication_store=None,
+    publish=None,
+    on_otp: Optional[Callable[[], None]] = None,
 ) -> str:
     if email and password:
         _report(progress, "检测到已保存 Hiroba 凭据，优先使用凭据登录同步完整成绩...", force=True)
-        return sync_hiroba_userdata(
-            email,
-            password,
-            taiko_no=taiko_no,
-            levels=levels,
-            max_workers=max_workers,
-            request_delay=request_delay,
-            progress=progress,
-            publication_store=publication_store,
-        )
+        try:
+            return sync_hiroba_userdata(
+                email, password, taiko_no=taiko_no, levels=levels, max_workers=max_workers,
+                request_delay=request_delay, progress=progress,
+                publication_store=publication_store, publish=publish,
+            )
+        except HirobaOtpRequired:
+            # Start a separate service session. Never forward a personal
+            # challenge, password or cookie to the public reader.
+            logger.warning("hiroba personal login requires OTP, requesting public scores")
+            if on_otp:
+                on_otp()
+            _report(progress, "个人登录需要本人验证，正在读取公开成绩。", force=True)
     try:
         return sync_public_hiroba_userdata(
             taiko_no,
@@ -465,7 +474,7 @@ def sync_bound_hiroba_userdata(
             max_workers=max_workers,
             request_delay=request_delay,
             progress=progress,
-            publication_store=publication_store,
+            publication_store=publication_store, publish=publish,
         )
     except HirobaProfilePrivateError as error:
         raise HirobaError(

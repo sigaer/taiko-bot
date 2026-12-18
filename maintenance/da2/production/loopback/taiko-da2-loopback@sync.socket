@@ -1,0 +1,8 @@
+[Unit]
+Description=Viewer sync destination list (local HTTP)
+ConditionPathExists=/etc/taiko-da2/internal.env
+PartOf=taiko-da2-internal.target
+[Socket]
+ListenStream=127.0.0.1:3102
+[Install]
+WantedBy=taiko-da2-internal.target

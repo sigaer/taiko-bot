@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from taiko_bot.offline.paths import ESE
 import signal
 import subprocess
 import shutil
@@ -166,7 +167,7 @@ def main():
     from .paths import root as runtime_root
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=runtime_root())
-    parser.add_argument('--ese-root', type=Path, default=Path('/home/sigaer/git/ESE_autosync'))
+    parser.add_argument('--ese-root', type=Path, default=ESE)
     parser.add_argument('--limit', type=int, default=0)
     args = parser.parse_args()
     catalog = json.loads((args.root / 'songs/song_data.json').read_text(encoding='utf-8'))

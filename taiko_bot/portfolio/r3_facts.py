@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from .crown import FIELDS, _count
 from .outcomes import SCORE_FIELDS, row_chart_id, source_time
 
-VERSION = 'publication-facts-r3.1'
+VERSION = 'publication-facts-r3.2'
 ICONS = {'played': 0, 'silver': 1, 'gold': 2, 'dondaful': 3, 'donderfull': 3}
 
 
@@ -44,7 +44,7 @@ def record(raw, source):
                 values[k] = None
         if values['stage_cnt'] == 0:
             values['stage_cnt'] = None
-    elif source != 'wahlap':
+    elif source not in ('wahlap', 'merged-bind'):
         # Imports have no reliable native attempt/crown counters or source clocks.
         for field in ('stage_cnt', *FIELDS.values()):
             values[field] = None
@@ -70,9 +70,21 @@ def project(current, player, at):
     accounts = {str(meta[k]) for k in ('source_account','sourceAccount') if meta.get(k)}
     if accounts and accounts != {str(player)}:
         raise ValueError('different Publication account')
-    if any(meta.get(k, []) != [] for k in ('merge_topology','mergeTopology','member_ids')):
-        raise ValueError('ambiguous Publication source')
     source = meta.get('source')
+    topology = meta.get('merge_topology', [])
+    # Only the canonical u0 read model carries a member list. Its own PB,
+    # counters and crowns can guide practice, never proof of a dated play.
+    if source == 'merged-bind' or str(player).startswith('u0_'):
+        if not (source == 'merged-bind' and str(player).startswith('u0_')
+                and meta.get('full') is True and isinstance(topology, list)
+                and 2 <= len(topology) <= 128 and all(
+                    isinstance(s, str) and s.isascii() and s.isdecimal() and len(s) <= 25
+                    for s in topology) and len(set(topology)) == len(topology)):
+            raise ValueError('invalid merged Publication')
+    elif topology != []:
+        raise ValueError('ambiguous Publication source')
+    if any(meta.get(k, []) != [] for k in ('mergeTopology', 'member_ids')):
+        raise ValueError('ambiguous Publication source')
     seen, conflicts, reasons = {}, set(), Counter()
     for raw in rows:
         cid = row_chart_id(raw)

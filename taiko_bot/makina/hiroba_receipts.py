@@ -17,7 +17,7 @@ def _scope(root, player, manifest):
             or not re.fullmatch('[a-f0-9]{32}', str(manifest.get('commitId')))):
         return None
     root = Path(root)
-    if not root.is_absolute() or root != root.resolve():
+    if 'TAIKO_DA2_RUN_ID' not in os.environ and (not root.is_absolute() or root != root.resolve()):
         return None
     content = manifest['files']['current']['sha256']
     if not re.fullmatch('[a-f0-9]{64}', content):
@@ -83,6 +83,10 @@ def write_proofs(root, player, manifest, rows, proofs):
     payload = json.dumps(dict(header=header, charts=entries), separators=(',', ':')).encode()
     if len(payload) > _MAX_BYTES:
         return
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.growth import write_proof
+        write_proof(player, manifest['commitId'], payload)
+        return
     if not _private_path(path, root, create=True):
         return
     fd, temp = tempfile.mkstemp(dir=path.parent, prefix='.capture-')
@@ -109,17 +113,21 @@ def read_proofs(root, player, manifest, current, raw_chart_ids):
         if scope is None:
             return {}
         path, header = scope
-        if not _private_path(path, root, create=False):
-            return {}
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, 'rb') as stream:
-            info = os.fstat(fd)
-            if info.st_mode & 0o077 or not stat.S_ISREG(info.st_mode):
+        if 'TAIKO_DA2_RUN_ID' in os.environ:
+            from da2.growth import read_proof
+            saved = read_proof(player, manifest['commitId']) or {}
+        else:
+            if not _private_path(path, root, create=False):
                 return {}
-            data = stream.read(_MAX_BYTES + 1)
-        if len(data) > _MAX_BYTES:
-            return {}
-        saved = json.loads(data)
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as stream:
+                info = os.fstat(fd)
+                if info.st_mode & 0o077 or not stat.S_ISREG(info.st_mode):
+                    return {}
+                data = stream.read(_MAX_BYTES + 1)
+            if len(data) > _MAX_BYTES:
+                return {}
+            saved = json.loads(data)
         if saved['header'] != header or not isinstance(saved['charts'], dict):
             return {}
         result = {}

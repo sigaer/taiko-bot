@@ -8,7 +8,8 @@ from typing import Any, Dict, FrozenSet, Optional
 from nonebot.adapters import Event
 from taiko_bot.settings import get_settings
 
-DEFAULT_WHITELIST_PATH = get_settings().storage_dir / "config" / "bot_group_whitelist.json"
+DEFAULT_WHITELIST_PATH = (None if 'TAIKO_DA2_RUN_ID' in os.environ else
+                          get_settings().storage_dir / "config" / "bot_group_whitelist.json")
 _CACHE_TTL = 5.0
 
 _cache_lock = threading.Lock()
@@ -29,7 +30,7 @@ def _resolve_whitelist_path() -> Path:
             return Path(str(config_path))
     except Exception:
         pass
-    return DEFAULT_WHITELIST_PATH
+    return DEFAULT_WHITELIST_PATH or get_settings().storage_dir / "config" / "bot_group_whitelist.json"
 
 
 def _normalize_bot_id(bot_id: Any) -> str:
@@ -63,6 +64,9 @@ def _parse_whitelist_payload(payload: Any) -> Dict[str, FrozenSet[str]]:
 def load_whitelist() -> Dict[str, FrozenSet[str]]:
     global _cached_mtime, _cached_loaded_at, _cached_whitelist
 
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.control_switch import whitelist
+        return whitelist()
     path = _resolve_whitelist_path()
     now = time.monotonic()
     try:

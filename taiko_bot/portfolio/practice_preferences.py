@@ -3,6 +3,7 @@ from contextlib import closing
 from itertools import groupby
 from pathlib import Path
 import sqlite3
+import os
 
 from taiko_bot.makina.adaptive import CONFIG
 from taiko_bot.makina.plan_state import settings
@@ -15,13 +16,18 @@ def saved(root, player):
     """Read without creating a DB, migrating it or initializing a player's growth."""
     if not root:
         return dict(DEFAULT)
-    path = Path(root) / 'growth.sqlite3'
-    if not path.exists():
-        return dict(DEFAULT)
-    with closing(sqlite3.connect(path.absolute().as_uri() + '?mode=ro', uri=True)) as db:
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='practice_preferences'").fetchone():
+    if os.getenv('TAIKO_DA2_RUN_ID') is not None:
+        from taiko_bot.makina.ledger import Ledger
+        with Ledger(Path(root) / 'growth.sqlite3').snapshot() as db:
+            focus, intensity = settings(db, player)
+    else:
+        path = Path(root) / 'growth.sqlite3'
+        if not path.exists():
             return dict(DEFAULT)
-        focus, intensity = settings(db, player)
+        with closing(sqlite3.connect(path.absolute().as_uri() + '?mode=ro', uri=True)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='practice_preferences'").fetchone():
+                return dict(DEFAULT)
+            focus, intensity = settings(db, player)
     if focus not in CONFIG['focus'] or intensity not in CONFIG['intensities']:
         raise ValueError('invalid saved practice preferences')
     return dict(focus=focus, intensity=intensity)

@@ -9,9 +9,93 @@ from taiko_application.private_input import thaw
 from . import entry
 
 PROFILE = entry.profile()
+_metric = import_module(f'.{PROFILE}.display_support.metric', __package__)
+_MY_DON_COMMAND = re.compile(r'^我的小咚(?:\s+(?P<args>.*))?$')
+_TCLOUD_COMMAND = re.compile(r'^(?:tcloud|太鼓词云|词云)(?:\s+(?P<args>.*))?$', re.I)
+_METRIC_PREFIX = r'^(太鼓|我的)\s*'
+
+
+def _account_selector():
+    from .center import account_selector
+    return account_selector
+
+
+def _take_account_argument(args):
+    if PROFILE != 'center':
+        return None, args
+    return _account_selector().take_account_argument(args)
+
+
+def parse_my_don_text(text):
+    match = _MY_DON_COMMAND.fullmatch(str(text or '').strip())
+    if match is None:
+        return False, None
+    slot, rest = _take_account_argument(match.group('args') or '')
+    if rest.strip():
+        return False, None
+    return True, slot
+
+
+def parse_tcloud_text(text):
+    text = str(text or '').strip()
+    if text.startswith('/'):
+        text = text[1:].lstrip()
+    match = _TCLOUD_COMMAND.fullmatch(text)
+    if match is None:
+        return False, None
+    slot, rest = _take_account_argument(match.group('args') or '')
+    if rest.strip():
+        return False, None
+    return True, slot
+
+
+METRIC_QUERY_PATTERN = _metric.SONG_METRIC_QUERY_PATTERN
+if PROFILE == 'center' and METRIC_QUERY_PATTERN.startswith(_METRIC_PREFIX):
+    METRIC_QUERY_PATTERN = (
+        r'^(太鼓|我的)(?:\s+[uU](?:0|[1-9]\d*))?\s*'
+        + METRIC_QUERY_PATTERN[len(_METRIC_PREFIX):]
+    )
+
+
+def parse_song_metric_text(text):
+    text = str(text or '').strip()
+    if PROFILE != 'center':
+        return None, text
+    match = re.match(_METRIC_PREFIX, text, re.I)
+    if match is None:
+        return None, text
+    slot, rest = _account_selector().take_account_argument(text[match.end():])
+    if slot is None:
+        return None, text
+    cleaned = match.group(1) + ' ' + rest.strip()
+    if re.fullmatch(_metric.SONG_METRIC_QUERY_PATTERN, cleaned, re.I) is None:
+        return None, text
+    return slot, cleaned
+
+
+def _record_account_selection(event, kind):
+    if PROFILE != 'center':
+        return
+    text = entry.helpers.extract_plain_text(event)
+    if kind == 'my_don':
+        valid, slot = parse_my_don_text(text)
+        cleaned = '我的小咚'
+    elif kind == 'tcloud':
+        valid, slot = parse_tcloud_text(text)
+        cleaned = 'tcloud'
+    else:
+        slot, cleaned = parse_song_metric_text(text)
+        valid = slot is not None
+    if not valid or slot is None:
+        return
+    selector = _account_selector()
+    selector.set_slot(event, slot)
+    if kind == 'song_metric_query':
+        selector.set_cleaned_text(event, cleaned)
+
 
 async def don_eligible(event: Event):
-    return entry.helpers.extract_plain_text(event).strip() == '我的小咚'
+    return parse_my_don_text(entry.helpers.extract_plain_text(event))[0]
 
 my_don = (on_message(rule=entry.feature_on('taiko') & Rule(don_eligible)) if PROFILE=='center'
           else on_fullmatch('我的小咚',rule=entry.feature_on('taiko')))
@@ -63,6 +147,7 @@ def render(private, options, error=None, *, kind="my_don", text=""):
 
 async def handle(matcher,event,kind="my_don"):
     if kind=="tcloud" and external_bot(event):return
+    _record_account_selection(event, kind)
     actor=entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event))
     principal,_=entry.helpers._resolve_requested_identity_key(event)
     provider=entry.create_provider()
@@ -122,14 +207,11 @@ def external_bot(event):
 
 async def cloud_eligible(event: Event):
     if external_bot(event):return False
-    text=entry.helpers.extract_plain_text(event).strip()
-    if text.startswith('/'):text=text[1:].lstrip()
-    return re.fullmatch(r'(?:tcloud|太鼓词云|词云)\s*',text,re.I) is not None
+    return parse_tcloud_text(entry.helpers.extract_plain_text(event))[0]
 
 
 # Parsing constants are public-only and import no player data providers.
-_metric=import_module(f'.{PROFILE}.display_support.metric',__package__)
-song_metric_query=on_regex(_metric.SONG_METRIC_QUERY_PATTERN,flags=re.I,rule=entry.feature_on('taiko'))
+song_metric_query=on_regex(METRIC_QUERY_PATTERN,flags=re.I,rule=entry.feature_on('taiko'))
 tcloud=on_message(rule=entry.feature_on('taiko') & Rule(cloud_eligible),block=False)
 tcloud._sakura_patterns = (re.compile(r'^(?:tcloud|太鼓词云|词云)\s*$', re.I),)
 

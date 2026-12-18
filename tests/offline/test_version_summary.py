@@ -941,6 +941,15 @@ def test_userdata_storage_writes_source_and_content_metadata(tmp_path: Path, mon
 
     monkeypatch.setenv("TAIKO_USERDATA_DIR", str(tmp_path / "userdata"))
     monkeypatch.setattr(userdata_storage, "TAIKO_SONG_DIR", str(tmp_path / "userdata"))
+    from taiko_bot.runtime.player.center import taikob_v2, taikob_v2_data
+
+    # Saving the document also captures the daily ability measurement.
+    snapshot = taikob_v2_data.parse_v2_dataset_csv(
+        "id,title,difficulty,totalNotes,sub_constant_1,main_constant,sub_constant_2,"
+        "stamina,handspeed,burst,complex,rhythm\n"
+        "1,Sample,oni,200,9.1,10.2,11.3,8.1,8.2,8.3,8.4,8.5\n"
+    )
+    monkeypatch.setattr(taikob_v2, "load_v2_snapshot", lambda: snapshot)
     monkeypatch.setattr(userdata_storage, "_load_locked_song_keys", lambda _user_id: set())
     userdata_storage.save_userdata("42", _payload(None, [_song(1, stage=1, updated_at="2026-01-01 10:00:00")]), source="wahlap")
     userdata_storage.save_userdata("42", _payload(None, [_song(1, stage=2, updated_at="2026-01-02 10:00:00")]), source="wahlap")

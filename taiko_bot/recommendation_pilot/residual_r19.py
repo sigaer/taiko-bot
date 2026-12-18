@@ -56,6 +56,7 @@ class ResidualCalibration:
         self.scale = scales(self.fit, GENERAL_FEATURES)
         self.fit_index = NeighborIndex(self.fit, self.scale)
         errors = {mode: [] for mode in ('identity', 'global', 'local-12', 'local-24', 'local-48')}
+        self.fit_index.prime(self.select, 48)
         for row in self.select:
             # Selection and fit families are disjoint. All local modes use the same ordering.
             neighbors = self.fit_index.nearest_rows(row, 48)
@@ -74,6 +75,8 @@ class ResidualCalibration:
         self.errors = []
         self.audited_rows = []
         self.residuals_by_chart = {}
+        if self.mode.startswith('local-'):
+            self.fit_index.prime(self.audit, int(self.mode.split('-')[1]))
         for row in self.audit:
             bias = self.bias(row)
             if bias is not None:
@@ -86,6 +89,7 @@ class ResidualCalibration:
         # OOD boundary is learned from distances of genuinely separate audit families.
         distances = []
         self.error_index = NeighborIndex(self.errors, self.scale)
+        self.error_index.prime(self.errors, 5)
         for row in self.errors:
             near = self.error_index.nearest_rows(row, 5)
             if len(near) >= 5:
@@ -110,8 +114,12 @@ class ResidualCalibration:
             source='inner grouped OOF only; no external validation/final holdout labels',
             notSuccessProbability=True)
 
-    def apply(self, target):
-        near = self.error_index.nearest(target, 24)
+    def apply(self, target, *, explain=True):
+        if explain:
+            near = self.error_index.nearest(target, 24)
+        else:
+            # R3 consumes the two identities for residuals, then discards matches.
+            near = [(d, r, None) for d, r in self.error_index.nearest_rows(target, 24)]
         families = len(near)
         base = dict(status='unknown', familyCount=families, selectedMode=self.mode,
             correctedPB=None, interval=None, medianAbsoluteNormalizedError=None,

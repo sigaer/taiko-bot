@@ -100,8 +100,12 @@ def peek_hiroba_sync_cooldown(taiko_no: str) -> Optional[str]:
     if not taiko_no:
         return None
     now = datetime.now()
-    with _lock:
-        last_sync_timestamp = _load_cooldowns().get(taiko_no)
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score import hiroba_cooldown
+        last_sync_timestamp = hiroba_cooldown(taiko_no, "peek")
+    else:
+        with _lock:
+            last_sync_timestamp = _load_cooldowns().get(taiko_no)
     if last_sync_timestamp is None:
         return None
     if now >= _next_available_time(last_sync_timestamp):
@@ -113,6 +117,10 @@ def acquire_hiroba_sync_slot(taiko_no: str) -> Optional[str]:
     if not taiko_no:
         return None
     now = datetime.now()
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score import hiroba_cooldown
+        previous = hiroba_cooldown(taiko_no, "acquire", seconds=int(HIROBA_SYNC_COOLDOWN.total_seconds()))
+        return None if previous is None else _format_cooldown_message(taiko_no, now, previous)
     with _lock:
         data = _load_cooldowns()
         last_sync_timestamp = data.get(taiko_no)
@@ -132,6 +140,10 @@ def acquire_hiroba_sync_slot(taiko_no: str) -> Optional[str]:
 def release_hiroba_sync_slot(taiko_no: str) -> None:
     taiko_no = str(taiko_no or "").strip()
     if not taiko_no:
+        return
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score import hiroba_cooldown
+        hiroba_cooldown(taiko_no, "release")
         return
     with _lock:
         data = _load_cooldowns()

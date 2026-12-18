@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import re
+import os
 class BotBindingMutationUnavailable(RuntimeError):
     def __init__(self):
         super().__init__("绑定服务暂不可用，请稍后重试。")
@@ -84,7 +85,12 @@ def principal_lock_name(principal):
     value = json.dumps(principal, ensure_ascii=False, separators=(",", ":"))
     return "taiko-bind-" + hashlib.sha256(value.encode("utf-8")).hexdigest()[:52]
 
-def _state(cursor, principal, virtual):
+def _state(cursor, principal, virtual, *, postgres):
+    if postgres:
+        cursor.execute("""INSERT INTO taiko_bind_identity_state(identity_key,current_virtual)
+            VALUES (%s,%s) ON CONFLICT(run_id,identity_key) DO UPDATE
+            SET current_virtual=EXCLUDED.current_virtual,updated_at=now()""", (principal, int(virtual)))
+        return
     cursor.execute("""INSERT INTO taiko_bind_identity_state(identity_key,current_virtual)
         VALUES (%s,%s) ON DUPLICATE KEY UPDATE current_virtual=VALUES(current_virtual)""", (principal, int(virtual)))
 
@@ -108,9 +114,11 @@ def resolve_remove_target(entry, target):
         raise ValueError("当前未绑定该鼓众广场ID。")
     raise ValueError("参数错误，请使用 删除绑定 / 删除绑定 u2 / 删除绑定 123456 这类形式。")
 
-def _apply(cursor, principal, rows, virtual, action, value, source, force_last):
+def _apply(cursor, principal, rows, virtual, action, value, source, force_last, *, postgres=False):
     predicate = "qq=%s AND CAST(qq AS BINARY)=CAST(%s AS BINARY)"
     params = (principal, principal)
+    if postgres:
+        predicate, params = "qq=%s", (principal,)
     target_id, first, added, matched = "", False, False, 0
     if action == "upsert":
         existing = next((row for row in rows if row.identity == value), None)
@@ -128,7 +136,7 @@ def _apply(cursor, principal, rows, virtual, action, value, source, force_last):
             cursor.execute("UPDATE bind SET source=%s WHERE row_id=%s", (source, existing.row_id))
         cursor.execute("UPDATE bind SET is_current=0 WHERE " + predicate, params)
         cursor.execute("UPDATE bind SET is_current=1 WHERE " + predicate + " AND id=%s", params+(value,))
-        _state(cursor, principal, False)
+        _state(cursor, principal, False, postgres=postgres)
     elif action == "switch":
         if not rows:
             raise BotBindingMutationRejected("empty")
@@ -145,7 +153,7 @@ def _apply(cursor, principal, rows, virtual, action, value, source, force_last):
             target_id = row.identity
             cursor.execute("UPDATE bind SET is_current=0 WHERE " + predicate, params)
             cursor.execute("UPDATE bind SET is_current=1 WHERE row_id=%s", (row.row_id,))
-        _state(cursor, principal, value == 0)
+        _state(cursor, principal, value == 0, postgres=postgres)
     elif action == "remove":
         if not rows:
             raise BotBindingMutationRejected("empty")
@@ -161,9 +169,8 @@ def _apply(cursor, principal, rows, virtual, action, value, source, force_last):
         if removed.source == "hiroba":
             # Same transaction; a foreign/legacy owner is preserved. Never
             # delete somebody else's global Source credential by public ID.
-            cursor.execute("""DELETE FROM web_hiroba_credentials WHERE taiko_no=%s
-                AND configured_by_qq=%s AND CAST(configured_by_qq AS BINARY)=CAST(%s AS BINARY)""",
-                (target_id, principal, principal))
+            cursor.execute("DELETE FROM web_hiroba_credentials WHERE taiko_no=%s AND "
+                           + predicate.replace("qq", "configured_by_qq"), (target_id,)+params)
         cursor.execute("DELETE FROM bind WHERE row_id=%s", (removed.row_id,))
         remaining = [row for row in rows if row.row_id != removed.row_id]
         if remaining:
@@ -175,9 +182,9 @@ def _apply(cursor, principal, rows, virtual, action, value, source, force_last):
             for slot, row in enumerate(remaining, 1):
                 cursor.execute("UPDATE bind SET slot_index=%s,is_current=%s WHERE row_id=%s",
                                (slot, int(row.row_id == selected.row_id), row.row_id))
-            _state(cursor, principal, virtual and len(remaining) >= 2)
+            _state(cursor, principal, virtual and len(remaining) >= 2, postgres=postgres)
         else:
-            cursor.execute("DELETE FROM taiko_bind_identity_state WHERE identity_key=%s AND CAST(identity_key AS BINARY)=CAST(%s AS BINARY)", params)
+            cursor.execute("DELETE FROM taiko_bind_identity_state WHERE " + predicate.replace("qq", "identity_key"), params)
     else:
         matched = len(rows)
         if rows:
@@ -208,6 +215,9 @@ def mutate_bot_binding(principal, action, *, value=None, source=None, force_last
     name = principal_lock_name(principal)
     acquired = False
     try:
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.runtime_score_binding import mutate
+            return mutate(principal, action, value, source, force_last)
         connection = connection_factory()
         cursor = connection.cursor()
         cursor.execute("SELECT GET_LOCK(%s,5)", (name,))

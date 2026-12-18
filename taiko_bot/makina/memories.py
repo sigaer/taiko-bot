@@ -155,8 +155,8 @@ def reconcile(conn, player, counts, rules, *, new_evidence=False):
         elif new_evidence and key in PRACTICE_GOALS:
             # Late settlement can locate an earlier play or make its order ambiguous.
             conn.execute("""UPDATE growth_memory SET occurred_at=?,chart=? WHERE player=? AND kind=?
-                AND (occurred_at IS NOT ? OR chart<>?)""",
-                (moment.at, moment.chart, player, key, moment.at, moment.chart))
+                AND (occurred_at<>? OR (occurred_at IS NULL)<>? OR chart<>?)""",
+                (moment.at, moment.chart, player, key, moment.at, moment.at is None, moment.chart))
     return added
 
 

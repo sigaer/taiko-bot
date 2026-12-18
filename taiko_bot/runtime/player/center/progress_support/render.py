@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 
+from taiko_bot import progress_data
 import json
 
 import os
@@ -33,8 +34,6 @@ PROGRESS_BG_PATH = BASE / "assets" / "templates" / "progress_bg.png"
 
 DEFAULT_PROGRESS_FONT_PATH = str(BASE / "assets" / "fonts" / "DDFont.ttf")
 
-with open(PATH_SONG_DATA, "r", encoding="utf-8") as f:
-    _song_data = json.load(f)
 
 
 def _crown_icon_path(assets_base: Path, entry: Dict[str, Any]) -> str | None:
@@ -126,13 +125,10 @@ def _truncate_to_width(
 def _load_note_count_map() -> Dict[Tuple[int, int], int]:
     cache = getattr(_load_note_count_map, "_cache", None)
     mapping: Dict[Tuple[int, int], int] = {}
-    if not PATH_RATING_STRUCT.exists():
-        return mapping
-    mtime_ns = PATH_RATING_STRUCT.stat().st_mtime_ns
+    mtime_ns = (progress_data.stamp(PATH_RATING_STRUCT), progress_data.stamp(PATH_SONG_DATA))
     if cache and cache.get("mtime_ns") == mtime_ns:
         return cache["mapping"]
-    with PATH_RATING_STRUCT.open("r", encoding="utf-8") as f:
-        payload = json.load(f)
+    payload = progress_data.load(PATH_RATING_STRUCT)
     songs = payload.get("songs", {})
     items = songs.values() if isinstance(songs, dict) else songs
     for item in items:
@@ -149,7 +145,7 @@ def _load_note_count_map() -> Dict[Tuple[int, int], int]:
         key = (song_id, level)
         if combo > mapping.get(key, 0):
             mapping[key] = combo
-    for song in _song_data:
+    for song in progress_data.load(PATH_SONG_DATA):
         try:
             song_id = int(song.get("id"))
         except Exception:
@@ -1124,7 +1120,7 @@ def render_progress_image_bytes_by_list(
     _ = (font_size, line_gap, padding, width)
     assets_base_path = Path(assets_base)
     PATH_PROGRESS_LIST = BASE / "songs" / "music_donda_list.json"
-    if not PATH_PROGRESS_LIST.exists():
+    if progress_data.stamp(PATH_PROGRESS_LIST) is None:
         return _render_simple_notice(
             f"未找到进度列表文件：{PATH_PROGRESS_LIST}",
             1060,
@@ -1135,8 +1131,7 @@ def render_progress_image_bytes_by_list(
             (28, 32, 36),
         )
 
-    with open(PATH_PROGRESS_LIST, "r", encoding="utf-8") as f:
-        prog_map = json.load(f)
+    prog_map = progress_data.load(PATH_PROGRESS_LIST)
 
     if progress_name not in prog_map:
         return _render_simple_notice(

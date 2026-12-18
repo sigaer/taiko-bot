@@ -118,8 +118,10 @@ def _normalize_bearer_token(token: str) -> str:
 
 
 def _resolve_token_binding(cursor, token_hash: str, *, lock: bool = False) -> Dict[str, Any]:
+    scope = " AND run_id=current_setting('taiko.run_id')::uuid" if "TAIKO_DA2_RUN_ID" in os.environ else ""
     cursor.execute(
-        "SELECT id, taiko_id FROM public_score_tokens WHERE token_hash=%s LIMIT 1" + (" FOR UPDATE" if lock else ""),
+        "SELECT id, taiko_id FROM public_score_tokens WHERE token_hash=%s" + scope + " LIMIT 1"
+        + (" FOR UPDATE" if lock else ""),
         (token_hash,),
     )
     row = cursor.fetchone()
@@ -239,6 +241,14 @@ def _refresh_public_token_userdata(
 def fetch_latest_userdata_by_token(token: str) -> Dict[str, Any]:
     normalized = _normalize_bearer_token(token)
     token_hash = _hash_token(normalized)
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score_binding import fetch
+        try:
+            return fetch(token_hash)
+        except PublicScoreTokenError:
+            raise
+        except Exception:
+            raise PublicScoreTokenError(503, "score_unavailable", "成绩服务暂时不可用，请稍后重试。") from None
     db = None
     try:
         ensure_public_score_token_table()

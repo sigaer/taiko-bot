@@ -105,8 +105,13 @@ SHELF_STATUS_UP = 0
 SHELF_STATUS_DOWN = 1
 SHELF_STATUS_OTHER = 2
 OTHER_SONG_ID_START = 100000
-DAILY_UPDATE_HOUR = 9
-DAILY_UPDATE_MINUTE = 42
+# The systemd catalog worker imports pure merge helpers. It neither runs the
+# standalone scheduler nor has permission to load control settings.
+if "TAIKO_DA2_RUN_ID" in os.environ and os.getenv("TAIKO_DA2_SERVICE") != "worker":
+    from da2.control import schedule
+    DAILY_UPDATE_HOUR, DAILY_UPDATE_MINUTE, DAILY_UPDATE_ZONE, _ = schedule()
+else:
+    DAILY_UPDATE_HOUR, DAILY_UPDATE_MINUTE, DAILY_UPDATE_ZONE = 9, 42, "Asia/Shanghai"
 SCHEDULE_JOB_TAG = "taiko_song_daily_update"
 
 # 配置日志（可选）
@@ -1119,6 +1124,10 @@ def _load_score_confirmed_rating_levels():
     if not isinstance(payload, list):
         return {}
 
+    return confirmed_rating_levels(payload)
+
+
+def confirmed_rating_levels(payload):
     confirmed_by_id = {}
     for row in payload:
         if not isinstance(row, dict):
@@ -1193,6 +1202,17 @@ def sync_rating_structured_with_song_data(song_data):
         return
 
     payload = json.load(open(RATING_STRUCTURED_WITH_IDS_PATH, "r", encoding="utf-8"))
+    refresh_rating_entries(song_data, payload, _load_score_confirmed_rating_levels())
+    from .ourtaiko_catalog import atomic_json
+    atomic_json(RATING_STRUCTURED_WITH_IDS_PATH, payload)
+
+    from .catalog_publication import sync_public_mirror
+    if sync_public_mirror(RATING_STRUCTURED_WITH_IDS_PATH, OSS_RATING_STRUCTURED_WITH_IDS_PATH):
+        print(f"[RATING][OSS] 已同步: {RATING_STRUCTURED_WITH_IDS_PATH}")
+
+
+def refresh_rating_entries(song_data, payload, score_confirmed_levels_by_id):
+    """Refresh entries against the provided song snapshot. Publication is separate."""
     rating_songs = payload.get("songs")
     if not isinstance(rating_songs, dict):
         raise ValueError("rating_structured_with_ids.json 的 songs 字段不是 dict")
@@ -1205,7 +1225,6 @@ def sync_rating_structured_with_song_data(song_data):
         print(f"[RATING] 已按 song_data 刷新本地谱面信息: {local_meta_refreshed}")
 
     pair_to_key = _build_existing_rating_pair_index(rating_songs)
-    score_confirmed_levels_by_id = _load_score_confirmed_rating_levels()
     target_pairs = _collect_rating_target_pairs(
         song_data, score_confirmed_levels_by_id=score_confirmed_levels_by_id
     )
@@ -1317,19 +1336,12 @@ def sync_rating_structured_with_song_data(song_data):
         print(f"[RATING] 远程刷新后再次校正本地谱面信息: {local_meta_refreshed}")
 
     payload["songs"] = rating_songs
-    from .ourtaiko_catalog import atomic_json
-    atomic_json(RATING_STRUCTURED_WITH_IDS_PATH, payload)
-
     print(
-        f"[RATING] 已写回本地: {RATING_STRUCTURED_WITH_IDS_PATH}, "
+        f"[RATING] 已更新内存曲库, "
         f"filled_id={filled_id_count}, refreshed={refreshed}, added={created}, "
         f"renamed={renamed}, preserved_not_found={preserved_not_found}, "
         f"preserved_stale_local={preserved_stale_local}, failed={failed}"
     )
-
-    from .catalog_publication import sync_public_mirror
-    if sync_public_mirror(RATING_STRUCTURED_WITH_IDS_PATH, OSS_RATING_STRUCTURED_WITH_IDS_PATH):
-        print(f"[RATING][OSS] 已同步: {RATING_STRUCTURED_WITH_IDS_PATH}")
 
 
 def _score_title_base(text):
@@ -1968,10 +1980,6 @@ def _build_existing_song_score_index(rows):
 
 
 def sync_song_score_with_wiki(song_data):
-    proxies = _optional_proxy_dict()
-    if proxies:
-        print(f"[SCORE] 使用代理请求 wikiwiki: {proxies.get('http')}")
-
     existing_rows = []
     if SCORE_PATH.exists():
         try:
@@ -1980,6 +1988,17 @@ def sync_song_score_with_wiki(song_data):
                 existing_rows = payload
         except Exception:
             existing_rows = []
+
+    merged_rows = refresh_score_rows(song_data, existing_rows)
+    with open(SCORE_PATH, "w", encoding="utf-8") as f:
+        json.dump(merged_rows, f, ensure_ascii=False, indent=2)
+    return merged_rows
+
+
+def refresh_score_rows(song_data, existing_rows):
+    proxies = _optional_proxy_dict()
+    if proxies:
+        print(f"[SCORE] 使用代理请求 wikiwiki: {proxies.get('http')}")
 
     existing_index = _build_existing_song_score_index(existing_rows)
     song_index = _build_song_score_song_index(song_data)
@@ -2099,8 +2118,6 @@ def sync_song_score_with_wiki(song_data):
     merged_rows = deduplicate_scoreline_rows(merged_rows, song_data)
     deduplicated = before_deduplicate - len(merged_rows)
     merged_rows.sort(key=lambda item: (_score_title_base(item.get("title")), _safe_int(item.get("level"), 4)))
-    with open(SCORE_PATH, "w", encoding="utf-8") as f:
-        json.dump(merged_rows, f, ensure_ascii=False, indent=2)
     print(
         f"[SCORE] 已按 wikiwiki 刷新: {SCORE_PATH}, "
         f"parsed={len(parsed_rows)}, resolved={resolved}, "
@@ -2111,38 +2128,13 @@ def sync_song_score_with_wiki(song_data):
     return merged_rows
 
 
-def sync_song_data_with_taiko_database(*, wahlap_snapshot):
-    # Refresh before matching: a newly added course must be usable in this run.
-    from .ese_audio_sync import _ensure_ese_repo
-    try:
-        _ensure_ese_repo()
-    except Exception:
-        logger.exception("ESE 更新失败，使用现有资源并报告未解决谱面")
-    wiki_evidence = {}
-    database_data = _load_optional_wiki_database(evidence=wiki_evidence)
-
-    filtered_database = []
-    for song in database_data:
-        song_no = song.get("songNo")
-        if isinstance(song_no, str) and song_no.isdigit():
-            filtered_database.append(song)
-    fumen_result = download_missing_fumen_images(filtered_database)
-    sync_fumens_to_oss(fumen_result.get("downloaded_files", []))
-
+def merge_wiki_songs(old_data, database_data, filtered_database, raw_data):
+    """Enrich a supplied working catalog without opening any runtime store."""
     other_db_songs = _extract_other_db_songs(database_data)
     other_db_by_songno = {
         str(song.get("songNo")): song for song in other_db_songs
     }
 
-    old_data = json.load(open(SONG_DATA_PATH, "r", encoding="utf-8"))
-    previous_roll_fields_by_id = {
-        song.get("id"): {
-            field: song.get(field)
-            for field in ROLL_METADATA_FIELDS
-        }
-        for song in old_data
-        if isinstance(song, dict) and song.get("id") is not None
-    }
     old_main_songs = []
     old_other_songs = []
     for song in old_data:
@@ -2169,20 +2161,12 @@ def sync_song_data_with_taiko_database(*, wahlap_snapshot):
         status = song.get("shelf_status")
         if status == SHELF_STATUS_DOWN or status == "已下架":
             previous_down_shelf_ids.add(song.get("id"))
-    raw_shelf_status_by_id = {}
-    raw_snapshot_loaded = False
-    if SONG_DATA_RAW_PATH.exists():
-        try:
-            raw_data = json.load(open(SONG_DATA_RAW_PATH, "r", encoding="utf-8"))
-            raw_shelf_status_by_id = {
-                song.get("id"): song.get("shelf_status")
-                for song in raw_data
-                if isinstance(song, dict) and isinstance(song.get("id"), int)
-            }
-            raw_snapshot_loaded = True
-        except Exception:
-            raw_shelf_status_by_id = {}
-            raw_snapshot_loaded = False
+    raw_snapshot_loaded = raw_data is not None
+    raw_shelf_status_by_id = {
+        song.get("id"): song.get("shelf_status")
+        for song in raw_data or ()
+        if isinstance(song, dict) and isinstance(song.get("id"), int)
+    }
     merged = []
 
     for song in old_main_songs:
@@ -2295,6 +2279,35 @@ def sync_song_data_with_taiko_database(*, wahlap_snapshot):
         max_other_id += 1
         merged.append(_build_other_song(db_song, max_other_id))
 
+    return merged, other_db_songs
+
+
+def sync_song_data_with_taiko_database(*, wahlap_snapshot):
+    wiki_evidence = {}
+    database_data = _load_optional_wiki_database(evidence=wiki_evidence)
+
+    filtered_database = []
+    for song in database_data:
+        song_no = song.get("songNo")
+        if isinstance(song_no, str) and song_no.isdigit():
+            filtered_database.append(song)
+    fumen_result = download_missing_fumen_images(filtered_database)
+    sync_fumens_to_oss(fumen_result.get("downloaded_files", []))
+
+    old_data = json.load(open(SONG_DATA_PATH, "r", encoding="utf-8"))
+    previous_roll_fields_by_id = {
+        song.get("id"): {
+            field: song.get(field)
+            for field in ROLL_METADATA_FIELDS
+        }
+        for song in old_data
+        if isinstance(song, dict) and song.get("id") is not None
+    }
+    try:
+        raw_data = json.loads(SONG_DATA_RAW_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw_data = None
+    merged, other_db_songs = merge_wiki_songs(old_data, database_data, filtered_database, raw_data)
     if other_db_songs:
         other_id_by_songno = {
             str(song.get("songNo")): int(song.get("id"))
@@ -2532,7 +2545,7 @@ def _scheduled_update_job():
 scheduler = BlockingScheduler()
 scheduler.add_job(
     _scheduled_update_job,
-    CronTrigger(hour=DAILY_UPDATE_HOUR, minute=DAILY_UPDATE_MINUTE, timezone="Asia/Shanghai"),
+    CronTrigger(hour=DAILY_UPDATE_HOUR, minute=DAILY_UPDATE_MINUTE, timezone=DAILY_UPDATE_ZONE),
     id=SCHEDULE_JOB_TAG,
 )
 

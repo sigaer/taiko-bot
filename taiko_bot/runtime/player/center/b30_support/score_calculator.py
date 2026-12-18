@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from taiko_bot.runtime.paths import root
+
 
 from sakura_taiko_core.rating.v1 import build_const_table, aggregate_topN_value, compute_dim_topN_means
 
@@ -13,7 +15,6 @@ import json
 
 import math
 
-import os
 
 from pathlib import Path
 
@@ -21,20 +22,8 @@ from typing import Dict, List, Any, Tuple
 
 from io import BytesIO
 
-if os.environ.get("TAIKO_COMPUTE_ONLY") != "1":
-    import matplotlib.pyplot as plt
-    import numpy as np
-    import pandas as pd
-    from matplotlib import font_manager
-    from matplotlib.transforms import offset_copy
-
-from .duplicate_versions import build_duplicate_song_groups, duplicate_identity_key
-
-PAIR_ID_GROUPS = build_duplicate_song_groups()
-
-PAIR_ID_MAP = {
-    song_id: idx for idx, pair in enumerate(PAIR_ID_GROUPS) for song_id in pair
-}
+from .duplicate_versions import _group_cache
+from sakura_taiko_core.chart.identity import duplicate_identity_key
 
 TREND_DIM_COLUMNS = ["大歌力", "体力", "高速处理", "精度力", "节奏处理", "复合处理"]
 
@@ -105,6 +94,10 @@ def plot_radar_from_values(
     dim_values: {'大歌力': x1, '体力': x2, ...}  每个维度已经是最终要画的值（比如各自 topN 的均值）
     返回 (fig, ax)
     """
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib import font_manager
+
     # 固定顺序，保持和你表格一致
     categories = ["大歌力", "体力", "高速处理", "精度力", "节奏处理", "复合处理"]
     values = [dim_values[c] for c in categories]
@@ -163,10 +156,13 @@ def plot_radar_from_values(
     return fig, ax
 
 def get_topN_by_rating(results: List[RatingResult], N: int = 20) -> pd.DataFrame:
+    import pandas as pd
     if N > 0:
+        _, by_id, by_title = _group_cache()
         deduped: Dict[Tuple[str, int, int], RatingResult] = {}
         for result in results:
-            identity = duplicate_identity_key(int(result.song_id), int(result.level))
+            identity = duplicate_identity_key(int(result.song_id), int(result.level),
+                                              groups_by_id=by_id, groups_by_title=by_title)
             current = deduped.get(identity)
             if current is None or float(result.AI_rating) > float(current.AI_rating):
                 deduped[identity] = result
@@ -206,8 +202,11 @@ def generate_top_N_image(
       仍然是 AI_rating 的 topN（如需改成别的也很容易）
     返回：PNG 字节流
     """
+    import matplotlib.pyplot as plt
+    from matplotlib import font_manager
+
     if not font_path:
-        font_path = "/usr/share/fonts/msyhbd.ttc"
+        font_path = str(root() / "assets/fonts/DDFont.ttf")
     # 1. 六维各自 topN 均值
     dim_means = compute_dim_topN_means(results, N)
 

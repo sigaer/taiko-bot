@@ -1,5 +1,6 @@
 """Center principal capability proof around the shared native SQL transaction."""
 import re
+import os
 import json
 from .bot_qq_migration import (
     issue_qq_migration_code,migrate_qq_bindings,QqMigrationDenied,QqMigrationAuthorityError,
@@ -57,7 +58,8 @@ def _payload(principal,data,cursor):
     for row in rows:
         display=row.identity
         if row.source=='manual':
-            cursor.execute('SELECT nickname FROM taiko_manual_accounts WHERE taiko_id=%s LIMIT 1',(row.identity,))
+            schema = 'identity.' if os.getenv('TAIKO_DA2_RUN_ID') else ''
+            cursor.execute(f'SELECT nickname FROM {schema}taiko_manual_accounts WHERE taiko_id=%s LIMIT 1',(row.identity,))
             account=cursor.fetchone()
             if account is None or not isinstance(account[0],str) or not 0<len(account[0])<=64:_deny()
             display=account[0]
@@ -79,6 +81,20 @@ def run_viewer_qq_migration(request, *, connection_factory):
             or (request['grant']['kind']!='developer' and (not isinstance(request['grant'].get('tuple'),list) or len(request['grant']['tuple'])!=(5 if request['grant']['kind']=='owner' else 10)))):
         raise SourceAuthorityError(400,'invalid_request')
     actor=validate_source_actor(request.get('actor'));grant=request['grant'];principal=request['principal'];captured=[None]
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.proxy_bindings import qq
+        from .viewer_source_authority import proxy_actor
+
+        account = proxy_actor(actor, grant)
+        if grant['kind'] == 'owner':
+            row = grant['tuple']
+            if (row[1] != actor['userId'] or principal != 'onebot_v11:' + str(row[2])
+                    or row[3] != 'active' or not row[4] or grant.get('target') is not None):
+                _deny()
+            account['qqBindingId'] = str(row[0])
+        body = dict(action=request['action'], principal=principal, qq=request.get('qq'), code=request.get('code', ''))
+        return dict(operationId=request['operationId'], payload=qq(account, body))
+
     def authorize(cursor,data):
         require_qq_migration_authority(cursor,actor,grant,principal,data)
         if data and principal in data:captured[0]=_payload(principal,data[principal],cursor)

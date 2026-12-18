@@ -171,7 +171,7 @@ def has_full_snapshot(user_history_dir: Path) -> bool:
 def _has_full_in_view(view):
     for name in sorted(view.history_names()):
         try:
-            snapshot = json.loads(view.history_raw(name).decode("utf-8"))
+            snapshot = view.document("history/" + name)
         except (ValueError, UnicodeError):
             continue
         if not isinstance(snapshot, dict):
@@ -186,7 +186,7 @@ def _has_full_in_view(view):
 
 def _previous_in_view(view):
     try:
-        return json.loads(view.current_raw().decode("utf-8"))
+        return view.document()
     except FileNotFoundError:
         if view.manifest is not None and "current" in view.manifest["files"]:
             raise PublicationError("Canonical current is unavailable") from None
@@ -263,7 +263,7 @@ def read_local_userdata(userid: str, *, publication_store=None) -> LocalUserdata
                 raise PublicationError("Canonical current is unavailable") from None
             raise RequestError("userdata_not_found", HTTPStatus.NOT_FOUND) from None
         try:
-            parsed = json.loads(raw_buffer.decode("utf-8"))
+            parsed = view.document() if view.store.repository is not None else json.loads(raw_buffer.decode("utf-8"))
         except (ValueError, UnicodeError):
             if view.manifest is not None:
                 raise PublicationError("Canonical current is invalid") from None
@@ -371,6 +371,8 @@ def read_response_payload(response: requests.Response) -> dict[str, Any]:
 def forward_compressed_payload(
     target: SyncTarget, userid: str, compressed_buffer: bytes
 ) -> dict[str, Any]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RequestError("unverified_dispatch_target")
     response = HTTP.post(
         target.endpoint,
         headers={
@@ -395,21 +397,30 @@ def forward_compressed_payload(
     }
 
 
-def dispatch_to_target(target: SyncTarget, userdata: LocalUserdata, *, publication_store=None) -> dict[str, Any]:
+def local_result(target: SyncTarget, userdata: LocalUserdata) -> dict[str, Any]:
+    """Describe the committed snapshot without creating a second history row."""
     songs = userdata.parsed.get("songs", [])
     song_count = len(songs) if isinstance(songs, list) else 0
+    return {
+        "targetId": target.id,
+        "label": target.label,
+        "ok": True,
+        "statusCode": HTTPStatus.OK,
+        "message": f"{target.label} 已刷新 userdata 与历史快照",
+        "receivedBytes": len(userdata.compressed_buffer),
+        "decompressedBytes": len(userdata.raw_buffer),
+        "songCount": song_count,
+    }
+
+
+def dispatch_to_target(target: SyncTarget, userdata: LocalUserdata, *, publication_store=None) -> dict[str, Any]:
+    if "TAIKO_DA2_RUN_ID" in os.environ and (
+        target.kind != "local" or target.endpoint or get_target_map().get(target.id) != target
+    ):
+        raise RequestError("unverified_dispatch_target")
     if target.kind == "local":
         write_local_snapshot(userdata.userid, userdata.parsed, **({"publication_store": publication_store} if publication_store is not None else {}))
-        return {
-            "targetId": target.id,
-            "label": target.label,
-            "ok": True,
-            "statusCode": HTTPStatus.OK,
-            "message": f"{target.label} 已刷新 userdata 与历史快照",
-            "receivedBytes": len(userdata.compressed_buffer),
-            "decompressedBytes": len(userdata.raw_buffer),
-            "songCount": song_count,
-        }
+        return local_result(target, userdata)
     return forward_compressed_payload(target, userdata.userid, userdata.compressed_buffer)
 
 

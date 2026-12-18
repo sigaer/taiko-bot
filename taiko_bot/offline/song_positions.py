@@ -107,7 +107,7 @@ def publish_index(path, payload):
     return len(blob)
 
 
-def refresh_positions(live_rows, *, output_path=None, official_pages=None):
+def position_snapshot(live_rows, *, official_pages=None):
     if not isinstance(live_rows, list) or not 500 <= len({row.get('id') for row in live_rows if isinstance(row, dict)}) < 3000:
         raise ValueError('National listing incomplete; positions not published')
     if official_pages is None:
@@ -119,6 +119,12 @@ def refresh_positions(live_rows, *, output_path=None, official_pages=None):
     total = {sid for category in categories.values() for key in ('ordered', 'pending') for sid in category[key]}
     if len(matched) < .8 * len(total):
         raise ValueError('Reference matching coverage dropped; positions not published')
+    return payload, total, matched
+
+
+def refresh_positions(live_rows, *, output_path=None, official_pages=None):
+    payload, total, matched = position_snapshot(live_rows, official_pages=official_pages)
+    categories = payload['categories']
     path = output_path or root() / 'songs' / INDEX_NAME
     size = publish_index(Path(path), payload)
     return {'songs': len(total), 'matched': len(matched),

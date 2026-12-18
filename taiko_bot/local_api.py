@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
+import os
 import re
 from typing import Any, Dict
 
@@ -37,8 +38,10 @@ def _private_caller_settings(request: Request, settings):
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    ensure_storage_layout(settings)
-    ensure_schema()
+    offline = "TAIKO_DA2_RUN_ID" in os.environ
+    if not offline:
+        ensure_storage_layout(settings)
+        ensure_schema()
 
     app = FastAPI(title="taiko-bot local data api")
 
@@ -75,10 +78,14 @@ def create_app() -> FastAPI:
 
     @app.get("/v1/runtime/draw-guess")
     async def get_draw_guess() -> Dict[str, Any]:
+        if offline:
+            raise HTTPException(status_code=503, detail="隔离环境未接入客户端猜图记录。")
         return read_draw_guess_db(settings)
 
     @app.put("/v1/runtime/draw-guess")
     async def put_draw_guess(payload: JsonPayload) -> Dict[str, Any]:
+        if offline:
+            raise HTTPException(status_code=503, detail="隔离环境未接入客户端猜图记录。")
         write_draw_guess_db(payload.payload, settings)
         return {"ok": True}
 

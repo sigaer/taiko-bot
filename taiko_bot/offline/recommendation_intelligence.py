@@ -62,7 +62,8 @@ def build_ordinary_recommendation_intelligence(
 ) -> Dict[str, Any]:
     rows = compute_recommendations_for_user(
         int(user_id),
-        best_key=basis,
+        # The public V1 basis and the internal SongStats field use different names.
+        best_key="daigouryoku" if basis == "big_song" else basis,
         limit=max(1, min(50, int(limit))),
         json_path=json_path,
     )

@@ -46,6 +46,12 @@ def upload_cover(cover_path: Path):
                     temp.unlink(missing_ok=True)
     except Exception:
         return False, '缩略图生成失败，请联系管理员'
+    config = []
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        directory = os.getenv("CREDENTIALS_DIRECTORY")
+        if not directory or not (Path(directory) / "taiko-cover-oss").is_file():
+            return False, 'OSS 上传凭据不可用，请联系管理员'
+        config = ['-c', str(Path(directory) / "taiko-cover-oss")]
     failed = []
     for path, key, media in [(cover_path, cover_path.name, 'image/png')] + [
         (cover_path.parent / 'thumb' / str(size) / (cover_path.stem + '.webp'),
@@ -53,7 +59,7 @@ def upload_cover(cover_path: Path):
     ]:
         try:
             subprocess.run(['ossutil', 'cp', '-f', str(path), 'oss://sigaer/cover/' + key,
-                            '--meta', 'Content-Type:' + media + '#Cache-Control:public, max-age=300'],
+                            '--meta', 'Content-Type:' + media + '#Cache-Control:public, max-age=300', *config],
                            check=True, capture_output=True, timeout=40)
         except Exception as error:
             reason = _upload_failure_reason(error)

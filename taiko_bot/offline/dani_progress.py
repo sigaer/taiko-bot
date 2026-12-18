@@ -48,13 +48,15 @@ def _load_grade_payload(version: str) -> Dict[str, Any]:
     version = str(version or CURRENT_DANI_VERSION)
     version_config_path = VERSION_CONFIG_PATHS.get(version)
     if version_config_path:
-        payload = json.loads(version_config_path.read_text(encoding="utf-8"))
+        from taiko_bot.progress_data import load
+        payload = load(version_config_path)
         return {
             "year": str(payload.get("year") or version),
             "grades": payload.get("grades") or [],
         }
 
-    history_payload = json.loads(HISTORY_CONFIG_PATH.read_text(encoding="utf-8"))
+    from taiko_bot.progress_data import load
+    history_payload = load(HISTORY_CONFIG_PATH)
     versions = history_payload.get("versions") or {}
     version_payload = versions.get(version)
     if not isinstance(version_payload, dict):

@@ -24,16 +24,32 @@ class RhythmProfile:
                 result.append(dict(row, features=dict(row['features'], **structure['features']),
                     adjustedResidual=adjusted, groups=structure['groups']))
             return result
+        if calibration.mode.startswith('local-'):
+            calibration.fit_index.prime(calibration.fit, int(calibration.mode.split('-')[1]))
         self.train = observed((row, None) for row in calibration.fit)
         self.audit = observed(calibration.audited_rows)
         self.scale = scales(self.train, GENERAL_FEATURES+RHYTHM_FEATURES)
         self.train_index = NeighborIndex(self.train, self.scale)
         self.audit_index = NeighborIndex(self.audit, self.scale)
+        self.train_index.prime(self.audit, 5)
         radii = []
         for row in self.audit:
             near = self.train_index.nearest_rows(row, 5)
             if len(near) >= 5: radii.append(near[4][0])
         self.radius = quantile(radii, .9)
+
+    def prime(self, targets):
+        self.calibration.error_index.prime(targets, 24)
+        if self.calibration.mode.startswith('local-'):
+            self.calibration.fit_index.prime(targets, int(self.calibration.mode.split('-')[1]))
+        if self.radius is not None:
+            items = []
+            for target in targets:
+                structure = self.rhythm.get(target['canonicalChartId'], {})
+                if structure.get('eligibleForProfile') and structure.get('features'):
+                    items.append(dict(target, features=dict(target['features'], **structure['features'])))
+            self.train_index.prime(items, 24)
+            self.audit_index.prime(items, 24)
 
     def profile(self):
         groups = {}
@@ -64,18 +80,20 @@ class RhythmProfile:
             trainHoldoutAgreement=(state != 'Unknown'), normalizedAdjustment=adjustment,
             interpretation='Negative residual means model overprediction; not proof of an intrinsic player weakness')
 
-    def match(self, target):
+    def match(self, target, *, explain=True):
         structure = self.rhythm.get(target['canonicalChartId'], {})
         if not structure.get('eligibleForProfile') or not structure.get('features'):
             return dict(status='Unknown', reason='real_rhythm_features_unavailable', normalizedAdjustment=0, matches=[])
         if self.radius is None:
             return dict(status='Unknown', reason='rhythm_reference_insufficient', normalizedAdjustment=0, matches=[])
         item = dict(target, features=dict(target['features'], **structure['features']))
-        train = self.train_index.nearest(item, 24)
-        audit = self.audit_index.nearest(item, 24)
-        train = [p for p in train if p[0] <= self.radius]
-        audit = [p for p in audit if p[0] <= self.radius]
-        result = self.association([r for _,r,_ in train], [r for _,r,_ in audit])
+        def within(index):
+            rows = index.nearest(item, 24) if explain else index.nearest_rows(item, 24)
+            return [p for p in rows if p[0] <= self.radius]
+        train, audit = within(self.train_index), within(self.audit_index)
+        result = self.association([p[1] for p in train], [p[1] for p in audit])
+        if not explain:
+            return result
         result.update(featureSimilarity=median(1/(1+d) for d,_,_ in train) if train else None,
             groups=structure.get('groups'), matches=[dict(canonicalChartId=r['canonicalChartId'],
                 familyId=r['familyId'], distance=d, similarity=1/(1+d), majorDifferences=diff,

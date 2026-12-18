@@ -27,6 +27,13 @@ def load_web_mydon_showcase_settings(
     if not taiko_id:
         return WebMyDonShowcaseSettings()
 
+    from da2 import runtime
+    if runtime.run_id():
+        with runtime.session("catalog", readonly=True) as cur:
+            cur.execute("""SELECT mydon_showcase_layout, title_name FROM catalog.mydon_showcase
+                           WHERE taiko_id=%s ORDER BY slot_index, id""", (taiko_id,))
+            return _settings(taiko_id, cur.fetchall())
+
     try:
         connection = connection_factory()
     except Exception:
@@ -53,6 +60,10 @@ def load_web_mydon_showcase_settings(
     finally:
         connection.close()
 
+    return _settings(taiko_id, rows)
+
+
+def _settings(taiko_id, rows):
     resolved: list[str] = []
     seen = set()
     showcase_layout = MY_DON_SHOWCASE_LAYOUT_NICKNAME

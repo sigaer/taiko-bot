@@ -1,31 +1,12 @@
-from __future__ import annotations
-from .paths import ROOT as _ROOT
-
-
-from sakura_taiko_core.chart import availability as domain_availability
-
+"""Use the same shelf and course evidence as the Viewer computation worker."""
 from pathlib import Path
+from .paths import ROOT
+from taiko_bot.offline import chart_availability as shared
 
-from typing import Any, Optional
-from taiko_bot.portfolio.public_materials import read_json
 
-def _load_song_data(
-    song_data_path: str | Path,
-) -> Optional[list[dict[str, Any]]]:
-    try:
-        payload = read_json(song_data_path)
-    except Exception:
-        return None
-    if not isinstance(payload, list):
-        return None
-    return [item for item in payload if isinstance(item, dict)]
+def load_on_shelf_song_ids(song_data_path=ROOT / "songs/song_data.json"):
+    return shared.load_on_shelf_song_ids(song_data_path)
 
-def load_on_shelf_song_ids(song_data_path=str(_ROOT / 'songs/song_data.json')):
-    return domain_availability.on_shelf_song_ids(_load_song_data(song_data_path) or [])
 
-def load_cn_available_chart_keys(song_data_path=str(_ROOT / 'songs/song_data.json'), raw_song_data_path=None):
-    path=Path(song_data_path)
-    merged=_load_song_data(path) or []
-    raw_path=Path(raw_song_data_path) if raw_song_data_path is not None else path.with_name("song_data_raw.json")
-    raw=_load_song_data(raw_path) if raw_path.exists() else None
-    return domain_availability.cn_available_chart_keys(merged, raw)
+def load_cn_available_chart_keys(song_data_path=ROOT / "songs/song_data.json", raw_song_data_path=None):
+    return shared.load_cn_available_chart_keys(song_data_path, raw_song_data_path)

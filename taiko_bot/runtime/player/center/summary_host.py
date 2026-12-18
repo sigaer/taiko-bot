@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from PIL import Image
 from taiko_application.private_input import thaw
-from ...public.config import root
+from taiko_bot.runtime.paths import root
 from . import summary_render
 
 def render_summary(provider, private):

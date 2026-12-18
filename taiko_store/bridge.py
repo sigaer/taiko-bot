@@ -6,10 +6,13 @@ process death releases it. Raw inputs travel over stdin, never command text.
 from __future__ import annotations
 
 import argparse
+import base64
+from hashlib import sha256
 import json
+import os
 import signal
 import sys
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from datetime import datetime
 
 from .publication import PublicationStore, PublicationError
@@ -50,7 +53,30 @@ def capture_current_measurement(store):
         sys.stderr.write('Daily measurement unavailable (' + type(error).__name__ + ')\n')
 
 
-def main():
+def read_object_chunk(store, message, staged, captured=None):
+    """Bound pipe responses and resolve only keys in the held source view."""
+    key = message.get("key")
+    offset = message.get("offset", 0)
+    if not isinstance(key, str) or type(offset) is not int or offset < 0:
+        raise PublicationError("Invalid object cursor")
+    if message.get("staged") is True:
+        if staged.get(key) is None:
+            raise PublicationError("Missing staged object")
+        raw = store.read_object(staged[key])
+    else:
+        reader = captured or store.reader()
+        if reader.current_only is not None and key != "current" and key not in reader.recovered:
+            raise PublicationError("Only the current score is available")
+        if reader.current_only is None and (reader.manifest is None or key not in reader.manifest["files"]):
+            raise PublicationError("Missing published object")
+        raw = reader.raw(key)
+    if offset > len(raw):
+        raise PublicationError("Invalid object cursor")
+    return {"chunk": base64.b64encode(raw[offset:offset + 1024**2]).decode("ascii"),
+            "bytes": len(raw), "offset": offset, "sha256": sha256(raw).hexdigest()}
+
+
+def main(*, viewer_owner=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", required=True)
     parser.add_argument("--identity", required=True)
@@ -62,31 +88,72 @@ def main():
     signal.signal(signal.SIGALRM, deadline)
     signal.alarm(args.lifetime)
     store = PublicationStore(args.root, args.identity)
+    if store.repository is not None:
+        store.repository.bridge = args.mode == "write"
+        store.repository.stream_reads = args.mode == "read" and "TAIKO_DA2_MODE" in os.environ
+        store.repository.viewer_owner = viewer_owner
     lease = store.shared() if args.mode == "read" else store.exclusive()
     staged = {}
     try:
         with lease:
-            if args.mode == "write":
+            if args.mode == "write" and store.repository is None:
                 store.collect(generations=SCORE_EVIDENCE_GENERATIONS)
-            send({"ready": True, "schema": store.schema, "view": store.view()})
+            def reading(*, opening=False):
+                return store.repository.read_command(opening=opening) if store.repository else nullcontext()
+
+            with reading(opening=True):
+                captured = store.reader() if store.repository is not None else None
+                ready = {"ready": True, "schema": store.schema, "view": captured.manifest if captured else store.view()}
+                if store.repository is not None:
+                    ready["storage"] = "postgres"
+                    if store.repository.sealed is not None and ready["view"] is None:
+                        ready["currentOnly"] = store.repository.sealed
+            send(ready)
             while True:
                 raw = sys.stdin.buffer.readline(MAX_MESSAGE_BYTES + 1)
                 if not raw:
+                    if viewer_owner: raise PublicationError("Write abandoned")
                     return 0
                 if len(raw) > MAX_MESSAGE_BYTES:
                     raise PublicationError("Publication bridge input limit exceeded")
                 message = json.loads(raw)
                 method = message.get("method")
                 if method == "finish":
+                    if viewer_owner:
+                        store.repository.cursor.execute("ROLLBACK")
                     send({"finished": True})
                     return 0
+                if method == "read-object":
+                    with reading():
+                        chunk = read_object_chunk(store, message, staged, captured)
+                    send(chunk)
+                    continue
+                if method == "read-daily" and store.repository is not None:
+                    from .daily import daily_archive
+                    namespace = message.get("namespace", "v1-top20")
+                    with reading(), daily_archive(store, namespace, writable=False, window=message.get("window")) as days:
+                        response = {"version": 1, "namespace": namespace, "days": days}
+                    send(response)
+                    continue
                 if method == "file-times":
                     if staged:
                         raise PublicationError("Staged metadata is unavailable")
-                    send({"times": store.reader().file_times(message.get("key"))})
+                    with reading():
+                        times = (captured or store.reader()).file_times(message.get("key"))
+                    send({"times": times})
                     continue
                 if args.mode != "write":
                     raise PublicationError("Read lease does not accept mutations")
+                if viewer_owner:
+                    if method == "lock-charts":
+                        from da2.ops.account_worker import lock_charts
+                        lock_charts(store.repository, message["charts"])
+                        send({"locked": True})
+                        continue
+                    if (method not in ("put", "publish") or message.get("replaceHistory")
+                            or (method == "put" and message.get("key") != "current"
+                                and not message.get("key", "").startswith("history/"))):
+                        raise PublicationError("Unsupported Viewer mutation")
                 if method == "put":
                     key, body = message.get("key"), message.get("body")
                     store._projection_path(key)
@@ -119,7 +186,15 @@ def main():
                     staged.clear()
                     if has_current and (before is None or before['commitId'] != view['commitId']):
                         capture_current_measurement(store)
+                    if store.repository is not None:
+                        store.repository.acknowledge()
+                        if viewer_owner:
+                            viewer_owner = None
+                            args.mode = "read"
+                        captured = None if store.repository.viewer_owner else store.reader()
                     send({"published": True, "view": view})
+                elif store.repository is not None and method in {"backup", "purge-archives", "verify-backup", "restore-backup"}:
+                    raise PublicationError("File backups are disabled")
                 elif method == "backup":
                     if staged:
                         raise PublicationError("Cannot back up a staged mutation")

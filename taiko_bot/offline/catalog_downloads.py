@@ -10,11 +10,16 @@ from urllib.parse import urlsplit
 
 import requests
 
+from .paths import CHARTS
+
 SOURCE_NAME = "ourtaiko"
 
 
 def resource_root(runtime_root):
-    return Path(runtime_root) / "assets/catalog_sources/ourtaiko"
+    local = Path(runtime_root) / "assets/catalog_sources/ourtaiko"
+    if local.resolve() == Path("/home/sigaer/taiko/assets/catalog_sources/ourtaiko"):
+        return CHARTS / SOURCE_NAME
+    return local
 
 
 def catalog_resource_root(song, ese_root, *, runtime_root=None):
@@ -45,6 +50,8 @@ def download_file(descriptor, destination, *, maximum, session):
             or not re.fullmatch(re.escape(prefix or '') + digest + r"\.[a-z0-9]+", parsed.path)):
         raise ValueError("Invalid OurTaiko resource manifest")
     path = Path(destination)
+    if path.resolve().is_relative_to(CHARTS.resolve()):
+        raise ValueError("Use an isolated download directory outside the published catalog")
     if path.is_file() and path.stat().st_size == size and file_hash(path) == digest:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,6 +91,8 @@ def download_chart_resources(chart, runtime_root):
             raise ValueError("OurTaiko resource identity mismatch")
         resources = payload["resources"]
         directory = resource_root(runtime_root) / source
+        if directory.resolve().is_relative_to(CHARTS.resolve()):
+            raise ValueError("Use an isolated staging root for chart downloads")
         tja = resources["tja"]
         tja_path = download_file(tja, directory / (tja["sha256"] + ".tja"), maximum=2 * 1024**2, session=session)
         from .tja_roll_parser import read_tja_text

@@ -10,7 +10,7 @@ from ..dimension.v1 import compute_AD_AE_AF_AG, compute_six_dims
 from ..chart.roll import compute_rating_roll_breakdown
 from .support import clamp, safe_float, safe_int
 
-def score_target_tolerance(chart: Dict[str, Any], target_score: int, speed_ips: float) -> Optional[Dict[str, int | float | bool]]:
+def score_target_tolerance(chart: Dict[str, Any], target_score: int, speed_ips: float, *, roll_score: Optional[int] = None) -> Optional[Dict[str, int | float | bool]]:
     """Return the score target's canonical good/ok tolerance at one roll speed."""
     note_count = safe_int(chart.get('max_combo'), 0)
     good_points = safe_int(chart.get('initial_points'), 0)
@@ -18,7 +18,8 @@ def score_target_tolerance(chart: Dict[str, Any], target_score: int, speed_ips: 
     delta = good_points - ok_points
     if note_count <= 0 or good_points <= 0 or delta <= 0 or (target_score <= 0):
         return None
-    roll_score = compute_rating_roll_breakdown(chart, speed_ips).effective_roll_hits * 100
+    if roll_score is None:
+        roll_score = compute_rating_roll_breakdown(chart, speed_ips).effective_roll_hits * 100
     max_score = note_count * good_points + roll_score
     min_score = note_count * ok_points + roll_score
     if max_score < target_score:

@@ -7,6 +7,7 @@ its duplicate versions). No new predictor, Rating formula or disk cache.
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
+from inspect import signature
 import json
 import re
 
@@ -15,6 +16,8 @@ from sakura_taiko_core.recommendation import estimator as core
 from .actionability import PREDICTION_MODEL, PREDICTION_RULE, SCOPE_FIELDS
 
 VERSION = 'bot-r1.7.3-pb-core-adapter/1'
+# Older installed Core wheels still support the original prediction contract.
+_SUPPORTS_EVIDENCE = 'evidence_out' in signature(core._estimate_with_profile).parameters
 
 
 def candidates(score_index, authority, titles):
@@ -67,17 +70,26 @@ class CorePBSession:
     def _rating_count(self, ratings):
         return len({self.identity(r.song_id, r.level) for r in ratings})
 
-    def predict(self, row, *, scope, feature_cutoff, as_of):
+    def predict(self, row, *, scope, feature_cutoff, as_of, evidence_out=None):
         song, course = row['song_id'], row['level']
         if course not in (4, 5):
             return dict(status='unavailable', reasonCodes=['core_unsupported_course'], evidence=None)
         profile, ratings = self.profile_for(song, course)
         chart = profile.chart_by_key.get((song, course))
-        estimate = core._estimate_with_profile(profile, song, course, today=as_of.date())
+        if evidence_out is not None and _SUPPORTS_EVIDENCE:
+            estimate = core._estimate_with_profile(profile, song, course, today=as_of.date(),
+                                                   evidence_out=evidence_out)
+        else:
+            estimate = core._estimate_with_profile(profile, song, course, today=as_of.date())
         stable, pb = estimate.stable, estimate.pb
         identity = self.identity(song, course)
-        excluded = all(s.identity != identity for s in profile.samples)
-        exact = core._select_exact_pool(profile.samples, course)
+        history = profile.samples
+        if hasattr(history, 'exact_pool'):
+            excluded = identity not in history.positions
+            exact = history.exact_pool(course)
+        else:
+            excluded = all(s.identity != identity for s in history)
+            exact = core._select_exact_pool(history, course)
         same = len(exact) >= core.EXACT_POOL_MIN
         # A traceable hash of the actual scoring metadata, not a TJA fingerprint.
         source_hash = sha256(json.dumps(chart, sort_keys=True, ensure_ascii=False,

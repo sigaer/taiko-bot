@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 
 
 import datetime
@@ -16,7 +17,7 @@ from .draw_dress import TITLE_FONT_PATH, draw_player_info, _crop_with_pad, _get_
 from .score_calculator import TREND_COLORS, TREND_DIM_COLUMNS, TREND_SHORT_LABELS, aggregate_topN_value, compute_all_from_userdata_records, compute_dim_topN_means
 from .duplicate_versions import build_duplicate_song_groups
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config", fromlist=["root"]).root()
+ROOT_DIR = _runtime_root()
 
 ASSETS_DIR = ROOT_DIR / "assets"
 
@@ -84,6 +85,8 @@ def _pick_top_entries(
     entry_rating_getter: Optional[Callable[[Dict[str, Any]], Optional[float]]] = None,
     min_level: int = 4,
 ) -> List[Tuple[float, Dict[str, Any]]]:
+    # Resolve the published catalog once for this entire selection.
+    groups = build_duplicate_song_groups() if entry_rating_getter is None or collapse_duplicate_versions else ()
     best_map = _build_best_entry_map(entries)
     rated: List[Tuple[float, Dict[str, Any]]] = []
     for entry in best_map.values():
@@ -96,7 +99,7 @@ def _pick_top_entries(
         if level < min_level:
             continue
         if entry_rating_getter is None:
-            rating = _compute_rating_for_entry(entry, rating_index, const_table)
+            rating = _compute_rating_for_entry(entry, rating_index, const_table, duplicate_groups=groups)
         else:
             rating = entry_rating_getter(entry)
         if rating is None or rating <= 0:
@@ -104,7 +107,7 @@ def _pick_top_entries(
         rated.append((float(rating), entry))
 
     if collapse_duplicate_versions:
-        pair_ids = {song_id: index for index, group in enumerate(build_duplicate_song_groups()) for song_id in group}
+        pair_ids = {song_id: index for index, group in enumerate(groups) for song_id in group}
         deduped: Dict[Tuple[str, int, int], Tuple[float, Dict[str, Any]]] = {}
         for rating, entry in rated:
             try:
@@ -212,6 +215,8 @@ def render_b30_image(
             # The old single renderer uses the default rating source for card text,
             # independently of the source used to order this B30 request.
             card_ratings = {}
+            _, card_index, card_consts = _load_rating_resources(str(RATING_JSON_DEFAULT))
+            groups = build_duplicate_song_groups()
             for _, entry in top_entries[:N]:
                 key = (
                     int(entry.get("song_no", 0) or 0),
@@ -219,16 +224,13 @@ def render_b30_image(
                 )
                 if not song_index.get(key[0]):
                     continue
-                _, card_index, card_consts = _load_rating_resources(
-                    str(RATING_JSON_DEFAULT)
-                )
                 override = (
                     card_rating_resolver(entry)
                     if card_rating_resolver is not None
                     else None
                 )
                 card_ratings[key] = (
-                    (_compute_rating_for_entry(entry, card_index, card_consts) or 0.0)
+                    (_compute_rating_for_entry(entry, card_index, card_consts, duplicate_groups=groups) or 0.0)
                     if override is None
                     else float(override)
                 )

@@ -51,6 +51,19 @@ class CoverUpload(unittest.TestCase):
                 self.assertEqual(image.size, (size, size))
                 self.assertEqual(image.format, 'WEBP')
 
+    def test_da2_uses_private_oss_credential_for_all_three_targets(self):
+        env = {'TAIKO_DA2_RUN_ID': 'qa', 'CREDENTIALS_DIRECTORY': str(self.root)}
+        with patch.dict(os.environ, env), patch.object(module.subprocess, 'run') as run:
+            self.assertFalse(module.upload_cover(self.original)[0])
+            run.assert_not_called()
+            credential = self.root / 'taiko-cover-oss'
+            credential.write_text('test')
+            self.assertTrue(module.upload_cover(self.original)[0])
+        self.assertEqual(run.call_count, 3)
+        for call, key in zip(run.call_args_list, ('1529.png', 'thumb/200/1529.webp', 'thumb/400/1529.webp')):
+            self.assertEqual(call.args[0][4], 'oss://sigaer/cover/' + key)
+            self.assertEqual(call.args[0][-2:], ['-c', str(credential)])
+
     def test_partial_failure_without_retry_message(self):
         def upload(args, **kwargs):
             if '/200/' in args[4]:

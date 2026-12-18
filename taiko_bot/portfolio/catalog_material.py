@@ -35,7 +35,10 @@ def read_complete(path):
 
 
 def _read_complete(path):
-    header, rows = read_index(path)
+    return _validated(*read_index(path))
+
+
+def _validated(header, rows):
     errors = authority_errors(header)
     if errors:
         raise ValueError(','.join(errors))
@@ -71,10 +74,17 @@ def load_material(root, songs, config):
         try:
             # The seed is optional here. Its header can reject incompatible
             # rhythm evidence, but only the fully validated index can admit it.
-            with gzip.open(config['structureIndex'], 'rb') as stream:
-                if json.loads(stream.readline())['algorithm'] != header['algorithm']:
-                    return header, rows, {}
-            seed_header, seed = read_complete(config['structureIndex'])
+            from da2.runtime import run_id
+            if not run_id():
+                with gzip.open(config['structureIndex'], 'rb') as stream:
+                    if json.loads(stream.readline())['algorithm'] != header['algorithm']:
+                        return header, rows, {}
+                seed_header, seed = read_complete(config['structureIndex'])
+            else:
+                from da2.compute import rhythm_bindings
+                path = config['structureIndex']
+                seed_header, seed = load('rhythm-bindings', (path,),
+                                         lambda: _validated(*rhythm_bindings(path)))
         except INDEX_ERRORS:
             return header, rows, {}
     rhythm = compatible_rhythm(config, seed_header, seed, header, rows) if config.get('rhythm') else {}

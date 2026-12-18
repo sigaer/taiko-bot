@@ -109,6 +109,11 @@ class PublicationStore:
         self.read_only = read_only
         self._mode = None
         self._lease_token = None
+        self.repository = None
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.runtime_score import PostgresScoreRepository
+            self.repository = PostgresScoreRepository(self)
+            return
         for path in (self.root, self.root / ".taiko-publications", self.base, self.objects, self.commits):
             if read_only:
                 if not stat.S_ISDIR(path.lstat().st_mode) or path.is_symlink():
@@ -122,6 +127,15 @@ class PublicationStore:
             raise PublicationError("Nested publication lock")
         if self.read_only and mode != "shared":
             raise PublicationError("Read-only publication cannot acquire a write lease")
+        if self.repository is not None:
+            with self.repository.lease(mode):
+                self._mode = mode
+                self._lease_token = object()
+                try:
+                    yield self
+                finally:
+                    self._mode = self._lease_token = None
+            return
         flags = os.O_RDONLY if self.read_only else os.O_RDWR | os.O_CREAT
         fd = os.open(self.base / "lock", flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         deadline = time.monotonic() + self.lock_timeout
@@ -174,13 +188,26 @@ class PublicationStore:
     def reader(self):
         self._require_lock()
         from .reader import ScoreReadView
-        return ScoreReadView(self, self.view(), self._lease_token)
+        receipt = None if self.repository is not None and self.repository.sealed else self.view()
+        history = {}
+        if self.repository is not None:
+            from da2.score_history import read_index
+            receipt, history = read_index(self.repository, receipt)
+        return ScoreReadView(self, receipt, self._lease_token, history)
 
     def _require_lock(self, *, write=False):
         if self._mode is None or (write and self._mode != "exclusive"):
             raise PublicationError("Publication operation requires its kernel lock")
 
     def _read_json(self, path, limit=32 * 1024**2):
+        if self.repository is not None:
+            self._require_lock()
+            if path.parent != self.commits:
+                raise PublicationError("Legacy metadata is disabled")
+            value = self.repository.receipt(path.stem)
+            if len(_json(value)) > limit:
+                raise PublicationError("Publication metadata limit exceeded")
+            return value
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as source:
             if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
@@ -194,6 +221,8 @@ class PublicationStore:
 
     def view(self):
         self._require_lock()
+        if self.repository is not None:
+            return self.repository.receipt()
         try:
             value = self._read_json(self.base / "committed.json")
         except FileNotFoundError:
@@ -291,6 +320,8 @@ class PublicationStore:
                 or type(reference.get("bytes")) is not int
                 or not 0 <= reference["bytes"] <= self.max_file_bytes):
             raise PublicationError("Invalid score object reference")
+        if self.repository is not None:
+            return self.repository.read_object(reference)
         fd = os.open(self.objects / reference["sha256"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as source:
             if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
@@ -313,6 +344,8 @@ class PublicationStore:
 
     def _adopt(self):
         self._require_lock(write=True)
+        if self.repository is not None:
+            return self.repository.adopt()
         files = {}
         mtimes = {}
         ctimes = {}
@@ -366,6 +399,10 @@ class PublicationStore:
     def stage(self, payload):
         """Stage one object at a time; a batch need not retain all raw bodies."""
         self._require_lock(write=True)
+        if self.repository is not None:
+            if not isinstance(payload, bytes) or len(payload) > self.max_file_bytes:
+                raise PublicationError("Score object requires bounded bytes")
+            return self.repository.stage(payload)
         return self._put_bytes(payload)
 
     def publish(self, changes, *, replace_history=False, transaction_id=None, filesystem_times=None, dependency_hash=None):
@@ -398,7 +435,18 @@ class PublicationStore:
         if not re.fullmatch(r"[a-f0-9]{32}", commit_id):
             raise PublicationError("Invalid transaction identity")
         receipt_path = self.commits / (commit_id + ".json")
-        if receipt_path.exists():
+        if self.repository is not None:
+            try:
+                receipt = self.repository.receipt(commit_id)
+            except FileNotFoundError:
+                pass
+            else:
+                if receipt.get("requestHash") != request_hash:
+                    raise PublicationError("Transaction identity reused with different input")
+                if (self.view() or {}).get("commitId") != commit_id:
+                    raise PublicationError("Transaction receipt is no longer the current publication")
+                return receipt
+        elif receipt_path.exists():
             receipt = self._read_json(receipt_path)
             self._validate_manifest(receipt)
             if receipt.get("requestHash") != request_hash:
@@ -441,6 +489,8 @@ class PublicationStore:
             if reference == previous["files"].get(key) and key in mtimes and key in ctimes:
                 next_view["fileMtimes"][key] = mtimes[key]
                 next_view["fileCtimes"][key] = ctimes[key]
+            elif self.repository is not None:
+                next_view["fileMtimes"][key] = next_view["fileCtimes"][key] = time.time()
             else:
                 fd = os.open(self.objects / reference["sha256"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
                 try:
@@ -454,6 +504,11 @@ class PublicationStore:
         for field, times in (filesystem_times or {}).items():
             next_view[field].update(times)
         self._validate_manifest(next_view)
+        if self.repository is not None:
+            from da2.score_history import record_removals
+            result = self.repository.append(next_view, previous)
+            record_removals(self.repository, commit_id, replace_history, changes)
+            return result
         changed = sorted(key for key in previous["files"].keys() | files.keys()
                          if previous["files"].get(key) != files.get(key))
         _atomic_bytes(receipt_path, _json(next_view))
@@ -541,6 +596,8 @@ class PublicationStore:
         backup coordinator. This method does not infer or recreate those data.
         """
         self._require_lock(write=True)
+        if self.repository is not None:
+            raise PublicationError("Legacy projection restore is disabled")
         current = self.view()
         if current is None:
             raise PublicationError("No committed generation to restore")
@@ -601,10 +658,14 @@ class PublicationStore:
         if type(generations) is not int:
             raise PublicationError("Invalid retained generation count")
         generations = max(DEFAULT_GENERATIONS, min(generations, MAX_GENERATIONS))
-        self._recover()
+        if self.repository is None:
+            self._recover()
         current = self.view()
         from .practice_evidence import checkpoint
         checkpoint(self, current)
+        if self.repository is not None:
+            # Preserve every revision. PostgreSQL aborts discard uncommitted stages.
+            return dict(commits=0, objects=0, stages=0, bytes=0)
         keep_commits = set()
         keep_objects = set()
         if current is not None:

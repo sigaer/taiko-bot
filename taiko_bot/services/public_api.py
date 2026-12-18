@@ -31,13 +31,13 @@ MAX_PUBLIC_SCORE_BODY_BYTES = 16 * 1024
 
 
 def load_song_data() -> Any:
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    from taiko_bot.public_catalog_cache import load_public_json
+    return load_public_json(SONG_DATA_PATH)
 
 
 def load_alias_data() -> Any:
-    with ALIAS_DATA_PATH.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    from taiko_bot.public_catalog_cache import load_public_json
+    return load_public_json(ALIAS_DATA_PATH)
 
 
 def normalize_song_id(value: Any) -> Optional[int]:
@@ -68,12 +68,10 @@ def build_alias_map(alias_data: Any) -> Dict[int, List[str]]:
 def attach_aliases(song_data: Any, alias_map: Dict[int, List[str]]) -> Any:
     if not isinstance(song_data, list):
         raise ValueError("song_data_format")
-    for song in song_data:
-        if not isinstance(song, dict):
-            continue
-        song_id = normalize_song_id(song.get("id"))
-        song["aliases"] = alias_map.get(song_id, [])
-    return song_data
+    if not all(isinstance(song, dict) for song in song_data):
+        raise ValueError("song_data_format")
+    # Keep the cached catalog immutable across requests.
+    return [dict(song, aliases=alias_map.get(normalize_song_id(song.get("id")), [])) for song in song_data]
 
 
 def load_config() -> Dict[str, Any]:
@@ -261,7 +259,11 @@ class SongDataHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length)
             if len(raw) != length:
                 raise ControlError(400)
-            authorized_update(self.headers.get("Authorization"), raw, "taiko-token", update_cookie)
+            if "TAIKO_DA2_RUN_ID" in os.environ:
+                from da2.ops.renew import signed_update
+                signed_update(self.headers.get("Authorization"), raw)
+            else:
+                authorized_update(self.headers.get("Authorization"), raw, "taiko-token", update_cookie)
         except ControlError as error:
             self.send_json(error.status, {"error": "credential_update_denied"})
         except Exception:
@@ -322,7 +324,11 @@ class SongDataHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            result = fetch_latest_userdata_by_token(token.strip())
+            if "TAIKO_DA2_RUN_ID" in os.environ:
+                from da2.public_scores import request
+                result = request(token.strip())
+            else:
+                result = fetch_latest_userdata_by_token(token.strip())
         except PublicScoreTokenError as error:
             self.send_json(
                 HTTPStatus(error.status_code),
@@ -346,7 +352,7 @@ class SongDataHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.METHOD_NOT_ALLOWED)
 
     def log_message(self, fmt: str, *args: Any) -> None:
-        if urlparse(getattr(self, "path", "")).path == TOKEN_API_PATH:
+        if urlparse(getattr(self, "path", "")).path in (TOKEN_API_PATH, PUBLIC_SCORE_API_PATH):
             logging.info("Credential control request completed")
             return
         message = fmt % args
@@ -405,7 +411,8 @@ def main() -> None:
     server_address = (args.host, args.port)
     httpd = ThreadingHTTPServer(server_address, SongDataHandler)
     logging.info(
-        "Serving %s at http://%s:%s%s", SONG_DATA_PATH, args.host, args.port, API_PATH
+        "Serving %s at http://%s:%s%s",
+        "PG catalog" if "TAIKO_DA2_RUN_ID" in os.environ else SONG_DATA_PATH, args.host, args.port, API_PATH
     )
 
     try:

@@ -10,6 +10,8 @@ QUOTAS = MappingProxyType({"pb": 10, "flag": 10, "specialist": 6, "crown": 6})
 
 def plain(value):
     """Copy a read-only JSON payload for legacy APIs and private reports."""
+    if value is None or type(value) in (str, int, float, bool):
+        return value
     if is_dataclass(value):
         return {f.name: plain(getattr(value, f.name)) for f in fields(value)}
     if isinstance(value, Mapping):

@@ -117,3 +117,22 @@ def test_actual_update_command_forwards_authenticated_sender_and_image_mode(comm
     identity,kwargs=calls[0]
     assert identity=='111' and kwargs['identity_key']=='qq_official:Authenticated_'
     assert kwargs['include_changes_image'] is True and kwargs['show_all_changes']==command.endswith(' all')
+
+
+def test_update_diagnoses_wrapped_failure_without_personal_data(monkeypatch, caplog):
+    def failed(*args, **kwargs):
+        try:
+            raise ValueError("secret@example.org 123456789012 ?token=secret")
+        except ValueError:
+            raise native.NativeHirobaUnavailable() from None
+
+    monkeypatch.setattr(native, "sync_native_hiroba", failed)
+    ns = namespace({"_execute_hiroba_update"}, {
+        "peek_hiroba_sync_cooldown": lambda _: None,
+        "_get_taiko_db_connection": None, "Path": Path, "os": __import__("os"),
+    })
+    result = ns["_execute_hiroba_update"]("123456789012", identity_key="qq_official:private")
+    assert not result["ok"] and result["image"] is None
+    assert "ValueError" in caplog.text and "failed" in caplog.text
+    for value in ("secret", "123456789012", "private", "token="):
+        assert value not in caplog.text and value not in result["message"]

@@ -1,0 +1,268 @@
+"""PostgreSQL transactions used by the existing growth and recommendation engines.
+
+The service issues parameterized domain statements. RLS supplies the run and
+player namespace, including for lookups by batch ID. Different publications can
+reuse IDs in independent rehearsal runs without sharing balances or receipts.
+"""
+from contextlib import contextmanager
+from decimal import Decimal
+import json
+import re
+
+from psycopg2.extras import register_default_jsonb
+
+from .db import transaction
+from .runtime import dedicated, run_id, session
+
+
+class Row(tuple):
+    """Business callers use both positional unpacking and dict(row)."""
+
+    def __new__(cls, fields, values):
+        row = super().__new__(cls, values)
+        row.fields = fields
+        return row
+
+    def keys(self):
+        return self.fields
+
+    def __getitem__(self, key):
+        return super().__getitem__(self.fields.index(key) if isinstance(key, str) else key)
+
+
+class Result:
+    def __init__(self, cursor, *, generated=False):
+        self.rowcount = cursor.rowcount
+        self.lastrowid = None
+        self.rows = iter(())
+        if generated:
+            if self.rowcount:
+                self.lastrowid = cursor.fetchone()[0]
+        elif cursor.description:
+            # Storage coordinates are not fields on domain records.
+            columns = [(i, c.name) for i, c in enumerate(cursor.description)
+                       if c.name not in ('run_id', 'scope_key', 'rowid')]
+            fields = tuple(name for _, name in columns)
+            # Nested reads must not invalidate an outer iteration.
+            self.rows = (Row(fields, tuple(int(r[i]) if isinstance(r[i], Decimal) else r[i]
+                                           for i, _ in columns)) for r in cursor.fetchall())
+
+    def fetchone(self):
+        return next(self.rows, None)
+
+    def fetchall(self):
+        return list(self.rows)
+
+    def __iter__(self):
+        return self.rows
+
+
+_BATCH_TABLE = re.compile(r'\b(FROM|JOIN|UPDATE|INTO) (batches|events|prepared_pool|publication_head|bot_sheet_delivery)\b')
+_EVIDENCE_TABLE = re.compile(r'\b(FROM|INTO) (watch|receipt|chart)\b')
+_NAMED = re.compile(r'(?<!:):([a-z_]+)\b')
+
+
+def _growth_statement(query):
+    # Business IDs survive explicit promotion. A ledger writer holds the run
+    # lock, so continue after that run's high-water mark even when the global
+    # PostgreSQL identity sequence is behind imported values.
+    for table in ('reward', 'practice_event', 'activity', 'purchase'):
+        prefix = f'INSERT INTO {table}('
+        if query.startswith(prefix):
+            query = query.replace(prefix, prefix + 'id,', 1)
+            query = query.replace('VALUES(', f'VALUES((SELECT COALESCE(MAX(id),0)+1 FROM {table}),', 1)
+            break
+    expressions = {
+        "json_each(:actions) a": "jsonb_array_elements_text(:actions::jsonb) WITH ORDINALITY a(value,key)",
+        "SELECT value FROM json_each(?)": "SELECT value::bigint FROM jsonb_array_elements_text(?::jsonb)",
+        "json_extract(spec,'$.chart')": "(spec::jsonb->>'chart')",
+        "json_extract(t.spec,'$.chart')": "(t.spec::jsonb->>'chart')",
+        "json_extract(detail,'$.previous_observation.sequence')": "(detail::jsonb #>> '{previous_observation,sequence}')::bigint",
+    }
+    for name in ('binding', 'source', 'rawChart'):
+        expressions[f"json_extract(detail,'$.current_observation.{name}')"] = (
+            "detail::jsonb #>> '{current_observation," + name + "}'")
+    for template, projection in expressions.items():
+        query = query.replace(template, projection)
+    return query
+
+
+class BusinessTransaction:
+    postgres = True
+
+    def __init__(self, cursor, domain):
+        self.cursor = cursor
+        self.domain = domain
+        if domain == 'portfolio':
+            register_default_jsonb(cursor, loads=lambda value: value)
+
+    def execute(self, query, params=()):
+        # Only the service's static SQL templates are compiled, never parameters.
+        if self.domain == 'growth':
+            query = _growth_statement(query)
+        if isinstance(params, dict):
+            query = _NAMED.sub(r'%(\1)s', query)
+        else:
+            query = query.replace('?', '%s')
+        if self.domain in ('score', 'portfolio'):
+            relations = _BATCH_TABLE if self.domain == 'portfolio' else _EVIDENCE_TABLE
+            query = relations.sub(r'\1 ' + self.domain + r'.live_\2', query)
+            query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,scope_key,")
+        else:
+            query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,")
+        generated = query.startswith(('INSERT INTO practice_event(', 'INSERT INTO purchase('))
+        if generated:
+            query += ' RETURNING id'
+        self.cursor.execute(query, params)
+        return Result(self.cursor, generated=generated)
+
+    def executemany(self, query, rows):
+        for row in rows:
+            self.execute(query, row)
+
+
+def _lock(cursor, namespace, identity=''):
+    key = '/'.join((run_id(), namespace, identity))
+    cursor.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', (key,))
+
+
+@contextmanager
+def ledger(*, readonly=False, writer=None):
+    with (writer or session)('growth', readonly=readonly) as cur:
+        if not readonly:
+            # Assignment of target IDs shares a sequence with archived missions.
+            # Fence the existing read/compute/write algorithm until commit.
+            _lock(cur, 'growth-ledger')
+        yield BusinessTransaction(cur, 'growth')
+
+
+@contextmanager
+def portfolio(player, *, readonly=False):
+    with session('portfolio', readonly=readonly) as cur:
+        cur.execute("SELECT set_config('taiko.scope_key', %s, true)", (player,))
+        if not readonly:
+            _lock(cur, 'portfolio', player)
+        yield BusinessTransaction(cur, 'portfolio')
+
+
+@contextmanager
+def build_slot(player):
+    # Computation runs outside the batch write transaction. Recheck the head
+    # under the normal writer lock before saving the completed candidate pool.
+    with session('portfolio') as cur:
+        _lock(cur, 'portfolio-build', player)
+        yield
+
+
+def enrolled():
+    with session('portfolio', readonly=True) as cur:
+        cur.execute('SELECT scope_key FROM portfolio.enrolled_scopes ORDER BY scope_key')
+        return [row[0] for row in cur]
+
+
+def exists(player):
+    with portfolio(player, readonly=True) as db:
+        return db.execute('SELECT 1 FROM batches LIMIT 1').fetchone() is not None
+
+
+def save_cards(player, batch, receipts):
+    from taiko_bot.portfolio.acceptance import digest
+    inserted = 0
+    with session('growth') as cur:
+        for action, data, checksum in receipts:
+            cur.execute('INSERT INTO growth.display_receipt(player,batch,action,payload,checksum) '
+                        'VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING payload,checksum',
+                        (player, batch, action, data, checksum))
+            if cur.rowcount:
+                inserted += 1
+            else:
+                cur.execute('SELECT payload,checksum FROM growth.display_receipt '
+                            'WHERE player=%s AND batch=%s AND action=%s', (player, batch, action))
+            stored = cur.fetchone()
+            if (not stored or stored[1] != checksum or digest([digest(player), stored[0]]) != checksum
+                    or digest(json.loads(data)) != digest(stored[0])):
+                raise ValueError('conflicting immutable display receipt')
+    return inserted
+
+
+def read_card(player, batch, action):
+    with session('growth', readonly=True) as cur:
+        cur.execute('SELECT payload,checksum FROM growth.display_receipt '
+                    'WHERE player=%s AND batch=%s AND action=%s', (player, batch, action))
+        return cur.fetchone()
+
+
+def write_proof(player, commit, payload):
+    from taiko_bot.portfolio.acceptance import digest
+    with session('score') as cur:
+        cur.execute('INSERT INTO score.hiroba_receipt(player,commit_id,payload) '
+                    'VALUES(%s,%s,%s) ON CONFLICT DO NOTHING RETURNING payload', (player, commit, payload.decode()))
+        inserted = cur.rowcount
+        if not inserted:
+            cur.execute('SELECT payload FROM score.hiroba_receipt WHERE player=%s AND commit_id=%s',
+                        (player, commit))
+        stored = cur.fetchone()
+        if not stored or digest(stored[0]) != digest(json.loads(payload)):
+            raise ValueError('conflicting immutable Hiroba receipt')
+        return inserted
+
+
+def read_proof(player, commit):
+    with session('score', readonly=True) as cur:
+        cur.execute('SELECT payload FROM score.hiroba_receipt WHERE player=%s AND commit_id=%s',
+                    (player, commit))
+        row = cur.fetchone()
+        return row[0] if row else None
+
+
+@contextmanager
+def practice(store, *, checkpoint=False, write=False):
+    # Checkpoints share the source's EX transaction. Enrollment is allowed under
+    # a SH lease and therefore uses a separate short, idempotent transaction.
+    if checkpoint:
+        cursor = store.repository.cursor
+        cursor.execute("SELECT set_config('taiko.scope_key', %s, true)", (store.identity,))
+        yield BusinessTransaction(cursor, 'score')
+    else:
+        with session('score', readonly=not write) as cursor:
+            cursor.execute("SELECT set_config('taiko.scope_key', %s, true)", (store.identity,))
+            yield BusinessTransaction(cursor, 'score')
+
+
+def evidence_version(player):
+    with session('score', readonly=True) as cur:
+        cur.execute("SELECT set_config('taiko.scope_key', %s, true)", (player,))
+        cur.execute("""SELECT (SELECT count(*) FROM score.live_chart),
+                              (SELECT count(*) FROM score.live_receipt),
+                              (SELECT count(*) FROM score.hiroba_receipt WHERE player=%s)""", (player,))
+        return cur.fetchone()
+
+
+@contextmanager
+def calculation_slot(interactive, retry):
+    """Foreground waiters take priority over the next queued precompute.
+
+    Session locks survive COMMIT and are released when the dedicated
+    connection closes or returns to the pool. Keep CPU work and retry
+    sleeps outside transactions.
+    """
+    import time
+
+    priority = run_id() + '/portfolio-priority'
+    worker = run_id() + '/portfolio-worker'
+    with dedicated('portfolio') as conn:
+        if interactive:
+            with transaction(conn, 'portfolio') as cur:
+                cur.execute('SELECT pg_advisory_lock_shared(hashtextextended(%s,0))', (priority,))
+                cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (worker,))
+        else:
+            while True:
+                with transaction(conn, 'portfolio') as cur:
+                    cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (priority,))
+                    cur.execute('SELECT pg_try_advisory_lock(hashtextextended(%s,0))', (worker,))
+                    acquired, = cur.fetchone()
+                    cur.execute('SELECT pg_advisory_unlock(hashtextextended(%s,0))', (priority,))
+                if acquired:
+                    break
+                time.sleep(retry)
+        yield

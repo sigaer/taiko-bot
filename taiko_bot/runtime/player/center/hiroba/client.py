@@ -43,6 +43,15 @@ TRANSPORT_EXCEPTIONS = (
 class HirobaError(Exception):
     pass
 
+class HirobaOtpRequired(HirobaError):
+    """Only the account holder can complete the interactive login."""
+
+
+def _check_login_redirect(url: str) -> None:
+    if urlparse(url).path.endswith("/loginOtp.html"):
+        raise HirobaOtpRequired("Hiroba 登录需要本人完成一次性验证。")
+
+
 class HirobaSessionExpiredError(HirobaError):
     pass
 
@@ -156,6 +165,7 @@ def _resolve_passkey_oauth_url(session: requests.Session, page_url: str) -> str:
     return oauth_url
 
 def _resolve_oauth_start_url(session: requests.Session, redirect_url: str) -> str:
+    _check_login_redirect(redirect_url)
     if "passkeyInfo" in redirect_url:
         return _resolve_passkey_oauth_url(session, redirect_url)
 
@@ -168,6 +178,7 @@ def _resolve_oauth_start_url(session: requests.Session, redirect_url: str) -> st
         timeout=60,
         allow_redirects=True,
     )
+    _check_login_redirect(resp.url)
     if "passkeyInfo" in resp.url:
         return _resolve_passkey_oauth_url(session, resp.url)
     return redirect_url
@@ -303,6 +314,7 @@ def _complete_hiroba_oauth(
     }
     location = start_url
     for _ in range(12):
+        _check_login_redirect(location)
         resp = session.get(
             location,
             headers=oauth_headers,
@@ -330,6 +342,7 @@ def _complete_hiroba_oauth(
 
     final = session.get(location, headers=oauth_headers, timeout=60)
     final.raise_for_status()
+    _check_login_redirect(final.url)
     if "login_select.php" in final.url:
         _select_hiroba_card(
             session,
@@ -358,8 +371,24 @@ def _is_login_page_response(resp: requests.Response) -> bool:
     path = urlparse(resp.url).path or ""
     return path.endswith("/login.php")
 
+def _check_score_response(response, endpoint, params):
+    # The parser supplies the requested keys itself. A redirect must not
+    # silently substitute another genre, card, song or difficulty.
+    url = urlparse(response.url)
+    query = parse_qs(url.query)
+    if not url.path.endswith("/" + endpoint) or any(
+        query.get(key) != [str(params[key])]
+        for key in ("genre", "taiko_no", "song_no", "level") if key in params
+    ):
+        raise HirobaError("Unexpected score response")
+
+
 class HirobaClient:
     def __init__(self, token: Optional[str] = None, *, timeout: int = 30):
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.hiroba import live_bot
+            if not live_bot():
+                raise HirobaError("Live Hiroba access is disabled for offline runs")
         self.timeout = timeout
         self._token = str(token or "").strip() or None
         self._proxies = _session_proxies()
@@ -614,6 +643,7 @@ class HirobaClient:
         resp.raise_for_status()
         if _is_login_page_response(resp):
             raise HirobaSessionExpiredError("Not logged in to Donder Hiroba")
+        _check_score_response(resp, "score_list.php", params)
         return resp.text
 
     def fetch_public_score_list(self, taiko_no: str, genre: int) -> str:
@@ -646,6 +676,7 @@ class HirobaClient:
             raise HirobaSessionExpiredError(
                 "Donder Hiroba session expired before reading score_detail.php"
             )
+        _check_score_response(resp, "score_detail.php", params)
         return resp.text
 
     def fetch_public_score_detail(self, taiko_no: str, song_no: str, level: int) -> str:

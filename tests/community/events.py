@@ -235,12 +235,10 @@ async def main():
  out,counts=await dispatch('开发者数据 token 1','qq');assert len(out)==1 and not counts
  if host=='center':
   annual=importlib.import_module('taiko_bot.runtime.community.center.annual_report_command')
-  async def card(identity):return PNG
-  annual.fetch_annual_card=card
-  annual.cache_markdown_image_url=lambda *args,**kw:'https://fixture.invalid/annual.png'
+  assert 'taiko_bot.runtime.community.center.annual' not in sys.modules
   for i,alias in enumerate(sorted(annual.COMMANDS)):
    out,counts=await dispatch(alias,'qq',user='annual-'+str(i))
-   assert len(out)==1 and len(counts)==1 and 'keyboard' in str(out) and 'markdown' in str(out),(out,counts)
+   assert not out and not counts,(out,counts)
   out,counts=await dispatch('/ping','qq');assert len(out)==1 and len(counts)==1,(out,counts)
   out,counts=await dispatch('@Sakura 猜太鼓歌名','qq');assert len(out)==1 and len(counts)==1
   out,counts=await dispatch('@Sakura 猜太鼓歌名','qq',user='E866D95E2836EE873E8D168039ABABE0');assert not out and not counts

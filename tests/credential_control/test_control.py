@@ -83,12 +83,17 @@ class ControlCase(unittest.TestCase):
             stub.PublicScoreTokenError = RuntimeError
             stub.fetch_latest_userdata_by_token = lambda *args: (_ for _ in ()).throw(AssertionError('public score not exercised'))
             key = stub.__name__;prior = sys.modules.get(key);sys.modules[key] = stub
+            original_paths = sys.modules.get('taiko_bot.runtime.paths')
             try:
                 paths=types.ModuleType('taiko_bot.runtime.paths');paths.root=lambda:self.root
                 sys.modules[paths.__name__]=paths
                 spec = importlib.util.spec_from_file_location('synthetic_control_server', ROOT / 'taiko_bot/services/public_api.py')
                 module = importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
             finally:
+                if original_paths is None:
+                    sys.modules.pop(paths.__name__, None)
+                else:
+                    sys.modules[paths.__name__] = original_paths
                 if prior is None:sys.modules.pop(key, None)
                 else:sys.modules[key] = prior
             self.modules[audience] = (module, module.update_cookie)

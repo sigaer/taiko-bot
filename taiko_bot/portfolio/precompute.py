@@ -30,8 +30,14 @@ class PrecomputeQueue:
     def __init__(self, prepare, *, clock=monotonic):
         self.prepare = prepare
         self.clock = clock
-        self.delay = seconds('TAIKO_RECOMMENDATION_DEBOUNCE_SECONDS', 10)
-        self.limit = seconds('TAIKO_RECOMMENDATION_MAX_WAIT_SECONDS', 30)
+        if 'TAIKO_DA2_RUN_ID' in os.environ:
+            from da2.control import recommendation, schedule
+            _, self.delay, self.limit = recommendation()
+            self.retry_seconds = schedule()[3]
+        else:
+            self.retry_seconds = 30
+            self.delay = seconds('TAIKO_RECOMMENDATION_DEBOUNCE_SECONDS', 10)
+            self.limit = seconds('TAIKO_RECOMMENDATION_MAX_WAIT_SECONDS', 30)
         self.pending = {}
         self.running = None
         self.changed = asyncio.Event()
@@ -46,7 +52,15 @@ class PrecomputeQueue:
         self.pending[player] = Pending(version, first, min(first + self.limit, now + self.delay))
         self.changed.set()
 
-    async def _run(self):
+    async def _run(self, warmup=None):
+        # Only the existing consumer waits. Bot startup and held sheets do not.
+        if warmup is not None:
+            started = monotonic()
+            try:
+                if await asyncio.to_thread(warmup):
+                    LOG.info('R3 public inputs ready in %.3fs', monotonic() - started)
+            except Exception as error:
+                LOG.warning('R3 public warmup skipped (%s)', type(error).__name__)
         while True:
             self.changed.clear()
             if not self.pending:
@@ -66,15 +80,16 @@ class PrecomputeQueue:
             try:
                 await asyncio.to_thread(self.prepare, player, work.version)
             except Exception as error:
-                LOG.warning('Recommendation preparation failed (%s)', type(error).__name__)
+                LOG.warning('Recommendation preparation failed (%s): %s',
+                            type(error).__name__, error, exc_info=True)
                 if player not in self.pending:
                     now = self.clock()
-                    self.pending[player] = Pending(work.version, now, now + 30)
+                    self.pending[player] = Pending(work.version, now, now + self.retry_seconds)
             finally:
                 self.running = None
 
-    def start(self):
-        self.task = asyncio.create_task(self._run())
+    def start(self, *, warmup=None):
+        self.task = asyncio.create_task(self._run(warmup))
 
     async def close(self):
         if self.task:

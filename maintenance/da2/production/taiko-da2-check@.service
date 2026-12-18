@@ -1,0 +1,21 @@
+[Unit]
+Description=Isolated read-only Taiko DA2 repository checks for %i
+After=taiko-da2-pg.service
+Requires=taiko-da2-pg.service
+[Service]
+Type=oneshot
+User=taiko-%i
+SupplementaryGroups=taiko-db
+Environment=TAIKO_DA2_MODE=production
+Environment=TAIKO_DA2_SERVICE=%i
+EnvironmentFile=/etc/taiko-da2/accepted-run.env
+EnvironmentFile=/etc/taiko-da2/instance.env
+LoadCredentialEncrypted=da2-%i:/etc/credstore.encrypted/taiko-da2/da2-%i
+ExecStart=/opt/taiko-da2/current/bin/python -IB -m da2.ops.health --scope taiko-full --apply
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/tmp/mysql.sock -/run/mysqld -/etc/taiko-runtime.env -/etc/taiko-viewer.env
+UMask=0077

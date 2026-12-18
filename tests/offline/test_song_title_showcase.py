@@ -613,3 +613,32 @@ def test_song_lookup_keys_support_manual_aliases():
     assert "nijustat on amatias" in keys
     assert "nesin amatias" in keys
     assert "【限定】 nesin amatias".casefold() in keys
+
+
+def test_showcase_captures_one_rarity_table_for_both_consumers(monkeypatch):
+    showcase = _load_showcase_module()
+    rows = tuple(
+        showcase.SongTitleRelation(
+            title_name=f"称号{i}", song_names=("Hater",), requirement_type="full_combo",
+            difficulty_scope="oni", condition_text="api", source_row_index=i,
+        )
+        for i in range(20)
+    )
+    songs = [{"song_no": 1146, "level": 4, "full_combo_cnt": 1, "clear_cnt": 1}]
+    monkeypatch.setattr(showcase, "load_song_title_relations", lambda: rows)
+    monkeypatch.setattr(showcase, "_load_song_lookup", lambda: ({"hater": (1146,)}, {(1146, 4): 9.5}, {}, {}))
+    calls = []
+    monkeypatch.setattr(showcase, "_load_title_rarity_lookup",
+                        lambda: calls.append(1) or {r.title_name: (2,) for r in rows})
+    def unexpected():
+        raise AssertionError("No custom title to compare")
+    monkeypatch.setattr(showcase, "_group_cache", unexpected)
+    chosen = showcase.infer_song_title_showcase(songs, custom_records=())
+    assert len(chosen) == 5 and calls == [1]
+    assert all((item.plate_id, item.showcase_bg_plate_id) == (42, 2) for item in chosen)
+    options = showcase.list_official_titles_for_song(1146)
+    assert len(options) == 20 and calls == [1, 1]
+    assert showcase.resolve_song_title_showcase_selection(
+        songs, [chosen[-1].title_name], custom_records=(),
+    ) == [chosen[-1]]
+    assert calls == [1, 1, 1]

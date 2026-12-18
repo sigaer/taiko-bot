@@ -2,6 +2,7 @@
 explicit per-token service policy. Quota and asserted HTTP identity are not grants.
 """
 import json
+from hashlib import sha256
 import re
 from dataclasses import dataclass
 from taiko_store import PublicationError
@@ -20,6 +21,33 @@ def validate_source_actor(value):
     if value["kind"] == "developer" and (not isinstance(value.get("tokenId"), str) or not re.fullmatch(r"[1-9][0-9]{0,19}", value["tokenId"])):
         raise SourceAuthorityError(400, "invalid_request")
     return dict(value)
+
+def proxy_actor(actor, grant):
+    """Match a private command to the live PG grant, never to a supplied SQL row."""
+    if not isinstance(grant, dict):
+        denied()
+    kind = grant.get("kind")
+    account = {"userId": actor["userId"]}
+    if actor["kind"] == "session":
+        if kind != "owner":
+            denied()
+        account["session"] = sha256(actor["credential"].encode()).hexdigest()
+    else:
+        account.update(tokenId=actor["tokenId"], tokenHash=actor["credential"])
+    if kind == "service":
+        row = grant.get("tuple")
+        if (not isinstance(row, list) or len(row) not in (9, 10) or row[1] != actor["userId"]
+                or not isinstance(row[5], str) or not re.fullmatch("[a-f0-9]{32}", row[5])):
+            denied()
+        account["serviceRevision"] = row[5]
+    elif kind == "developer":
+        if not re.fullmatch("[1-9][0-9]{0,19}", str(grant.get("applicationId"))):
+            denied()
+        account["applicationId"] = str(grant["applicationId"])
+    elif kind != "owner":
+        denied()
+    return account
+
 
 def require_legacy_developer_grant(cursor, actor, grant, *, lock=False):
     """Reprove the legacy Bot credential; v1 ResourceGrants are unrelated."""

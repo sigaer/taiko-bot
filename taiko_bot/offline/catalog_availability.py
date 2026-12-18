@@ -6,7 +6,7 @@ from copy import deepcopy
 
 from taiko_bot.catalog_identity import canonical_song_id, identity_map
 from .arcade_availability import audit_catalog
-from .wahlap_catalog import digest, validate_snapshot
+from .wahlap_catalog import URL, digest, validate_snapshot
 
 WIKI_URL = "https://taiko.wiki/api/song"
 
@@ -42,15 +42,35 @@ def apply_mainland_snapshot(songs, snapshot, *, annotate=True):
         # The updater writes this intermediate catalog before enrichment.
         # Refresh CN evidence there too, while keeping the previous overall
         # classification for the final change report and independent Wiki proof.
-        previous = song.get("arcade_availability", {}) if not annotate else {}
-        song["arcade_availability"] = {
-            **previous,
-            "schema_version": 1,
-            "cn": {"status": "available" if api_ids else "absent" if arcade else "not_applicable",
-                   "source": snapshot["source"], "observed_at": snapshot["observed_at"],
-                   "snapshot_sha256": snapshot["sha256"], "api_ids": api_ids,
-                   "levels": levels_by_canonical.get(int(song["id"]), {})},
-        }
+        previous = song.get("arcade_availability", {})
+        prior = previous.get("cn", {})
+        last_seen = prior.get("last_seen_at")
+        if prior.get("status") == "available":
+            last_seen = prior.get("observed_at") or last_seen
+        cn = {"status": "available" if api_ids else "absent" if arcade else "not_applicable",
+              "source": snapshot["source"], "observed_at": snapshot["observed_at"],
+              "freshness": "live", "snapshot_sha256": snapshot["sha256"], "api_ids": api_ids,
+              "levels": levels_by_canonical.get(int(song["id"]), {})}
+        if api_ids or last_seen:
+            cn["last_seen_at"] = snapshot["observed_at"] if api_ids else last_seen
+        song["arcade_availability"] = {**({} if annotate else previous), "schema_version": 1, "cn": cn}
+
+
+def retain_mainland(songs, previous):
+    """A Wiki or OurTaiko refresh cannot add, remove or re-date a CN offering."""
+    by_id = {s["id"]: s for s in previous}
+    for song in songs:
+        old = by_id.get(song["id"], {})
+        if "shelf_status" in old:
+            song["shelf_status"] = old["shelf_status"]
+        prior = old.get("arcade_availability", {})
+        cn = prior.get("cn")
+        if cn:
+            cn = {**cn, "freshness": "cache"}
+        else:
+            cn = {"status": "unknown", "source": URL, "observed_at": None,
+                  "freshness": "unavailable", "api_ids": [], "levels": {}}
+        song["arcade_availability"] = {**prior, "schema_version": 1, "cn": cn}
 
 
 def annotate_availability(songs, snapshot, wiki, wiki_evidence):
@@ -61,7 +81,8 @@ def annotate_availability(songs, snapshot, wiki, wiki_evidence):
     """
     result = deepcopy(songs)
     previous = {int(s["id"]): s.get("arcade_availability", {}).get("classification") for s in songs}
-    apply_mainland_snapshot(result, snapshot)
+    if snapshot is not None:
+        apply_mainland_snapshot(result, snapshot)
     audit = audit_catalog(result, wiki)
     by_id = {r["id"]: r for r in audit["records"]}
     wiki_meta = {"source": WIKI_URL, "snapshot_sha256": digest(wiki), **wiki_evidence}
@@ -84,7 +105,9 @@ def annotate_availability(songs, snapshot, wiki, wiki_evidence):
                 courses.append(chart_levels({f"level_{i}": (source.get(name) or {}).get("level")
                                              for i, name in enumerate(("easy", "normal", "hard", "oni", "ura"), 1)}))
             overseas["levels"] = courses[0] if courses and all(c == courses[0] for c in courses) else {}
-            if evidence["cn"]["status"] == "available":
+            if evidence["cn"]["status"] == "unknown":
+                classification = "pending"
+            elif evidence["cn"]["status"] == "available":
                 classification = "cn_available"
             elif status == "available":
                 classification = "overseas_only_candidate"

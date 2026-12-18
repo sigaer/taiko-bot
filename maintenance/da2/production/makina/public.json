@@ -1,0 +1,21 @@
+[
+  "README.md",
+  "_index.json",
+  "catalog_constants.json",
+  "cn_song_positions.json",
+  "grade_dojo_nijiiro_2025_simple.json",
+  "grade_dojo_nijiiro_2026_simple.json",
+  "grade_dojo_nijiiro_history_simple.json",
+  "music_donda_list.json",
+  "ourtaiko_charts.json",
+  "region_map.json",
+  "song_alias.json",
+  "song_data.json",
+  "song_difficulty.json",
+  "song_id2tjapath.json",
+  "taiko_goku_onis.json",
+  "taiko_song_database.json",
+  "tja_note_counts.json",
+  "twso_cn_data.json",
+  "twso_data.json"
+]

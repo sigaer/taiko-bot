@@ -58,4 +58,5 @@ def encode(result, version, now):
 
 
 def save(db, token, encoded):
-    db.execute('INSERT OR REPLACE INTO prepared_pool VALUES(1,?,?,?)', (token, *encoded))
+    db.execute('INSERT INTO prepared_pool VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET '
+               'token=excluded.token,expiry=excluded.expiry,result=excluded.result', (token, *encoded))

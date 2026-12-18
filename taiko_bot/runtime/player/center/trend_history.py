@@ -6,7 +6,7 @@ from .b30_history import (
 )
 from .b30_support import taikob_v2 as v2
 from .trend_support.score_calculator import _build_playcount_rating_points_with_status
-from ...public.config import root
+from taiko_bot.runtime.paths import root
 
 
 def capture(provider, view, store, command):

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 
 
 from sakura_taiko_core.score import single as domain_single
@@ -10,7 +11,7 @@ from typing import Any, Dict, Iterable, List, Tuple
 from .score_calculator import build_const_table, load_rating_config
 from .duplicate_versions import build_duplicate_song_groups
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config", fromlist=["root"]).root()
+ROOT_DIR = _runtime_root()
 
 ASSETS_DIR = ROOT_DIR / "assets"
 
@@ -26,9 +27,10 @@ FONT_TITLE_FALLBACK_PATHS = [
 
 from taiko_bot.public_catalog_cache import rating_resources as _load_rating_resources
 
-def _compute_rating_for_entry(entry, rating_index, const_table):
+def _compute_rating_for_entry(entry, rating_index, const_table, *, duplicate_groups=None):
     return domain_single._compute_rating_for_entry(
-        entry, rating_index, const_table, duplicate_groups=build_duplicate_song_groups()
+        entry, rating_index, const_table,
+        duplicate_groups=build_duplicate_song_groups() if duplicate_groups is None else duplicate_groups,
     )
 
 def build_song_index(song_db: Iterable[Dict[str, Any]]) -> Dict[int, Dict[str, Any]]:

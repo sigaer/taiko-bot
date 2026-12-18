@@ -14,6 +14,7 @@ from nonebot.exception import FinishedException
 from taiko_application.private_input import thaw
 from taiko_store.publication import PublicationError
 
+from taiko_bot.practice_status import current_values
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
 from taiko_bot.portfolio.monitor import PublicationMonitor
@@ -97,42 +98,22 @@ def _sync_makina(actor, player, root, userdata, songs):
     sync_sheet_delivery(reader, actor, player, GrowthEngine(state / 'growth.sqlite3'), int(time()))
 
 
-def _current_values(actions, observations):
-    """Goals with no Makina baseline: the standing of the authorized current score alone."""
-    from taiko_bot.makina.evidence import _met, crown_stage, goal_measurement
-    values = {}
-    for action in actions:
-        item = observations[action['chart_id']]
-        if item['state'] != 'present':
-            continue
-        module = action['module']
-        spec = dict(predicate=action)
-        version = ((action.get('evidence') or {}).get('details') or {}).get('factVersion')
-        if version:
-            spec['factVersion'] = version
-        met = score = None
-        if module == 'crown':
-            current = crown_stage(item)
-        else:
-            field = {'pb': 'high_score', 'flag': 'best_score_rank'}.get(module)
-            current = goal_measurement(spec, item, field) if field else None
-            score = goal_measurement(spec, item, 'high_score') if field else None
-        if current is not None:
-            if module != 'specialist':
-                met = _met(spec, item)
-            values[action['actionId']] = dict(state='unknown', current=current, met=met, score=score)
-    return values
-
-
 def _visible_scores(private, held):
     # A visitor's grant covers the published scores; weekly reward records
     # are private to the owner. Keep causality unknown without a native grant.
     from taiko_bot.portfolio.outcomes import observe
     observations = observe(private.current, {a['chart_id'] for a in held['displayActions']}, require_unique=True)
-    authorized = {chart: item for chart, item in observations.items()
-                  if item['sourceAccount'] == private.authorized_target.user_id and not item['topology']
-                  and item['source'] == 'wahlap'}
-    return _current_values([a for a in held['displayActions'] if a['chart_id'] in authorized], authorized)
+    target = private.authorized_target
+    if target.user_id not in target.members:
+        # The provider has verified this exact merged publication and its members.
+        # These are personal standings, never evidence of a play or a weekly reward.
+        authorized = {chart: item for chart, item in observations.items()
+                      if item['source'] == 'merged-bind' and item['topology'] == sorted(target.members)}
+    else:
+        authorized = {chart: item for chart, item in observations.items()
+                      if item['sourceAccount'] == target.user_id and not item['topology']
+                      and item['source'] == 'wahlap'}
+    return current_values([a for a in held['displayActions'] if a['chart_id'] in authorized], authorized)
 
 
 @measured("recommendation.held_progress")
@@ -154,7 +135,7 @@ def _held_progress(actor, player, root, userdata, songs, held):
         if missing:
             from taiko_bot.makina.evidence import _complete_counters, capture_many
             observed = capture_many(grant, {a['chart_id'] for a in missing})
-            facts.update(_current_values([a for a in missing if _complete_counters(observed[a['chart_id']])], observed))
+            facts.update(current_values([a for a in missing if _complete_counters(observed[a['chart_id']])], observed))
         return facts, name
 
 
@@ -205,14 +186,21 @@ async def _handle(operation, private, provider, matcher, event, monitor):
         return entry.helpers._finish_text_reply(transport, event, message, quick_actions=False)
 
     if private.current_failure or not publication:
-        return await send_text('暂时没有合适的目标')
+        return await send_text('暂时无法读取当前成绩，请稍后重试。')
     if not owner and operation != 'query':
         return await send_text('换批请由该玩家本人操作。')
 
     root, userdata, songs = locations()
     batches = BatchStore(root, player)
     verify = partial(_verify_publication, private, publication)
-    actor = target.actor if owner else None
+    # Makina records rewards for an individual game account. A u0 sheet uses
+    # the same score lease and delivery receipt without impersonating a member.
+    actor = target.actor if owner and player in target.members else None
+
+    def progress(held):
+        if _makina_state(actor):
+            return _held_progress(actor, player, root, userdata, songs, held)
+        return _visible_scores(private, held), player_name(private.current)
 
     previous_families = frozenset()
 
@@ -223,10 +211,7 @@ async def _handle(operation, private, provider, matcher, event, monitor):
             with phase("recommendation.restore_sheet"):
                 held = batches.held_sheet()
             if held is not None:
-                # An owner's held read skips decoding scores in the provider; the
-                # Makina grant has them. Visitors always carry decoded scores.
-                facts, name = (_held_progress(actor, player, root, userdata, songs, held) if _makina_state(actor)
-                               else (_visible_scores(private, held), player_name(private.current)))
+                facts, name = progress(held)
                 return named(project_held(held, facts), name), None
         if not owner:
             return None, None
@@ -246,7 +231,7 @@ async def _handle(operation, private, provider, matcher, event, monitor):
                 verify()
                 held = batches.held_sheet() or dict(displayActions=[])
                 paid = _settle_makina(actor, player, root, userdata, songs)
-                facts = _held_progress(actor, player, root, userdata, songs, held)[0] if held['displayActions'] else {}
+                facts = progress(held)[0] if held['displayActions'] else {}
                 return (named(project_held(held, facts, paid=paid, settlement=True), player_name(private.current)),
                         frozenset(action['family'] for action in held['displayActions']))
             previous, previous_families = await asyncio.to_thread(previous_result)
@@ -273,7 +258,7 @@ async def _handle(operation, private, provider, matcher, event, monitor):
         raise
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, NativeReadError, PublicationError, subprocess.SubprocessError) as error:
         logger.warning('Recommendation batch unavailable: {}', type(error).__name__)
-        return await send_text('暂时没有合适的目标')
+        return await send_text('推荐单暂时无法生成，请稍后重试。')
 
     if sheet is None:
         return await send_text('该玩家还没有可查看的当前推荐。')

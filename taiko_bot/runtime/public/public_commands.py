@@ -249,6 +249,8 @@ async def _(matcher: Matcher, event: MessageEvent):
 
     diff_alias = m.group("diff")
     song_id = m.group("id")
+    if profile() == "center":
+        song_id = str(provider.get_snapshot().song_id(song_id))
 
     difficulty = DIFF_MAP.get(diff_alias)
     if not difficulty:

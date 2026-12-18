@@ -191,7 +191,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, p
         if previous['sequence'] + 1 < grant.sequence:
             series = histories.get((previous['sequence'], previous['publication']))
             if series is None:
-                conn.execute('INSERT OR IGNORE INTO practice_evidence_gap VALUES(?,?,?,?,?,?)',
+                conn.execute('INSERT INTO practice_evidence_gap VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING',
                              (grant.player_id, chart, grant.publication_id, grant.sequence, started_at, encode(previous)))
                 conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                              (encode(evidence.advance(previous, latest[chart])), grant.player_id, chart))

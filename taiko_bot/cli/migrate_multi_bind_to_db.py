@@ -5,30 +5,17 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-import pymysql
-
 from taiko_bot.offline.paths import root
+from taiko_bot.runtime.player.center.taiko_db import get_taiko_db_connection as connect
+
 ROOT = root()
 LEGACY_PATH = ROOT / "data" / "taiko_multi_bind.json"
 BACKUP_ROOT = ROOT / "data" / "bind_migration_backups"
-
-
-def connect():
-    return pymysql.connect(
-        host=os.getenv("TAIKO_DB_HOST", "127.0.0.1"),
-        port=int(os.getenv("TAIKO_DB_PORT", "3306")),
-        user=os.environ["TAIKO_DB_USER"],
-        password=os.environ["TAIKO_DB_PASSWORD"],
-        database=os.getenv("TAIKO_DB_NAME", "taiko"),
-        charset="utf8mb4",
-        autocommit=False,
-    )
 
 
 def clean_ids(value: Any) -> List[str]:

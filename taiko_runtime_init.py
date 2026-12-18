@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from nonebot import get_driver, logger
 from nonebot.plugin import PluginMetadata
 
@@ -26,6 +28,10 @@ driver = get_driver()
 
 @driver.on_startup
 async def _prepare_runtime() -> None:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        # Offline clients use caller-authorized Viewer reads only. Do not
+        # create local business state or start public network synchronizers.
+        return
     settings = get_settings()
     ensure_runtime_dirs(settings)
     ensure_storage_layout(settings)

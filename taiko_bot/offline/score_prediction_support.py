@@ -57,8 +57,8 @@ SONG_DATA_PATH = BASE / "songs" / "song_data.json"
 
 
 def load_json(path: str | Path) -> Any:
-    with Path(path).open("r", encoding="utf-8") as f:
-        return json.load(f)
+    from taiko_bot.portfolio.public_materials import read_json
+    return read_json(path)
 
 
 def load_userdata(user_id: str | int, userdata_dir: str | Path | None = None) -> Dict[str, Any]:
@@ -73,18 +73,12 @@ def build_best_entry_map(records, *, song_data_path=SONG_DATA_PATH):
 
 
 def load_rating_features(rating_path: str | Path=RATING_PATH) -> Dict[Tuple[int, int], Dict[str, float]]:
-    try:
-        payload = load_json(rating_path)
-    except Exception:
-        return {}
+    payload = load_json(rating_path)
     return domain_catalog_inputs.rating_features(payload)
 
 
 def load_rating_features_by_title_level(rating_path: str | Path=RATING_PATH) -> Dict[Tuple[str, int], Dict[str, float]]:
-    try:
-        payload = load_json(rating_path)
-    except Exception:
-        return {}
+    payload = load_json(rating_path)
     return domain_catalog_inputs.rating_features_by_title_level(payload)
 
 
@@ -97,28 +91,20 @@ def load_rating_support(
 ]:
     features_by_key = load_rating_features(rating_path)
     features_by_title_level = load_rating_features_by_title_level(rating_path)
-    try:
-        cfg = load_rating_config(rating_path)
-        const_map = cfg["const_table"]["const_to_score"]
-        const_table = build_const_table(const_map)
-    except Exception:
-        const_table = []
+    cfg = load_rating_config(rating_path)
+    const_table = build_const_table(cfg["const_table"]["const_to_score"])
+    if not const_table:
+        raise ValueError("Empty rating constants")
     return features_by_key, features_by_title_level, const_table
 
 
 def load_song_title_keys(song_data_path: str | Path=SONG_DATA_PATH) -> Dict[int, str]:
-    try:
-        payload = load_json(song_data_path)
-    except Exception:
-        return {}
+    payload = load_json(song_data_path)
     return domain_catalog_inputs.song_title_keys(payload)
 
 
 def load_song_star_map(song_data_path: str | Path=SONG_DATA_PATH) -> Dict[Tuple[int, int], str]:
-    try:
-        payload = load_json(song_data_path)
-    except Exception:
-        return {}
+    payload = load_json(song_data_path)
     return domain_catalog_inputs.song_star_map(payload)
 
 

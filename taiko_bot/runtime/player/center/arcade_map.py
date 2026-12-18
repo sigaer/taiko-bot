@@ -1,15 +1,16 @@
 from __future__ import annotations
-from ...public.config import root
+from taiko_bot.runtime.paths import root
 
 import asyncio
 import html
 import json
+import logging
 import os
 import re
 import time
 import urllib.parse
 from dataclasses import dataclass
-from functools import lru_cache
+from taiko_bot.public_catalog_cache import catalog_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
 
@@ -164,10 +165,10 @@ def _city_alias_candidates(name: str) -> set[str]:
     return {alias for alias in aliases if alias}
 
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_city_entries() -> tuple[CityEntry, ...]:
-    with CITY_DATA_PATH.open("r", encoding="utf-8") as f:
-        payload = json.load(f)
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(CITY_DATA_PATH)
     entries: list[CityEntry] = []
     for item in payload:
         if not isinstance(item, dict):
@@ -188,7 +189,7 @@ def _load_city_entries() -> tuple[CityEntry, ...]:
     return tuple(entries)
 
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _build_city_alias_index() -> dict[str, tuple[CityEntry, ...]]:
     alias_index: dict[str, list[CityEntry]] = {}
     for entry in _load_city_entries():
@@ -197,7 +198,7 @@ def _build_city_alias_index() -> dict[str, tuple[CityEntry, ...]]:
     return {key: tuple(value) for key, value in alias_index.items()}
 
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _build_address_city_matchers() -> tuple[tuple[str, CityEntry], ...]:
     matchers: list[tuple[str, CityEntry]] = []
     for entry in _load_city_entries():
@@ -269,6 +270,15 @@ def _load_bemanicn_credentials() -> tuple[str, str]:
     if email and password:
         return email, password
 
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        try:
+            credentials = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "taiko-bemanicn"
+            login = json.loads(credentials.read_bytes())
+            if login.get("email") and login.get("password"):
+                return login["email"], login["password"]
+        except (KeyError, ValueError, OSError):
+            pass
+        raise RuntimeError("未配置 BEMANICN 登录信息，暂时无法查询太鼓地图。")
     try:
         with CONFIG_PATH.open("r", encoding="utf-8") as f:
             config = json.load(f)
@@ -370,12 +380,40 @@ def _normalize_tak_map_row(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _load_tak_map_snapshot_disk() -> Optional[tuple[int, tuple[dict[str, Any], ...], str]]:
-    if not TAK_MAP_CACHE_PATH.exists():
-        return None
+def _read_snapshot(path: Path, city_code: Optional[str] = None) -> Optional[dict]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.catalog import read
+        snapshot = read("arcade_map-v1")
+        if city_code is None:
+            return snapshot["taklistSnapshot"]
+        return next((item for item in snapshot["citySnapshots"]
+                     if item["result"]["city"]["city_code"] == city_code), None)
     try:
-        payload = json.loads(TAK_MAP_CACHE_PATH.read_text(encoding="utf-8"))
-    except Exception:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _write_snapshot(path: Path, payload: dict, city_code: Optional[str] = None) -> None:
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime import session
+        try:
+            with session("catalog") as cur:
+                cur.execute("SELECT catalog.bot_arcade_cache(%s,%s::jsonb)", (city_code, data))
+        except Exception as exc:
+            # A cache failure must not discard a successful upstream result.
+            logging.getLogger(__name__).warning("Map cache publication failed (%s)", type(exc).__name__)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = path.with_suffix(".tmp")
+    temp_path.write_text(data, encoding="utf-8")
+    temp_path.replace(path)
+
+
+def _load_tak_map_snapshot_disk() -> Optional[tuple[int, tuple[dict[str, Any], ...], str]]:
+    payload = _read_snapshot(TAK_MAP_CACHE_PATH)
+    if payload is None:
         return None
     if payload.get("schema_version") != TAK_MAP_CACHE_SCHEMA_VERSION:
         return None
@@ -399,7 +437,6 @@ def _write_tak_map_snapshot_disk(
     *,
     fetched_at_epoch: Optional[int] = None,
 ) -> None:
-    TAK_MAP_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": TAK_MAP_CACHE_SCHEMA_VERSION,
         "fetched_at_epoch": int(
@@ -408,12 +445,7 @@ def _write_tak_map_snapshot_disk(
         "latest": latest,
         "taklist": list(taklist),
     }
-    temp_path = TAK_MAP_CACHE_PATH.with_suffix(".tmp")
-    temp_path.write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    temp_path.replace(TAK_MAP_CACHE_PATH)
+    _write_snapshot(TAK_MAP_CACHE_PATH, payload)
 
 
 async def _fetch_tak_map_snapshot_remote(
@@ -469,7 +501,7 @@ def _city_match_tokens(city: CityEntry) -> tuple[str, ...]:
     return tuple(sorted((token for token in tokens if token), key=len, reverse=True))
 
 
-def _resolve_city_from_text(text: str) -> Optional[CityEntry]:
+def _resolve_city_from_text(text: str, matchers=None) -> Optional[CityEntry]:
     haystack = _normalize_city_query(text)
     if not haystack:
         return None
@@ -477,7 +509,9 @@ def _resolve_city_from_text(text: str) -> Optional[CityEntry]:
     best_token_length = 0
     best_matches: list[CityEntry] = []
     seen_city_codes: set[str] = set()
-    for token, entry in _build_address_city_matchers():
+    if matchers is None:
+        matchers = _build_address_city_matchers()
+    for token, entry in matchers:
         token_length = len(token)
         if token_length < best_token_length:
             break
@@ -497,7 +531,7 @@ def _resolve_city_from_text(text: str) -> Optional[CityEntry]:
     return None
 
 
-def _tak_map_row_matches_city(row: dict[str, Any], city: CityEntry) -> bool:
+def _tak_map_row_matches_city(row: dict[str, Any], city: CityEntry, matchers=None) -> bool:
     shop = row.get("shop") or {}
     resolved = _resolve_city_from_text(
         " ".join(
@@ -509,7 +543,8 @@ def _tak_map_row_matches_city(row: dict[str, Any], city: CityEntry) -> bool:
                 shop.get("address"),
             )
             if part
-        )
+        ),
+        matchers,
     )
     if resolved is not None:
         return resolved.city_code == city.city_code
@@ -689,12 +724,8 @@ def _is_disk_cache_fresh(
 
 
 def _load_city_disk_cache(city_code: str) -> Optional[tuple[int, CityShopQueryResult]]:
-    cache_path = _city_disk_cache_path(city_code)
-    if not cache_path.exists():
-        return None
-    try:
-        payload = json.loads(cache_path.read_text(encoding="utf-8"))
-    except Exception:
+    payload = _read_snapshot(_city_disk_cache_path(city_code), city_code)
+    if payload is None:
         return None
     if payload.get("schema_version") != MAP_DISK_CACHE_SCHEMA_VERSION:
         return None
@@ -718,18 +749,12 @@ def _write_city_disk_cache(
     cached_at_epoch: Optional[int] = None,
 ) -> None:
     cache_path = _city_disk_cache_path(city_code)
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": MAP_DISK_CACHE_SCHEMA_VERSION,
         "cached_at_epoch": int(cached_at_epoch if cached_at_epoch is not None else time.time()),
         "result": _serialize_city_shop_query_result(result),
     }
-    temp_path = cache_path.with_suffix(".tmp")
-    temp_path.write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    temp_path.replace(cache_path)
+    _write_snapshot(cache_path, payload, city_code)
 
 
 def _map_inertia_headers() -> dict[str, str]:
@@ -905,7 +930,8 @@ async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResul
     ) as client:
         await _ensure_map_session(client)
         _fetched_at_epoch, taklist, _latest = await _get_tak_map_snapshot(client)
-        matched_rows = [row for row in taklist if _tak_map_row_matches_city(row, city)]
+        matchers = _build_address_city_matchers()
+        matched_rows = [row for row in taklist if _tak_map_row_matches_city(row, city, matchers)]
         if not matched_rows:
             return await _fetch_city_page_query_result(city)
 

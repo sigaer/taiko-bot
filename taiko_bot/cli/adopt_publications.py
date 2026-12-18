@@ -53,6 +53,8 @@ def inspect(root, identity):
 
 
 def migrate(root, identities, *, apply=False, writers_coordinated=False):
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise PublicationError("Use da2.runtime_score_import for verified partitions")
     root = Path(root).absolute()
     if not root.is_dir() or root.is_symlink():
         raise PublicationError('Migration root must be an existing plain directory')

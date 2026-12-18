@@ -11,6 +11,7 @@ import os
 import json
 
 from functools import lru_cache
+from taiko_bot.public_catalog_cache import catalog_cache
 
 from io import BytesIO
 
@@ -359,15 +360,13 @@ def _get_font_by_path(path: Path, size_px: int) -> ImageFont.ImageFont:
             pass
     return _get_font(size_px)
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_song_title_map() -> Dict[int, str]:
     title_map: Dict[int, str] = {}
-    if not SONG_DATA_PATH.exists():
-        return title_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    from taiko_bot.public_catalog_cache import load_public_json
+    data = load_public_json(SONG_DATA_PATH)
     if not isinstance(data, list):
-        return title_map
+        raise ValueError("Invalid song catalog")
     for row in data:
         if not isinstance(row, dict):
             continue
@@ -379,15 +378,13 @@ def _load_song_title_map() -> Dict[int, str]:
         title_map[song_id] = str(title)
     return title_map
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_song_display_map() -> Dict[int, Dict[str, Any]]:
     song_map: Dict[int, Dict[str, Any]] = {}
-    if not SONG_DATA_PATH.exists():
-        return song_map
-    with open(SONG_DATA_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    from taiko_bot.public_catalog_cache import load_public_json
+    data = load_public_json(SONG_DATA_PATH)
     if not isinstance(data, list):
-        return song_map
+        raise ValueError("Invalid song catalog")
     for row in data:
         if not isinstance(row, dict):
             continue
@@ -431,8 +428,8 @@ def _build_song_map(
         out[key] = dict(song)
     return out
 
-def _is_current_playable_song(song_no: int) -> bool:
-    song_meta = _load_song_display_map().get(song_no) or {}
+def _is_current_playable_song(song_no: int, display_map) -> bool:
+    song_meta = display_map.get(song_no) or {}
     if not song_meta:
         return False
     return _safe_int(song_meta.get("shelf_status", 0), 0) == 0
@@ -440,11 +437,10 @@ def _is_current_playable_song(song_no: int) -> bool:
 def _build_my_don_song_map(
     songs: Iterable[Dict[str, Any]],
 ) -> Dict[Tuple[int, int], Dict[str, Any]]:
-    return {
-        key: song
-        for key, song in _build_song_map(songs).items()
-        if _is_current_playable_song(key[0])
-    }
+    from .display_support.draw_dress import _playable_records
+    from taiko_bot.public_catalog_cache import song_index
+    return _build_song_map(_playable_records(list(songs), song_index(SONG_DATA_PATH)))
+
 
 def _snapshot_is_full(payload: Dict[str, Any]) -> bool:
     meta = payload.get("_meta")
@@ -607,13 +603,10 @@ def _combined_low_miss_count(entry: Dict[str, Any]) -> int:
     ng_cnt = _safe_int(entry.get("ng_cnt", entry.get("bad_cnt")), 0)
     return ok_cnt + ng_cnt
 
-@lru_cache(maxsize=1)
+@catalog_cache(maxsize=1)
 def _load_dojo_grade_display_map(version: str = "2026") -> Dict[int, Dict[str, Any]]:
-    payload = json.loads(
-        (ROOT_DIR / "songs" / f"grade_dojo_nijiiro_{version}_simple.json").read_text(
-            encoding="utf-8"
-        )
-    )
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(ROOT_DIR / "songs" / f"grade_dojo_nijiiro_{version}_simple.json")
     return {
         idx + 1: grade
         for idx, grade in enumerate(payload.get("grades") or [])
@@ -1447,13 +1440,14 @@ def _resolve_my_don_panel_level(
     if 1 <= count_level <= 5:
         return count_level
 
+    display_map = _load_song_display_map()
     available_levels = [
         _to_int(song.get("level", 0))
         for song in songs
         if (
             isinstance(song, dict)
             and 1 <= _to_int(song.get("level", 0)) <= 5
-            and _is_current_playable_song(_to_int(song.get("song_no", 0), 0))
+            and _is_current_playable_song(_to_int(song.get("song_no", 0), 0), display_map)
         )
     ]
     if available_levels:
@@ -1792,12 +1786,8 @@ def _pick_highest_rating_song_name(songs: Iterable[Dict[str, Any]]) -> Optional[
     if not records:
         return None
 
-    try:
-        from .score_calculator import compute_all_from_userdata_records
-
-        results = compute_all_from_userdata_records(records)
-    except Exception:
-        results = []
+    from .score_calculator import compute_all_from_userdata_records
+    results = compute_all_from_userdata_records(records)
 
     if results:
         top = max(results, key=lambda item: float(getattr(item, "AI_rating", 0.0) or 0.0))
@@ -2088,13 +2078,18 @@ def render_update_changes_image(
     user_id: int,
     save_path: Optional[Path | str] = None,
     show_all: bool = False,
-    *, score_view=None, previous_userdata=_PREVIOUS_FROM_HISTORY,
+    *, score_view=None, previous_userdata=_PREVIOUS_FROM_HISTORY, current_userdata=None,
 ) -> bytes:
-    if score_view is None:
+    if current_userdata is not None:
+        if previous_userdata is _PREVIOUS_FROM_HISTORY:
+            raise ValueError("A captured update needs its own previous scores")
+        userdata = current_userdata
+    elif score_view is None:
         with score_read_view(os.getenv("TAIKO_USERDATA_DIR") or USERDATA_DIR, str(user_id)) as view:
             return render_update_changes_image(user_id, save_path=save_path, show_all=show_all,
                 score_view=view, previous_userdata=previous_userdata)
-    userdata = score_view.decoded()
+    else:
+        userdata = score_view.decoded()
 
     left_sections: List[Dict[str, Any]] = []
     right_sections: List[Dict[str, Any]] = []

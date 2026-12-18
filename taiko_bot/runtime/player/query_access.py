@@ -68,14 +68,20 @@ async def twso_handle(event: MessageEvent, matcher: Matcher):
             res += f"{index + 1}.{target_title_list[index]}：{(result_list[index]['high_score'] if result_list[index] else '未游玩')}\n"
         total_score = sum(list(map(lambda x: x['high_score'] if x else 0, result_list)))
         res += f'总和：{total_score}\n\n'
-        try:
-            if isinstance(bind_target, dict) and bind_target.get('is_virtual'):
-                res += 'u0 合并账户不提供活动排行信息'
-            else:
-                score_dict = find_player(str(user_id))
-                res += f"昵称：{score_dict['mydon_name']}\n全球排名：{score_dict['rank']}\n国内排名：{score_dict['cn_rank']}\n活动记录总分：{score_dict['total_score']}\n"
-        except Exception as e:
-            res += '未查询到参与活动信息，可能未报名活动'
+        if bind_target["is_virtual"]:
+            res += "u0 合并账户不提供活动排行信息"
+        else:
+            try:
+                score_dict = find_player(user_id)
+                if score_dict is None:
+                    res += "未查询到参与活动信息，可能未报名活动"
+                else:
+                    res += f"昵称：{score_dict['mydon_name']}\n全球排名：{score_dict['rank']}\n"
+                    if "cn_rank" in score_dict:
+                        res += f"国内排名：{score_dict['cn_rank']}\n"
+                    res += f"活动记录总分：{score_dict['total_score']}\n"
+            except Exception:
+                res += "活动排行数据读取失败，请稍后重试"
         await _finish_text_reply(twso, event, res)
     except (entry.TinfoDenied, entry.TinfoUnavailable):
         await entry.helpers._finish_text_reply(matcher, event, '查不到呢，可能不给看哦~')

@@ -84,16 +84,20 @@ def project_catalog(songs, raw, region):
     return RegionalCatalog(region, projected, charts)
 
 
-def _read(path, default):
+def _read(path):
+    from .progress_data import load
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return default
+        value = load(Path(path))
+    except (OSError, ValueError, KeyError) as exc:
+        raise ProgressCatalogUnavailable(f"进度曲库暂不可用（{path.stem}）。") from exc
+    if not value:
+        raise ProgressCatalogUnavailable(f"进度曲库为空（{path.stem}）。")
+    return value
 
 
 def read_catalog(path, region):
     path = Path(path)
-    return project_catalog(_read(path, []), _read(path.with_name("song_data_raw.json"), []), region)
+    return project_catalog(_read(path), _read(path.with_name("song_data_raw.json")), region)
 
 
 _current = ContextVar("taiko_regional_progress", default=None)
@@ -137,11 +141,11 @@ class ProgressQueries:
         base = Path(self.path()).parent
         entries, mapping = [], {}
         if rating:
-            entries = _read(base / "rating_structured_with_ids.json", {}).get("songs") or {}
+            entries = _read(base / "rating_structured_with_ids.json")["songs"]
             entries = list(entries.values()) if isinstance(entries, dict) else entries
             entries = [e for e in entries if self._key(e) in state.charts]
         if static:
-            raw = _read(base / "song_difficulty.json", {})
+            raw = _read(base / "song_difficulty.json")
             mapping = {k: [v for v in values if type(v) is int and
                            ((v - 100000, 5) if v >= 100000 else (v, 4)) in state.charts]
                        for k, values in raw.items() if isinstance(values, list)}

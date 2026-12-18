@@ -33,7 +33,9 @@ def modules():
                  for name in ('parsing', 'score_calculator'))
 
 
-def prepare(text, play=False):
+def prepare(text, play=False, event=None):
+    if event is not None:
+        text = extract_command_text(event, text, play)
     parsing, _ = modules()
     match = re.match(PLAY_PATTERN if play else TREND_PATTERN, text, re.I)
     if not match:
@@ -47,6 +49,23 @@ def prepare(text, play=False):
             extra['dim_aliases'] = parsing.V2_TREND_DIM_ALIASES
     options = (parsing._parse_playtrend_args if play else parsing._parse_trend_args)(argument, **extra)
     return play, version, options, argument
+
+
+def extract_command_text(event, text=None, play=False):
+    if text is None:
+        text = entry.helpers.extract_plain_text(event)
+    if PROFILE != 'center':
+        return text
+    from .center import account_selector
+    match = re.match(PLAY_PATTERN if play else TREND_PATTERN, text, re.I)
+    if not match:
+        return text
+    slot, rest = account_selector.take_account_argument(match.group(2) or '')
+    if slot is None:
+        return text
+    cleaned = text[:match.start(2)] + rest
+    account_selector.set_slot(event, slot)
+    return cleaned
 
 
 def execute(private, command, points=None):
@@ -84,7 +103,7 @@ def execute(private, command, points=None):
 
 async def handle(matcher, event, play):
     try:
-        command = prepare(entry.helpers.extract_plain_text(event), play)
+        command = prepare(entry.helpers.extract_plain_text(event), play, event)
     except ValueError as error:
         await matcher.finish(str(error))
         return

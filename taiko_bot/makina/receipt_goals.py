@@ -1,5 +1,6 @@
 """Visible goals without a verified practice baseline remain on their acknowledged sheet."""
 
+from taiko_bot.portfolio.store_queries import ready
 from taiko_bot.portfolio.makina_display import card
 from . import evidence
 from .weekly_budget import week_value
@@ -20,7 +21,7 @@ def missing(grant, batch, ids, week, conn, *, full=None):
         raise ValueError('送达目标不完整')
     observations = evidence.capture_many(grant, {a['chart_id'] for a in selected})
     slots = {}
-    if conn and conn.execute("SELECT 1 FROM sqlite_master WHERE name='weekly_reward_budget'").fetchone():
+    if conn and ready(conn, 'weekly_reward_budget'):
         if conn.execute('SELECT 1 FROM weekly_reward_budget WHERE player=? AND week=?', (grant.player_id, week)).fetchone():
             if full is None:
                 policy, used, _ = week_value(conn, grant.player_id, week)

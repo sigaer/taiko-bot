@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, Dict, Optional
 
 from .taiko_db import get_taiko_db_connection
@@ -59,6 +60,14 @@ def write_admin_action_log(
     after: Any = None,
     extra: Any = None,
 ) -> None:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        if (source, target_type, action, actor_type) != ("bot-cover", "song-cover", "create", "bot-user"):
+            raise ValueError("Unsupported Bot audit action")
+        from da2.runtime import session
+        with session("catalog") as cur:
+            cur.execute("SELECT catalog.bot_cover_log(%s,%s,%s,%s::jsonb)",
+                        (int(target_key), actor_id, actor_name, _to_json_text(extra)))
+        return
     ensure_admin_action_log_table()
     db = get_taiko_db_connection()
     cursor = db.cursor()

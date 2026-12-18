@@ -1,0 +1,11 @@
+[Unit]
+Description=Scoped Taiko public score acquisition
+ConditionPathExists=/etc/taiko-da2/internal.env
+[Socket]
+ListenStream=/run/taiko-da2-public-score.sock
+SocketUser=taiko-worker
+SocketMode=0600
+Accept=yes
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

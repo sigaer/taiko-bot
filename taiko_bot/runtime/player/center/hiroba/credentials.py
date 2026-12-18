@@ -19,12 +19,17 @@ HIROBA_TOKEN_DIR = Path(os.getenv("TAIKO_HIROBA_TOKEN_DIR") or str(_runtime_root
 
 
 def _credential_pepper() -> str:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Live credentials are disabled for offline runs")
     return os.getenv("HIROBA_CRED_KEY", os.getenv("TAIKO_DB_PASSWORD", "taiko-hiroba-default-key"))
 
 
 def _fernet() -> Fernet:
-    pepper = _credential_pepper()
-    digest = hashlib.sha256(pepper.encode("utf-8")).digest()
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.hiroba import key as credential_key
+        digest = credential_key()
+    else:
+        digest = hashlib.sha256(_credential_pepper().encode("utf-8")).digest()
     key = base64.urlsafe_b64encode(digest)
     return Fernet(key)
 
@@ -70,12 +75,19 @@ def decrypt_password(password_enc: str) -> str:
 
 def credential_request_fingerprint(email: str, password: str, target: str, principal: str) -> str:
     """Stable private retry proof. Never store a guessable plain password hash."""
-    key = hashlib.sha256((_credential_pepper() + ":hiroba-intent-v1").encode("utf-8")).digest()
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.hiroba import key as credential_key
+        key = hmac.digest(credential_key(), b"hiroba-intent-v1", "sha256")
+    else:
+        key = hashlib.sha256((_credential_pepper() + ":hiroba-intent-v1").encode("utf-8")).digest()
     value = json.dumps([email, password, target, principal], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return hmac.new(key, value, hashlib.sha256).hexdigest()
 
 
 def load_hiroba_credentials(taiko_no: str) -> Optional[Tuple[str, str]]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.hiroba import public_login
+        return public_login(str(taiko_no))
     ensure_hiroba_credentials_table()
     db = get_taiko_db_connection()
     cursor = db.cursor()
@@ -102,6 +114,9 @@ def load_hiroba_credentials(taiko_no: str) -> Optional[Tuple[str, str]]:
 
 
 def load_hiroba_credential_owner(taiko_no: str) -> Optional[str]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.hiroba import owner
+        return owner(str(taiko_no))
     ensure_hiroba_credentials_table()
     db = get_taiko_db_connection()
     cursor = db.cursor()
@@ -129,16 +144,25 @@ def load_hiroba_credential_owner(taiko_no: str) -> Optional[str]:
 
 
 def has_hiroba_credentials(taiko_no: str) -> bool:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime import session
+        with session("principal", readonly=True) as cur:
+            cur.execute("SELECT taiko_no FROM principal.web_hiroba_credentials WHERE taiko_no=%s", (str(taiko_no),))
+            return cur.fetchone() is not None
     return load_hiroba_credentials(taiko_no) is not None
 
 
 def save_hiroba_token(taiko_no: str, token: str) -> None:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Live credentials are disabled for offline runs")
     HIROBA_TOKEN_DIR.mkdir(parents=True, exist_ok=True)
     path = HIROBA_TOKEN_DIR / f"{taiko_no}.token"
     path.write_text(token.strip(), encoding="utf-8")
 
 
 def load_hiroba_token(taiko_no: str) -> Optional[str]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Live credentials are disabled for offline runs")
     path = HIROBA_TOKEN_DIR / f"{taiko_no}.token"
     if not path.exists():
         return None
@@ -147,6 +171,8 @@ def load_hiroba_token(taiko_no: str) -> Optional[str]:
 
 
 def delete_hiroba_token(taiko_no: str) -> None:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        raise RuntimeError("Live credentials are disabled for offline runs")
     path = HIROBA_TOKEN_DIR / f"{str(taiko_no).strip()}.token"
     try:
         path.unlink()

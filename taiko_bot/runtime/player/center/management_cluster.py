@@ -1,8 +1,9 @@
 from __future__ import annotations
 from .. import entry
 from .nickname_host import prepare_nickname
-from ...public.config import root
-from ..management_access import queryMusic, rejected_fuzzy, load_song_data
+from ..management_access import queryMusic, rejected_fuzzy
+from taiko_bot.alias_service import add_song_alias
+from da2 import catalog, runtime
 from nonebot.adapters import Event as MessageEvent
 from typing import Any
 from .display_host_support.custom_title import CUSTOM_TITLE_ACHIEVEMENT_LABELS
@@ -10,27 +11,20 @@ from .display_host_support.custom_title import CUSTOM_TITLE_ACHIEVEMENT_STYLES
 from .display_host_support.custom_title import CUSTOM_TITLE_COMMAND_PATTERN
 from .display_host_support.custom_title import CUSTOM_TITLE_LEVEL_LABELS
 from .display_host_support.custom_title import CUSTOM_TITLE_USAGE
-from .display_host_support.custom_title import CustomTitleError
-from typing import Dict
 from .song_title_query import FUZZY_ACCEPT_THRESHOLD
-from typing import List
 from nonebot.matcher import Matcher
 from typing import Optional
-from pathlib import Path
 from .song_title_query import SONG_TITLE_QUERY_PATTERN
 from feature_handler.feature_handler import apply_switch
 from .song_title_query import build_rejected_match_suggestions
 from .duplicate_versions import collapse_query_results_by_group
 from .song_title_query import collect_accepted_song_matches
-from .display_host_support.custom_title import create_custom_title
-from datetime import datetime
 from .song_title_query import find_songs_by_title
 from nonebot import get_driver
 from .messages import get_group_identifier
 from .messages import get_group_key
 from .messages import get_identity_key
 from .messages import is_qq_official_group_event
-import json
 from .song_title_query import extract_player_nickname
 from .song_title_query import load_song_title_query_entries
 from nonebot import logger
@@ -39,16 +33,13 @@ from .display_host_support.custom_title import parse_custom_title_command
 from .song_title_query import parse_song_title_query
 import re
 from .song_title_query import render_song_title_query
-from .admin_audit import write_admin_action_log
 taiko_rule = entry.feature_on("taiko")
 _is_rejected_fuzzy_query_result = rejected_fuzzy
 _is_fuzzy_query_result = rejected_fuzzy
 _build_fuzzy_query_hint = entry.helpers._build_fuzzy_query_hint
 _finish_image_reply = entry.helpers._finish_image_reply
 extract_plain_text = entry.helpers.extract_plain_text
-SONG_DATA_PATH = root() / "songs/song_data.json"
 
-ALIAS_LOG_PATH = root() / "logs/alias_action_log.json"
 
 def _event_group_scope_id(event: MessageEvent) -> Optional[str]:
     group_scope = get_group_identifier(event=event)
@@ -97,38 +88,6 @@ async def _ensure_group_feature_manage_permission(
         return group_scope
     await matcher.finish("仅群管理员、群主或 bot 超级用户可调整本群功能开关。")
 
-
-def load_alias_data():
-    """读取 song_alias.json（dict 列表）"""
-    with open("songs/song_alias.json", "r", encoding="utf-8") as f:
-        return json.load(f)
-
-def save_alias_data(data: List[Dict[str, Any]]) -> None:
-    with open("songs/song_alias.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-def append_alias_log(entry: Dict[str, Any]) -> None:
-    ALIAS_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if ALIAS_LOG_PATH.exists():
-        try:
-            with ALIAS_LOG_PATH.open("r", encoding="utf-8") as f:
-                data = json.load(f)
-            if not isinstance(data, list):
-                data = []
-        except Exception:
-            data = []
-    else:
-        data = []
-    data.append(entry)
-    with ALIAS_LOG_PATH.open("w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-def get_song_title_by_id(song_id: str) -> str:
-    data = load_song_data()
-    for item in data:
-        if str(item.get("id")) == str(song_id):
-            return item.get("song_name_jp") or item.get("song_name") or ""
-    return ""
 
 def _sender_attr(sender: Any, key: str) -> str:
     if sender is None:
@@ -251,22 +210,29 @@ async def custom_title_add_handle(matcher: Matcher, event: MessageEvent):
         await matcher.finish(f'你要找的可能是：\n{choices}')
     song_id = int(results[0][0])
     song_title = str(results[0][1])
-    song_meta = next((item for item in load_song_data() if int(item.get('id', 0) or 0) == song_id), None)
+    song_meta = catalog.song(song_id)
     chart_value = song_meta.get(f'level_{parsed.difficulty_level}') if isinstance(song_meta, dict) else None
-    if chart_value is None or str(chart_value).strip() in {'', '-'}:
+    from taiko_bot.regional_progress import valid_star
+    if valid_star(chart_value) is None:
         difficulty = CUSTOM_TITLE_LEVEL_LABELS[parsed.difficulty_level]
         await matcher.finish(f'《{song_title}》没有{difficulty}谱，未添加称号。')
     group_id = _event_group_scope_id(event)
     group_name = _default_group_scope_name(event)
     creator_name = _extract_uploader_nickname(event) or event.get_user_id()
     creator_id = get_identity_key(event=event) or event.get_user_id()
+    from .manual_account import call_bot_api, ManualAccountApiError
     try:
-        record = create_custom_title(title_name=parsed.title_name, song_id=song_id, difficulty_level=parsed.difficulty_level, achievement_type=parsed.achievement_type, song_title=song_title, creator_type='bot-user', creator_id=creator_id, creator_name=creator_name, source='bot-custom-title', group_id=group_id, group_name=group_name, enforce_cooldown=True)
-    except CustomTitleError as exc:
+        await call_bot_api("custom-title", dict(
+            titleName=parsed.title_name, songId=song_id, difficultyLevel=parsed.difficulty_level,
+            achievementType=parsed.achievement_type, creatorId=str(creator_id),
+            creatorName=creator_name, groupId=group_id, groupName=group_name,
+        ))
+    except ManualAccountApiError as exc:
         await matcher.finish(str(exc))
     except Exception:
-        logger.exception('custom_title_create_failed actor=%s song_id=%s level=%s', creator_id, song_id, parsed.difficulty_level)
-        await matcher.finish('称号保存失败，请稍后再试。')
+        logger.exception("custom_title_create_failed song_id={}", song_id)
+        await matcher.finish("称号保存失败，请稍后再试。")
+    record = parsed
     difficulty = CUSTOM_TITLE_LEVEL_LABELS[record.difficulty_level]
     achievement = CUSTOM_TITLE_ACHIEVEMENT_LABELS[record.achievement_type]
     style = {'silver': '银色', 'gold': '金色', 'rainbow': '彩虹'}[CUSTOM_TITLE_ACHIEVEMENT_STYLES[record.achievement_type]]
@@ -297,38 +263,15 @@ async def tset_alias_handle(matcher: Matcher, event: MessageEvent):
         await matcher.finish(msg.strip())
     song_id = str(results[0][0])
     song_title = results[0][1]
-    alias_data = load_alias_data()
-    target_entry = None
-    for entry in alias_data:
-        if str(entry.get('id')) == song_id:
-            target_entry = entry
-            break
-    if target_entry is None:
-        title = get_song_title_by_id(song_id) or song_title
-        target_entry = {'id': int(song_id), 'aliases': [], 'song_name_jp': title}
-        alias_data.append(target_entry)
-    aliases = target_entry.get('aliases') or []
-    existing_lower = {str(a).lower() for a in aliases}
-    base_title = (target_entry.get('song_name_jp') or song_title or '').lower()
-    if alias_to_add.lower() in existing_lower or alias_to_add.lower() == base_title:
-        await matcher.finish('该别名已存在，无需重复添加。')
-    aliases.append(alias_to_add)
-    target_entry['aliases'] = aliases
     try:
-        save_alias_data(alias_data)
-    except Exception as e:
-        await matcher.finish(f'保存失败：{e}')
-    group_scope = _event_group_scope_id(event)
-    group_text = group_scope or 'private'
-    user_nickname = _extract_uploader_nickname(event)
-    group_name = _default_group_scope_name(event)
-    logger.info('alias_add user_id=%s user_nickname=%s group_id=%s group_name=%s song_id=%s alias=%s', event.get_user_id(), user_nickname, group_text, group_name, song_id, alias_to_add)
-    try:
-        append_alias_log({'time': datetime.utcnow().isoformat(timespec='seconds') + 'Z', 'action': 'add_alias', 'user_id': event.get_user_id(), 'user_nickname': user_nickname, 'group_id': group_text if group_scope is not None else None, 'group_name': group_name, 'song_id': song_id, 'song_title': song_title, 'alias': alias_to_add})
-    except Exception as e:
-        logger.warning('alias_add_log_failed error=%s', e)
-    try:
-        write_admin_action_log(actor_type='bot-user', actor_id=event.get_user_id(), actor_name=user_nickname or event.get_user_id(), source='bot-tset', target_type='song-alias', target_key=f'{song_id}:{alias_to_add}', action='create', after={'song_id': song_id, 'song_title': song_title, 'alias': alias_to_add}, extra={'group_id': group_text if group_scope is not None else None, 'group_name': group_name, 'legacy_log': True})
-    except Exception as e:
-        logger.warning('admin_alias_audit_failed error=%s', e)
+        added = add_song_alias(
+            int(song_id), alias_to_add, song_title, str(event.get_user_id()),
+            _extract_uploader_nickname(event), _event_group_scope_id(event),
+            _default_group_scope_name(event),
+        )
+    except Exception:
+        logger.exception("alias_write_failed song_id={}", song_id)
+        await matcher.finish("保存失败，请稍后再试。")
+    if not added:
+        await matcher.finish("该别名已存在，无需重复添加。")
     await matcher.finish(f'已添加别名：{alias_to_add} -> {song_title} (id{song_id})')

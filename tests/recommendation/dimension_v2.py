@@ -35,6 +35,7 @@ def smoke(root, profile):
             cn['levels'] = {'3': 6}
         song['arcade_availability'] = {'cn': cn}
     (root / 'songs/song_data.json').write_text(json.dumps(merged))
+    (root / 'songs/song_data_raw.json').write_text(json.dumps(merged))
     with (root / 'songs/constants_id_v2.csv').open('w') as file:
         writer = csv.DictWriter(file, fieldnames=REQUIRED_DATASET_FIELDS)
         writer.writeheader()

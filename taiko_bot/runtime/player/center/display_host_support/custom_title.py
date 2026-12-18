@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.runtime.paths import root as _runtime_root
 import re
 import threading
 from ..admin_audit import ensure_admin_action_log_table
@@ -21,7 +22,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .title_catalog import load_title_catalog_items
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config",fromlist=["root"]).root()
+ROOT_DIR = _runtime_root()
 
 SONG_DATA_PATH = ROOT_DIR / "songs" / "song_data.json"
 
@@ -124,6 +125,11 @@ FROM taiko_custom_titles
 """
 
 def list_custom_titles(*, connection_factory=None) -> List[CustomTitleRecord]:
+    from da2 import runtime
+    if runtime.run_id():
+        with runtime.session("catalog", readonly=True) as cur:
+            cur.execute(_CUSTOM_TITLE_SELECT + " ORDER BY id ASC")
+            return [_row_to_record(row) for row in cur]
     if connection_factory is None:
         ensure_custom_title_table()
         connection_factory = get_taiko_db_connection
@@ -140,10 +146,8 @@ def list_custom_titles(*, connection_factory=None) -> List[CustomTitleRecord]:
         db.close()
 
 def _load_song_title_map() -> Dict[int, str]:
-    try:
-        payload = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(SONG_DATA_PATH)
     result: Dict[int, str] = {}
     for item in payload if isinstance(payload, list) else []:
         if not isinstance(item, dict):
@@ -157,35 +161,13 @@ def _load_song_title_map() -> Dict[int, str]:
         )
     return result
 
-def _achievement_for_record(
-    record: Optional[Dict[str, Any]],
-    achievement_type: str,
-) -> Optional[Tuple[str, str]]:
-    if not isinstance(record, dict):
-        return None
-    achievement_type = _validate_achievement_type(achievement_type)
-    clear_count = int(record.get("clear_cnt", 0) or 0)
-    full_combo_count = int(record.get("full_combo_cnt", 0) or 0)
-    all_perfect_count = int(record.get("dondaful_combo_cnt", 0) or 0)
-    satisfied = {
-        "clear": clear_count > 0 or full_combo_count > 0 or all_perfect_count > 0,
-        "full_combo": full_combo_count > 0 or all_perfect_count > 0,
-        "all_perfect": all_perfect_count > 0,
-    }
-    if not satisfied[achievement_type]:
-        return None
-    return (
-        achievement_type,
-        CUSTOM_TITLE_ACHIEVEMENT_STYLES[achievement_type],
-    )
-
 def _build_custom_title_showcase(
     custom_title: CustomTitleRecord,
     *,
     song_name: str,
     const_value: float,
 ) -> Any:
-    from .song_title_showcase import ShowcaseTitle
+    from ..song_title_showcase import ShowcaseTitle
 
     requirement_type = _validate_achievement_type(custom_title.achievement_type)
     level_label = CUSTOM_TITLE_LEVEL_LABELS[custom_title.difficulty_level]
@@ -208,56 +190,6 @@ def _build_custom_title_showcase(
         difficulty_level=custom_title.difficulty_level,
         plate_style=CUSTOM_TITLE_ACHIEVEMENT_STYLES[requirement_type],
     )
-
-
-def list_custom_title_showcase_candidates(
-    songs: Iterable[Dict[str, Any]],
-    *,
-    records: Iterable[CustomTitleRecord],
-) -> List[Any]:
-    from .song_title_showcase import _load_song_lookup, _showcase_sort_key
-
-    song_records: Dict[Tuple[int, int], Dict[str, Any]] = {}
-    for song in songs:
-        if not isinstance(song, dict):
-            continue
-        try:
-            song_records[(int(song.get("song_no")), int(song.get("level")))] = song
-        except Exception:
-            continue
-
-    resolved_records = list(records)
-
-    official_keys = _official_title_keys()
-    song_titles = _load_song_title_map()
-    _, const_by_song_level, _, level_by_song_level = _load_song_lookup()
-    result: List[Any] = []
-    for custom_title in resolved_records:
-        if custom_title.title_key in official_keys:
-            continue
-        if _achievement_for_record(
-            song_records.get((custom_title.song_id, custom_title.difficulty_level)),
-            custom_title.achievement_type,
-        ) is None:
-            continue
-        song_name = song_titles.get(custom_title.song_id, f"ID{custom_title.song_id}")
-        const_value = float(
-            const_by_song_level.get(
-                (custom_title.song_id, custom_title.difficulty_level),
-                level_by_song_level.get(
-                    (custom_title.song_id, custom_title.difficulty_level), 0.0
-                ),
-            )
-            or 0.0
-        )
-        result.append(
-            _build_custom_title_showcase(
-                custom_title,
-                song_name=song_name,
-                const_value=const_value,
-            )
-        )
-    return sorted(result, key=_showcase_sort_key)
 
 
 CUSTOM_PLATE_DIR = ROOT_DIR / "assets" / "name_plate_custom"
@@ -577,7 +509,7 @@ def list_custom_titles_for_song(
     *,
     records: Optional[Iterable[CustomTitleRecord]] = None,
 ) -> List[Any]:
-    from .song_title_showcase import _load_song_lookup, _showcase_sort_key
+    from ..song_title_showcase import _load_song_lookup, _showcase_sort_key
 
     resolved_song_id = int(song_id)
     resolved_records = list(records) if records is not None else list_custom_titles()

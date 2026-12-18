@@ -40,6 +40,11 @@ def _calculation_slot(root):
     exclusively, and only for a non-blocking attempt on the slot, so it never
     queues ahead of a player. A build already running is not interrupted.
     """
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.growth import calculation_slot
+        with calculation_slot(_INTERACTIVE.get(), BACKGROUND_RETRY):
+            yield
+        return
     root = Path(root)
     with _lock_file(root/'calculation.priority') as priority, _lock_file(root/'calculation.lock') as lock:
         if _INTERACTIVE.get():

@@ -4,7 +4,7 @@ Enrollment is explicit under a Source lease. Collection must checkpoint committe
 score inputs before deleting anything; failures stop collection, never the other
 way around. No reward, account binding or recommendation policy lives here.
 """
-from contextlib import closing
+from contextlib import closing, contextmanager
 import hashlib
 import json
 import os
@@ -55,13 +55,28 @@ def _connect(store, *, create=False):
     return conn
 
 
+@contextmanager
+def _journal(store, *, write=False, checkpoint=False):
+    if 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.growth import practice
+        with practice(store, write=write, checkpoint=checkpoint) as db:
+            yield db
+        return
+    with closing(_connect(store, create=write)) as db, db:
+        if not write:
+            db.execute('BEGIN')
+        yield db
+
+
 def enroll(store, charts, sequence):
     store._require_lock()
     if not charts:
         return
-    with closing(_connect(store, create=True)) as conn, conn:
+    with _journal(store, write=True) as conn:
+        earliest = ('LEAST(live_watch.start_sequence,excluded.start_sequence)' if getattr(conn, 'postgres', False)
+                    else 'MIN(start_sequence,excluded.start_sequence)')
         conn.executemany('INSERT INTO watch VALUES(?,?) ON CONFLICT(chart) DO UPDATE SET '
-                         'start_sequence=MIN(start_sequence,excluded.start_sequence)',
+                         'start_sequence=' + earliest,
                          ((chart, sequence) for chart in sorted(charts)))
 
 
@@ -82,10 +97,10 @@ def _row_charts(row):
 
 def checkpoint(store, head):
     """Called with EX before GC. Already committed inputs stay until consumed as facts."""
-    if not _path(store).is_file() or head is None:
+    if ('TAIKO_DA2_RUN_ID' not in os.environ and not _path(store).is_file()) or head is None:
         return
     store._require_lock(write=True)
-    with closing(_connect(store, create=True)) as conn, conn:
+    with _journal(store, write=True, checkpoint=True) as conn:
         watches = dict(conn.execute('SELECT chart,start_sequence FROM watch'))
         view = store.reader()
         while watches and view is not None:
@@ -104,7 +119,7 @@ def checkpoint(store, head):
                 raise ValueError('Invalid practice score input')
             raw_manifest, meta = _json(manifest), _json(current.get('_meta'))
             header = (manifest['commitId'], manifest['sequence'], raw_manifest, meta, _hash(raw_manifest+'\n'+meta))
-            conn.execute('INSERT OR IGNORE INTO receipt VALUES(?,?,?,?,?)', header)
+            conn.execute('INSERT INTO receipt VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING', header)
             found = conn.execute('SELECT * FROM receipt WHERE publication=?', (manifest['commitId'],)).fetchone()
             if found != header:
                 raise ValueError('Conflicting practice evidence receipt')
@@ -125,10 +140,11 @@ def checkpoint(store, head):
 
 def read(store, anchor_sequence, anchor_publication, end_sequence, charts):
     """Read a complete committed chain without the live archive's generation limit."""
-    if not _path(store).is_file():
+    if ('TAIKO_DA2_RUN_ID' not in os.environ and not _path(store).is_file()):
         return None
-    with closing(_connect(store)) as conn:
-        conn.execute('BEGIN')
+    with _journal(store) as conn:
+        if getattr(conn, 'postgres', False) and not conn.execute('SELECT 1 FROM watch LIMIT 1').fetchone():
+            return None
         result, previous = [], anchor_publication
         records = conn.execute('SELECT sequence,publication,manifest,meta,checksum FROM receipt '
                                'WHERE sequence>? AND sequence<=? ORDER BY sequence', (anchor_sequence, end_sequence))
@@ -153,6 +169,6 @@ def read(store, anchor_sequence, anchor_publication, end_sequence, charts):
                     rows[index] = row
             if not charts <= covered:
                 return None
-            result.append((manifest, dict(_meta=json.loads(raw_meta), songs=list(rows.values()))))
+            result.append((manifest, dict(_meta=json.loads(raw_meta), songs=[rows[index] for index in sorted(rows)])))
             previous, expected = publication, sequence + 1
         return tuple(result) if expected == end_sequence + 1 else None

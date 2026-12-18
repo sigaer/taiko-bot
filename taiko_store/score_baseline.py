@@ -25,7 +25,7 @@ def _full_shape(payload):
 def has_full_history(reader):
     for name in reader.history_names():
         try:
-            snapshot = json.loads(reader.history_raw(name))
+            snapshot = reader.document("history/" + name)
         except (ValueError, FileNotFoundError):
             continue
         if not _full_shape(snapshot):
@@ -84,7 +84,7 @@ def ensure_legacy_history_baseline(store):
     except FileNotFoundError:
         return None
     try:
-        payload = json.loads(original)
+        payload = reader.document() if store.repository is not None else json.loads(original)
     except ValueError as error:
         raise PublicationError("Cannot preserve invalid current scores") from error
     if not _full_shape(payload):

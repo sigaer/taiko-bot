@@ -4,7 +4,8 @@ from .paths import ROOT as _ROOT
 
 import io
 
-import json
+from sakura_taiko_core.recommendation.catalog_inputs import song_star_map
+from taiko_bot.public_catalog_cache import load_public_json
 
 from pathlib import Path
 
@@ -25,42 +26,10 @@ DEFAULT_PROGRESS_FONT_PATH = str(BASE / "assets" / "fonts" / "DDFont.ttf")
 from taiko_application.score import ScorePresentationContext, RecommendationRenderer
 
 def _load_song_star_map() -> Dict[Tuple[int, int], str]:
-    try:
-        payload = json.loads(PATH_SONG_DATA.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-    if not isinstance(payload, list):
-        return {}
-
-    mapping: Dict[Tuple[int, int], str] = {}
-    for item in payload:
-        if not isinstance(item, dict):
-            continue
-        try:
-            song_id = int(item.get("id", -1))
-        except Exception:
-            continue
-        if song_id < 0:
-            continue
-        for level in (4, 5):
-            raw_value = item.get(f"level_{level}")
-            if raw_value is None:
-                continue
-            if isinstance(raw_value, str):
-                text = raw_value.strip()
-                if not text or text == "-":
-                    continue
-                mapping[(song_id, level)] = text
-                continue
-            try:
-                numeric = float(raw_value)
-            except Exception:
-                mapping[(song_id, level)] = str(raw_value)
-                continue
-            mapping[(song_id, level)] = (
-                str(int(numeric)) if numeric.is_integer() else str(numeric)
-            )
-    return mapping
+    stars = song_star_map(load_public_json(PATH_SONG_DATA))
+    if not stars:
+        raise ValueError("Missing recommendation chart stars")
+    return stars
 
 
 def _render_progress_profile_panel(
@@ -94,7 +63,6 @@ def _render_progress_profile_panel(
     target_h = max(1, int(round(panel.height * scale)))
     return panel.resize((target_width, target_h), Image.LANCZOS)
 
-SONG_STAR_MAP = _load_song_star_map()
 
 def render_recommend_image_bytes(
     recs: List[Dict[str, Any]],
@@ -117,7 +85,7 @@ def render_recommend_image_bytes(
             font_path=font_path,
             profile_panel=profile_panel,
             recommendations=recs,
-            song_star_map=SONG_STAR_MAP,
+            song_star_map=_load_song_star_map(),
             title=title,
             subtitle=subtitle,
         )

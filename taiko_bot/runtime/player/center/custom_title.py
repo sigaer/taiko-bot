@@ -4,6 +4,7 @@ from taiko_bot.runtime.paths import root as _runtime_root
 
 
 
+import os
 import html
 
 import json
@@ -196,6 +197,16 @@ FROM taiko_custom_titles
 """
 
 def list_custom_titles() -> List[CustomTitleRecord]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime import session
+        with session("catalog", readonly=True) as cursor:
+            if os.getenv("TAIKO_DA2_SERVICE") == "worker":
+                cursor.execute("""SELECT id,title_name,title_key,song_id,difficulty_level,
+                    NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,achievement_type
+                    FROM catalog.mydon_title_rules ORDER BY id""")
+            else:
+                cursor.execute(f"{_CUSTOM_TITLE_SELECT} ORDER BY id ASC")
+            return [_row_to_record(row) for row in cursor]
     ensure_custom_title_table()
     db = get_taiko_db_connection()
     cursor = db.cursor()
@@ -210,10 +221,8 @@ def list_custom_titles() -> List[CustomTitleRecord]:
         db.close()
 
 def _load_song_title_map() -> Dict[int, str]:
-    try:
-        payload = json.loads(SONG_DATA_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from taiko_bot.public_catalog_cache import load_public_json
+    payload = load_public_json(SONG_DATA_PATH)
     result: Dict[int, str] = {}
     for item in payload if isinstance(payload, list) else []:
         if not isinstance(item, dict):
@@ -299,23 +308,28 @@ def list_custom_title_showcase_candidates(
         try:
             resolved_records = list_custom_titles()
         except Exception:
+            if "TAIKO_DA2_RUN_ID" in os.environ:
+                raise
             logging.exception("failed_to_load_custom_titles_for_showcase")
             return []
     else:
         resolved_records = list(records)
 
+    if not resolved_records:
+        return []
     official_keys = _official_title_keys()
+    eligible = [
+        record for record in resolved_records
+        if record.title_key not in official_keys and _achievement_for_record(
+            song_records.get((record.song_id, record.difficulty_level)), record.achievement_type
+        ) is not None
+    ]
+    if not eligible:
+        return []
     song_titles = _load_song_title_map()
     _, const_by_song_level, _, level_by_song_level = _load_song_lookup()
     result: List[Any] = []
-    for custom_title in resolved_records:
-        if custom_title.title_key in official_keys:
-            continue
-        if _achievement_for_record(
-            song_records.get((custom_title.song_id, custom_title.difficulty_level)),
-            custom_title.achievement_type,
-        ) is None:
-            continue
+    for custom_title in eligible:
         song_name = song_titles.get(custom_title.song_id, f"ID{custom_title.song_id}")
         const_value = float(
             const_by_song_level.get(

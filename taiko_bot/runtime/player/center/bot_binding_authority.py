@@ -32,12 +32,17 @@ class BotBindingIdentity:
     visible: int
 
 
-def read_bot_current_binding(cursor, principal, *, lock=False):
-    principal = normalize_bot_principal(principal)
+def read_bot_current_binding(cursor, principal, *, lock=False, score_contract=False, proxy=False):
+    # Verified web QQ ownership also covers bare historical QQ identities.
+    # Native adapter callers still require the transport-qualified principal.
+    if not (proxy and isinstance(principal, str) and re.fullmatch(r"[0-9]{1,128}", principal)):
+        principal = normalize_bot_principal(principal)
     suffix = " FOR UPDATE" if lock else ""
+    binding_table = "principal.bindings" if score_contract else "bind"
+    state_table = "principal.binding_states" if score_contract else "taiko_bind_identity_state"
     cursor.execute(
         "SELECT row_id,qq,id,COALESCE(source,'wahlap'),slot_index,is_current,visible "
-        "FROM bind WHERE qq=%s ORDER BY slot_index,row_id LIMIT 129" + suffix,
+        f"FROM {binding_table} WHERE qq=%s ORDER BY slot_index,row_id LIMIT 129" + suffix,
         (principal,),
     )
     rows = cursor.fetchall()
@@ -61,7 +66,7 @@ def read_bot_current_binding(cursor, principal, *, lock=False):
         # u0/current selection. This row rolls back with a denied grant.
         cursor.execute("""INSERT INTO taiko_bind_identity_state(identity_key,current_virtual) VALUES (%s,0)
             ON DUPLICATE KEY UPDATE identity_key=identity_key""", (principal,))
-    cursor.execute("SELECT identity_key,current_virtual FROM taiko_bind_identity_state WHERE identity_key=%s" + suffix, (principal,))
+    cursor.execute(f"SELECT identity_key,current_virtual FROM {state_table} WHERE identity_key=%s" + suffix, (principal,))
     state = cursor.fetchone()
     if state is not None and (state[0] != principal or state[1] != 0):
         raise BotBindingDenied()

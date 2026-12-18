@@ -4,5 +4,5 @@ from nonebot import require
 require('taiko_bot.runtime.public')
 require('taiko_bot.runtime.player.entry')
 from ..public.config import profile
-for name in ('compat', 'draw_guess', 'cover') + (('annual',) if profile() == 'center' else ()):
+for name in ('compat', 'draw_guess', 'cover'):
     import_module(f'.{profile()}.{name}', __package__)

@@ -1,4 +1,5 @@
-import json
+from .paths import root
+from taiko_bot.public_catalog_cache import load_public_json
 import os
 from dataclasses import dataclass
 from typing import Any, Dict, List, Tuple
@@ -10,10 +11,9 @@ from PIL import Image, ImageDraw, ImageFont
 # 配置区
 # ---------------------------
 
-SONG_DB_PATH = "songs/song_data.json"
-COVER_DIR = "assets/cover"
-# FONT_PATH = "assets/fonts/DDFont.ttf"
-FONT_PATH = "assets/fonts/DDFont.ttf"
+SONG_DB_PATH = root() / "songs/song_data.json"
+COVER_DIR = root() / "assets/cover"
+FONT_PATH = str(root() / "assets/fonts/DDFont.ttf")
 OUT_PATH = "assets/cover_progress.png"
 
 # 8 类及颜色（RGB）
@@ -91,11 +91,7 @@ def _file_exists(path: str) -> bool:
 
 
 def _load_songs() -> List[SongEntry]:
-    if not os.path.isfile(SONG_DB_PATH):
-        raise FileNotFoundError(f"未找到数据库文件：{SONG_DB_PATH}")
-
-    with open(SONG_DB_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = load_public_json(SONG_DB_PATH)
 
     if not isinstance(data, list):
         raise ValueError("song_data.json 期望为 json list")

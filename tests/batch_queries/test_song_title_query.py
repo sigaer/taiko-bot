@@ -6,7 +6,7 @@ from PIL import Image
 
 from taiko_bot.runtime.player.center.display_host_support import custom_title
 from taiko_bot.runtime.player.center import song_title_query
-from taiko_bot.runtime.player.center.display_host_support import song_title_showcase as showcase
+from taiko_bot.runtime.player.center import song_title_showcase as showcase
 
 
 def _showcase_title(
@@ -53,8 +53,7 @@ def test_list_official_titles_for_song_matches_relation_song_id(monkeypatch):
         lambda: ({"测试歌曲": (100,), "其他歌曲": (200,)}, {}, {}, {}),
     )
     monkeypatch.setattr(showcase, "_song_lookup_keys", lambda value: (value,))
-    monkeypatch.setattr(showcase, "_relation_plate_id", lambda *_args: 42)
-    monkeypatch.setattr(showcase, "_relation_showcase_bg_plate_id", lambda _name, plate_id: plate_id)
+    monkeypatch.setattr(showcase, "_load_title_rarity_lookup", lambda: {})
 
     result = showcase.list_official_titles_for_song(100)
 

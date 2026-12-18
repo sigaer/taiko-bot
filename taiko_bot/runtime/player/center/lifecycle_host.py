@@ -131,7 +131,7 @@ WAHLAP_BIND_TUTORIAL_IMAGE_PATH = Path(
     str(_runtime_root() / 'docs/鼓众广场绑定教程.png')
 )
 
-TAIKO_FORUM_BASE_URL = "https://forum.sakura-bot.cn"
+TAIKO_FORUM_BASE_URL = "https://viewer.sakura-bot.cn"
 
 DEVELOPER_QQ_EXPORT_DIR = Path(str(_runtime_root() / 'output/developer_userdata_exports'))
 
@@ -422,6 +422,10 @@ async def _upload_json_file_for_event(
     bot: Bot, event: MessageEvent, file_path: Path, display_name: str
 ) -> None:
     resolved = str(file_path.resolve())
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        # OneBot receives the host path. DA2 itself writes only to the private bind mount.
+        name = file_path.resolve().relative_to(DEVELOPER_QQ_EXPORT_DIR.resolve())
+        resolved = str(Path("/home/sigaer/taiko/output/developer_userdata_exports") / name)
     if isinstance(event, GroupMessageEvent):
         await bot.call_api(
             "upload_group_file",
@@ -469,6 +473,11 @@ async def _fetch_developer_userdata_via_forum(
     return payload
 
 def append_bind_qq_action_log(entry: Dict[str, Any]) -> None:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime import session
+        with session("principal") as cur:
+            cur.execute("SELECT principal.log_qq_migration(%s::jsonb)", (json.dumps(entry),))
+        return
     BIND_QQ_ACTION_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     if BIND_QQ_ACTION_LOG_PATH.exists():
         try:
@@ -495,6 +504,13 @@ def _resolve_requested_identity_key(event: MessageEvent) -> Tuple[str, bool]:
     return target_identity or self_identity, is_self_query
 
 def _get_taiko_bind_info(identity_key: str) -> Optional[Dict[str, Any]]:
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        from da2.runtime_score_binding import selection
+        rows, _ = selection(_normalize_identity_key(identity_key))
+        if not rows:
+            return None
+        row = next((row for row in rows if row.current), rows[0])
+        return {"id": row.identity, "visible": row.visible, "source": row.source}
     db = _get_taiko_db_connection()
     cursor = db.cursor()
     try:
@@ -587,11 +603,13 @@ def _execute_taiko_update(
 ) -> Dict[str, Any]:
     if not identity_key:
         return {'ok':False,'message':'请使用自己的当前国服实账号更新。','image':None}
-    from .native_wahlap_update import update_native_wahlap,NativeWahlapDenied
+    from .native_wahlap_update import update_native_wahlap,NativeWahlapDenied,UpstreamError
     try:
         return update_native_wahlap(identity_key,taiko_id,connection_factory=_get_taiko_db_connection,
             userdata_root=Path(os.getenv('TAIKO_USERDATA_DIR') or str(_runtime_root() / 'userdata')),
             include_image=include_changes_image,show_all=show_all_changes)
+    except UpstreamError as error:
+        return {'ok':False,'message':str(error),'image':None}
     except NativeWahlapDenied:
         return {'ok':False,'message':'绑定状态已变化，请查询当前绑定后再更新。','image':None}
     except Exception:
@@ -724,7 +742,8 @@ def _execute_hiroba_update(
     include_changes_image: bool = True,
     progress=None,
 ) -> Dict[str, Any]:
-    from .hiroba.native_binding import sync_native_hiroba, NativeHirobaCredentialUnavailable
+    from .hiroba.completeness import IncompleteScores
+    from .hiroba.native_binding import sync_native_hiroba, NativeHirobaCredentialUnavailable, log_hiroba_failure
     if not identity_key:
         return {"ok": False, "message": "请使用自己的 Hiroba 实账号更新。", "image": None}
     cooldown_msg = peek_hiroba_sync_cooldown(taiko_id)
@@ -735,13 +754,20 @@ def _execute_hiroba_update(
             connection_factory=_get_taiko_db_connection,
             userdata_root=Path(os.getenv("TAIKO_USERDATA_DIR") or str(_runtime_root() / 'userdata')),
             include_image=include_changes_image, show_all=show_all_changes, progress=progress)
-    except NativeHirobaCredentialUnavailable:
+    except IncompleteScores as error:
+        log_hiroba_failure("update", error)
+        return {"ok": False, "message": str(error), "image": None}
+    except NativeHirobaCredentialUnavailable as error:
+        log_hiroba_failure("credential", error)
         return {"ok": False, "message": f"Hiroba 凭据无法读取，请发送“绑定hiroba 邮箱 密码 {taiko_id}”重新绑定后重试。", "image": None}
-    except Exception:
+    except Exception as error:
+        log_hiroba_failure("update", error)
         return {"ok": False, "message": "Hiroba 更新暂不可用，请稍后重试。", "image": None}
 
 def _execute_hiroba_bind(identity_key: str, email: str, password: str, target: str, progress=None):
-    from .hiroba.native_binding import bind_native_hiroba, sync_native_hiroba
+    from dataclasses import replace
+    from .hiroba.completeness import IncompleteScores
+    from .hiroba.native_binding import bind_native_hiroba, sync_native_hiroba, log_hiroba_failure
     root = Path(os.getenv("TAIKO_USERDATA_DIR") or str(_runtime_root() / 'userdata'))
     result = bind_native_hiroba(identity_key, email, password, target=target,
         connection_factory=_get_taiko_db_connection)
@@ -751,7 +777,10 @@ def _execute_hiroba_bind(identity_key: str, email: str, password: str, target: s
             sync_native_hiroba(identity_key, identity, connection_factory=_get_taiko_db_connection,
                 userdata_root=root, current_only=False, progress=progress)
             synced += 1
-        except Exception:
+        except Exception as error:
+            log_hiroba_failure("post_bind_update", error)
+            if isinstance(error, IncompleteScores):
+                result = replace(result, sync_error=str(error))
             break
     return result, synced
 
@@ -892,7 +921,13 @@ def _load_wahlap_cookie() -> str:
 async def _fetch_bind_player_profile(
     user_id: str,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-    auth = _load_wahlap_cookie()
+    if "TAIKO_DA2_RUN_ID" in os.environ:
+        try:
+            auth = load_wahlap_authorization()
+        except GameLoginQrError as error:
+            return None, str(error)
+    else:
+        auth = _load_wahlap_cookie()
     if not auth:
         return None, "未配置鼓众 cookie，暂时无法验证绑定。"
 
@@ -1273,6 +1308,16 @@ def _format_multi_bind_summary(entry: Optional[Dict[str, Any]]) -> str:
         marker = "（当前）" if idx == current_slot else ""
         source = _infer_bind_source(str(taiko_id), entry.get("sources") or {})
         if source == "manual":
+            if "TAIKO_DA2_RUN_ID" in os.environ:
+                from da2.runtime import session
+                with session("principal", readonly=True) as cur:
+                    cur.execute("""SELECT nickname FROM identity.taiko_manual_accounts
+                                WHERE taiko_id=%s""", (taiko_id,))
+                    row = cur.fetchone()
+                if not row:
+                    raise ValueError("手动账号资料暂不可用")
+                parts.append(f"u{idx}:{row[0]}(手动){marker}")
+                continue
             nickname = "手动账号"
             db = _get_taiko_db_connection()
             cursor = db.cursor()
@@ -1473,7 +1518,8 @@ async def _update_typo_rule(event: MessageEvent) -> bool:
         event
     ):
         return False
-    return _is_update_typo_candidate_text(extract_plain_text(event))
+    text = extract_plain_text(event)
+    return not _should_trigger_update_command(text) and _normalize_update_command_text(text) in UPDATE_TYPO_VARIANTS
 
 async def _update_command_rule(event: MessageEvent) -> bool:
     if _is_external_bot_mentioned(event) or _is_update_command_targeting_other_account(

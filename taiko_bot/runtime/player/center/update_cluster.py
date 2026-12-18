@@ -1,4 +1,5 @@
 from __future__ import annotations
+import os
 from taiko_bot.dan_grades import with_dan_promotion
 from . import lifecycle_host as host
 from ..lifecycle_authority import lifecycle_boundary, delivery_for
@@ -36,6 +37,13 @@ async def update_handle(event: MessageEvent):
     parsed_command = _parse_update_command(extract_plain_text(event))
     if parsed_command is None:
         return
+    from da2.wahlap import enabled
+    if "TAIKO_DA2_RUN_ID" in os.environ and not enabled():
+        await _finish_text_reply(
+            update, event, "Wahlap 上游同步暂未开放，本次未更新。仍可查询已同步的成绩和 Rating。",
+            quick_actions=False,
+        )
+        return
     show_all_changes = bool(parsed_command.get('show_all'))
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     try:
@@ -56,7 +64,13 @@ async def update_handle(event: MessageEvent):
     if _infer_bind_source(taiko_id,entry.get('sources') or {}) != 'wahlap':
         await _finish_text_reply(update,event,_build_update_command_hint(identity_key,expected_source='wahlap'))
         return
-    if not try_acquire_taiko_update_slot(taiko_id):
+    try:
+        reserved = try_acquire_taiko_update_slot(taiko_id)
+    except Exception:
+        await _finish_text_reply(update, event, "更新服务暂不可用，请稍后重试。")
+        return
+    if not reserved:
+        await _finish_text_reply(update, event, "成绩正在更新或处于 3 分钟冷却期，请稍后重试。")
         return
     update_result = await asyncio.to_thread(_execute_taiko_update,taiko_id,identity_key=identity_key,
         show_all_changes=show_all_changes,include_changes_image=True)
@@ -70,7 +84,7 @@ async def update_handle(event: MessageEvent):
         await _finish_image_reply(update,event,image,prefix_text=success_message,quick_actions=True,
             prefer_markdown_image=True,markdown_image_name='taikoupdate')
         return
-    await _finish_text_reply(update,event,success_message,quick_actions=True)
+    await _finish_text_reply(update,event,with_dan_promotion(update_result["message"], update_result),quick_actions=True)
 
 @update_typo.handle()
 async def update_typo_handle(event: MessageEvent):

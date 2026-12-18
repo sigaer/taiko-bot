@@ -14,6 +14,9 @@ from typing import Callable, Dict, Iterable, List, Optional, Any, Literal, Tuple
 from io import BytesIO
 
 import datetime
+from taiko_bot.runtime.paths import root
+
+FONT_PATH = str(root() / "assets/fonts/DDFont.ttf")
 
 if os.environ.get("TAIKO_COMPUTE_ONLY") != "1":
     import matplotlib.pyplot as plt
@@ -308,7 +311,7 @@ def generate_rating_playcount_image_with_status(
         ax.set_ylim(rmin, rmax)
         ax.grid(linestyle="--", linewidth=0.5, alpha=0.6, axis="y")
 
-        fp = font_manager.FontProperties(fname="assets/fonts/DDFont.ttf")
+        fp = font_manager.FontProperties(fname=FONT_PATH)
         ax.set_xticks(x)
         ax.set_xticklabels(category_labels, fontproperties=fp)
         ax.set_ylabel("维度值", fontproperties=fp)
@@ -355,7 +358,7 @@ def generate_rating_playcount_image_with_status(
         gridspec_kw={"height_ratios": [1.15, 0.95], "hspace": 0.32},
     )
 
-    fp = font_manager.FontProperties(fname="assets/fonts/DDFont.ttf")
+    fp = font_manager.FontProperties(fname=FONT_PATH)
     values_flat: List[float] = []
     rate_values_flat: List[float] = []
     line_width = 2.8 if selected_dim else 2.0
@@ -469,6 +472,11 @@ def generate_rating_trend_image_with_status(
     if not daily_points:
         return status, None
 
+    # The Viewer compute worker skips plotting imports until an image is requested.
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib import font_manager
+
     dims = trend_dim_columns or TREND_DIM_COLUMNS
     trend_short_labels = trend_short_labels or TREND_SHORT_LABELS
     trend_colors = trend_colors or TREND_COLORS
@@ -536,7 +544,7 @@ def generate_rating_trend_image_with_status(
         ax.set_ylim(rmin, rmax)
         ax.grid(linestyle="--", linewidth=0.5, alpha=0.6, axis="y")
 
-        fp = font_manager.FontProperties(fname="assets/fonts/DDFont.ttf")
+        fp = font_manager.FontProperties(fname=FONT_PATH)
         ax.set_xticks(x)
         ax.set_xticklabels(category_labels, fontproperties=fp)
         ax.set_ylabel("维度值", fontproperties=fp)
@@ -577,7 +585,7 @@ def generate_rating_trend_image_with_status(
     fig_h = 5.5
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
 
-    fp = font_manager.FontProperties(fname="assets/fonts/DDFont.ttf")
+    fp = font_manager.FontProperties(fname=FONT_PATH)
     values_flat: List[float] = []
     line_width = 2.8 if selected_dim else 2.0
     rating_width = 3.0 if selected_dim == "综合Rating" else 2.6

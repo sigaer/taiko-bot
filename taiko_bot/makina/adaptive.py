@@ -1,9 +1,9 @@
 """Recommendation goal identity and display categories, without weekly planning."""
-from importlib.resources import files
+from .rule_config import read
 import json
 
 
-CONFIG = json.loads(files(__package__).joinpath('preferences.v1.json').read_text(encoding='utf-8'))
+CONFIG = read('preferences.v1.json')
 LEVELS = ('daily', 'growth', 'stretch')
 
 

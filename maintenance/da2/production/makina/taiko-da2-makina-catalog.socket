@@ -1,0 +1,10 @@
+[Unit]
+Description=Taiko public chart catalog for the local supervisor
+ConditionPathExists=/etc/taiko-da2/internal.env
+PartOf=taiko-da2-internal.target
+[Socket]
+ListenStream=/run/taiko-da2-makina-catalog.sock
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes

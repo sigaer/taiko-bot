@@ -66,6 +66,7 @@ def test_valid_png_and_invalid_downloads():
 
 
 def test_nameplate_scope_updates_plate_and_total_archives_only(tmp_path):
+    import hashlib
     import os
     import zipfile
     source = tmp_path / "source"
@@ -91,6 +92,27 @@ def test_nameplate_scope_updates_plate_and_total_archives_only(tmp_path):
     with zipfile.ZipFile(output / "taiko-bot-assets.zip") as archive:
         assert "name_plate/fixture.txt" in archive.namelist()
         assert "dress/fixture.txt" in archive.namelist()
+
+    # Existing installs index their archives without rebuilding the zip files.
+    assert not untouched.with_suffix(".zip.sha256").exists()
+
+    def verify(archive):
+        stat = archive.stat()
+        stamp = f"{stat.st_dev}:{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        sidecar = archive.with_suffix(".zip.sha256")
+        assert sidecar.read_text().strip() == f"{stamp} {digest}"
+        assert sidecar.stat().st_mode & 0o004
+
+    for name in ("taiko-bot-nameplate-assets.zip", "taiko-bot-assets.zip"):
+        verify(output / name)
+    for _ in range(2):
+        before = {p: p.stat().st_mtime_ns for p in output.iterdir()}
+        subprocess.run(["bash", str(script), "metadata"],
+                       env={**os.environ, "TAIKO_SOURCE_ROOT": str(tmp_path / "absent"),
+                            "TAIKO_OPEN_RESOURCE_DIR": str(output)}, check=True, timeout=30)
+        assert all(path.stat().st_mtime_ns == mtime for path, mtime in before.items())
+        verify(untouched)
 
 
 @pytest.mark.parametrize('dan', [False, True])

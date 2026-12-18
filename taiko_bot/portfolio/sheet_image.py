@@ -18,7 +18,6 @@ from taiko_application.dani.common import BLACK, TEXT_MAIN, TEXT_SUB, WHITE
 from taiko_bot.runtime.player.center.recommendation_support.font_fallback import draw_text, font_runs, text_bbox
 from taiko_bot.runtime.player.center.recommendation_support.paths import ROOT
 from .bot import LABELS
-from .inputs import stamp
 from .sheet_title import title_lines
 from taiko_bot.runtime.request_timing import phase
 
@@ -50,7 +49,9 @@ STATE_ICONS = {'flag': BADGE_ICONS, 'crown': CROWN_ICONS}
 
 def _file_version(path):
     try:
-        return stamp(path)
+        # Fonts and artwork are mounted binary assets, not PG scoring inputs.
+        info = path.stat()
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
     except FileNotFoundError:
         return None
 
@@ -396,6 +397,17 @@ def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
             _meta(image, draw, title_x, top + row.height - 19, card)
         top += row.height
     return y + height
+
+
+def warm_templates():
+    assets = ROOT / 'assets'
+    display = assets / 'fonts/FZPW_GBK.ttf'
+    # Resolve versioned font coverage once, without a player name or goal.
+    for font in (_font(28, True), _font(28), _load_font(display, 72, 0, _file_version(display))):
+        _width('推荐歌曲', font)
+    _pattern(assets, 'original-bg', (WIDTH, HEADER), '#FF7A33')
+    for module, tile in MODULE_TILES.items():
+        _pattern(assets, tile, (PANEL_WIDTH - 2 * EDGE, BAND - EDGE), MODULE_COLORS[module])
 
 
 def render_image(sheet, *, assets=None):

@@ -104,7 +104,7 @@ def comparison(days, *, records, version, count, captured, context=None, source_
     cutoff = (captured.date() - timedelta(days=29)).isoformat()
     end = captured.date().isoformat()
     def select(row):
-        if not isinstance(row, dict):
+        if not isinstance(row, dict) or row.get("sampleCount") == 0:
             return None
         saved_context = row.get('context', row.get(FIELD, {}).get('context'))
         if saved_context != context:
@@ -113,6 +113,9 @@ def comparison(days, *, records, version, count, captured, context=None, source_
         if model is not None and version == 'v1-unmerged':
             model = model.get('unmerged')
         if model is not None:
+            # Older first/previous summaries omit sampleCount.
+            if model.get("columns", {}).get("AI_rating") == []:
+                return None
             return statistics(model, count)
         if version in ('v2', 'v1-unmerged') and count == 20:
             return {"rating": row["rating"], "dimensions": row["dimensions"], "top": None}

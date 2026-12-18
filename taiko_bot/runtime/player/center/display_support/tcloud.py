@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import json
 
-from functools import lru_cache
 
 from io import BytesIO
 
-from pathlib import Path
+from taiko_bot.runtime.paths import root
 
 from typing import Dict
 
@@ -15,26 +14,21 @@ from PIL import Image
 
 from wordcloud import WordCloud
 
-ROOT_DIR = __import__("taiko_bot.runtime.public.config",fromlist=["root"]).root()
+ROOT_DIR = root()
 
 SONG_DATA_PATH = ROOT_DIR / "songs" / "song_data.json"
 
-_FONT_CANDIDATES = [
-    "assets/fonts/DDFont.ttf",
-    str(ROOT_DIR / "assets" / "fonts" / "DDFont.ttf"),
-    str(ROOT_DIR / "assets" / "fonts" / "DDFont.ttf"),
-]
+def _resolve_font_path() -> str:
+    return str(ROOT_DIR / "assets/fonts/DDFont.ttf")
 
-def _resolve_font_path() -> str | None:
-    for path in _FONT_CANDIDATES:
-        if Path(path).exists():
-            return path
-    return None
 
-@lru_cache(maxsize=1)
 def _load_song_name_map() -> Dict[int, str]:
-    with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
-        data = json.load(f)
+    from da2 import catalog
+    if catalog.enabled(SONG_DATA_PATH):
+        data = catalog.songs()
+    else:
+        with SONG_DATA_PATH.open("r", encoding="utf-8") as f:
+            data = json.load(f)
     name_map: Dict[int, str] = {}
     if not isinstance(data, list):
         return name_map

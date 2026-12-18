@@ -4,7 +4,7 @@ async def hiroba_main():
  from taiko_bot.runtime.player.center import userdata_storage, draw_dress
  from taiko_store import PublicationStore
  os.environ.update(TAIKO_DB_USER='fixture',TAIKO_DB_PASSWORD='fixture',HIROBA_CRED_KEY='synthetic-only')
- userdata_storage.pymysql=types.SimpleNamespace(connect=lambda **kwargs:db.connect())
+ userdata_storage.get_taiko_db_connection=db.connect
  hiroba_id='123456789012';secret=credentials.encrypt_password('synthetic-password')
  native.run_private_credentials=lambda request,**kwargs:{'taikoIds':[hiroba_id],'passwordEnc':secret}
  sample={'profile':{'userid':hiroba_id,'mydon_name':'合成日服玩家'},'songs':[],'achievement':{},'dojo':{}}

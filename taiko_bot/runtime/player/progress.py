@@ -21,24 +21,54 @@ get_driver().on_shutdown(input_executor.shutdown)
 
 PROFILE = entry.profile()
 PROGRESS_WITH_PAGE_REGEX = re.compile(r'^(?P<body>.+进度)(?:\s+(?P<page>\d+))?$')
+PROGRESS_COMMAND_REGEX = re.compile(r'^(?P<body>.+进度)(?:\s+(?P<rest>.*))?$')
 STAR_PROGRESS_REGEX = re.compile(r'^(?P<star>10|[1-9]|一|二|两|三|四|五|六|七|八|九|十)(?:星|★|☆)进度$')
 STAR_PROGRESS_VALUE_MAP = dict(zip('一二两三四五六七八九十', (1,2,2,3,4,5,6,7,8,9,10)))
 FOREIGN_PROGRESS_COMMANDS = frozenset(('任务进度','账单进度','pjsk进度','twpjsk进度','cnpjsk进度','活动进度'))
 
 
+def parse_progress_text(text):
+    text = (text or '').strip()
+    base = PROGRESS_COMMAND_REGEX.fullmatch(text)
+    if base is None:
+        return None
+    body = base.group('body').strip()
+    rest = (base.group('rest') or '').strip()
+    slot = None
+    if PROFILE == 'center':
+        from .center import account_selector
+        slot, rest = account_selector.take_account_argument(rest)
+        rest = rest.strip()
+    if rest and not rest.isdigit():
+        return None
+    return body, (rest or None), slot
+
+
+def _cleaned_progress_text(body, page):
+    return body + (f' {page}' if page else '')
+
+
 def extract_match(event):
-    text = entry.helpers.extract_plain_text(event).strip()
-    return PROGRESS_WITH_PAGE_REGEX.fullmatch(text)
+    parsed = parse_progress_text(entry.helpers.extract_plain_text(event))
+    if parsed is None:
+        return None
+    body, page, slot = parsed
+    cleaned = _cleaned_progress_text(body, page)
+    if (PROFILE == 'center' and slot is not None
+            and body.strip().casefold() not in FOREIGN_PROGRESS_COMMANDS):
+        from .center import account_selector
+        account_selector.set_slot(event, slot)
+    return PROGRESS_WITH_PAGE_REGEX.fullmatch(cleaned)
 
 
 async def eligible(event: Event):
-    match = extract_match(event)
-    return bool(match and match['body'].strip().casefold() not in FOREIGN_PROGRESS_COMMANDS)
+    parsed = parse_progress_text(entry.helpers.extract_plain_text(event))
+    return bool(parsed and parsed[0].strip().casefold() not in FOREIGN_PROGRESS_COMMANDS)
 
 
 matcher = (on_message(rule=entry.feature_on('taiko') & Rule(eligible)) if PROFILE == 'center'
            else on_regex(r'^.+进度(?:\s+\d+)?$', rule=entry.feature_on('taiko') & Rule(eligible)))
-matcher._sakura_patterns = (re.compile(r'^(?!(?:' + '|'.join(FOREIGN_PROGRESS_COMMANDS) + r')$).+进度(?:\s+\d+)?$'),)
+matcher._sakura_patterns = (re.compile(r'^(?!(?:' + '|'.join(sorted(FOREIGN_PROGRESS_COMMANDS)) + r')$).+进度(?:\s+\d+)?$'),)
 
 
 def modules():
@@ -49,14 +79,12 @@ def modules():
 def build_ports(current, history, render, dani, catalog, failure=None):
     # Public catalogs and request parsing belong to Host preparation. Renderers
     # receive only captured current/history, including the captured dress profile.
-    import json
     def names():
-        path = render.BASE / 'songs/music_donda_list.json'
-        try:
-            value = json.loads(path.read_text(encoding='utf-8'))
-            return set(value) if isinstance(value, dict) else set()
-        except Exception:
-            return set()
+        from taiko_bot.progress_data import load
+        value = load(render.BASE / 'songs/music_donda_list.json')
+        if not isinstance(value, dict) or not value:
+            raise ProgressCatalogUnavailable("进度曲目列表暂不可用。")
+        return set(value)
     def captured_render(function, **kwargs):
         if failure is not None and not failure.missing:
             raise ValueError(failure.message)
@@ -95,8 +123,9 @@ async def progress_handle(matcher: Matcher, event: Event):
     provider = entry.create_provider()
     try:
         private = await input_executor.run(
-            lambda: provider.prepare(actor,principal,**history_options),
-            timeout=120 if PROFILE == 'center' else 180)
+            lambda: provider.prepare(actor, principal, **history_options),
+            timeout=120 if PROFILE == 'center' else 180,
+            inherit_context=PROFILE == 'center')
     except (RenderBusy, TimeoutError):
         await entry.helpers._finish_text_reply(matcher,event,'查询请求较多或已超时，请稍后再试。')
         return

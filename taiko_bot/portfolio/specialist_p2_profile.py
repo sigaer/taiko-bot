@@ -1,5 +1,6 @@
 """Comparable within-axis achievement gaps for the two native Rating profiles."""
 from pathlib import Path
+from .inputs import v2_dataset
 from statistics import median, fmean
 
 from .specialist_profile import LABELS, prepare as prepare_v1
@@ -58,13 +59,12 @@ def diagnose(v1_axes, v2_axes):
 
 
 def _v2_profile(current, v2_csv, charts, defaults, recent, *, include_reached_complex=False, prepared=None):
-    from sakura_taiko_core.parser.v2_dataset import parse_v2_dataset_csv
     from sakura_taiko_core.rating import v2
     from sakura_taiko_core.score.v2 import compute_all_v2_from_userdata_records
     if prepared is not None:
         dataset, stats = prepared.dataset, prepared.stats
     else:
-        dataset = parse_v2_dataset_csv(Path(v2_csv).read_text(encoding='utf-8-sig'),loaded_at_monotonic=0)
+        dataset = v2_dataset(Path(v2_csv))
         stats = compute_all_v2_from_userdata_records(current['songs'], song_map=dataset.song_map,
                                                       profile=PROFILE, default_ids=defaults)
     # Native Top20 below the compensation threshold is exactly weighted A.

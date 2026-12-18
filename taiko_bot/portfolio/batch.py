@@ -1,4 +1,4 @@
-"""Account-scoped recommendation batches. Each transaction locks just one player's file."""
+"""Account-scoped recommendation batches. Each transaction serializes just one player."""
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
@@ -13,7 +13,7 @@ from .acceptance import digest
 from taiko_bot.runtime.request_timing import trace_sqlite
 from .batch_selection import DISPLAY_LIMIT, select, select_display, shortfalls, visible_tiers
 from .batch_storage import METADATA, _json, _latest, _pool, _record
-from . import policy
+from . import policy, store_queries
 from . import practice_preferences, prepared_pool, publication_state
 
 _ENV_MAKINA = object()
@@ -45,6 +45,10 @@ class BatchStore:
 
     @classmethod
     def enrolled(cls, root):
+        if os.getenv('TAIKO_DA2_RUN_ID') is not None:
+            from da2.growth import enrolled
+            yield from enrolled()
+            return
         for path in Path(root).glob('player-*.sqlite3'):
             token = path.stem.removeprefix('player-')
             try:
@@ -58,7 +62,7 @@ class BatchStore:
         if not self.exists():
             return None
         with self._transaction(read=True) as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='batches'").fetchone():
+            if not store_queries.ready(db, 'batches'):
                 return None
             row = publication_state.head(db) or db.execute(
                 'SELECT sequence,snapshot FROM batches ORDER BY rowid DESC LIMIT 1').fetchone()
@@ -74,10 +78,18 @@ class BatchStore:
         return None
 
     def exists(self):
+        if os.getenv('TAIKO_DA2_RUN_ID') is not None:
+            from da2.growth import exists
+            return exists(self.player_id)
         return self.path.is_file() and not self.path.is_symlink()
 
     @contextmanager
     def _transaction(self, *, create=False, read=False):
+        if os.getenv('TAIKO_DA2_RUN_ID') is not None:
+            from da2.growth import portfolio
+            with portfolio(self.player_id, readonly=read) as db:
+                yield db
+            return
         if create:
             self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
             # Opening and closing an already-open SQLite file in another thread
@@ -273,7 +285,14 @@ class BatchStore:
         if result is missing:
             # Waiters recheck after the winning process has committed its result.
             # Neither the wait nor the worker holds the account's SQLite writer.
-            with (slot() if slot else prepared_pool.account_slot(self.path)):
+            if slot:
+                account = slot()
+            elif 'TAIKO_DA2_RUN_ID' in os.environ:
+                from da2.growth import build_slot
+                account = build_slot(self.player_id)
+            else:
+                account = prepared_pool.account_slot(self.path)
+            with account:
                 result = attempt()
                 if result is missing:
                     built = build()
@@ -301,27 +320,45 @@ class BatchStore:
             db.execute('UPDATE batches SET state=? WHERE id=?', (_json(state), row['id']))
         return self._view(db, row, material, state)
 
-    def _current_display_batch(self, snapshot_id, fingerprint, eligible, *, sequence=None, evidence_action=None):
+    def _current_display_batch(self, snapshot_id, fingerprint, eligible, *, sequence=None, evidence_action=None, grant=None):
         """Read just the current, still-offered display actions without recording a delivery."""
         if not self.exists():
             return None
         with self._transaction(read=True) as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='batches'").fetchone():
+            if not store_queries.ready(db, 'batches'):
                 return None
-            row = _latest(db)
-            if (row is None or publication_state.head(db) or (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint)
-                    or sequence is not None and row['sequence'] != sequence):
+            from .sheet_history import receipt
+            delivery = receipt(db) if grant and getattr(db, 'postgres', False) else None
+            row = _by_id(db, delivery['batch']) if delivery else _latest(db)
+            if row is None:
+                return None
+            head = publication_state.head(db)
+            if head:
+                same = (head['snapshot'], head['sequence'], head['fingerprint']) == (snapshot_id, sequence, fingerprint)
+                if not delivery or not (same or grant.includes(head['snapshot'], head['sequence'])):
+                    return None
+            updated = (row['snapshot'], row['fingerprint']) != (snapshot_id, fingerprint) or (
+                sequence is not None and row['sequence'] != sequence)
+            if updated and not (delivery and grant.includes(row['snapshot'], row['sequence'])):
                 return None
             material = json.loads(row['material'])
-            if callable(eligible):
-                eligible = eligible(material.get('policyVersion', policy.LEGACY))
             pool = material['candidatePool']
             state = json.loads(row['state'])
             if 'displayIds' not in state:
                 self._choose_display(pool, state)
             by_id = {a['actionId']: a for a in pool}
+            ids = json.loads(delivery['actions']) if delivery else state['displayIds']
+            if callable(eligible):
+                version = material.get('policyVersion', policy.LEGACY)
+                if grant and getattr(db, 'postgres', False):
+                    eligible = eligible(version, {by_id[k]['chart_id'].split(':')[1] for k in ids})
+                else:
+                    eligible = eligible(version)
+            actions = [by_id[k] for k in ids if by_id[k]['chart_id'] in eligible and k not in state['invalidated']]
+            if updated:
+                actions = grant.standing(actions, json.loads(row['baseline']), delivery, material.get('policyVersion'))
             extra = {}
-            if evidence_action in state['displayIds'] and evidence_action not in state['invalidated']:
+            if evidence_action in ids and evidence_action not in state['invalidated']:
                 chart = by_id[evidence_action]['chart_id']
                 if chart in eligible:
                     baseline = json.loads(row['baseline']).get(chart, {})
@@ -334,11 +371,11 @@ class BatchStore:
             if 'displayPolicy' in material:
                 extra['displayPolicy'] = material['displayPolicy']
             extra['displayLimits'] = state.get('displayLimits', {})
-            return dict(**extra, batchId=row['id'], sourcePublicationId=row['snapshot'], sourceSequence=row['sequence'],
-                        fingerprint=row['fingerprint'], generatedAt=material['generatedAt'],
+            return dict(**extra, batchId=row['id'], sourcePublicationId=snapshot_id,
+                        sourceSequence=row['sequence'] if sequence is None else sequence,
+                        fingerprint=fingerprint, generatedAt=material['generatedAt'],
                         catalogRevision=material['catalogRevision'], cohortRevision=material['cohortRevision'],
-                        displayActions=[by_id[k] for k in state['displayIds']
-                                        if by_id[k]['chart_id'] in eligible and k not in state['invalidated']])
+                        displayActions=actions)
 
     def makina_display(self, grant):
         """Read persisted owner assignments; only Makina sidecar receipts may be created."""
@@ -350,23 +387,9 @@ class BatchStore:
         if not self.makina_root or not self.exists():
             return ()
         with self._transaction(read=True) as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='batches' AND type='table'").fetchone():
+            if not store_queries.ready(db, 'batches'):
                 return ()
-            row = db.execute("""
-                SELECT id, snapshot, sequence, fingerprint,
-                       json_extract(material,'$.catalogRevision') AS revision,
-                       json_extract(state,'$.displayIds') AS ids,
-                       (json_type(state,'$.assignedIds')='array'
-                        AND json_type(state,'$.invalidated')='array'
-                        AND NOT EXISTS (
-                            SELECT 1 FROM json_each(state,'$.displayIds') AS shown
-                            WHERE NOT EXISTS (SELECT 1 FROM json_each(state,'$.assignedIds') AS assigned
-                                              WHERE assigned.value=shown.value)
-                               OR EXISTS (SELECT 1 FROM json_each(state,'$.invalidated') AS removed
-                                          WHERE removed.value=shown.value)
-                        )) AS assigned
-                FROM batches ORDER BY rowid DESC LIMIT 1
-            """).fetchone()
+            row = store_queries.display(db)
             expected = (grant.publication_id, grant.sequence, grant.fingerprint)
             if (row is None or not row['assigned']
                     or not isinstance(row['revision'], str) or not row['revision']
@@ -396,8 +419,9 @@ class BatchStore:
         # Read only while preparing an acknowledged-growth context, after the
         # native grant has validated the exact batch and all its assignments.
         with self._transaction(read=True) as db:
-            row = db.execute("SELECT json_extract(material,'$.modelVersions.facts') "
-                             "FROM batches WHERE id=?", (batch_id,)).fetchone()
+            field = ("material #>> '{modelVersions,facts}'" if getattr(db, 'postgres', False)
+                     else "json_extract(material,'$.modelVersions.facts')")
+            row = db.execute(f"SELECT {field} FROM batches WHERE id=?", (batch_id,)).fetchone()
         return row[0] if row else None
 
     def makina_action_status(self, grant, action):
@@ -416,25 +440,19 @@ class BatchStore:
         statuses = dict.fromkeys(unique, 'missing')
         if not unique:
             return statuses
-        try:
-            mode = self.path.lstat().st_mode
-        except FileNotFoundError:
-            return statuses
-        if not stat.S_ISREG(mode):
-            raise ValueError('invalid player batch path')
-        with self._transaction(read=True) as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='batches' AND type='table'").fetchone():
+        if os.getenv('TAIKO_DA2_RUN_ID') is None:
+            try:
+                mode = self.path.lstat().st_mode
+            except FileNotFoundError:
                 return statuses
-            ids = json.dumps(sorted({action['batchId'] for action in unique.values()}))
+            if not stat.S_ISREG(mode):
+                raise ValueError('invalid player batch path')
+        with self._transaction(read=True) as db:
+            if not store_queries.ready(db, 'batches'):
+                return statuses
+            ids = sorted({action['batchId'] for action in unique.values()})
             assignments = {}
-            for row in db.execute("""
-                SELECT id,snapshot,sequence,fingerprint,json_extract(material,'$.catalogRevision'),
-                       json_extract(state,'$.assignedIds'),json_extract(state,'$.invalidated')
-                FROM batches WHERE id IN (SELECT value FROM json_each(?))
-                  AND json_type(state,'$.assignedIds')='array'
-                  AND json_type(state,'$.invalidated')='array'
-                  AND json_type(state,'$.displayIds')='array'
-            """, (ids,)):
+            for row in store_queries.assignments(db, ids):
                 assignments[tuple(row[:5])] = set(json.loads(row[5])), set(json.loads(row[6]))
             for key, action in unique.items():
                 scope = tuple(action[name] for name in ('batchId','publicationId','sequence','fingerprint','catalogRevision'))
@@ -446,11 +464,11 @@ class BatchStore:
         grant.verify(self.player_id)
         return statuses
 
-    def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None):
+    def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None, grant=None):
         """Collapsed Viewer projection for a caller with a verified visibility grant."""
         from .presentation import project_viewer
 
-        batch = self._current_display_batch(snapshot_id, fingerprint, eligible, sequence=sequence)
+        batch = self._current_display_batch(snapshot_id, fingerprint, eligible, sequence=sequence, grant=grant)
         return project_viewer(batch) if batch is not None else None
 
     def held_receipt(self, *, growth=True):
@@ -479,9 +497,9 @@ class BatchStore:
         if not self.exists():
             return []
         with self._transaction(read=True) as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='bot_sheet_delivery'").fetchone():
+            if not store_queries.ready(db, 'bot_sheet_delivery'):
                 return []
-            if 'growth' not in {r[1] for r in db.execute('PRAGMA table_info(bot_sheet_delivery)')}:
+            if not store_queries.has_growth(db):
                 return []
             return [dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery WHERE growth IS NOT NULL AND id>? ORDER BY id', (after,))]
 
@@ -490,7 +508,7 @@ class BatchStore:
         if not self.exists():
             return None
         with self._transaction(read=True) as db:
-            row = db.execute("SELECT json_extract(body,'$.timestamp') FROM events WHERE batch=? AND action=? "
+            row = db.execute(f"SELECT {store_queries.timestamp(db)} FROM events WHERE batch=? AND action=? "
                              "AND type='RecommendationDelivered' ORDER BY rowid LIMIT 1",
                              (action['batchId'], action['actionId'])).fetchone()
             return row[0] if row else None
@@ -556,15 +574,15 @@ class BatchStore:
             raise PermissionError('missing Viewer read grant')
         grant.verify(self.player_id)
         detail = self._visible_detail(batch_id, action_id, grant.publication_id, grant.fingerprint,
-                                      eligible, sequence=grant.sequence, evidence=evidence)
+                                      eligible, sequence=grant.sequence, evidence=evidence, grant=grant)
         grant.verify(self.player_id)
         return detail
 
-    def _visible_detail(self, batch_id, action_id, publication_id, fingerprint, eligible, *, sequence=None, evidence=False):
+    def _visible_detail(self, batch_id, action_id, publication_id, fingerprint, eligible, *, sequence=None, evidence=False, grant=None):
         from .viewer_detail import project_detail, project_evidence_detail
 
         batch = self._current_display_batch(publication_id, fingerprint, eligible, sequence=sequence,
-                                            evidence_action=action_id if evidence else None)
+                                            evidence_action=action_id if evidence else None, grant=grant)
         if batch is not None and batch['batchId'] == batch_id:
             for action in batch['displayActions']:
                 if action['actionId'] == action_id:

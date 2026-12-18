@@ -10,10 +10,12 @@ from .publication import PublicationError, PublicationStore, _directory, _histor
 
 
 class ScoreReadView:
-    def __init__(self, store, manifest, token):
+    def __init__(self, store, manifest, token, recovered=None):
+        self.recovered = recovered or {}
         self.store = store
         self.manifest = manifest
         self.token = token
+        self.current_only = store.repository.sealed if store.repository is not None else None
 
     def _check(self):
         self.store._require_lock()
@@ -56,7 +58,14 @@ class ScoreReadView:
     def raw(self, key):
         self._check()
         self.store._projection_path(key)
+        if key in self.recovered:
+            from da2.score_history import read_bytes
+            return read_bytes(self.store.repository, key, self.recovered[key])
         if self.manifest is None:
+            if self.current_only is not None and key == "current":
+                return self.store.read_object(self.current_only)
+            if self.store.repository is not None:
+                raise FileNotFoundError("Score absent from PostgreSQL")
             return self._legacy_bytes(key)
         reference = self.manifest["files"].get(key)
         if reference is None:
@@ -66,16 +75,35 @@ class ScoreReadView:
     def current_raw(self):
         return self.raw("current")
 
+    def document(self, key="current"):
+        self._check()
+        if self.store.repository is None or key in self.recovered:
+            return json.loads(self.raw(key))
+        self.store._projection_path(key)
+        if self.current_only is not None and key == "current":
+            return self.store.repository.document(self.current_only["sha256"])
+        reference = (self.manifest or {}).get("files", {}).get(key)
+        if reference is None:
+            raise FileNotFoundError("Score absent from PostgreSQL")
+        return self.store.repository.document(reference["sha256"])
+
     def decoded(self, key="current"):
         """Interpret old chart IDs using the current public catalog only.
 
         raw()/current_raw() retain the original verified bytes, hashes and
         publication lineage. No stored score or history object is rewritten.
         """
-        from taiko_bot.catalog_identity import load_identity_map, normalize_score_payload
-        payload = json.loads(self.raw(key))
-        catalog = self.store.root.parent / "songs/song_data.json"
-        return normalize_score_payload(payload, load_identity_map(catalog))
+        return self.normalize(self.document(key))
+
+    def normalize(self, document):
+        """Resolve IDs on an already loaded document without querying it twice."""
+        self._check()
+        if self.store.repository is not None:
+            from taiko_bot.catalog_identity import load_identity_map, normalize_score_payload
+            if not hasattr(self, "_catalog_aliases"):
+                self._catalog_aliases = load_identity_map(self.store.root.parent / "songs/song_data.json")
+            return normalize_score_payload(document, self._catalog_aliases)
+        return _normalize(self.store, document)
 
     def history_raw(self, name):
         return self.raw("history/" + _history_name(name))
@@ -91,6 +119,12 @@ class ScoreReadView:
         """
         self._check()
         path = self.store._projection_path(key)
+        if self.store.repository is not None:
+            if self.current_only is not None and key == "current":
+                return {"mtime": self.current_only["mtime"], "ctime": self.current_only["ctime"]}
+            if not self.manifest or key not in self.manifest["files"]:
+                raise FileNotFoundError("Score absent from PostgreSQL")
+            return {"mtime": self.manifest["fileMtimes"][key], "ctime": self.manifest["fileCtimes"][key]}
         if self.manifest is not None:
             reference = self.manifest["files"].get(key)
             if reference is None:
@@ -123,6 +157,10 @@ class ScoreReadView:
         self._check()
         if self.manifest is not None:
             return [key[len("history/"):] for key in self.manifest["files"] if key.startswith("history/")]
+        if self.current_only is not None:
+            raise PublicationError("History not certified for this source")
+        if self.store.repository is not None:
+            return []
         directory = self.store.root / self.store.identity
         if not directory.exists():
             return []
@@ -143,6 +181,12 @@ def score_read_view(root, identity):
         yield store.reader()
 
 
+def _normalize(store, payload):
+    from taiko_bot.catalog_identity import load_identity_map, normalize_score_payload
+    catalog = store.root.parent / "songs/song_data.json"
+    return normalize_score_payload(payload, load_identity_map(catalog))
+
+
 def read_current_json(root, identity):
     """Decode one current object while its canonical publication lease is held.
 
@@ -150,7 +194,13 @@ def read_current_json(root, identity):
     back to its compatible projection when the immutable object is absent or
     corrupt. The caller owns root configuration and score interpretation.
     """
-    with score_read_view(root, identity) as view:
+    store = PublicationStore(root, str(identity))
+    with store.shared():
+        if store.repository is not None:
+            # Point query only. Avoid building an entire history manifest for
+            # current-only callers, including the native score calculators.
+            return _normalize(store, store.repository.current_document())
+        view = store.reader()
         try:
             return view.decoded()
         except (OSError, UnicodeError, json.JSONDecodeError):

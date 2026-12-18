@@ -1,0 +1,27 @@
+[Unit]
+Description=Verify a Taiko login renewal and store its encrypted PG version
+After=taiko-da2-pg.service
+Requisite=taiko-da2-pg.service
+[Service]
+User=taiko-worker
+SupplementaryGroups=taiko-db
+Environment=TAIKO_DA2_MODE=production TAIKO_DA2_SERVICE=worker HOST=127.0.0.1
+EnvironmentFile=/etc/taiko-da2/instance.env
+EnvironmentFile=/etc/taiko-da2/accepted-run.env
+EnvironmentFile=/etc/taiko-da2/internal.env
+LoadCredentialEncrypted=da2-worker:/etc/credstore.encrypted/taiko-da2/da2-worker
+LoadCredentialEncrypted=taiko-wahlap:/etc/credstore.encrypted/taiko-da2/taiko-wahlap
+BindReadOnlyPaths=@PACKAGE@:/opt/taiko-da2/runtime/bot
+ExecStart=/opt/taiko-da2/bot-env/bin/python -IB /opt/taiko-da2/publisher/production/login.py
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+RuntimeMaxSec=20
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/etc/taiko-runtime.env -/etc/taiko-viewer.env -/run/mysqld -/tmp/mysql.sock
+NoNewPrivileges=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+LimitCORE=0

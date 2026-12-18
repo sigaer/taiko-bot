@@ -41,6 +41,9 @@ def _load_revision(path, revision):
 
 
 def load_identity_map(catalog_path):
+    from da2 import catalog
+    if catalog.run_id():
+        return catalog.aliases()
     path = Path(catalog_path)
     try:
         stat = path.stat()

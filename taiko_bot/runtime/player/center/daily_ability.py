@@ -98,7 +98,7 @@ def capture_snapshot_v1(user_id, songs, captured, *, userdata_dir=None, publicat
     source_ref = _current_reference(publication_store)
     with archive(user_id, userdata_dir=userdata_dir, publication_store=publication_store) as days:
         previous = latest(days, captured)
-        if repeated and previous and previous.get(FIELD, {}).get('scores') == score_digest(songs):
+        if repeated and previous is days.get(captured.date().isoformat()) and previous and previous.get(FIELD, {}).get('scores') == score_digest(songs):
             previous[FIELD]['source'] = source_ref
             return
         if not needs_measurement(days, captured):
@@ -134,7 +134,7 @@ def capture_snapshot(user_id, songs, captured, *, userdata_dir=None, publication
     source_ref = _current_reference(publication_store)
     with archive(user_id, 'v2-top20', userdata_dir=userdata_dir, publication_store=publication_store) as days:
         previous = latest(days, captured)
-        if repeated and previous and previous.get(FIELD, {}).get('scores') == score_digest(songs):
+        if repeated and previous is days.get(captured.date().isoformat()) and previous and previous.get(FIELD, {}).get('scores') == score_digest(songs):
             previous[FIELD]['source'] = source_ref
             return
         if not needs_measurement(days, captured):
@@ -146,4 +146,8 @@ def capture_snapshot(user_id, songs, captured, *, userdata_dir=None, publication
 
 def _current_reference(store):
     manifest = store.view() if store is not None else None
-    return manifest.get('files', {}).get('current', {}).get('sha256') if manifest else None
+    if not manifest:
+        return None
+    if manifest.get('lastSnapshotKey'):
+        return manifest['lastSnapshotKey']
+    return manifest.get('files', {}).get('current', {}).get('sha256')

@@ -1,5 +1,5 @@
 """Versioned bounded caches for public catalogs; never use for player files."""
-from functools import lru_cache
+from functools import lru_cache, wraps
 import json
 import hashlib
 import time
@@ -7,7 +7,30 @@ from pathlib import Path
 from sakura_taiko_core.rating.v1 import build_const_table
 
 
+def catalog_cache(*, maxsize):
+    """Cache a derived public lookup until the next atomic catalog release."""
+    def decorate(function):
+        @lru_cache(maxsize=maxsize)
+        def lookup(version, *args, **kwargs):
+            return function(*args, **kwargs)
+
+        @wraps(function)
+        def wrapped(*args, **kwargs):
+            from da2 import catalog
+            run = catalog.run_id()
+            version = (run, catalog.revision()) if run else None
+            return lookup(version, *args, **kwargs)
+
+        wrapped.cache_clear = lookup.cache_clear
+        wrapped.cache_info = lookup.cache_info
+        return wrapped
+    return decorate
+
+
 def revision(path):
+    from da2 import catalog
+    if catalog.enabled(path):
+        return catalog.stamp(path)
     path = Path(path).resolve()
     st = path.stat()
     # Hash only during the short window where filesystem timestamps may alias.
@@ -17,11 +40,19 @@ def revision(path):
 
 @lru_cache(maxsize=4)
 def _json(key):
+    from da2 import catalog
+    if len(key) == 3:
+        if key[1] in catalog.SLIM_NAMES:
+            return catalog._slim_read(*key)
+        return catalog._read(*key)
     return json.loads(Path(key[0]).read_text(encoding='utf-8'))
 
 
 def load_public_json(path):
-    return _json(revision(path))
+    value = _json(revision(path))
+    if not value:
+        raise ValueError(f"Empty public catalog: {Path(path).name}")
+    return value
 
 
 @lru_cache(maxsize=4)

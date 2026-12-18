@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+import os
 
 import hashlib
 
@@ -76,57 +78,91 @@ def _origin(data, source, bare):
         raise QqMigrationDenied("历史绑定含手动账号，请先通过认领命令绑定手动账号。",code="qq_manual_origin")
     return rows
 
+@contextmanager
+def _locked(principals, connection_factory):
+    connection = cursor = None
+    try:
+        if "TAIKO_DA2_RUN_ID" in os.environ:
+            from da2.runtime import session
+            from da2.runtime_score_binding import _lock
+            with session("principal") as cursor:
+                for principal in sorted(set(principals)):
+                    _lock(cursor, principal)
+                yield cursor, True
+            return
+        connection = connection_factory()
+        cursor = connection.cursor()
+        _acquire(cursor, principals)
+        connection.begin()
+        yield cursor, False
+        connection.commit()
+    except Exception as error:
+        if connection is not None:
+            try: connection.rollback()
+            except Exception: pass
+        if isinstance(error, QqMigrationDenied):
+            raise
+        raise QqMigrationUnavailable() from None
+    finally:
+        if connection is not None:
+            _close(connection, cursor, principals)
+
+
 def issue_qq_migration_code(principal, *, connection_factory, authorize=None):
     principal = _principal(principal)
     if not principal.startswith("onebot_v11:"): raise QqMigrationDenied()
     qq = _qq(principal.split(":",1)[1]); principals = [principal,qq]
-    connection = cursor = None
-    try:
-        connection=connection_factory();cursor=connection.cursor();_acquire(cursor,principals);connection.begin()
+    with _locked(principals, connection_factory) as (cursor, postgres):
+        codes = "identity.taiko_qq_migration_codes" if postgres else "taiko_qq_migration_codes"
         if authorize:authorize(cursor,None)
         data=_capture(cursor,principals)
         if authorize:authorize(cursor,data)
         _origin(data,principal,qq)
-        cursor.execute("SELECT source_principal,issued_at>UTC_TIMESTAMP()-INTERVAL 60 SECOND FROM taiko_qq_migration_codes WHERE source_principal=%s FOR UPDATE",(principal,))
+        recent = "timezone('UTC', now()) - interval '60 seconds'" if postgres else "UTC_TIMESTAMP()-INTERVAL 60 SECOND"
+        cursor.execute(f"SELECT source_principal,issued_at>{recent} FROM {codes} WHERE source_principal=%s FOR UPDATE",(principal,))
         prior=cursor.fetchone()
         if prior is not None and (prior[0]!=principal or prior[1] not in (0,1)):
             raise QqMigrationUnavailable()
         if prior and prior[1]: raise QqMigrationDenied("请一分钟后再申请迁移验证码。",code="qq_code_cooldown",status=429)
         code=secrets.token_hex(16);code_hash=hashlib.sha256(code.encode()).hexdigest();source_hash=_fingerprint(data,principal,qq)
-        cursor.execute("""INSERT INTO taiko_qq_migration_codes(source_principal,code_hash,source_hash,issued_at,expires_at)
-            VALUES(%s,%s,%s,UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 10 MINUTE)
-            ON DUPLICATE KEY UPDATE code_hash=VALUES(code_hash),source_hash=VALUES(source_hash),
-            issued_at=VALUES(issued_at),expires_at=VALUES(expires_at),target_principal=NULL,consumed_at=NULL,effect_json=NULL,effect_hash=NULL""",
-            (principal,code_hash,source_hash))
-        cursor.execute("SELECT code_hash,source_hash,target_principal,consumed_at FROM taiko_qq_migration_codes WHERE source_principal=%s FOR UPDATE",(principal,))
+        if postgres:
+            cursor.execute("""INSERT INTO identity.taiko_qq_migration_codes
+                (run_id,partition_key,source_principal,code_hash,source_hash,issued_at,expires_at)
+                VALUES(current_setting('taiko.run_id')::uuid,'runtime',%s,%s,%s,timezone('UTC',now()),
+                       timezone('UTC',now())+interval '10 minutes')
+                ON CONFLICT(run_id,source_principal) DO UPDATE SET code_hash=excluded.code_hash,
+                source_hash=excluded.source_hash,issued_at=excluded.issued_at,expires_at=excluded.expires_at,
+                target_principal=NULL,consumed_at=NULL,effect_json=NULL,effect_hash=NULL""",
+                (principal,code_hash,source_hash))
+        else:
+            cursor.execute("""INSERT INTO taiko_qq_migration_codes(source_principal,code_hash,source_hash,issued_at,expires_at)
+                VALUES(%s,%s,%s,UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 10 MINUTE)
+                ON DUPLICATE KEY UPDATE code_hash=VALUES(code_hash),source_hash=VALUES(source_hash),
+                issued_at=VALUES(issued_at),expires_at=VALUES(expires_at),target_principal=NULL,consumed_at=NULL,effect_json=NULL,effect_hash=NULL""",
+                (principal,code_hash,source_hash))
+        cursor.execute(f"SELECT code_hash,source_hash,target_principal,consumed_at FROM {codes} WHERE source_principal=%s FOR UPDATE",(principal,))
         if cursor.fetchone()!=(code_hash,source_hash,None,None) or _fingerprint(_capture(cursor,principals),principal,qq)!=source_hash:
             raise QqMigrationUnavailable()
         if authorize:authorize(cursor,data)
-        connection.commit();return code
-    except Exception as error:
-        if connection is not None:
-            try: connection.rollback()
-            except Exception: pass
-        if isinstance(error,QqMigrationDenied):raise
-        raise QqMigrationUnavailable() from None
-    finally:_close(connection,cursor,principals)
+        return code
+
 
 def migrate_qq_bindings(qq, target, *, code="", connection_factory, authorize=None):
     qq=_qq(qq);target=_principal(target);source="onebot_v11:"+qq;principals=[source,qq,target]
     self_owned=target==source
     if (not isinstance(code,str) or (code and not re.fullmatch(r"[a-f0-9]{32}",code)) or (not self_owned and not code)):
         raise QqMigrationDenied()
-    connection=cursor=None
-    try:
-        connection=connection_factory();cursor=connection.cursor();_acquire(cursor,principals);connection.begin()
+    with _locked(principals, connection_factory) as (cursor, postgres):
+        codes = "identity.taiko_qq_migration_codes" if postgres else "taiko_qq_migration_codes"
+        now = "timezone('UTC',now())" if postgres else "UTC_TIMESTAMP()"
         if authorize:authorize(cursor,None)
         data=_capture(cursor,principals)
         if authorize:authorize(cursor,data)
         proof_hash=_fingerprint(data,source,qq)
         proof=None
         if not self_owned:
-            cursor.execute("""SELECT source_principal,code_hash,source_hash,target_principal,consumed_at,
-                expires_at>UTC_TIMESTAMP(),effect_json,effect_hash FROM taiko_qq_migration_codes WHERE source_principal=%s FOR UPDATE""",(source,))
+            cursor.execute(f"""SELECT source_principal,code_hash,source_hash,target_principal,consumed_at,
+                expires_at>{now},effect_json,effect_hash FROM {codes} WHERE source_principal=%s FOR UPDATE""",(source,))
             proof=cursor.fetchone()
             if (proof is None or proof[0]!=source or not isinstance(proof[1],str)
                     or not secrets.compare_digest(proof[1],hashlib.sha256(code.encode()).hexdigest())):
@@ -142,7 +178,6 @@ def migrate_qq_bindings(qq, target, *, code="", connection_factory, authorize=No
                         or effect["sourceCurrentId"] not in effect["sourceIds"] or type(effect["firstBinding"]) is not bool):
                     raise QqMigrationUnavailable()
                 if authorize:authorize(cursor,data)
-                connection.commit()
                 return QqMigrationResult(_entry(*data[target]),tuple(effect["sourceIds"]),effect["sourceCurrentId"],effect["firstBinding"],True)
             if proof[3] is not None or proof[5]!=1 or proof[2]!=proof_hash:
                 raise QqMigrationDenied("验证码已过期或历史绑定已改变，请重新申请迁移验证码。",code="qq_proof_expired",status=409)
@@ -165,18 +200,22 @@ def migrate_qq_bindings(qq, target, *, code="", connection_factory, authorize=No
             credential=cursor.fetchone()
             if credential and credential[0] in {source,qq}:
                 credentials.append(row.identity)
-        cursor.execute("DELETE FROM bind WHERE qq=%s AND CAST(qq AS BINARY)=CAST(%s AS BINARY)",(target,target))
+        if postgres:
+            cursor.execute("DELETE FROM bind WHERE qq=%s", (target,))
+        else:
+            cursor.execute("DELETE FROM bind WHERE qq=%s AND CAST(qq AS BINARY)=CAST(%s AS BINARY)",(target,target))
         for slot,row in enumerate(merged.values(),1):
             cursor.execute("""INSERT INTO bind(qq,id,visible,slot_index,is_current,source) VALUES(%s,%s,%s,%s,%s,%s)""",
                 (target,row.identity,visible,slot,int(row.identity==selected.identity),row.source))
-        _state(cursor,target,False)
+        _state(cursor,target,False,postgres=postgres)
         for identity in credentials:
-            cursor.execute("UPDATE web_hiroba_credentials SET configured_by_qq=%s,updated_at=CURRENT_TIMESTAMP WHERE taiko_no=%s",(target,identity))
+            stamp = "" if postgres else ",updated_at=CURRENT_TIMESTAMP"
+            cursor.execute(f"UPDATE web_hiroba_credentials SET configured_by_qq=%s{stamp} WHERE taiko_no=%s",(target,identity))
         first=not target_rows
         if proof is not None:
             effect=json.dumps(dict(sourceIds=[r.identity for r in rows],sourceCurrentId=selected.identity,firstBinding=first),separators=(",",":"))
             effect_hash=hashlib.sha256((source+":"+target+":"+proof[1]+":"+effect).encode()).hexdigest()
-            cursor.execute("""UPDATE taiko_qq_migration_codes SET target_principal=%s,consumed_at=UTC_TIMESTAMP(),effect_json=%s,effect_hash=%s
+            cursor.execute(f"""UPDATE {codes} SET target_principal=%s,consumed_at={now},effect_json=%s,effect_hash=%s
                 WHERE source_principal=%s AND code_hash=%s AND source_hash=%s AND consumed_at IS NULL""",(target,effect,effect_hash,source,proof[1],proof[2]))
             if cursor.rowcount!=1:raise QqMigrationDenied()
         final=_read(cursor,target)
@@ -190,18 +229,10 @@ def migrate_qq_bindings(qq, target, *, code="", connection_factory, authorize=No
             cursor.execute("SELECT configured_by_qq FROM web_hiroba_credentials WHERE taiko_no=%s FOR UPDATE",(identity,))
             if cursor.fetchone()!=(target,):raise QqMigrationDenied()
         if proof is not None:
-            cursor.execute("SELECT code_hash,source_hash,target_principal,consumed_at IS NOT NULL,effect_json,effect_hash FROM taiko_qq_migration_codes WHERE source_principal=%s FOR UPDATE",(source,))
+            cursor.execute(f"SELECT code_hash,source_hash,target_principal,consumed_at IS NOT NULL,effect_json,effect_hash FROM {codes} WHERE source_principal=%s FOR UPDATE",(source,))
             if cursor.fetchone()!=(proof[1],proof[2],target,1,effect,effect_hash):raise QqMigrationDenied()
         if authorize:authorize(cursor,{**data,target:final})
-        connection.commit()
         return QqMigrationResult(_entry(*final),tuple(r.identity for r in rows),selected.identity,first)
-    except Exception as error:
-        if connection is not None:
-            try:connection.rollback()
-            except Exception:pass
-        if isinstance(error,QqMigrationDenied):raise
-        raise QqMigrationUnavailable() from None
-    finally:_close(connection,cursor,principals)
 
 
 class QqMigrationAuthorityError(QqMigrationDenied):

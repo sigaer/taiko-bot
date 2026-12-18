@@ -22,7 +22,8 @@ def public_revision(root, songs):
     """Restart on public changes, including host adapters' older mtime caches."""
     root, songs = Path(root).absolute(), Path(songs).absolute()
     config_path = root / 'inputs/catalog.json'
-    config = json.loads(config_path.read_text(encoding='utf-8'))
+    from .inputs import read
+    config = read(config_path)
     paths = [config_path, root / 'catalog-material.jsonl.gz']
     paths.extend(songs / name for name in (*PUBLIC_FILES, 'song_score.json',
                                          'taiko_goku_all_levels_stream.json'))
@@ -90,6 +91,9 @@ class CalculationWorker:
     def calculate(self, request, *, timeout=900):
         # Includes pipe writes and reads: a stopped worker cannot block forever.
         with self.lock:
+            # A foreground request may have already started this same worker.
+            if request.get('public_only') and self.process is not None and self.process.poll() is None:
+                return False
             revision = public_revision(request['root'], request['songs'])
             if self.process is None or self.process.poll() is not None or revision != self.revision:
                 self._start(revision)
@@ -136,3 +140,20 @@ atexit.register(_worker.close)
 
 def calculate(request):
     return _worker.calculate(request)
+
+
+def warm_public(root, songs):
+    """Prime one DA2 interpreter, without an account, score or batch."""
+    from . import policy
+    if 'TAIKO_DA2_RUN_ID' not in os.environ or policy.selected() != policy.R3:
+        return False
+    ready = _worker.calculate(dict(root=str(root), songs=str(songs),
+                                   policy=policy.R3, public_only=True), timeout=60)
+    if ready:
+        # The shelf and sheet templates are consumed by the Bot, outside the
+        # calculation subprocess. Both caches are keyed by public revisions.
+        from .inputs import shelf
+        from .sheet_image import warm_templates
+        shelf(Path(songs), policy.R3)
+        warm_templates()
+    return ready

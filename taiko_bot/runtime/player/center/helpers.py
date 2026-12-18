@@ -4,6 +4,15 @@ from io import BytesIO
 from PIL import Image
 from taiko_application.commands import CommandResult
 from .messages import *
+from .messages import extract_plain_text as _platform_extract_plain_text
+from . import account_selector
+
+
+def extract_plain_text(event) -> str:
+    cleaned = account_selector.cleaned_text(event)
+    return cleaned if cleaned is not None else _platform_extract_plain_text(event)
+
+
 async def _finish_text_reply(
     matcher: Matcher,
     event: MessageEvent,
@@ -80,7 +89,10 @@ def _resolve_requested_identity_key(event: MessageEvent) -> Tuple[str, bool]:
     self_identity = _normalize_identity_key(get_identity_key(event=event))
     target_identity = _normalize_identity_key(resolve_target_identity_key(event=event))
     is_self_query = self_identity == target_identity
-    return target_identity or self_identity, is_self_query
+    preview = target_identity or self_identity
+    if account_selector.get_slot(event) is not None:
+        account_selector.set_target(event, preview)
+    return preview, is_self_query
 
 
 def _taiko_bind_usage_message(event: Optional[MessageEvent] = None) -> str:

@@ -1,0 +1,12 @@
+[Unit]
+Description=Check Taiko Viewer public TLS and PG-backed forum
+After=network-online.target
+[Service]
+Type=oneshot
+DynamicUser=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes
+ExecStart=/usr/bin/curl --noproxy * -fsS --max-time 12 -o /dev/null -w "forum %%{http_code} tls=%%{ssl_verify_result} time=%%{time_total}" https://viewer.sakura-bot.cn/api/forum/home
+ExecStart=/usr/bin/curl --noproxy * -fsS --max-time 12 -o /dev/null -w "home %%{http_code} tls=%%{ssl_verify_result} time=%%{time_total}" https://viewer.sakura-bot.cn/

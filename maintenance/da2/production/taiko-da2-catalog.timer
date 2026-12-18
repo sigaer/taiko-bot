@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily Taiko catalog refresh
+[Timer]
+OnCalendar=*-*-* 09:42:00 Asia/Shanghai
+AccuracySec=5s
+Persistent=true
+[Install]
+WantedBy=timers.target

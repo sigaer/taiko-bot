@@ -41,17 +41,11 @@ def build_best_entry_map(records, *, song_data_path=SONG_DATA_PATH):
     return domain_entries.build_best_entry_map(records, default_ids=default_ids)
 
 def load_rating_features(rating_path: str | Path=RATING_PATH) -> Dict[Tuple[int, int], Dict[str, float]]:
-    try:
-        payload = load_json(rating_path)
-    except Exception:
-        return {}
+    payload = load_json(rating_path)
     return domain_catalog_inputs.rating_features(payload)
 
 def load_rating_features_by_title_level(rating_path: str | Path=RATING_PATH) -> Dict[Tuple[str, int], Dict[str, float]]:
-    try:
-        payload = load_json(rating_path)
-    except Exception:
-        return {}
+    payload = load_json(rating_path)
     return domain_catalog_inputs.rating_features_by_title_level(payload)
 
 def load_rating_support(
@@ -63,26 +57,18 @@ def load_rating_support(
 ]:
     features_by_key = load_rating_features(rating_path)
     features_by_title_level = load_rating_features_by_title_level(rating_path)
-    try:
-        cfg = load_rating_config(rating_path)
-        const_map = cfg["const_table"]["const_to_score"]
-        const_table = build_const_table(const_map)
-    except Exception:
-        const_table = []
+    cfg = load_rating_config(rating_path)
+    const_table = build_const_table(cfg["const_table"]["const_to_score"])
+    if not const_table:
+        raise ValueError("Empty rating constants")
     return features_by_key, features_by_title_level, const_table
 
 def load_song_title_keys(song_data_path: str | Path=SONG_DATA_PATH) -> Dict[int, str]:
-    try:
-        payload = load_json(song_data_path)
-    except Exception:
-        return {}
+    payload = load_json(song_data_path)
     return domain_catalog_inputs.song_title_keys(payload)
 
 def load_song_star_map(song_data_path: str | Path=SONG_DATA_PATH) -> Dict[Tuple[int, int], str]:
-    try:
-        payload = load_json(song_data_path)
-    except Exception:
-        return {}
+    payload = load_json(song_data_path)
     return domain_catalog_inputs.song_star_map(payload)
 
 def load_candidate_charts(scoreline_path: str | Path=SCORELINE_PATH, song_data_path: str | Path=SONG_DATA_PATH) -> List[Dict[str, Any]]:
@@ -90,8 +76,6 @@ def load_candidate_charts(scoreline_path: str | Path=SCORELINE_PATH, song_data_p
     if Path(scoreline_path) == SCORELINE_PATH:
         _ensure_scoreline_dataset_current()
     paths = (scoreline_path, song_data_path, Path(song_data_path).with_name('song_data_raw.json'))
-    # The raw shelf is optional, and appearing/disappearing changes this key.
-    paths = tuple(path for path in paths if Path(path).exists())
     return load_public('candidate_charts', paths,
                        lambda: _load_candidate_charts(scoreline_path, song_data_path))
 
