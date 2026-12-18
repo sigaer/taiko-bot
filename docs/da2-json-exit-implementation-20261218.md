@@ -123,10 +123,24 @@
   新表角色权限通过；`save_random_chart` 校验写入成功；`ourtaiko.stage` 写入/读取新表成功；
   TS 语法检查通过。生产尚未安装/回填，统一在 Phase 5 前处理。
 
-### B2/B3 — 后续
+### B2/B3 — 共享核心数据集（部分完成，待收尾）
 
-B2 迁移称号/搜索/别名/位置；B3 迁移其余共享数据集（仍使用旧 catalog.dataset/item 的读取者
-需逐一列出并替换）。生产新 schema 尚未安装和发布，旧表继续保留。
+- 新 `da2_catalog.shared_dataset`/`shared_item` 承载剩余 29 个共享数据集（称号、搜索、别名、
+  位置、成绩线、goku、地图、道场、twso、README 等）；`migrate_shared` 已从旧数据集回填。
+- Bot `da2/catalog.py` 对所有剩余共享数据集的 `stamp`/`_read` 改读新 store；`catalog_daily`
+  与 `catalog_auxiliary` 改从新 store 读取。
+- Viewer `catalogDataset`、公开数据集 manifest、数据下载、标题/分支数据与 arcade snapshot
+  全部改读新 store；管理端 song_alias 写入会同步新 store。
+- 官方称号刷新改读/写新 store；旧发布后将结果镜像到新 store。
+- 新日更在旧发布后把变更的 29 个共享数据集镜像到新 store（旧表继续作为回滚点）。
+- QA：29 个共享数据集、14,465 行全部回填；Bot 对标题/别名/位置/成绩线/arcade/README/
+  ourtaiko 等新读取正常；新日更读取 13 个当前文档成功；辅助 rating 投影读取新 song_score
+  成功；权限通过；TS/Python 语法检查通过。
+- **未完成**：旧 `catalog.publish_daily_slim` 仍是主写入（新 store 为镜像），旧共享表仍被旧
+  SQL 写入；`refresh_growth_model_slim`、admin publish、`da2/models.register_growth` 等仍读旧
+  rating/song_alias；称号/别名发布和 admin parity 的旧 SQL 尚未切换；`da2/catalog.seed` 与
+  `makina/seed.py` 仍写旧表。B2/B3 尚未完成，不能宣称 31 个数据集已全部清退。
+- 生产新 schema 尚未安装和发布，旧表继续保留。
 
 ## Phase 3 — 旧文件路径（待实施）
 
