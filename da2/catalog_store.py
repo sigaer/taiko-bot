@@ -6,7 +6,9 @@ catalog.item and catalog.v2_chart.  Phase 2 moves the shared datasets here so
 the active runtime no longer reads the retired JSON projection.
 """
 
-from .db import transaction
+import csv
+import io
+import json
 
 SCHEMA = "da2_catalog"
 OWNER = "da2_catalog_owner"
@@ -18,6 +20,10 @@ APP_ROLES = (
     "da2_score_owner",
 )
 WRITE_ROLES = ("da2_catalog_app", "da2_catalog_loader", "da2_catalog_owner")
+CONSTANT_HEADER = (
+    "id", "title", "difficulty", "totalNotes", "sub_constant_1", "main_constant",
+    "sub_constant_2", "stamina", "handspeed", "burst", "complex", "rhythm",
+)
 
 
 def _check_roles(cur):
@@ -28,7 +34,7 @@ def _check_roles(cur):
 
 
 def install(conn):
-    """Install the new shared-catalog namespace and chart constants table."""
+    """Install the new shared-catalog namespace and its typed datasets."""
     with conn, conn.cursor() as cur:
         _check_roles(cur)
         cur.execute(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA} AUTHORIZATION {OWNER}")
@@ -46,15 +52,109 @@ def install(conn):
                 rhythm numeric
             )"""
         )
+        cur.execute(
+            f"""CREATE TABLE IF NOT EXISTS {SCHEMA}.rating_const (
+                const_key text PRIMARY KEY,
+                score numeric NOT NULL
+            )"""
+        )
+        cur.execute(
+            f"""CREATE TABLE IF NOT EXISTS {SCHEMA}.rating_song (
+                song_id bigint NOT NULL,
+                level smallint NOT NULL CHECK (level BETWEEN 1 AND 5),
+                ordinal integer NOT NULL,
+                external_key text NOT NULL,
+                title_cn text,
+                title text,
+                bpm text,
+                url text,
+                combo integer,
+                score numeric,
+                roll_time text,
+                balloon_num integer,
+                stamina numeric,
+                average numeric,
+                hs_change numeric,
+                bpm_change numeric,
+                division numeric,
+                complex_proc numeric,
+                avg_density numeric,
+                instant_density numeric,
+                rhythm numeric,
+                high_speed numeric,
+                complex_egg numeric,
+                PRIMARY KEY (song_id, level),
+                UNIQUE (ordinal),
+                UNIQUE (external_key)
+            )"""
+        )
+        cur.execute(
+            f"""CREATE OR REPLACE VIEW {SCHEMA}.rating_item AS
+                SELECT 0::bigint AS ordinal,
+                       NULL::text AS external_key,
+                       NULL::bigint AS song_id,
+                       NULL::smallint AS level,
+                       jsonb_build_object(
+                         'const_table',
+                         jsonb_build_object(
+                           'const_to_score',
+                           COALESCE((SELECT jsonb_object_agg(const_key, score)
+                                       FROM {SCHEMA}.rating_const), '{{}}'::jsonb)
+                         )
+                       ) AS attributes
+                UNION ALL
+                SELECT ordinal, external_key, song_id, level,
+                       jsonb_build_object(
+                         'id', song_id,
+                         'level', level,
+                         'combo', combo,
+                         'score', score,
+                         'bpm', bpm,
+                         'url', url,
+                         '曲名', title,
+                         'song_name_cn', title_cn,
+                         'roll_time', roll_time,
+                         'balloon_num', COALESCE(to_jsonb(balloon_num), '"-"'::jsonb),
+                         '体力', stamina,
+                         '平均', average,
+                         'HS变化', hs_change,
+                         'BPM变化', bpm_change,
+                         '叩き分け', division,
+                         '复合处理', complex_proc,
+                         '平均密度', avg_density,
+                         '瞬间密度', instant_density,
+                         '节奏处理', rhythm,
+                         '高速处理', high_speed,
+                         '复杂鱼蛋处理', complex_egg
+                       )
+                  FROM {SCHEMA}.rating_song
+                UNION ALL
+                SELECT NULL::bigint, NULL::text, NULL::bigint, NULL::smallint, NULL::jsonb
+                 WHERE false
+                ORDER BY ordinal"""
+        )
+        cur.execute(
+            f"""CREATE OR REPLACE VIEW {SCHEMA}.rating_document AS
+                SELECT jsonb_build_object(
+                         'const_table',
+                         jsonb_build_object(
+                           'const_to_score',
+                           COALESCE((SELECT jsonb_object_agg(const_key, score)
+                                       FROM {SCHEMA}.rating_const), '{{}}'::jsonb)
+                         ),
+                         'songs',
+                         COALESCE((SELECT jsonb_object_agg(external_key, attributes)
+                                     FROM {SCHEMA}.rating_item WHERE ordinal > 0), '{{}}'::jsonb)
+                       ) AS document"""
+        )
         cur.execute("RESET ROLE")
         cur.execute(f"GRANT USAGE ON SCHEMA {SCHEMA} TO " + ", ".join(APP_ROLES))
-        cur.execute(
-            f"GRANT SELECT ON {SCHEMA}.chart_constant TO " + ", ".join(APP_ROLES)
-        )
-        cur.execute(
-            f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.chart_constant TO "
-            + ", ".join(WRITE_ROLES)
-        )
+        for name in ("chart_constant", "rating_const", "rating_song", "rating_item", "rating_document"):
+            cur.execute(f"GRANT SELECT ON {SCHEMA}.{name} TO " + ", ".join(APP_ROLES))
+        for name in ("chart_constant", "rating_const", "rating_song"):
+            cur.execute(
+                f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.{name} TO " + ", ".join(WRITE_ROLES)
+            )
     return True
 
 
@@ -82,8 +182,7 @@ def migrate_chart_constants(conn, run_id):
                     handspeed=EXCLUDED.handspeed,
                     burst=EXCLUDED.burst,
                     complex=EXCLUDED.complex,
-                    rhythm=EXCLUDED.rhythm""",
-            (run_id,),
+                    rhythm=EXCLUDED.rhythm"""
         )
         migrated = cur.rowcount
         cur.execute(
@@ -149,3 +248,128 @@ def write_chart_constants(cursor, song_ids, constants):
     stale = [row[0] for row in cursor if row[0] not in desired]
     if stale:
         cursor.execute(f"DELETE FROM {SCHEMA}.chart_constant WHERE chart_id=ANY(%s)", (stale,))
+
+
+def _number(value):
+    if value is None or value == "" or value == "-":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _integer(value):
+    if value is None or value == "" or value == "-":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        try:
+            return int(float(value))
+        except (TypeError, ValueError):
+            return None
+
+
+def _text(value):
+    return None if value is None else str(value)
+
+
+def write_rating(cursor, document):
+    """Replace the V1 rating snapshot from the old document shape."""
+    if isinstance(document, str):
+        document = json.loads(document)
+    if not isinstance(document, dict):
+        raise ValueError("invalid rating document")
+    songs = document.get("songs")
+    const_table = document.get("const_table") or {}
+    if not isinstance(songs, dict) or not isinstance(const_table, dict):
+        raise ValueError("invalid rating document")
+    const_to_score = const_table.get("const_to_score") or {}
+    const_rows = [(str(key), float(value)) for key, value in const_to_score.items()]
+    song_rows = []
+    for ordinal, (external_key, row) in enumerate(songs.items(), 1):
+        if not isinstance(row, dict):
+            continue
+        song_id = _integer(row.get("id"))
+        level = _integer(row.get("level"))
+        if not song_id or not level:
+            continue
+        balloon = row.get("balloon_num")
+        if isinstance(balloon, (int, float)):
+            balloon = int(balloon)
+        else:
+            balloon = _integer(balloon)
+        song_rows.append((
+            song_id, level, ordinal, str(external_key),
+            _text(row.get("song_name_cn")), _text(row.get("曲名")),
+            _text(row.get("bpm")), _text(row.get("url")),
+            _integer(row.get("combo")), _number(row.get("score")),
+            _text(row.get("roll_time")), balloon,
+            _number(row.get("体力")), _number(row.get("平均")),
+            _number(row.get("HS变化")), _number(row.get("BPM变化")),
+            _number(row.get("叩き分け")), _number(row.get("复合处理")),
+            _number(row.get("平均密度")), _number(row.get("瞬间密度")),
+            _number(row.get("节奏处理")), _number(row.get("高速处理")),
+            _number(row.get("复杂鱼蛋处理")),
+        ))
+    cursor.execute(f"DELETE FROM {SCHEMA}.rating_song")
+    cursor.execute(f"DELETE FROM {SCHEMA}.rating_const")
+    if const_rows:
+        cursor.executemany(
+            f"INSERT INTO {SCHEMA}.rating_const(const_key,score) VALUES (%s,%s)", const_rows
+        )
+    if song_rows:
+        cursor.executemany(
+            f"""INSERT INTO {SCHEMA}.rating_song
+                (song_id,level,ordinal,external_key,title_cn,title,bpm,url,combo,score,
+                 roll_time,balloon_num,stamina,average,hs_change,bpm_change,division,
+                 complex_proc,avg_density,instant_density,rhythm,high_speed,complex_egg)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                        %s,%s,%s)""",
+            song_rows,
+        )
+    return {"const": len(const_rows), "songs": len(song_rows)}
+
+
+def migrate_rating(conn, run_id):
+    with conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT convert_from(original_bytes,'UTF8') FROM catalog.dataset "
+            "WHERE run_id=%s AND name='rating_structured_with_ids.json'",
+            (run_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("rating dataset missing")
+        document = json.loads(row[0])
+        result = write_rating(cur, document)
+    return result
+
+
+def rating_document(cursor):
+    cursor.execute(f"SELECT document FROM {SCHEMA}.rating_document")
+    row = cursor.fetchone()
+    if not row:
+        raise ValueError("rating document is not installed")
+    return row[0]
+
+
+def constants_csv(cursor):
+    cursor.execute(
+        f"""SELECT c.song_id,s.title,
+                   CASE c.course WHEN 3 THEN 'hard' WHEN 4 THEN 'oni' WHEN 5 THEN 'edit' END,
+                   c.notes,k.sub_constant_1,k.main_constant,k.sub_constant_2,
+                   k.stamina,k.handspeed,k.burst,k.complex,k.rhythm
+              FROM da2_slim.chart c
+              JOIN da2_slim.song s ON s.id=c.song_id
+              JOIN {SCHEMA}.chart_constant k ON k.chart_id=c.id
+             WHERE c.side='single' AND c.course IN (3,4,5) AND c.rating_constant IS NOT NULL
+             ORDER BY c.song_id,c.course"""
+    )
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream)
+    writer.writerow(CONSTANT_HEADER)
+    for row in cursor:
+        writer.writerow(["" if value is None else value for value in row])
+    return stream.getvalue()

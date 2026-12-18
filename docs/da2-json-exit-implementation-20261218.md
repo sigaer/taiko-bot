@@ -91,9 +91,30 @@
   `catalog_daily` 和 admin 发布函数；`random_v2`/`random_v2_increment` 状态与
   `catalog.ourtaiko_input` 仍属后续 B1 决策。
 
-### B1b/B2/B3 — 后续
+### B1b — rating 与旧 V1/V2 活跃读取（代码完成，待统一发布）
 
-后续从 B1b 评分/旧 V2 读写清退开始，然后 B2 称号/搜索/别名/位置、B3 其余共享数据集。
+- 新增 `da2_catalog.rating_const`、`da2_catalog.rating_song`（21 个评分字段的 typed 表）及
+  `rating_item`/`rating_document` 兼容视图；`da2_catalog.install` 一并创建并授权。
+  `write_rating` 校验并全量替换评分快照；`rating_document` 重建旧消费者需要的同一 JSON 形状。
+- Bot `da2/catalog.py` 对 rating/V2 的 `stamp`/`_read` 改为新核心；`public_catalog_cache` 等
+  内部调用者自动切换。
+- 新日更 `da2/catalog_daily` 的 `read_catalog` 改从新核心读取 rating/V2；rating 计算完成后
+  写入新 rating 表；V2 写入新 `chart_constant`。`catalog_auxiliary` 的 rating/V1 读取也切到
+  新评分文档。
+- Viewer `catalog.ts` 的 rating dataset、歌曲评分条目、const table，以及
+  `publication-catalog.ts` 的评分公开数据集，全部改读新表/新视图；原公开 URL 保持不变。
+- QA 验证：从旧数据回填 1,523 评分行、63 个 V2 常数；新 `rating_document` 与旧评分 JSON
+  **完全相等**；新日更 `read_catalog` 可读取新 rating/V2 以及其余旧数据集；Bot 新
+  `stamp`/`_read` 可读 rating 与 V2；Viewer TS 语法检查通过；新表/视图权限通过。
+- **尚未切换/保留项**：旧 `catalog.dataset` 的 rating/V2 仍被旧 `catalog.publish_daily_slim`
+  和 `admin_catalog.sql` 在回滚/管理路径写入；`refresh_growth_model_slim`、admin publish、
+  旧日更 SQL 和离线工具仍读取旧 V1/V2；这些属于 B1b 的剩余写入/辅助路径，不能宣称旧
+  V1/V2 已彻底清退。`random_v2`/`random_v2_increment` 状态仍留待 B1c。
+
+### B1c/B2/B3 — 后续
+
+B1c 迁移 random_v2 状态与 `catalog.ourtaiko_input`；随后 B2 称号/搜索/别名/位置、B3 其余
+共享数据集。生产新 schema 尚未安装和发布，统一在 Phase 5 前处理。
 
 ## Phase 3 — 旧文件路径（待实施）
 

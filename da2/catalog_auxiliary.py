@@ -4,7 +4,7 @@ from io import StringIO
 import json
 import sys
 
-from . import runtime
+from . import catalog_store, runtime
 from .catalog_daily import SONGS, V1, dump, write_catalog
 from .slim import catalog as slim_catalog
 
@@ -22,12 +22,14 @@ def project(task):
         cur.execute('SELECT revision FROM catalog.release WHERE run_id=%s', (run,))
         parent, = cur.fetchone()
         songs, _raw = slim_catalog.catalogue_rows(cur)
-        regular = [name for name in names if name != SONGS]
+        regular = [name for name in names if name not in (SONGS, V1)]
         cur.execute('SELECT name, original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
                     (run, regular))
         source = {k: json.loads(bytes(v)) for k, v in cur}
         if SONGS in names:
             source[SONGS] = songs
+        if V1 in names:
+            source[V1] = catalog_store.rating_document(cur)
         return {'parent': parent, 'source': source}
 
 

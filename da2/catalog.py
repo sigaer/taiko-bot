@@ -155,6 +155,12 @@ def stamp(path):
             if not row:
                 raise ValueError(f"PostgreSQL catalog unavailable: {name}")
             return run_id(), name, sha256(f"slim:{name}:{row[0]}".encode()).hexdigest()
+        if name in (FILES[2], FILES[4]):
+            cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (run_id(),))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError(f"PostgreSQL catalog unavailable: {name}")
+            return run_id(), name, row[0]
         cur.execute("SELECT digest FROM catalog.dataset WHERE run_id=%s AND name=%s", (run_id(), name))
         row = cur.fetchone()
         if not row:
@@ -165,6 +171,12 @@ def stamp(path):
 @lru_cache(maxsize=8)
 def _read(run, name, digest):
     with session("catalog", readonly=True) as cur:
+        if name == FILES[2]:
+            from . import catalog_store
+            return catalog_store.rating_document(cur)
+        if name == FILES[4]:
+            from . import catalog_store
+            return catalog_store.constants_csv(cur)
         cur.execute(
             """SELECT d.row_count,i.ordinal,i.external_key,i.attributes
                  FROM catalog.dataset d JOIN catalog.item i USING(run_id,name)

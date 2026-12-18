@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from . import runtime
+from . import catalog_store, runtime
 from .slim import catalog as slim_catalog
 from taiko_bot.catalog_identity import canonical_song_id, identity_map
 from taiko_bot.offline.catalog_availability import (
@@ -36,11 +36,13 @@ def read_catalog():
         parent, = cur.fetchone()
         merged, raw = slim_catalog.catalogue_rows(cur)
         cur.execute('SELECT name,original_bytes FROM catalog.dataset WHERE run_id=%s AND name=ANY(%s)',
-                    (run, [V1, V2, TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json',
+                    (run, [TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json',
                      'title_wikitable.json', 'title_song_relations.json', 'cn_song_positions.json', 'ourtaiko_charts.json']))
         documents = {SONGS: merged, RAW: raw}
         documents.update({name: bytes(blob).decode('utf-8-sig') if name == V2 else json.loads(bytes(blob))
                           for name, blob in cur})
+        documents[V1] = catalog_store.rating_document(cur)
+        documents[V2] = catalog_store.constants_csv(cur)
         return parent, documents
 
 
@@ -61,12 +63,7 @@ def write_catalog(parent, documents):
         if V2 in documents:
             constants = documents[V2]
         else:
-            cur.execute("SELECT convert_from(original_bytes,'UTF8') FROM catalog.dataset "
-                        "WHERE run_id=%s AND name=%s", (run, V2))
-            row = cur.fetchone()
-            if not row:
-                raise ValueError("active V2 constants dataset is missing")
-            constants = row[0]
+            constants = catalog_store.constants_csv(cur)
         if 'ourtaiko_charts.json' in documents:
             charts = documents['ourtaiko_charts.json']
         else:
@@ -82,6 +79,8 @@ def write_catalog(parent, documents):
             cur, songs, constants=constants, raw_songs=raw,
             ourtaiko_charts=charts, aliases=identity_map(songs),
         )
+        if V1 in documents:
+            catalog_store.write_rating(cur, documents[V1])
         core_revision = slim_catalog.revision_digest(songs, raw)
         cur.execute('SELECT catalog.publish_daily_slim(%s,%s,%s,%s::jsonb,%s)',
                     (parent, list(other), body, dump(rows) if rows else None, core_revision))
