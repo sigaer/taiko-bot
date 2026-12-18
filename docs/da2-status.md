@@ -1,6 +1,7 @@
 # 2026-12-18 · DA2 曲库与成绩六表精简
 
-Bot #33 / Viewer #61，分支 `migration/da2-postgresql`。六表模型、一次性迁移、Bot/Viewer/同步/推荐/每日测量适配及隔离验证已完成；**2026-12-18 已执行生产切换并部署旧 JSON 退出版本**，生产 Bot `0.48.4` / Viewer `1.28.33`，旧表/旧数据集保留、未删除。生产切换记录、生产数据验证结果、已发现遗留项与回滚边界见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)；实现、隔离验证、切换检查表与旧表退出清单见 [da2-slim-cutover.md](da2-slim-cutover.md)。生产切换、旧 JSON 退出版本与 0.48.4/1.28.33 收敛发布已完成：日更 `random_increment` 的 1548/101627 旧投影阻断已在 Bot 0.48.3/0.48.4 修复，`taiko-da2-catalog.service` 最终运行成功；推荐预计算 fingerprint 冲突已在 0.48.2 后迁移修复。旧表/旧文件/旧制品保留为冻结回滚快照。最终交付与验证见 [da2-json-exit-delivery-report-20261218.md](da2-json-exit-delivery-report-20261218.md)；生产执行与残留边界见 [da2-json-exit-production-20261218.md](da2-json-exit-production-20261218.md)。
+Bot #33 / Viewer #61，分支 `migration/da2-postgresql`。六表模型、一次性迁移、Bot/Viewer/同步/推荐/每日测量适配及隔离验证已完成；**2026-12-18 已执行生产切换并部署旧 JSON 退出版本**，生产 Bot `0.48.5` / Viewer `1.28.33`，旧表/旧数据集保留、未删除。生产切换记录、生产数据验证结果、已发现遗留项与回滚边界见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)；实现、隔离验证、切换检查表与旧表退出清单见 [da2-slim-cutover.md](da2-slim-cutover.md)。生产切换、旧 JSON 退出版本与 0.48.4/1.28.33 收敛发布已完成：日更 `random_increment` 的 1548/101627 旧投影阻断已在 Bot 0.48.3/0.48.4 修复，`taiko-da2-catalog.service` 最终运行成功；推荐预计算 fingerprint 冲突已在 0.48.2 后迁移修复。旧表/旧文件/旧制品保留为冻结回滚快照。后续热修 `taikoupdate` 的迁移来源排除与 practice evidence RLS 问题，见 [taikoupdate-availability-fix-20261218.md](taikoupdate-availability-fix-20261218.md)。
+最终交付与验证见 [da2-json-exit-delivery-report-20261218.md](da2-json-exit-delivery-report-20261218.md)；生产执行与残留边界见 [da2-json-exit-production-20261218.md](da2-json-exit-production-20261218.md)。
 
 以下保留 2026-12-14 Wave 2 记录。
 

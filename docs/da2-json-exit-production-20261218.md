@@ -90,3 +90,15 @@
 - 旧 `catalog.publish_daily_slim`、旧 alias 发布、旧 admin release 计算仍在仓库/数据库作为回滚快照工具保留，但已无活跃调用；旧表不再随日更更新。`da2/models.register_growth`、`catalog.seed`、`makina/seed.py` 等维护/种子路径仍引用旧表，不属于常驻服务。
 - 年度总结/practice 仍使用 user data 文件；旧 catalog 文件已改为新核心输入。
 - B2/B3 未宣称 31 个数据集已彻底清退；旧 `catalog.dataset/item` 仍保留作回滚/旧发布输入。
+
+
+## 后续热修：Bot 0.48.5（taikoupdate）
+
+- 现象：`taikoupdate` 上游请求成功但更新不可用；PG 日志为 `excluded source` 和
+  `new row violates row-level security policy "practice_source" for table "live_receipt"`。
+- 原因：六表迁移把无有效当前的来源标记为 excluded，当前绑定仍指向它们；practice evidence
+  restrictive 策略仍引用旧 `score.source` 且仅允许 managed。
+- 修复：原生绑定更新入口可按需恢复 excluded 来源；四个 practice evidence 表策略改查新
+  `da2_slim.score_source`。详见 [taikoupdate-availability-fix-20261218.md](taikoupdate-availability-fix-20261218.md)。
+- 生产最终 Bot 0.48.5，SHA-256
+  `ae425320d84fd8d0cc9c446f45a58aa7a19764fd304899bbfd6debd1b134d208`；Viewer 保持 1.28.33。

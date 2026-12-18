@@ -35,6 +35,13 @@
 - 将四个 practice evidence 表的 `practice_source` 策略改为引用 `da2_slim.score_source`，允许未删除/未排除的有效来源；`da2/slim/sql/admission.sql`、`source_scope.sql`、`history_cursor.sql` 同步修正。
 - Bot 0.48.5 的 `wahlap failed` 日志补充异常文本，便于后续诊断。
 
+## 发布
+
+- Bot 0.48.5，制品 SHA-256 `ae425320d84fd8d0cc9c446f45a58aa7a19764fd304899bbfd6debd1b134d208`，
+  路径 `/opt/taiko-da2/bot-0.48.5-ae425320d8`；发布清单 `/opt/taiko-da2/publisher/production/release.json`。
+- Viewer 保持 1.28.33，未改动。
+- 修复源提交：`a84fcde`（函数/策略/日志），`b2e3d16`（发布清单）。
+
 ## 验证
 
 - QA 与生产均以真实 `taiko_bot` / `da2_score_app` 会话在事务回滚中验证：

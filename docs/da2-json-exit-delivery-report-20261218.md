@@ -1,6 +1,8 @@
 # DA2 旧 JSON 退出 · 完整交付报告（2026-12-18）
 
-> 结论：Phase 0-5 已实施并完成生产部署。最终生产为 **Bot 0.48.4 / Viewer 1.28.33**。
+> 结论：Phase 0-5 已实施并完成生产部署。当前生产为 **Bot 0.48.5 / Viewer 1.28.33**；
+> 0.48.5 是 2026-12-18 后续 `taikoupdate` 热修（见
+> [taikoupdate-availability-fix-20261218.md](taikoupdate-availability-fix-20261218.md)），不改变本报告的主体验收结论。
 > 新 `da2_catalog`/六表核心是活跃读写源；旧 `catalog` 表、旧文件、旧发布制品作为冻结回滚快照保留，未删除。
 > 聊天中的分轮内容是阶段摘要；本文件是合并后的交付报告。
 
@@ -19,7 +21,7 @@
 
 | 组件 | 版本 | 制品 SHA-256 | 制品路径 |
 |---|---|---|---|
-| Bot | 0.48.4 | `7ec3bcd556c96518ec0f2e9db420c4c612f64ed0fa028f73fc5d1f90d8286f0e` | `/opt/taiko-da2/bot-0.48.4-7ec3bcd556` |
+| Bot | 0.48.5 | `ae425320d84fd8d0cc9c446f45a58aa7a19764fd304899bbfd6debd1b134d208` | `/opt/taiko-da2/bot-0.48.5-ae425320d8` |
 | Viewer | 1.28.33 | `d9dcf620f1c557d0f7a1d7a1a6b2894bf082ed01f03d35cd70f7ebfe59a5745a` | `/opt/taiko-da2/viewer-1.28.33-pg-d9dcf620f1` |
 
 - 发布清单（源）：[maintenance/da2/production/release.json](../maintenance/da2/production/release.json)；
