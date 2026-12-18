@@ -47,6 +47,7 @@ Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子
 3. `TAIKO_DA2_COLD=1 taiko-bot/scripts/deploy_taiko.sh "$bot" 0`。Bot 冷模式跳过“旧服务必须 active”的前置检查，并跳过 Bot 阶段启动 `taiko-da2-internal.target`；它只启动 Bot/worker/timer/sync、public/titles、loopback、account/login socket 和周期 timer。
 4. 在启动 target 前，用发布器的 `install_unit` 预装新 `viewer-pg.conf`/`viewer-internal.conf`，解除 viewer mask，启动 target，安装 TJA runtime；随后走标准 Viewer 发布。因 Viewer unit 已预装，`deploy_patch` 可能幂等提前返回，此时必须单独执行随机映射健康检查和 `install-tja.sh`。
 5. 恢复 loopback worker/sync 服务与 backup timer，核对 public/Viewer/TLS、outbox、旧表未改写、周期任务和日志。生产切换后旧消费者（practice/Makina）尚未切到六表，旧表仍保留，禁止清理。
+6. 核对 portfolio/recommendation：旧 `portfolio.live_batches`/`live_publication_head` 的 publication fingerprint 若基于旧歌曲行顺序，而新核心当前文档歌曲行内容一致但顺序不同，`publication_state.validate` 会报 `conflicting publication identity`。须先完整备份，核对顶层字段和歌曲行 canonical 内容一致后再迁移 fingerprint；2026-12-18 生产上 49 个 scope 的 52 行 batch 与 11 行 head 以该方式修复，推荐预计算恢复。
 
 完整当次操作与证据见[生产切换记录](../../docs/da2-production-cutover-20261218.md)。
 

@@ -6,8 +6,8 @@
 
 ## 1. 结论与范围
 
-- 生产 Bot：`0.48.1`，产物摘要 `4d27e0e8…`，路径
-  `/opt/taiko-da2/bot-0.48.1-4d27e0e819/bot`。
+- 生产 Bot：`0.48.2`，产物摘要 `9b159b19…`，路径
+  `/opt/taiko-da2/bot-0.48.2-9b159b1983/bot`。
 - 生产 Viewer：`1.28.31`，产物摘要 `cbab297a…`，路径
   `/opt/taiko-da2/viewer-1.28.31-pg-cbab297a43`。
 - 生产库：`taiko_da2`，run `f7871147-2b02-4316-a7df-3dd104669a0f`。
@@ -17,11 +17,14 @@
 - Bot 0.48.0 在切换窗口内先完成冷部署但被公共 API 健康检查拦住：`/api/song_data`
   返回 500，原因是 `public_catalog_cache._json` 对六表曲库摘要仍调用旧 `catalog._read`。
   已构造 0.48.1（`taiko_bot/public_catalog_cache.py` 对 SLIM 名称走 `catalog._slim_read`）并
-  重新部署成功；生产实际版本为 0.48.1。该问题在隔离数据层/TS 验证中未覆盖到 HTTP 路径，
+  重新部署成功；当时生产实际版本为 0.48.1。该问题在隔离数据层/TS 验证中未覆盖到 HTTP 路径，
   由生产安装健康检查发现。
-- **完整回归未全绿**：09:42 首次正常日更的核心曲库发布成功，但随后
-  `random_increment`/`catalog_ancillary` 因 1548/101627 数据问题失败；Bot @bot 在日更后
-  持续记录 `Recommendation preparation failed (ValueError)`。详见 §6.1、§7。
+- 0.48.2 为诊断生产推荐预计算失败而发布，仅增加异常详情日志；生产实际版本为 0.48.2。
+  推荐预计算失败的根因是旧 portfolio batch/head fingerprint 基于旧歌曲行顺序，新核心当前
+  内容歌曲行一致但顺序不同；已备份并迁移这些 fingerprint，10:14:30 后不再出现该错误（§6.1）。
+- **完整回归未全绿**：六表核心、站点、公共 API、真实用户写入和推荐预计算已恢复；09:42
+  首次正常日更的核心曲库发布成功，但 `random_increment`/`catalog_ancillary` 因
+  1548/101627 数据问题失败；practice/Makina 仍读旧表。详见 §6.1、§7。
 - 切换窗口：2026-12-18 09:17–09:33（站点与写入服务停止，约 16 分钟）。
   生产服务在 09:33 Viewer 部署完成后恢复对外。
 
@@ -119,13 +122,14 @@
   `taiko-da2-makina`、read/compute/dashboard/login/account/loopback 套接字与 loopback 服务均为
   active；`taiko-da2-internal.target` active。
 - Bot 端口 37563、公共 API 9999、Viewer 3100 正常监听；`taiko-da2-https.service` 周期检查
-  成功；Viewer/public/makina 日志在切换后未出现 warning。切换初期（日更前）Bot 日志也无
-  warning；日更后 Bot @bot 的推荐预计算错误见 §6.1。
-- 旧/新表未清理；截止本记录核对时，`score.outbox` 为 392 delivered + 1 条
-  `score.acquire` unknown（sync 报告 `unconfirmed acquisitions 1 upstream disabled`），
-  `portfolio.outbox` 仍为 374 delivered；没有新的 `score.published` pending/unknown。
-  当前 run 的旧 `score.source` 仍为 2,043 行；新六表来源 2,074、当前成绩 1,158,950、
-  快照 57,149、每日测量 39,985。
+  成功；Viewer/public/makina 日志在切换后未出现 warning。Bot @bot 的推荐预计算错误已在
+  0.48.2 诊断后修复，见 §6.1。
+- 旧/新表未清理；截止 10:15:36，`score.outbox` 为 394 delivered（375 `score.published` +
+  19 `score.acquire`）+ 2 条 `score.acquire` unknown（sync 报告未确认采集、upstream disabled）；
+  没有 `score.published` pending/unknown。`portfolio.outbox` 仍为 374 delivered。
+  当前 run 的旧 `score.source` 仍为 2,043 行；新六表来源 2,074、当前成绩 1,158,956
+  （较迁移后 +6，来自真实用户写入）、快照 57,151（+2）、每日测量 39,987（+2）。
+  真实用户写入已进入新模型，旧表未被改写。
 - 切换后的 base rotation 于 09:33:57 启动、09:39:39 以退出码 0 成功完成，新 base 2.7 GB，
   timer 下一次 09:48:57。备份在每日任务开始前捕获了切换后的新 schema/release 状态。
 
@@ -139,13 +143,23 @@
   1548 hard/oni 为 `IsADirectoryError`（TJA 路径为目录），101627 hard/oni 为 `KeyError`
   （缺少可用外部身份/映射）。最终 `published 0` 并抛出 `RuntimeError('unresolved charts')`，
   `taiko-da2-catalog.service` 以退出码 1 失败；后续 `catalog_ancillary.sh` 未执行。
-- Bot @bot 从 09:47:32 起持续记录 `Recommendation preparation failed (ValueError)`；
-  至 09:52:55 约 5 分钟 143 条。09:52 重启 @bot 后 09:53:10 起仍立即复现。该路径由
-  `taiko_bot/portfolio/monitor.py`/`precompute.py` 调用 `prepare_latest`，当前只记录异常
-  类型、无堆栈，根因尚未定位。启动时间与日更新 release 发布时间一致，但不能仅凭时间断言
-  二者因果关系。
-- 生产新增一条 `score.acquire` outbox 记录（unknown），由 sync 每轮报告未确认采集；
-  没有新的 `score.published` 事件。该采集不是六表当前成绩写入，也未改变来源/成绩计数。
+- **推荐预计算错误（独立问题，已修复）**：Bot @bot 实际从 **09:31:08**（Bot 0.48.0 冷部署后，
+  早于 09:42 日更）开始记录 `Recommendation preparation failed (ValueError)`；09:47 的日更
+  时间重合不是触发原因。09:57 标准滚动部署 0.48.2（仅增加异常详情日志，站点不停），随后
+  定位为
+  `publication_state.validate` 的 `conflicting publication identity`：`portfolio.live_batches`
+  49 个 scope 的 52 行及 `portfolio.live_publication_head` 11 行的 fingerprint 仍是旧歌曲
+  行顺序的摘要；新旧当前文档的顶层字段与歌曲行集合完全一致，仅歌曲列表顺序不同，因此
+  同一 snapshot/sequence 下 digest 不同。09:52 重启无法解决。
+- 修复：10:13–10:14 在备份 `portfolio.live_batches` 316 行和
+  `portfolio.live_publication_head` 62 行后，将 49 个 scope 的 52 行 batch 和 11 行
+  publication head fingerprint 迁移为新核心 canonical digest；batch material/baseline/state
+  保持原值。09:31 起累计失败约 546 条，迁移后从 10:14:30 起 `Recommendation preparation
+  failed` 计数为 0，真实用户写入（+6 chart_score、+2 snapshot、+2 daily measurement）和
+  portfolio precompute 继续运行。旧表未变。
+- `score.acquire`：生产有 2 条 unknown 采集记录（19 条已 delivered），由 sync 每轮报告
+  未确认采集、upstream disabled；没有新的 `score.published` pending/unknown。采集不是六表
+  当前成绩写入。
 
 ## 7. 遗留项与回滚边界
 
@@ -156,21 +170,22 @@
   `makina/catalog.py` 仍从 `catalog.dataset` 读取旧 `song_data.json`/song_alias/song_id2tjapath。
   它们尚未切换到六表；因此旧表暂时不能删除，生产 Makina 仍会看到旧曲库结果。该两项是本次
   生产切换后最重要的未完成消费者。
-- **日更/推荐回归**：`random_increment` 与日更的后续 ancillary 阶段因 1548/101627 失败；
-  Bot 的 portfolio/recommendation 预计算在日更后持续 `ValueError`，重启不恢复。这两项是
-  生产切换后的未解决问题，不能把六表核心发布成功等同于完整日更/推荐链路通过。
-- **完整推荐/PB/每日能力值端到端**：生产完成了旧/新 cohort 成员、rating、lock/edit 集合和
-  每日测量写入/FK/策略核对；尚未以真实生产用户会话跑完整推荐算法和所有 UI 路径。生产
-  `PrecomputeQueue` 当前处于失败重试状态。
+- **日更 ancillary 回归**：`random_increment` 与日更后续 ancillary 因 1548/101627 失败；
+  核心曲库 `catalog_refresh` 已成功发布，但 `taiko-da2-catalog.service` 未完成，
+  `catalog_ancillary.sh` 未执行。该失败与已修复的推荐预计算 fingerprint 冲突无关。
+- **完整推荐/PB/每日能力值端到端**：生产 PB cohort/rating、lock/edit、每日测量写入/FK
+  已核对；portfolio/recommendation 预计算在 fingerprint 迁移后已恢复、真实用户写入与
+  precompute 正常。尚未以真实生产用户会话跑完整推荐算法和所有 UI 路径。
 - **OurTaiko / 1548 数据**：真实 bundle 的 `101627` 外部身份缺口仍在，交接验收尚未通过；
-  1548 的 TJA 路径为目录、101627 缺外部身份，直接阻断本次日更随机增量和（很可能）推荐
-  预计算。六表切换未修改这些数据缺口，需业务/数据侧修复后再验证。
+  1548 的 TJA 路径为目录、101627 缺外部身份，直接阻断本次日更随机增量（推荐预计算已在
+  独立修复后正常运行）。六表切换未修改这些数据缺口，需业务/数据侧修复后再验证。
 - **每日曲库业务口径**：`catalog_daily` 的 `maintained_fields`/旧 raw 人工覆盖兼容尚未实现；
   上游日更可能覆盖本地手工标题/type 等值，需业务确认。
 - **回滚**：旧表、旧 release 产物和旧函数 SQL 均保留；但新服务已经完成 09:47 新核心曲库
-  日更写入，并产生了 1 条 `score.acquire`；简单切回旧代码会丢掉这些新记录，不能声称无损
-  回滚。若选择回滚，必须停写后按旧函数/旧产物恢复并单独处理新模型日更和采集请求，不能
-  直接旧库回放。当前仍保持新服务对外，等待日更数据缺口与推荐失败的处理决定。
+  日更，并收到真实用户写入（来源数不变、chart_score +6、snapshot +2、每日测量 +2）及
+  采集请求；简单切回旧代码会丢掉这些新记录，不能声称无损回滚。若选择回滚，必须停写后按
+  旧函数/旧产物恢复并单独处理新模型日更、用户数据和采集请求，不能直接旧库回放。当前仍
+  保持新服务对外，等待日更数据缺口（1548/101627）和旧消费者迁移决定。
 - 生产 base rotation 于 09:33:57 启动、09:39:39 成功完成（旧备份目录保留）；09:42 日更
   失败后的重试和后续事件纳入观察记录。
 
@@ -181,6 +196,7 @@
 `/var/lib/taiko-da2-cutover-20261218/`
 
 包含：迁移/当前/历史/来源/cohort 报告、迁移前冻结状态、旧 schema dump、旧函数与每日测量
-回滚 SQL、运行时 smoke 报告、0.48.0 失败日志、0.48.1 与 Viewer 成功日志、旧 release/unit/publisher
-备份、产物摘要、首次日更失败日志、备份日志和 Bot 推荐预计算失败样本。报告含生产来源标识，
-未复制到仓库。
+回滚 SQL、运行时 smoke 报告、0.48.0 失败日志、0.48.1/0.48.2 与 Viewer 成功日志、旧
+release/unit/publisher 备份、产物摘要、首次日更失败日志、备份日志、Bot 推荐预计算失败及
+修复后样本、`portfolio.live_*` 迁移前完整备份与迁移脚本。报告/备份含生产来源标识和用户
+材料，仅保存在 root-only 目录，未复制到仓库。

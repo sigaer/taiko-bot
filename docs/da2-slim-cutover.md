@@ -1,6 +1,6 @@
 # DA2 曲库与成绩六表精简：实现、隔离验证、切换与回滚
 
-2026-12-18，Bot #33 / Viewer #61，分支均为 `migration/da2-postgresql`。隔离验证完成后，同日在生产执行了六表切换：生产 Bot `0.48.1`、Viewer `1.28.31`，旧表与旧 release 产物保留，未删除旧数据。生产切换过程、当次计数、失败修复、遗留项与回滚边界见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)。以下保留实现与隔离验证记录；§7 的生产执行结果以专文为准。
+2026-12-18，Bot #33 / Viewer #61，分支均为 `migration/da2-postgresql`。隔离验证完成后，同日在生产执行了六表切换：生产 Bot `0.48.2`、Viewer `1.28.31`，旧表与旧 release 产物保留，未删除旧数据。生产切换过程、当次计数、失败修复、遗留项与回滚边界见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)。以下保留实现与隔离验证记录；§7 的生产执行结果以专文为准。
 
 本文件对应本轮产物：
 
@@ -300,15 +300,17 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 
 以下为切换前隔离阶段的未验证项，已按 2026-12-18 生产切换结果更新；逐项记录见[生产切换专文](da2-production-cutover-20261218.md)。
 
-- 生产 live run 的迁移、停写、冷切换、artifact 构建、Node/Nuxt build、Viewer/公共 API HTTP、release/cache 刷新与数据验证已执行；切换后首次 base backup 成功；首次正常日更的核心曲库发布成功，但 `random_increment`/`catalog_ancillary` 因 1548/101627 数据问题失败，Bot 推荐预计算在日更后持续 `ValueError`（重启不恢复），详见专文 §6.1。
+- 生产 live run 的迁移、停写、冷切换、artifact 构建、Node/Nuxt build、Viewer/公共 API HTTP、release/cache 刷新与数据验证已执行；切换后首次 base backup 成功；首次正常日更的核心曲库发布成功，但 `random_increment`/`catalog_ancillary` 因 1548/101627 数据问题失败，详见专文 §6.1。Bot 推荐预计算的 portfolio fingerprint 冲突已在 0.48.2 诊断后修复，真实用户写入与 precompute 已恢复。
 - Viewer 完整单测/组合场景仍需补齐；生产 Node/Nuxt build 与公开 HTTP 已验证。
-- 生产 PB cohort/rating 数据层、Viewer HTTP、每日测量写入/FK 已核对；完整推荐算法端到端、Makina/practice 旧消费者切换到六表、Portfolio/每日能力值全链路仍未完成。生产 practice 仍读旧 `score.business_head`，Makina catalog 仍读旧 `catalog.dataset`，portfolio/recommendation 预计算当前失败重试中。
+- 生产 PB cohort/rating 数据层、Viewer HTTP、每日测量写入/FK 已核对；完整推荐算法端到端、Makina/practice 旧消费者切换到六表、Portfolio/每日能力值全链路仍未完成。生产 practice 仍读旧 `score.business_head`，Makina catalog 仍读旧 `catalog.dataset`；portfolio/recommendation 预计算已恢复。
 - 真实 101627 的 OurTaiko 外部身份映射；生产 handoff 的 target 实际映射与用户映射。
 - 旧表删除、旧函数/策略清退、反向回滚/恢复方案。旧表仍保留，未清退。
 
-**待切换前业务确认**
+**切换后仍待业务确认/处理**
 
-- 生产冻结时仍需用 live 数据重跑 `validate_sources`/`validate_cohort`；QA 结果为 0 元数据差异、cohort 1,475/1,475、rating 538/538。若生产出现成员/评分变化，需业务确认后再切，而不是套用 QA 结果。
+- 生产 live 数据验证已完成：当前 1,841/1,841、cohort 1,472/1,472、rating 536/536、来源元数据差异 0；结果见生产专文。
+- 日更 `random_increment`/`catalog_ancillary` 因 1548 TJA 路径为目录、101627 缺外部身份失败；核心曲库日更已成功，但 ancillary 未完成。
+- 旧 `score`/`catalog` 读取者 practice/Makina 尚未切到六表；旧表继续保留。
 - 101627 的外部身份协议（补真实外部 ID，或双方确认允许内部 `da2` namespace）；当前真实 bundle 不能完整导入，生产交接前必须解决。
 - `catalog_daily.maintained_fields` 旧逻辑依赖 raw-vs-merged 差异检测本地手工修正（标题/type 等）。现在 raw 由核心生成，不能再用该差异识别本地覆盖；上游日更重发同字段时可能覆盖本地修正。需要业务确认旧行为是否保持，或设计显式 override，不能假定无影响。
 - 旧 raw 字段（标题/type/placeholder/数组值）收敛到核心后的外部调用方验收；`song_alias.json` 搜索数据继续保留是明确的非旧表例外。
