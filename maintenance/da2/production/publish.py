@@ -1,6 +1,7 @@
 """Publish verified installed PG services. Never open the old global edge marker."""
 import json
 from hashlib import sha256
+import os
 from pathlib import Path
 import re
 import shutil
@@ -407,9 +408,15 @@ def main():
     if Path('/run/taiko-da2-edge.open').exists() or not all(
         Path('/etc/taiko-da2', name).is_file() for name in ('accepted-run.env','internal.env','maintenance')):
         raise RuntimeError('PG scope missing')
-    run('systemctl','start','taiko-da2-internal.target')
-    for name in ('pg.service','@bot','@viewer','@worker','@sync','@timer','read.socket','compute.socket'):
-        run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
+    # A database migration requires a cold start: the old services must stay
+    # stopped until the new artifacts and the new schema are both ready.
+    cold = os.environ.get('TAIKO_DA2_COLD') == '1'
+    if cold:
+        run('systemctl','is-active','taiko-da2-pg.service')
+    else:
+        run('systemctl','start','taiko-da2-internal.target')
+        for name in ('pg.service','@bot','@viewer','@worker','@sync','@timer','read.socket','compute.socket'):
+            run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
     verify(ROOT, ['./node','./guard.mjs','./launch.py'], RELEASE['runtime'])
     if sys.argv[1:] == ['bot', BOT_VERSION]:
         verify(PACKAGE / 'bot', ['.'], BOT_HASH)
@@ -453,7 +460,8 @@ def main():
         run('install','-m644',str(HERE/unit),'/etc/systemd/system/')
     run('systemctl','daemon-reload')
     run('systemctl','enable','--now','taiko-da2-www.socket','taiko-da2-dashboard.socket')
-    run('curl','--noproxy','*','--unix-socket',SOCKET,'--max-time','10','-fsS','-o','/dev/null','http://'+HOST+'/api/forum/home')
+    if not cold:
+        run('curl','--noproxy','*','--unix-socket',SOCKET,'--max-time','10','-fsS','-o','/dev/null','http://'+HOST+'/api/forum/home')
     prepare_player()
     deploy_patch()
     switch()

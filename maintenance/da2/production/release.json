@@ -1,11 +1,11 @@
 {
   "bot": {
-    "version": "0.47.7",
-    "sha256": "1c44e542092da32199c9129b930e1dd4860e9f932964ad9c3eb2528650b0eb72"
+    "version": "0.48.0",
+    "sha256": "af57dff8fd8ce3aed3ddfc914742c77fc82e0e38900b26830ea7cb7d41b11060"
   },
   "viewer": {
-    "version": "1.28.30",
-    "sha256": "cc3354e116094bf715833e531915848137568d67e870057aafd2ee1622ae964d"
+    "version": "1.28.31",
+    "sha256": "cbab297a43a554bc651bd1ee85f199bfc22c640dca95465e10c45d605a7c2762"
   },
   "runtime": "c46bfa399218143f8598d51c4e5988df8b9f2794778e37c6f9a3e04c29737d10",
   "player": "2ec933fb07d8bd7b"
