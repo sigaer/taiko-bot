@@ -15,6 +15,7 @@ import math
 SCHEMA = "da2_catalog"
 OWNER = "da2_catalog_owner"
 APP_ROLES = (
+    "da2_admin_app",
     "da2_catalog_app",
     "da2_catalog_loader",
     "da2_catalog_owner",

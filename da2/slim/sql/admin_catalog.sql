@@ -58,14 +58,9 @@ WITH songs AS (
   SELECT sid,course,side,coalesce(max(level_n),max(entry_level)) AS stars
   FROM keys GROUP BY sid,course,side
 ), v2 AS (
-  SELECT (v->>0)::bigint AS song, CASE v->>2 WHEN 'hard' THEN 3 WHEN 'oni' THEN 4 WHEN 'edit' THEN 5 END AS course,
-         max(CASE WHEN v->>3 ~ '^[0-9]+$' THEN (v->>3)::int END) AS total_notes,
-         max(CASE WHEN v->>5 ~ '^-?[0-9]+(\.[0-9]+)?$' THEN (v->>5)::numeric END) AS main_constant
-  FROM catalog.item i CROSS JOIN LATERAL jsonb_array_elements(i.attributes) v
-  WHERE i.run_id=p_run AND i.name='constants_id_v2.csv' AND i.ordinal>0
-    AND jsonb_typeof(i.attributes)='array' AND v->>0 ~ '^[0-9]+$'
-    AND v->>2 IN ('hard','oni','edit')
-  GROUP BY 1,2
+  SELECT c.song_id AS song, c.course, c.notes AS total_notes, k.main_constant
+  FROM da2_slim.chart c JOIN da2_catalog.chart_constant k ON k.chart_id=c.id
+  WHERE c.side='single' AND c.course IN (3,4,5)
 )
 SELECT g.sid,g.course,g.side,g.stars::smallint,
        CASE WHEN g.side='single' THEN coalesce(

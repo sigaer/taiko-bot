@@ -4,7 +4,7 @@ BEGIN;
 
 CREATE OR REPLACE FUNCTION catalog.refresh_growth_model_slim(core_revision text) RETURNS void
 LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $$
-DECLARE r uuid:=da2_endpoint.authorized_run(); doc bytea; data bytea; label text;
+DECLARE r uuid:=da2_endpoint.authorized_run(); doc bytea; data bytea;
 BEGIN
  IF session_user NOT IN ('taiko_viewer','taiko_bot','taiko_worker') OR r IS NULL
     OR core_revision IS NULL THEN RAISE EXCEPTION 'invalid catalog writer'; END IF;
@@ -14,12 +14,16 @@ BEGIN
    convert_to(core_revision,'UTF8')
    INTO STRICT data
    FROM catalog.growth_model WHERE run_id=r FOR UPDATE;
- FOREACH label IN ARRAY ARRAY['rating_structured_with_ids.json','song_alias.json'] LOOP
-   SELECT original_bytes INTO doc FROM catalog.dataset WHERE run_id=r AND name=label;
-   IF FOUND THEN
-     data:=data||decode('00','hex')||convert_to('songs/'||label,'UTF8')||decode('00','hex')||doc;
-   END IF;
- END LOOP;
+ SELECT convert_to(document::text,'UTF8') INTO doc FROM da2_catalog.rating_document;
+ IF FOUND THEN
+   data:=data||decode('00','hex')||convert_to('songs/rating_structured_with_ids.json','UTF8')
+     ||decode('00','hex')||doc;
+ END IF;
+ SELECT original_bytes INTO doc FROM da2_catalog.shared_dataset WHERE name='song_alias.json';
+ IF FOUND THEN
+   data:=data||decode('00','hex')||convert_to('songs/song_alias.json','UTF8')
+     ||decode('00','hex')||doc;
+ END IF;
  UPDATE catalog.growth_model SET model_revision=encode(sha256(data),'hex') WHERE run_id=r;
 END
 $$;

@@ -136,10 +136,14 @@
 - QA：29 个共享数据集、14,465 行全部回填；Bot 对标题/别名/位置/成绩线/arcade/README/
   ourtaiko 等新读取正常；新日更读取 13 个当前文档成功；辅助 rating 投影读取新 song_score
   成功；权限通过；TS/Python 语法检查通过。
+- **新增切换**：`catalog.refresh_growth_model_slim` 改为读取新评分文档和新共享
+  `song_alias`，日更/称号发布在共享 make mirror 后重新刷新增长模型；admin 的
+  `admin_desired_charts` 的 V2 常量子查询改读新 `chart_constant`；Bot arcade cache 改读/写
+  新 shared store；`da2_admin_app` 获得新 catalog 只读权限。这些 SQL 已在 QA 应用并验证。
 - **未完成**：旧 `catalog.publish_daily_slim` 仍是主写入（新 store 为镜像），旧共享表仍被旧
-  SQL 写入；`refresh_growth_model_slim`、admin publish、`da2/models.register_growth` 等仍读旧
-  rating/song_alias；称号/别名发布和 admin parity 的旧 SQL 尚未切换；`da2/catalog.seed` 与
-  `makina/seed.py` 仍写旧表。B2/B3 尚未完成，不能宣称 31 个数据集已全部清退。
+  SQL 写入；admin publish 的 release revision、`da2/models.register_growth`、`catalog.seed`、
+  `makina/seed.py`、称号/别名旧发布和 `bot_parity` 的旧 alias 函数仍读旧表。B2/B3 不能宣称
+  全部清退；旧发布写入作为回滚点保留，Phase 5 前需收敛。
 - 生产新 schema 尚未安装和发布，旧表继续保留。
 
 ## Phase 3 — 旧文件路径（tset 已完成，annual/practice 待实施）

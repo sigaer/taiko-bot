@@ -110,7 +110,7 @@ DECLARE r uuid:=da2_endpoint.authorized_run(); snapshot jsonb; cities jsonb; dat
 BEGIN
  IF session_user<>'taiko_bot' OR r IS NULL OR r IS DISTINCT FROM current_setting('taiko.run_id')::uuid
   OR jsonb_typeof(payload) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'invalid map update'; END IF;
- SELECT attributes INTO STRICT snapshot FROM catalog.item WHERE run_id=r AND name='arcade_map-v1' AND ordinal=0 FOR UPDATE;
+ SELECT attributes INTO STRICT snapshot FROM da2_catalog.shared_item WHERE name='arcade_map-v1' AND ordinal=0 FOR UPDATE;
  IF city IS NULL THEN
    IF payload->>'schema_version' IS DISTINCT FROM '1' OR jsonb_typeof(payload->'taklist') IS DISTINCT FROM 'array'
       OR jsonb_array_length(payload->'taklist')=0 THEN RAISE EXCEPTION 'invalid national snapshot'; END IF;
@@ -119,8 +119,8 @@ BEGIN
  ELSE
    IF payload->>'schema_version' IS DISTINCT FROM '3' OR payload#>>'{result,city,city_code}' IS DISTINCT FROM city
     OR jsonb_typeof(payload#>'{result,shops}') IS DISTINCT FROM 'array'
-    OR NOT EXISTS(SELECT FROM catalog.item i CROSS JOIN LATERAL jsonb_array_elements(i.attributes) c
-     WHERE i.run_id=r AND i.name='city.json' AND c->>'city_code'=city) THEN RAISE EXCEPTION 'invalid city snapshot'; END IF;
+    OR NOT EXISTS(SELECT FROM da2_catalog.shared_item i CROSS JOIN LATERAL jsonb_array_elements(i.attributes) c
+     WHERE i.name='city.json' AND c->>'city_code'=city) THEN RAISE EXCEPTION 'invalid city snapshot'; END IF;
    IF EXISTS(SELECT FROM jsonb_array_elements(snapshot->'citySnapshots') c WHERE c#>>'{result,city,city_code}'=city
        AND (c->>'cached_at_epoch')::bigint>(payload->>'cached_at_epoch')::bigint) THEN RETURN; END IF;
    SELECT coalesce(jsonb_agg(c),'[]'::jsonb) INTO cities FROM jsonb_array_elements(snapshot->'citySnapshots') c
@@ -128,9 +128,9 @@ BEGIN
    snapshot:=jsonb_set(snapshot,'{citySnapshots}',cities||payload);
  END IF;
  data:=convert_to(snapshot::text,'UTF8');
- UPDATE catalog.item SET attributes=snapshot WHERE run_id=r AND name='arcade_map-v1' AND ordinal=0;
- UPDATE catalog.dataset SET original_bytes=data,digest=encode(sha256(data),'hex'),byte_size=octet_length(data)
-  WHERE run_id=r AND name='arcade_map-v1';
+ UPDATE da2_catalog.shared_item SET attributes=snapshot WHERE name='arcade_map-v1' AND ordinal=0;
+ UPDATE da2_catalog.shared_dataset SET original_bytes=data,digest=encode(sha256(data),'hex'),byte_size=octet_length(data),updated_at=now()
+  WHERE name='arcade_map-v1';
 END $$;
 ALTER FUNCTION catalog.bot_arcade_cache(text,jsonb) OWNER TO da2_catalog_owner;
 REVOKE ALL ON FUNCTION catalog.bot_arcade_cache(text,jsonb) FROM PUBLIC;

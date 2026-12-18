@@ -85,6 +85,7 @@ def write_catalog(parent, documents):
         cur.execute('SELECT catalog.publish_daily_slim(%s,%s,%s,%s::jsonb,%s)',
                     (parent, list(other), body, dump(rows) if rows else None, core_revision))
         catalog_store.copy_shared_from_legacy(cur, run, [name for name in other if name not in (V1, V2)])
+        cur.execute('SELECT catalog.refresh_growth_model_slim(%s)', (core_revision,))
         cur.execute('SELECT catalog.append_chart_registry()')
         print('PG catalog published:', ', '.join(documents), 'registered charts:', cur.fetchone()[0])
 

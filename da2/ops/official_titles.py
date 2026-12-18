@@ -37,6 +37,7 @@ def refresh(fetch):
                     (parent, [NAME], [body], core_revision))
         from .. import catalog_store
         catalog_store.copy_shared_from_legacy(cur, runtime.run_id(), [NAME])
+        cur.execute("SELECT catalog.refresh_growth_model_slim(%s)", (core_revision,))
     return "published", len(titles)
 
 
