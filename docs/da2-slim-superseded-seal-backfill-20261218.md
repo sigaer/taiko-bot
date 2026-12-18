@@ -1,6 +1,6 @@
 # 2026-12-18 · 六表迁移误排除来源的补迁
 
-分支 `fix/slim-superseded-seal-backfill`（基于 `migration/da2-postgresql` `59f8d34`）。
+代码在 `main`（原分支 `fix/slim-superseded-seal-backfill`，基于 `migration/da2-postgresql` `59f8d34`）；Bot 0.48.6。
 
 ## 结论
 
@@ -148,6 +148,43 @@ QA 快照（`/var/lib/taiko-da2-slim-qa`，克隆为 `taiko_da2_backfill` 后执
 | `validate_cohort` | 成员 1,671 / 1,671，missing/extra 0，lock/edit/mixed 集合相等；rating 728 / 728，其中 4 个不同，全部是运行时更新来源 |
 | 运行时角色读取 | 抽查的恢复来源以 `da2_score_app` 均能读出当前文档和历史清单；2258735 为 1,491 首、970 个历史文件 |
 
+### 补迁之后才暴露的两处关联状态
+
+补迁只写六表，但另有两处状态按“发布身份”引用来源，补回当前成绩后它们才开始对不上。两处都在
+补迁当天处理，之后 Bot 与 worker 日志中的对应报错归零。
+
+**推荐状态的成绩指纹。** `portfolio.live_batches` / `live_publication_head` 记录
+(snapshot, sequence, fingerprint)，fingerprint 是当前文档的摘要。六表按规范行序重建文档，旧摘要
+对不上，预计算每次都以 `conflicting publication identity` 失败并重试（15:40 起约每分钟 180 条）。
+切换当天上午对当时有效的 49 个 scope 做过同样的迁移，补回的来源没有经过那一步。
+`maintenance/da2/production/portfolio_fingerprints.py` 把 snapshot 仍等于六表提交的行对齐过去：
+48 个发布头 + 2 个批次，全部只改 fingerprint，sequence 无一不同（恢复出的发布身份与旧运行时
+一致）；改动前的行存在报告里。16:44 起该报错为 0。
+
+**已重新拉取来源的发布链。** 被排除期间重新拉取的来源没有清单，运行时从合成的 adoption 父提交
+起了一条新链（sequence 1）。补回旧头部（sequence 20–42）后，按 (sequence, commit) 跟踪来源的
+消费者认为新发布“不是所跟踪发布的后代”：其中 4 个开启推荐的账号的 `portfolio.observe` 一直
+pending，worker 每轮 `publication deferred`，Bot 每分钟 8 条 `catch-up failed`。
+`backfill --rebase-runtime` 把这些提交接到旧头部之后：sequence 加上旧头部的 sequence，第一个
+提交的 parent 改为旧头部；commit id、快照键、token、成绩行不变。8 个来源、10 个提交、20 个快照。
+16:51 起 `portfolio.outbox` 389 条全部 delivered，worker 无推迟。
+
+切换以来的全部 15 次成绩更新可以印证用户看到的现象：这 8 个来源在被排除期间的那次更新，历史里
+写的是整份全量（没有“之前的成绩”可比，所以不显示增量）；补迁后它们的更新（16:17、16:26）已经是
+增量。其余来源的更新一直是增量。
+
+### 0.48.6
+
+- `taiko-da2-practice` 的 `planned()` 改读 `da2_slim`，不再查冻结的旧表；去掉每次运行物化的
+  `songs/song_data.json`。上线后首次运行 `practice 14 {'unconfirmed': 13, 'synchronized': 1}`
+  —— 多出的 1 个是切换后一直看不到的新提交；之后稳定为 13 个 unconfirmed（这些账号没有唯一的
+  当前绑定，行为与切换前相同）。
+- 制品 `/opt/taiko-da2/bot-0.48.6-2a42ce9fbc`，SHA-256
+  `2a42ce9fbc65baa0b9d42c8d95cc31ac0a2c81972974b157eb11e8d99bfae029`；17:00 发布，26 秒，
+  Bot/worker/timer/sync 各重启一次，Viewer 未动。
+- 制品由 `maintenance/da2/production/build_artifact.py` 构建：上一版制品加源码差异。用 0.48.4
+  制品和 0.48.5 源码重建，摘要与线上 0.48.5 相同。
+
 报告在服务器 `/var/lib/taiko-da2-cutover-20261218/reports/backfill/`（含来源 ID，不入库）。
 
 ## 生产操作步骤
@@ -160,21 +197,24 @@ QA 快照（`/var/lib/taiko-da2-slim-qa`，克隆为 `taiko_da2_backfill` 后执
 2. **试运行**：去掉 `--survey`。事务会回滚，但执行期间持有各候选来源的 admission 锁
    （QA 上约 2.5 分钟），这些账号的成绩更新会排队等待。核对报告与自检。
 3. **提交**：加 `--apply`。完成后再跑一次，候选应为 0。
-4. **验证**：在只读事务中跑 `validate`、`validate_history`、`validate_sources`、
-   `validate_cohort`，要求与上表同样的零差异；抽查若干来源以运行时角色读取。
-5. 旧 `score.*` 表在补迁和验证完成前不得清理。
+4. **后续步骤**：`backfill --restore-locked`、`backfill --rebase-runtime`（各自先试运行），再跑
+   `maintenance/da2/production/portfolio_fingerprints.py`（同样默认试运行）。
+5. **验证**：在只读事务中跑 `validate`（带 `--migration-report`，内容为切换与补迁两份报告的
+   `unmapped` 合并）、`validate_history`、`validate_sources`、`validate_cohort`；差异只应出现在
+   切换后被运行时更新过的来源上。抽查若干来源以运行时角色读取，并确认 Bot/worker 日志里没有
+   `conflicting publication identity` 与 `publication deferred`。
+6. 旧 `score.*` 表在补迁和验证完成前不得清理。
 
 回滚：补迁只新增 `legacy-*` 快照、为原本无当前的来源写入 `chart_score` 和 `extra`，并重映射
 这些来源的 `daily_measurement` 引用；旧表不动。提交前事务失败即整笔回滚。
 
 ## 已知边界
 
-- **8 个已重新拉取的来源**：补回的是历史文件，当前成绩保持切换后的那次全量拉取。那次发布以
-  `previous=None` 写入，sequence/commit 链从头开始，这一点不修复。游戏端当时没有返回、
+- **8 个已重新拉取的来源**：补回的是历史文件，当前成绩保持切换后的那次全量拉取；发布链已接回
+  旧头部。那次拉取在历史里留下的是一份全量文件而不是增量，这一点不改写。游戏端当时没有返回、
   又未被锁定的谱面不补回（旧流程下一次全量更新同样会丢弃它们）；锁定谱面按上文规则处理。
-- **练习恢复任务仍读旧表**：`taiko-da2-practice.service` 的 `planned()` 查的是冻结的
-  `score.business_head` / `score.current_seal`（`da2-production-cutover-20261218.md` 已记录），
-  切换后的新提交它看不到。这与本次误排除无关，补迁不改变它。
+- **重新迁移未在真实数据上重跑**：`migrate()` 的重构由合成库回归覆盖（含与补迁结果逐行相等），
+  真实数据上验证的是补迁路径复用的同一批函数。
 - **未映射成绩**：旧当前文档里曲库已不存在的曲号/难度不写入 `chart_score`，与原迁移对其他
   来源的处理一致，逐条记在报告的 `unmapped`。
 - **31 个只在旧 manifest run 出现的身份**：属于被隔离的旧批次，旧运行时同样不读，不在本次
