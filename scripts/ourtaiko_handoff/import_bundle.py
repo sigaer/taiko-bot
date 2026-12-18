@@ -144,6 +144,29 @@ def _load(conn, cur, bundle):
     return manifest
 
 
+def _skip_source_songs(cur, skip_ids):
+    """Remove explicitly skipped source songs and every dependent staged row."""
+    skip_ids = sorted(set(skip_ids))
+    if not skip_ids:
+        return {"song": 0, "chart": 0, "song_external_id": 0, "chart_score": 0, "ids": []}
+    cur.execute("SELECT id FROM stg_song WHERE id=ANY(%s) ORDER BY id", (skip_ids,))
+    found = [row[0] for row in cur.fetchall()]
+    if found != skip_ids:
+        raise ValueError("unknown skip source songs: " +
+                         ",".join(map(str, sorted(set(skip_ids) - set(found)))))
+    counts = {"song": len(skip_ids), "ids": skip_ids}
+    cur.execute(
+        "DELETE FROM stg_chart_score WHERE chart_id IN "
+        "(SELECT id FROM stg_chart WHERE song_id=ANY(%s))", (skip_ids,))
+    counts["chart_score"] = cur.rowcount
+    cur.execute("DELETE FROM stg_chart WHERE song_id=ANY(%s)", (skip_ids,))
+    counts["chart"] = cur.rowcount
+    cur.execute("DELETE FROM stg_song_external_id WHERE song_id=ANY(%s)", (skip_ids,))
+    counts["song_external_id"] = cur.rowcount
+    cur.execute("DELETE FROM stg_song WHERE id=ANY(%s)", (skip_ids,))
+    return counts
+
+
 def _issues(cur, target):
     def table(name):
         return sql.SQL("{}.{}").format(sql.Identifier(target), sql.Identifier(name))
@@ -342,11 +365,14 @@ def main():
     parser.add_argument("--target-schema", default="ourtaiko_handoff")
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument("--unmatched-csv", type=Path)
+    parser.add_argument("--skip-source-song", action="append", default=[], type=int,
+                        help="explicitly skip a source song id (repeatable); its charts/scores are skipped")
     args = parser.parse_args()
     target = args.target_schema
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", target):
         parser.error("invalid target schema")
     report = {"status": "failed", "bundle": str(args.bundle), "target_schema": target}
+    skip_ids = sorted(set(args.skip_source_song))
     unmatched_csv = args.unmatched_csv or args.report.with_suffix(".unmatched.csv")
     conn = psycopg2.connect(service=args.target_service,
                             application_name="ourtaiko-handoff-import", connect_timeout=10)
@@ -360,6 +386,8 @@ def main():
             if {row[0] for row in cur.fetchall()} != set(REQUIRED):
                 raise ValueError("target schema lacks required handoff tables")
             manifest = _load(conn, cur, args.bundle)
+            skipped = _skip_source_songs(cur, skip_ids)
+            report["skipped_source"] = skipped
             issues, mapped = _issues(cur, target)
             if issues:
                 conn.rollback()
@@ -387,7 +415,8 @@ def main():
             counts = apply(conn, cur, target, mapped, owner_rows)
             conn.commit()
             report.update({"status": "applied", "counts": counts,
-                           "manifest_counts": manifest.get("counts"), "issues": []})
+                           "manifest_counts": manifest.get("counts"), "issues": [],
+                           "skipped_source": skipped})
             _write(args.report, report)
             if unmatched_csv.exists():
                 unmatched_csv.unlink()

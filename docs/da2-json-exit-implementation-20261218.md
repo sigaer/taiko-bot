@@ -146,12 +146,19 @@
 
 Bot `tset` 别名、Viewer 年度总结、practice 的旧文件依赖；离线工具保留只读归档。
 
-## Phase 4 — OurTaiko 部分导入（待实施）
+## Phase 4 — OurTaiko 部分导入（target 导入 CLI 完成，生产待执行）
 
-- 保持 101627 外部 ID 为空；
-- 在 handoff 导出/导入工具和目标侧实现显式 skip/allowlist（当前契约整包拒绝，不能自动
-  得到 3,000 首导入）；
-- 验证生产 target 的 3,000 首映射和 owner/用户映射。
+- `scripts/ourtaiko_handoff/import_bundle.py` 新增 `--skip-source-song`（可重复）：
+  在映射校验前显式剔除指定的 source song，并联动剔除其谱面、谱面成绩、外部 ID；
+  最终报告记录 `skipped_source` 计数。
+- 真实 handoff 用 `--skip-source-song 101627` 在 QA target 执行成功：
+  - 应用 3,000 首歌、12,835 张谱面、4,618 个外部 ID、4 sources、318 scores、4 owners；
+  - 跳过 1 首歌、4 张谱面（101627 / chart 25671–25674），0 个外部 ID、0 条成绩；
+  - QA target 10101627（101627）在导入后无任何外部 ID，`da2:101627` 未恢复；
+  - QA target 保留 3,001 首歌、12,839 张谱面。
+- 未添加 `da2:101627` 生产映射；101627 外部身份仍为空。
+- 生产 target 的 3,000 首映射与 owner/用户映射仍须在 Phase 5 实际执行后验证。
+- 导出工具仍导出完整 3,001 首；当前由 target 在导入时显式 skip 实现部分导入。
 
 ## Phase 5 — 发布、回归与清理（待实施）
 
