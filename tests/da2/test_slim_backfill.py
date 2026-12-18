@@ -5,6 +5,7 @@ test creates and drops its own databases; a cluster that holds ``taiko_da2``
 is refused.  All data is synthetic (tests/da2/slim_legacy_fixture.py).
 """
 
+import json
 import os
 from uuid import uuid4
 
@@ -417,3 +418,41 @@ def test_commits_of_a_readmitted_source_follow_the_restored_head(database, monke
     again = rebase_runtime(conn, run, apply=True)
     assert again["rebased_count"] == 0
     assert {"source_id": fixture.READMITTED, "reason": "already_follows_legacy_head"} in again["skipped"]
+
+
+def test_every_object_of_a_manifest_reads_back_by_its_hash(database):
+    from hashlib import sha256
+
+    from da2.slim import migrate
+    from da2.slim import repository as slim
+    import slim_legacy_fixture as fixture
+
+    conn, run = database()
+    migrate.migrate(conn, run)
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM pg_indexes WHERE schemaname='da2_slim'"
+                    " AND indexname='score_snapshot_content_idx'")
+        assert cur.fetchone() == (1,)
+        for source_id in (fixture.ORDINARY, fixture.SEALED, fixture.SUPERSEDED):
+            manifest = slim.manifest(cur, source_id)
+            assert "current" in manifest["files"]
+            for name, reference in manifest["files"].items():
+                # The reference of a migrated observation is its lookup key, not
+                # a digest of the JSON text PostgreSQL renders for it.
+                raw = slim.read_object(cur, source_id, reference["sha256"])
+                document = slim.document_by_digest(cur, source_id, reference["sha256"])
+                assert isinstance(document, dict) and "songs" in document, (source_id, name)
+                assert json.loads(raw) == document
+            current = manifest["files"]["current"]
+            raw = slim.read_object(cur, source_id, current["sha256"])
+            assert sha256(raw).hexdigest() == current["sha256"] and len(raw) == current["bytes"]
+            assert raw == slim.canonical_bytes(slim.current_document(cur, source_id))
+            with pytest.raises(FileNotFoundError):
+                slim.read_object(cur, source_id, "0" * 64)
+            with pytest.raises(FileNotFoundError):
+                slim.document_by_digest(cur, source_id, "0" * 64)
+        # Another source's observation is never served.
+        other = slim.manifest(cur, fixture.SUPERSEDED)
+        name = next(key for key in other["files"] if key.startswith("history/"))
+        with pytest.raises(FileNotFoundError):
+            slim.read_object(cur, fixture.ORDINARY, other["files"][name]["sha256"])

@@ -12,18 +12,21 @@ from da2.ops.production import acceptance, settings
 from da2.ops.resident import check_identity
 
 
-HISTORY = """SELECT DISTINCT ON (sp.source_id, sp.payload->'origin'->>'logical_name')
-           sp.source_id, sp.payload->'origin'->>'logical_name',
-           coalesce((sp.payload->'origin'->>'mtime_ns')::numeric,
-                    extract(epoch FROM sp.stored_at)*1e9)
-    FROM da2_slim.score_snapshot sp JOIN da2_slim.score_source s ON s.id=sp.source_id
-    WHERE s.extra->>'current_present'='true'
-      AND sp.payload->'origin'->>'logical_name' ~* %s
-      AND coalesce(sp.payload->'origin'->>'visible','false')='true'
-      AND coalesce(sp.payload->'origin'->>'deleted','false')<>'true'
-    ORDER BY sp.source_id, sp.payload->'origin'->>'logical_name',
-             coalesce((sp.payload->'origin'->>'sequence')::bigint,-1) DESC,
-             sp.stored_at DESC, sp.snapshot_key DESC"""
+# The origin is read out of each stored payload once: every further reference
+# to the payload column would decompress the whole observation again.
+HISTORY = """WITH o AS MATERIALIZED (
+      SELECT sp.source_id, sp.stored_at, sp.snapshot_key, sp.payload->'origin' AS origin
+      FROM da2_slim.score_snapshot sp JOIN da2_slim.score_source s ON s.id=sp.source_id
+      WHERE s.extra->>'current_present'='true')
+    SELECT DISTINCT ON (source_id, origin->>'logical_name')
+           source_id, origin->>'logical_name',
+           coalesce((origin->>'mtime_ns')::numeric, extract(epoch FROM stored_at)*1e9)
+    FROM o
+    WHERE origin->>'logical_name' ~* %s
+      AND coalesce(origin->>'visible','false')='true'
+      AND coalesce(origin->>'deleted','false')<>'true'
+    ORDER BY source_id, origin->>'logical_name',
+             coalesce((origin->>'sequence')::bigint,-1) DESC, stored_at DESC, snapshot_key DESC"""
 
 
 def history_files(cur, pattern):

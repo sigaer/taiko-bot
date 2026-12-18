@@ -399,34 +399,42 @@ def _current_digest(cursor, source_id):
     return sha256(canonical_bytes(document)).hexdigest()
 
 
+_STORED_OBJECT = """SELECT {} FROM da2_slim.score_snapshot
+       WHERE source_id=%s AND payload->'origin'->>'content_sha256'=%s LIMIT 1"""
+
+
+def _current_object(cursor, source_id, digest):
+    document = current_document(cursor, source_id)
+    if document is None:
+        return None, None
+    raw = canonical_bytes(document)
+    return (document, raw) if sha256(raw).hexdigest() == digest else (None, None)
+
+
 def read_object(cursor, source_id, digest):
-    current = _current_digest(cursor, source_id)
-    if current is not None and current == digest:
-        return canonical_bytes(current_document(cursor, source_id))
-    cursor.execute(
-        """SELECT (payload->'data')::text FROM da2_slim.score_snapshot
-           WHERE source_id=%s AND payload->'origin'->>'content_sha256'=%s LIMIT 1""",
-        (source_id, digest),
-    )
+    # A stored observation is found by its content hash.  The live current has
+    # no stored bytes: learning its digest means rebuilding the document, so
+    # look there only when no observation matches.  A history reader asks for
+    # every file of a source, and must not rebuild the current for each one.
+    cursor.execute(_STORED_OBJECT.format("(payload->'data')::text"), (source_id, digest))
     row = cursor.fetchone()
-    if not row or row[0] is None:
+    if row and row[0] is not None:
+        return row[0].encode("utf-8")
+    _, raw = _current_object(cursor, source_id, digest)
+    if raw is None:
         raise FileNotFoundError("Missing score object")
-    return row[0].encode("utf-8")
+    return raw
 
 
 def document_by_digest(cursor, source_id, digest):
-    current = _current_digest(cursor, source_id)
-    if current is not None and current == digest:
-        return current_document(cursor, source_id)
-    cursor.execute(
-        """SELECT payload->'data' FROM da2_slim.score_snapshot
-           WHERE source_id=%s AND payload->'origin'->>'content_sha256'=%s LIMIT 1""",
-        (source_id, digest),
-    )
+    cursor.execute(_STORED_OBJECT.format("payload->'data'"), (source_id, digest))
     row = cursor.fetchone()
-    if not row:
+    if row:
+        return row[0]
+    document, _ = _current_object(cursor, source_id, digest)
+    if document is None:
         raise FileNotFoundError("Missing score document")
-    return row[0]
+    return document
 
 
 def _fill_content_hashes(cursor, source_id, keys):

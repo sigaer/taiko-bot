@@ -53,6 +53,10 @@ CREATE TABLE da2_slim.score_snapshot (
 );
 
 CREATE INDEX score_snapshot_observed_idx ON da2_slim.score_snapshot(source_id, observed_at);
+-- Objects are read back by content hash; without this every lookup decompresses
+-- the payloads of the whole source.
+CREATE INDEX score_snapshot_content_idx
+  ON da2_slim.score_snapshot(source_id, (payload->'origin'->>'content_sha256'));
 
 CREATE TABLE da2_slim.chart_score (
     source_id text NOT NULL REFERENCES da2_slim.score_source(id),
