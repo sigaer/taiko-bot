@@ -1,6 +1,6 @@
 # 2026-12-18 · DA2 曲库与成绩六表精简
 
-Bot #33 / Viewer #61，分支 `migration/da2-postgresql`。六表模型、一次性迁移、Bot/Viewer/同步/推荐/每日测量适配及 OurTaiko 当前态交接已完成，并在隔离 PostgreSQL 真实生产快照上完成当前成绩、曲库、历史、来源元数据、PB cohort/rating、读写/重试/并发/权限、handoff 与性能验证。**没有停写生产、没有切换生产、没有删除旧表/旧数据集**；生产仍使用原运行路径。完整实现、验证结果、切换步骤、回滚条件与旧表退出清单见 [da2-slim-cutover.md](da2-slim-cutover.md)。
+Bot #33 / Viewer #61，分支 `migration/da2-postgresql`。六表模型、一次性迁移、Bot/Viewer/同步/推荐/每日测量适配及隔离验证已完成；**2026-12-18 已执行生产切换**，生产 Bot `0.48.1` / Viewer `1.28.31`，旧表/旧数据集保留、未删除。生产切换记录、生产数据验证结果、已发现遗留项与回滚边界见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)；实现、隔离验证、切换检查表与旧表退出清单见 [da2-slim-cutover.md](da2-slim-cutover.md)。生产完整回归未全绿：首次日更核心发布成功，但 `random_increment`/`catalog_ancillary` 因 1548/101627 失败；Bot 推荐预计算在日更后持续 `ValueError`；practice/Makina 仍读旧表，详见专文 §6.1/§7。
 
 以下保留 2026-12-14 Wave 2 记录。
 

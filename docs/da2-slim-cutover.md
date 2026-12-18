@@ -1,6 +1,6 @@
 # DA2 曲库与成绩六表精简：实现、隔离验证、切换与回滚
 
-2026-12-18，Bot #33 / Viewer #61，分支均为 `migration/da2-postgresql`。本轮完成代码实现和隔离 PostgreSQL 真实数据验证；**没有停止生产写入、没有切换生产、没有删除旧表或旧数据集**。生产系统仍沿用原有运行路径。
+2026-12-18，Bot #33 / Viewer #61，分支均为 `migration/da2-postgresql`。隔离验证完成后，同日在生产执行了六表切换：生产 Bot `0.48.1`、Viewer `1.28.31`，旧表与旧 release 产物保留，未删除旧数据。生产切换过程、当次计数、失败修复、遗留项与回滚边界见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)。以下保留实现与隔离验证记录；§7 的生产执行结果以专文为准。
 
 本文件对应本轮产物：
 
@@ -165,6 +165,8 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 
 ## 6. 隔离环境验证
 
+> 本节“本轮”指 2026-12-18 生产切换前的隔离验证；生产当次迁移、验证、冷启动和遗留项见[生产切换记录](da2-production-cutover-20261218.md)。
+
 环境：独立 PostgreSQL 集群 `/var/lib/taiko-da2-slim-qa`，socket `/tmp/taiko-da2-slim-qa`，端口 55439，库 `taiko_da2`，从生产只读 dump 恢复。QA target 库 `ourtaiko_target` 及其五表 schema 用于导入验证。QA 与生产隔离，所有写入均在 QA。
 
 ### 6.1 有效当前成绩
@@ -254,9 +256,9 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 - `score.partition`/`score.migration_run` 等运行基础设施尚未退出；旧 score/catalog 函数与旧数据集仍保留作回滚证据。
 - 生产首次运行的 daily measurement 重映射计数、首轮曲库容器收敛（QA 为 18 行）、旧表清理后的空间回收，都依赖生产切换窗口观察。
 
-## 7. 切换步骤（未来执行）
+## 7. 切换步骤（2026-12-18 已执行）
 
-以下步骤**本轮未执行生产**；在执行前必须再次只读核对当前 live 状态和未投递事件。
+本节步骤已于 2026-12-18 在再次只读核对 live 状态和未投递事件后完成生产执行；记录、当次计数、失败修复与遗留项见 [da2-production-cutover-20261218.md](da2-production-cutover-20261218.md)。以下步骤保留为可复用检查表。
 
 1. **准备**：构建 Bot/Viewer 新产物并验证 hash；准备旧 release 产物；确认所有源/绑定/生命周期服务健康；确认 `score.outbox` 无 pending/unknown `score.published`（本轮生产为 0）；确认 `score.deleted_file=0`、旧 source 身份与 public token 已核对；记录 release parent 和 core revision。保留旧表，不另叠整库 dump 等多层副本。
 2. **停写**：按既定窗口停止 Bot/sync/worker/timer/viewer 等写入/发布服务，等待在途事务；停止每日曲库/标题任务。读取服务可在只读保护下按计划短暂保留，但必须确保没有旧模型写入。
@@ -294,13 +296,15 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 - OurTaiko export（3,001/12,839/4,618/4 sources/318 scores）与真实拒绝路径；测试 bundle 成功、幂等、删除、冲突路径。
 - Python 语法/编译、Viewer 改动 TS 语法检查；迁移/验证/自测/基准/空间报告均已保存。
 
-**依赖生产 live 数据或切换窗口，尚未验证**
+**生产切换后仍需补齐/观察**
 
-- 生产 live run 的最终迁移数量与耗时；生产停写窗口、正式切换、新服务部署与 artifact 构建；生产 release/cache 刷新后的端到端读取；生产首次每日测量重映射数量和首轮 18 行容器收敛。
-- 生产 Node/Nuxt 完整 build、Viewer 完整单测/组合场景。
-- 生产全链路 recommendation/Makina/portfolio/每日能力值；PB cohort/rating 数据层已对照，但不是完整推荐算法验收。
+以下为切换前隔离阶段的未验证项，已按 2026-12-18 生产切换结果更新；逐项记录见[生产切换专文](da2-production-cutover-20261218.md)。
+
+- 生产 live run 的迁移、停写、冷切换、artifact 构建、Node/Nuxt build、Viewer/公共 API HTTP、release/cache 刷新与数据验证已执行；切换后首次 base backup 成功；首次正常日更的核心曲库发布成功，但 `random_increment`/`catalog_ancillary` 因 1548/101627 数据问题失败，Bot 推荐预计算在日更后持续 `ValueError`（重启不恢复），详见专文 §6.1。
+- Viewer 完整单测/组合场景仍需补齐；生产 Node/Nuxt build 与公开 HTTP 已验证。
+- 生产 PB cohort/rating 数据层、Viewer HTTP、每日测量写入/FK 已核对；完整推荐算法端到端、Makina/practice 旧消费者切换到六表、Portfolio/每日能力值全链路仍未完成。生产 practice 仍读旧 `score.business_head`，Makina catalog 仍读旧 `catalog.dataset`，portfolio/recommendation 预计算当前失败重试中。
 - 真实 101627 的 OurTaiko 外部身份映射；生产 handoff 的 target 实际映射与用户映射。
-- 旧表删除、旧函数/策略清退、反向回滚/恢复方案。
+- 旧表删除、旧函数/策略清退、反向回滚/恢复方案。旧表仍保留，未清退。
 
 **待切换前业务确认**
 

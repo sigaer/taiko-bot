@@ -38,6 +38,18 @@ Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子
 
 新机恢复须从备份恢复已核验制品、模型目录、PG 数据与凭据。核对 production/current_binding.sql 的当前项约束和 production/sync_logs.sql 的 JSONB 与签名列。旧 PG 备份如仍有节点引用，先使用支持两种回读格式的 Viewer，按 scripts/backfill_sync_logs.ts 的预检和应用步骤处理当前授权批次并比对签名，再切换到直接回读的版本。仅在缺失对应对象时按顺序部署 production 下的 random_increment.sql、catalog_refresh.sql、ugc_registry.sql、bot-timeout.sql、wahlap.sql。脚本相对本手册目录。使用独立实例的本机管理角色，不能把导入账户交给应用。既有生产库不重放初始化 SQL。保留 /etc/taiko-da2/maintenance 和 accepted-run.env 的旧服务保护，禁止创建 /run/taiko-da2-edge.open。
 
+### 数据库模型迁移的冷启动
+
+数据库 schema 迁移期间旧代码不能继续写入，且正常发布入口要求原服务 active，不能直接复用。2026-12-18 的六表切换使用了 `TAIKO_DA2_COLD=1`：
+
+1. 停写：停止 catalog/practice/backup/https 等 timer 和全部业务套接字、Bot/worker/timer/sync/viewer、public/titles/loopback/www；保持 `taiko-da2-pg` 与旧表。保留旧函数、旧策略/约束和旧发布清单的 SQL/systemd 备份；记录 outbox 与当前 release。
+2. 以迁移账号完成 `da2.slim.install`（空 schema 首次）、`migrate`、只读 `validate*`、`install_runtime` 和空名称 `catalog.publish_daily_slim` 刷新；不得使用 `--qa-limit-sources`。
+3. `TAIKO_DA2_COLD=1 taiko-bot/scripts/deploy_taiko.sh "$bot" 0`。Bot 冷模式跳过“旧服务必须 active”的前置检查，并跳过 Bot 阶段启动 `taiko-da2-internal.target`；它只启动 Bot/worker/timer/sync、public/titles、loopback、account/login socket 和周期 timer。
+4. 在启动 target 前，用发布器的 `install_unit` 预装新 `viewer-pg.conf`/`viewer-internal.conf`，解除 viewer mask，启动 target，安装 TJA runtime；随后走标准 Viewer 发布。因 Viewer unit 已预装，`deploy_patch` 可能幂等提前返回，此时必须单独执行随机映射健康检查和 `install-tja.sh`。
+5. 恢复 loopback worker/sync 服务与 backup timer，核对 public/Viewer/TLS、outbox、旧表未改写、周期任务和日志。生产切换后旧消费者（practice/Makina）尚未切到六表，旧表仍保留，禁止清理。
+
+完整当次操作与证据见[生产切换记录](../../docs/da2-production-cutover-20261218.md)。
+
 ## 历史读取与增量续写
 
 12 月 14 日已完成一次性导入。正常部署和重启只使用 PG，不重新读取旧文件。首批导入记录见 ac51111。按以下顺序处理历史相关故障。
