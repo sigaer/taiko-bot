@@ -22,7 +22,8 @@
 | Bot | 0.48.4 | `7ec3bcd556c96518ec0f2e9db420c4c612f64ed0fa028f73fc5d1f90d8286f0e` | `/opt/taiko-da2/bot-0.48.4-7ec3bcd556` |
 | Viewer | 1.28.33 | `d9dcf620f1c557d0f7a1d7a1a6b2894bf082ed01f03d35cd70f7ebfe59a5745a` | `/opt/taiko-da2/viewer-1.28.33-pg-d9dcf620f1` |
 
-- 发布清单：`/opt/taiko-da2/publisher/production/release.json`
+- 发布清单（源）：[maintenance/da2/production/release.json](../maintenance/da2/production/release.json)；
+  生产部署副本：`/opt/taiko-da2/publisher/production/release.json`（运行产物，不在 Git）
 - 旧发布清单备份：`/var/tmp/taiko-switch/release-0.48.2.json`
 - runtime/player 摘要未变：`c46bfa399…` / `2ec933fb07d8bd7b`
 - Source HEAD：Bot `373117e`（`migration/da2-postgresql`），Viewer `7afe53f3`（同分支）
@@ -155,5 +156,5 @@ Viewer 关键提交：`18a3812`、`c7007014`、`5bfb5613`、`8ae85767`、`ca5c4f
 - 旧 JSON 审计：[da2-old-json-audit-20261218.md](da2-old-json-audit-20261218.md)
 - 六表状态页：[da2-status.md](da2-status.md)
 - OurTaiko 导入脚本：[scripts/ourtaiko_handoff/import_bundle.py](../scripts/ourtaiko_handoff/import_bundle.py)
-- QA 部分导入报告：`/var/tmp/taiko-switch/handoff-partial-qa.json`
-- 生产发布清单：`/opt/taiko-da2/publisher/production/release.json`
+- QA 部分导入报告：[handoff-partial-qa.json](evidence/handoff-partial-qa.json)
+- 生产发布清单快照：[release-0.48.4.json](evidence/release-0.48.4.json)

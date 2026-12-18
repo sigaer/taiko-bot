@@ -1,0 +1,29 @@
+{
+  "bundle": "/var/lib/taiko-da2-slim-qa/handoff-export-final",
+  "counts": {
+    "chart": 12835,
+    "chart_score": 318,
+    "owner": 4,
+    "score_source": 4,
+    "song": 3000
+  },
+  "issues": [],
+  "manifest_counts": {
+    "chart": 12839,
+    "chart_score": 318,
+    "score_source": 4,
+    "song": 3001,
+    "song_external_id": 4618
+  },
+  "skipped_source": {
+    "chart": 4,
+    "chart_score": 0,
+    "ids": [
+      101627
+    ],
+    "song": 1,
+    "song_external_id": 0
+  },
+  "status": "applied",
+  "target_schema": "ourtaiko_handoff"
+}
