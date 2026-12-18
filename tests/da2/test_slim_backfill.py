@@ -437,15 +437,15 @@ def test_every_object_of_a_manifest_reads_back_by_its_hash(database):
             manifest = slim.manifest(cur, source_id)
             assert "current" in manifest["files"]
             for name, reference in manifest["files"].items():
-                # The reference of a migrated observation is its lookup key, not
-                # a digest of the JSON text PostgreSQL renders for it.
+                # The Bot and the Viewer verify every object against its
+                # reference, so the stored bytes must hash to it.
                 raw = slim.read_object(cur, source_id, reference["sha256"])
+                assert sha256(raw).hexdigest() == reference["sha256"], (source_id, name)
+                assert len(raw) == reference["bytes"]
                 document = slim.document_by_digest(cur, source_id, reference["sha256"])
                 assert isinstance(document, dict) and "songs" in document, (source_id, name)
                 assert json.loads(raw) == document
-            current = manifest["files"]["current"]
-            raw = slim.read_object(cur, source_id, current["sha256"])
-            assert sha256(raw).hexdigest() == current["sha256"] and len(raw) == current["bytes"]
+            raw = slim.read_object(cur, source_id, manifest["files"]["current"]["sha256"])
             assert raw == slim.canonical_bytes(slim.current_document(cur, source_id))
             with pytest.raises(FileNotFoundError):
                 slim.read_object(cur, source_id, "0" * 64)
@@ -456,3 +456,86 @@ def test_every_object_of_a_manifest_reads_back_by_its_hash(database):
         name = next(key for key in other["files"] if key.startswith("history/"))
         with pytest.raises(FileNotFoundError):
             slim.read_object(cur, fixture.ORDINARY, other["files"][name]["sha256"])
+
+
+def _tool(name):
+    from importlib.util import module_from_spec, spec_from_file_location
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "maintenance/da2/production" / name
+    spec = spec_from_file_location(path.stem, path)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _unverifiable(cur, source_ids):
+    """References of earlier publications and history files that do not verify."""
+    from hashlib import sha256
+
+    from da2.slim import repository as slim
+
+    failed = []
+    for source_id in source_ids:
+        manifest = slim.manifest(cur, source_id)
+        references = {name: ref for name, ref in manifest["files"].items() if name != "current"}
+        cur.execute(
+            "SELECT DISTINCT payload->'origin'->>'commit_id' FROM da2_slim.score_snapshot"
+            " WHERE source_id=%s AND payload->'origin'->>'logical_name'='current'", (source_id,))
+        for (commit,) in cur.fetchall():
+            if commit and commit != manifest["commitId"]:
+                references["current@" + commit] = slim.receipt(cur, source_id, commit)["files"]["current"]
+        for name, reference in references.items():
+            raw = slim.read_object(cur, source_id, reference["sha256"])
+            if len(raw) != reference["bytes"] or sha256(raw).hexdigest() != reference["sha256"]:
+                failed.append((source_id, name))
+    return failed
+
+
+def test_observations_stamped_with_the_original_file_digest_are_restamped(database):
+    from da2.slim import migrate
+    from da2.slim import repository as slim
+    import slim_legacy_fixture as fixture
+
+    tool = _tool("content_hashes.py")
+    conn, run = database()
+    migrate.migrate(conn, run)
+    sources = (fixture.ORDINARY, fixture.SEALED, *fixture.NATIVE)
+    with conn, conn.cursor() as cur:
+        assert _unverifiable(cur, sources) == []
+        # As the 2026-12-18 cutover stored them: the digest of the original file.
+        cur.execute(
+            """UPDATE da2_slim.score_snapshot
+               SET payload=jsonb_set(jsonb_set(payload,'{origin,content_sha256}',
+                     payload->'origin'->'source_digest'),
+                   '{origin,content_bytes}',payload->'origin'->'source_bytes')
+               WHERE snapshot_key LIKE 'legacy-observation:%'""")
+        shipped = cur.rowcount
+        broken = _unverifiable(cur, sources)
+        tokens = {source_id: slim.manifest(cur, source_id)["lastSnapshotKey"] for source_id in sources}
+        documents = {source_id: slim.current_document(cur, source_id) for source_id in sources}
+    # Every managed source has an unreadable history file.
+    # ORDINARY 2, SEALED 1, and 4 for each of the three native sources.
+    assert shipped == 15 and {source for source, _ in broken} == {fixture.ORDINARY, *fixture.NATIVE}
+
+    dry = tool.restamp(conn, run)
+    assert not dry["applied"] and dry["sources"] == 5
+    assert {item["kind"]: item["stale"] for item in dry["before"]} == {
+        "legacy-history": 0, "legacy-observation": 15}
+    with conn, conn.cursor() as cur:
+        assert _unverifiable(cur, sources) == broken
+
+    done = tool.restamp(conn, run, apply=True, batch=2)
+    assert done["applied"] and done["updated"] == 15
+    assert all(item["stale"] == 0 for item in done["after"])
+    with conn, conn.cursor() as cur:
+        assert _unverifiable(cur, sources) == []
+        for source_id in sources:
+            assert slim.manifest(cur, source_id)["lastSnapshotKey"] == tokens[source_id]
+            assert slim.current_document(cur, source_id) == documents[source_id]
+        cur.execute("SELECT count(*) FROM da2_slim.score_snapshot WHERE snapshot_key LIKE"
+                    " 'legacy-observation:%' AND payload->'origin'->>'source_digest' IS NOT NULL")
+        assert cur.fetchone() == (15,)
+
+    again = tool.restamp(conn, run, apply=True)
+    assert again["sources"] == 0 and again["updated"] == 0

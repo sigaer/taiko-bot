@@ -395,7 +395,10 @@ def insert_observation_snapshots(cur, run, conflict=""):
                    'content_bytes',octet_length(o.data_text)))
         FROM (
           SELECT o.*, octet_length(r.original_bytes) AS source_bytes,
-                 decoded.text::jsonb AS data, decoded.text AS data_text,
+                 decoded.text::jsonb AS data,
+                 -- The reference of an object is the digest of what is stored,
+                 -- not of the original file (kept as source_digest).
+                 (decoded.text::jsonb)::text AS data_text,
                  EXISTS(SELECT 1 FROM score.tombstone t
                         WHERE t.run_id=o.run_id AND t.partition_key=o.partition_key
                           AND t.source_id=o.source_id AND t.logical_name=o.logical_name) AS deleted
