@@ -136,6 +136,12 @@ def main():
                 "extra_count": len(new_ids - old_ids),
                 "ratings_compared": len(old_ratings),
                 "ratings_equal": old_ratings == new_ratings,
+                # Which sources differ: after the cutover these are the ones a
+                # runtime update has since rewritten.
+                "rating_difference_sources": sorted(
+                    source for source in set(old_ratings) | set(new_ratings)
+                    if old_ratings.get(source) != new_ratings.get(source)
+                )[:100],
                 "old_ratings": len(old_ratings),
                 "new_ratings": len(new_ratings),
                 "old_mixed": len(old_mixed),

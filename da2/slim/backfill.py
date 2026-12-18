@@ -20,7 +20,8 @@ It is idempotent: a repaired source has its legacy current observation and
 is not a candidate again.  Without ``--apply`` the transaction is rolled back
 and only the report is written.  That rehearsal still takes each source's
 admission lock while it runs; ``--survey`` is the lock-free, read-only
-transaction to use against a live database first.
+transaction to use against a live database first.  ``--restore-locked`` is a
+separate, additive pass for sources the runtime rewrote before the repair.
 """
 
 from __future__ import annotations
@@ -101,7 +102,8 @@ def _locked_differences(cur, source_id, document, *, legacy, songs, charts, has_
     if not has_locks:
         return []
     cur.execute(
-        "SELECT song_no,level FROM score.web_song_locks WHERE taiko_id=%s AND is_locked=1",
+        "SELECT DISTINCT song_no,level FROM score.web_song_locks WHERE taiko_id=%s AND is_locked=1"
+        " ORDER BY 1,2",
         (source_id,),
     )
     locks = cur.fetchall()
@@ -439,6 +441,117 @@ def backfill(conn, run_id, *, apply=False, only=None, report_path=None, log=None
     return report
 
 
+def restore_locked(conn, run_id, *, apply=False, only=None, report_path=None):
+    """Put back locked charts that a re-admitted source lost from its current.
+
+    The old writer carried a locked chart's previous row into every new
+    current.  A source that was re-admitted with no previous current lost that
+    protection once.  Only a chart that is absent from the live current is
+    inserted, from the old current; a locked chart the live current holds
+    with other values is reported and left alone.
+    """
+    run = str(UUID(str(run_id)))
+    report = {"run_id": run, "applied": False, "status": "running"}
+    columns = ",".join(slim_score.METRICS)
+    cur = conn.cursor()
+    try:
+        cur.execute("SET LOCAL statement_timeout=0; SET LOCAL lock_timeout='30s'")
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (LOCK,))
+        legacy = slim_catalog.legacy_map(cur)
+        cur.execute("SELECT id FROM da2_slim.song")
+        songs = {row[0] for row in cur}
+        charts = slim_catalog.chart_lookup(cur)
+        context = slim_migrate.load_context(cur, run)
+        query = """SELECT DISTINCT sp.source_id FROM da2_slim.score_snapshot sp
+                   JOIN score.web_song_locks l ON l.run_id=%s AND l.taiko_id=sp.source_id
+                     AND l.is_locked=1
+                   WHERE sp.snapshot_key LIKE 'legacy-observation:%%:0'
+                     AND sp.payload->'origin'->'backfill'->>'mode'='history_only'"""
+        args = [run]
+        if only is not None:
+            query += " AND sp.source_id=ANY(%s)"
+            args.append(list(only))
+        cur.execute(query + " ORDER BY 1", args)
+        found = [row[0] for row in cur.fetchall()]
+        restored, different, skipped = [], [], []
+        for source_id in found:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                        (f"score/{run}/{source_id}",))
+            state = _state(cur, source_id)
+            extra = state["extra"] if state else {}
+            if (state is None or extra.get("deleted") or extra.get("excluded")
+                    or not extra.get("current_present")):
+                skipped.append({"source_id": source_id, "reason": "no_live_current"})
+                continue
+            cur.execute(slim_migrate.current_query(only_sources=True), (run, [source_id]))
+            row = cur.fetchone()
+            prepared = slim_migrate.prepare_source(row, context) if row else {"invalid": "no_old_current"}
+            if "invalid" in prepared:
+                skipped.append({"source_id": source_id, "reason": prepared["invalid"]})
+                continue
+            rows, _, _ = slim_score.project_rows(
+                cur, prepared["document"], legacy=legacy, songs=songs, charts=charts
+            )
+            old = {item[0]: item[1:] for item in rows}
+            cur.execute(
+                """SELECT DISTINCT song_no,level FROM score.web_song_locks
+                   WHERE run_id=%s AND taiko_id=%s AND is_locked=1 ORDER BY 1,2""",
+                (run, source_id),
+            )
+            added = 0
+            for song_no, level in cur.fetchall():
+                song_id = legacy.get(int(song_no), int(song_no))
+                chart_id = charts.get((song_id, int(level), "single"))
+                if chart_id is None or chart_id not in old:
+                    continue
+                *values, extra_row = old[chart_id]
+                cur.execute(
+                    f"SELECT {columns},extra FROM da2_slim.chart_score"
+                    " WHERE source_id=%s AND chart_id=%s",
+                    (source_id, chart_id),
+                )
+                live = cur.fetchone()
+                item = {"source_id": source_id, "song_id": song_id, "course": int(level)}
+                if live is None:
+                    cur.execute(
+                        f"INSERT INTO da2_slim.chart_score(source_id,chart_id,{columns},extra)"
+                        " VALUES (" + ",".join(["%s"] * (len(values) + 3)) + ")",
+                        (source_id, chart_id, *values, Json(extra_row)),
+                    )
+                    restored.append(item)
+                    added += 1
+                elif tuple(live[:-1]) != tuple(values) or (live[-1] or {}) != extra_row:
+                    different.append(item)
+            if added:
+                cur.execute(
+                    """UPDATE da2_slim.score_snapshot
+                       SET payload=jsonb_set(payload,'{origin,backfill,locked_charts_restored}',
+                                             to_jsonb(%s::int))
+                       WHERE source_id=%s AND snapshot_key=%s""",
+                    (added, source_id, slim_migrate.current_snapshot_key(row[3])),
+                )
+        report.update({
+            "at": datetime.now(timezone.utc).isoformat(),
+            "sources": len(found),
+            "restored": restored, "restored_count": len(restored),
+            "kept_different": different, "kept_different_count": len(different),
+            "skipped": skipped, "skipped_count": len(skipped),
+        })
+        cur.close()
+        if apply:
+            conn.commit()
+            report.update({"applied": True, "status": "committed"})
+        else:
+            conn.rollback()
+            report["status"] = "rolled_back"
+    except BaseException:
+        conn.rollback()
+        raise
+    if report_path is not None:
+        slim_migrate._write_report(Path(report_path), report)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--service", required=True, help="libpq service name (administrative)")
@@ -450,9 +563,12 @@ def main():
                         help="commit; without it everything is rolled back after the report")
     parser.add_argument("--survey", action="store_true",
                         help="read-only snapshot, no locks: list what a repair would do")
+    parser.add_argument("--restore-locked", action="store_true",
+                        help="after the repair: re-insert locked charts that a re-admitted"
+                             " source's live current no longer holds")
     args = parser.parse_args()
-    if args.survey and args.apply:
-        parser.error("--survey never writes; it cannot be combined with --apply")
+    if args.survey and (args.apply or args.restore_locked):
+        parser.error("--survey never writes; it cannot be combined with another mode")
     conn = psycopg2.connect(service=args.service, application_name="da2-slim-backfill",
                             connect_timeout=10)
     try:
@@ -462,6 +578,16 @@ def main():
                 "status": report["status"], "candidates": report["candidates"],
                 "repairable": report["repairable"], "skipped": report["skipped_count"],
                 "still_excluded": report["still_excluded"]["reasons"],
+            }, ensure_ascii=False, sort_keys=True))
+            return 0
+        if args.restore_locked:
+            report = restore_locked(conn, str(args.run_id), apply=args.apply,
+                                    only=args.source, report_path=args.report)
+            print(json.dumps({
+                "status": report["status"], "sources": report["sources"],
+                "restored": report["restored_count"],
+                "kept_different": report["kept_different_count"],
+                "skipped": report["skipped_count"],
             }, ensure_ascii=False, sort_keys=True))
             return 0
         report = backfill(

@@ -313,3 +313,44 @@ def test_selected_sources_only(database, monkeypatch):
     with conn, conn.cursor() as cur:
         assert slim.current_document(cur, fixture.SUPERSEDED) is not None
         assert slim.current_document(cur, fixture.READMITTED) is None
+
+
+def test_locked_chart_missing_from_the_runtime_current_is_put_back(database, monkeypatch):
+    from da2.slim.backfill import backfill, restore_locked
+    import slim_legacy_fixture as fixture
+
+    conn, run = database()
+    migrate_as_shipped(conn, run, monkeypatch)
+    # The runtime rewrite dropped song 2 (historical ID 900) and changed song 1.
+    runtime_rewrite(conn, fixture.READMITTED, 990000)
+    with conn, conn.cursor() as cur:
+        for values in ((run, 900, 5), (run, 1, 4), (str(uuid4()), 900, 5)):
+            cur.execute("INSERT INTO score.web_song_locks VALUES (%s,%s,%s,%s,1)",
+                        (values[0], fixture.READMITTED, values[1], values[2]))
+        # Locks of a source the repair restores in full change nothing.
+        cur.execute("INSERT INTO score.web_song_locks VALUES (%s,%s,1,4,1)", (run, fixture.SUPERSEDED))
+        token = source(cur, fixture.READMITTED)[2]
+    assert backfill(conn, run, apply=True)["repaired"]["locked_charts_replaced"] == 2
+
+    before = dump(conn)
+    dry = restore_locked(conn, run)
+    assert dry["status"] == "rolled_back" and dry["restored_count"] == 1
+    assert dump(conn) == before
+
+    done = restore_locked(conn, run, apply=True)
+    assert done["sources"] == 1 and done["skipped"] == []
+    assert done["restored"] == [{"source_id": fixture.READMITTED, "song_id": 2, "course": 5}]
+    # A locked chart the live current still holds keeps its live value.
+    assert done["kept_different"] == [{"source_id": fixture.READMITTED, "song_id": 1, "course": 4}]
+    with conn, conn.cursor() as cur:
+        assert scores(cur, fixture.READMITTED) == [(1, 3, 890000), (1, 4, 990000), (2, 5, 901000)]
+        assert source(cur, fixture.READMITTED)[2] == token
+        assert scores(cur, fixture.SUPERSEDED) == before_scores(before, fixture.SUPERSEDED)
+
+    again = restore_locked(conn, run, apply=True)
+    assert again["restored_count"] == 0 and again["kept_different_count"] == 1
+
+
+def before_scores(state, source_id):
+    return [(song, course, row["high_score"]) for sid, song, course, _, row in state["scores"]
+            if sid == source_id]
