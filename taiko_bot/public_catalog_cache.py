@@ -42,6 +42,8 @@ def revision(path):
 def _json(key):
     from da2 import catalog
     if len(key) == 3:
+        if key[1] in catalog.SLIM_NAMES:
+            return catalog._slim_read(*key)
         return catalog._read(*key)
     return json.loads(Path(key[0]).read_text(encoding='utf-8'))
 
