@@ -354,3 +354,66 @@ def test_locked_chart_missing_from_the_runtime_current_is_put_back(database, mon
 def before_scores(state, source_id):
     return [(song, course, row["high_score"]) for sid, song, course, _, row in state["scores"]
             if sid == source_id]
+
+
+def test_commits_of_a_readmitted_source_follow_the_restored_head(database, monkeypatch):
+    from hashlib import sha256
+
+    from da2.slim import repository as slim
+    from da2.slim.backfill import backfill, rebase_runtime
+    import slim_legacy_fixture as fixture
+
+    conn, run = database()
+    migrate_as_shipped(conn, run, monkeypatch)
+    first, second = uuid4().hex, uuid4().hex
+    adoption = sha256(("slim-adopt/" + fixture.READMITTED).encode()).hexdigest()[:32]
+    with conn, conn.cursor() as cur:
+        for source_id in (fixture.READMITTED, fixture.REMOVED):
+            cur.execute("UPDATE da2_slim.score_source SET extra=extra-'excluded'-'exclusion_reason'"
+                        " WHERE id=%s", (source_id,))
+        # The runtime adopts a source without a manifest at sequence 0.
+        slim.write_publication(
+            cur, fixture.READMITTED, commit_id=first, sequence=1, parent=adoption,
+            current=fixture.document(fixture.READMITTED, 990000),
+            history={RUNTIME_HISTORY: {"_meta": {"full": True}, "songs": []}},
+            active_history=[RUNTIME_HISTORY])
+        later = "history/data_20261218_130000_000010.json"
+        slim.write_publication(
+            cur, fixture.READMITTED, commit_id=second, sequence=2, parent=first,
+            current=fixture.document(fixture.READMITTED, 991000),
+            history={later: {"_meta": {"full": False}, "songs": []}},
+            active_history=[RUNTIME_HISTORY, later],
+            expected_base=f"runtime:{first}:current")
+        # A chain that does not start from the adoption parent is left alone.
+        slim.write_publication(cur, fixture.REMOVED, commit_id=uuid4().hex, sequence=1,
+                               parent="f" * 32, current=fixture.document(fixture.REMOVED, 992000))
+    backfill(conn, run, apply=True)
+    with conn, conn.cursor() as cur:
+        runtime = slim.manifest(cur, fixture.READMITTED)
+        live = scores(cur, fixture.READMITTED)
+    assert (runtime["sequence"], runtime["commitId"]) == (2, second)
+
+    before = dump(conn)
+    assert rebase_runtime(conn, run)["rebased_count"] == 1
+    assert dump(conn) == before
+
+    done = rebase_runtime(conn, run, apply=True)
+    head = fixture.revision(fixture.READMITTED, "native")
+    assert done["skipped"] == [{"source_id": fixture.REMOVED, "reason": "not_an_adoption_chain"}]
+    assert [(item["source_id"], item["legacy_head"], item["legacy_sequence"], item["sequence"],
+             item["commits"]) for item in done["rebased"]] == [(fixture.READMITTED, head, 34, 36, 2)]
+    with conn, conn.cursor() as cur:
+        manifest = slim.manifest(cur, fixture.READMITTED)
+        # The legacy head was 34; the two runtime commits are now 35 and 36.
+        assert (manifest["sequence"], manifest["commitId"], manifest["previousCommitId"]) \
+            == (36, second, first)
+        assert manifest["files"] == runtime["files"]
+        assert manifest["lastSnapshotKey"] == runtime["lastSnapshotKey"]
+        earlier = slim.receipt(cur, fixture.READMITTED, first)
+        assert (earlier["sequence"], earlier["previousCommitId"]) == (35, head)
+        assert scores(cur, fixture.READMITTED) == live
+        assert slim.manifest(cur, fixture.SUPERSEDED)["sequence"] == 34
+
+    again = rebase_runtime(conn, run, apply=True)
+    assert again["rebased_count"] == 0
+    assert {"source_id": fixture.READMITTED, "reason": "already_follows_legacy_head"} in again["skipped"]

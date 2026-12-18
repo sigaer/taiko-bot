@@ -21,7 +21,9 @@ is not a candidate again.  Without ``--apply`` the transaction is rolled back
 and only the report is written.  That rehearsal still takes each source's
 admission lock while it runs; ``--survey`` is the lock-free, read-only
 transaction to use against a live database first.  ``--restore-locked`` is a
-separate, additive pass for sources the runtime rewrote before the repair.
+separate, additive pass for sources the runtime rewrote before the repair, and
+``--rebase-runtime`` joins the commits those sources published to their
+restored history.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ import sys
 import time
 from collections import Counter
 from datetime import datetime, timezone
+from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
 
@@ -552,6 +555,118 @@ def restore_locked(conn, run_id, *, apply=False, only=None, report_path=None):
     return report
 
 
+def rebase_runtime(conn, run_id, *, apply=False, only=None, report_path=None):
+    """Join the commits a re-admitted source published to its restored history.
+
+    A source re-admitted while it was excluded had no manifest, so the runtime
+    started a new publication chain: sequence 1 on the synthetic adoption
+    parent.  With the legacy head back, every consumer that follows a source
+    by (sequence, commit) sees a publication that does not descend from the
+    one it tracks.  Renumber those commits to follow the legacy head and make
+    the first of them its child, which is what the writer would have recorded
+    had the source never been excluded.  Commit ids, snapshot keys, the source
+    token and score rows do not change.
+    """
+    from . import repository as slim
+
+    run = str(UUID(str(run_id)))
+    report = {"run_id": run, "applied": False, "status": "running"}
+    runtime_rows = """FROM da2_slim.score_snapshot WHERE source_id=%s
+        AND snapshot_key NOT LIKE 'legacy-%%' AND payload->'origin' ? 'commit_id'"""
+    cur = conn.cursor()
+    try:
+        cur.execute("SET LOCAL statement_timeout=0; SET LOCAL lock_timeout='30s'")
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (LOCK,))
+        query = """SELECT source_id,snapshot_key,payload->'origin'->>'commit_id',
+                          (payload->'origin'->>'sequence')::bigint
+                   FROM da2_slim.score_snapshot
+                   WHERE snapshot_key LIKE 'legacy-observation:%%:0'
+                     AND payload->'origin'->'backfill'->>'mode'='history_only'"""
+        args = []
+        if only is not None:
+            query += " AND source_id=ANY(%s)"
+            args.append(list(only))
+        cur.execute(query + " ORDER BY 1", args)
+        found = cur.fetchall()
+        rebased, skipped = [], []
+        for source_id, marker, head_commit, head_sequence in found:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                        (f"score/{run}/{source_id}",))
+            _state(cur, source_id)
+            cur.execute(
+                "SELECT DISTINCT payload->'origin'->>'commit_id',"
+                " (payload->'origin'->>'sequence')::bigint, payload->'origin'->>'parent' "
+                + runtime_rows, (source_id,))
+            rows = cur.fetchall()
+            commits = {commit: (sequence, parent) for commit, sequence, parent in rows}
+            reason = None
+            if not rows:
+                reason = "no_runtime_commit"
+            elif len(commits) != len(rows) or head_commit is None or head_sequence is None \
+                    or any(sequence is None for sequence, _ in commits.values()):
+                reason = "inconsistent_commits"
+            else:
+                low = min(sequence for sequence, _ in commits.values())
+                roots = [commit for commit, (sequence, _) in commits.items() if sequence == low]
+                adoption = sha256(("slim-adopt/" + source_id).encode()).hexdigest()[:32]
+                if low > head_sequence and [commits[c][1] for c in roots] == [head_commit]:
+                    reason = "already_follows_legacy_head"
+                elif low != 1 or len(roots) != 1 or commits[roots[0]][1] != adoption:
+                    reason = "not_an_adoption_chain"
+            if reason:
+                skipped.append({"source_id": source_id, "reason": reason})
+                continue
+            before = slim.manifest(cur, source_id)
+            cur.execute(
+                """UPDATE da2_slim.score_snapshot
+                   SET payload=jsonb_set(payload,'{origin,sequence}',
+                       to_jsonb((payload->'origin'->>'sequence')::bigint+%s))
+                   WHERE source_id=%s AND snapshot_key NOT LIKE 'legacy-%%'
+                     AND payload->'origin' ? 'commit_id'""",
+                (head_sequence, source_id),
+            )
+            changed = cur.rowcount
+            cur.execute(
+                """UPDATE da2_slim.score_snapshot
+                   SET payload=jsonb_set(payload,'{origin,parent}',to_jsonb(%s::text))
+                   WHERE source_id=%s AND snapshot_key NOT LIKE 'legacy-%%'
+                     AND payload->'origin'->>'commit_id'=%s""",
+                (head_commit, source_id, roots[0]),
+            )
+            cur.execute(
+                """UPDATE da2_slim.score_snapshot
+                   SET payload=jsonb_set(payload,'{origin,backfill,runtime_rebased}',%s)
+                   WHERE source_id=%s AND snapshot_key=%s""",
+                (Json({"offset": head_sequence, "adoption_parent": adoption}), source_id, marker),
+            )
+            after = slim.manifest(cur, source_id)
+            if (after["commitId"], after["lastSnapshotKey"], after["files"]) != \
+                    (before["commitId"], before["lastSnapshotKey"], before["files"]) \
+                    or after["sequence"] != before["sequence"] + head_sequence:
+                raise RuntimeError("runtime rebase changed more than the lineage: " + source_id)
+            rebased.append({"source_id": source_id, "legacy_head": head_commit,
+                            "legacy_sequence": head_sequence, "commits": len(commits),
+                            "snapshots": changed, "sequence": after["sequence"]})
+        report.update({
+            "at": datetime.now(timezone.utc).isoformat(), "sources": len(found),
+            "rebased": rebased, "rebased_count": len(rebased),
+            "skipped": skipped, "skipped_count": len(skipped),
+        })
+        cur.close()
+        if apply:
+            conn.commit()
+            report.update({"applied": True, "status": "committed"})
+        else:
+            conn.rollback()
+            report["status"] = "rolled_back"
+    except BaseException:
+        conn.rollback()
+        raise
+    if report_path is not None:
+        slim_migrate._write_report(Path(report_path), report)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--service", required=True, help="libpq service name (administrative)")
@@ -566,8 +681,13 @@ def main():
     parser.add_argument("--restore-locked", action="store_true",
                         help="after the repair: re-insert locked charts that a re-admitted"
                              " source's live current no longer holds")
+    parser.add_argument("--rebase-runtime", action="store_true",
+                        help="after the repair: make the commits a re-admitted source"
+                             " published follow its restored legacy head")
     args = parser.parse_args()
-    if args.survey and (args.apply or args.restore_locked):
+    if args.restore_locked and args.rebase_runtime:
+        parser.error("choose one of --restore-locked and --rebase-runtime")
+    if args.survey and (args.apply or args.restore_locked or args.rebase_runtime):
         parser.error("--survey never writes; it cannot be combined with another mode")
     conn = psycopg2.connect(service=args.service, application_name="da2-slim-backfill",
                             connect_timeout=10)
@@ -578,6 +698,14 @@ def main():
                 "status": report["status"], "candidates": report["candidates"],
                 "repairable": report["repairable"], "skipped": report["skipped_count"],
                 "still_excluded": report["still_excluded"]["reasons"],
+            }, ensure_ascii=False, sort_keys=True))
+            return 0
+        if args.rebase_runtime:
+            report = rebase_runtime(conn, str(args.run_id), apply=args.apply,
+                                    only=args.source, report_path=args.report)
+            print(json.dumps({
+                "status": report["status"], "sources": report["sources"],
+                "rebased": report["rebased_count"], "skipped": report["skipped"],
             }, ensure_ascii=False, sort_keys=True))
             return 0
         if args.restore_locked:
