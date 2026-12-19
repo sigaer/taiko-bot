@@ -187,12 +187,37 @@ def trace_sqlite(connection):
         connection.set_trace_callback(lambda _: count("sqlite.statements"))
 
 
+def label(page):
+    """Name the request once its kind is known. A fixed word, never user text."""
+    trace = _current.get()
+    if trace is not None:
+        trace.command = {"page": page}
+
+
+def journal_summary(row):
+    """One short line per request: phase names and milliseconds only."""
+    phases = {}
+    for span in row["spans"]:
+        phases[span["name"]] = round(phases.get(span["name"], 0) + span["duration_ms"])
+    ack = row["dispatch_to_send_ack_ms"]
+    return json.dumps(dict(page=row["command"].get("page"), status=row["status"],
+                           total_ms=round(row["dispatch_to_finish_ms"]),
+                           queue_ms=round(row["dispatch_to_handler_ms"]),
+                           send_ack_ms=None if ack is None else round(ack),
+                           phases=phases, counts=row.get("counts", {})),
+                      separators=(",", ":"), ensure_ascii=False)
+
+
 @contextmanager
-def player_trace(platform, command):
+def player_trace(platform, command, *, journal=False):
     from nonebot.log import logger
 
     def emit(row):
         logger.info("Taiko Makina timing: {}", json.dumps(row, separators=(",", ":")))
+        if journal:
+            # The live service logs at WARNING and drops the row above. Phases
+            # overlap (spans nest), so the line is for reading, not for adding up.
+            print("timing", journal_summary(row), flush=True)
 
     trace = RequestTrace(platform=platform, profile="center", emit=emit)
     if trace.boundary == "b30_handler":

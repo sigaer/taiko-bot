@@ -15,7 +15,7 @@ from taiko_application.commands.recommendation import (
 )
 from taiko_application.private_input import thaw
 from . import dimension_rec, entry
-from ..request_timing import phase
+from ..request_timing import label, phase, player_trace
 
 PROFILE = entry.profile()
 UNIFIED = None
@@ -48,6 +48,16 @@ def parse(text):
     return prepare_recommendation(CommandContext(text=text, profile=PROFILE), ports)
 
 
+def _page(request):
+    """The kind of a parsed request, for the timing line."""
+    if isinstance(request, CommandResult):
+        return 'reply'
+    target = getattr(request, 'target_key', None)
+    if target:
+        return f'target:{target}'
+    return 'dimension' if isinstance(request, dimension_rec.DimensionRequest) else 'ordinary'
+
+
 def prepare_result(request, private, provider):
     """All calculation/presentation acquisition happens in the host, before execute."""
     if isinstance(request, CommandResult):
@@ -55,49 +65,51 @@ def prepare_result(request, private, provider):
     current = thaw(private.current)
     module = support()
     try:
-        if private.current_failure:
-            error = private.current_failure
-            raise (FileNotFoundError(error.message) if error.missing else ValueError(error.message))
-        if request.target_key:
-            target = import_module(f'.{PROFILE}.recommendation_support.target_recommend', __package__)
-            result = target.compute_target_recommendations_from_userdata(current, request.target_key,
-                                                                          star_filter=request.star_filter)
-        elif isinstance(request, dimension_rec.DimensionRequest):
-            result = dimension_rec.recommend(current['songs'], request, PROFILE)
-            if result.empty_reason is not None:
-                message = dimension_rec.empty_message(result.empty_reason, request.dimension)
-                return PreparedRecommendationCommand(request, target_message=message)
-            rows = result.rows
-        else:
-            rows = module.compute_recommendations_from_records(current['songs'],
-                best_key=request.basis, limit=request.limit)
+        with phase('recommendation.calculation'):
+            if private.current_failure:
+                error = private.current_failure
+                raise (FileNotFoundError(error.message) if error.missing else ValueError(error.message))
+            if request.target_key:
+                target = import_module(f'.{PROFILE}.recommendation_support.target_recommend', __package__)
+                result = target.compute_target_recommendations_from_userdata(current, request.target_key,
+                                                                              star_filter=request.star_filter)
+            elif isinstance(request, dimension_rec.DimensionRequest):
+                result = dimension_rec.recommend(current['songs'], request, PROFILE)
+                if result.empty_reason is not None:
+                    message = dimension_rec.empty_message(result.empty_reason, request.dimension)
+                    return PreparedRecommendationCommand(request, target_message=message)
+                rows = result.rows
+            else:
+                rows = module.compute_recommendations_from_records(current['songs'],
+                    best_key=request.basis, limit=request.limit)
     except FileNotFoundError:
         hint = getattr(provider, 'recommendation_missing_hint', '您还未上传数据哦~请先发送“taikoupdate”进行上传')
         return PreparedRecommendationCommand(request, failure='missing', missing_hint=hint)
     except Exception as error:
         logger.warning("Recommendation calculation failed: {}", type(error).__name__)
         return PreparedRecommendationCommand(request, failure='calculation')
-    if request.target_key:
-        if not result.is_enough:
-            return PreparedRecommendationCommand(request, target_message='暂时没有合适的目标')
-        renderer = import_module(f'.{PROFILE}.recommendation_support.target_render', __package__)
-        image = renderer.render_target_recommendation_image_bytes(
-            user_id=private.authorized_target.user_id, userdata=current,
-            target_display=result.target_display, rows=result.rows,
-            font_path='assets/fonts/DDFont.ttf')
-    else:
-        kwargs = dict(title='以下是可供参考的推荐歌曲',
-                      subtitle=f'维度：{request.dimension}  数量：{request.limit}',
-                      font_path='assets/fonts/DDFont.ttf')
-        if isinstance(request, dimension_rec.DimensionRequest):
-            kwargs['subtitle'] = f'{request.dimension} · {len(rows)} 首'
-            if PROFILE == 'client':
-                kwargs['legend_text'] = '按你的游玩表现挑选，适合继续练习。'
-        if PROFILE == 'center':
-            kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
-        if isinstance(request, dimension_rec.OverallRatingRequest):
-            kwargs['overall'] = True
-        image = module.generate_recommend_image(rows, **kwargs)
+    if request.target_key and not result.is_enough:
+        return PreparedRecommendationCommand(request, target_message='暂时没有合适的目标')
+    with phase('recommendation.render'):
+        if request.target_key:
+            renderer = import_module(f'.{PROFILE}.recommendation_support.target_render', __package__)
+            image = renderer.render_target_recommendation_image_bytes(
+                user_id=private.authorized_target.user_id, userdata=current,
+                target_display=result.target_display, rows=result.rows,
+                font_path='assets/fonts/DDFont.ttf')
+        else:
+            kwargs = dict(title='以下是可供参考的推荐歌曲',
+                          subtitle=f'维度：{request.dimension}  数量：{request.limit}',
+                          font_path='assets/fonts/DDFont.ttf')
+            if isinstance(request, dimension_rec.DimensionRequest):
+                kwargs['subtitle'] = f'{request.dimension} · {len(rows)} 首'
+                if PROFILE == 'client':
+                    kwargs['legend_text'] = '按你的游玩表现挑选，适合继续练习。'
+            if PROFILE == 'center':
+                kwargs.update(userdata=current, user_id=private.authorized_target.user_id)
+            if isinstance(request, dimension_rec.OverallRatingRequest):
+                kwargs['overall'] = True
+            image = module.generate_recommend_image(rows, **kwargs)
     if hasattr(image, 'getvalue'):
         image = image.getvalue()
     return PreparedRecommendationCommand(request, image=image)
@@ -108,12 +120,15 @@ async def taikorec_handle(matcher: Matcher, event: Event):
     text = extract_command_text(event)
     unified_request = (unified_recommendation.parse_request(text, ALIASES)
                        if UNIFIED is not None else None)
+    if UNIFIED is None:
+        return await _handle(matcher, event, None)
+    platform = entry.helpers.get_platform_kind(event=event)
     if unified_request is not None:
-        from ..request_timing import player_trace
-        with player_trace(entry.helpers.get_platform_kind(event=event),
-                          'rotate' if unified_request == 'rotate' else 'recommendation'):
+        with player_trace(platform, 'rotate' if unified_request == 'rotate' else 'recommendation', journal=True):
             return await _handle(matcher, event, unified_request)
-    return await _handle(matcher, event, None)
+    # Target, dimension and plain requests: named in _handle once parsed.
+    with player_trace(platform, 'legacy', journal=True):
+        return await _handle(matcher, event, None)
 
 
 def extract_command_text(event):
@@ -139,7 +154,8 @@ async def _handle(matcher, event, unified_request):
     provider = entry.create_provider()
     try:
         if unified_request is None:
-            private = provider.prepare(actor, principal)
+            with phase('recommendation.authorized_scores'):
+                private = provider.prepare(actor, principal)
         else:
             with phase('recommendation.authorized_scores'):
                 held_check = unified_recommendation.has_held_sheet if unified_request == 'query' else None
@@ -168,6 +184,7 @@ async def _handle(matcher, event, unified_request):
             return
         portfolio = configured_request(text, ALIASES, PROFILE) if UNIFIED is None else None
         if portfolio is not None:
+            label('portfolio')
             request, location = portfolio
             targets = import_module('.center.recommendation_support.target_recommend', __package__)
             message = portfolio_reply(request, private, thaw(private.current), targets.BASE/'songs',
@@ -177,6 +194,7 @@ async def _handle(matcher, event, unified_request):
             return
         pilot_tail = re.match(rf'^(?:{ALIASES})\s+(试点(?:\s|$).*|反馈(?:\s|$).*)$', text, re.IGNORECASE)
         if pilot_tail:
+            label('pilot')
             from taiko_bot.recommendation_pilot.host import handle
             try:
                 if private.current_failure:
@@ -199,6 +217,7 @@ async def _handle(matcher, event, unified_request):
             if not ok:
                 await entry.helpers._finish_text_reply(delivery, event, message)
         request = parse(entry.helpers.extract_plain_text(event))
+        label(_page(request))
         if PROFILE == "center" and isinstance(request, dimension_rec.DimensionRequest):
             prepared = await asyncio.to_thread(prepare_result, request, private, provider)
         else:

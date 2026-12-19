@@ -99,6 +99,11 @@ def compute_target_recommendations_from_userdata(userdata: dict, target_key: str
         from .score_estimator import build_score_estimator_profile, estimate_target_reach_batch
         reach_candidates = domain_selection.build_reach_candidates(charts, best_map, star_by_key, title_keys_by_id, played_title_level_keys, features_by_key, features_by_title_level, target_key, normalized_star_filter)
         estimator_profile = build_score_estimator_profile(records, scoreline_path=scoreline_path, rating_path=rating_path, song_data_path=song_data_path)
+        # Every candidate is compared with the whole play history. The index
+        # hands Core only the contenders; Core still ranks them exactly.
+        from dataclasses import replace
+        from taiko_bot.recommendation_pilot.history_index import indexed
+        estimator_profile = replace(estimator_profile, samples=indexed(estimator_profile.samples))
         score_reaches_by_key = estimate_target_reach_batch(estimator_profile, reach_candidates)
     else:
         profile = _build_user_profile(records, best_map, charts, features_by_key, rating_path)

@@ -130,3 +130,25 @@ def test_nested_intervals_bounded_storage_and_logger_failure_preserve_behavior()
         with timing.RequestTrace(platform="qq_official", profile="center", emit=broken_logger).scope():
             raise FinishedException()
     assert timing._current.get() is None
+
+
+def test_journal_line_is_opt_in_and_holds_only_phase_names_and_numbers(capsys):
+    with timing.player_trace('qq_official', 'legacy', journal=True):
+        timing.label('target:goku')
+        for _ in range(2):
+            with timing.phase('recommendation.calculation'):
+                pass
+        timing.count('sqlite.statements', 3)
+    with timing.player_trace('qq_official', 'recommendation'):
+        with timing.phase('recommendation.load'):
+            pass
+    timing.label('ignored outside a request')
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith('timing ')]
+    assert len(lines) == 1, 'only the request that asked for a journal line prints one'
+    row = json.loads(lines[0].removeprefix('timing '))
+    assert set(row) == {'page', 'status', 'total_ms', 'queue_ms', 'send_ack_ms', 'phases', 'counts'}
+    assert (row['page'], row['status'], row['send_ack_ms']) == ('target:goku', 'completed', None)
+    assert list(row['phases']) == ['recommendation.calculation'], 'repeated spans share one entry'
+    assert row['counts'] == {'sqlite.statements': 3}
+    assert all(type(row[key]) is int for key in ('total_ms', 'queue_ms'))
+
