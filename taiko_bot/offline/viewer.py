@@ -142,7 +142,9 @@ def render_b30_image(user_id, N=30, **kwargs):
                 prepared = comparison(days, records=current.get('songs', []), count=N,
                     version='v1' if kwargs.get('collapse_duplicate_versions', False) else 'v1-unmerged',
                     captured=datetime.datetime.now(SHANGHAI).isoformat(),
-                    source_ref=view.manifest['files']['current']['sha256'] if view.manifest else None)
+                    source_ref=view.manifest['files']['current']['sha256'] if view.manifest else None,
+                    # The reference the Bot's update recorded for this current.
+                    snapshot_ref=view.manifest.get('lastSnapshotKey') if view.manifest else None)
         except (TypeError, ValueError, KeyError, IndexError, AttributeError, PublicationError, OSError):
             pass
         observed = str(datetime.datetime.fromtimestamp(round(view.file_times('current')['ctime'])))
