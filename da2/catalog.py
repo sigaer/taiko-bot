@@ -275,10 +275,29 @@ def _v2_snapshot(run, revision):
     return V2DataSnapshot(MappingProxyType(charts), revision, time.monotonic())
 
 
+_slim_pair = None
+
+
+def _slim_rows(run):
+    """Both projections come from the same rows; read them once per release.
+
+    A request that needs the merged and the raw catalogue would otherwise scan
+    the three tables twice. The pair shares nested values and is read-only,
+    like every other cached public catalogue.
+    """
+    global _slim_pair
+    with session("catalog", readonly=True) as cur:
+        cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (run,))
+        row = cur.fetchone()
+        key = run, row[0] if row else None
+        if _slim_pair is None or _slim_pair[0] != key:
+            _slim_pair = key, slim_catalog.catalogue_rows(cur)
+    return _slim_pair[1]
+
+
 @lru_cache(maxsize=8)
 def _slim_read(run, name, digest):
-    with session("catalog", readonly=True) as cur:
-        merged, raw = slim_catalog.catalogue_rows(cur)
+    merged, raw = _slim_rows(run)
     return raw if name == SLIM_NAMES[1] else merged
 
 

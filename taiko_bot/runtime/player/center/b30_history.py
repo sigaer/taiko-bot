@@ -8,7 +8,9 @@ from .b30_support.score_calculator import *
 from .b30_support.score_calculator import _compute_results_from_userdata_records
 from .b30_support import taikob_v2 as v2
 from .snapshot_history import parse_snapshot_time
-from .history_time import admit_history_snapshot, history_time_ceiling, is_future_history_time
+from .history_time import (
+    admit_history_snapshot, admit_history_songs, admit_history_time, history_time_ceiling, is_future_history_time,
+)
 from taiko_application.score.cancellation import check_cancelled
 from ...request_timing import measured, phase
 TrendPoint = Tuple[datetime.datetime, Dict[str,float], float]
@@ -130,8 +132,10 @@ def _build_daily_rating_points_from_view(
 ) -> Tuple[TrendImageStatus, List[TrendPoint]]:
     from .b30_daily import archive, archive_path, needs_measurement, store_measurement
     ceiling = history_time_ceiling()
-    snapshots = [(captured, admitted) for captured, payload in snapshots
-                 if (admitted := admit_history_snapshot(captured, payload, ceiling)) is not None]
+    # Record-level admission never drops a snapshot, so it waits until the days
+    # of the window are chosen: a long history is a million records to parse.
+    snapshots = [(captured, payload) for captured, payload in snapshots
+                 if admit_history_time(captured, payload, ceiling)]
     custom = any((aggregate_topn_value_fn, compute_dim_topn_means_fn, results_from_records_fn))
     namespace = archive_namespace or (None if custom else f"v1-top{N}" + ("-merged" if collapse_duplicate_versions else ""))
     if not snapshots:
@@ -154,7 +158,7 @@ def _build_daily_rating_points_from_view(
         if cutoff_date is not None and dt.date() < cutoff_date:
             continue
         snapshots_by_date[dt.date()] = (dt, snapshot)
-    snapshots = list(snapshots_by_date.values())
+    snapshots = [(dt, admit_history_songs(snapshot, ceiling)) for dt, snapshot in snapshots_by_date.values()]
 
     aggregate_topn_value_fn = aggregate_topn_value_fn or aggregate_topN_value
     compute_dim_topn_means_fn = compute_dim_topn_means_fn or compute_dim_topN_means

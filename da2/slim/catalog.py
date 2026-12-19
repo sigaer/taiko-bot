@@ -14,6 +14,7 @@ from collections import defaultdict
 from decimal import Decimal
 from hashlib import sha256
 
+import orjson
 from psycopg2.extras import Json
 
 LEGACY = "legacy"
@@ -366,6 +367,12 @@ def project(songs, *, constants=None, raw_songs=None, ourtaiko_charts=None, alia
     }
 
 
+def _extra(text):
+    # About twenty thousand documents per read: the default per-row json.loads
+    # typecaster was a third of the catalogue load.
+    return (orjson.loads(text) if text else None) or {}
+
+
 def catalogue_rows(cursor, song_ids=None):
     """Read the current merged and raw-compatible public song documents."""
     where, args = "", []
@@ -375,26 +382,27 @@ def catalogue_rows(cursor, song_ids=None):
             return [], []
         where = " WHERE id = ANY(%s)"
         args = [ids]
-    cursor.execute(f"SELECT id,title,title_jp,extra FROM da2_slim.song{where} ORDER BY id", args)
+    cursor.execute(f"SELECT id,title,title_jp,extra::text FROM da2_slim.song{where} ORDER BY id", args)
     songs = {}
     for sid, title, title_jp, extra in cursor:
-        row = dict(extra or {})
+        row = _extra(extra)
         row.update({"id": sid, "song_name": title, "song_name_jp": title_jp or ""})
         songs[sid] = row
     cursor.execute(
-        "SELECT id,song_id,course,side,stars,notes,rating_constant,extra "
+        "SELECT id,song_id,course,side,stars,notes,rating_constant,extra::text "
         "FROM da2_slim.chart" + (" WHERE song_id=ANY(%s)" if song_ids is not None else "") +
         " ORDER BY song_id,course,side",
         args,
     )
     charts = defaultdict(list)
     for chart_id, song_id, course, side, stars, notes, rating, extra in cursor:
-        if (extra or {}).get("catalog_active") is False:
+        extra = _extra(extra)
+        if extra.get("catalog_active") is False:
             continue
         charts[song_id].append(
             {
                 "id": chart_id, "song_id": song_id, "course": course, "side": side,
-                "stars": stars, "notes": notes, "rating_constant": rating, "extra": dict(extra or {}),
+                "stars": stars, "notes": notes, "rating_constant": rating, "extra": extra,
             }
         )
     cursor.execute(

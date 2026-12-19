@@ -93,6 +93,29 @@ def test_daily_builder_excludes_future_before_measurement_and_keeps_archive(tmp_
     assert measured == [[song()]]
 
 
+def test_daily_builder_admits_records_only_for_the_days_it_keeps(tmp_path, monkeypatch):
+    monkeypatch.setattr(b30_history, "history_time_ceiling", lambda: history_time_ceiling(NOW))
+    store = PublicationStore(tmp_path, "123")
+    with store.exclusive():
+        store.commit({"current": b"{}"})
+    scanned = []
+    admit = b30_history.admit_history_songs
+    monkeypatch.setattr(b30_history, "admit_history_songs",
+                        lambda payload, ceiling: scanned.append(payload) or admit(payload, ceiling))
+    future = song(2, highscore_datetime="2765-01-01 00:00:00")
+    days = [PAST - dt.timedelta(days=age) for age in range(39, -1, -1)]
+    snapshots = [(day - dt.timedelta(hours=hour), {"songs": [song(), future]}) for day in days for hour in (1, 0)]
+    measured = []
+    with store.shared():
+        status, points = b30_history._build_daily_rating_points_from_view(
+            "123", snapshots=snapshots, max_days=7, archive_namespace="v1-top20", _publication_store=store,
+            persist_measurements=False, results_from_records_fn=lambda records: measured.append(records) or [object()],
+            compute_dim_topn_means_fn=lambda *_: {"精度力": 10}, aggregate_topn_value_fn=lambda *_: 10)
+    assert status == "ok" and [point[0] for point in points] == days[-7:]
+    assert len(scanned) == 7, "one snapshot per kept day, not the entire history"
+    assert measured == [[song()]] * 7
+
+
 def test_empty_measurement_days_preserve_archive_and_never_plot_zero(tmp_path):
     store = PublicationStore(tmp_path, "123")
     with store.exclusive():

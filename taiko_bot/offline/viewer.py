@@ -26,6 +26,33 @@ def _load_grade_index(version):
     return _parser_service()._load_grade_index(version)
 
 
+class _HistoryEntry(dict):
+    """A history file whose payload is read on first use.
+
+    Dani walks history newest first and only when the current dojo lacks the
+    grade, so an account with a thousand files usually needs none of them.
+    """
+
+    def __init__(self, view, name):
+        super().__init__(fileName=name)
+        self._view = view
+
+    def __missing__(self, key):
+        if key != 'payload':
+            raise KeyError(key)
+        try:
+            payload = self._view.decoded("history/" + self['fileName'])
+        except (OSError, UnicodeError):
+            if self._view.manifest is not None:
+                raise PublicationError("Canonical history is unavailable") from None
+            payload = None
+        except ValueError:
+            # Keep the existing exclusion of malformed historical JSON.
+            payload = None
+        self['payload'] = payload
+        return payload
+
+
 def render_my_don_image(user_id, **kwargs):
     from taiko_bot.runtime.player.center.draw_dress import render_my_don_image as render
     return render(user_id, **kwargs)
@@ -70,18 +97,7 @@ def render_dani_progress_image_bytes(user_id, *args, **kwargs):
     with score_read_view(_userdata_root(), str(user_id)) as view:
         # Dani selects the latest matching dojo by the original filename. The
         # time-only B30 DTO drops that provenance and raises KeyError downstream.
-        history = []
-        for name in view.history_names():
-            try:
-                payload = view.decoded("history/" + name)
-            except (OSError, UnicodeError):
-                if view.manifest is not None:
-                    raise PublicationError("Canonical history is unavailable") from None
-                continue
-            except ValueError:
-                # Keep the existing exclusion of malformed historical JSON.
-                continue
-            history.append(dict(fileName=name, payload=payload))
+        history = [_HistoryEntry(view, name) for name in view.history_names()]
         return render(user_id, *args, userdata=view.decoded(), history_snapshots=history, **kwargs)
 
 
@@ -108,7 +124,7 @@ def generate_rating_trend_image(user_id, N=20, json_path='./songs/rating_structu
     from taiko_bot.runtime.player.center.b30_history import _history_snapshot_inputs, _reconstruct_user_snapshots, _build_daily_rating_points_from_view
     from taiko_bot.runtime.player.center.trend_support.score_calculator import generate_rating_trend_image_with_status
     with score_read_view(_userdata_root(), str(user_id)) as view:
-        snapshots = _reconstruct_user_snapshots(list(_history_snapshot_inputs(view)))
+        snapshots = _reconstruct_user_snapshots(list(_history_snapshot_inputs(view)), max_days=max_days)
         points = _build_daily_rating_points_from_view(user_id, N, json_path, max_days, _publication_store=view.store, snapshots=snapshots, persist_measurements=False)
         return generate_rating_trend_image_with_status(user_id, N, json_path, max_days, prepared_points=points, **kwargs)[1]
 

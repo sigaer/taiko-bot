@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 FUTURE_SKEW = dt.timedelta(minutes=5)
+_COMPACT = re.compile(r"(\d{8})_(\d{6})(?:_(\d{1,6}))?")
 
 
 def history_time_ceiling(now=None):
@@ -16,7 +17,7 @@ def history_time_ceiling(now=None):
 
 def local_history_time(value):
     if isinstance(value, str):
-        compact = re.fullmatch(r"(\d{8})_(\d{6})(?:_(\d{1,6}))?", value)
+        compact = _COMPACT.fullmatch(value)
         if compact:
             value = dt.datetime.strptime(value, "%Y%m%d_%H%M%S" + ("_%f" if compact[3] else ""))
         else:
@@ -34,16 +35,24 @@ def is_future_history_time(value, ceiling):
         return False
 
 
-def admit_history_snapshot(timestamp, payload, ceiling):
+def admit_history_time(timestamp, payload, ceiling):
+    """Whether the snapshot as a whole is admitted; its records are not read."""
     if is_future_history_time(timestamp, ceiling):
-        return None
+        return False
     meta = payload.get("_meta") or {}
-    if any(is_future_history_time(meta.get(field), ceiling)
-           for field in ("observed_at", "observedAt", "synced_at", "ts")):
-        return None
+    return not any(is_future_history_time(meta.get(field), ceiling)
+                   for field in ("observed_at", "observedAt", "synced_at", "ts"))
+
+
+def admit_history_songs(payload, ceiling):
+    """Drop future records of an admitted snapshot. Never drops the snapshot."""
     songs = payload.get("songs") or []
     admitted = [song for song in songs if not any(
         is_future_history_time(song.get(field), ceiling)
         for field in ("update_datetime", "highscore_datetime")
     )]
     return payload if len(admitted) == len(songs) else {**payload, "songs": admitted}
+
+
+def admit_history_snapshot(timestamp, payload, ceiling):
+    return admit_history_songs(payload, ceiling) if admit_history_time(timestamp, payload, ceiling) else None

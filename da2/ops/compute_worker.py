@@ -1,5 +1,5 @@
 """One read-only computation for the Viewer. No caller-supplied code or file paths."""
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 import io
 import json
 import os
@@ -42,6 +42,28 @@ def render(args):
     return result.getvalue() if hasattr(result, "getvalue") else result
 
 
+@contextmanager
+def _fast_png():
+    """The Viewer sends these images as JPEG, so the PNG is only a lossless hand-over.
+
+    Renderers ask for optimize=True or level 6, which is up to a second per image.
+    """
+    from PIL import Image
+    original = Image.Image.save
+
+    def save(self, fp, format=None, **params):
+        if str(format).upper() == "PNG":
+            params.pop("optimize", None)
+            params["compress_level"] = 1
+        return original(self, fp, format, **params)
+
+    Image.Image.save = save
+    try:
+        yield
+    finally:
+        Image.Image.save = original
+
+
 def portfolio(args):
     from taiko_bot.portfolio.viewer_contract import snapshot
     from taiko_bot.portfolio.viewer_read import ViewerReader, ViewerReadError
@@ -70,9 +92,14 @@ def compute(kind, args):
     with redirect_stdout(io.StringIO()):
         if kind == "chart":
             from .viewer_charts import render_chart
+            if len(args) > 1 and args[1] in ("best", "trend", "recommend", "cloud"):
+                with _fast_png():
+                    return render_chart(args)
+            # My Don and random B20 reach the browser as the PNG rendered here.
             return render_chart(args)
         if kind == "progress":
-            return render(args)
+            with _fast_png():
+                return render(args)
         if kind == "merged":
             from .merged_source import merged_source
             payload = merged_source(args)
@@ -84,7 +111,8 @@ def compute(kind, args):
             payload = my_don_titles(args)
         elif kind == "recommendation-tool":
             from .viewer_charts import recommendation_tool
-            payload = recommendation_tool(args)
+            with _fast_png():
+                payload = recommendation_tool(args)
         elif kind == "portfolio":
             payload = portfolio(args)
         elif kind == "growth":
