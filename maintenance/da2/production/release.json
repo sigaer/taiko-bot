@@ -1,7 +1,7 @@
 {
   "bot": {
-    "version": "0.48.10",
-    "sha256": "fc34f7f707bd0960c46b6fbd41ab36cecaa05b04147dfe741019783b673f6bcb"
+    "version": "0.48.11",
+    "sha256": "128a1d345773e17f53d39239672396ec51f76aa91eb12dc7cbb88dcd4031eab4"
   },
   "viewer": {
     "version": "1.28.38",
