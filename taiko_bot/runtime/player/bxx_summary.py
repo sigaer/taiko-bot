@@ -93,12 +93,18 @@ def attach(days, row, *, previous, first, records, model, context=None, source_r
         raise ValueError("BXX summary byte limit exceeded")
 
 
-def comparison(days, *, records, version, count, captured, context=None, source_ref=None):
+def comparison(days, *, records, version, count, captured, context=None, source_ref=None,
+               snapshot_ref=None):
     """Read existing measurements; missing detail never triggers reconstruction.
 
     Legacy v2 Top20 rows already contain precisely the requested numbers.
     Legacy v1 daily rows used a different duplicate policy, so only their new
     explicitly measured merged model is suitable for BXX.
+
+    ``snapshot_ref`` is the store's own name for the committed current (the
+    six-table snapshot token).  An update records it as the measurement's
+    source, so equality proves the measurement is of exactly this current.
+    Without one, the score digest and the object reference decide as before.
     """
     captured = timestamp(captured)
     cutoff = (captured.date() - timedelta(days=29)).isoformat()
@@ -130,8 +136,16 @@ def comparison(days, *, records, version, count, captured, context=None, source_
     current = latest(days, captured)
     detail = current.get(FIELD, {}) if current else {}
     previous = None
-    if (detail.get("schema") == SCHEMA and detail.get("scores") == score_digest(records)
-            and (source_ref is None or detail.get('source') == source_ref)):
+    if detail.get("schema") != SCHEMA:
+        measured = False
+    elif snapshot_ref is not None:
+        # A current rebuilt from score rows does not list its songs in the
+        # order the update measured them, so the digest cannot be compared.
+        measured = detail.get('source') == snapshot_ref
+    else:
+        measured = (detail.get("scores") == score_digest(records)
+                    and (source_ref is None or detail.get('source') == source_ref))
+    if measured:
         previous = select(detail.get("previous"))
     return {"previous": previous, "baseline": baseline}
 

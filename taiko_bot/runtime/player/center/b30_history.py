@@ -232,7 +232,9 @@ def capture(provider, view, store, command, current):
                 provider.b30_inputs['comparison'] = comparison(days, records=current.get('songs', []),
                     version=version, count=N, captured=datetime.datetime.now(SHANGHAI).isoformat(),
                     context=getattr(provider, 'b30_context', None),
-                    source_ref=view.manifest.get('files', {}).get('current', {}).get('sha256') if view.manifest else None)
+                    source_ref=view.manifest.get('files', {}).get('current', {}).get('sha256') if view.manifest else None,
+                    # The same reference daily_ability records at update time.
+                    snapshot_ref=view.manifest.get('lastSnapshotKey') if view.manifest else None)
         except (TypeError, ValueError, KeyError, IndexError, AttributeError, PublicationError, OSError):
             # A missing/incompatible derived summary never triggers historical
             # repair or fabricates a NEW/delta. The next update replaces it.

@@ -90,6 +90,29 @@ def test_context_and_current_score_digest_prevent_stale_previous():
     assert wrong_source['previous'] is None
 
 
+def test_snapshot_token_identifies_the_measured_current():
+    """The six-table store rebuilds the current from rows: its song order is
+    not the order the update measured, but its token names the same state."""
+    row = legacy_row('2026-12-18T12:00:00+08:00', 10)
+    old = legacy_row('2026-12-18T11:00:00+08:00', 9)
+    days = {'2026-12-18': row}
+    measured = [{'song_no': 2, 'level': 4}, {'song_no': 1, 'level': 4}]
+    rebuilt = list(reversed(measured))
+    summary.attach(days, row, previous=old, first=None, records=measured, model=numeric_model(10),
+                   source_ref='runtime:commit-b:current')
+    query = dict(version='v2', count=20, captured='2026-12-18T13:00:00+08:00')
+    # What the query did before: the object digest against the stored token.
+    assert summary.comparison(days, records=rebuilt, source_ref='a' * 64, **query)['previous'] is None
+    same = summary.comparison(days, records=rebuilt, source_ref='a' * 64,
+                              snapshot_ref='runtime:commit-b:current', **query)
+    assert same['previous']['rating'] == 9
+    # A later publication is a different current even with identical scores.
+    newer = summary.comparison(days, records=measured, source_ref='a' * 64,
+                               snapshot_ref='runtime:commit-c:current', **query)
+    assert newer['previous'] is None
+    assert summary.update_diff([], {}, 10, same)[3] == 1
+
+
 @pytest.mark.parametrize('version', ['v1', 'v2'])
 def test_all_supported_n_match_full_calculation(version):
     from taiko_bot.runtime.player.center.bxx_capture import model
