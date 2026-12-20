@@ -84,3 +84,25 @@ def test_catalog_admits_unrated_charts_but_rejects_duplicate_and_orphan_constant
             validate_projection(songs, songs, base + more)
     with pytest.raises(ValueError, match='identity'):
         validate_projection(songs, songs[:1], base)
+
+
+def test_a_number_the_catalogue_never_had_becomes_a_legacy_id_of_its_song():
+    import pytest
+    from da2.catalog_daily import admit_redirects, validate_projection
+    base = 'id,difficulty\n1,oni\n'
+    before = [dict(id=1, level_4=7), dict(id=100137, level_4=9, legacy_ids=[900])]
+    after = [dict(id=1, level_4=7), dict(id=100137, level_4=9, legacy_ids=[900, 1551])]
+    admit_redirects(before, {1551: 100137})
+    validate_projection(before, after, base)
+    # An entry or an existing legacy ID carries stored history.
+    for old in (1, 900):
+        with pytest.raises(ValueError, match='history migration'):
+            admit_redirects(before, {1551: 100137, old: 100137})
+    for changed in ([1551], []):
+        moved = [dict(id=1, level_4=7, legacy_ids=[900] if changed else []),
+                 dict(id=100137, level_4=9, legacy_ids=changed)]
+        with pytest.raises(ValueError, match='identity'):
+            validate_projection(before, moved, base)
+    with pytest.raises(ValueError, match='catalog entry'):
+        validate_projection(before, [dict(id=1, level_4=7, legacy_ids=[100137]), before[1]], base)
+

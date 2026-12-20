@@ -124,6 +124,21 @@ def mainland(current, snapshot):
     return songs, national
 
 
+def admit_redirects(current, redirects):
+    """Admit a redirect only when its old number was never a catalogue identity.
+
+    An upstream source may start listing an existing song under a new number.
+    That number has no charts, so no stored score can belong to it, and it is
+    recorded as a legacy ID of the song. A redirect of a catalogue entry or of
+    an existing legacy ID would move stored history and is never automatic.
+    """
+    known = {int(song['id']) for song in current} | set(identity_map(current))
+    if any(int(old) in known for old in redirects):
+        raise ValueError('catalog identity redirects require a corresponding PG history migration')
+    for old, target in sorted(redirects.items()):
+        print('new upstream number', old, 'recorded for song', target)
+
+
 def chart_data(current, rows, charts, inputs, root, paths):
     from taiko_bot.offline import song_update_task as task
     from taiko_bot.offline.catalog_resources import enrich_resources
@@ -148,8 +163,7 @@ def chart_data(current, rows, charts, inputs, root, paths):
     if ese.is_dir():
         enrich_resources(merged, charts, assigned, ese, mapping, runtime_root=root)
     result, report = reconcile_catalog(merged, charts, assigned, mapping=mapping, mainland_ids=active)
-    if report['redirects']:
-        raise ValueError('catalog identity redirects require a corresponding PG history migration')
+    admit_redirects(current, report['redirects'])
     snapshot = inputs.get('wahlap')
     if snapshot is None:
         retain_mainland(result, current)
@@ -243,8 +257,11 @@ def validate_projection(previous, songs, constants_csv):
     """A course may lack a constant. A constant must identify exactly one course."""
     from taiko_bot.offline.catalog_constants import DIFFICULTIES
     by_id = {int(row['id']): chart_levels(row) for row in songs}
+    # identity_map rejects a legacy ID that is still an entry, so with every
+    # previous entry present a new legacy ID is a number the catalogue never had.
+    aliases = identity_map(songs)
     if (len(by_id) != len(songs) or any(int(s['id']) not in by_id for s in previous)
-            or identity_map(songs) != identity_map(previous)):
+            or any(aliases.get(old) != target for old, target in identity_map(previous).items())):
         raise ValueError('Ambiguous or reassigned song identity')
     seen = set()
     for row in csv.DictReader(io.StringIO(constants_csv)):
