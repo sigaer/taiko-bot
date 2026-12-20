@@ -12,6 +12,10 @@ from .models import run_models
 
 
 def handle(tail, *, actor, principal, current, profile, verify):
+    if [part.lower() for part in tail.split()[:2]] == ['试点', 'v2']:
+        # Its own switch: turning this one on does not enable the older pilots.
+        from .ease_v2_bot import DISABLED, handle as handle_ease
+        return handle_ease(tail, current=current, verify=verify) if profile == 'center' else DISABLED
     if os.getenv('TAIKO_RECOMMENDATION_PILOT') != '1':
         return '推荐试点尚未启用；原推荐命令仍可使用。'
     if profile != 'center':
