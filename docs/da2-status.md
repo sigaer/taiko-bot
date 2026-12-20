@@ -1,3 +1,56 @@
+# 2026-12-20 · Bot 0.48.12：恢复备份与 WAL 归档（12-18 清理旧表的后果）
+
+生产 Bot **0.48.12**（制品 `bot-0.48.12-445f5ecf92`，SHA-256
+`445f5ecf9232bbf78dd5996d489c21123a8db1f86ade4a9723e31edb0a26b48a`，13:06 发布）/ Viewer 1.28.40。
+
+**事故。** 12-18 清理旧成绩表时删除了 `score.document_node`（见下文 12-18 条目）。当时只核对了
+在线服务，漏了运维任务：
+
+- `taiko-da2-backup.service` 每次生成基础备份后要做恢复演练，`restore_probe.verify_viewer` 按
+  导入指纹比对成绩域的 Viewer 核心表并读取 `score.document_node`。12-18 19:46 起演练以
+  `UndefinedTable` 失败；首次失败留下 `base-267acd…` 与 `verify-c0rdfcvb` 两个半成品目录，此后
+  每次运行（15 分钟一次）都被 `local_backup` 的目录检查拦住。
+- 没有新的已验证基础备份，也就没有清理：WAL 暂存区 `/var/lib/taiko-da2-wal` 在 12-19 03:02 达到
+  `wal.py` 的 6 GiB 上限，`archive_command` 此后一直失败，`pg_wal` 积压到 423 段
+  6.7 GB。数据盘 `/dev/vdb` 当时剩 24 GB（系统盘 74 GB；备份与暂存区在系统盘）。
+- 期间可恢复的链条始终完整（12-18 09:36 的基础备份 + 暂存区 + `pg_wal`），在线读写不受影响。
+
+**被删表里实际有什么**（把 12-18 09:36 的基础备份恢复到临时实例核对，用完已删）：
+
+| `score.document_node` 的内容 | 文档 / 节点 | 现状 |
+| --- | --- | --- |
+| 旧成绩文档 | — | 按 12-18 的决定删除 |
+| 练习分片的导入暂存（`sqlite-offline`，`practice/*`，对应 `evidence_receipt`/`evidence_chart` 的文档列） | 987 / 321,750 | 冗余：111 个导入分片全部已提升为运行期数据（`score.live_shard_source` 111 行，未提升 0） |
+| `taiko_source_lifecycle.sql_backup_document` 指向的来源删除备份（导入批与运行期各 14 份） | 28 / 856 | **线上已无内容**，28 行的 `sql_backup_document` 成为悬空引用；没有任何已部署代码读取它。已从备份导出到 `/var/lib/taiko-da2-cutover-20261218/reports/score-document-node-core-20261218.csv`（root 0600，856 行，SHA-256 `10e40630…15f0c2d8`），尚未写回库 |
+
+`score.export_line` 同样只含练习分片的导入暂存。Viewer 的文档读写只支持 `identity` 与 `product`
+两个域，从不访问成绩域的这张表。
+
+**修复。**
+
+- `restore_probe`：`RETIRED_DOCUMENTS = {'score': {'taiko_source_lifecycle'}}`，这一批导入不再比对；
+  成绩域其余没有文档的导入（`public_score_tokens`、`web_song_locks` 等）照常比对；其他域缺少
+  `document_node` 仍判演练失败。新增 `verify_slim`：恢复出的副本里六张表都存在、有数据，
+  谱面→歌曲、外部 ID→歌曲、成绩→谱面/来源、快照→来源、来源→最新快照 六类引用无悬空。
+- 先在临时实例上验证：基础备份回放到删表之后（12-18 20:30）暂停，新逻辑全部通过（249 批导入
+  113,508 行一致，跳过 1 批）。`tests/da2/test_local_recovery.py` 新增 2 项，共 8 项通过。
+- 疏通归档：把暂存区里的日志段挪到同盘的 `/var/lib/taiko-da2-wal-hold`（只移动），积压的 423 段
+  在 2 分钟内归档完；没有改 `wal.py` 的上限。
+- 删除两个半成品目录后手动运行备份：新基础备份 `base-90cc247a…`（起点
+  `000000010000000A00000018`）通过演练，旧基础备份按 `prune` 规则退役，暂存区过期的 169 段被清理。
+  随后核对挪出的 643 段与 2 个 `.backup` 标记全部早于新起点后删除。
+- 结果：归档无积压，暂存区 33 MB，`pg_wal` 80 MB；数据盘剩 30 GB，系统盘剩 78 GB。13:23 的定时运行未经
+  干预即通过（`single host current`），13:08 之后归档没有再失败。
+
+**教训。** “没有在线功能依赖”不等于可以删：核对范围必须包含定时运维任务（备份演练、巡检、
+每日曲库任务）读到的表，并在删除后确认这些任务的下一次运行是成功的。
+
+**未处理。** 每日曲库任务 `taiko-da2-catalog.service` 12-20 09:46 失败（`catalog identity
+redirects require a corresponding PG history migration`，上游歌曲身份变更）；
+`ourtaiko-mirror-sync.service` 持续失败（`invalid player file`）。两者与本次修复无关。
+
+---
+
 # 2026-12-20 · Viewer 1.28.40：“最近变化”按同步时间找回切换前确认的位置
 
 生产 Viewer **1.28.40**（制品 `viewer-1.28.40-pg-750753ac92`，SHA-256
@@ -174,6 +227,9 @@ Bot（`runtime_score.read_object`）和 Viewer（`rawObject`）都会拿这段�
 | QA 实例 `/var/lib/taiko-da2-slim-qa` | 无客户端连接、无配置引用；小报告文件移到 `/var/lib/taiko-da2-cutover-20261218/reports/slim-qa/` | 9.3 GB |
 | `/opt/taiko-bot`（切换前的发布与回滚包） | 无进程使用；只被已禁用的旧单元和被搁置的旧 cron 引用 | 3.3 GB |
 | 旧成绩表 `score.chart_score_compact`、`field_value_compact`、`raw_record`、`history_snapshot`、`document_node`、`observation`、`material`、`export_line`、`document_key`，视图 `score.chart_score`、`field_value`、`visible_document`、`visible_chart`、`visible_field`，函数 `score.read_object`、`object_size`、`has_prior_score`、`index_raw`、`write_chart_score`、`write_field_value` | 库内无保留表的外键/策略/函数依赖；已部署代码中只有迁移与验证工具引用；先移入隔离模式停用 11 分钟（期间 Bot 重启一次、有成绩更新和 Viewer 请求），数据库与各服务零报错后删除 | 2.5 GB（库 7.6 → 5.1 GB） |
+
+> 2026-12-20 更正：这次核对漏了备份的恢复演练，`score.document_node` 里还有 28 份来源删除备份的
+> 文档内容和练习分片的导入暂存，详见本页顶部 0.48.12 条目。
 
 **保留未删**：`catalog` 模式的旧表（共 169 MB；`catalog.item`/`dataset` 等仍被在线函数和 Viewer
 引用）；`score` 模式里其余旧小表（`source`、`head`、`commit_record`、`current_seal`、
