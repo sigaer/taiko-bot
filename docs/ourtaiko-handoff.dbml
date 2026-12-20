@@ -1,0 +1,90 @@
+// taiko-bot 交给 OurTaiko 的曲库与成绩表。
+// 由 scripts/ourtaiko_handoff/model.py 生成，不要手改。
+
+Table song {
+  id bigint [pk, not null, note: 'taiko-bot 曲目编号。街机曲沿用街机曲目编号，非街机曲从 100000 起。']
+  ourtaiko_id text [unique, note: 'OurTaiko 曲目 ID（32 位十六进制）。空表示 OurTaiko 没有这首歌。']
+  title text [not null, note: '标题（中文区显示名）。']
+  title_jp text [note: '日文标题。']
+  subtitle text [note: '副标题。']
+  category text [note: '分类，如 流行音乐、动漫音乐、南梦宫原创音乐。']
+  bpm text [note: 'BPM。变速曲是区间，如 132-180，所以是文本。']
+  arcade_status smallint [not null, note: '国服街机状态：0 在架，1 已下架，2 街机没有。']
+
+  Note: '曲目。一行一首歌，编号稳定、不复用。'
+}
+
+Table chart {
+  id bigint [pk, not null, note: 'taiko-bot 谱面编号。']
+  song_id bigint [not null, note: '所属曲目。']
+  course smallint [not null, note: '难度：1 简单，2 普通，3 困难，4 鬼，5 里。']
+  side text [not null, note: 'single 单人谱；p1、p2 双打谱的两侧。']
+  stars smallint [not null, note: '星级 1-10。']
+  notes integer [note: '音符数。只有单人谱有，未知为空。']
+  rating_constant numeric [note: 'taiko-bot 自算的定数。只有单人谱有，未定为空。']
+  ourtaiko_difficulty_id integer [unique, note: 'OurTaiko 难度 ID（曲目 difficulties[].id）。空表示 OurTaiko 没有这个难度。']
+
+  indexes {
+    (song_id, course, side) [unique]
+  }
+
+  Note: '谱面。一首歌的一个难度的一侧。'
+}
+
+Table song_external_id {
+  namespace text [not null, note: 'legacy 曾用的旧曲目编号（原始成绩里可能出现）；nijiiro ニジイロ版曲目编号；official 官方曲目代号。']
+  external_id text [not null, note: '该体系里的编号。']
+  song_id bigint [not null, note: '对应的曲目。']
+
+  indexes {
+    (namespace, external_id) [pk]
+    (song_id)
+  }
+
+  Note: '曲目在其他体系里的编号，多对一指向曲目。'
+}
+
+Table player {
+  id text [pk, not null, note: '账号标识：国服是鼓众广场 ID，海外是 Hiroba 太鼓番，手动账号是 taiko-bot 生成的编号。']
+  kind text [not null, note: 'real 游戏账号；manual 玩家手动录入的账号。']
+  region text [not null, note: 'cn 国服，overseas 海外，unknown 未知。']
+  data_source text [note: '成绩取得方式：wahlap、hiroba、manual、legacy（早期导入）。未记录为空。']
+  ourtaiko_user_id text [note: '账号归属的 OurTaiko 用户。空表示尚未认领；一个用户可以有多个账号。']
+
+  indexes {
+    (ourtaiko_user_id)
+  }
+
+  Note: '成绩账号。一行一个游戏账号，不是 OurTaiko 用户。'
+}
+
+Table chart_score {
+  player_id text [not null, note: '成绩账号。']
+  chart_id bigint [not null, note: '谱面。']
+  crown smallint [not null, note: '皇冠：0 未通关，1 通关，2 全连，3 全良。']
+  best_score_rank smallint [note: '最高评价徽章：2 白，3 铜，4 银，5 金，6 粉，7 紫，8 彩虹；0 和 1 表示没有徽章。']
+  high_score integer [note: '最高分。']
+  good_cnt integer [note: '最高分那次的良数。']
+  ok_cnt integer [note: '最高分那次的可数。']
+  ng_cnt integer [note: '最高分那次的不可数。']
+  combo_cnt integer [note: '最高分那次的最大连段。']
+  pound_cnt integer [note: '最高分那次的连打数。']
+  stage_cnt integer [note: '累计游玩次数。']
+  clear_cnt integer [note: '累计通关次数。Hiroba 账号不提供次数，以 crown 为准。']
+  full_combo_cnt integer [note: '累计全连次数。']
+  dondaful_combo_cnt integer [note: '累计全良次数。']
+  highscore_at timestamp [note: '取得最高分的时间。来源未带时区，taiko-bot 按 Asia/Shanghai 解读。']
+  updated_at timestamp [note: '这条成绩最近一次变化的时间，时区同上。']
+
+  indexes {
+    (player_id, chart_id) [pk]
+    (chart_id)
+  }
+
+  Note: '当前成绩。一个账号在一张谱面上的最好成绩与累计次数。'
+}
+
+Ref: chart.song_id > song.id
+Ref: song_external_id.song_id > song.id
+Ref: chart_score.player_id > player.id
+Ref: chart_score.chart_id > chart.id

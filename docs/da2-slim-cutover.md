@@ -154,6 +154,8 @@ QA 执行结果：首次完整迁移（`/var/lib/taiko-da2-slim-qa/migration-rep
 
 ## 5. OurTaiko 交接
 
+> 2026-12-20 起本节描述的 `ourtaiko-current-v1` 文件包和导入器已被单个迁移文件取代，现行做法见 [ourtaiko-handoff.md](ourtaiko-handoff.md)。以下保留为切换当时的记录。
+
 文件格式 `ourtaiko-current-v1`：`manifest.json` + `song.jsonl`、`chart.jsonl`、`song_external_id.jsonl`、`score_source.jsonl`、`chart_score.jsonl`，可选 `owners.json`。默认只导 source 当前态，不导 `score_snapshot`，不导 `last_snapshot_key`、凭据、profile 之外的非 allowlist 属性；用户映射必须显式给出，缺失当前来源直接失败；无 owners 为 catalog-only。
 
 导入契约：
