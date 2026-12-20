@@ -1,3 +1,48 @@
+# 2026-12-20 · Bot 0.48.13：每日曲库更新接受上游给已有歌曲的新编号
+
+生产 Bot **0.48.13**（制品 `bot-0.48.13-aa7c58ee9e`，SHA-256
+`aa7c58ee9e4e980dd89a61436a596e4a77a98970852438169fc57a8e9c9ffa7c`，15:17 发布）/ Viewer 1.28.40。
+
+**现象。** `taiko-da2-catalog.service` 12-19 09:54 成功，12-20 09:46 失败：
+`ValueError: catalog identity redirects require a corresponding PG history migration`。当天的上下架、
+位置、称号、定数都没有发布，只要上游不变每天都会同样失败。
+
+**原因。** taiko.wiki 把 `Try!-Tough!-Tight!` 的 `songNo` 从 `ns2_t3ttt` 改成街机编号 `1551`。
+`merge_wiki_songs` 把 1551 当新歌加入，`reconcile_catalog` 按歌名与五个难度的星级认出它就是
+`100137`，产生合并 `1551 → 100137`；`chart_data` 遇到任何合并都中止。1551 在曲库里从未存在
+（没有歌曲、没有谱面、没有任何外部编号），名下不可能有已入库的成绩，这次并不需要迁移历史。
+
+**修复。**
+
+- `catalog_daily.admit_redirects`：合并的旧编号既不是现有曲目也不是现有旧编号时放行，并打印
+  `new upstream number … recorded for song …`；现有曲目或现有旧编号的合并照旧中止。
+- `validate_projection`：原先要求旧编号表与发布前完全相同，改为发布前的每个旧编号必须原样保留；
+  新增的旧编号只可能是曲库从未有过的编号（`identity_map` 不允许旧编号同时是现有曲目）。
+- 第二天起 `merge_wiki_songs` 会跳过已是旧编号的 `songNo`，不再产生合并。
+- `tests/da2/test_catalog_outage.py` 新增 1 项，共 6 项通过。
+
+**上线前的演练。** 用当天的公开输入（OurTaiko 2,999、Wiki 1,498、位置页 8、TJA 映射 1,380；不含
+华立名单与称号）在任务自己的沙箱里以 worker 身份跑完整的 `publish`，所有语句执行后回滚：曲目
+3,002 → 3,002，`100137` 只多出 `legacy_ids [1551]`，事务内 `song_external_id` 出现
+`(legacy, 1551) → 100137`，回滚后库内无残留。
+
+**上线后。** 15:18 手动启动 `taiko-da2-catalog.service`：`catalog_refresh` 一步成功，日志
+`new upstream number 1551 recorded for song 100137`、`songs: 3002 available: 1130`、
+`positions: 1121 / 1130`、`titles: 923`，`(legacy, 1551) → 100137` 已在库中。`100137` 仍是
+`shelf_status 2`：OurTaiko 的 `nijiiroId` 还是空，等它更新后会自动变化。整个任务（含资源与评级
+抓取）15:37 结束，结果 `success`。
+
+**补成绩。** 真实来源 `183438828218`（Hiroba，海外）在 12-17、12-19 的同步里带着 1551 的鬼
+989,800 与里 992,740（全连），写入时被记为 `unmapped`。合并来源 `u0_onebot_v11_2185500493` 由它
+和 `6585990` 组成，12-19 重建时已不含这两条。处理：
+
+- 按新曲库对该来源最后一次完整同步（`runtime:0fce9d1a…:current`）重新做 `project_rows`：729 行，
+  无 `unmapped`；库内原有 727 行与之逐行相同，缺的正是谱面 `6859`、`6860`。
+- 在一个事务里给两个来源各插入这两行（合并来源的另一成员在这首歌上没有成绩，合并结果与真实
+  来源相同），提交前核对：真实来源 729 行与投影全等，合并来源原有 786 行未变。结果 727 → 729、
+  786 → 788，`chart_score` 共 1,358,532 行，无悬空谱面引用。
+- 快照字节没有改动；历史读取本来就通过旧编号表解析 `song_no`。
+
 # 2026-12-20 · Bot 0.48.12：恢复备份与 WAL 归档（12-18 清理旧表的后果）
 
 生产 Bot **0.48.12**（制品 `bot-0.48.12-445f5ecf92`，SHA-256
