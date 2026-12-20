@@ -19,6 +19,13 @@ from ..db import DOMAINS
 
 BIN = Path('/opt/taiko-pg/16.16/bin')
 SPOOL = Path('/var/lib/taiko-da2-wal')
+# score.document_node was dropped with the pre-slim score tables on 2026-12-18.
+# Besides old score documents it held the imported sql_backup documents of
+# taiko_source_lifecycle, so that one import can no longer be compared with its
+# fingerprint. The other score imports have no documents and still are. Any
+# other domain without its document_node is a failed restore, not a retirement.
+RETIRED_DOCUMENTS = {'score': {'taiko_source_lifecycle'}}
+SLIM = ('song', 'chart', 'song_external_id', 'score_source', 'score_snapshot', 'chart_score')
 
 
 def check(ok):
@@ -62,15 +69,19 @@ def verify_viewer(cur):
             check(fingerprint({table: (row[2:] for row in cur)}) == (count,digest))
             total += count
             batches += 1
-    nodes = 0
+    nodes = skipped = 0
     for domain, names in GROUPS.items():
         cur.execute(f"""SELECT run_id,partition_key,expected_count,expected_hash FROM {domain}.partition
           JOIN {domain}.migration_run USING(run_id) WHERE source_system='viewer-core' AND status='verified'""")
         for run,key,count,digest in cur.fetchall():
             prefix, table, page = key.split('/')
             check(prefix == 'core' and table in names and page.isdigit())
-            rows = {}
-            for name in (table, 'document_node'):
+            retired = RETIRED_DOCUMENTS.get(domain)
+            if retired is not None and table in retired:
+                skipped += 1
+                continue
+            rows = {'document_node': []}
+            for name in (table,) if retired is not None else (table, 'document_node'):
                 cur.execute(f'SELECT * FROM {domain}.{name} WHERE run_id=%s AND partition_key=%s', (run,key))
                 if name == 'document_node':
                     rows[name] = [row[2:] for row in cur]
@@ -98,7 +109,7 @@ def verify_viewer(cur):
         check(fingerprint({hiroba_vault.TABLE: hiroba_vault.readback(cur,run)}) == (count,digest))
         total += count
         batches += 1
-    print('restored document nodes', nodes, flush=True)
+    print('restored document nodes', nodes, 'imports with retired documents', skipped, flush=True)
     print('restored verified Viewer batches', batches, 'rows', total, flush=True)
 
 
@@ -150,6 +161,39 @@ def business_digest(cur):
         aggregate.update(json.dumps([domain,table,keys,sink.h.hexdigest()]).encode())
     print('business tables',len(tables),'binary sha256',aggregate.hexdigest(),flush=True)
     return aggregate.hexdigest()
+
+
+def verify_slim(cur):
+    """Read the six tables that hold the live catalogue and scores from the restored copy.
+
+    Their rows keep changing, so there is no fingerprint to compare with. What
+    a restore must show is that every table is there, has rows, and that the
+    references between them resolve.
+    """
+    cur.execute("SELECT to_regclass('da2_endpoint.business_grant')")
+    if cur.fetchone() == (None,):
+        return
+    counts = {}
+    for name in SLIM:
+        cur.execute(f'SELECT count(*) FROM da2_slim.{name}')
+        counts[name] = cur.fetchone()[0]
+    check(all(counts.values()))
+    cur.execute("""SELECT
+        (SELECT count(*) FROM da2_slim.chart c
+          WHERE NOT EXISTS (SELECT FROM da2_slim.song s WHERE s.id=c.song_id)),
+        (SELECT count(*) FROM da2_slim.song_external_id e
+          WHERE NOT EXISTS (SELECT FROM da2_slim.song s WHERE s.id=e.song_id)),
+        (SELECT count(*) FROM da2_slim.chart_score v
+          WHERE NOT EXISTS (SELECT FROM da2_slim.chart c WHERE c.id=v.chart_id)),
+        (SELECT count(*) FROM da2_slim.chart_score v
+          WHERE NOT EXISTS (SELECT FROM da2_slim.score_source s WHERE s.id=v.source_id)),
+        (SELECT count(*) FROM da2_slim.score_snapshot n
+          WHERE NOT EXISTS (SELECT FROM da2_slim.score_source s WHERE s.id=n.source_id)),
+        (SELECT count(*) FROM da2_slim.score_source s WHERE s.last_snapshot_key IS NOT NULL
+          AND NOT EXISTS (SELECT FROM da2_slim.score_snapshot n
+                          WHERE n.source_id=s.id AND n.snapshot_key=s.last_snapshot_key))""")
+    check(cur.fetchone() == (0,) * 6)
+    print('restored slim tables', json.dumps(counts, sort_keys=True), flush=True)
 
 
 def verify_runtime(cur):
@@ -245,6 +289,7 @@ hot_standby=on
             check(schema(cur) == digest)
             verify_viewer(cur)
             verify_runtime(cur)
+            verify_slim(cur)
             if business is not None:
                 check(business_digest(cur) == business)
             check(marker in (root / 'log').read_text())

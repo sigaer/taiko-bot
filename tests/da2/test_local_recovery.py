@@ -116,3 +116,132 @@ def test_watch_distinguishes_query_round_trips_from_stuck_transactions(monkeypat
     assert watch.session_metrics(cur, {})["idle_tx_confirmed"] == 0
     assert pauses == [.1, .1]
     assert sum(call.args == ("SELECT pg_stat_clear_snapshot()",) for call in cur.execute.call_args_list) == 2
+
+
+class _ScriptedCursor:
+    """Answers each statement from the longest matching prefix and records what was asked."""
+
+    def __init__(self, answers):
+        self.answers = sorted(answers.items(), key=lambda item: -len(item[0]))
+        self.seen = []
+        self.rows = []
+        self.description = None
+
+    def execute(self, sql, params=None):
+        text = " ".join(str(sql).split())
+        self.seen.append(text)
+        for prefix, reply in self.answers:
+            if text.startswith(prefix):
+                if isinstance(reply, Exception):
+                    raise reply
+                self.description, self.rows = reply if isinstance(reply, tuple) else (None, reply)
+                return
+        raise AssertionError("unexpected statement: " + text)
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return list(self.rows)
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+def _slim_answers(counts=None, dangling=(0,) * 6, runtime=True):
+    from da2.ops.restore_probe import SLIM
+
+    answers = {"SELECT to_regclass('da2_endpoint.business_grant')":
+               [("da2_endpoint.business_grant" if runtime else None,)],
+               "SELECT (SELECT count(*) FROM da2_slim.chart c": [tuple(dangling)]}
+    for name in SLIM:
+        answers[f"SELECT count(*) FROM da2_slim.{name}"] = [((counts or {}).get(name, 7),)]
+    return answers
+
+
+def test_restore_reads_the_six_slim_tables_and_their_references(capsys):
+    from da2.ops.restore_probe import SLIM, verify_slim
+
+    cur = _ScriptedCursor(_slim_answers())
+    verify_slim(cur)
+    assert [text for text in cur.seen if text.startswith("SELECT count(*) FROM da2_slim.")] == [
+        f"SELECT count(*) FROM da2_slim.{name}" for name in SLIM]
+    assert json.loads(capsys.readouterr().out.split("restored slim tables ", 1)[1]) == dict.fromkeys(SLIM, 7)
+
+    for name in SLIM:
+        # A restored table without rows is not a usable copy of a running system.
+        with pytest.raises(RuntimeError):
+            verify_slim(_ScriptedCursor(_slim_answers(counts={name: 0})))
+    for position in range(6):
+        dangling = [0] * 6
+        dangling[position] = 1
+        with pytest.raises(RuntimeError):
+            verify_slim(_ScriptedCursor(_slim_answers(dangling=dangling)))
+
+    # A cluster that never held the runtime has no slim tables to read.
+    empty = _ScriptedCursor(_slim_answers(runtime=False))
+    verify_slim(empty)
+    assert len(empty.seen) == 1
+
+
+def test_restore_skips_only_the_import_whose_documents_were_retired(monkeypatch, capsys):
+    import types
+
+    import psycopg2
+
+    from da2.engine import fingerprint
+    from da2.ops import restore_probe
+
+    source = {name: {"fields": ["id", "value"], "domain": domain} for name, domain in (
+        ("web_song_locks", "score"), ("taiko_source_lifecycle", "score"), ("web_user_accounts", "identity"))}
+    for name, values in (
+        ("da2_identity", {}),
+        ("da2_identity.delta", {"EXTENSIONS": [], "SOURCE": source}),
+        ("da2_identity.core_delta", {"GROUPS": {"score": ["web_song_locks", "taiko_source_lifecycle"],
+                                                "identity": ["web_user_accounts"]}}),
+        ("da2_identity.native_delta", {"TABLES": {}, "fields": None, "readback": None}),
+    ):
+        module = types.ModuleType(name)
+        module.__dict__.update(values)
+        monkeypatch.setitem(sys.modules, name, module)
+
+    columns = [types.SimpleNamespace(name=name) for name in ("run_id", "partition_key", "id", "value")]
+    node = ("doc", "", "text", "kept", None, None)
+    plain = fingerprint({"web_song_locks": [(1, "a")], "document_node": []})
+    documented = fingerprint({"web_user_accounts": [(2, "doc")], "document_node": [node]})
+
+    def answers(**changes):
+        return {
+            "SELECT run_id,partition_key,expected_count,expected_hash FROM score.partition": [
+                ("run", "core/web_song_locks/00000000", *plain),
+                # Whatever was recorded for this import can no longer be reproduced.
+                ("run", "core/taiko_source_lifecycle/00000000", 999, "0" * 64)],
+            "SELECT run_id,partition_key,expected_count,expected_hash FROM identity.partition": [
+                ("run", "core/web_user_accounts/00000000", *documented)],
+            "SELECT * FROM score.web_song_locks": (columns, [("run", "core/web_song_locks/00000000", 1, "a")]),
+            "SELECT * FROM identity.web_user_accounts": (
+                columns, [("run", "core/web_user_accounts/00000000", 2, "doc")]),
+            "SELECT * FROM identity.document_node": [("run", "core/web_user_accounts/00000000", *node)],
+            "SELECT run_id,expected_count,expected_hash FROM principal.partition": [],
+            **changes,
+        }
+
+    cur = _ScriptedCursor(answers())
+    restore_probe.verify_viewer(cur)
+    asked = " | ".join(cur.seen)
+    assert "score.document_node" not in asked and "score.taiko_source_lifecycle" not in asked
+    assert "identity.document_node" in asked
+    out = capsys.readouterr().out
+    assert "restored document nodes 1 imports with retired documents 1" in out
+    assert "restored verified Viewer batches 2 rows 2" in out
+
+    # The imports that are still compared must still match.
+    with pytest.raises(RuntimeError, match="score.web_song_locks"):
+        restore_probe.verify_viewer(_ScriptedCursor(answers(**{
+            "SELECT * FROM score.web_song_locks": (columns, [("run", "core/web_song_locks/00000000", 1, "b")])})))
+    # Documents missing anywhere else are a failed restore, not a retirement.
+    with pytest.raises(psycopg2.errors.UndefinedTable):
+        restore_probe.verify_viewer(_ScriptedCursor(answers(**{
+            "SELECT * FROM identity.document_node": psycopg2.errors.UndefinedTable("identity.document_node")})))
+    with pytest.raises(RuntimeError, match="identity.web_user_accounts"):
+        restore_probe.verify_viewer(_ScriptedCursor(answers(**{"SELECT * FROM identity.document_node": []})))
