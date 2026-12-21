@@ -2,8 +2,10 @@
 
 Every row is a practice scenario worth the same small gain, so the order compares
 ease alone. The limits come from the player's own results and are not success
-probabilities. The production ranking in overall_rating_recommendation is the
-unchanged control and is never called or modified here.
+probabilities. When fewer than FILL_TO charts stay within the six-dimension
+reach, the ones that pass it by the least fill the list. The production ranking
+in overall_rating_recommendation is the unchanged control and is never called
+or modified here.
 """
 from dataclasses import dataclass, field
 from math import ceil, floor
@@ -21,21 +23,23 @@ ERROR_SHARE = .5      # and removes at most this share of the remaining errors
 CONSTANT_BAND = .3    # comparable results: main constant within this distance
 COMPARABLE = 5        # comparable results needed before their median counts
 REACH_RANK = 9        # a dimension is within reach up to the ninth-best result
+FILL_TO = 20          # candidates wanted; charts just past that reach fill a shorter list
 
 # Why a chart on offer is left out, in the order the checks run.
 NO_VALID_RESULT = 'no_valid_result'   # played, but no result the V2 rules accept
 NO_GAIN = 'no_gain'                   # even 100% adds less than GAIN
 NO_COMPARABLE = 'no_comparable'       # unplayed, too few results near its constant
 ACCURACY = 'accuracy'                 # needs more accuracy than shown ability
-DIMENSION = 'dimension'               # one of the six demands is beyond reach
+DIMENSION = 'dimension'               # one of the six demands is beyond reach, and not needed as fill
 
 
 @dataclass(frozen=True)
 class EaseResult:
     rows: list[dict]
     current_rating: float
-    eligible: int = 0
+    eligible: int = 0     # candidates before the count cut, fill included
     excluded: dict = field(default_factory=dict)
+    filled: int = 0       # of those, the ones past the six-dimension reach
 
 
 def ability_accuracy(best, comparable):
@@ -88,7 +92,7 @@ def recommend(records, songs, available, defaults, profile, full_score_refs, lim
              for r in results if r.level in (4, 5)]
 
     excluded = dict.fromkeys((NO_VALID_RESULT, NO_GAIN, NO_COMPARABLE, ACCURACY, DIMENSION), 0)
-    offered, rows = set(), []
+    offered, rows, beyond = set(), [], []
     for key in sorted(available, key=lambda k: (identity(k), k[0] != defaults.get(k[0], k[0]), k)):
         family = identity(key)
         chart = songs.get(key)
@@ -146,21 +150,26 @@ def recommend(records, songs, available, defaults, profile, full_score_refs, lim
                 low = middle + 1
         required = low / full
         target = scenario(low)
-        margins = {name: 1 - getattr(target, V2_COL_TO_ATTR[name]) / reach[name] if reach[name] > 0 else -1.
+        # Floored at -1: a demand twice the reach or more is equally far, and a
+        # reach near zero must not turn the margin into an arbitrary number.
+        margins = {name: max(-1., 1 - getattr(target, V2_COL_TO_ATTR[name]) / reach[name]) if reach[name] > 0 else -1.
                    for name in V2_DIM_COLUMNS}
         tightest = min(margins, key=margins.get)
-        if margins[tightest] < 0:
-            excluded[DIMENSION] += 1
-            continue
         accuracy_ease = 1 - (1 - ability) / (1 - required) if required < 1 else 0.
         dimension_ease = fmean(margins.values())
-        rows.append(dict(
+        (rows if margins[tightest] >= 0 else beyond).append(dict(
             song_id=key[0], level=key[1], title=chart.title, is_unplayed=prior is None,
             accuracy=prior.accuracy if prior is not None else None,
             target_accuracy=required, ability_accuracy=ability,
             current_rating=baseline, rating_gain=gain(low),
             accuracy_ease=accuracy_ease, dimension_ease=dimension_ease,
             ease=(accuracy_ease + dimension_ease) / 2,
-            tightest_dimension=tightest, tightest_margin=margins[tightest]))
+            tightest_dimension=tightest, tightest_margin=margins[tightest],
+            within_reach=margins[tightest] >= 0))
     rows.sort(key=lambda r: (-r['ease'], r['song_id'], r['level']))
-    return EaseResult(rows[:limit], baseline, len(rows), excluded)
+    # Too few within reach: add the charts whose worst dimension passes it by the least.
+    beyond.sort(key=lambda r: (-r['tightest_margin'], -r['ease'], r['song_id'], r['level']))
+    fill = beyond[:max(0, FILL_TO - len(rows))]
+    excluded[DIMENSION] = len(beyond) - len(fill)
+    rows += fill
+    return EaseResult(rows[:limit], baseline, len(rows), excluded, len(fill))

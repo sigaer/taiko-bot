@@ -42,7 +42,7 @@ class Fixture(unittest.TestCase):
         self.add(22, 9.0, .955)               # just below the list
         self.add(25, 9.5, .996)               # only a near-perfect run would add Rating
         self.add(26, 9.6)                     # unplayed, with comparable results
-        self.add(27, 9.6, .93, stamina=14.)   # as 21, but beyond the stamina shown
+        self.add(27, 9.6, .93, stamina=18.)   # as 21, but far beyond the stamina shown
         self.add(28, 11.)                     # unplayed, nothing comparable
         self.add(29, 9.5, .70)                # played below the V2 floor
         self.add(30, 6., .96)                 # cannot reach the list at all
@@ -85,10 +85,11 @@ class EasePilotTests(Fixture):
             self.assertGreaterEqual(row['rating_gain'], ease_v2.GAIN)
             self.assertLess(gain(row, row['target_accuracy'] - 1 / 2000), ease_v2.GAIN)
             self.assertGreater(row['target_accuracy'], row['accuracy'] or 0)
-            self.assertLessEqual(row['target_accuracy'], row['ability_accuracy'])
-            self.assertGreaterEqual(row['tightest_margin'], 0)
+            self.assertLessEqual(row['target_accuracy'], row['ability_accuracy'] + 1e-9)
+            self.assertEqual(row['within_reach'], row['tightest_margin'] >= 0)
             target = scenario(row, row['target_accuracy'])
-            margins = {name: 1 - getattr(target, V2_COL_TO_ATTR[name]) / reach[name] for name in V2_DIM_COLUMNS}
+            margins = {name: max(-1, 1 - getattr(target, V2_COL_TO_ATTR[name]) / reach[name])
+                       for name in V2_DIM_COLUMNS}
             self.assertAlmostEqual(row['tightest_margin'], min(margins.values()))
             self.assertAlmostEqual(row['dimension_ease'], sum(margins.values()) / 6)
         self.assertEqual(before, (self.records, self.songs, self.available))
@@ -96,11 +97,13 @@ class EasePilotTests(Fixture):
     def test_goals_beyond_shown_ability_are_left_out_not_demoted(self):
         result = self.run_pilot()
         chosen = {row['song_id'] for row in result.rows}
-        self.assertEqual(chosen, set(range(1, 12)) | {21, 22, 26})
-        self.assertEqual(result.eligible, len(result.rows))
+        self.assertEqual({row['song_id'] for row in result.rows if row['within_reach']},
+                         set(range(1, 12)) | {21, 22, 26})
+        self.assertEqual(chosen, set(range(1, 18)) | {21, 22, 26})   # 12-17 fill the list to 20
+        self.assertEqual((result.eligible, result.filled), (20, 6))
         self.assertEqual(result.excluded, {
             ease_v2.ACCURACY: 4,         # 18, 19, 20 and 25
-            ease_v2.DIMENSION: 7,        # 27, and 12-17: any gain there passes the ninth best
+            ease_v2.DIMENSION: 1,        # 27, furthest past the ninth best and not needed as fill
             ease_v2.NO_COMPARABLE: 1,    # 28
             ease_v2.NO_VALID_RESULT: 1,  # 29
             ease_v2.NO_GAIN: 1})         # 30
@@ -111,10 +114,42 @@ class EasePilotTests(Fixture):
 
     def test_one_dimension_out_of_reach_is_enough(self):
         self.assertNotIn(27, {row['song_id'] for row in self.run_pilot().rows})
-        self.songs[27, 4] = replace(self.songs[27, 4], stamina=9.5)
+        self.songs[27, 4] = replace(self.songs[27, 4], stamina=9.6)
         rows = {row['song_id']: row for row in self.run_pilot().rows}
-        self.assertIn(27, rows)
+        self.assertTrue(rows[27]['within_reach'])
         self.assertEqual(rows[27]['target_accuracy'], rows[21]['target_accuracy'])
+
+    def test_a_short_list_is_filled_with_the_charts_least_beyond_reach(self):
+        result = self.run_pilot()
+        within = [row for row in result.rows if row['within_reach']]
+        fill = [row for row in result.rows if not row['within_reach']]
+        # Everything within reach comes first; the fill follows, least overshoot first.
+        self.assertEqual(result.rows, within + fill)
+        self.assertEqual(within, sorted(within, key=lambda r: (-r['ease'], r['song_id'], r['level'])))
+        self.assertEqual(len(within) + len(fill), ease_v2.FILL_TO)
+        margins = [row['tightest_margin'] for row in fill]
+        self.assertEqual(margins, sorted(margins, reverse=True))
+        self.assertTrue(all(margin < 0 for margin in margins))
+        # 27 passes its reach by more than any of them and is the one left out.
+        with patch.object(ease_v2, 'FILL_TO', 50):
+            everything = self.run_pilot()
+        self.assertEqual(everything.rows[:20], result.rows)
+        self.assertEqual([row['song_id'] for row in everything.rows[20:]], [27])
+        self.assertEqual(everything.excluded[ease_v2.DIMENSION], 0)
+        # Enough within reach: nothing beyond it is added.
+        for wanted, filled in ((14, 0), (5, 0), (16, 2)):
+            with patch.object(ease_v2, 'FILL_TO', wanted):
+                partial = self.run_pilot()
+            self.assertEqual(partial.filled, filled)
+            self.assertEqual(partial.rows, result.rows[:14 + filled])
+            self.assertEqual(partial.excluded[ease_v2.DIMENSION], 7 - filled)
+
+    def test_a_margin_far_past_reach_is_floored(self):
+        self.songs[27, 4] = replace(self.songs[27, 4], stamina=40.)
+        with patch.object(ease_v2, 'FILL_TO', 50):
+            row = self.run_pilot().rows[-1]
+        self.assertEqual((row['song_id'], row['tightest_dimension'], row['tightest_margin']), (27, '体力', -1.))
+        self.assertGreater(row['dimension_ease'], -1)
 
     def test_ability_is_a_stretched_best_or_the_median_of_comparable_results(self):
         ability = ease_v2.ability_accuracy
@@ -133,7 +168,8 @@ class EasePilotTests(Fixture):
 
     def test_order_is_ease_alone_and_count_only_truncates(self):
         result = self.run_pilot()
-        self.assertEqual(result.rows, sorted(result.rows, key=lambda r: (-r['ease'], r['song_id'], r['level'])))
+        within = [row for row in result.rows if row['within_reach']]
+        self.assertEqual(within, sorted(within, key=lambda r: (-r['ease'], r['song_id'], r['level'])))
         for row in result.rows:
             self.assertAlmostEqual(row['ease'], (row['accuracy_ease'] + row['dimension_ease']) / 2)
             self.assertAlmostEqual(row['accuracy_ease'],
@@ -200,9 +236,9 @@ class EasePilotBotTests(Fixture):
         self.assertIn(f"Song {first['song_id']}（鬼 9★，ID {first['song_id']}）", lines[2])
         self.assertIn(f"精度 96.00% → {first['target_accuracy'] * 100:.2f}%", lines[3])
         self.assertIn('原 v2 第 ', text)
-        self.assertIn('共 14 首符合，显示 4 首', text)
+        self.assertIn('共 20 首候选，显示 4 首', text)
         self.assertIn('所需精度超出已有实绩 4', text)
-        self.assertIn('六维要求超出已有实绩 7', text)
+        self.assertIn('六维要求超出已有实绩 1', text)
         self.assertEqual(lines[-1], '目标只供练习参考，不是成功率估计。')
         self.assertIn('暂时没有', empty)
 
@@ -213,6 +249,12 @@ class EasePilotBotTests(Fixture):
         self.assertIn('Song 26（鬼，ID 26）', text)
         self.assertIn('精度 未游玩 → ', text)
         self.assertIn('原 v2 未入选', text)
+        # A fill row is listed like any other, with its real margin and no marker.
+        row = next(row for row in result.rows if not row['within_reach'])
+        lines = ease_v2_bot.render(replace(result, rows=[row]), [], {}).splitlines()
+        self.assertEqual(lines[2], f"1. Song {row['song_id']}（鬼，ID {row['song_id']}）")
+        self.assertRegex(lines[3], r'（最紧 \S+ -\d+%）')
+        self.assertEqual(ease_v2_bot._share(-.004), '0%')
 
     def test_parse(self):
         self.assertEqual(ease_v2_bot.parse('试点 v2'), 10)

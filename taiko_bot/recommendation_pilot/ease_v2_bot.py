@@ -47,6 +47,10 @@ def _percent(value):
     return f'{value * 100:.2f}%'
 
 
+def _share(value):
+    return f'{round(value * 100) + 0}%'  # + 0: never "-0%"
+
+
 def render(result, control_rows, stars):
     lines = ['推荐试点 v2 · 最容易提分（候选对照，原推荐不变）']
     if not result.rows:
@@ -65,11 +69,11 @@ def render(result, control_rows, stars):
         current = '未游玩' if row['is_unplayed'] else _percent(row['accuracy'])
         lines.append(f"{number}. {_safe_title(row['title'])}（{course}，ID {row['song_id']}）")
         lines.append(f"   精度 {current} → {_percent(row['target_accuracy'])}"
-                     f"｜余量：精度 {row['accuracy_ease'] * 100:.0f}%，六维 {row['dimension_ease'] * 100:.0f}%"
-                     f"（最紧 {row['tightest_dimension']} {row['tightest_margin'] * 100:.0f}%）"
+                     f"｜余量：精度 {_share(row['accuracy_ease'])}，六维 {_share(row['dimension_ease'])}"
+                     f"（最紧 {row['tightest_dimension']} {_share(row['tightest_margin'])}）"
                      f"｜原 v2 {'第 %d 位' % place if place else '未入选'}")
     if result.rows:
-        lines.append(f'共 {result.eligible} 首符合，显示 {len(result.rows)} 首，'
+        lines.append(f'共 {result.eligible} 首候选，显示 {len(result.rows)} 首，'
                      f'其中 {shared} 首也在原 v2 前 {len(control_rows)}。')
     left_out = [f'{label} {result.excluded[reason]}' for reason, label in REASONS if result.excluded.get(reason)]
     if left_out:
