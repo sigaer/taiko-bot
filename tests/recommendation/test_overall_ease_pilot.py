@@ -151,6 +151,27 @@ class EasePilotTests(Fixture):
         self.assertEqual((row['song_id'], row['tightest_dimension'], row['tightest_margin']), (27, '体力', -1.))
         self.assertGreater(row['dimension_ease'], -1)
 
+    def test_hard_charts_are_candidates_and_comparable_results(self):
+        # An unplayed Hard chart with the constants of 26 is the same goal as 26.
+        self.songs[40, 3] = replace(self.songs[26, 4], song_id=40, level=3, title='Song 40')
+        self.available.add((40, 3))
+        rows = {(row['song_id'], row['level']): row for row in self.run_pilot().rows}
+        self.assertTrue(rows[40, 3]['is_unplayed'] and rows[40, 3]['within_reach'])
+        self.assertEqual(rows[40, 3]['target_accuracy'], rows[26, 4]['target_accuracy'])
+        # Easy and Normal are outside the V2 Rating and are never offered.
+        self.songs[41, 2] = replace(self.songs[26, 4], song_id=41, level=2)
+        self.available.add((41, 2))
+        self.assertNotIn(41, {row['song_id'] for row in self.run_pilot().rows})
+        # The control still offers Oni and Ura only.
+        offered = control.recommend(self.records, self.songs, self.available, {}, PROFILE, REFS, 50).rows
+        self.assertEqual({row['level'] for row in offered}, {4})
+        # Hard results count as comparable: 28 has none near its constant until five are added.
+        self.assertEqual(self.run_pilot().excluded[ease_v2.NO_COMPARABLE], 1)
+        for song_id in range(50, 55):
+            self.songs[song_id, 3] = replace(chart(song_id, 11.), level=3)
+            self.records.append({**record(song_id, .76), 'level': 3})
+        self.assertEqual(self.run_pilot().excluded[ease_v2.NO_COMPARABLE], 0)
+
     def test_ability_is_a_stretched_best_or_the_median_of_comparable_results(self):
         ability = ease_v2.ability_accuracy
         self.assertAlmostEqual(ability(.90, []), .92)
@@ -241,6 +262,28 @@ class EasePilotBotTests(Fixture):
         self.assertIn('六维要求超出已有实绩 1', text)
         self.assertEqual(lines[-1], '目标只供练习参考，不是成功率估计。')
         self.assertIn('暂时没有', empty)
+
+    def test_hard_charts_of_shelf_songs_are_offered_to_the_pilot_only(self):
+        shelf = SimpleNamespace(charts={(1, 4), (2, 4), (2, 5)},
+                                songs={1: {'level_3': 5, 'level_4': 8}, 2: {'level_3': '-', 'level_4': 9},
+                                       3: {'level_4': 7}})
+        self.assertEqual(ease_v2_bot.offered(shelf), {(1, 3), (1, 4), (2, 4), (2, 5)})
+        self.assertEqual(shelf.charts, {(1, 4), (2, 4), (2, 5)})
+        self.songs[26, 3] = replace(self.songs[26, 4], level=3)
+
+        def inputs():
+            songs, regional, defaults, refs = self.inputs()
+            regional.songs[26]['level_3'] = 7
+            return songs, regional, defaults, refs
+
+        with patch.dict(os.environ, {'TAIKO_V2_EASE_PILOT': '1'}), \
+                patch.object(ease_v2_bot, 'center_inputs', side_effect=inputs), \
+                patch.object(control, 'recommend', wraps=control.recommend) as original:
+            text = ease_v2_bot.handle('试点 v2 20', current={'songs': self.records}, verify=lambda: None)
+        self.assertIn('Song 26（松 7★，ID 26）', text)
+        self.assertIn('Song 26（鬼 9★，ID 26）', text)
+        self.assertEqual(original.call_args.args[2], self.available)   # the shelf list as it was
+        self.assertNotIn((26, 3), self.available)
 
     def test_unplayed_goal_and_absence_from_the_control_are_stated(self):
         result = self.run_pilot()

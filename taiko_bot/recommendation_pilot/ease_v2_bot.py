@@ -13,7 +13,7 @@ from .bot import _safe_title
 
 USAGE = '用法：推荐歌曲 试点 v2 [数量]，数量为 1～20，默认 10。'
 DISABLED = 'V2 试点尚未启用；原推荐命令仍可使用。'
-COURSES = {4: '鬼', 5: '里'}
+COURSES = {3: '松', 4: '鬼', 5: '里'}
 REASONS = ((ease_v2.NO_GAIN, '打满也不到 +0.01'), (ease_v2.ACCURACY, '所需精度超出已有实绩'),
            (ease_v2.DIMENSION, '六维要求超出已有实绩'), (ease_v2.NO_COMPARABLE, '未游玩且同定数实绩不足'),
            (ease_v2.NO_VALID_RESULT, '打过但没有有效成绩'))
@@ -41,6 +41,15 @@ def center_inputs():
     regional = read_catalog(SONG_DATA_PATH, 'cn')
     refs = _calc_full_score_refs_for_snapshot(snapshot.revision, tuple(snapshot.song_map.values()))
     return snapshot.song_map, regional, defaults, refs
+
+
+def offered(regional):
+    """The pilot's candidates: the CN shelf's Oni and Ura charts, and the Hard chart of each of its songs.
+
+    The shelf list itself stays Oni and Ura, as the control and the progress commands read it.
+    """
+    return set(regional.charts) | {(song_id, 3) for song_id, song in regional.songs.items()
+                                   if song.get('level_3') not in (None, '-')}
 
 
 def _percent(value):
@@ -91,9 +100,9 @@ def handle(tail, *, current, verify):
         return str(error)
     songs, regional, defaults, refs = center_inputs()
     records = current.get('songs', [])
-    arguments = (records, songs, regional.charts, defaults, 'v2-center-20261010', refs)
-    result = ease_v2.recommend(*arguments, limit)
-    control_rows = control.recommend(*arguments, 20).rows
+    rules = (defaults, 'v2-center-20261010', refs)
+    result = ease_v2.recommend(records, songs, offered(regional), *rules, limit)
+    control_rows = control.recommend(records, songs, regional.charts, *rules, 20).rows
     stars = {(row['song_id'], row['level']): regional.songs.get(row['song_id'], {}).get(f"level_{row['level']}")
              for row in result.rows}
     verify()

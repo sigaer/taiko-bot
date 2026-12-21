@@ -23,6 +23,7 @@ ERROR_SHARE = .5      # and removes at most this share of the remaining errors
 CONSTANT_BAND = .3    # comparable results: main constant within this distance
 COMPARABLE = 5        # comparable results needed before their median counts
 REACH_RANK = 9        # a dimension is within reach up to the ninth-best result
+LEVELS = (3, 4, 5)    # Hard, Oni and Ura: every course the V2 Rating counts
 FILL_TO = 20          # candidates wanted; charts just past that reach fill a shorter list
 
 # Why a chart on offer is left out, in the order the checks run.
@@ -89,14 +90,14 @@ def recommend(records, songs, available, defaults, profile, full_score_refs, lim
         values = sorted((getattr(r, V2_COL_TO_ATTR[name]) for r in results), reverse=True)
         reach[name] = values[min(REACH_RANK, len(values)) - 1]
     shown = [(songs[r.song_id, r.level].main_constant, r.accuracy, identity((r.song_id, r.level)))
-             for r in results if r.level in (4, 5)]
+             for r in results if r.level in LEVELS]
 
     excluded = dict.fromkeys((NO_VALID_RESULT, NO_GAIN, NO_COMPARABLE, ACCURACY, DIMENSION), 0)
     offered, rows, beyond = set(), [], []
     for key in sorted(available, key=lambda k: (identity(k), k[0] != defaults.get(k[0], k[0]), k)):
         family = identity(key)
         chart = songs.get(key)
-        if key[1] not in (4, 5) or chart is None or chart.total_notes <= 0 or family in offered:
+        if key[1] not in LEVELS or chart is None or chart.total_notes <= 0 or family in offered:
             continue
         offered.add(family)
         prior = actual.get(family)
