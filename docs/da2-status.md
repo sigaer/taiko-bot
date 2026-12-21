@@ -1,3 +1,39 @@
+# 2026-12-21 · Bot 0.48.14：开启 V2「最容易提分」试点指令
+
+生产 Bot **0.48.14**（制品 `bot-0.48.14-ef90b7cc47`，SHA-256
+`ef90b7cc4712331a52c48df1c53e6238b99f9d2d866f00174c65598f63d13140`，09:31 发布）/ Viewer 1.28.40。
+
+**内容。** 新指令 `推荐歌曲 试点 v2 [数量]`（中心 Bot，文字回复），规则见
+[recommendation-v2-ease-pilot.md](recommendation-v2-ease-pilot.md)。`bot-business.conf` 增加
+`TAIKO_V2_EASE_PILOT=1`。与 0.48.13 制品相比只有三个文件不同：`recommendation_pilot/host.py`（改）、
+`ease_v2.py`、`ease_v2_bot.py`（新）；`overall_rating_recommendation.py` 逐字节相同，`推荐歌曲 v2`
+不变。用户 12-21 确认上线。
+
+**上线前。** 在服务器上对发版提交 `873d9b7` 的导出副本运行：`test_overall_rating.py unit` 27 项、
+`center`、`client`，`run_qa.py --bot-only` 17 项，`tests/da2/test_live_publisher.py` 8 项，全部通过。
+随后用新制品在 Bot 同款沙箱里对 40 名真实玩家只读试跑试点指令：40／40 正常回复，M0 结果前后一致
+40／40，单次中位 0.29 秒、最大 0.63 秒（详见试点文档）。
+
+**上线后。** `deploy_taiko.sh 0.48.14 0` 用时 22 秒。Bot 进程环境里有 `TAIKO_V2_EASE_PILOT=1`，
+Bot 与九个读取／计算／定时单元都挂载新制品，`bot`／`worker`／`timer`／`sync` 自重启起没有
+warning 及以上日志。没有验证：经 QQ 网关真实发送这条指令。
+
+**关闭方法。** 删掉 `bot-business.conf` 里那一行并发新版本；或回滚到 0.48.13。
+
+**构建时发现的问题（已修复）。** 12-20 22:35 做推荐逻辑的只读分析时，用 root 且未加 `-B` 直接从
+`/opt/taiko-da2/bot-0.48.13-aa7c58ee9e/bot` 导入模块，在制品目录里留下 13 个 `.pyc`（6 个
+`__pycache__`）。运行不受影响，但制品摘要变成 `5b7e22af…`，与 `release.json` 不符：
+`build_artifact.py` 拒绝以它为基础构建，重新发布或回滚到 0.48.13 也会校验失败。12-21 09:28 删除这 13
+个文件后摘要恢复为 `aa7c58ee…`。以后从制品目录导入代码一律加 `-B`（或 `sys.dont_write_bytecode`），
+用完核对 `find <制品> -name __pycache__` 为空。
+
+**顺带看到、与本次发布无关、未处理。**
+
+- `taiko-da2-watch.service` 间歇性以状态 2 退出（12-18、12-19 两天 1,754 次，12-20 起 966 次，发布前的
+  09:12、09:14、09:20、09:30 都有）。失败与成功两次运行的差别是 `idle_tx_confirmed` 为 1。
+- 27 个 `taiko-da2-read@…`／`taiko-da2-compute@…` 瞬时单元停在 failed 状态（12-18 与 12-20），
+  compute 的报错是 `LockNotAvailable`（`viewer_read.py`）。数量在发布前后相同。
+
 # 2026-12-20 · OurTaiko 交接包重做：单个迁移文件与 DBML
 
 工具与文档变更，不涉及线上服务，生产仍是 Bot 0.48.13 / Viewer 1.28.40。
