@@ -4,6 +4,7 @@ from dataclasses import replace
 from io import BytesIO
 import os
 from pathlib import Path
+import re
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -380,13 +381,10 @@ class EaseDefaultTests(Fixture):
         first = ease_v2_render.display_row(shown[0], index=0, count=3)
         self.assertEqual(first['current_accuracy'], '96.00%')
         self.assertEqual(first['target_accuracy'], f"{played['target_accuracy'] * 100:.2f}%")
-        self.assertRegex(first['margin'], r'^\S+ \+\d+%$')
+        self.assertEqual(set(first), {'current_accuracy', 'target_accuracy', 'recommendation_index'})
         self.assertEqual([ease_v2_render.display_row(shown[i], index=i, count=3)['recommendation_index']
                           for i in range(3)], ['100.0', '50.0', '0.0'])
         self.assertEqual(ease_v2_render.display_row(shown[1], index=1, count=3)['current_accuracy'], '未游玩')
-        self.assertRegex(ease_v2_render.display_row(shown[2], index=2, count=3)['margin'], r'^\S+ -\d+%$')
-        self.assertEqual(ease_v2_render.display_row(dict(beyond, tightest_margin=-.004), index=0, count=1)['margin'][-3:],
-                         '+0%')
         self.assertTrue(issubclass(ease_v2_render.EaseRatingRenderer, OverallRatingRenderer))
         self.assertNotIn('_render', ease_v2_render.EaseRatingRenderer.__dict__)
         self.assertEqual(sum(width for _, width in ease_v2_render.EaseRatingRenderer._columns(None)), 1608)
@@ -420,9 +418,12 @@ class EaseDefaultTests(Fixture):
                 self.assertEqual(image.width, 1656)
                 colors = set(image.getdata())
                 self.assertTrue({(40, 160, 60), (200, 40, 120)} <= colors)   # Hard and Oni icons
-        for text in ('当前精度', '目标精度', '六维余量', '推荐指数', '96.00%', first['target_accuracy'],
-                     first['margin'], '未游玩', '100.0', '0.0', '7'):
+        for text in ('当前精度', '目标精度', '推荐指数', '96.00%', first['target_accuracy'],
+                     '未游玩', '100.0', '0.0', '7'):
             self.assertIn(text, calls)
+        # The six-dimension margins choose the rows and stay out of the picture.
+        self.assertFalse([text for text in calls if '六维' in text or '余量' in text
+                          or re.fullmatch(r'\S+ [+-]\d+%', text)])
         self.assertTrue(any(text.endswith('…') for text in calls))
         if os.environ.get('QA_EVIDENCE_DIR'):
             (Path(os.environ['QA_EVIDENCE_DIR']) / 'overall-ease-synthetic.png').write_bytes(png)
