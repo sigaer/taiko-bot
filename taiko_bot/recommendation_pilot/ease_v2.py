@@ -20,7 +20,7 @@ STRETCH = .02         # a goal is at most this far above the personal best
 ERROR_SHARE = .5      # and removes at most this share of the remaining errors
 CONSTANT_BAND = .3    # comparable results: main constant within this distance
 COMPARABLE = 5        # comparable results needed before their median counts
-REACH_RANK = 3        # a dimension is within reach up to the third-best result
+REACH_RANK = 9        # a dimension is within reach up to the ninth-best result
 
 # Why a chart on offer is left out, in the order the checks run.
 NO_VALID_RESULT = 'no_valid_result'   # played, but no result the V2 rules accept

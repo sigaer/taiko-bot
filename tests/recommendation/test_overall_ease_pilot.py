@@ -7,7 +7,9 @@ import unittest
 from unittest.mock import patch
 
 from sakura_taiko_core.models.calculation import FullScoreRef, V2SongData
-from sakura_taiko_core.rating.v2 import _calculate_v2_from_chart, aggregate_topN_value_v2
+from sakura_taiko_core.rating.v2 import (
+    V2_COL_TO_ATTR, V2_DIM_COLUMNS, _calculate_v2_from_chart, aggregate_topN_value_v2,
+)
 from sakura_taiko_core.score.v2 import compute_all_v2_from_userdata_records
 from taiko_bot import overall_rating_recommendation as control
 from taiko_bot.recommendation_pilot import ease_v2, ease_v2_bot, host
@@ -29,17 +31,17 @@ def record(song_id, accuracy):
 
 class Fixture(unittest.TestCase):
     def setUp(self):
-        # 1-17: the bulk of the Top20 at 96%. 18-20: three strong results that
-        # set the player's reach in every dimension.
-        self.songs = {(i, 4): chart(i, 9 + .05 * i) for i in range(1, 18)}
-        self.records = [record(i, .96) for i in range(1, 18)]
-        for i in (18, 19, 20):
+        # 1-11: the bulk of the Top20 at 96%. 12-20: nine strong results; the
+        # weakest of them sets the player's reach in every dimension.
+        self.songs = {(i, 4): chart(i, 9 + .05 * i) for i in range(1, 12)}
+        self.records = [record(i, .96) for i in range(1, 12)]
+        for i in range(12, 21):
             self.songs[i, 4] = chart(i, 9 + .05 * i, **dict.fromkeys(DEMANDS, 12.))
             self.records.append(record(i, .985))
         self.add(21, 9.6, .93)                # weak old best on a chart of a familiar constant
         self.add(22, 9.0, .955)               # just below the list
         self.add(25, 9.5, .996)               # only a near-perfect run would add Rating
-        self.add(26, 9.85)                    # unplayed, with comparable results
+        self.add(26, 9.6)                     # unplayed, with comparable results
         self.add(27, 9.6, .93, stamina=14.)   # as 21, but beyond the stamina shown
         self.add(28, 11.)                     # unplayed, nothing comparable
         self.add(29, 9.5, .70)                # played below the V2 floor
@@ -64,10 +66,18 @@ class EasePilotTests(Fixture):
         aggregate = lambda rows: aggregate_topN_value_v2(rows, 'AI_rating', 20, full_score_refs=REFS)
         self.assertEqual(result.current_rating, aggregate(base))
 
+        def scenario(row, accuracy):
+            return _calculate_v2_from_chart(self.songs[row['song_id'], 4], accuracy_per=accuracy,
+                                            bad_per=0, profile=PROFILE)
+
         def gain(row, accuracy):
-            target = _calculate_v2_from_chart(self.songs[row['song_id'], 4], accuracy_per=accuracy,
-                                              bad_per=0, profile=PROFILE)
-            return aggregate([r for r in base if r.song_id != row['song_id']] + [target]) - result.current_rating
+            return (aggregate([r for r in base if r.song_id != row['song_id']] + [scenario(row, accuracy)])
+                    - result.current_rating)
+
+        # Reach in a dimension is the player's ninth-best result in it.
+        self.assertEqual(ease_v2.REACH_RANK, 9)
+        reach = {name: sorted((getattr(r, V2_COL_TO_ATTR[name]) for r in base), reverse=True)[8]
+                 for name in V2_DIM_COLUMNS}
 
         self.assertTrue(result.rows)
         for row in result.rows:
@@ -77,16 +87,20 @@ class EasePilotTests(Fixture):
             self.assertGreater(row['target_accuracy'], row['accuracy'] or 0)
             self.assertLessEqual(row['target_accuracy'], row['ability_accuracy'])
             self.assertGreaterEqual(row['tightest_margin'], 0)
+            target = scenario(row, row['target_accuracy'])
+            margins = {name: 1 - getattr(target, V2_COL_TO_ATTR[name]) / reach[name] for name in V2_DIM_COLUMNS}
+            self.assertAlmostEqual(row['tightest_margin'], min(margins.values()))
+            self.assertAlmostEqual(row['dimension_ease'], sum(margins.values()) / 6)
         self.assertEqual(before, (self.records, self.songs, self.available))
 
     def test_goals_beyond_shown_ability_are_left_out_not_demoted(self):
         result = self.run_pilot()
         chosen = {row['song_id'] for row in result.rows}
-        self.assertEqual(chosen, set(range(1, 18)) | {21, 22, 26})
+        self.assertEqual(chosen, set(range(1, 12)) | {21, 22, 26})
         self.assertEqual(result.eligible, len(result.rows))
         self.assertEqual(result.excluded, {
             ease_v2.ACCURACY: 4,         # 18, 19, 20 and 25
-            ease_v2.DIMENSION: 1,        # 27
+            ease_v2.DIMENSION: 7,        # 27, and 12-17: any gain there passes the ninth best
             ease_v2.NO_COMPARABLE: 1,    # 28
             ease_v2.NO_VALID_RESULT: 1,  # 29
             ease_v2.NO_GAIN: 1})         # 30
@@ -97,7 +111,7 @@ class EasePilotTests(Fixture):
 
     def test_one_dimension_out_of_reach_is_enough(self):
         self.assertNotIn(27, {row['song_id'] for row in self.run_pilot().rows})
-        self.songs[27, 4] = replace(self.songs[27, 4], stamina=9.6)
+        self.songs[27, 4] = replace(self.songs[27, 4], stamina=9.5)
         rows = {row['song_id']: row for row in self.run_pilot().rows}
         self.assertIn(27, rows)
         self.assertEqual(rows[27]['target_accuracy'], rows[21]['target_accuracy'])
@@ -115,7 +129,7 @@ class EasePilotTests(Fixture):
         self.assertTrue(rows[26]['is_unplayed'])
         self.assertIsNone(rows[26]['accuracy'])
         self.assertEqual(rows[26]['ability_accuracy'], .96)
-        self.assertEqual(rows[21]['ability_accuracy'], .96)  # comparable results outweigh the old 93%
+        self.assertAlmostEqual(rows[21]['ability_accuracy'], .9725)  # comparable results outweigh the old 93%
 
     def test_order_is_ease_alone_and_count_only_truncates(self):
         result = self.run_pilot()
@@ -186,9 +200,9 @@ class EasePilotBotTests(Fixture):
         self.assertIn(f"Song {first['song_id']}（鬼 9★，ID {first['song_id']}）", lines[2])
         self.assertIn(f"精度 96.00% → {first['target_accuracy'] * 100:.2f}%", lines[3])
         self.assertIn('原 v2 第 ', text)
-        self.assertIn('共 20 首符合，显示 4 首', text)
+        self.assertIn('共 14 首符合，显示 4 首', text)
         self.assertIn('所需精度超出已有实绩 4', text)
-        self.assertIn('六维要求超出已有实绩 1', text)
+        self.assertIn('六维要求超出已有实绩 7', text)
         self.assertEqual(lines[-1], '目标只供练习参考，不是成功率估计。')
         self.assertIn('暂时没有', empty)
 
