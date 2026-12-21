@@ -1,5 +1,6 @@
 """Host bindings for the explicit V2 dimension command."""
 from dataclasses import dataclass
+import os
 import re
 
 from sakura_taiko_core.rating.v2 import V2_DIM_COLUMNS
@@ -40,6 +41,21 @@ def parse_v2(tail):
     return DimensionRequest(dimension=parts[1], limit=int(limit))
 
 
+def ease_overall(records, songs, regional, defaults, algorithm, refs, limit):
+    """`推荐歌曲 v2` as the easiest next gains, where TAIKO_V2_OVERALL=ease selects it.
+
+    The earlier ranking in overall_rating_recommendation stays as it is: unset
+    the variable to return to it.
+    """
+    from taiko_bot.overall_rating_recommendation import OverallRatingResult
+    from taiko_bot.recommendation_pilot import ease_v2
+    result = ease_v2.recommend(records, songs, ease_v2.offered(regional), defaults, algorithm, refs, limit)
+    for row in result.rows:
+        row['stars'] = regional.songs[row['song_id']][f"level_{row['level']}"]
+    return OverallRatingResult(result.rows, result.current_rating,
+                               None if result.rows else EmptyReason.NO_MATCH)
+
+
 def recommend(records, request, profile):
     if profile == "center":
         from .center.taikob_v2_data import load_v2_snapshot
@@ -68,6 +84,8 @@ def recommend(records, request, profile):
             refs = full_refs(snapshot.revision, tuple(songs.values()))
         else:
             refs = _calc_full_score_refs_for_snapshot('', tuple(songs.values()), profile=algorithm)
+        if profile == 'center' and os.getenv('TAIKO_V2_OVERALL') == 'ease':
+            return ease_overall(records, songs, regional, defaults, algorithm, refs, request.limit)
         result = overall_recommend(records, songs, available, defaults, algorithm, refs, request.limit)
         for row in result.rows:
             row['stars'] = regional.songs[row['song_id']][f"level_{row['level']}"]

@@ -93,6 +93,9 @@ def render_recommend_image_bytes(
         if overall:
             from taiko_bot.overall_rating_render import OverallRatingRenderer
             renderer = OverallRatingRenderer
+            if recs and 'tightest_margin' in recs[0]:
+                from taiko_bot.recommendation_pilot.ease_v2_render import EaseRatingRenderer
+                renderer = EaseRatingRenderer
         return renderer(context).render()
     finally:
         profile_panel.close()

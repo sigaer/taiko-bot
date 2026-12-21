@@ -43,13 +43,7 @@ def center_inputs():
     return snapshot.song_map, regional, defaults, refs
 
 
-def offered(regional):
-    """The pilot's candidates: the CN shelf's Oni and Ura charts, and the Hard chart of each of its songs.
-
-    The shelf list itself stays Oni and Ura, as the control and the progress commands read it.
-    """
-    return set(regional.charts) | {(song_id, 3) for song_id, song in regional.songs.items()
-                                   if song.get('level_3') not in (None, '-')}
+offered = ease_v2.offered
 
 
 def _percent(value):

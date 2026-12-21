@@ -79,6 +79,20 @@ def smoke(root, profile):
         assert bot.execute_recommendation(prepared).payload.startswith(b'\x89PNG')
         if os.environ.get('QA_EVIDENCE_DIR'):
             (Path(os.environ['QA_EVIDENCE_DIR']) / f'overall-rating-{profile}.png').write_bytes(prepared.image)
+        if profile == 'center':
+            # The server's switch: the same command, as the easiest next gains.
+            uneven = [dict(song_no=i, level=4, good_cnt=99 - (i - 100) % 10, ng_cnt=1) for i in range(100, 125)]
+            player = SimpleNamespace(current={'songs': uneven}, current_failure=None,
+                                     authorized_target=SimpleNamespace(user_id=1))
+            with patch.dict(os.environ, {'TAIKO_V2_OVERALL': 'ease'}):
+                eased = bot.dimension_rec.recommend(uneven, default, profile)
+                assert eased.rows and all('tightest_margin' in r for r in eased.rows)
+                assert all(r['song_id'] not in (125, 126) for r in eased.rows)
+                eased_image = bot.prepare_result(default, player, None)
+                assert bot.execute_recommendation(eased_image).payload.startswith(b'\x89PNG')
+                if os.environ.get('QA_EVIDENCE_DIR'):
+                    (Path(os.environ['QA_EVIDENCE_DIR']) / 'overall-ease-center.png').write_bytes(eased_image.image)
+            assert bot.dimension_rec.recommend(records, default, profile).rows[:6] == growth.rows
         for axis in V2_DIM_COLUMNS:
             request = bot.parse(f'推荐歌曲 v2 {axis} 6')
             rows = bot.dimension_rec.recommend(records, request, profile).rows

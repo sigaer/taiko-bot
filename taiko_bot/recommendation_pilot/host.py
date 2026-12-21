@@ -11,8 +11,13 @@ from .feedback import FeedbackStore
 from .models import run_models
 
 
+def threaded(tail):
+    """Whether this pilot command is the V2 one, whose calculation must not hold the event loop."""
+    return [part.lower() for part in tail.split()[:2]] == ['试点', 'v2']
+
+
 def handle(tail, *, actor, principal, current, profile, verify):
-    if [part.lower() for part in tail.split()[:2]] == ['试点', 'v2']:
+    if threaded(tail):
         # Its own switch: turning this one on does not enable the older pilots.
         from .ease_v2_bot import DISABLED, handle as handle_ease
         return handle_ease(tail, current=current, verify=verify) if profile == 'center' else DISABLED

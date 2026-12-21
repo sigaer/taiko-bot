@@ -1,10 +1,16 @@
 """The V2 ease pilot against a full Core recomputation and the unchanged control."""
 from copy import deepcopy
 from dataclasses import replace
+from io import BytesIO
 import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+
+from PIL import Image, ImageDraw
 
 from sakura_taiko_core.models.calculation import FullScoreRef, V2SongData
 from sakura_taiko_core.rating.v2 import (
@@ -12,7 +18,10 @@ from sakura_taiko_core.rating.v2 import (
 )
 from sakura_taiko_core.score.v2 import compute_all_v2_from_userdata_records
 from taiko_bot import overall_rating_recommendation as control
-from taiko_bot.recommendation_pilot import ease_v2, ease_v2_bot, host
+from taiko_application.score import ScorePresentationContext
+from taiko_bot.overall_rating_render import OverallRatingRenderer
+from taiko_bot.recommendation_pilot import ease_v2, ease_v2_bot, ease_v2_render, host
+from taiko_bot.runtime.player import dimension_rec
 
 PROFILE = 'v2-center-20261010'
 REFS = {'AI_rating': FullScoreRef(14, 16, 16)}
@@ -299,12 +308,124 @@ class EasePilotBotTests(Fixture):
         self.assertRegex(lines[3], r'（最紧 \S+ -\d+%）')
         self.assertEqual(ease_v2_bot._share(-.004), '0%')
 
+    def test_only_the_v2_pilot_runs_off_the_event_loop(self):
+        for tail, expected in (('试点 v2', True), ('试点 V2 5', True), ('试点 M0 综合', False),
+                               ('试点', False), ('反馈 1', False)):
+            self.assertEqual(host.threaded(tail), expected)
+
     def test_parse(self):
         self.assertEqual(ease_v2_bot.parse('试点 v2'), 10)
         self.assertEqual(ease_v2_bot.parse('试点 V2 20'), 20)
         for tail in ('试点', '试点 v2 x', '试点 v3', 'v2'):
             with self.assertRaises(ValueError):
                 ease_v2_bot.parse(tail)
+
+
+class EaseDefaultTests(Fixture):
+    """`推荐歌曲 v2` on the center Bot, where TAIKO_V2_OVERALL=ease selects the ease list."""
+
+    def center(self):
+        root = dimension_rec.__package__ + '.center.'
+        snapshot = SimpleNamespace(revision='synthetic', song_map=self.songs)
+        self.songs[26, 3] = replace(self.songs[26, 4], level=3)
+        regional = SimpleNamespace(charts=set(self.available),
+                                   songs={i: {'level_4': 9} for i, _ in self.songs})
+        regional.songs[26]['level_3'] = 7
+        bindings = {
+            root + 'taikob_v2_data': SimpleNamespace(load_v2_snapshot=lambda: snapshot),
+            root + 'recommendation_support.duplicate_versions': SimpleNamespace(SONG_DATA_PATH='synthetic'),
+            root + 'recommendation_support.taiko_domain_adapter': SimpleNamespace(identity_inputs=lambda: ({}, {})),
+            root + 'taikob_v2': SimpleNamespace(_calc_full_score_refs_for_snapshot=lambda rev, songs: REFS),
+        }
+        return regional, patch.dict(sys.modules, bindings), patch.object(dimension_rec, 'read_catalog',
+                                                                          return_value=regional)
+
+    def test_switch_selects_the_ease_list_and_unset_keeps_the_control(self):
+        regional, modules, catalog = self.center()
+        request = dimension_rec.parse_v2('v2')
+        expected = ease_v2.recommend(self.records, self.songs, ease_v2.offered(regional), {}, PROFILE, REFS, 20)
+        before = control.recommend(self.records, self.songs, regional.charts, {}, PROFILE, REFS, 20)
+        with modules, catalog, patch.dict(os.environ):
+            os.environ.pop('TAIKO_V2_OVERALL', None)
+            self.assertEqual(dimension_rec.recommend(self.records, request, 'center').rows,
+                             [dict(row, stars=9) for row in before.rows])
+            os.environ['TAIKO_V2_OVERALL'] = 'ease'
+            result = dimension_rec.recommend(self.records, request, 'center')
+            self.assertEqual([(r['song_id'], r['level']) for r in result.rows],
+                             [(r['song_id'], r['level']) for r in expected.rows])
+            self.assertEqual(len(result.rows), 20)
+            self.assertIsNone(result.empty_reason)
+            self.assertEqual(result.current_rating, expected.current_rating)
+            stars = {(r['song_id'], r['level']): r['stars'] for r in result.rows}
+            self.assertEqual((stars[26, 3], stars[26, 4]), (7, 9))
+            self.assertEqual(len(dimension_rec.recommend(self.records, dimension_rec.parse_v2('v2 综合 5'),
+                                                         'center').rows), 5)
+            # Nothing to offer is the usual text reply, not an empty table.
+            empty = dimension_rec.recommend([], request, 'center')
+            self.assertEqual((empty.rows, empty.empty_reason is None), ([], False))
+            # The six single-dimension commands are not part of the switch.
+            self.assertFalse(any('tightest_margin' in row for row in dimension_rec.recommend(
+                self.records, dimension_rec.parse_v2('v2 体力'), 'center').rows))
+            # Any other value, and the client host, keep the earlier ranking.
+            os.environ['TAIKO_V2_OVERALL'] = '1'
+            self.assertNotIn('tightest_margin', dimension_rec.recommend(self.records, request, 'center').rows[0])
+
+    def test_table_shows_the_goal_beside_the_current_accuracy(self):
+        rows = self.run_pilot().rows
+        played = next(row for row in rows if row['within_reach'] and not row['is_unplayed'])
+        unplayed = next(row for row in rows if row['is_unplayed'])
+        beyond = next(row for row in rows if not row['within_reach'])
+        shown = [dict(played, title='很长的曲名 Wonderful☆Song ～テストのための長い名前～' * 2, stars=9),
+                 dict(unplayed, level=3, stars=7), dict(beyond, stars=9)]
+        first = ease_v2_render.display_row(shown[0], index=0, count=3)
+        self.assertEqual(first['current_accuracy'], '96.00%')
+        self.assertEqual(first['target_accuracy'], f"{played['target_accuracy'] * 100:.2f}%")
+        self.assertRegex(first['margin'], r'^\S+ \+\d+%$')
+        self.assertEqual([ease_v2_render.display_row(shown[i], index=i, count=3)['recommendation_index']
+                          for i in range(3)], ['100.0', '50.0', '0.0'])
+        self.assertEqual(ease_v2_render.display_row(shown[1], index=1, count=3)['current_accuracy'], '未游玩')
+        self.assertRegex(ease_v2_render.display_row(shown[2], index=2, count=3)['margin'], r'^\S+ -\d+%$')
+        self.assertEqual(ease_v2_render.display_row(dict(beyond, tightest_margin=-.004), index=0, count=1)['margin'][-3:],
+                         '+0%')
+        self.assertTrue(issubclass(ease_v2_render.EaseRatingRenderer, OverallRatingRenderer))
+        self.assertNotIn('_render', ease_v2_render.EaseRatingRenderer.__dict__)
+        self.assertEqual(sum(width for _, width in ease_v2_render.EaseRatingRenderer._columns(None)), 1608)
+        font = next((path for path in (Path('/usr/share/fonts/SourceHanSansCN-Medium.otf'),
+                                       Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'))
+                     if path.exists()), None)
+        original = ImageDraw.ImageDraw.text
+        calls = []
+
+        def checked(draw, xy, text, **kwargs):
+            calls.append(text)
+            box = draw.textbbox(xy, text, font=kwargs['font'])
+            self.assertGreaterEqual(box[0], 0)
+            self.assertLessEqual(box[2], draw._image.width)
+            return original(draw, xy, text, **kwargs)
+
+        with TemporaryDirectory(dir=os.environ.get('QA_RUN_TMPDIR')) as directory:
+            assets = Path(directory)
+            for level, color in ((3, (40, 160, 60)), (4, (200, 40, 120))):
+                icon = assets / f'icons/diff/{level}.png'
+                icon.parent.mkdir(parents=True, exist_ok=True)
+                with Image.new('RGBA', (32, 32), (*color, 255)) as image:
+                    image.save(icon)
+            context = ScorePresentationContext(
+                assets_base=assets, font_path=str(font) if font else None, recommendations=shown,
+                song_star_map={(row['song_id'], row['level']): row['stars'] for row in shown if row['level'] != 3},
+                title='以下是可供参考的推荐歌曲', subtitle='综合Rating · 3 首')
+            with patch.object(ImageDraw.ImageDraw, 'text', checked):
+                png = ease_v2_render.EaseRatingRenderer(context).render().getvalue()
+            with Image.open(BytesIO(png)) as image:
+                self.assertEqual(image.width, 1656)
+                colors = set(image.getdata())
+                self.assertTrue({(40, 160, 60), (200, 40, 120)} <= colors)   # Hard and Oni icons
+        for text in ('当前精度', '目标精度', '六维余量', '推荐指数', '96.00%', first['target_accuracy'],
+                     first['margin'], '未游玩', '100.0', '0.0', '7'):
+            self.assertIn(text, calls)
+        self.assertTrue(any(text.endswith('…') for text in calls))
+        if os.environ.get('QA_EVIDENCE_DIR'):
+            (Path(os.environ['QA_EVIDENCE_DIR']) / 'overall-ease-synthetic.png').write_bytes(png)
 
 
 if __name__ == '__main__':

@@ -43,6 +43,15 @@ class EaseResult:
     filled: int = 0       # of those, the ones past the six-dimension reach
 
 
+def offered(regional):
+    """Candidates: the CN shelf's Oni and Ura charts, and the Hard chart of each of its songs.
+
+    The shelf list itself stays Oni and Ura, as the control and the progress commands read it.
+    """
+    return set(regional.charts) | {(song_id, 3) for song_id, song in regional.songs.items()
+                                   if song.get('level_3') not in (None, '-')}
+
+
 def ability_accuracy(best, comparable):
     """The accuracy this player has shown they can approach on one chart.
 
