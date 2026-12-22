@@ -1,3 +1,17 @@
+# 2026-12-22 · Bot 0.48.20：修复合并账号更新依赖回执时报错
+
+生产 Bot **0.48.20**（制品 `bot-0.48.20-b83ad2d0c2`，SHA-256
+`b83ad2d0c2eaa9c71d3652f4246167bb5d7ea2774b1d1cda88de6a3bec801f47`，15:18 发布）/ Viewer 1.28.40。
+
+**内容。** 合并账号的成绩没有变化、只更新依赖回执时，`da2/slim/repository.py` 的 `set_dependency_hash` 把字符串
+直接交给 `to_jsonb`，PostgreSQL 报 `could not determine polymorphic type`，整条指令失败（12 月 19 日至 21 日日志里
+有 9 次）。改为 `to_jsonb(%s::text)`。与 0.48.19 制品相比只有这一个文件不同。
+
+**上线前。** 新增 `tests/da2/test_slim_dependency_hash.py`，在一次性 PostgreSQL 16 上修复前失败、修复后通过，
+同一实例上 `test_slim_backfill.py` 也通过；`test_live_publisher.py` 8 项、`run_qa.py --bot-only` 17 项通过。
+
+**上线后。** `deploy_taiko.sh 0.48.20 0` 用时 25 秒，Bot、读取、计算、同步和定时单元都挂载新制品。
+
 # 2026-12-21 · Bot 0.48.19：「推荐歌曲 v2」的图片不再显示六维余量
 
 生产 Bot **0.48.19**（制品 `bot-0.48.19-67f5006879`，SHA-256
