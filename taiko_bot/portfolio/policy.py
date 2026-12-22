@@ -13,7 +13,7 @@ from .specialist_direction import VERSION as DIRECTION_VERSION
 
 LEGACY = '0.40.1'
 R3 = 'r3-v1'
-PB_MODEL = 'pb-r3.3'
+PB_MODEL = 'pb-r3.4'
 
 
 def selected():

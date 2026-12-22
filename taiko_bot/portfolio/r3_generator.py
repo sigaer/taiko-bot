@@ -149,7 +149,7 @@ def compose(data, arm='R3-M3'):
     return dict(**display, candidatePool=pool, catalogRevision=s.catalog_revision, policyVersion=version,
                 cohortRevision=data.cohort_revision, coreVersion=core_version, scoringAssumption={'rollSpeedIPS':20},
                 modelVersions=dict(policy=POLICY, arm=arm, facts=r3_facts.VERSION, v2Dataset=data.profile[3]['revision'],
-                                   pb=PB_MODEL, flag='flag-r3.1', specialist='specialist-r3.2', crown='crown-r3.1',
+                                   pb=PB_MODEL, flag='flag-r3.2', specialist='specialist-r3.2', crown='crown-r3.1',
                                    specialistDirection=DIRECTION_VERSION, intensity=intensity_material.VERSION,
                                    scoreCore=core_version, scoreSource='current-core'),
                 r3Diagnostics=dict(sourceIssues=data.issues, quality=diagnostics,

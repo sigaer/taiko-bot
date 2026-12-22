@@ -3,7 +3,7 @@ from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from . import accepted_scores, flag, flag_fit, pb
+from . import accepted_scores, flag, flag_fit, pb, peer_difficulty
 from .contracts import ModuleResult
 from .inputs import action_row
 from .r3_quality_crown import crown_pool
@@ -109,6 +109,7 @@ def _generate(snapshot, current, songs, index, profile, families, cohort, rhythm
         # Available only while composing this request. Never serialize raw prediction inputs.
         cache['pb_evidence'] = {cid: charts[cid].evidence['prediction']['V1']['evidence']
                                 for cid, action in pbs.items() if action.evidence.b4}
+    flags = {cid: a for cid, a in flags.items() if peer_difficulty.reachable(charts[cid], a.target)}
     eligible_flags = flag_fit.calibrate(scored, ModuleResult('flag', tuple(flags.values()), {})).candidates
     if strict not in cache.setdefault('crowns', {}):
         cache['crowns'][strict] = crown_pool(played, current, sources, index, strict, crown_material)
@@ -180,6 +181,8 @@ def _diagnose(charts, sources, pbs, flags, crowns, source, strict, diagnostics):
                 reason = 'next_line_already_exceeded'
             elif module == 'flag' and strict and step[2] < scores.REFERENCE:
                 reason = 'low_score_without_clear_calibration'
+            elif module == 'flag' and not peer_difficulty.reachable(chart, step[2]):
+                reason = 'peers_far_below_this_line'
             elif module == 'pb':
                 proposal = chart.evidence.get('decision',{}).get('targets',{}).get('stable',{}).get('executableTarget')
                 reason = ('low_score_without_clear_calibration' if strict and proposal and proposal < scores.REFERENCE

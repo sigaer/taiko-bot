@@ -47,6 +47,9 @@ def _recommend(chart, ranked, stable, challenge):
                 'above_q75': '高于上四分位', 'unknown': '缺少可比分布'}
     summary = f"{comparison}，目标{position[cohort['positions']['stable']]}"
     reason = f"个人稳定估计支持比当前 PB 提升 {stable['targetScore'] - chart.current_pb:,} 分。"
+    lowered = (d.get('targets') or {}).get('stable', {}).get('beforePeerDifficulty')
+    if lowered:
+        reason = f"同水平玩家在这张谱普遍偏低，目标已下调，比当前 PB 提升 {stable['targetScore'] - chart.current_pb:,} 分。"
     b4 = dict(familyId=chart.family, song_id=ranked['song_id'], action=stable['action'],
               actionability=stable['actionability'])
     details = dict(models=model_values, cohort=cohort, cohortSource=chart.evidence['row']['cohort'].get('source'),
@@ -55,6 +58,8 @@ def _recommend(chart, ranked, stable, challenge):
                                  + timedelta(days=30)).isoformat(),
                    referenceRollIPS=20, stableSource=ranked['sourceModel'],
                    challengeB4=challenge['actionability'] if challenge else None)
+    if d.get('peerDifficulty'):
+        details['peerDifficulty'] = dict(d['peerDifficulty'], before=lowered)
     # Bind the selected model only when this very target came from the decision.
     # An owner-retained goal may have been revalidated without a new model selection.
     decision = (d.get('targets') or {}).get('pb_challenge') or {}

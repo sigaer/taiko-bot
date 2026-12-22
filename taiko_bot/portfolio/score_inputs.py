@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import datetime
 import re
 
+from . import peer_difficulty
 from .score_parallel import score_splits
 from .score_capacity import worker_count
 from .score_plan import folds, prediction_jobs
@@ -53,7 +54,7 @@ def _observations(rows, *, allowed, sessions, scope, cutoff, now, features, coll
     return samples, outputs
 
 
-def _decisions(rows, sessions, scope, cutoff, now, features, rhythm, reviewed, *, prepare=None, independent=None, seal=False, prepare_targets=None):
+def _decisions(rows, sessions, scope, cutoff, now, features, rhythm, reviewed, *, prepare=None, independent=None, seal=False, prepare_targets=None, constants=None):
     families = {r['familyId'] for r in rows}
     families.update(sessions['V1'].family(s.song_id) for s in sessions['V1'].base.samples)
     plan = folds(rows, families, reviewed)
@@ -83,7 +84,10 @@ def _decisions(rows, sessions, scope, cutoff, now, features, rhythm, reviewed, *
             for model, items in predicted[name, i][0].items():
                 observations[model].extend(items.values())
         samples, pairs = predicted[name, 'display']
-        return _score_context(fold, rows, observations, sessions, samples, pairs, rhythm, now)
+        return _score_context(fold, rows, observations, sessions, samples, pairs, rhythm, now, harder)
+
+    # Peer scores are complete once the predictions are back.
+    harder = peer_difficulty.limits(rows, constants or {})
 
     # The parent can build the immutable ChartContext branches while children
     # calibrate their private copies. Keep raw pairs intact for serial replay.
@@ -108,7 +112,7 @@ def _decisions(rows, sessions, scope, cutoff, now, features, rhythm, reviewed, *
     return result
 
 
-def _score_context(fold, rows, observations, sessions, samples, pairs, rhythm, now):
+def _score_context(fold, rows, observations, sessions, samples, pairs, rhythm, now, harder=None):
     result = {}
     fit = fold.fit
     calibrated = {name: ResidualCalibration(observations[name]) for name in sessions}
@@ -142,7 +146,7 @@ def _score_context(fold, rows, observations, sessions, samples, pairs, rhythm, n
         previous['quality'] = {name: {k: v for k, v in q.items() if k != 'matches'}
                                for name, q in previous['quality'].items()}
         decision = refine(row,previous,pair,quality,personal,simple,residuals,as_of=now,owned=True)
-        result[cid] = decision
+        result[cid] = peer_difficulty.apply(row, decision, pair, (harder or {}).get(cid), now)
     return result
 
 
@@ -185,6 +189,7 @@ def score_charts(snapshot, current, songs, families, cohort, rhythm, reviewed, c
                 if r.get('id') and r.get('level')}
     decisions = _decisions(rows,{'V1':v1,'V2':v2},scope,cutoff,datetime.fromisoformat(snapshot.as_of),
                            features,rhythm,set(reviewed), prepare=prepare_evidence if prepare else None,
-                           seal=True, independent=independent, prepare_targets=prepare_targets)
+                           seal=True, independent=independent, prepare_targets=prepare_targets,
+                           constants={key: item.main_constant for key, item in dataset.song_map.items()})
     return replace(snapshot,charts=[replace(c,evidence={**c.evidence,**decisions[c.chart_id]})
                                     if c.chart_id in decisions else c for c in snapshot.charts])
