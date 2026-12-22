@@ -1,14 +1,28 @@
 """Normalize QQ dispatches before the existing event handlers run."""
 from nonebot.adapters.qq import Adapter as BaseAdapter
-from nonebot.adapters.qq.event import EVENT_CLASSES, GroupRobotEvent, QQMessageEvent
+from nonebot.adapters.qq.event import EVENT_CLASSES, GroupMessageCreateEvent, GroupRobotEvent, QQMessageEvent
 from nonebot.compat import type_validate_python
 
 from .request_timing import event_dispatch
 
 
+def group_cards(data):
+    """Group nicknames by openid. The adapter models drop this field."""
+    people = [data.get("author"), *(data.get("mentions") or [])]
+    return {p["member_openid"]: p["member_nickname"] for p in people
+            if isinstance(p, dict) and p.get("member_openid") and p.get("member_nickname")}
+
+
 class Adapter(BaseAdapter):
     @staticmethod
     def payload_to_event(payload):
+        event = Adapter._payload_to_event(payload)
+        if isinstance(event, GroupMessageCreateEvent):
+            object.__setattr__(event, "_taiko_cards", group_cards(payload.data))
+        return event
+
+    @staticmethod
+    def _payload_to_event(payload):
         event_type = EVENT_CLASSES.get(payload.type)
         data = payload.data
         if isinstance(data, dict):

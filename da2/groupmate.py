@@ -52,3 +52,23 @@ def dump(name, value):
         cur.execute("""INSERT INTO control.groupmate_state(run_id,name,period,payload)
             VALUES(%s,%s,%s,%s::jsonb) ON CONFLICT(run_id,name,period)
             DO UPDATE SET payload=excluded.payload""", (run_id(), name, day(name), encode(name, value)))
+
+
+# Official QQ groups keep one row per group, plus one row per group and day for
+# the counters. Openids replace the integer accounts of the OneBot plugin.
+def load_official(group, period):
+    with session('control', readonly=True) as cur:
+        cur.execute("""SELECT payload FROM control.groupmate_state
+          WHERE run_id=%s AND name=%s AND period=%s""", (run_id(), 'official/' + group, period))
+        row = cur.fetchone()
+    return row[0] if row else {}
+
+
+def dump_official(group, period, payload):
+    if not group or not isinstance(payload, dict):
+        raise ValueError('invalid official group state')
+    with session('control') as cur:
+        cur.execute("""INSERT INTO control.groupmate_state(run_id,name,period,payload)
+            VALUES(%s,%s,%s,%s::jsonb) ON CONFLICT(run_id,name,period)
+            DO UPDATE SET payload=excluded.payload""",
+                    (run_id(), 'official/' + group, period, json.dumps(payload, ensure_ascii=False)))

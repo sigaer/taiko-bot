@@ -77,13 +77,6 @@ QQ_OFFICIAL_UNSUPPORTED_MESSAGE = "该功能暂未支持 QQ 官方机器人。"
 
 QQ_OFFICIAL_UNSUPPORTED_PATTERNS = [
     re.compile(r"^(?:开发者数据|taikodevdata)\b", re.IGNORECASE),
-    re.compile(r"^(开启|关闭)太鼓技术吸取功能$"),
-    re.compile(r"^重置太鼓技术吸取记录$"),
-    re.compile(r"^太鼓技术吸取保护$"),
-    re.compile(r"^解除太鼓技术吸取保护$"),
-    re.compile(r"^查看太鼓技术吸取保护名单$"),
-    re.compile(r"^太鼓技术吸取记录$"),
-    re.compile(r"^太鼓技术吸取.*$"),
 ]
 
 QQ_OFFICIAL_QUICK_ACTION_FAILURE_KEYWORDS = (

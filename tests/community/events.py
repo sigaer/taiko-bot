@@ -84,7 +84,7 @@ for module in mods.values():
    assert ast.dump(node.value)==ast.dump(old_assignments[name]),name
 from nonebot.message import _event_preprocessors
 owned_preprocessors=[item for item in _event_preprocessors if item.call.__module__.startswith('taiko_bot.runtime.community.')]
-assert len(owned_preprocessors)==(2 if host=='center' else 0)
+assert len(owned_preprocessors)==(3 if host=='center' else 0)
 
 for name,module in mods.items():
  ns=dict(vars(module));nodes=[];hs={}
