@@ -32,7 +32,6 @@ PAGE, PAPER = (255, 241, 196), (255, 253, 248)
 RULE = (*TEXT_MAIN, 30)
 ADVANCE = '#2B9A58'
 LEVEL_COLORS = {'轻松': '#4C9A7A', '适当': '#2F6FB5', '挑战': '#C8452B'}
-GOLD_INK = '#8F6200'
 
 MODULE_LABELS = {**LABELS, 'pb': '刷分', 'specialist': '专项与探索'}
 MODULE_NOTES = {'pb': '刷新自己的最高分', 'flag': '再升一档成绩徽章', 'specialist': '按卡片目标练习', 'crown': '拿下更高一级皇冠'}
@@ -312,10 +311,8 @@ def _meta(image, draw, x, cy, card):
         _write(draw, x + 12 + tick, cy, card.progress, font, WHITE)
         x += width + 12
     if card.level:
-        x += _chip(image, draw, x + (round(_width(card.level, _font(20, True))) + 26) // 2, cy, card.level,
-                   LEVEL_COLORS[card.level], 20, 30) + 12
-        if card.gold and not card.done:
-            _write(draw, x, cy, f'金 {card.gold}', _font(20, True), GOLD_INK, box='0')
+        _chip(image, draw, x + (round(_width(card.level, _font(20, True))) + 26) // 2, cy, card.level,
+              LEVEL_COLORS[card.level], 20, 30)
 
 
 class Row(NamedTuple):

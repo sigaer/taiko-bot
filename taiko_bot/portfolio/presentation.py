@@ -76,7 +76,6 @@ class BotCard(ChartCard):
     done: bool = False  # the goal stands achieved; shown stamped and never delivered again
     progress: str | None = None  # the standing of a held goal, printed beside its song ID
     level: str = ''  # one of the three goal levels; empty for a plain exploration
-    gold: str = ''  # what an open goal still needs for gold
     golden: bool = False  # the achieved goal carries the gold stamp
 
 
@@ -130,13 +129,12 @@ def _practice(action):
 
 
 def _grade(action):
-    """The level and gold condition Makina freezes for the same card."""
+    """The level Makina freezes for the same card. Its gold condition is on the practice page."""
     evidence = action.get('evidence') or {}
     facts = dict(kind=action.get('kind'), module=action['module'], target=action.get('target'),
                  trainingStage=((evidence.get('details') or {}).get('fit') or {}).get('stage'),
                  readiness=((evidence.get('b4') or {}).get('actionability') or {}).get('readiness'))
-    condition = goal_levels.gold_condition(facts)
-    return dict(level=goal_levels.LABELS[goal_levels.level(facts)], gold=condition) if condition else {}
+    return dict(level=goal_levels.LABELS[goal_levels.level(facts)]) if goal_levels.gold_condition(facts) else {}
 
 
 def _bot_card(action):
