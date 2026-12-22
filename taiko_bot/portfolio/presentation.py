@@ -7,7 +7,8 @@ from .batch_selection import DISPLAY_LIMIT
 from .bot import COURSES
 from .pb_targets import LABELS as PB_LABELS
 from .contracts import QUOTAS
-from taiko_bot.practice_status import label, reached
+from taiko_bot import goal_levels
+from taiko_bot.practice_status import golden, label, reached
 
 __all__ = ['named', 'parse_request', 'player_name', 'project_bot', 'project_viewer', 'project_settlement',
            'render_image']
@@ -74,6 +75,9 @@ def _badge_change(status, goal):
 class BotCard(ChartCard):
     done: bool = False  # the goal stands achieved; shown stamped and never delivered again
     progress: str | None = None  # the standing of a held goal, printed beside its song ID
+    level: str = ''  # one of the three goal levels; empty for a plain exploration
+    gold: str = ''  # what an open goal still needs for gold
+    golden: bool = False  # the achieved goal carries the gold stamp
 
 
 @dataclass(frozen=True)
@@ -125,6 +129,16 @@ def _practice(action):
     return f'{label} · {stage}' if stage else label
 
 
+def _grade(action):
+    """The level and gold condition Makina freezes for the same card."""
+    evidence = action.get('evidence') or {}
+    facts = dict(kind=action.get('kind'), module=action['module'], target=action.get('target'),
+                 trainingStage=((evidence.get('details') or {}).get('fit') or {}).get('stage'),
+                 readiness=((evidence.get('b4') or {}).get('actionability') or {}).get('readiness'))
+    condition = goal_levels.gold_condition(facts)
+    return dict(level=goal_levels.LABELS[goal_levels.level(facts)], gold=condition) if condition else {}
+
+
 def _bot_card(action):
     module = action['module']
     status, goal = _text(action['status']), _text(action['goal'])
@@ -136,7 +150,7 @@ def _bot_card(action):
         line = _practice(action) + ' · 游玩1次'
     else:
         line = f'{status} → {_crown_goal(goal)}'
-    return BotCard(**_identity(action), lines=(line,))
+    return BotCard(**_identity(action), lines=(line,), **_grade(action))
 
 
 def _done_card(action):
@@ -262,7 +276,7 @@ def project_held(batch, facts, *, settlement=False, paid=()):
             line = before + ' → ' + line.partition(' → ')[2]
         elif done:
             line = _practice(action) + ' · 已游玩1次'
-        groups[module].append(replace(card, lines=(line,), done=done, progress=label(action, fact)))
+        groups[module].append(replace(card, lines=(line,), done=done, progress=label(action, fact), golden=golden(fact)))
     limits = batch.get('displayLimits') or {}
     return BotSheet(tuple(BotSection(module, tuple(cards if settlement else cards[:limits.get(module, DISPLAY_LIMIT)]))
                           for module, cards in groups.items()),

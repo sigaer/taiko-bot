@@ -9,7 +9,8 @@ def records(conn, player):
     if not ready(conn, 'practice_event'):
         return
     plays = {}
-    for row in conn.execute('SELECT * FROM practice_event WHERE player=? ORDER BY id', (player,)):
+    # Gold is a grade of a goal already recorded, not another practice.
+    for row in conn.execute("SELECT * FROM practice_event WHERE player=? AND kind<>'gold' ORDER BY id", (player,)):
         spec = json.loads(row['spec'])
         behavior = spec.get('behavior_category', spec['category'])
         group = row['chart'], row['publication']

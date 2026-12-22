@@ -7,7 +7,7 @@ from .inputs import action_id
 LIGHT = 'light_pb'
 BALANCED = 'balanced_pb'
 CHALLENGE = 'challenge_pb'
-LABELS = {LIGHT: '轻松', BALANCED: '均衡', CHALLENGE: '挑战'}
+LABELS = {LIGHT: '轻松', BALANCED: '适当', CHALLENGE: '挑战'}
 VARIANTS = frozenset(LABELS)
 
 

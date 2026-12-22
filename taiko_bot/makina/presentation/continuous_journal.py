@@ -1,6 +1,7 @@
 """Growth and progress pictures for continuous practice, over display DTOs only."""
 from . import copy, parts
-from .canvas import BODY, INK, INNER, MARGIN, MINT, MUTED, TEAL, WIDTH
+from .canvas import (BODY, CORAL, INK, INNER, MARGIN, MINT, MUTED, SAND_INK, SAND_TINT, TEAL, TEAL_SOFT, TRACK,
+                     WIDTH)
 
 
 def week(c, screen):
@@ -30,6 +31,9 @@ def week(c, screen):
     y += 20
     parts.card(c, mark, top, y, 32)
 
+    if screen.bonus:
+        y = _bonus(c, y + 40, screen.bonus)
+
     y += 28
     left = MARGIN
     for text in (f'练习方向 · {screen.focus}', f'练习强度 · {screen.intensity}'):
@@ -37,6 +41,43 @@ def week(c, screen):
     y += 76
     y += c.paragraph(MARGIN, y, copy.PREFERENCE_PENDING, 26, MUTED, width=INNER, line=38)
     return y + MARGIN
+
+
+def _bonus(c, y, bonus):
+    """What each level pays, then the week's extras with the earned ones ticked."""
+    x, right, inner = MARGIN + 40, WIDTH - MARGIN - 40, INNER - 80
+    y = parts.section(c, y, '目标奖励', f'本周 {bonus.earned} / {bonus.cap}') + 20
+    mark, top = len(c.ops), y
+    y += 32
+    columns = right - 210, right
+    for column, label in zip(columns, ('达成', copy.GOLD)):
+        c.text(column, y, label, 26, MUTED, anchor='r', line=36)
+    c.text(x, y, '经验和星砂同额', 26, MUTED, line=36)
+    y += 44
+    for (level, reached, gold), color in zip(bonus.levels, (TEAL_SOFT, TEAL, CORAL)):
+        c.circle(x + 10, y + 34, 10, color)
+        c.text(x + 36, y, level, 34, INK, 'bold', line=68)
+        c.text(columns[0], y, f'+{reached}', 40, INK, 'heavy', anchor='r', line=68)
+        c.text(columns[1], y, f'+{gold}', 40, SAND_INK, 'heavy', anchor='r', line=68)
+        y += 68
+    y += 20
+    for text in (copy.BONUS_NOTE, copy.GOLD_NOTE):
+        y += c.paragraph(x, y, text, 26, BODY, width=inner, line=38) + 12
+    y += 20
+    parts.card(c, mark, top, y, 32)
+
+    y = parts.section(c, y + 40, '本周加成', f'{sum(e.done for e in bonus.extras)} / {len(bonus.extras)}') + 20
+    mark, top = len(c.ops), y
+    y += 24
+    for extra in bonus.extras:
+        side = (c.pill(right, y + 14, f'已获得 +{extra.amount}', TEAL, TRACK, right=True, icon='check') if extra.done else
+                c.pill(right, y + 14, f'+{extra.amount}', SAND_INK, SAND_TINT, right=True, weight='bold'))
+        c.text(x, y, extra.name, 32, INK, 'bold', line=42)
+        c.text(x, y + 40, c.wrap(extra.condition, 26, 'medium', inner - side - 24, 1)[0], 26, MUTED, line=36)
+        y += 92
+    y += 8
+    parts.card(c, mark, top, y, 32)
+    return y
 
 
 def settle(c, screen):

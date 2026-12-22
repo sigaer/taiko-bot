@@ -90,7 +90,9 @@ def detail(screen):
 
 
 def shelf(screen):
-    return paginate([t for t in screen.collection.titles if t.price], screen.page_index, 4, '商店')
+    # Cheapest first; the public numbers stay with their titles.
+    return paginate(sorted((t for t in screen.collection.titles if t.price), key=lambda t: t.price),
+                    screen.page_index, 4, '商店')
 
 
 def shop(screen):

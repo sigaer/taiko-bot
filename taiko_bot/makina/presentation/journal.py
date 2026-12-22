@@ -32,7 +32,8 @@ def preferences(c, screen):
     notes = [c.wrap(copy.INTENSITY_NOTES.get(name, ''), 26, 'medium', width - 56, 3) for name, _ in options]
     height = 150 + 38 * max(map(len, notes))
     for index, ((name, shares), lines) in enumerate(zip(options, notes)):
-        x, current = MARGIN + index * (width + 20), name == screen.intensity
+        x, name = MARGIN + index * (width + 20), copy.intensity(name)
+        current = name == screen.intensity
         c.rect(x, y, width, height, CARD, 24, TEAL if current else None, 4 if current else 0)
         c.text(x + 28, y + 28, name, 34, TEAL if current else INK, 'bold', line=46)
         if current:

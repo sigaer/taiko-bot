@@ -21,12 +21,14 @@ class PracticeDisplay:
     recommended: bool
     feedback: ReasonCode = ReasonCode.NONE
     exposure_eligible: bool = False
-    level: str = '成长训练'
+    level: str = '适当'
     started: bool = False
     group: int = 0
     group_size: int = 0
     progress_label: str = ''
     measurement: str = ''
+    gold: str = ''
+    reward: str = ''
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +70,23 @@ class HistoryDisplay:
     date: str
     description: str
     chart: ChartDisplay | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ExtraDisplay:
+    name: str
+    condition: str
+    amount: int
+    done: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BonusDisplay:
+    """The week's goal rewards. levels holds (level, for reaching it, for gold)."""
+    levels: tuple[tuple[str, int, int], ...]
+    extras: tuple[ExtraDisplay, ...]
+    earned: int
+    cap: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,6 +199,7 @@ class ScreenDisplay:
     opportunities_used: int = 0
     opportunities_limit: int = 12
     practice_total: int = 0
+    bonus: BonusDisplay | None = None
 
 
 @dataclass(frozen=True, slots=True)

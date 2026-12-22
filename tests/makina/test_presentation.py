@@ -214,7 +214,7 @@ class PresentationTests(unittest.TestCase):
         screen = project(Command('任务'), data, catalog())
         reply = render(screen)
         self.assertEqual([r.number for r in practice_page(screen)], list(range(1, 18)))
-        self.assertEqual(reply.text.count('日常陪伴'), 1)
+        self.assertEqual(reply.text.count('轻松'), 1)
         for n in range(1, 18):
             self.assertIn(f'练习 {n} ·', reply.text)
         self.assertEqual(render(project(Command('任务', page=2), data, catalog())).text, reply.text)

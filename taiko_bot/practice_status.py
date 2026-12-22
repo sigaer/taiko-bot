@@ -7,6 +7,7 @@ threshold again, and a standing is never a completion fact or a reward entitleme
 """
 
 REACHED = '已达成目标'
+GOLDEN = '已达成 · 金合格'
 INVALID = '目标已失效'
 ADVANCED = '有进展'
 _OPEN = dict(pending='待游玩', played='已游玩 · 尚未达成')
@@ -15,6 +16,10 @@ _OPEN = dict(pending='待游玩', played='已游玩 · 尚未达成')
 def reached(fact):
     """The goal stands achieved: proven by history, or satisfied by the valid current score."""
     return fact.get('state') != 'invalid' and (fact.get('state') == 'achieved' or fact.get('met') is True)
+
+
+def golden(fact):
+    return reached(fact) and fact.get('gold') is True
 
 
 def closed(action, fact):
@@ -33,7 +38,7 @@ def label(action, fact):
     if state == 'invalid':
         return INVALID
     if reached(fact):
-        return REACHED
+        return GOLDEN if golden(fact) else REACHED
     share = closed(action, fact)
     if share:
         return f'{ADVANCED} · 完成 {share}%'
@@ -45,6 +50,7 @@ def label(action, fact):
 def current_values(actions, observations):
     """Goals with no Makina baseline: the standing of the authorized current score alone."""
     from taiko_bot.makina.evidence import _met, crown_stage, goal_measurement
+    from taiko_bot.makina.goal_rewards import on_line
     values = {}
     for action in actions:
         item = observations[action['chart_id']]
@@ -65,5 +71,6 @@ def current_values(actions, observations):
         if current is not None:
             if module != 'specialist':
                 met = _met(spec, item)
-            values[action['actionId']] = dict(state='unknown', current=current, met=met, score=score)
+            values[action['actionId']] = dict(state='unknown', current=current, met=met, score=score,
+                                              gold=bool(met) and on_line(dict(spec, category=module, action=action), item))
     return values

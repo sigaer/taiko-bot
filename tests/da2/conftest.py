@@ -17,6 +17,14 @@ def score_contracts():
         else:
             for domain in ("score", "principal"):
                 install(conn, domain, SQL / f"{domain}.sql")
+        if find_spec("da2_identity"):
+            # The practice policies and the catalog writer both use the slim model.
+            from da2.slim.install import install as install_slim
+            from da2.catalog_store import install as install_catalog
+            install_slim(conn)
+            install_catalog(conn)
+            with conn, conn.cursor() as cur:
+                cur.execute("INSERT INTO da2_slim.score_source(id,kind,region) VALUES ('10001','real','cn') ON CONFLICT DO NOTHING")
         # Only the lab has one connection owner and a new run for each test.
         with conn, conn.cursor() as cur:
             cur.execute("""

@@ -63,7 +63,7 @@ class PracticePages(unittest.TestCase):
             progress = read(grant, world.path, batch, ids, world.now)
             self.assertEqual(set(progress), set(ids))
             self.assertEqual(progress[ids[0]], dict(state='unknown', current=820000, met=False, score=820000,
-                                                    reward='open'))
+                                                    reward='open', gold=False))
         current = self.reply('makina 任务')
         self.assertIn('900,000', current.text)
         self.assertIn('820,000', current.text)

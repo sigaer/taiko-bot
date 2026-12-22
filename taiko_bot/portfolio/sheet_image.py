@@ -31,6 +31,8 @@ NAME_SIZES = (34, 30, 26)
 PAGE, PAPER = (255, 241, 196), (255, 253, 248)
 RULE = (*TEXT_MAIN, 30)
 ADVANCE = '#2B9A58'
+LEVEL_COLORS = {'轻松': '#4C9A7A', '适当': '#2F6FB5', '挑战': '#C8452B'}
+GOLD_INK = '#8F6200'
 
 MODULE_LABELS = {**LABELS, 'pb': '刷分', 'specialist': '专项与探索'}
 MODULE_NOTES = {'pb': '刷新自己的最高分', 'flag': '再升一档成绩徽章', 'specialist': '按卡片目标练习', 'crown': '拿下更高一级皇冠'}
@@ -270,11 +272,11 @@ def _goal(draw, assets, module, line):
     return _text_goal(text, font, colour)
 
 
-def _achieved(assets, module, line):
+def _achieved(assets, module, line, golden=False):
     """What the player now holds, then the pass stamp. A held card names both sides of its goal."""
     colour = MODULE_COLORS[module]
-    stamp = _icon(assets / 'icons/dani/2.png', 66, False, True)
-    badge = _icon_goal(stamp) if stamp else _text_goal('达成', _font(28, True), colour)
+    stamp = _icon(assets / f'icons/dani/{3 if golden else 2}.png', 66, False, True)
+    badge = _icon_goal(stamp) if stamp else _text_goal('金合格' if golden else '达成', _font(28, True), colour)
     before, arrow, after = line.partition(' → ')
     held = after if arrow and before == '待确认' else before
     icon = _state(assets, module, held, 56 if arrow else 48)
@@ -308,6 +310,12 @@ def _meta(image, draw, x, cy, card):
         if tick:
             draw.line(((x + 12, cy), (x + 18, cy + 6), (x + 28, cy - 6)), fill=WHITE, width=4, joint='curve')
         _write(draw, x + 12 + tick, cy, card.progress, font, WHITE)
+        x += width + 12
+    if card.level:
+        x += _chip(image, draw, x + (round(_width(card.level, _font(20, True))) + 26) // 2, cy, card.level,
+                   LEVEL_COLORS[card.level], 20, 30) + 12
+        if card.gold and not card.done:
+            _write(draw, x, cy, f'金 {card.gold}', _font(20, True), GOLD_INK, box='0')
 
 
 class Row(NamedTuple):
@@ -323,7 +331,7 @@ def _layout(draw, assets, section):
     for card in section.cards:
         line, = card.lines
         if card.done:
-            goal = _achieved(assets, section.module, line)
+            goal = _achieved(assets, section.module, line, card.golden)
         else:
             goal = _goal(draw, assets, section.module, line)
         width = PANEL_WIDTH - 2 * PAD - TAG_WIDTH - TITLE_GAP - 28 - goal.width

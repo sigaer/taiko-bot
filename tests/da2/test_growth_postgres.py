@@ -146,7 +146,7 @@ def test_viewer_tracks_only_the_last_acknowledged_sheet(world, monkeypatch):
     assert current.batch_id == sheet.batch_id and current.action_ids == sheet.action_ids
     changed = read(batch_id=sheet.batch_id, action_id='a2').card
     assert (changed.current_score, changed.target, changed.score_gap) == (970000, 900000, 0)
-    assert changed.status == '已达成目标'
+    assert changed.status == '已达成 · 金合格'
     with bridge.grant(fx.player, lambda: None) as grant:
         assert grant.includes(sheet.source_publication_id, sheet.source_sequence)
         assert not grant.includes('0' * 32, sheet.source_sequence)
@@ -230,6 +230,43 @@ def test_frozen_delivery_progress_and_cross_week_recovery(world):
     with w.engine.ledger.snapshot() as tx:
         assert rewards == tx.execute('SELECT * FROM reward ORDER BY id').fetchall()
     assert not any(path.exists() for path in (fx.userdata, fx.batches, w.path.parent))
+
+
+def test_goal_rewards_and_gold_upgrade_are_paid_once_on_postgres(world, monkeypatch):
+    from experience import iso
+    from taiko_bot.makina import goal_rewards
+    from taiko_bot.makina.reward_weeks import week_start
+
+    w = world()
+    week = week_start(w.now)
+    monkeypatch.setattr(goal_rewards, 'TABLES', ((week, goal_rewards.TABLES[0][1]),))
+    execute(w)
+
+    def play(score):
+        w.now += 120
+        for row in w.rows:
+            if row['song_no'] in (2, 18):
+                row.update(stage_cnt=row['stage_cnt'] + 1, clear_cnt=row['clear_cnt'] + 1, high_score=score,
+                           update_datetime=iso(w.now - 20))
+        w.publish(w.now - 5)
+        w.fx.offer(w.pool())
+        return execute(w, page_name='奖励')
+
+    def paid():
+        with w.engine.ledger.snapshot() as tx:
+            return [tuple(row) for row in tx.execute(
+                "SELECT kind,exp,sand FROM reward WHERE kind IN ('GoalReward','WeeklyExtra') ORDER BY id")]
+
+    first = play(905000)
+    assert sorted(paid()) == [('GoalReward', 6, 6), ('GoalReward', 20, 20), ('WeeklyExtra', 5, 5)]
+    assert first['goal_bonus']['earned'] == 26 and first['goal_bonus']['extras'] == {'first_play'}
+    assert {row['level'] for row in first['rewards'] if row['kind'] == 'GoalReward'} == {'growth', 'stretch'}
+    second = play(941000)
+    assert ('GoalReward', 4, 4) in paid() and second['goal_bonus']['earned'] == 30
+    assert second['achievement_counts']['gold_pass'] == 2
+    before = paid()
+    execute(w)
+    assert paid() == before
 
 
 def test_hiroba_proof_and_binding_recheck(world):

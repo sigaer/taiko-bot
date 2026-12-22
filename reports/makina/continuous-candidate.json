@@ -45,6 +45,16 @@
       "id": "aurora_performer",
       "weeks_at_12": 8,
       "weeks_at_6": 30
+    },
+    {
+      "id": "sand_sprout",
+      "weeks_at_12": 1,
+      "weeks_at_6": 2
+    },
+    {
+      "id": "starlit_festival",
+      "weeks_at_12": 10,
+      "weeks_at_6": 40
     }
   ],
   "mapping": [
@@ -283,12 +293,22 @@
       "id": "aurora_performer",
       "name": "星光演奏者",
       "price": 600
+    },
+    {
+      "id": "sand_sprout",
+      "name": "星砂新芽",
+      "price": 30
+    },
+    {
+      "id": "starlit_festival",
+      "name": "星夜祭典",
+      "price": 800
     }
   ],
-  "shop_count": 9,
-  "shop_total": 2180,
+  "shop_count": 11,
+  "shop_total": 3010,
   "whole_catalog_weeks": {
-    "at_12": 28,
-    "at_6": 109
+    "at_12": 38,
+    "at_6": 151
   }
 }

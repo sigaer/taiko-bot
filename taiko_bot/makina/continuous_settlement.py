@@ -2,9 +2,9 @@
 from collections import defaultdict
 import json
 
-from . import candidates, evidence
+from . import candidates, evidence, goal_rewards
 from .settlement_inputs import read_histories
-from .continuous_evidence import achievement, after_start, attendance, endpoint_attendance, growth_facts
+from .continuous_evidence import achievement, after_start, attendance, change_proof, endpoint_attendance, growth_facts
 from .continuous_targets import rows, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
 from .reward_weeks import week_start
@@ -60,7 +60,7 @@ def _recover_goals(conn, grant, now, recovered, targets, histories):
                 if fact:
                     conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
                                  (now, '已验证目标', proof['grade'], target['id']))
-                    target['status'] = 'completed'
+                    target.update(status='completed', gold=goal_rewards.gold(spec, previous, current))
                     confirmed.add((spec['chart'], current['publication']))
                 break
             previous = evidence.advance(previous, current)
@@ -93,6 +93,14 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
                     behaviors.add(spec['behavior_category'])
             for target in goals:
                 if target['status'] not in ACTIVE:
+                    # A reached goal stays open for gold, whichever later week the play falls in.
+                    if (target['status'] == 'completed' and not target.get('gold')
+                            and goal_rewards.gold(target['spec'], previous, current)
+                            and not goal_rewards.standing(target['spec'], previous)):
+                        proof = change_proof(previous, current, target['started_at'], play)
+                        if proof is not None and evidence._same_player(json.loads(target['baseline']), current):
+                            _event(conn, grant, target['id'], 'gold', target['spec'], proof, now, previous, current)
+                            target['gold'] = True
                     continue
                 proof = achievement(target['spec'], json.loads(target['baseline']), previous, current,
                                     target['started_at'], play)
@@ -101,7 +109,7 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
                 fact = _event(conn, grant, target['id'], 'goal', target['spec'], proof, now,
                               previous, current, json.loads(target['baseline']))
                 if fact is not None:
-                    target['status'] = 'completed'
+                    target.update(status='completed', gold=goal_rewards.gold(target['spec'], previous, current))
                     conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
                                  (now, '已验证目标', proof['grade'], target['id']))
                     confirmed.add((chart, current['publication']))
@@ -119,6 +127,9 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
 @measured("makina.fact_reward_settlement")
 def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, prepared=None):
     targets = [row for row in rows(conn, grant.player_id) if row['status'] in (*ACTIVE, 'completed') and row['baseline']]
+    golden = goal_rewards.golden_targets(conn, grant.player_id)
+    for target in targets:
+        target['gold'] = target['id'] in golden
     count('targets_checked', len(targets))
     count('distinct_charts', len({t['spec']['chart'] for t in targets}))
     with phase('makina.action_validity'):
@@ -210,4 +221,5 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, p
     recover(conn, grant, now, rules, policy, by_chart, latest, _consume, _event,
             confirmed, credited, changed_weeks)
     award_weeks(conn, grant, now, rules, changed=changed_weeks, since=award_since)
+    goal_rewards.award(conn, grant.player_id, now)
     return dict(confirmed=len(confirmed), credited=credited)

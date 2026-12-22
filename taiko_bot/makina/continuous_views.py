@@ -1,6 +1,7 @@
 """Page-scoped practice and reward ledger reads."""
 import json
 
+from . import goal_rewards
 from .practice_pages import read as practice_page
 from .plan_state import settings
 from .views import profile_view
@@ -38,6 +39,16 @@ def _rewards(conn, player, week, page, size):
                 f'WHERE w.player=? AND w.week=? AND w.reward_id IN ({marks}) ORDER BY g.target_id',
                 (*args, *paid)):
             paid[reward].setdefault('goals', []).append((target, json.loads(spec)))
+    extras = {name: title for name, title, *_ in (goal_rewards.table(week) or {'extras': ()})['extras']}
+    for row in items:
+        if row['kind'] in goal_rewards.KINDS:
+            reference = json.loads(row['reference'])
+            if row['kind'] == 'WeeklyExtra':
+                row['extra'] = extras.get(reference['extra'], '')
+                continue
+            fact = conn.execute('SELECT spec FROM practice_event WHERE id=? AND player=?',
+                                (reference['event'], player)).fetchone()
+            row.update(level=reference['level'], grade=reference['grade'], practice_spec=fact[0] if fact else None)
     return items, total
 
 
@@ -53,7 +64,8 @@ def read_model(conn, player, week, now, notice, rules, page, page_size, *, page_
                    original_cap=100, normalized_growth=growth, paid_tiers=paid, cycle_quality='full',
                    raw_earned=growth, adjusted_cap=100),
         preferences=settings(conn, player), weekly_replacement_count=0, history=[], history_total=0,
-        rewards=[], rewards_total=0, continuous=True, opportunities_used=used, opportunities_limit=policy.opportunities)
+        rewards=[], rewards_total=0, continuous=True, opportunities_used=used, opportunities_limit=policy.opportunities,
+        goal_bonus=goal_rewards.summary(conn, player, week))
     if page_name in (None, '奖励'):
         result['rewards'], result['rewards_total'] = _rewards(conn, player, week, page, page_size)
     if page_name == '本周练习记录':

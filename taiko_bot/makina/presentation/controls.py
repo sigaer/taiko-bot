@@ -39,6 +39,8 @@ def controls_for(screen):
     if screen.page in ('focus', 'intensity'):
         label, options = ('方向', CONFIG['focus']) if screen.page == 'focus' else ('强度', CONFIG['intensities'])
         current = screen.focus if screen.page == 'focus' else screen.intensity
+        if screen.page == 'intensity':
+            options = map(copy.intensity, options)
         return tuple((v + ('（已选）' if v == current else ''), f'makina {label} {v}') for v in options) + (
             ('练习偏好', 'makina 偏好'), ('查看本周练习', 'makina 任务'), ('返回主页', 'makina'))
     if screen.page == 'practices':

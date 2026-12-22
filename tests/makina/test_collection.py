@@ -140,13 +140,13 @@ class CollectionLedger(unittest.TestCase):
 
     def test_all_products_permanent_and_equippable(self):
         products = [t for t in TITLES if t.price]
-        self.assertEqual((len(products),sum(t.price for t in products)), (9,2180))
+        self.assertEqual((len(products),sum(t.price for t in products)), (11,3010))
         self.assertEqual(len(BY_NUMBER), len(BY_ID))
         from taiko_bot.makina.legacy_catalog import MILESTONES
         self.assertEqual({s.item_id for s in (*ACHIEVEMENTS, *MILESTONES) if s.item_id},
                          {t.id for t in TITLES if not t.price})
         with self.ledger.transaction() as c:
-            self.income(c, sand=2180)
+            self.income(c, sand=3010)
         for title in products:
             self.action('quote', title.number)
             self.assertEqual(self.action('purchase', title.number), 'purchased')
@@ -157,7 +157,7 @@ class CollectionLedger(unittest.TestCase):
         self.action('unequip')
         self.action('unequip')
         with self.ledger.transaction() as c:
-            self.assertEqual(len(collection.holdings(c, 'p')[0]), 9)
+            self.assertEqual(len(collection.holdings(c, 'p')[0]), 11)
             self.assertEqual(collection.available_sand(c, 'p'), 0)
             self.assertFalse(c.execute('PRAGMA foreign_key_check').fetchall())
             self.assertEqual(c.execute('PRAGMA integrity_check').fetchone()[0], 'ok')

@@ -8,11 +8,13 @@ from taiko_bot.practice_status import label as standing
 
 from .collection_projection import project_collection
 from .legacy_projection import project_legacy
-from .adaptive import CONFIG, level
+from taiko_bot import goal_levels
+from .adaptive import CONFIG
+from .goal_rewards import counts, level, table
 from .notices import Notice
 from .reason_codes import ReasonCode, reason_code
 from .presentation import copy
-from .presentation.models import (ChartDisplay, HistoryDisplay, NoticeDisplay, PracticeDisplay, ProfileDisplay,
+from .presentation.models import (BonusDisplay, ChartDisplay, ExtraDisplay, HistoryDisplay, NoticeDisplay, PracticeDisplay, ProfileDisplay,
                      RewardDisplay, ScreenDisplay, WeekDisplay)
 from .presentation.safety import safe_name
 
@@ -89,13 +91,37 @@ def _measurement(spec, progress):
     return ''
 
 
-def _practice(row, catalog, group=0):
+def _bonus(data):
+    bonus = data.get('goal_bonus')
+    if not bonus:
+        return None
+    rules = bonus['rules']
+    return BonusDisplay(tuple((copy.LEVELS[name], rules['levels'][name]['pass'], rules['levels'][name]['gold'])
+                              for name in goal_levels.LEVELS),
+                        tuple(ExtraDisplay(name, condition, amount, key in bonus['extras'])
+                              for key, name, condition, amount in rules['extras']), bonus['earned'], rules['cap'])
+
+
+def _goal_reward(spec, week):
+    """(gold condition, reward line) of an open goal in the week being shown."""
+    if not counts(spec):
+        return '', ''
+    behavior = spec.get('behavior_category') or spec['category']
+    condition = '通关并取得金雅以上' if behavior == 'discovery' else goal_levels.gold_condition(spec.get('action') or {})
+    rules = table(week)
+    amounts = rules['levels'][level(spec)] if rules else None
+    return (f'{copy.GOLD} · {condition}' if condition else '',
+            f"达成 +{amounts['pass']}，{copy.GOLD} +{amounts['gold']}" if amounts else '')
+
+
+def _practice(row, catalog, group=0, week=0):
     spec = row['spec']
     chart = catalog.get(spec['chart'], ChartDisplay())
     goal, condition, known_goal = _goal(spec)
     feedback = reason_code(row.get('reason'))
     if feedback == ReasonCode.VERIFIED and row['status'] != 'completed':
         feedback = ReasonCode.COUNTER_UNKNOWN
+    gold, reward = _goal_reward(spec, week)
     progress = row.get('progress') or {}
     # The same standing the recommendation sheet prints, from the same fact.
     progress_label = standing(spec.get('action') or {}, progress) if progress else ''
@@ -106,7 +132,7 @@ def _practice(row, catalog, group=0):
              and (spec.get('behavior_category') or spec['category']) not in ('replay', 'discovery')), copy.LEVELS[level(spec)],
         started=row.get('accepted_at') is not None,
         group=group, group_size=row.get('goals', 0), progress_label=progress_label,
-        measurement=_measurement(spec, progress))
+        measurement=_measurement(spec, progress), gold=gold, reward=reward)
 
 
 def _record_chart(row, catalog):
@@ -125,6 +151,13 @@ def _reward(row, catalog):
         label = '游玩奖励'
         for _, spec in row.get('goals', ()):
             label += '\n已达成目标 · ' + _goal(spec)[0]
+    elif row['kind'] == 'GoalReward':
+        label = f"{copy.LEVELS[row['level']]}目标 · " + (copy.GOLD if row['grade'] == 'gold' else '达成')
+        spec = row.get('practice_spec')
+        if spec:
+            label += '\n' + _goal(json.loads(spec) if isinstance(spec, str) else spec)[0]
+    elif row['kind'] == 'WeeklyExtra':
+        label = '本周加成 · ' + row['extra']
     elif row.get('mission_id'):
         label = '补记的练习成长' if row['kind'] == 'CompensationMission' else '练习成长'
     elif row.get('bond'):
@@ -140,6 +173,8 @@ def _history(row, catalog):
         kind = row['kind']
         if kind == 'goal':
             label = '已达成目标 · ' + _goal(row['practice_spec'])[0]
+        elif kind == 'gold':
+            label = copy.GOLD + ' · ' + _goal(row['practice_spec'])[0]
         elif kind == 'play':
             label = '游玩记录'
         else:
@@ -172,11 +207,12 @@ def project(command, data, catalog):
     focus, intensity = data.get('preferences', ('均衡', '均衡'))
     groups = {}
     return ScreenDisplay(copy.PAGES.get(command.page_name, 'help'), command.page, command.number,
-        profile, week, tuple(_practice(row, catalog, groups.setdefault(row['spec']['chart'], row['id'])) for row in data['missions']),
+        profile, week, tuple(_practice(row, catalog, groups.setdefault(row['spec']['chart'], row['id']), c['start']) for row in data['missions']),
         tuple(_reward(row, catalog) for row in data['rewards']),
         tuple(_history(row, catalog) for row in data['history']),
         data['rewards_total'], data['history_total'], NoticeDisplay(notice.code, notice.reason, notice.completed),
-        focus if focus in CONFIG['focus'] else '均衡', intensity if intensity in CONFIG['intensities'] else '均衡',
+        focus if focus in CONFIG['focus'] else '均衡', copy.intensity(intensity if intensity in CONFIG['intensities'] else '均衡'),
         command.preference is not None,
         project_collection(data, catalog), project_legacy(data),
-        data.get('continuous', False), data.get('opportunities_used', 0), data.get('opportunities_limit', 12), data.get('practice_total', 0))
+        data.get('continuous', False), data.get('opportunities_used', 0), data.get('opportunities_limit', 12), data.get('practice_total', 0),
+        _bonus(data))

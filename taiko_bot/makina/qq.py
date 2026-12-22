@@ -29,8 +29,9 @@ def parse(text):
         return Command(tail or '主页')
     for label, verb, key in [('方向', 'focus', 'focus'), ('强度', 'intensity', 'intensities')]:
         head, _, choice = tail.partition(' ')
-        if head == label and choice.strip() in CONFIG[key]:
-            return Command(label, verb, preference=choice.strip())
+        choice = {'适当': '均衡'}.get(choice.strip(), choice.strip()) if key == 'intensities' else choice.strip()
+        if head == label and choice in CONFIG[key]:
+            return Command(label, verb, preference=choice)
     if tail == '卸下称号':
         return Command(tail, 'unequip')
     if tail in ('成就详情', '回忆详情', '准备卸下', '成就'):

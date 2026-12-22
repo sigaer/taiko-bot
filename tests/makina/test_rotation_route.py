@@ -454,7 +454,7 @@ class RotationRoute(unittest.TestCase):
         cards = [c for section in result.sections for c in section.cards]
         self.assertEqual(sum(c.done for c in cards), 3)
         self.assertEqual(sum(not c.done and c.progress.startswith('有进展') for c in cards), 2)
-        self.assertTrue(all(c.progress == '已达成目标' for c in cards if c.done))
+        self.assertTrue(all(c.progress in ('已达成目标', '已达成 · 金合格') for c in cards if c.done))
         self.assertTrue(all(not hasattr(c, 'rewarded') for c in cards))
         self.assertEqual(self.sent[-2:], [b'settlement', b'new'])
         with sqlite3.connect(world.path) as conn:

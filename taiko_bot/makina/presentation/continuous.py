@@ -1,7 +1,7 @@
 """Continuous goals and independent weekly allowance using the shared card layout."""
 from dataclasses import replace
 
-from taiko_bot.practice_status import REACHED
+from taiko_bot.practice_status import GOLDEN, REACHED
 
 from ..reason_codes import NoticeCode
 from . import copy
@@ -23,6 +23,14 @@ def _labels(text):
 def budget_line(screen):
     return (f'本周奖励机会 {screen.opportunities_used}/{screen.opportunities_limit} · '
             f'剩余 {max(0, screen.opportunities_limit-screen.opportunities_used)} 次')
+
+
+def bonus_text(bonus):
+    lines = [f'本周目标奖励 {bonus.earned}/{bonus.cap}，经验和星砂同额']
+    lines += [f'{level}目标 · 达成 +{reached}　{copy.GOLD} +{gold}' for level, reached, gold in bonus.levels]
+    lines += ['本周加成 · ' + '　'.join(f'{e.name} +{e.amount}' + ('（已获得）' if e.done else f'（{e.condition}）')
+                                    for e in bonus.extras)]
+    return '\n'.join((*lines, copy.BONUS_NOTE, copy.GOLD_NOTE))
 
 
 def _standing(row):
@@ -57,11 +65,13 @@ def _chart_cards(screen):
         head = goals[0]
         lines = []
         for row in goals:
-            lines.append(f'{row.category} · {_standing(row)}')
+            lines.append(' · '.join(filter(None, (row.level if row.gold else '', row.category, _standing(row)))))
             lines.append(' · '.join(filter(None, (row.goal, row.measurement))))
+            if row.gold and row.progress_label != GOLDEN:
+                lines.append('　'.join(filter(None, (row.gold, row.reward))))
         if head.group_size > len(goals):
             lines.append(f'另有 {head.group_size-len(goals)} 个更早的目标')
-        done = sum(row.progress_label == REACHED for row in goals)
+        done = sum(row.progress_label in (REACHED, GOLDEN) for row in goals)
         panels.append(Panel('', copy.chart_line(head.chart), '\n'.join(lines),
                             f'已达成 {done} 项' if done else '', bool(done)))
     if not panels:
@@ -94,6 +104,8 @@ def render(screen):
     elif page == 'week':
         scene = screen
         text = '真希奈 · 本周成长\n' + _week(screen.week) + '\n' + budget + '\n' + NOTE + '\n' + copy.WEEK_RULE
+        if screen.bonus:
+            text += '\n' + bonus_text(screen.bonus)
         controls = NAV
     elif page in ('preferences', 'focus', 'intensity'):
         scene = screen
@@ -102,7 +114,7 @@ def render(screen):
         if page in ('preferences', 'focus'):
             text += '\n' + '\n'.join(f'{name} · {note}' for name, note in copy.FOCUS_NOTES.items())
         if page in ('preferences', 'intensity'):
-            text += '\n' + '\n'.join(f'{name} · {note}' for name, note in copy.INTENSITY_NOTES.items())
+            text += '\n' + '\n'.join(f'{copy.intensity(name)} · {note}' for name, note in copy.INTENSITY_NOTES.items())
         if page in ('focus', 'intensity'):
             text += '\n' + (copy.FOCUS_PROMPT if page == 'focus' else copy.INTENSITY_PROMPT)
         controls = controls_for(screen)

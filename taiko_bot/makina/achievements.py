@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 import json
 
+from . import goal_rewards
 from .collection_catalog import ACHIEVEMENTS, ACHIEVEMENT_VERSION
 from .ledger import activity, balances, encode
 from .views import level_progress
@@ -54,6 +55,16 @@ def progress(conn, player, rules):
         if behavior == 'crown':
             for stage in row['crown_stages']:
                 continuous_crowns.add((chart, stage))
+    golds, stretches, levels_by_week = set(), set(), defaultdict(set)
+    for fact in goal_rewards.facts(conn, player):
+        if fact['gold']:
+            golds.add(fact['target'])
+        if fact['level'] == 'stretch':
+            stretches.add(fact['target'])
+        if fact['week'] is not None:
+            levels_by_week[fact['week']].add(fact['level'])
+    counts.update(gold_pass=len(golds), stretch_pass=len(stretches),
+                  three_level_week=sum(len(levels) == 3 for levels in levels_by_week.values()))
     counts['practice'] += len(continuous_refs)
     counts['commission'] += len(commissions)
     for family, behavior in [('exploration', 'discovery'), ('score', 'score_growth'), ('replay', 'replay')]:

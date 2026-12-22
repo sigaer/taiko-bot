@@ -53,7 +53,7 @@ class ContinuousImageTests(unittest.TestCase):
         # The home shows saved preferences and their effective time beside the allowance.
         self.assertNotIn('次数用完后', text)
         self.assertIn('练习方向 · 均衡', text)
-        self.assertIn('练习强度 · 均衡', text)
+        self.assertIn('练习强度 · 适当', text)
         self.assertIn('下次', text)
         self.assertIn('当前目标和进度保留', text)
 
@@ -143,7 +143,7 @@ class ContinuousImageTests(unittest.TestCase):
             self.assertIn(copy.PREFERENCE_SAVED, ''.join(canvas.strings))
             self.assertIn(copy.PREFERENCE_SAVED, reply.text)
             self.assertEqual((reply.screen.focus, reply.screen.intensity),
-                             ('专项', '均衡') if value == '专项' else ('专项', '挑战'))
+                             ('专项', '适当') if value == '专项' else ('专项', '挑战'))
         data = render_text_image(reply, self.font).getvalue()
         (Path(os.environ['QA_EVIDENCE_DIR'])/'continuous-preference-saved.png').write_bytes(data)
 

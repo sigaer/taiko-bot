@@ -1,7 +1,9 @@
 """The single vocabulary for Makina text, feedback and button labels."""
+from taiko_bot.goal_levels import GOLD, LABELS as LEVELS
 from ..reason_codes import NoticeCode, ReasonCode
 
-LEVELS = {'daily': '日常陪伴', 'growth': '成长训练', 'stretch': '特别挑战'}
+# The stored preference keeps its name; players see the same three words as on the goals.
+INTENSITIES = {'均衡': '适当'}
 TRACKS = {'replay': '回访练习', 'discovery': '新谱探索', 'score_growth': '成绩提升',
           'specialist': '专项练习', 'crown': '皇冠挑战', 'commission': '本周委托'}
 STATUS = {'offered': '待游玩', 'accepted': '已固定', 'completed': '已完成',
@@ -63,6 +65,8 @@ EVENTS = {
     'CycleClosed': '这一周的练习告一段落，成长记录已经保存。',
     'WeeklyTier': '获得了本周的阶段奖励，收下经验和星砂。',
     'CompensationTier': '补上了之前练习的阶段奖励，经验和星砂已收到。',
+    'GoalReward': '目标达成，收下了对应档位的经验和星砂。',
+    'WeeklyExtra': '拿到了一项本周加成。',
     'WeeklyBond': '本周的练习让我们的羁绊更近了一些。',
     'CompensationBond': '之前练习带来的羁绊成长也已记下。',
 }
@@ -78,10 +82,13 @@ HELP = '''真希奈 · 一起练习
 「makina 履历」太鼓成绩收藏与里程碑
 「makina 偏好」练习方向　「makina 强度」练习强度
 偏好修改后，下次发送「推荐歌曲 换一批」生效；当前目标和进度保留。
-每张谱面每周奖励一次，每周一 0 点重新计算；目标不会过期。'''
+每张谱面每周奖励一次，每周一 0 点重新计算；目标不会过期。
+目标分轻松、适当、挑战三档，越难奖励越多；超过金合格线还有加成，具体数值看「makina 周计划」。'''
 WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
 HOME_HINT = '点下方按钮，看看本周练习吧。'
 CONTINUOUS_NOTE = '每张谱面每周奖励一次。次数用完后，成绩、皇冠和成就仍会照常记录。'
+BONUS_NOTE = '每张谱面每周按最好的一次达成计算，先达成、后来再拿到金合格会补上差额。'
+GOLD_NOTE = '金合格要比目标更进一步，每个目标的金合格条件写在练习和推荐图上。'
 WEEK_RULE = '每周一 0 点重新计算，没用完的次数不累积；隔周才更新的成绩，算在实际游玩的那一周。'
 CONTINUOUS_HINT = '游玩并更新成绩后，进度会自动更新。'
 EMPTY_LISTS = {'practices': ('还没有持续练习', '发送「推荐歌曲」拿到一批目标后，会自动出现在这里。'),
@@ -100,7 +107,7 @@ FOCUS_PROMPT = '想往哪个方向练习？选一个你感兴趣的方向吧。'
 INTENSITY_PROMPT = '想轻松一些，还是试着往前走一步？'
 FOCUS_NOTES = {'均衡': '每种练习都安排一些', '探索': '多安排一些没玩过的新谱', '成绩': '多安排一些成绩提升的目标',
                '专项': '多安排一些技术专项练习', '皇冠': '多安排一些皇冠挑战'}
-INTENSITY_NOTES = {'轻松': '以日常陪伴为主', '均衡': '陪伴和训练搭配着来', '挑战': '训练和挑战多一些'}
+INTENSITY_NOTES = {'轻松': '轻松目标多一些', '均衡': '三档目标搭配着来', '挑战': '挑战目标多一些'}
 BOND_LINE = '一起练习的日子，会慢慢积累成我们的羁绊。'
 REWARDS_EMPTY = '这一周还没有新的收获，慢慢练习就好。'
 HISTORY_EMPTY = '从接下来的练习开始，一起留下成长记录吧。'
@@ -149,6 +156,14 @@ def settle_cheer(screen):
 def gains(reward):
     return tuple((label, value) for label, value in (('成长值', reward.growth), ('经验', reward.experience),
                                                      ('星砂', reward.sand), ('羁绊', reward.bond)) if value)
+
+
+def intensity(value):
+    return INTENSITIES.get(value, value)
+
+
+def bonus_amount(amount):
+    return f'经验、星砂各 +{amount}'
 
 
 def reward_line(growth):

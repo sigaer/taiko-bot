@@ -2,7 +2,7 @@
 import json
 from collections import defaultdict
 
-from . import evidence
+from . import evidence, goal_rewards
 from .continuous_evidence import achievement, after_start, attendance, change_proof
 from .continuous_targets import TERMINAL_REASONS
 
@@ -81,7 +81,11 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
         state = 'achieved'
     if validity or row['status'] in ('invalid', 'abandoned', 'replaced'):
         state = 'invalid' if not validity or validity in TERMINAL_REASONS else 'unknown'
-    return dict(state=state, current=value, met=met, score=score, start=start, reward=reward)
+    gold = False
+    if comparable and goal_rewards.counts(spec):
+        gold = goal_rewards.standing(spec, current) if spec.get('behavior_category', spec['category']) != 'specialist' else (
+            state == 'achieved' and goal_rewards.gold(spec, baseline, current))
+    return dict(state=state, current=value, met=met, score=score, start=start, reward=reward, gold=gold)
 
 
 def advance_rows(grant, targets, now):

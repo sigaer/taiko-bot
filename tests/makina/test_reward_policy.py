@@ -28,7 +28,7 @@ class ApprovedPolicyTests(unittest.TestCase):
         with patch.object(simulation, 'load_rules', return_value=rules):
             data, markdown = simulation.reports()
         report = json.loads(data)
-        self.assertEqual((report['shop_count'], report['shop_total']), (9, 2180))
-        self.assertEqual(report['whole_catalog_weeks'], dict(at_6=109, at_12=28))
+        self.assertEqual((report['shop_count'], report['shop_total']), (11, 3010))
+        self.assertEqual(report['whole_catalog_weeks'], dict(at_6=151, at_12=38))
         self.assertNotIn('废弃商品', markdown)
         self.assertNotIn('defunct-dialogue', data)

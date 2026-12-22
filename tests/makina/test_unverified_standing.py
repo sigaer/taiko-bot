@@ -72,7 +72,7 @@ class UnverifiedStandingTests(TestCase):
                 self.assertTrue(met)
                 self.assertTrue(any(v['met'] is not True for v in facts.values()))
                 self.assertEqual({c.action_id for c in cards if c.done}, met)
-                self.assertTrue(all(c.progress=='已达成目标' for c in cards if c.done))
+                self.assertTrue(all(c.progress in ('已达成目标', '已达成 · 金合格') for c in cards if c.done))
                 self.assertFalse(any(c.progress in ('已达成目标','暂时无法确认') for c in cards if not c.done))
                 self.assertEqual(facts,original_facts)
                 # The rotation picture shows the same standing; it grants nothing by itself.

@@ -176,7 +176,7 @@ class LegacyLedger(unittest.TestCase):
         with self.ledger.transaction() as c:
             self.assertEqual(before, {table:self.rows(c,table) for table in tables})
             self.assertEqual(counts, achievements.progress(c,'p',self.engine.rules)[0])
-            self.assertEqual(len(ACHIEVEMENTS),44)
+            self.assertEqual(len(ACHIEVEMENTS),54)
             self.assertEqual(collection.available_sand(c,'p'),40)
             self.assertEqual(memories.reconcile(c,'p',counts,self.engine.rules), [])
             self.assertEqual(c.execute('PRAGMA application_id').fetchone()[0],APPLICATION_ID)

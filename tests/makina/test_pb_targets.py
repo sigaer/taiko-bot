@@ -56,7 +56,7 @@ class PBTargetTests(TestCase):
         self.assertEqual(targets(rows), [925000, 940000, 970000])
         self.assertEqual(batch_selection.select(rows, set()), rows[:1])
         self.assertEqual(len({r['actionId'] for r in rows}), 4)
-        for label, (a,) in zip(('轻松', '均衡', '挑战'), visible(rows), strict=True):
+        for label, (a,) in zip(('轻松', '适当', '挑战'), visible(rows), strict=True):
             score = a['target']
             self.assertEqual(a['actionId'], action_id(a))
             self.assertIsNone(a['challenge'])

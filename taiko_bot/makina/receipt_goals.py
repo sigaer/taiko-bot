@@ -2,7 +2,7 @@
 
 from taiko_bot.portfolio.store_queries import ready
 from taiko_bot.portfolio.makina_display import card
-from . import evidence
+from . import evidence, goal_rewards
 from .weekly_budget import week_value
 
 
@@ -52,5 +52,6 @@ def missing(grant, batch, ids, week, conn, *, full=None):
                 met = evidence._met(spec, current)
         reward = 'counted' if slots.get(chart) is not None else 'full' if full else 'open'
         result[a['actionId']] = (spec, dict(state='unknown' if chart in grant.eligible else 'invalid',
-                                             current=value, met=met, score=score, reward=reward))
+                                             current=value, met=met, score=score, reward=reward,
+                                             gold=bool(met) and goal_rewards.standing(spec, current)))
     return result

@@ -93,8 +93,10 @@ def award_weeks(conn, grant, now, rules, *, changed=(), since=None):
         for tier, award in enumerate(frozen_rules['tiers'], 1):
             if tier in paid_tiers or growth < award['growth']:
                 continue
+            # Goal rewards have their own weekly cap and never displace a play tier.
             amounts = conn.execute('SELECT COALESCE(SUM(exp),0),COALESCE(SUM(sand),0) FROM reward '
-                                   'WHERE player=? AND week=?', (player, week)).fetchone()
+                                   "WHERE player=? AND week=? AND kind NOT IN ('GoalReward','WeeklyExtra')",
+                                   (player, week)).fetchone()
             credit(conn, player, cycle, credited, 'WeeklyTier' if now < week+WEEK else 'CompensationTier',
                    f'tier/{tier}', now, '固定周奖励次数预算达到成长档位',
                    encode(dict(week=week, used=used, opportunities=policy.opportunities)), tier=tier,
