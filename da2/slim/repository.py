@@ -694,7 +694,7 @@ def set_dependency_hash(cursor, source_id, dependency_hash):
     if dependency_hash:
         cursor.execute(
             """UPDATE da2_slim.score_snapshot
-               SET payload=jsonb_set(payload,'{origin,dependency_hash}',to_jsonb(%s),true)
+               SET payload=jsonb_set(payload,'{origin,dependency_hash}',to_jsonb(%s::text),true)
                WHERE source_id=%s AND snapshot_key=%s""",
             (dependency_hash, source_id, source["last_snapshot_key"]),
         )
