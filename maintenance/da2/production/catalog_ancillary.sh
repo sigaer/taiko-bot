@@ -6,6 +6,11 @@ status=0
 # transactions run sequentially so neither can overwrite the other's snapshot.
 bash "$here/catalog_images.sh" &
 charts=$!
+# Start previews as soon as the TJA catalog is committed, even if simulation fails.
+if ! /usr/bin/python3 -IB "$here/random_increment.py" --apply --reload; then
+  wait "$charts" || true
+  exit 1
+fi
 auxiliary() { bash "$here/catalog_auxiliary.sh" "$1"; }
 auxiliary song-mirror || status=1
 if auxiliary audio; then
