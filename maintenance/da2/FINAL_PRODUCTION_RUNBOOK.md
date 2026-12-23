@@ -144,7 +144,7 @@ systemctl show taiko-da2-{catalog,https,practice,watch,backup}.service -p Id -p 
 - watch 记录首次采样的 `idle_tx`。对正常事务，间隔 100 毫秒复查同一后台进程的状态变更时间，仍停在原处计入 `idle_tx_confirmed` 并报警。事务异常中止、锁等待、长事务按首次采样直接报警。日志只保留计数。
 - Bot 通过 PG 通知及轮询预计算。TAIKO_R21_STATE 只用作既有材料定位键，ProtectHome 保持开启。Bot 的独立 Python 环境为 /opt/taiko-da2/bot-env。冷计算占用 PG 锁时，只有 taiko_bot 在 taiko_da2 的事务空闲时限为 120 秒。
 - practice.timer 每两分钟复核已有游标和更新的成绩头。多绑定、源不匹配、无完整头均不自动结算。检查 practice 的 synchronized、unconfirmed、deferred。不得代用户确认绑定、消费或发送消息。
-- catalog.timer 按上海时间 09:42 运行。独立进程分别采集 OurTaiko 等公开资料和 Wahlap 官方歌曲、称号。隔离 Worker 使用 PG 一致发布。国服状态仅取自 Wahlap。官方数据失效时核对最近成功时间和拒收原因，保留已发布状态。核对现有歌曲的修订、本地修正、旧 ID、定数、别名和 UGC 引用。
+- catalog.timer 按上海时间 06:30 运行。独立进程分别采集 OurTaiko 等公开资料和 Wahlap 官方歌曲、称号。隔离 Worker 使用 PG 一致发布。国服状态仅取自 Wahlap。官方数据失效时核对最近成功时间和拒收原因，保留已发布状态。核对现有歌曲的修订、本地修正、旧 ID、定数、别名和 UGC 引用。
 - 仅对 PG 新定数行中缺少结果的谱面执行 random_increment.py。固定模拟模型在 /opt/taiko-da2/random-model，来自已验收实验的 experiment_core.py、run_experiment.py 及 inputs/runtime。活动结果以 PG 为准。规则改变时按受影响键另行发布，禁止清空已有结果或整批重算。补算成功才通知 Viewer 载入，无法确认的行继续排除。
 
 ## 局部处置

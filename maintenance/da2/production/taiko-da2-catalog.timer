@@ -1,7 +1,7 @@
 [Unit]
 Description=Daily Taiko catalog refresh
 [Timer]
-OnCalendar=*-*-* 09:42:00 Asia/Shanghai
+OnCalendar=*-*-* 06:30:00 Asia/Shanghai
 AccuracySec=5s
 Persistent=true
 [Install]
