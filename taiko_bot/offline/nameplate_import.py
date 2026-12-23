@@ -43,8 +43,9 @@ def parse_nameplate_assets(service: str) -> dict[str, str]:
             if parsed.scheme != "https" or parsed.netloc != "taiko-file.gzheyoukeji.com":
                 raise ValueError("Unexpected nameplate asset host")
             filename = f"{prefix}{plate_id}.png"
-            if filename in assets:
-                raise ValueError("Repeated nameplate ID")
+            # Several titles of one event may share a background.
+            if assets.get(filename, url) != url:
+                raise ValueError("Conflicting nameplate ID")
             assets[filename] = url
     return assets
 

@@ -37,6 +37,16 @@ def test_collaboration_plate_uses_equipped_background_id():
     assert assets["name_plate_14.png"].endswith("/sister.png")
 
 
+def test_titles_of_one_event_may_share_a_background():
+    base = "https://taiko-file.gzheyoukeji.com/title/"
+    rows = [{"id": title_id, "rarity": 87, "icon": base + "rain.png", "dan_icon": base + "dan_rain.png"}
+            for title_id in (1550, 1551)]
+    assert set(parse_nameplate_assets(service(rows))) == {"name_plate_87.png", "name_plate_dani_87.png"}
+    rows[1]["icon"] = base + "other.png"
+    with pytest.raises(ValueError, match="Conflicting nameplate ID"):
+        parse_nameplate_assets(service(rows))
+
+
 @pytest.mark.parametrize("rarity", ["14", -1, 10001, True])
 def test_special_plate_rejects_invalid_background_id(rarity):
     with pytest.raises(ValueError, match="Invalid nameplate ID"):
@@ -49,7 +59,8 @@ def test_special_plate_rejects_invalid_background_id(rarity):
 @pytest.mark.parametrize("rows", [
     [{"id": "../escape", "icon": "https://bad.example/a", "dan_icon": ""}],
     [{"id": 1, "icon": "https://bad.example/a", "dan_icon": ""}],
-    [{"id": 1, "icon": "https://taiko-file.gzheyoukeji.com/a", "dan_icon": "https://taiko-file.gzheyoukeji.com/b"}] * 2,
+    [{"id": 1, "icon": f"https://taiko-file.gzheyoukeji.com/{name}",
+      "dan_icon": "https://taiko-file.gzheyoukeji.com/b"} for name in ("a", "c")],
 ])
 def test_bad_mapping_rejected(rows):
     with pytest.raises(ValueError):
