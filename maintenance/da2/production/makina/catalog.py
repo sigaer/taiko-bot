@@ -24,20 +24,39 @@ def request(peer, command):
     raise ValueError("Unsupported public request")
 
 
-def snapshot(cur, run, names, bodies):
-    column = ",original_bytes" if bodies else ""
+_songs = None  # (run, revision), digest, size
+
+
+def songs(cur, run, bodies):
+    """Render the song document only for a new release or a caller of its bytes.
+
+    The adapter asks for a stamp every second. Every writer of the song tables
+    also replaces the release revision, which this transaction's snapshot reads.
+    """
+    global _songs
     from da2.slim import catalog as slim_catalog
 
+    cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (run,))
+    row = cur.fetchone()
+    if not row:
+        raise ValueError("Public catalog unavailable")
+    key = run, row[0]
+    if not bodies and _songs is not None and _songs[0] == key:
+        return "song_data.json", *_songs[1:]
+    merged, _raw = slim_catalog.catalogue_rows(cur)
+    body = json.dumps(merged, ensure_ascii=False, separators=(",", ":")).encode()
+    _songs = key, hashlib.sha256(body).hexdigest(), len(body)
+    return ("song_data.json", *_songs[1:]) + ((body,) if bodies else ())
+
+
+def snapshot(cur, run, names, bodies):
+    column = ",original_bytes" if bodies else ""
     regular = [name for name in names if name != "song_data.json"]
     cur.execute(f"""SELECT name,digest,byte_size{column} FROM da2_catalog.shared_dataset
                      WHERE name=ANY(%s::text[])""", (regular,))
     rows = {row[0]: row for row in cur}
     if "song_data.json" in names:
-        songs, _raw = slim_catalog.catalogue_rows(cur)
-        body = json.dumps(songs, ensure_ascii=False, separators=(",", ":")).encode()
-        digest = hashlib.sha256(body).hexdigest()
-        rows["song_data.json"] = ("song_data.json", digest, len(body), body) if bodies else (
-            "song_data.json", digest, len(body))
+        rows["song_data.json"] = songs(cur, run, bodies)
     if set(rows) != set(names) or any(not 0 < row[2] <= 16 << 20 for row in rows.values()):
         raise ValueError("Public catalog unavailable")
     return [rows[name] for name in names]

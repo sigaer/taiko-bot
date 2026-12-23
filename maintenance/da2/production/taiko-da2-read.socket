@@ -6,6 +6,5 @@ PartOf=taiko-da2-internal.target
 ListenStream=/run/taiko-da2-read.sock
 SocketUser=taiko-viewer
 SocketMode=0600
-Accept=yes
-MaxConnections=6
+Accept=no
 RemoveOnStop=yes

@@ -2,7 +2,6 @@ from __future__ import annotations
 from taiko_bot.runtime.paths import root as _runtime_root
 
 
-import copy
 
 from taiko_bot.public_catalog_cache import song_index
 
@@ -891,9 +890,10 @@ def _render_my_don_nickname_title_row(
     font_path: Path,
     plate_path_override: Optional[Path] = None,
 ) -> Image.Image:
-    row_userdata = copy.deepcopy(userdata)
-    profile = row_userdata.setdefault("profile", {})
-    game_costume = profile.setdefault("gameCostume", {})
+    # Only the costume changes here; the scores beside it are large and never drawn.
+    game_costume = dict((userdata.get("profile") or {}).get("gameCostume") or {})
+    profile = {**(userdata.get("profile") or {}), "gameCostume": game_costume}
+    row_userdata = {**userdata, "profile": profile}
     nickname = str(
         game_costume.get("mydon_name") or profile.get("mydon_name") or ""
     )

@@ -8,6 +8,8 @@ from typing import Any, Dict, FrozenSet, Optional
 from nonebot.adapters import Event
 from taiko_bot.settings import get_settings
 
+from .message_scope import message, once
+
 DEFAULT_WHITELIST_PATH = (None if 'TAIKO_DA2_RUN_ID' in os.environ else
                           get_settings().storage_dir / "config" / "bot_group_whitelist.json")
 _CACHE_TTL = 5.0
@@ -66,7 +68,7 @@ def load_whitelist() -> Dict[str, FrozenSet[str]]:
 
     if 'TAIKO_DA2_RUN_ID' in os.environ:
         from da2.control_switch import whitelist
-        return whitelist()
+        return once("whitelist", whitelist)
     path = _resolve_whitelist_path()
     now = time.monotonic()
     try:
@@ -137,6 +139,7 @@ async def should_block_group_event(event: Event) -> bool:
     if not group_id:
         return False
     bot_id = getattr(event, "self_id", None)
-    if not is_restricted_bot(bot_id):
-        return False
-    return not is_group_allowed(bot_id, group_id)
+    with message(event):
+        if not is_restricted_bot(bot_id):
+            return False
+        return not is_group_allowed(bot_id, group_id)

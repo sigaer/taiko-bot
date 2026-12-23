@@ -350,7 +350,7 @@ def score_consumers():
         raise RuntimeError('Missing score runtime')
     body = '[Service]\n' + binds[0] + '\n'
     changed = []
-    units = ['taiko-da2-read@','taiko-da2-compute@','taiko-da2-dashboard@',
+    units = ['taiko-da2-dashboard@',
              'taiko-da2-practice','taiko-da2@worker','taiko-da2@timer','taiko-da2@sync']
     makina = ROOT.parent / 'makina'
     if (makina/'catalog.py').exists():
@@ -368,20 +368,45 @@ def score_consumers():
     return changed
 
 
+WORKERS = ('read', 'compute', 'account')
+
+
+def renew_workers(root, services, sockets):
+    """Load the new package into the Viewer workers. Requests in progress are finished."""
+    for worker in WORKERS:
+        service, socket = f'taiko-da2-{worker}.service', f'taiko-da2-{worker}.socket'
+        template = root / f'taiko-da2-{worker}@.service'
+        if sockets[socket]:
+            # A listening socket keeps its old Accept= mode until it is reopened.
+            run('systemctl','stop',socket)
+            if template.exists():
+                # Before 0.48.25 every connection started its own instance.
+                template.unlink()
+                shutil.rmtree(template.with_name(template.name + '.d'), ignore_errors=True)
+                run('systemctl','daemon-reload')
+                sp.run(['systemctl','reset-failed',f'taiko-da2-{worker}@*'])
+        if worker == 'account':
+            run('systemctl','enable',socket)
+        run('systemctl','start',socket)
+        run('systemctl','restart' if services[service] else 'start',service)
+        run('systemctl','is-active',service)
+
+
 def bot_units():
     # Install the launcher, service templates and wheel mounts together. An
     # incoming connection must not see a new launcher with the old mount.
     root = Path('/etc/systemd/system')
     bot = root / 'taiko-da2@bot.service.d'
-    for name in ('taiko-da2-internal.target', 'taiko-da2@.service', 'taiko-da2-read@.service',
-                 'taiko-da2-compute@.service', 'taiko-da2-account.socket',
-                 'taiko-da2-account@.service', 'taiko-da2-backup.service', 'taiko-da2-watch.service'):
+    for name in ('taiko-da2-internal.target', 'taiko-da2@.service',
+                 'taiko-da2-backup.service', 'taiko-da2-watch.service'):
         install_unit(name, root / name)
+    services = {name: install_unit(name, root / name) for name in (f'taiko-da2-{w}.service' for w in WORKERS)}
+    sockets = {name: install_unit(name, root / name) for name in (f'taiko-da2-{w}.socket' for w in WORKERS)}
     assets = install_unit('bot-internal.conf', bot / 'bot-internal.conf')
     business = install_unit('bot-business.conf', bot / 'bot-business.conf')
     changed = score_consumers()
     run('systemctl','daemon-reload')
-    run('systemctl','enable','--now','taiko-da2-account.socket')
+    renew_workers(root, services, sockets)
     makina = ROOT.parent / 'makina/catalog.py'
     if makina.exists():
         updated = install_unit('makina/catalog.py', makina)

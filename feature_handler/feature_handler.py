@@ -10,6 +10,7 @@ from nonebot.rule import Rule
 from taiko_bot.settings import get_settings
 
 from .bot_group_whitelist import is_group_allowed
+from .message_scope import forget, message, once
 
 _DATA_DIR: Optional[Path] = None
 _DB_PATH: Optional[Path] = None
@@ -296,7 +297,7 @@ def get_feature(group_id: str, feature: str) -> Optional[bool]:
     normalized_group_id = _normalize_group_key(group_id)
     if 'TAIKO_DA2_RUN_ID' in os.environ:
         from da2.control_switch import flags
-        return flags(normalized_group_id).get(feature)
+        return once(("flags", normalized_group_id), lambda: flags(normalized_group_id)).get(feature)
     has_cached, cached = _get_feature_cache(normalized_group_id, feature)
     if has_cached:
         return cached
@@ -321,7 +322,10 @@ def apply_switch(group_id: str, feature: str, enabled: bool) -> bool:
     normalized_group_id = _normalize_group_key(group_id)
     if 'TAIKO_DA2_RUN_ID' in os.environ:
         from da2.control_switch import apply
-        return apply(normalized_group_id, feature, enabled)
+        try:
+            return apply(normalized_group_id, feature, enabled)
+        finally:
+            forget()
     conn = _get_conn()
     try:
         conn.execute("BEGIN IMMEDIATE;")
@@ -368,8 +372,9 @@ def feature_on(feature: str, default: bool = True) -> Rule:
             or getattr(event, "group_id", "")
             or ""
         )
-        if not is_group_allowed(bot_id, raw_group):
-            return False
-        return is_feature_enabled(group_id, feature, default=default)
+        with message(event):
+            if not is_group_allowed(bot_id, raw_group):
+                return False
+            return is_feature_enabled(group_id, feature, default=default)
 
     return Rule(_checker)

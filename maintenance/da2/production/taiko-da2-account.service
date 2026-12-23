@@ -1,7 +1,9 @@
 [Unit]
-Description=Viewer authenticated account operation
-Requisite=taiko-da2-pg.service
+# One parent keeps imported children waiting on the socket (da2/ops/warm.py). Each request still
+# runs in its own process. PostgreSQL is not required to start: a request reports its absence.
+Description=Viewer authenticated account operations
 After=taiko-da2-pg.service
+StartLimitIntervalSec=0
 [Service]
 User=taiko-sync
 SupplementaryGroups=taiko-db
@@ -14,10 +16,15 @@ LoadCredentialEncrypted=da2-sync:/etc/credstore.encrypted/taiko-da2/da2-sync
 LoadCredentialEncrypted=taiko-wahlap:/etc/credstore.encrypted/taiko-da2/taiko-wahlap
 LoadCredentialEncrypted=taiko-service-token:/etc/credstore.encrypted/taiko-da2/taiko-service-token
 BindReadOnlyPaths=@PACKAGE@:/opt/taiko-da2/runtime/bot
-ExecStart=/opt/taiko-da2/bot-env/bin/python -IBu -m da2.ops.account_worker
+ExecStart=/opt/taiko-da2/bot-env/bin/python -IBu -m da2.ops.warm account
+Restart=always
+RestartSec=1
+KillMode=mixed
+TimeoutStopSec=200
+OOMPolicy=continue
 WorkingDirectory=/tmp
-StandardInput=socket
-StandardOutput=socket
+StandardInput=null
+StandardOutput=journal
 StandardError=journal
 NoNewPrivileges=yes
 PrivateTmp=yes

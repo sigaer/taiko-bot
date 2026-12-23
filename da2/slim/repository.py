@@ -232,18 +232,39 @@ def current_for_profile(cursor, source_id, *, title_only=False, song_no=None, al
     return {"found": True, "songs": document.get("songs", [])}
 
 
+# Every payload also holds the score document, so each mention of it unpacks the
+# whole document again.  Take the origin once per row, and leave out the
+# "runtime:COMMIT:current" rows by key: they are complete documents and never history.
+_ORIGINS = """WITH entry AS MATERIALIZED (
+               SELECT payload->'origin' AS origin, stored_at, snapshot_key
+               FROM da2_slim.score_snapshot
+               WHERE source_id=%s AND snapshot_key NOT LIKE 'runtime:%%:current')
+           """
+
+
+def state_token(cursor, source_id):
+    """Row versions behind a manifest. Equal tokens mean that nothing it reads has changed."""
+    cursor.execute(
+        """SELECT (SELECT ARRAY[xmin::text, ctid::text] FROM da2_slim.score_source WHERE id=%s),
+                  (SELECT md5(string_agg(concat_ws('/', snapshot_key, xmin, ctid), ',' ORDER BY snapshot_key))
+                   FROM da2_slim.score_snapshot WHERE source_id=%s)""",
+        (source_id, source_id),
+    )
+    source, snapshots = cursor.fetchone()
+    return tuple(source or ()), snapshots
+
+
 def _history_manifest(cursor, source_id):
     """Latest visible observation per logical name; no score rows are touched."""
     cursor.execute(
-        """SELECT DISTINCT ON (payload->'origin'->>'logical_name')
-                  payload->'origin', stored_at, snapshot_key
-           FROM da2_slim.score_snapshot
-           WHERE source_id=%s
-             AND (payload->'origin'->>'logical_name') LIKE 'history/%%'
-             AND coalesce(payload->'origin'->>'visible','false')='true'
-             AND coalesce(payload->'origin'->>'deleted','false')<>'true'
-           ORDER BY payload->'origin'->>'logical_name',
-                    coalesce((payload->'origin'->>'sequence')::bigint,-1) DESC,
+        _ORIGINS + """SELECT DISTINCT ON (origin->>'logical_name')
+                  origin, stored_at, snapshot_key
+           FROM entry
+           WHERE origin->>'logical_name' LIKE 'history/%%'
+             AND coalesce(origin->>'visible','false')='true'
+             AND coalesce(origin->>'deleted','false')<>'true'
+           ORDER BY origin->>'logical_name',
+                    coalesce((origin->>'sequence')::bigint,-1) DESC,
                     stored_at DESC, snapshot_key DESC""",
         (source_id,),
     )
@@ -274,10 +295,22 @@ def _history_ref(origin, stored_at):
     }
 
 
+class State(NamedTuple):
+    """A manifest with the material it was built from."""
+    manifest: dict | None
+    document: dict | None = None
+    raw: bytes | None = None
+    keys: dict = {}
+
+
 def manifest(cursor, source_id):
+    return state(cursor, source_id).manifest
+
+
+def state(cursor, source_id):
     source = source_row(cursor, source_id)
     if source is None:
-        return None
+        return State(None)
     document = current_document(cursor, source_id) if source["extra"].get("current_present", False) else None
     current_origin = None
     current_stored = None
@@ -302,7 +335,8 @@ def manifest(cursor, source_id):
             if row:
                 current_origin, current_stored = row[0] or {}, row[1]
     if current_origin is None:
-        return None
+        return State(None)
+    raw, keys = None, {}
     files, mtimes, ctimes = {}, {}, {}
     if document is not None:
         raw = canonical_bytes(document)
@@ -313,6 +347,7 @@ def manifest(cursor, source_id):
     for name, (origin, stored_at, key) in _history_manifest(cursor, source_id).items():
         ref = _history_ref(origin, stored_at)
         files[name] = {"sha256": ref["sha256"], "bytes": ref["bytes"]}
+        keys[ref["sha256"]] = key
         mtimes[name] = ref["mtime"]
         ctimes[name] = ref["ctime"]
     result = {
@@ -331,7 +366,7 @@ def manifest(cursor, source_id):
         result["requestHash"] = current_origin["request_hash"]
     if current_origin.get("dependency_hash"):
         result["dependencyHash"] = current_origin["dependency_hash"]
-    return result
+    return State(result, document, raw, keys)
 
 
 def receipt(cursor, source_id, commit_id):
@@ -411,13 +446,25 @@ def _current_object(cursor, source_id, digest):
     return (document, raw) if sha256(raw).hexdigest() == digest else (None, None)
 
 
-def read_object(cursor, source_id, digest):
+_KEYED_OBJECT = """SELECT {} FROM da2_slim.score_snapshot
+       WHERE source_id=%s AND snapshot_key=%s"""
+
+
+def _stored(cursor, source_id, digest, key, column):
+    """One stored observation: by primary key when a manifest already named it, else by content."""
+    if key is not None:
+        cursor.execute(_KEYED_OBJECT.format(column), (source_id, key))
+    else:
+        cursor.execute(_STORED_OBJECT.format(column), (source_id, digest))
+    return cursor.fetchone()
+
+
+def read_object(cursor, source_id, digest, *, key=None):
     # A stored observation is found by its content hash.  The live current has
     # no stored bytes: learning its digest means rebuilding the document, so
     # look there only when no observation matches.  A history reader asks for
     # every file of a source, and must not rebuild the current for each one.
-    cursor.execute(_STORED_OBJECT.format("(payload->'data')::text"), (source_id, digest))
-    row = cursor.fetchone()
+    row = _stored(cursor, source_id, digest, key, "(payload->'data')::text")
     if row and row[0] is not None:
         return row[0].encode("utf-8")
     _, raw = _current_object(cursor, source_id, digest)
@@ -426,9 +473,8 @@ def read_object(cursor, source_id, digest):
     return raw
 
 
-def document_by_digest(cursor, source_id, digest):
-    cursor.execute(_STORED_OBJECT.format("payload->'data'"), (source_id, digest))
-    row = cursor.fetchone()
+def document_by_digest(cursor, source_id, digest, *, key=None):
+    row = _stored(cursor, source_id, digest, key, "payload->'data'")
     if row:
         return row[0]
     document, _ = _current_object(cursor, source_id, digest)
@@ -467,11 +513,9 @@ def _insert_snapshot(cursor, source_id, key, kind, data, origin):
 def _set_history_visibility(cursor, source_id, active):
     """Only history files present in the new manifest remain visible."""
     cursor.execute(
-        """SELECT snapshot_key, payload->'origin'->>'logical_name'
-           FROM da2_slim.score_snapshot
-           WHERE source_id=%s
-             AND (payload->'origin'->>'logical_name') LIKE 'history/%%'
-             AND coalesce(payload->'origin'->>'visible','false')='true'""",
+        _ORIGINS + """SELECT snapshot_key, origin->>'logical_name' FROM entry
+           WHERE origin->>'logical_name' LIKE 'history/%%'
+             AND coalesce(origin->>'visible','false')='true'""",
         (source_id,),
     )
     active = set(active or ())

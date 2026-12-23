@@ -26,7 +26,7 @@ echo "prior build: $prior"
 python3 -IB -m zipfile -e "$1" "$base/bot"
 cp -a "$2/server" "$2/public" "$base/"
 chmod -R a+rX "$base/server" "$base/public" "$base/bot"
-for name in taiko-da2@.service taiko-da2-internal.target taiko-da2-{read,compute}{@.service,.socket}; do
+for name in taiko-da2@.service taiko-da2-internal.target taiko-da2-{read,compute}.{service,socket}; do
   install -m644 "$src/$name" /etc/systemd/system/
 done
 {

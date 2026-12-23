@@ -10,7 +10,7 @@
 |服务总入口|taiko-da2-internal.target，已 enable|依赖 accepted-run.env 与 internal.env。五个进程分别由 systemd 守护，单个进程重启不连停其他组件|
 |Bot|taiko-da2@bot.service，127.0.0.1 端口 37563|QQ 官方 WebSocket、OneBot 反向 WS，原生国服主动同步。仅正式消息进程使用 Linux root，PG 登录保持 taiko_bot。保留主机网络、ProtectHome、ProtectSystem=strict、空 CapabilityBoundingSet、NoNewPrivileges 和旧库拒绝|
 |Viewer|taiko-da2@viewer.service，127.0.0.1 端口 3100|Node 24.22.1，Nitro，媒体只读，禁旧数据库，虹2025 关闭|
-|成绩与渲染|taiko-da2-read.socket、taiko-da2-compute.socket|仅 taiko-viewer 连接，taiko-worker 按请求处理。前者仅共享读租约|
+|成绩与渲染|taiko-da2-read、taiko-da2-compute（各一对 .socket/.service）|仅 taiko-viewer 连接。常驻父进程只载入代码（da2/ops/warm.py），每个请求由独立的 taiko-worker 子进程处理后退出。前者仅共享读租约。账号操作 taiko-da2-account 相同，以 taiko-sync 运行|
 |后台|taiko-da2@worker、@timer、@sync 三个 service|前两项仅处理内部发布。Sync 每 30 秒检查未决采集，无自动外发|
 |保护|taiko-da2-freeze.service、taiko-da2-backup.timer、taiko-da2-watch.timer|旧数据只读、同机基备及 WAL、运行告警。不得停止共享 MySQL、Nginx 或 Miku|
 
@@ -59,7 +59,7 @@ Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子
 2. score.history_snapshot 记录最初全量及可确认增量。通过源、序号和谱面定位，时间按上海时区处理。完整快照清空旧谱面集合，增量按歌曲与难度覆盖，再执行删除。源标识不可寻址、未来记录和无基线分别隔离。只用已确认的成绩来源，不拿文件时间当游玩时间。
 3. 业务读服务在共享租约内把 PG 快照与后续 PG 变更合并，按原文件名去重。匹配基线摘要、完整读回和同源标记同时成立才略过过渡备份。永久替换或删除使用墓碑，禁止修改旧档案。普通读请求不追溯旧提交链。score.business_revision 和 score.business_head 供已有推荐与练习游标继续使用，诊断进度时不可直接比较 score.head 的局部序号。
 4. 本批次已按顺序应用 production/history.sql 与 production/history_cursor.sql。仅在恢复缺失的独立数据库时从受保护备份恢复上述表、策略和视图。production/recover_history.py 是离线导入工具，绑定独立 PG socket 及 taiko-pg 对等身份，按 --run、--as-of、--root、--key 确定范围。默认仅预览，--apply 对每个来源做摘要验证和单独提交，拒绝覆盖不同的回执。history_cursor.py 仅提取可验证的旧进度，不参与历史准入。不得挂到服务启动路径。
-5. 通过上方正式发布命令更新已核验的 PG 制品。检查 taiko-da2-read@、taiko-da2-compute@、taiko-da2@worker、taiko-da2-practice 的 score-reader.conf 和 Bot 使用同一制品。对变更来源在隔离的正式 Bot 身份下运行 production/verify_history.py，位置参数是按分区键排序的起止序号。只针对发生变更的来源读回，不重跑全批次。核对 Bot 日志同一追踪号的 incoming、matched、sent，以及成绩写入与两个 Outbox。无正式来信时只做隔离请求，禁止主动向测试群发送消息。
+5. 通过上方正式发布命令更新已核验的 PG 制品。检查 taiko-da2-read、taiko-da2-compute、taiko-da2@worker、taiko-da2-practice 的 score-reader.conf 和 Bot 使用同一制品。对变更来源在隔离的正式 Bot 身份下运行 production/verify_history.py，位置参数是按分区键排序的起止序号。只针对发生变更的来源读回，不重跑全批次。核对 Bot 日志同一追踪号的 incoming、matched、sent，以及成绩写入与两个 Outbox。无正式来信时只做隔离请求，禁止主动向测试群发送消息。
 
 ## Bot 消息与国服同步
 

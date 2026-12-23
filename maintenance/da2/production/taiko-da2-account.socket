@@ -3,7 +3,7 @@ Description=Viewer account operations
 After=taiko-da2-pg.service
 [Socket]
 ListenStream=/run/taiko-da2-account.sock
-Accept=yes
+Accept=no
 SocketUser=taiko-viewer
 SocketMode=0600
 RemoveOnStop=yes

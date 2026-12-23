@@ -5,6 +5,7 @@ pipe/store protocol for existing Bot/Viewer callers, but no request reads or
 writes the old publication chain, compact score rows or typed EAV tree.
 """
 
+import pickle
 from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 from time import time_ns
@@ -24,6 +25,11 @@ def locked_song_keys(user_id):
             (str(user_id),),
         )
         return set(cursor.fetchall())
+
+
+def _copy(document):
+    """A private copy for a caller that may change it; far cheaper than deepcopy."""
+    return pickle.loads(pickle.dumps(document, pickle.HIGHEST_PROTOCOL))
 
 
 class PostgresScoreRepository:
@@ -47,6 +53,19 @@ class PostgresScoreRepository:
         self.merged_owner = None
         self.sealed = None
         self.deleted = False
+        self._known = None
+
+    def _state(self):
+        """The current manifest and document, rebuilt only when their rows have changed.
+
+        One update asks for the manifest about a dozen times.  The row versions are
+        compared inside the caller's own transaction, so a write made there or
+        committed elsewhere is always seen.
+        """
+        token = slim.state_token(self.cursor, self.identity)
+        if self._known is None or self._known[0] != token:
+            self._known = token, slim.state(self.cursor, self.identity)
+        return self._known[1]
 
     @contextmanager
     def _read_stream(self):
@@ -64,6 +83,7 @@ class PostgresScoreRepository:
                 yield
             finally:
                 self._reader_connection = None
+                self._known = None
                 self.sealed = None
                 self.deleted = False
 
@@ -134,6 +154,7 @@ class PostgresScoreRepository:
                 yield
             finally:
                 self.stages.clear()
+                self._known = None
                 self.sealed = None
                 self.deleted = False
                 self.cursor = self.transaction = None
@@ -185,7 +206,7 @@ class PostgresScoreRepository:
 
     def receipt(self, cid=None):
         if cid is None:
-            result = slim.manifest(self.cursor, self.identity)
+            result = _copy(self._state().manifest)
         else:
             result = slim.receipt(self.cursor, self.identity, cid)
         if result is not None:
@@ -201,13 +222,25 @@ class PostgresScoreRepository:
         digest = reference["sha256"]
         raw = self.stages.get(digest)
         if raw is None:
-            raw = slim.read_object(self.cursor, self.identity, digest)
+            raw = self._read_object(digest)
         if len(raw) != reference["bytes"] or sha256(raw).hexdigest() != digest:
             raise PublicationError("PostgreSQL object mismatch")
         return raw
 
+    def _is_current(self, state, digest):
+        return state.raw is not None and state.manifest["files"]["current"]["sha256"] == digest
+
+    def _read_object(self, digest):
+        state = self._state()
+        if self._is_current(state, digest):
+            return state.raw
+        return slim.read_object(self.cursor, self.identity, digest, key=state.keys.get(digest))
+
     def document(self, digest):
-        return slim.document_by_digest(self.cursor, self.identity, digest)
+        state = self._state()
+        if self._is_current(state, digest):
+            return _copy(state.document)
+        return slim.document_by_digest(self.cursor, self.identity, digest, key=state.keys.get(digest))
 
     def activate(self, origin):
         # Source existence is handled by admission.  The new model has no
