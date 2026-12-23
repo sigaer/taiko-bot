@@ -1,5 +1,7 @@
 """Credential renewal for Miku and authenticated public control requests."""
+import logging
 import os
+import socket
 import time
 
 import requests
@@ -17,6 +19,19 @@ def valid_session(token):
     payload = response.json()
     return (payload.get("statusCode", 200) in (0, 200) and payload.get("code", 0) in (0, 200)
             and isinstance((payload.get("data") or {}).get("list"), list))
+
+
+def _notify_titles():
+    # Wake the existing socket worker after commit. Never send credentials over
+    # this socket or hold up login while the worker contacts Wahlap.
+    if os.getenv("TAIKO_DA2_MODE") != "production":
+        return
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(0.25)
+            conn.connect("/run/taiko-da2-titles.sock")
+    except OSError:
+        logging.getLogger(__name__).warning("Title refresh notification unavailable")
 
 
 def renew(token):
@@ -46,6 +61,7 @@ def renew(token):
         blob = nonce + wahlap.cipher().encrypt(nonce, token.encode("ascii"), runtime.run_id().encode())
         cur.execute("INSERT INTO score.wahlap_credential(run_id,envelope) VALUES (%s,%s)",
                     (runtime.run_id(), blob))
+    _notify_titles()
     return b"ok"
 
 

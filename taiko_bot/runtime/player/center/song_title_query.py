@@ -58,6 +58,7 @@ FONT_FALLBACK_PATHS = (
 )
 
 ACHIEVEMENT_LABELS = {
+    "event_play": "愚人节期间游玩",
     "clear": "通关",
     "full_combo": "全连",
     "all_perfect": "全良",

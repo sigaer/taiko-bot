@@ -59,8 +59,12 @@ def fetch_official():
     from taiko_bot.offline.wahlap_catalog import fetch_catalog
     from taiko_bot.services.title_catalog import fetch_title_catalog_items, normalize_title_authorization
 
-    with runtime.session('score', readonly=True) as cur:
-        token = wahlap.latest(cur)
+    try:
+        with runtime.session('score', readonly=True) as cur:
+            token = wahlap.active_login(cur)
+    except wahlap.UpstreamError:
+        print("Wahlap login expired; retaining national data and rebuilding links from confirmed titles", file=sys.stderr)
+        return {}
     headers = {'Authorization': normalize_title_authorization(token), 'Content-Type': 'application/json',
                'Referer': 'https://servicewechat.com/wxeafab0667490cd23/21/page-frame.html'}
     return collect(dict(wahlap=lambda: fetch_catalog(requests.post, headers=headers),
@@ -105,6 +109,7 @@ if __name__=='__main__':
     if sys.argv[1:]==['stage']:
         stage()
     else:
-        logging.disable(logging.CRITICAL)
+        if sys.argv[1] == "fetch":
+            logging.disable(logging.CRITICAL)
         data = {'fetch': fetch_public, 'official': fetch_official}[sys.argv[1]]()
         print(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':')))

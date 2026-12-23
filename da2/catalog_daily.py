@@ -331,16 +331,24 @@ def update_songs(previous, inputs, charts, documents):
         documents[V1] = rating
 
 
+def update_title_documents(previous, inputs, documents):
+    # A missed login must not strand song links when only the song catalog changed.
+    fresh = inputs.get("titles")
+    titles = {"titles": fresh} if fresh else previous[TITLES]
+    relations = isolated("relations", lambda: title_relations(
+        titles, documents[SONGS], previous["title_wikitable.json"]))
+    if relations:
+        documents["title_song_relations.json"] = relations
+        if fresh:
+            documents[TITLES] = titles
+        print("titles:", len(titles["titles"]), "official" if fresh else "last confirmed")
+
+
 def publish(inputs, charts):
     parent, previous = read_catalog()
     documents = {}
     update_songs(previous, inputs, charts, documents)
-    if 'titles' in inputs:
-        titles = {'titles': inputs['titles']}
-        relations = isolated('relations', lambda: title_relations(titles, documents[SONGS], previous['title_wikitable.json']))
-        if relations:
-            documents.update({TITLES: titles, 'title_song_relations.json': relations})
-            print('titles:', len(inputs['titles']))
+    update_title_documents(previous, inputs, documents)
     # Skip unchanged large datasets instead of rewriting their rows and history.
     changed = {name: value for name, value in documents.items() if value != previous.get(name)}
     # PG compares the ID order of the maintained catalog and its raw input.

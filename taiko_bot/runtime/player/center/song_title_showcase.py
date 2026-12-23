@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .duplicate_versions import _group_cache
+from .published_title_links import reviewed_links
 
 from .title_catalog import build_title_rarity_lookup, load_title_catalog_items, normalize_title_display, title_catalog_cache
 
@@ -88,6 +89,7 @@ GENERIC_PHRASES = (
 )
 
 PLATE_ID_MAP = {
+    ("event_play", "unspecified"): 44,
     ("clear", "inner_oni"): 59,
     ("full_combo", "inner_oni"): 60,
     ("all_perfect", "inner_oni"): 61,
@@ -540,6 +542,11 @@ def _load_song_lookup() -> Tuple[
                         if score > const_by_title_level.get(title_level_key, 0.0):
                             const_by_title_level[title_level_key] = score
 
+    # Add only missing names; rating and catalog entries keep their own IDs.
+    for row in reviewed_links(TITLE_RELATIONS_PATH):
+        for key in _song_lookup_keys(row["song_name"]):
+            title_to_song_ids.setdefault(key, set(row["song_ids"]))
+
     frozen_lookup = {
         key: tuple(sorted(song_ids))
         for key, song_ids in title_to_song_ids.items()
@@ -754,6 +761,16 @@ def load_song_title_relations() -> Tuple[SongTitleRelation, ...]:
     seen_api_keys = {_relation_merge_key(item) for item in api_relations}
     canonical_override_titles: set[str] = set()
 
+    for row in reviewed_links(TITLE_RELATIONS_PATH):
+        if not row.get("reviewed_hidden"):
+            continue
+        relation = SongTitleRelation(row["title_name"], (row["song_name"],), row["requirement_type"],
+                                     row["difficulty_scope"], row["condition_text"], row["source_row_index"])
+        key = _relation_merge_key(relation)
+        if key not in seen_api_keys:
+            relations.append(relation)
+            seen_api_keys.add(key)
+
     for manual_relation in _load_manual_hidden_relations():
         normalized_title = normalize_title_display(manual_relation.title_name)
         if normalized_title in MANUAL_CANONICAL_SHOWCASE_TITLES:
@@ -832,7 +849,8 @@ def _levels_for_scope(scope: str) -> Tuple[int, ...]:
     return (1, 2, 3, 4, 5)
 
 def _record_satisfies(record: Optional[Dict[str, Any]], requirement_type: str) -> bool:
-    if not isinstance(record, dict):
+    # A score has no proof that the song was played during a limited event.
+    if requirement_type == "event_play" or not isinstance(record, dict):
         return False
     dondaful = int(record.get("dondaful_combo_cnt", 0) or 0)
     full_combo = int(record.get("full_combo_cnt", 0) or 0)
