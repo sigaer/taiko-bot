@@ -4,7 +4,8 @@ The production artifact is ``/opt/taiko-da2/bot-VERSION-DIGEST10/bot``: the
 installed ``taiko_bot`` wheel next to the packages it runs with. Replace the
 Bot files from source and bundle the pinned local taiko-application wheel
 so that a release and its rollback each load their own command handlers.
-Other packages in the tree are carried over byte for byte.
+When the center router pin changes, provide its built wheel via
+``--routing-wheel``. Other packages in the tree are carried over byte for byte.
 
 A source file belongs to the wheel if the previous RECORD lists it, or if it
 is a new ``*.py`` inside one of the wheel's packages.  A listed file that the
@@ -71,7 +72,30 @@ def bundle_application(source, bot):
     return pin
 
 
-def build(previous, source, version, output):
+def bundle_router(source, bot, wheel):
+    project = tomllib.loads((source / "pyproject.toml").read_text())["project"]
+    pin, = (dep for dep in project["optional-dependencies"]["center"]
+            if dep.startswith("sakura-command-routing=="))
+    version = pin.split("==")[1]
+    info = f"sakura_command_routing-{version}.dist-info"
+    if wheel is None:
+        if not (bot / info / "METADATA").is_file():
+            raise ValueError(f"provide --routing-wheel for {pin}")
+        return pin
+    with ZipFile(wheel) as archive:
+        if (f"{info}/METADATA" not in archive.namelist()
+                or "sakura_command_routing/__init__.py" not in archive.namelist()
+                or any(not path.startswith(("sakura_command_routing/", info + "/"))
+                       for path in archive.namelist())):
+            raise ValueError(f"expected a pure Python wheel for {pin}")
+        for old in bot.glob("sakura_command_routing-*.dist-info"):
+            shutil.rmtree(old)
+        shutil.rmtree(bot / "sakura_command_routing")
+        archive.extractall(bot)
+    return pin
+
+
+def build(previous, source, version, output, routing_wheel=None):
     previous, source, output = (Path(item).resolve(strict=True) for item in (previous, source, output))
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("invalid version")
@@ -125,6 +149,11 @@ def build(previous, source, version, output):
                               text, flags=re.M)
         if count != 1:
             raise ValueError("METADATA must pin taiko-application once")
+        router = bundle_router(source, bot, routing_wheel)
+        text, count = re.subn(r"^Requires-Dist: sakura-command-routing==[^;\n]+",
+                              "Requires-Dist: " + router, text, flags=re.M)
+        if count != 1:
+            raise ValueError("METADATA must pin sakura-command-routing once")
         metadata.write_text(text)
         # Keep the installer's row order, so an unchanged source reproduces the
         # previous artifact byte for byte; a new file goes where it sorts.
@@ -165,8 +194,9 @@ def main():
     parser.add_argument("--source", required=True, help="exported source tree of the release commit")
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", required=True, help="directory that receives bot-VERSION-DIGEST10")
+    parser.add_argument("--routing-wheel", type=Path, help="replacement shared command routing wheel")
     args = parser.parse_args()
-    result = build(args.previous, args.source, args.version, args.output)
+    result = build(args.previous, args.source, args.version, args.output, args.routing_wheel)
     for key in ("changed", "added", "dropped"):
         for name in result[key]:
             print(key, name)

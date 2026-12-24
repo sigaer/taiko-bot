@@ -90,7 +90,7 @@ pyyaml==6.0.3
 redis==8.1.0
 requests==2.34.2
 rich==15.0.0
-sakura-command-routing==0.1.4
+sakura-command-routing==0.1.6
 sakura-taiko-contract==0.1.0
 sakura-taiko-core==0.1.1
 six==1.17.0

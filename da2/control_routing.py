@@ -1,4 +1,4 @@
-"""PostgreSQL implementation of the Sakura command routing 0.1.5 storage interface."""
+"""PostgreSQL implementation of the Sakura command routing storage interface."""
 from contextlib import ExitStack
 from functools import lru_cache
 import json
@@ -159,11 +159,17 @@ class RoutingStore:
         return claim('routing', key)
 
 
+def has_binding(identity):
+    from .runtime_score_binding import selection
+    rows, _ = selection(identity)
+    return bool(rows)
+
+
 def install(role):
     from sakura_command_routing import runtime
     if getattr(runtime, '_installed', None) is not None:
         if getattr(runtime, '_taiko_pg_run', None) != run_id():
             raise RuntimeError('routing backend already initialized in a different runtime')
-    result = runtime.install(role, store_factory=RoutingStore)
+    result = runtime.install(role, store_factory=RoutingStore, visibility_lookup=has_binding)
     runtime._taiko_pg_run = run_id()
     return result
