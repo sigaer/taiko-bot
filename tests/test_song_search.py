@@ -159,23 +159,48 @@ def test_client_normalizes_alias_ids(client_provider):
     assert client._query_music_with_mode("candy") == ([[649, "毒LOＣＡＮdy♡"]], "exact_alias")
 
 
-@pytest.mark.parametrize("profile", ["center", "client"])
-@pytest.mark.parametrize("query,song_id", [("waruloo", 1459), ("warulooo", 1459), ("毒loca", 649)])
-def test_what_song_command_uses_fixed_matching(profile, query, song_id, client_provider, monkeypatch):
+def run_what_song(profile, query, monkeypatch):
     import importlib
     from taiko_application.commands import CommandContext, SongPorts, execute_song
 
     config = sys.modules["_song_search_test_public.config"]
     monkeypatch.setattr(config, "profile", lambda: profile, raising=False)
     provider = importlib.import_module("_song_search_test_public.provider")
-    result = execute_song(
-        CommandContext(profile=profile, text=f"里{query}是什么歌"),
+    return execute_song(
+        CommandContext(profile=profile, text=f"{query}是什么歌"),
         SongPorts(
             _extract_what_song_query=lambda text: text.removesuffix("是什么歌"),
             _is_rejected_fuzzy_query_result=provider.rejected_fuzzy,
             _resolve_what_song_query=provider.resolve,
         ),
     )
+
+
+@pytest.mark.parametrize("profile", ["center", "client"])
+@pytest.mark.parametrize("count", [10, 11])
+def test_what_song_candidate_limit(profile, count, client_provider, monkeypatch):
+    _, songs_dir = client_provider
+    songs = [{"id": i, "song_name_jp": f"Track {i}"} for i in range(1, count + 1)]
+    (songs_dir / "song_data.json").write_text(json.dumps(songs), encoding="utf-8")
+    (songs_dir / "song_alias.json").write_text(json.dumps([{"id": 1, "aliases": ["t"]}]), encoding="utf-8")
+
+    result = run_what_song(profile, "a", monkeypatch)
+    assert (result.kind, result.delivery) == ("text", "direct")
+    if count == 10:
+        assert result.payload.splitlines() == ["你要找的可能是："] + [
+            f"id{i} Track {i}" for i in range(1, 11)
+        ]
+    else:
+        assert result.payload == "找到 11 首相关歌曲，请输入更完整的关键词进行查询。"
+
+    exact = run_what_song(profile, "t", monkeypatch)
+    assert (exact.kind, exact.payload) == ("fumen", ("Oni", "1"))
+
+
+@pytest.mark.parametrize("profile", ["center", "client"])
+@pytest.mark.parametrize("query,song_id", [("waruloo", 1459), ("warulooo", 1459), ("毒loca", 649)])
+def test_what_song_command_uses_fixed_matching(profile, query, song_id, client_provider, monkeypatch):
+    result = run_what_song(profile, f"里{query}", monkeypatch)
     if profile == "client" and query == "warulooo":
         assert result.kind == "fuzzy_fumen"
         assert result.difficulty == "InnerOni"
