@@ -6,8 +6,10 @@ from nonebot.matcher import Matcher
 from nonebot.params import RegexGroup
 from .. import entry
 from ...public.provider import query_with_mode, resolve, rejected_fuzzy
+from .score_data import SONG_DATA_PATH
 from .score_data import available_levels_for_song, get_scoreline_entry, parse_scoreline_request, compute_scoreline_result, format_scoreline_message, compute_score
 from sakura_taiko_core.score.client_scoreline import _DIFF_PREFIXES
+from ..scoreline_fallback import with_scoreline_fallback
 from ..scoreline_query import resolve_scoreline_query, song_choice_message
 extract_plain_text = entry.helpers.extract_plain_text
 _build_fuzzy_query_hint = entry.helpers._build_fuzzy_query_hint
@@ -40,6 +42,7 @@ async def handle_line(matcher: Matcher, event: Event):
     song_id = int(results[0][0])
     song_title = str(results[0][1] or "")
     entry = get_scoreline_entry(song_id, request.level, fallback_title=song_title)
+    entry, notice = await with_scoreline_fallback(entry, request, song_id, SONG_DATA_PATH)
     if entry is None:
         available_levels = available_levels_for_song(song_id, fallback_title=song_title)
         if request.level == 3:
@@ -65,7 +68,7 @@ async def handle_line(matcher: Matcher, event: Event):
     except Exception as e:
         await matcher.finish(f"分数线计算失败：{e}")
 
-    body = format_scoreline_message(entry, result, request)
+    body = format_scoreline_message(entry, result, request) + notice
     if fuzzy_hint:
         await matcher.finish(f"{fuzzy_hint}\n{body}")
     await matcher.finish(body)

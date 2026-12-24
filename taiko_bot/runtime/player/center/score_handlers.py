@@ -7,6 +7,7 @@ from nonebot.matcher import Matcher
 from nonebot.params import RegexGroup
 from .. import entry
 from ...public.provider import query_with_mode, resolve, rejected_fuzzy
+from .recommendation_support.score_line import SONG_DATA_PATH
 from .score_data import available_levels_for_song, get_scoreline_entry, parse_scoreline_request, compute_scoreline_result, format_scoreline_message, compute_score
 extract_plain_text = entry.helpers.extract_plain_text
 _build_fuzzy_query_hint = entry.helpers._build_fuzzy_query_hint
@@ -18,6 +19,7 @@ _finish_text_reply = entry.helpers._finish_text_reply
 from .score_data import DIFFICULTY_LEVEL_LABELS
 from .score_rating_target import build_song_rating_target_message
 from sakura_taiko_core.score.scoreline import _DIFF_PREFIXES
+from ..scoreline_fallback import with_scoreline_fallback
 from ..scoreline_query import resolve_scoreline_query, song_choice_message
 
 _SCORE_ESTIMATE_COMMAND_RE = re.compile(r"^/?估分\s*(.*)$")
@@ -175,6 +177,7 @@ async def handle_line(matcher: Matcher, event: Event):
         await matcher.finish(f"{fuzzy_hint}\n{body}" if fuzzy_hint else body)
 
     entry = get_scoreline_entry(song_id, request.level, fallback_title=song_title)
+    entry, notice = await with_scoreline_fallback(entry, request, song_id, SONG_DATA_PATH)
     if entry is None:
         available_levels = available_levels_for_song(song_id, fallback_title=song_title)
         if request.level == 4 and 5 in available_levels:
@@ -203,7 +206,7 @@ async def handle_line(matcher: Matcher, event: Event):
     except Exception as e:
         await matcher.finish(f"分数线计算失败：{e}")
 
-    body = format_scoreline_message(entry, result, request)
+    body = format_scoreline_message(entry, result, request) + notice
     if fuzzy_hint:
         await matcher.finish(f"{fuzzy_hint}\n{body}")
     await matcher.finish(body)

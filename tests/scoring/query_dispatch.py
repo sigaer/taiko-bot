@@ -51,6 +51,7 @@ from sakura_taiko_core.models.calculation import V2SongData
 from taiko_bot import fanmade
 from taiko_bot.runtime.player.center import score_rating_target as service
 from taiko_bot.runtime.player.center import score_handlers as handlers
+from taiko_bot.runtime.player import scoreline_fallback
 import feature_handler.feature_handler as features
 
 enabled = {"taiko": True, "tsearch": True}
@@ -67,6 +68,13 @@ service.load_v2_snapshot = lambda: types.SimpleNamespace(song_map={(1367, 4): V2
 handlers.query_with_mode = lambda query: ([[1367, "测试歌曲", 100]], "exact")
 handlers.get_scoreline_entry = lambda *a, **kw: {"title": "测试歌曲", "max_combo": 1000,
     "initial_points": 1000, "ok_points": 500, "rating_scores": {"goku": 900000}}
+
+scoreline_fallback.CHARTS = work
+(work / "ese").mkdir()
+(work / "ese/test.tja").write_text("BPM:120\nCOURSE:Oni\nLEVEL:5\n#START\n123,5008,\n#END\n")
+handlers.SONG_DATA_PATH = work / "fallback.json"
+handlers.SONG_DATA_PATH.write_text(json.dumps([dict(id=1367, song_name_jp="测试歌曲",
+    tja_path="test.tja", level_4=5, max_combo=[0, 0, 0, 3])]))
 
 driver = nonebot.get_driver()
 driver.register_adapter(Adapter)
@@ -119,6 +127,16 @@ async def main():
         assert target.count("最低良数") == 2, target
         evaluation = await dispatch(platform, "分数线 极 id1367 30")
         assert "目标分：900000" in evaluation and "最多可数：200" in evaluation, evaluation
+        assert "TJA" not in evaluation
+        original = handlers.get_scoreline_entry
+        handlers.get_scoreline_entry = lambda *a, **kw: None
+        try:
+            predicted = await dispatch(platform, "分数线 极 id1367 30")
+            assert "最多可数：" in predicted and "TJA" in predicted and "可能不准确" in predicted, predicted
+            unreachable = await dispatch(platform, "分数线 极 id1367 0")
+            assert "全良也无法达成" in unreachable and "TJA" in unreachable, unreachable
+        finally:
+            handlers.get_scoreline_entry = original
         for switch in ("taiko", "tsearch"):
             enabled[switch] = False
             assert not await dispatch(platform, "查自制 神威")
