@@ -1,11 +1,10 @@
 """Build the next Bot artifact from the installed one and a source tree.
 
 The production artifact is ``/opt/taiko-da2/bot-VERSION-DIGEST10/bot``: the
-installed ``taiko_bot`` wheel next to the packages it runs with.  A source
-release changes only the wheel's own files, so the next artifact is the
-previous tree with those files replaced from the source, and its dist-info
-rewritten for the new version.  The third-party and shared packages in the
-tree are carried over byte for byte.
+installed ``taiko_bot`` wheel next to the packages it runs with. Replace the
+Bot files from source and bundle the pinned local taiko-application wheel
+so that a release and its rollback each load their own command handlers.
+Other packages in the tree are carried over byte for byte.
 
 A source file belongs to the wheel if the previous RECORD lists it, or if it
 is a new ``*.py`` inside one of the wheel's packages.  A listed file that the
@@ -28,7 +27,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
+from zipfile import ZipFile
 
 
 def tree_digest(root):
@@ -41,6 +42,33 @@ def record_entry(root, relative):
     data = (root / relative).read_bytes()
     digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
     return [relative, "sha256=" + digest, str(len(data))]
+
+
+def bundle_application(source, bot):
+    project = source / "packages/taiko-application"
+    version = tomllib.loads((project / "pyproject.toml").read_text())["project"]["version"]
+    pin = f"taiko-application=={version}"
+    if pin not in tomllib.loads((source / "pyproject.toml").read_text())["project"]["dependencies"]:
+        raise ValueError("Bot dependency does not match the local taiko-application version")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        # Build outside the checkout so stale build outputs cannot enter the wheel.
+        shutil.copytree(project / "src/taiko_application", work / "src/taiko_application",
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        for name in ("pyproject.toml", "README.md"):
+            shutil.copyfile(project / name, work / name)
+        subprocess.run([sys.executable, "-I", "-m", "pip", "wheel", "--no-index",
+                        "--no-build-isolation", "--no-deps", "--no-cache-dir", "--quiet", "."],
+                       cwd=work, check=True)
+        wheel, = work.glob(f"taiko_application-{version}-*.whl")
+        if (bot / "taiko_application").exists():
+            shutil.rmtree(bot / "taiko_application")
+        for info in bot.glob("taiko_application-*.dist-info"):
+            shutil.rmtree(info)
+        with ZipFile(wheel) as archive:
+            archive.extractall(bot)
+    return pin
 
 
 def build(previous, source, version, output):
@@ -92,6 +120,11 @@ def build(previous, source, version, output):
                               count=1, flags=re.M)
         if count != 1:
             raise ValueError("METADATA has no Version")
+        pin = bundle_application(source, bot)
+        text, count = re.subn(r"^Requires-Dist: taiko-application==.*$", "Requires-Dist: " + pin,
+                              text, flags=re.M)
+        if count != 1:
+            raise ValueError("METADATA must pin taiko-application once")
         metadata.write_text(text)
         # Keep the installer's row order, so an unchanged source reproduces the
         # previous artifact byte for byte; a new file goes where it sorts.

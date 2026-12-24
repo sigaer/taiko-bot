@@ -335,7 +335,7 @@ def bot_runtime():
 from importlib.util import find_spec
 from pathlib import Path
 import dotenv, psycopg2, numpy, legacy_guard, sys
-for name in ('da2', 'taiko_bot', 'taiko_runtime', 'sakura_command_routing'):
+for name in ('da2', 'taiko_bot', 'taiko_application', 'taiko_runtime', 'sakura_command_routing'):
     if not Path(find_spec(name).origin).is_relative_to(sys.argv[1]):
         raise RuntimeError('Unexpected installed package: ' + name)
 """, str(PACKAGE/'bot'))
