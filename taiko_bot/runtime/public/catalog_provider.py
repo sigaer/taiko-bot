@@ -1,6 +1,7 @@
 """Read-only public catalog inputs and fixed host presentation profiles."""
 from taiko_application.query import ConstantQueryContext, PaginationContext
 from taiko_application.query import constant
+from taiko_application.song_choices import MAX_SONG_CANDIDATES
 from .config import root, profile
 
 from .catalog import dataset
@@ -37,7 +38,7 @@ def query_charts_by_const(value, *, include_shelf_status=False):
         include_shelf_status=True
     return constant.query_charts_by_const(ConstantQueryContext(index,entries,value,include_shelf_status))
 
-def paginate_rows(rows, *, page, page_size=25):
+def paginate_rows(rows, *, page, page_size=MAX_SONG_CANDIDATES):
     return constant.paginate_rows(PaginationContext(rows,page,page_size))
 
 def pattern_data():

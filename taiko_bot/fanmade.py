@@ -7,9 +7,11 @@ import re
 
 import httpx
 
+from taiko_application.song_choices import MAX_SONG_CANDIDATES
+
 API_URL = "https://fanmade.ourtaiko.org/api/v1/charts"
 SITE_URL = "https://fanmade.ourtaiko.org"
-PAGE_SIZE = 12
+PAGE_SIZE = MAX_SONG_CANDIDATES
 COMMAND_PATTERN = r"^/?(?:(?:taiko|太鼓)\s+)?查自制(?P<args>.*)$"
 COMMAND = re.compile(COMMAND_PATTERN, re.I | re.S)
 USAGE = "用法：查自制 关键词\n翻页：查自制 关键词 第2页"

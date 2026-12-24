@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.song_choices import song_choice_message
 from .. import entry
 from .nickname_host import prepare_nickname
 from ..management_access import queryMusic, rejected_fuzzy
@@ -177,8 +178,9 @@ async def song_title_query_handle(matcher: Matcher, event: MessageEvent):
                 await matcher.finish('你要找的可能是：\n' + '\n'.join(suggestions))
             await matcher.finish('未找到匹配的歌曲或称号。')
         if len(accepted_songs) > 1:
-            choices = '\n'.join((f'id{song_id} {song_title}' for song_id, song_title in sorted(accepted_songs.items())))
-            await matcher.finish(f'匹配到多个相关歌曲，请进一步指定歌名或 ID：\n{choices}')
+            await matcher.finish(song_choice_message(
+                sorted(accepted_songs.items()), heading="匹配到多个相关歌曲，请进一步指定歌名或 ID："
+            ))
         song_id, song_title = next(iter(accepted_songs.items()))
         try:
             official_titles, custom_titles = load_song_title_query_entries(song_id)
@@ -206,8 +208,7 @@ async def custom_title_add_handle(matcher: Matcher, event: MessageEvent):
     if _is_rejected_fuzzy_query_result(results):
         await matcher.finish(_build_fuzzy_query_hint(results))
     if len(results) > 1:
-        choices = '\n'.join((f'id{music[0]} {music[1]}' for music in results))
-        await matcher.finish(f'你要找的可能是：\n{choices}')
+        await matcher.finish(song_choice_message(results))
     song_id = int(results[0][0])
     song_title = str(results[0][1])
     song_meta = catalog.song(song_id)
@@ -257,10 +258,7 @@ async def tset_alias_handle(matcher: Matcher, event: MessageEvent):
     if _is_rejected_fuzzy_query_result(results):
         await matcher.finish(_build_fuzzy_query_hint(results))
     if len(results) > 1:
-        msg = '你要找的可能是：\n'
-        for music in results:
-            msg += f'id{music[0]} {music[1]}\n'
-        await matcher.finish(msg.strip())
+        await matcher.finish(song_choice_message(results))
     song_id = str(results[0][0])
     song_title = results[0][1]
     try:

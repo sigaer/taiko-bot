@@ -2,6 +2,8 @@
 import re, random
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from taiko_application.song_choices import MAX_SONG_CANDIDATES
+
 _CHART_CONFIG_BPM_RE = re.compile(r"^\d+(?:-\d+)?$")
 
 _CHART_CONFIG_PATTERN_RE = re.compile(r"^[ox]+$", re.IGNORECASE)
@@ -121,7 +123,7 @@ def _resolve_chart_config_song_name(song_meta: Dict[str, Any], title: str) -> st
     meta = song_meta.get(title, {})
     return meta.get("song_name") or meta.get("song_name_jp") or title
 
-def _sample_chart_config_items(items: List[str], limit: int = 10) -> List[str]:
+def _sample_chart_config_items(items: List[str], limit: int = MAX_SONG_CANDIDATES) -> List[str]:
     if len(items) > limit:
         return random.sample(items, limit)
     return items

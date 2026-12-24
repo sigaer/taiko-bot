@@ -2,6 +2,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 from dataclasses import dataclass
+from ..song_choices import song_choice_message
 from .models import CommandContext, CommandResult
 
 
@@ -30,7 +31,6 @@ def execute_score(context: CommandContext, ports: ScorePorts | None = None) -> C
     music_list = ports.queryMusic(music_name)
     music_id = -1
     fuzzy_hint = ""
-    msg = ""
     if len(music_list) == 0:
         return CommandResult("text", "未找到任何歌曲？", delivery="reply")
     elif ports._is_rejected_fuzzy_query_result(music_list):
@@ -39,10 +39,7 @@ def execute_score(context: CommandContext, ports: ScorePorts | None = None) -> C
     elif len(music_list) == 1:
         music_id = int(music_list[0][0])
     else:
-        msg = "你要找的可能是：\n"
-        for music in music_list:
-            msg += f"id{music[0]} {music[1]}\n"
-        return CommandResult("text", msg, delivery="direct")
+        return CommandResult("text", song_choice_message(music_list, suffix="\n"), delivery="direct")
     if music_id == -1:
         return CommandResult("text", "查询失败，怎么回事呢？", delivery="direct")
     else:

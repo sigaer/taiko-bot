@@ -5,6 +5,7 @@ from nonebot.adapters import Event as MessageEvent
 from nonebot.params import RegexMatched
 from feature_handler.feature_handler import feature_on
 from taiko_application.commands import CommandContext, ConstantPorts, execute_constant
+from taiko_application.song_choices import MAX_SONG_CANDIDATES
 from .config import profile
 from .delivery import reply
 from . import provider, catalog_provider
@@ -24,7 +25,7 @@ async def const_query_handle(event: MessageEvent, match=RegexMatched()):
             await reply(const_query, event, error)
             return
     renderer = catalog_provider.renderer()
-    ports = ConstantPorts(25, catalog_provider.paginate_rows,
+    ports = ConstantPorts(MAX_SONG_CANDIDATES, catalog_provider.paginate_rows,
         catalog_provider.query_charts_by_const, renderer.render_const_query_image,
         renderer.render_const_query_notice)
     result = execute_constant(CommandContext(profile=profile(), match=match), ports)
@@ -84,11 +85,11 @@ async def music_info_handle(event: MessageEvent):
             }
         )
         song_count = len(song_names)
-        song_show = _sample_chart_config_items(song_names, 10)
+        song_show = _sample_chart_config_items(song_names)
 
         msg_lines = ["为您找到以下歌曲：", f"【BPM匹配】{song_count} 首"]
-        if song_count > 10:
-            msg_lines.append("（随机返回10条）")
+        if song_count > len(song_show):
+            msg_lines.append(f"（随机返回{len(song_show)}条）")
         msg_lines.extend(song_show)
         await _finish_text_reply(patterns, event, "\n".join(msg_lines))
     if parsed_query["mode"] == "bpm_level_only":
@@ -102,10 +103,10 @@ async def music_info_handle(event: MessageEvent):
             )
 
         match_count = len(matched_ids)
-        match_show = _sample_chart_config_items(matched_ids, 10)
+        match_show = _sample_chart_config_items(matched_ids)
         msg_lines = ["为您找到以下谱面：", f"【BPM+难度匹配】{match_count} 条"]
-        if match_count > 10:
-            msg_lines.append("（随机返回10条）")
+        if match_count > len(match_show):
+            msg_lines.append(f"（随机返回{len(match_show)}条）")
         msg_lines.extend(format_items(match_show))
         await _finish_text_reply(patterns, event, "\n".join(msg_lines))
 
@@ -156,23 +157,19 @@ async def music_info_handle(event: MessageEvent):
     if not exact_res and not substr_res:
         await _finish_text_reply(patterns, event, "未找到满足该条件的谱面。")
 
-    exact_count = len(exact_res)
-    substr_count = len(substr_res)
-    exact_show = _sample_chart_config_items(exact_res, 10)
-    substr_show = _sample_chart_config_items(substr_res, 10)
-
+    # Share one reply budget, giving exact matches priority.
+    remaining = MAX_SONG_CANDIDATES
     msg_lines = ["为您找到以下谱面："]
-
-    if exact_count > 0:
-        msg_lines.append(f"\n【精确匹配】{exact_count} 条")
-        if exact_count > 10:
-            msg_lines.append("（随机返回10条）")
-        msg_lines.extend(format_items(exact_show))
-
-    if len(pattern_name) >= 6 and substr_count > 0:
-        msg_lines.append(f"\n【子串匹配】{substr_count} 条")
-        if substr_count > 10:
-            msg_lines.append("（随机返回10条）")
-        msg_lines.extend(format_items(substr_show))
+    for label, matches in (("精确匹配", exact_res), ("子串匹配", substr_res)):
+        if not matches:
+            continue
+        shown = _sample_chart_config_items(matches, remaining)
+        msg_lines.append(f"\n【{label}】{len(matches)} 条")
+        if not shown:
+            msg_lines.append("（本次仅展示精确匹配）")
+        elif len(shown) < len(matches):
+            msg_lines.append(f"（随机返回{len(shown)}条）")
+        msg_lines.extend(format_items(shown))
+        remaining -= len(shown)
 
     await _finish_text_reply(patterns, event, "\n".join(msg_lines))

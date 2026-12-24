@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.song_choices import song_choice_message
 from ..concurrency import serialized
 from ..reporting import submit_report
 from ...player.client.messages import get_identity_key, is_qq_official_event
@@ -523,16 +524,9 @@ def _resolve_draw_song_selection(
     return None, [], fuzzy_hint
 
 def _build_draw_song_candidates_text(results: List[List[Any]]) -> str:
-    lines = ["匹配到多首歌曲，请输入更精确的歌名或歌曲id。可随时输入“0”退出"]
-    for row in results[:20]:
-        if not row:
-            continue
-        song_id = row[0]
-        title = str(row[1] if len(row) > 1 else "").strip() or f"id{song_id}"
-        lines.append(f"id{song_id} {title}")
-    if len(results) > 20:
-        lines.append("...")
-    return "\n".join(lines)
+    return song_choice_message(
+        results, heading="匹配到多首歌曲，请输入更精确的歌名或歌曲id。可随时输入“0”退出"
+    )
 
 def _build_draw_guess_confirm_text(
     song_title: str, song_ids: List[int], fuzzy_hint: str = ""
@@ -738,10 +732,7 @@ def _resolve_guess_with_query_music_detail(
     if _is_fuzzy_query_result(results):
         return {normalized[0][0]}, display_title, None
 
-    lines = ["你要猜的可能是以下歌曲："]
-    for sid, title in normalized:
-        lines.append(f"id{sid} {title}")
-    return set(), display_title, "\n".join(lines)
+    return set(), display_title, song_choice_message(normalized, heading="你要猜的可能是以下歌曲：")
 
 async def _pick_random_active_draw_guess_record() -> Optional[Dict[str, Any]]:
     async with DRAW_GUESS_DB_LOCK:

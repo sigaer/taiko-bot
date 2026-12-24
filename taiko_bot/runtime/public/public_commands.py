@@ -7,6 +7,7 @@ from nonebot.matcher import Matcher
 from nonebot.params import RegexMatched
 from feature_handler.feature_handler import feature_on
 from taiko_application.commands import CommandResult
+from taiko_application.song_choices import MAX_SONG_CANDIDATES, song_choice_message
 from .config import profile, root
 from . import provider
 from .delivery import reply, deliver, transport
@@ -69,9 +70,9 @@ async def note_count_handle(event: MessageEvent, match=RegexMatched()):
     res = find_by_volume(nc_data, int(number), "total")
     if len(res) != 0:
         msg = f"以下为对应物量的谱面：(共{len(res)}条)\n"
-        if len(res) > 20:
-            msg += f"仅显示前20条：\n"
-            res = res[:20]
+        if len(res) > MAX_SONG_CANDIDATES:
+            msg += f"仅显示前{MAX_SONG_CANDIDATES}条：\n"
+            res = res[:MAX_SONG_CANDIDATES]
     else:
         msg = "没有找到对应物量的谱面。"
     for title, course in res:
@@ -106,10 +107,7 @@ async def _(matcher: Matcher, event: MessageEvent):
     if provider.rejected_fuzzy(results):
         fuzzy_hint = _build_fuzzy_query_hint(results)
     if len(results) > 1:
-        msg = "你要找的可能是：\n"
-        for music in results:
-            msg += f"id{music[0]} {music[1]}\n"
-        await matcher.finish(msg.strip())
+        await matcher.finish(song_choice_message(results))
 
     song_id = str(results[0][0])
     song_title = results[0][1]
@@ -174,10 +172,7 @@ async def _finish_song_position_by_name(
         )
         return
     if len(results) > 1:
-        msg = "你要找的可能是：\n"
-        for music in results:
-            msg += f"id{music[0]} {music[1]}\n"
-        await matcher.finish(msg.strip())
+        await matcher.finish(song_choice_message(results))
 
     song_id = int(results[0][0])
     await _finish_song_position_by_id(matcher, event, song_id)

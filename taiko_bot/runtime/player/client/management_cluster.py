@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.song_choices import song_choice_message
 from .. import entry
 from ...public.config import root
 from ..management_access import queryMusic, rejected_fuzzy
@@ -68,10 +69,7 @@ async def tset_alias_handle(matcher: Matcher, event: MessageEvent):
     if _is_fuzzy_query_result(results):
         await matcher.finish(_build_fuzzy_query_hint(results))
     if len(results) > 1:
-        msg = '你要找的可能是：\n'
-        for music in results:
-            msg += f'id{music[0]} {music[1]}\n'
-        await matcher.finish(msg.strip())
+        await matcher.finish(song_choice_message(results))
     song_id = str(results[0][0])
     song_title = results[0][1]
     group_id = getattr(event, 'group_id', None)

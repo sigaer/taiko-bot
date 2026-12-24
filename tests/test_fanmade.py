@@ -16,7 +16,7 @@ def result(page=1, total=13):
     return {"items": [{"id": "a" * 32, "title": "测试曲", "maker": "测试谱师",
         "difficulties": [{"course": "Oni", "side": "single", "level": 10},
                          {"course": "Edit", "side": "p1", "level": 9}]}],
-        "page": page, "pageSize": 12, "total": total}
+        "page": page, "pageSize": 10, "total": total}
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -45,12 +45,12 @@ def mock_http(monkeypatch, handler):
 def test_api_encoding_and_pagination(monkeypatch):
     def handler(request):
         assert str(request.url).startswith(fanmade.API_URL + "?")
-        assert dict(request.url.params) == {"q": "神 & ?#1", "page": "2", "pageSize": "12"}
+        assert dict(request.url.params) == {"q": "神 & ?#1", "page": "2", "pageSize": "10"}
         return httpx.Response(200, json=result(page=2))
     mock_http(monkeypatch, handler)
     data = asyncio.run(fanmade.search("神 & ?#1", 2))
     text = fanmade.format_result("神 & ?#1", data)
-    assert "第 2/2 页" in text and "13. 测试曲" in text
+    assert "第 2/2 页" in text and "11. 测试曲" in text
     assert "测试谱师" in text and "魔王★10" in text and "里谱双打P1★9" in text
     assert fanmade.SITE_URL + "/charts/" + "a" * 32 in text
     assert "下一页" not in text
@@ -65,7 +65,7 @@ def test_api_default_page_size_does_not_break_search(monkeypatch):
         return httpx.Response(200, json=payload)
     mock_http(monkeypatch, handler)
     payload = asyncio.run(fanmade.search("神威"))
-    assert len(payload["items"]) == 12
+    assert len(payload["items"]) == 10
     text = fanmade.format_result("神威", payload)
     assert "第 1/3 页" in text
     assert "下一页：查自制 神威 第2页" in text
@@ -96,7 +96,7 @@ def test_remote_errors(monkeypatch, mode):
 
 def test_empty_and_next_page():
     assert "下一页：查自制 神威 第2页" in fanmade.format_result("神威", result())
-    empty = {"items": [], "page": 1, "pageSize": 12, "total": 0}
+    empty = {"items": [], "page": 1, "pageSize": 10, "total": 0}
     assert "未找到" in fanmade.format_result("神威", empty)
     empty.update(page=99, total=13)
     assert "共 13 条、2 页" in fanmade.format_result("神威", empty)
@@ -107,7 +107,7 @@ def test_bounded_text():
     item = payload["items"][0]
     item.update(title="长标题\n" * 100, maker="长谱师\n" * 100,
                 difficulties=[{"course": "Edit", "level": 10, "side": "p1"}] * 15)
-    payload["items"] = [item] * 12
+    payload["items"] = [item] * 10
     assert len(fanmade.format_result("a" * 100, payload)) < 3500
 
 

@@ -5,6 +5,7 @@ from PIL import Image
 from ..private_input import PreparedPrivateInput, ReadFailure
 from ..score.context import ScorePresentationContext
 from ..score.drawinfo import ScoreInfoRenderer
+from ..song_choices import song_choice_message
 from .models import CommandResult
 
 
@@ -22,7 +23,7 @@ def select_score(has_match, music_list=(), *, fuzzy=False, fuzzy_hint=""):
     if fuzzy or len(music_list) == 1:
         song_no = int(music_list[0][0])
     else:
-        return CommandResult("text", "你要找的可能是：\n" + "".join(f"id{row[0]} {row[1]}\n" for row in music_list), delivery="direct")
+        return CommandResult("text", song_choice_message(music_list, suffix="\n"), delivery="direct")
     if song_no == -1:
         return CommandResult("text", "查询失败，怎么回事呢？", delivery="direct")
     return ScoreSelection(song_no, fuzzy_hint if fuzzy else "")

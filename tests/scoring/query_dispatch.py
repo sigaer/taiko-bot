@@ -58,7 +58,7 @@ features.is_group_allowed = lambda *a, **kw: True
 features.is_feature_enabled = lambda group, name, **kw: enabled.get(name, True)
 fanmade.search = AsyncMock(return_value={"items": [{"id": "a" * 32, "title": "测试自制谱",
     "maker": "测试谱师", "difficulties": [{"course": "Oni", "level": 10}]}],
-    "page": 1, "pageSize": 12, "total": 1})
+    "page": 1, "pageSize": 10, "total": 1})
 service.load_rating_config = lambda path: {"songs": {"test": {
     "id": 1367, "level": 4, "combo": 1000, "score": 10}},
     "const_table": {"const_to_score": {"10": 12}}}

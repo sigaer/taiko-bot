@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.song_choices import song_choice_message
 from .. import entry
 from .. import query_access
 from ..summary_command import SUMMARY_PATTERN, handle_summary
@@ -606,10 +607,7 @@ async def song_rank_handle(event: MessageEvent):
     if _is_fuzzy_query_result(music_list):
         fuzzy_hint = _build_fuzzy_query_hint(music_list)
     elif len(music_list) > 1:
-        msg = '你要找的可能是：\n'
-        for music in music_list:
-            msg += f'id{music[0]} {music[1]}\n'
-        await song_rank.finish(msg)
+        await song_rank.finish(song_choice_message(music_list, suffix="\n"))
     song_id = int(music_list[0][0])
     song_title = music_list[0][1]
     song_entry = get_song_entry_by_id(song_id)

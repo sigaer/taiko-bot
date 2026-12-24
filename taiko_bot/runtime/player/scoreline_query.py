@@ -3,10 +3,11 @@
 from dataclasses import replace
 import re
 
+from taiko_application.song_choices import song_choice_message as format_choices
+
 
 def song_choice_message(rows):
-    choices = '\n'.join(f'id{row[0]} {row[1]}' for row in rows[:20])
-    return f'你要找的可能是：\n{choices}\n请用歌曲 id 或更完整的别名查询。'
+    return format_choices(rows, suffix="\n请用歌曲 id 或更完整的别名查询。")
 
 
 def resolve_scoreline_query(text, parse_request, query_with_mode, difficulty_prefixes):

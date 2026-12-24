@@ -2,9 +2,8 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 from dataclasses import dataclass
+from ..song_choices import song_choice_message
 from .models import CommandContext, CommandResult
-
-MAX_SONG_CANDIDATES = 10
 
 
 @dataclass(frozen=True)
@@ -62,14 +61,7 @@ def execute_song(context: CommandContext, ports: SongPorts) -> CommandResult | N
         return CommandResult("text", "未找到任何歌曲？", delivery="reply")
     elif ports._is_rejected_fuzzy_query_result(res):
         return CommandResult("fuzzy_fumen", res, difficulty=diff)
-    elif len(res) > MAX_SONG_CANDIDATES:
-        return CommandResult(
-            "text", f"找到 {len(res)} 首相关歌曲，请输入更完整的关键词进行查询。", delivery="direct"
-        )
     elif len(res) > 1:
-        msg = "你要找的可能是：\n"
-        for music in res:
-            msg += f"id{music[0]} {music[1]}\n"
-        return CommandResult("text", msg, delivery="direct")
+        return CommandResult("text", song_choice_message(res, suffix="\n"), delivery="direct")
     song_id = str(res[0][0]).strip()
     return CommandResult("fumen", (diff, song_id))
