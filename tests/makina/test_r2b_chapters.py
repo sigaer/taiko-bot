@@ -185,11 +185,11 @@ class Lifecycle(Base):
         before = self.sample('04-before-anniversary', w, 'makina 周年')
         self.assertIn('2027.12.22', before.text)
         home = w.ask('makina', '2027-12-22 09:00')
-        self.assertIn('相识 1 周年', ' '.join(row[0] for row in home.screen.hints))
+        self.assertIn('这一年写成了一封信', ' '.join(row[0] for row in home.screen.hints))
         letter = self.sample('05-letter-full', w, 'makina 周年')
         self.assertIn('2026.12.22 至 2027.12.21', letter.text)
         self.trace_year(w, letter)
-        self.assertNotIn('有一封信写给你', ' '.join(row[0] for row in w.ask('makina').screen.hints))
+        self.assertNotIn('等你来拆', ' '.join(row[0] for row in w.ask('makina').screen.hints))
         self.sample('06-compare', w, 'makina 成长对照')
         self.sample('07-compare-two', w, 'makina 成长对照 2')
         # The row itself follows with the next settlement, and says the same.
