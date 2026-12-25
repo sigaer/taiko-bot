@@ -1,5 +1,5 @@
 """Portrait, one next action and two distinct reward tracks on the shared Makina canvas."""
-from . import companion, copy, parts
+from . import art, companion, copy, parts
 from .canvas import (BODY, CARD, CORAL, GROUND, HERO_MUTED, HERO_TEXT, INK, INNER, MARGIN, MINT,
                      MUTED, RULE, SAND_INK, SAND_TEXT, SAND_TINT, TEAL, TEAL_SOFT, WIDTH)
 
@@ -66,11 +66,8 @@ def _hero(c, screen):
     center = bottom / 2
     foreground = c.ops[mark:]
     del c.ops[mark:]
-    c.rect(0, 0, WIDTH, bottom, TEAL)
-    c.circle(856, center, 250, outline='#326F64', width=2)
-    c.circle(856, center, 188, outline='#438379', width=2)
+    art.background(c, c.theme.background, bottom)
     c.rect(0, bottom, WIDTH, 6200, GROUND)
-    c.circle(856, center, 138, MINT)
     portrait = parts.makina()
     if portrait is not None:
         c.image(758, center - 159, 196, 318, portrait)

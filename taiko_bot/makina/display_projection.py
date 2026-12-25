@@ -18,6 +18,7 @@ from .presentation import copy
 from .presentation.models import (BonusDisplay, ChartDisplay, HistoryDisplay, NoticeDisplay, PracticeDisplay, ProfileDisplay,
                      RewardDisplay, ScreenDisplay, WeekDisplay)
 from .presentation.safety import safe_name
+from .presentation.theme import ThemeDisplay
 
 ZONE = ZoneInfo('Asia/Shanghai')
 BADGES = {2: '白粹', 3: '铜粹', 4: '银粹', 5: '金雅', 6: '粉雅', 7: '紫雅', 8: '极'}
@@ -239,4 +240,5 @@ def project(command, data, catalog):
         data.get('continuous', False), data.get('opportunities_used', 0), data.get('opportunities_limit', 12), data.get('practice_total', 0),
         _bonus(data), companion_projection.project(data.get('companion'), copy.PAGES.get(command.page_name),
                                                    catalog, BADGES, DIRECTIONS), feature,
-        tuple((hint.text, hint.label, hint.command) for hint in data.get('hints', ())))
+        tuple((hint.text, hint.label, hint.command) for hint in data.get('hints', ())),
+        data.get('theme', ThemeDisplay()))
