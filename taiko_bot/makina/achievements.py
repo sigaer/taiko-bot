@@ -41,8 +41,7 @@ def progress(conn, player, rules):
     continuous_refs, continuous_crowns, commissions = set(), set(), set()
     practice_through = 0
     for row in records(conn, player):
-        spec = json.loads(row['spec'])
-        behavior, chart = spec.get('behavior_category', spec['category']), spec['chart']
+        behavior, chart = row['behavior'], row['chart']
         continuous_refs.add(row['reference'])
         if row['commission_key'] is not None:
             commissions.add(row['commission_key'])

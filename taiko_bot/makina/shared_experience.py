@@ -289,7 +289,7 @@ def headline(items):
     return tuple(item for item in batch if last - played_at(item) < WEEK)
 
 
-def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False):
+def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False, known=None):
     """Newest observation first. Seek with the last .cursor, never use query time as play time."""
     if type(limit) is not int or not 1 <= limit <= 48 or (before is not None and type(before) is not int):
         raise ValueError('Invalid shared experience page')
@@ -308,5 +308,5 @@ def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=Fals
                 break
     if enrich and entries:
         from .shared_experience_history import enrich_page
-        return enrich_page(conn, grant, now, entries)
+        return enrich_page(conn, grant, now, entries, known)
     return tuple(item for item, _ in entries)

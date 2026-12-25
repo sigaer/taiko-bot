@@ -331,6 +331,17 @@ def _reunion(album, item):
     """The nearest known earlier play itself has to be six calendar months away."""
     if '久别重逢' not in item.labels:
         return None
+    # Half a year is at least 181 days. Most familiar charts were played more recently than that, and one
+    # index probe shows it without replaying their evidence.
+    ids = item.event_ids
+    clocks = album.conn.execute("SELECT id,COALESCE(occurred_at,interval_start) FROM practice_event WHERE player=? "
+                                "AND kind='play' AND id IN (" + ','.join('?' * len(ids)) + ') ORDER BY id LIMIT 1',
+                                (album.player, *ids)).fetchone()
+    last = clocks and album.conn.execute(
+        "SELECT COALESCE(occurred_at,interval_end) FROM practice_event WHERE player=? AND chart=? AND kind='play' "
+        'AND id<? ORDER BY id DESC LIMIT 1', (album.player, item.chart, clocks[0])).fetchone()
+    if not last or not last[0] or not clocks[1] or clocks[1] - last[0] < 180 * 86400:
+        return None
     plays = sorted((f for f in album.verified(item) if f.kind == 'play'), key=lambda f: f.current['sequence'])
     here = next((i for i, f in enumerate(plays) if f.id in item.event_ids), 0)
     if not here:
@@ -484,7 +495,8 @@ def _window(conn, player, before, floor):
 def _read(album, before, floor):
     low, limit = _window(album.conn, album.player, before, floor)
     if limit:
-        items = shared_experience.recent(album.conn, album.grant, album.now, limit=min(47, limit), before=before, enrich=True)
+        items = shared_experience.recent(album.conn, album.grant, album.now, limit=min(47, limit), before=before, enrich=True,
+                                         known=album.known)
         _collect(album, [item for item in items if item.cursor >= low])
     return low
 
