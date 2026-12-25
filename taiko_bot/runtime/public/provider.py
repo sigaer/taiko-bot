@@ -17,9 +17,12 @@ def query_with_mode(query, **kwargs):
     return get_snapshot().query(query, fuzz.ratio, **kwargs)
 
 
-def resolve(raw, stripped):
+def resolve(raw, stripped, *, for_chart=True):
     with catalog_request():
-        return resolve_query(raw, stripped, query_with_mode)
+        rows, mode = resolve_query(raw, stripped, query_with_mode)
+        if for_chart and raw.startswith('里') and raw != stripped:
+            return get_snapshot().inner_oni_matches(rows, mode)
+        return rows
 
 
 def rejected_fuzzy(rows):

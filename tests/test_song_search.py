@@ -14,9 +14,9 @@ from taiko_application.query.song_matching import normalize_song_query, song_sim
 
 
 SONGS = [
-    {"id": 1459, "song_name": "给我听Waruloo大人的歌！", "song_name_jp": "ワルルーさまの歌を聴けぇ！"},
+    {"id": 1459, "level_5": 9, "song_name": "给我听Waruloo大人的歌！", "song_name_jp": "ワルルーさまの歌を聴けぇ！"},
     {"id": 1031, "song_name_jp": "Hello, Worldooon!!"},
-    {"id": 649, "song_name_jp": "毒LOＣＡＮdy♡"},
+    {"id": 649, "level_5": 9, "song_name_jp": "毒LOＣＡＮdy♡"},
     {"id": 935, "song_name_jp": "MagiCatz"},
     {"id": 354, "song_name_jp": "さいたま2000"},
 ]
@@ -208,3 +208,38 @@ def test_what_song_command_uses_fixed_matching(profile, query, song_id, client_p
     else:
         assert result.kind == "fumen"
         assert result.payload == ("InnerOni", str(song_id))
+
+
+@pytest.mark.parametrize("profile", ["center", "client"])
+def test_what_song_inner_oni_candidates(profile, client_provider, monkeypatch):
+    _, songs_dir = client_provider
+    songs = [
+        dict(id=617, song_name="风云志士", level_5="-"),
+        dict(id=663, song_name="风云！鼓棒老师", level_5=9),
+        dict(id=664, song_name="鼓棒练习", level_5="10"),
+    ]
+    (songs_dir / "song_data.json").write_text(json.dumps(songs), encoding="utf-8")
+    aliases = [dict(id=i, aliases=["风鼓"]) for i in (617, 663)]
+    (songs_dir / "song_alias.json").write_text(json.dumps(aliases), encoding="utf-8")
+
+    def lookup(query):
+        return run_what_song(profile, query, monkeypatch)
+
+    for query in ("里风云", "里 风鼓"):
+        result = lookup(query)
+        assert (result.kind, result.payload) == ("fumen", ("InnerOni", "663"))
+    for query in ("里风云志士", "里id617"):
+        result = lookup(query)
+        assert (result.kind, result.payload) == ("text", "未找到匹配的里谱。")
+    for query in ("风云", "鬼风云"):
+        assert lookup(query).payload.splitlines()[1:] == ["id617 风云志士", "id663 风云！鼓棒老师"]
+    assert lookup("里鼓棒").payload.splitlines()[1:] == ["id663 风云！鼓棒老师", "id664 鼓棒练习"]
+
+
+@pytest.mark.parametrize("profile", ["center", "client"])
+def test_what_song_inner_oni_version_and_id(profile, client_provider, monkeypatch):
+    _, songs_dir = client_provider
+    songs = [dict(id=1, song_name="同名", level_5="-"), dict(id=2, song_name="同名", level_5=9)]
+    (songs_dir / "song_data.json").write_text(json.dumps(songs), encoding="utf-8")
+    assert run_what_song(profile, "里同名", monkeypatch).payload == ("InnerOni", "2")
+    assert run_what_song(profile, "里id1", monkeypatch).payload == "未找到匹配的里谱。"

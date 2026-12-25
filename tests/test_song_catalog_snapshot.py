@@ -39,7 +39,7 @@ def host(tmp_path, monkeypatch):
             atomic(songs/'song_data.json', rows)
         if aliases is not None:
             atomic(songs/'song_alias.json', aliases)
-    publish([dict(id=1, song_name_jp='Old', type='分类', bpm='100')],
+    publish([dict(id=1, song_name_jp='Old', type='分类', bpm='100', level_5=9)],
             [dict(id=1, aliases=['oldalias'])])
     yield catalog, provider, config, publish, songs
     for key in tuple(sys.modules):
@@ -415,3 +415,12 @@ def test_center_legacy_lookup_shares_one_song_and_preserves_ambiguous_aliases(ho
     assert provider.brief(901) == provider.brief(7)
     assert provider.aliases(901)[1] == provider.aliases(7)[1] == ['first', 'both', 'second']
     assert catalog._store.loads == 1
+
+
+def test_inner_oni_filter_tracks_catalog_and_leaves_positions_alone(host):
+    _, provider, _, publish, _ = host
+    publish(rows=[dict(id=1, song_name_jp='Old', level_5='-')])
+    assert provider.resolve('里Old', 'Old') == []
+    assert provider.resolve('里Old', 'Old', for_chart=False) == [[1, 'Old']]
+    publish(rows=[dict(id=1, song_name_jp='Old', level_5=9)])
+    assert provider.resolve('里Old', 'Old') == [[1, 'Old']]

@@ -58,6 +58,8 @@ def execute_song(context: CommandContext, ports: SongPorts) -> CommandResult | N
     except Exception as e:
         return CommandResult("text", f"queryMusic 调用失败：{e}", delivery="direct")
     if len(res) == 0:
+        if diff == "InnerOni":
+            return CommandResult("text", "未找到匹配的里谱。", delivery="reply")
         return CommandResult("text", "未找到任何歌曲？", delivery="reply")
     elif ports._is_rejected_fuzzy_query_result(res):
         return CommandResult("fuzzy_fumen", res, difficulty=diff)
