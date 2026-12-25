@@ -155,7 +155,7 @@ async def _finish_song_position_by_name(
 ) -> None:
     stripped_q = _strip_song_query_diff_prefix(raw_q)
     try:
-        results = provider.resolve(raw_q, stripped_q)
+        results = provider.resolve(raw_q, stripped_q, for_chart=False)
     except Exception as e:
         await matcher.finish(f"查询歌曲失败：{e}")
 

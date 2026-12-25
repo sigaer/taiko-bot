@@ -18,6 +18,7 @@ from pathlib import Path
 from threading import Lock
 from time import monotonic
 
+from sakura_taiko_core.chart.availability import is_chart_level_available
 from taiko_application.query import SongQueryContext, query_music
 from taiko_application.query.song_index import SongIndex, build_song_index
 from taiko_application.query.song_matching import normalize_song_query
@@ -38,6 +39,27 @@ class CatalogSnapshot:
     index: SongIndex
     legacy: MappingProxyType
     aliases: MappingProxyType
+    inner_oni_ids: frozenset[int]
+
+    def inner_oni_matches(self, rows, mode):
+        """Filter the winning results without triggering another fuzzy search."""
+        matches = []
+        for row in rows:
+            try:
+                sid = int(row[0])
+            except (TypeError, ValueError):
+                continue
+            if sid in self.inner_oni_ids:
+                matches.append(row)
+                continue
+            # Center collapses same-title versions before returning search hits.
+            group = self.index.groups_by_id.get(sid)
+            if mode != 'exact_id' and group:
+                for version in group.ids:
+                    if version in self.inner_oni_ids:
+                        matches.append([version, self.index.id_to_title[version], *row[2:]])
+                        break
+        return matches
 
     def song_id(self, value):
         sid = int(value)
@@ -86,8 +108,9 @@ def _search_snapshot(key, revision, signature, songs, aliases, profile):
         values = tuple(dict.fromkeys((*values, *(row.get('aliases') or ()))))
         lookup[sid] = (title or row.get('song_name_jp') or '', values)
     index = build_song_index(songs, aligned, collapse_versions=profile == 'center')
+    inner_oni_ids = frozenset(int(row['id']) for row in songs if is_chart_level_available(row, 5))
     return CatalogSnapshot(key, revision, signature, index, MappingProxyType(legacy),
-                           MappingProxyType(lookup))
+                           MappingProxyType(lookup), inner_oni_ids)
 
 
 def _validate(songs, aliases):
