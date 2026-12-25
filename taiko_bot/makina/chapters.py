@@ -10,6 +10,7 @@ import re
 
 from taiko_bot.portfolio.acceptance import digest
 from . import companion_projection, habits, voice
+from .continuous_history import news
 from .chapter_evidence import compare, first_sheet, month_of, summarize, unpack
 from .display_catalog import load_catalog
 from .display_projection import BADGES
@@ -137,13 +138,7 @@ def settle(conn, grant, now, state):
     stored = {(row[0], row[1]) for row in conn.execute(
         "SELECT kind,start_at FROM makina_review WHERE player=? AND kind IN ('season','year')", (player,))}
     # A sync also repeats plays of open goals that are already known. Only new facts reopen a finished period.
-    touched = [(row[0] if row[0] is not None else row[1], row[0] if row[0] is not None else row[2])
-               for row in conn.execute("""
-        SELECT DISTINCT e.occurred_at,e.interval_start,e.interval_end FROM practice_event e
-        WHERE e.player=? AND e.observed_at=? AND NOT EXISTS (SELECT 1 FROM practice_event p WHERE p.player=e.player
-            AND p.chart=e.chart AND p.kind=e.kind AND COALESCE(p.target_id,0)=COALESCE(e.target_id,0)
-            AND p.occurred_at=e.occurred_at AND p.observed_at<e.observed_at)""",
-                                       (player, now))]
+    touched = set(news(conn, player, now))
     for kind, number, first, end in periods:
         if (kind, first) in stored and not any(low is not None and high is not None and first <= low and high < end
                                                for low, high in touched):

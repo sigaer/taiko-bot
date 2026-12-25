@@ -146,9 +146,8 @@ def late(conn, player):
                          (player, newest)).fetchone()[0]
     if prior is None:
         return True
-    return conn.execute("""SELECT 1 FROM practice_event WHERE player=? AND observed_at=?
-        AND (COALESCE(occurred_at,interval_start) IS NULL OR COALESCE(occurred_at,interval_start)<?) LIMIT 1""",
-        (player, newest, prior)).fetchone() is not None
+    from .continuous_history import news
+    return any(start is None or start < prior for start, _ in news(conn, player, newest))
 
 
 def reconcile(conn, player, counts, rules, *, new_evidence=False):

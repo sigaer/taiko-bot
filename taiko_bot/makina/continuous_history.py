@@ -5,6 +5,29 @@ from taiko_bot.portfolio.store_queries import ready
 from taiko_bot.portfolio.acceptance import digest
 
 
+def news(conn, player, observed_at):
+    """(earliest, latest) clock of every fact first seen in one settlement.
+
+    A sync writes the last known play of a chart again for each open goal. Those repeats are old news and
+    must not look like late evidence.
+    """
+    rows = conn.execute('SELECT id,chart,kind,target_id,occurred_at,interval_start,interval_end FROM practice_event '
+                        'WHERE player=? AND observed_at=?', (player, observed_at)).fetchall()
+    known, charts = set(), sorted({row['chart'] for row in rows if row['occurred_at'] is not None})
+    for at in range(0, len(charts), 400):
+        part = charts[at:at + 400]
+        known.update(map(tuple, conn.execute(
+            'SELECT DISTINCT chart,kind,target_id,occurred_at FROM practice_event WHERE player=? AND chart IN ('
+            + ','.join('?' * len(part)) + ') AND observed_at<? AND occurred_at IS NOT NULL',
+            (player, *part, observed_at)).fetchall()))
+    for row in rows:
+        at = row['occurred_at']
+        if at is None:
+            yield row['interval_start'], row['interval_end']
+        elif (row['chart'], row['kind'], row['target_id'], at) not in known:
+            yield at, at
+
+
 def records(conn, player):
     if not ready(conn, 'practice_event'):
         return

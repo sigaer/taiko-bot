@@ -100,7 +100,7 @@ def achievement(c, screen):
         parts.card(c, mark, top, y, left=left)
         nodes.append((top + 52, stage))
         y += 16
-    if nodes:
+    if len(nodes) > 1:
         c.rect(rail - 2, nodes[0][0], 4, nodes[-1][0] - nodes[0][0], RULE, 2)
     for center, stage in nodes:
         if stage.unlocked:

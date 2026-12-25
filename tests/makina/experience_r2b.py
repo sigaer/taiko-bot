@@ -92,6 +92,8 @@ def write_review(directory, scenes):
                 from PIL import Image
                 file = f'{name}-{number:03}.webp'
                 with Image.open(render_text_image(reply, font)) as image:
+                    if image.height > 4000:
+                        print(f'  过长 {name} {command} {image.height}px', flush=True)
                     image = image.convert('RGB')
                     image.resize((640, round(image.height * 640 / image.width)), Image.LANCZOS).save(
                         directory / file, quality=72)
