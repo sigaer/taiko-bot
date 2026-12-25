@@ -1,2 +1,467 @@
-"""R2.3 weekly letters, monthly reviews and the next-session list."""
-PAGES = {}
+"""R2.3 weekly letters, monthly reviews and the next-session list.
+
+A review is written when its owner opens the page after the period ends, one row per account
+and period, and never pushed anywhere. What was written stays: the row keeps its own words and
+the ids of the ledger facts behind them. Facts that arrive later are appended as a dated note.
+"""
+from collections import Counter
+from datetime import datetime
+import json
+import re
+
+from taiko_bot.portfolio.acceptance import digest
+from . import checklist, goal_rewards, shared_experience, voice
+from .display_catalog import load_catalog
+from .features import Hint
+from .ledger import encode
+from .presentation import correspondence as view
+from .presentation.safety import safe_name
+from .qq import Command
+from .reward_weeks import SHANGHAI, WEEK, week_start
+
+PAGES = {'回信': 'letter', '月报': 'month_review', '清单': 'checklist', '清空清单': 'checklist_clear'}
+KINDS = {'回信': 'week', '月报': 'month'}
+LAYOUTS = view.LAYOUTS
+render = view.render
+CATCH_UP = 4   # letters written in one visit, newest weeks with practice first
+ENOUGH = 5     # charts a month needs, on both sides, before two months are compared
+WAYS = ('score_growth', 'specialist', 'crown', 'discovery')
+
+# Her own words when the voice book has none for the scene. Nothing here claims a fact.
+SPARE = {
+    'week_letter_open': ('把这一周翻过来看了一遍，挑几件写给你。', '先把这一周折好，放进信封里。',
+                         '咚、咔。这一周的鼓点，我写在这封信里了。'),
+    'week_letter_close': ('下次想敲哪一首，还是听你的。', '信就写到这里。想练的时候，我陪你挑歌。',
+                          '先歇一歇也好，这封信会一直留着。'),
+    'month_open': ('一个月的练习，摊开来看是这样的。', '把这一页合上之前，先和你一起翻一遍。'),
+    'month_close': ('新的一个月，也挑自己喜欢的歌就好。', '这一页写完啦，下个月再接着记。'),
+}
+SCENES = {'week': ('week_letter_open', 'week_letter_close'), 'month': ('month_open', 'month_close')}
+
+
+# Grammar
+
+def parse(tail):
+    match = re.fullmatch(r'(回信|月报)(?:\s+(?:第)?([1-9][0-9]{0,3})(?:封)?)?', tail)
+    if match:
+        return Command(match[1], 'r2.review', int(match[2]) if match[2] else None)
+    if tail in ('清单', '加入清单'):
+        return Command('清单')
+    if tail == '清空清单':
+        return Command('清空清单')
+    plain = {'确认清空清单': 'r2.list_clear', '延续清单': 'r2.list_keep'}.get(tail)
+    if plain:
+        return Command('清单', plain)
+    match = re.fullmatch(r'加入清单\s+(热身|延续|挑战|推荐)', tail)
+    if match:
+        return Command('清单', 'r2.list_add', preference=match[1])
+    match = re.fullmatch(r'加入清单\s+(目标|回忆)\s+#?([1-9][0-9]{0,8})', tail)
+    if match:
+        return Command('清单', 'r2.list_add', int(match[2]), preference=match[1])
+    match = re.fullmatch(r'(移出清单|清单上移)\s+#?([1-9][0-9]?)', tail)
+    if match:
+        return Command('清单', 'r2.list_remove' if match[1] == '移出清单' else 'r2.list_top', int(match[2]))
+    return None
+
+
+# Periods and their facts
+
+def _month(stamp):
+    """[start, end) of the Shanghai month."""
+    day = datetime.fromtimestamp(stamp, SHANGHAI)
+    first = datetime(day.year, day.month, 1, tzinfo=SHANGHAI)
+    following = datetime(day.year + day.month // 12, day.month % 12 + 1, 1, tzinfo=SHANGHAI)
+    return int(first.timestamp()), int(following.timestamp())
+
+
+def _span(kind, stamp):
+    if kind == 'month':
+        return _month(stamp)
+    start = week_start(stamp)
+    return start, start + WEEK
+
+
+def _inside(at, lower, upper, start, end):
+    """True, False, or None when the evidence only touches the period."""
+    if at is not None:
+        return start <= at < end
+    if upper is None or upper < start:
+        return False
+    if lower is None:
+        return None if upper < end else False
+    if lower >= end:
+        return False
+    return True if start <= lower and upper < end else None
+
+
+def _ledger(conn, player, start, end, columns):
+    # Two index ranges: facts with a reward week, and the few no week could claim.
+    query = f'SELECT {columns} FROM practice_event WHERE player=? AND '
+    return conn.execute(
+        query + 'reward_week>=? AND reward_week<? UNION ALL ' + query +
+        'reward_week IS NULL AND interval_end>=? AND (interval_start IS NULL OR interval_start<?)',
+        (player, week_start(start), end, player, start, end)).fetchall()
+
+
+def _basis(conn, player, start, end):
+    ids = sorted(row[0] for row in _ledger(conn, player, start, end, 'id'))
+    return ids, digest(ids)
+
+
+def _collect(conn, player, start, end):
+    """Facts of the period and the charts whose only evidence crosses its edge."""
+    inside, unsure, seen = [], set(), set()
+    # A play can be dated by its own clock. A goal reached somewhere within
+    # several plays only has their interval, exactly as in shared_experience.
+    rows = _ledger(conn, player, start, end,
+                   'id,kind,chart,target_id,occurred_at,interval_start,interval_end,spec,detail')
+    for row in sorted(rows, key=lambda row: row['id']):
+        spec, detail = json.loads(row['spec']), json.loads(row['detail'])
+        goal = row['kind'] in ('goal', 'gold')
+        if goal and not goal_rewards.counts(spec):
+            continue
+        # Evidence repairs may prove one play again in a later publication.
+        endpoint = (row['kind'], row['chart'], row['target_id'], detail['current_observation']['record'].get('stage_cnt'))
+        if endpoint in seen:
+            continue
+        at = row['occurred_at'] if row['kind'] == 'play' or detail.get('delta') == 1 else None
+        place = _inside(at, row['interval_start'], row['interval_end'], start, end)
+        if place is None:
+            unsure.add(row['chart'])
+        elif place:
+            seen.add(endpoint)
+            gold = goal and (row['kind'] == 'gold' or goal_rewards.gold(
+                spec, detail['previous_observation'], detail['current_observation']))
+            inside.append(dict(id=row['id'], kind=row['kind'], chart=row['chart'], target=row['target_id'], at=at,
+                               lower=row['interval_start'], upper=row['interval_end'], gold=bool(gold),
+                               way=spec.get('behavior_category', spec['category'])))
+    return inside, unsure - {row['chart'] for row in inside}
+
+
+def _counts(rows, unsure):
+    return dict(charts=len({row['chart'] for row in rows}),
+                goals=len({row['target'] for row in rows if row['kind'] == 'goal'}),
+                golds=len({row['target'] for row in rows if row['gold']}), unsure=len(unsure))
+
+
+def _moments(conn, grant, now, ids, catalog, start, end):
+    """The verified breakthroughs behind these facts, best first. Reuses the shared-experience boundary."""
+    if not ids:
+        return []
+    # recent() seeks below the newest fact of a chart's sync, which may be an alias no review counts.
+    newest = max(_basis(conn, grant.player_id, start, end)[0])
+    ids, before, found = set(ids), newest + 1, []
+    for _ in range(8):  # 8 pages of 48 charts bound even an extraordinary month
+        page = shared_experience.recent(conn, grant, now, limit=48, before=before)
+        for item in page:
+            if (item.kind != 'practice' and item.chart in catalog and ids.intersection(item.event_ids)
+                    and _inside(item.occurred_at, item.interval_start, item.interval_end, start, end)):
+                found.append(item)
+        if not page or page[-1].cursor <= min(ids):
+            break
+        before = page[-1].cursor
+    found.sort(key=lambda item: (-item.priority, -(item.pb_delta or 0), -item.cursor))
+    return [dict(chart=item.chart, kind=item.kind, crown=item.crown, goal=item.goal, gold=item.gold, level=item.level,
+                 first=item.first_play, pb=[item.pb_before, item.pb_after] if item.pb_delta else None,
+                 days=item.long_days, at=item.occurred_at, lower=item.interval_start, upper=item.interval_end,
+                 keys=list(item.keys)) for item in found]
+
+
+def _month_extra(rows, moments, start, end):
+    plays = [row for row in rows if row['kind'] == 'play']
+    weekly = {week: set() for week in range(week_start(start), end, WEEK)}
+    for row in plays:
+        first, last = (row['at'], row['at']) if row['at'] is not None else (row['lower'], row['upper'])
+        if week_start(first) == week_start(last):
+            weekly[week_start(first)].add(row['chart'])
+    frequent = Counter(row['chart'] for row in plays)
+    ways = {way: len({row['chart'] for row in rows if row['way'] == way}) for way in WAYS}
+    changes, crowns = {}, {}
+    for item in moments:
+        if item['pb']:
+            low, high = changes.get(item['chart'], item['pb'])
+            changes[item['chart']] = [min(low, item['pb'][0]), max(high, item['pb'][1])]
+        if item['crown']:
+            crowns.setdefault(item['crown'], set()).add(item['chart'])
+    return dict(bars=[[max(week, start), len(charts)] for week, charts in weekly.items()],
+                frequent=[[chart, count] for chart, count in frequent.most_common(3) if count > 1],
+                ways={way: count for way, count in ways.items() if count},
+                changes=sorted(([chart, *pair] for chart, pair in changes.items()),
+                               key=lambda row: row[1] - row[2])[:3],
+                crowns={kind: len(charts) for kind, charts in crowns.items()})
+
+
+def _distinct(moments, limit):
+    return list({item['chart']: item for item in reversed(moments)}.values())[::-1][:limit]
+
+
+# Writing
+
+def _bond(conn, player):
+    row = conn.execute("SELECT bond_level FROM makina_visit WHERE player=? AND kind='visit' "
+                       'ORDER BY delivered_at DESC,id DESC LIMIT 1', (player,)).fetchone()
+    return (row and row[0]) or 1
+
+
+def _say(scene, facts, bond, now, shown, turn):
+    """(copy id, words). Never the book's own 'ordinary' fallback: small talk is not a letter."""
+    if any(line.scene == scene and line.minimum <= bond <= line.maximum
+           and all(facts.get(name) not in (None, False, '') for name in line.required) for line in voice.INDEX.values()):
+        line = voice.choose(scene, facts, bond, now, shown)
+        words = line.say(facts)
+        if line.scene == scene and words != line.fallback:
+            return line.id, words
+    return '', SPARE[scene][turn % len(SPARE[scene])]
+
+
+def _words(conn, player, kind, counts, now, turn):
+    """Opening and closing, chosen once and kept in the row so a letter never changes its tone."""
+    if not counts['charts']:
+        return dict(opening='', closing='', copies=[])
+    shown = []
+    for row in conn.execute('SELECT payload,created_at FROM makina_review WHERE player=? AND kind=? '
+                            'ORDER BY start_at DESC LIMIT 8', (player, kind)):
+        shown.extend((copy_id, row['created_at']) for copy_id in json.loads(row['payload'])['copies'])
+    facts = dict(counts, count=counts['charts'], play=True, single=counts['charts'] == 1)
+    bond, said = _bond(conn, player), []
+    for scene in SCENES[kind]:
+        said.append(_say(scene, facts, bond, now, tuple(shown), turn))
+    return dict(opening=said[0][1], closing=said[1][1], copies=[copy_id for copy_id, _ in said if copy_id])
+
+
+def _advice(conn, grant, now, catalog):
+    """At most two next songs. A gap is read now, at writing time, and is shown as such."""
+    found = checklist.ideas(conn, grant, now, catalog)
+    order = sorted(found.items(), key=lambda pair: (not pair[1].near, ('continue', 'warmup', 'challenge').index(pair[0])))
+    return [dict(target=item.number, chart=item.chart, role=role, gap=item.gap if item.near else None,
+                 line='金合格线' if item.passed else '普通目标') for role, item in order[:2]]
+
+
+def _body(conn, grant, kind, rows, unsure, start, end, now, catalog):
+    ids = [row['id'] for row in rows]
+    moments = _moments(conn, grant, now, ids, catalog, start, end)
+    body = dict(ids=ids, counts=_counts(rows, unsure), played=[], moments=_distinct(moments, 3 if kind == 'month' else 1))
+    body['played'] = list(dict.fromkeys(row['chart'] for row in rows if row['chart'] in catalog))[:3]
+    if kind == 'month':
+        body.update(_month_extra(rows, moments, start, end))
+    return body
+
+
+def _write(conn, grant, kind, start, end, now, catalog, *, latest):
+    player = grant.player_id
+    turn = conn.execute('SELECT COUNT(*) FROM makina_review WHERE player=? AND kind=?', (player, kind)).fetchone()[0]
+    rows, unsure = _collect(conn, player, start, end)
+    payload = _body(conn, grant, kind, rows, unsure, start, end, now, catalog)
+    payload.update(_words(conn, player, kind, payload['counts'], now, turn), notes=[],
+                   next=_advice(conn, grant, now, catalog) if latest and rows and kind == 'week' else [])
+    payload['total'] = payload['counts']
+    conn.execute('INSERT INTO makina_review(player,kind,start_at,end_at,basis,payload,created_at,updated_at) '
+                 'VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(player,kind,start_at) DO NOTHING',
+                 (player, kind, start, end, _basis(conn, player, start, end)[1], encode(payload), now, now))
+
+
+def _revise(conn, grant, kind, start, now, catalog):
+    """Append facts that arrived after the letter was written. The same facts change nothing."""
+    player = grant.player_id
+    row = conn.execute('SELECT * FROM makina_review WHERE player=? AND kind=? AND start_at=?',
+                       (player, kind, start)).fetchone()
+    end, old = row['end_at'], json.loads(row['payload'])
+    basis = _basis(conn, player, start, end)[1]
+    if basis == row['basis']:
+        return
+    rows, unsure = _collect(conn, player, start, end)
+    known = set(old['ids'])
+    fresh = [fact for fact in rows if fact['id'] not in known]
+    total = _counts(rows, unsure)
+    if not fresh and total == old['total']:
+        # A neighbouring month's fact moved the digest, nothing in this review did.
+        conn.execute('UPDATE makina_review SET basis=? WHERE player=? AND kind=? AND start_at=?',
+                     (basis, player, kind, start))
+        return
+    body = _body(conn, grant, kind, rows, unsure, start, end, now, catalog)
+    added = _moments(conn, grant, now, [fact['id'] for fact in fresh], catalog, start, end)
+    note = dict(at=now, plays=sum(fact['kind'] == 'play' for fact in fresh),
+                moment=(added or [None])[0], **{key: total[key] - old['total'][key] for key in total})
+    if not old['ids']:
+        # An empty envelope gets its first real content, still marked as a later addition.
+        turn = conn.execute('SELECT COUNT(*) FROM makina_review WHERE player=? AND kind=?', (player, kind)).fetchone()[0]
+        payload = dict(old, **body, **_words(conn, player, kind, total, now, turn))
+        note['moment'] = None
+    elif kind == 'month':
+        kept = {item['chart'] for item in old['moments']}
+        moments = (old['moments'] + [item for item in body['moments'] if item['chart'] not in kept])[:3]
+        payload = dict(old, **{key: body[key] for key in ('ids', 'bars', 'frequent', 'ways', 'changes', 'crowns')},
+                       moments=moments)
+    else:
+        payload = dict(old, ids=body['ids'])
+    payload.update(total=total, notes=[*old['notes'], note])
+    conn.execute('UPDATE makina_review SET basis=?,payload=?,updated_at=?,revision=revision+1 '
+                 'WHERE player=? AND kind=? AND start_at=?', (basis, encode(payload), now, player, kind, start))
+
+
+def _order(conn, player, kind):
+    """Starts in the order they were written: a letter keeps its number for good."""
+    return [row[0] for row in conn.execute('SELECT start_at FROM makina_review WHERE player=? AND kind=? '
+                                           'ORDER BY created_at,start_at', (player, kind))]
+
+
+def _catch_up(conn, grant, kind, now, catalog):
+    player = grant.player_id
+    current = _span(kind, now)[0]
+    last = _span(kind, current - 1)
+    created = conn.execute('SELECT created_at FROM player WHERE player=?', (player,)).fetchone()[0]
+    held = set(_order(conn, player, kind))
+    # Weeks actually practised, by index. An absence never becomes a pile of empty letters.
+    weeks = [row[0] for row in conn.execute(
+        'SELECT reward_week FROM practice_event WHERE player=? AND reward_week<? GROUP BY reward_week '
+        'ORDER BY reward_week DESC LIMIT ?', (player, current, 2 * CATCH_UP))]
+    spans = {last} if created < last[1] else set()
+    for week in weeks:
+        spans.update(span for span in (_span(kind, week), _span(kind, week + WEEK - 1)) if span[0] < current)
+    missing = sorted((span for span in spans if span[0] not in held), reverse=True)[:CATCH_UP]
+    for start, end in reversed(missing):
+        # A week touching two months has facts in at least one of them, not always both.
+        if (start, end) == last or _collect(conn, player, start, end)[0]:
+            _write(conn, grant, kind, start, end, now, catalog, latest=(start, end) == last)
+
+
+def act(conn, grant, command, now):
+    if command.verb.startswith('r2.list_'):
+        return checklist.act(conn, grant, command, now)
+    if command.verb != 'r2.review':
+        raise ValueError('未知回信操作')
+    kind, player = KINDS[command.page_name], grant.player_id
+    catalog = load_catalog(grant._songs)
+    _catch_up(conn, grant, kind, now, catalog)
+    order = _order(conn, player, kind)
+    if not order:
+        return 'unwritten'
+    if command.number and command.number > len(order):
+        return 'missing'
+    start = order[command.number - 1] if command.number else max(order)
+    _revise(conn, grant, kind, start, now, catalog)
+    return f'review/{start}'
+
+
+# Reading
+
+def _nickname(conn, player):
+    row = conn.execute("SELECT value FROM makina_setting WHERE player=? AND name='nickname'", (player,)).fetchone()
+    return safe_name(row[0]) if row else ''
+
+
+def _open_targets(conn, grant, advice, catalog):
+    """What each suggestion of an old letter means today: 'open', 'listed', 'done' or 'gone'."""
+    ids = [item['target'] for item in advice]
+    if not ids:
+        return {}
+    marks = ','.join('?' for _ in ids)
+    player = grant.player_id
+    listed = {row[0] for row in conn.execute(
+        f'SELECT target_id FROM practice_checklist WHERE player=? AND target_id IN ({marks})', (player, *ids))}
+    rows = {row['id']: row for row in conn.execute(
+        f'SELECT id,status,spec FROM practice_target WHERE player=? AND id IN ({marks})', (player, *ids))}
+    facts = goal_rewards.display_facts(conn, player, targets=set(ids)) or ()
+    golden = {fact['target'] for fact in facts if fact['gold']}
+    result = {}
+    for item in advice:
+        row = rows.get(item['target'])
+        entry = dict(row, chart=item['chart'], target_id=item['target']) if row else None
+        result[item['target']] = (
+            'done' if item['target'] in golden or row and row['status'] == 'completed' and item['line'] == '普通目标' else
+            'gone' if not row or checklist._gone(entry, grant, catalog, checklist._statuses(grant, [entry])) else
+            'listed' if item['target'] in listed else 'open')
+    return result
+
+
+def attach(conn, grant, state, command, now):
+    outcome = state.get('collection_outcome') or ''
+    if command.page_name not in KINDS:
+        result = dict(checklist.attach(conn, grant, now), outcome=outcome, bond=state['profile']['bond_level'], now=now)
+        done = any(checklist._finished(row['outcome']) for row in result['rows'])
+        scene = 'checklist_done' if done else '' if result['rows'] else 'checklist_empty'
+        if scene:
+            result['line'] = _checklist_line(scene, result, now)
+        return result
+    kind, player = KINDS[command.page_name], grant.player_id
+    order = _order(conn, player, kind)
+    start = int(outcome.partition('/')[2]) if outcome.startswith('review/') else None
+    if start is None:
+        return dict(kind=kind, outcome=outcome, count=len(order), now=now)
+    row = conn.execute('SELECT * FROM makina_review WHERE player=? AND kind=? AND start_at=?',
+                       (player, kind, start)).fetchone()
+    payload = json.loads(row['payload'])
+    ranks = {value: number for number, value in enumerate(order, 1)}
+    timeline = sorted(order)
+    place = timeline.index(start)
+    keys = [key for item in payload['moments'] for key in item['keys']]
+    memories = {}
+    if keys:
+        memories = dict(conn.execute(
+            'SELECT memory_key,number FROM personal_memory WHERE player=? AND memory_key IN ('
+            + ','.join('?' for _ in keys) + ')', (player, *keys)).fetchall())
+    previous = None
+    if kind == 'month':
+        before = conn.execute("SELECT payload FROM makina_review WHERE player=? AND kind='month' AND end_at=?",
+                              (player, start)).fetchone()
+        previous = json.loads(before[0])['total']['charts'] if before else None
+    state['visit_trace'] = dict(copy_id=(payload['copies'] or [''])[0], basis=dict(revision=row['revision']))
+    return dict(kind=kind, outcome=outcome, start=start, end=row['end_at'], written=row['created_at'], body=payload,
+                number=ranks[start], older=ranks[timeline[place - 1]] if place else None,
+                newer=ranks[timeline[place + 1]] if place + 1 < len(timeline) else None, previous=previous,
+                enough=ENOUGH, nickname=_nickname(conn, player), memories=memories, now=now,
+                targets=_open_targets(conn, grant, payload['next'], load_catalog(grant._songs)))
+
+
+def _checklist_line(scene, result, now):
+    finished = sum(checklist._finished(row['outcome']) for row in result['rows'])
+    facts = dict(done=finished, count=finished, empty=not result['rows'])
+    if any(line.scene == scene for line in voice.INDEX.values()):
+        line = voice.choose(scene, facts, result['bond'], now, ())
+        if line.scene == scene:
+            return line.say(facts)
+    return '先挑一首就够啦，剩下的到了机厅再想也行。' if scene == 'checklist_empty' else '清单上有勾可以打啦，咚！'
+
+
+def subject(command, state):
+    data = state.get('feature') or {}
+    if command.page_name in KINDS:
+        return f"{data['kind']}/{data['start']}" if data.get('start') else ''
+    return 'list'
+
+
+def project(data, state, catalog):
+    return view.project_review(data, catalog) if 'kind' in data else view.project_list(data, catalog)
+
+
+def _opened(conn, player, page, since, topic=None):
+    query = "SELECT 1 FROM makina_visit WHERE player=? AND kind IN ('visit','unidentified') AND delivered_at>=? AND page=?"
+    args = [player, since, page]
+    if topic:
+        query += ' AND subject=?'
+        args.append(topic)
+    return conn.execute(query + ' LIMIT 1', args).fetchone() is not None
+
+
+def _practised(conn, player, start, end):
+    # Whole weeks inside the period: never promise a letter about a border week.
+    return conn.execute("SELECT 1 FROM practice_event WHERE player=? AND reward_week>=? AND reward_week<=? "
+                        "AND kind='play' LIMIT 1", (player, start, end - WEEK)).fetchone() is not None
+
+
+def hints(conn, grant, state, now):
+    player = grant.player_id
+    count, unfinished, newest = checklist.status(conn, player)
+    if newest and not _opened(conn, player, '清单', newest):
+        yield Hint(70, '下次清单里的歌有新成绩了。', '看看清单', 'makina 清单')
+    start = week_start(now)
+    if _practised(conn, player, start - WEEK, start) and not _opened(
+            conn, player, '回信', start, f'week/{start - WEEK}'):
+        yield Hint(65, '上周的回信已经准备好了。', '打开回信', 'makina 回信')
+    month = _month(now)[0]
+    last = _month(month - 1)
+    if now < month + WEEK and _practised(conn, player, *last) and not _opened(
+            conn, player, '月报', month, f'month/{last[0]}'):
+        yield Hint(55, f'{datetime.fromtimestamp(last[0], SHANGHAI).month} 月的月报可以看了。', '打开月报', 'makina 月报')
+    if count and unfinished and not newest:
+        yield Hint(45, f'下次出勤清单里还有 {unfinished} 首。', '查看清单', 'makina 清单')
