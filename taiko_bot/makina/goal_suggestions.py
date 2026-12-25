@@ -67,6 +67,7 @@ class Suggestion:
     aim: int | None  # points to the line that matters now, None where no points are measured
     tries: int
     gained: bool
+    rise: int = 0  # verified points gained on this chart since the goal was delivered
 
     @property
     def gap(self):
@@ -152,7 +153,8 @@ def _suggest(row, grant, now, facts, bonus, observed):
     return Suggestion(row['id'], row['started_at'], spec['chart'], level, spec, passed, reading, score,
                       ordinary_gap, line, gold_gap,
                       adds_gold, adds_level, goal_shortlist.lane(spec, current), best, weight, aim,
-                      max(0, after['stage_cnt'] - before['stage_cnt']), gained)
+                      max(0, after['stage_cnt'] - before['stage_cnt']), gained,
+                      max(0, after['high_score'] - before['high_score']))
 
 
 def _stuck(item):

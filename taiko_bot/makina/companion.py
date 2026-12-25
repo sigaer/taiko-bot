@@ -3,8 +3,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from taiko_bot import goal_levels
-from . import goal_suggestions, shared_experience, visits, voice
+from . import goal_suggestions, shared_experience, story_book, visits, voice
 from .display_catalog import load_catalog
+from .presentation.safety import safe_name
 from .reward_weeks import SHANGHAI, WEEK
 
 PAGES = ('主页', '结算', '聊聊', '适用目标', '共同经历')
@@ -32,7 +33,7 @@ def _milestone(item):
     elif item.gold:
         scene, facts = 'gold', dict(gold=True)
     elif item.pb_delta:
-        scene, facts = 'pb', dict(delta=f'{item.pb_delta:,}')
+        scene, facts = voice.pb_scene(item.pb_before, item.pb_delta), dict(delta=f'{item.pb_delta:,}')
     elif item.goal:
         scene, facts = 'goal', dict(goal=True)
     elif item.crown == 'clear':
@@ -42,7 +43,43 @@ def _milestone(item):
     return Moment(item.priority, scene, facts, (*item.keys, f'anchor/{item.cursor}'), item)
 
 
-def _choice_moments(state, choices, history, now, rows):
+def _open_goal(item, choices):
+    """A new play beside a goal of the same chart that is still open. Nothing here says the attempt failed."""
+    goal = next((goal for goal in choices if goal.chart == item.chart and not goal.passed), None)
+    moment = _milestone(item)
+    if not goal or moment.scene != 'practice':
+        return moment
+    gap = dict(gap=f'{goal.gap:,}', line='普通目标') if goal.gap else dict(target=True)
+    return Moment(moment.priority, 'not_yet', dict(moment.facts, **gap), moment.keys, item)
+
+
+def _level_up(state):
+    """The level this very settlement reached. An old level is never announced as news."""
+    profile, gained = state['profile'], (state.get('credits') or {}).get('exp', 0)
+    if gained > profile['level_progress']:
+        level = profile['level']
+        return Moment(75, 'level_up', dict(level=level, top=profile['level_needed'] is None,
+                                           milestone=f'level/{level}' in story_book.STORIES), (f'level/{level}',))
+
+
+def _light_moments(state, choices, now, catalog):
+    """Small talk for a visit without news. Dated ones are said once, the others take turns."""
+    day = datetime.fromtimestamp(now, SHANGHAI)
+    if holiday := voice.festival(now):
+        yield Moment(30, 'festival', holiday, (f'festival/{day:%Y-%m-%d}',))
+    charts = state['opportunities_used']
+    if state.get('habits', True) and state['profile']['bond_level'] >= 3 and 3 <= charts < state['opportunities_limit']:
+        yield Moment(50, 'habit', dict(charts=charts), (f"habit/{state['cycle']['start'] // WEEK // 4}",))
+    yield Moment(30, voice.season_scene(now), {}, (f'season/{day:%Y-%m}',))
+    if scene := voice.time_scene(now):
+        yield Moment(30, scene, {})
+    if choices:
+        goal = choices[0]
+        gap = dict(gap=f'{goal.gap:,}', line='金合格线' if goal.passed else '普通目标') if goal.near else {}
+        yield Moment(25, 'before_session', dict(gap, title=catalog[goal.chart].name))
+
+
+def _choice_moments(state, choices, history, now, rows, catalog):
     week = state['cycle']['start']
     bonus = state.get('goal_bonus')
     bond = state['profile']['bond_level']
@@ -60,7 +97,9 @@ def _choice_moments(state, choices, history, now, rows):
         # Delayed sync still gets a turn. Its *source* date, never this clock,
         # will be used by the transcript and the image.
         if 0 <= now - item.observed_at <= WEEK:
-            yield _milestone(item)
+            yield _open_goal(item, choices)
+    if reached := _level_up(state):
+        yield reached
     if bonus:
         for name, scene in (('three_golds', 'trio'), ('three_levels', 'levels')):
             if name in bonus['extras'] and name in bonus['progress']['reached']:
@@ -78,35 +117,49 @@ def _choice_moments(state, choices, history, now, rows):
         yield Moment(63, 'last_gold', dict(two_golds=True))
     if len(missing) == 1 and any(item.adds_level for item in choices):
         yield Moment(62, 'last_level', dict(missing=goal_levels.LABELS[missing[0]]))
+    if choices and choices[0].rise and not choices[0].passed and choices[0].gap:
+        goal = choices[0]
+        yield Moment(61, 'attempts', dict(before=f'{goal.gap + goal.rise:,}', gap=f'{goal.gap:,}'),
+                     (f'attempt/{goal.number}/{goal.gap}',))
     if choices and choices[0].near:
         goal = choices[0]
         yield Moment(60, 'near', dict(gap=f'{goal.gap:,}', line='金合格线' if goal.passed else '普通目标'))
     if state['opportunities_used'] >= state['opportunities_limit']:
         yield Moment(55, 'full', dict(full=True))
     if rows and state['memories'] and rows[0].observed_at < now - WEEK:
-        yield Moment(40, 'recall', dict(memory=True), _milestone(rows[0]).keys, rows[0])
+        yield Moment(40, 'recall', _memory_facts(rows[0], catalog), _milestone(rows[0]).keys, rows[0])
+    yield from _light_moments(state, choices, now, catalog)
     yield Moment(10, 'ordinary', {})
 
 
-def _chat(topic, choices, rows):
+def _memory_facts(item, catalog):
+    when = item.occurred_at and datetime.fromtimestamp(item.occurred_at, SHANGHAI)
+    return dict(memory=True, title=catalog[item.chart].name, when=f'{when.year} 年 {when.month} 月' if when else '')
+
+
+def _chat(topic, choices, rows, catalog):
     if topic == '休息':
         return Moment(0, 'rest', {})
     if topic == '热身':
         return Moment(0, 'warm', dict(target=True)) if choices else Moment(0, 'ordinary', {})
     if topic == '回忆':
-        return Moment(0, 'recall', dict(memory=True), record=rows[0]) if rows else Moment(0, 'empty_memory', {})
+        return Moment(0, 'recall', _memory_facts(rows[0], catalog), record=rows[0]) if rows else Moment(0, 'empty_memory', {})
     return Moment(0, 'chat', {})
+
+
+def _family(scene):
+    return 'time' if scene.startswith('time_') else scene
 
 
 def _main(conn, player, moments, history):
     # One bounded lookup for primary keys and companion facts. A replay of
     # the same material in the experiences page doesn't suppress a greeting.
     seen = visits.seen(conn, player, (k for moment in moments for k in moment.keys))
-    recent_scenes = {voice.INDEX[key].scene for key, _ in history.copies[:2] if key in voice.INDEX}
+    recent = {_family(voice.INDEX[key].scene) for key, _ in history.copies[:3] if key in voice.INDEX}
     def usable(moment):
         if seen.intersection(moment.keys):
             return False
-        return moment.keys or moment.scene == 'ordinary' or moment.scene not in recent_scenes
+        return moment.keys or moment.scene == 'ordinary' or _family(moment.scene) not in recent
     return max((moment for moment in moments if usable(moment)), key=lambda moment: moment.priority), seen
 
 
@@ -136,12 +189,14 @@ def attach(conn, grant, state, page, topic, now):
         return
     seen = frozenset()
     if page == '聊聊':
-        moment = _chat(topic, options, records)
+        moment = _chat(topic, options, records, catalog)
     else:
-        moments = tuple(_choice_moments(state, options, history, now, records))
+        moments = tuple(_choice_moments(state, options, history, now, records, catalog))
         moment, seen = _main(conn, player, moments, history)
-    line = voice.choose(moment.scene, moment.facts, state['profile']['bond_level'], now, history.copies)
-    state['companion'].update(choices=options, moment=moment, reaction=line.say(moment.facts))
+    # A chosen name is offered to the lines that can use it. It never becomes part of the evidence.
+    facts = dict(moment.facts, name=safe_name(state['profile'].get('nickname') or ''))
+    line = voice.choose(moment.scene, facts, state['profile']['bond_level'], now, history.copies)
+    state['companion'].update(choices=options, moment=moment, reaction=line.say(facts))
     # No raw scores, names or platform message contents in the receipt.
     basis.update(target=options[0].number if options else None, prior=history.last, first=history.first,
                  events=moment.record.event_ids if moment.record else ())
