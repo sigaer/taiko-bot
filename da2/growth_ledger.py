@@ -16,7 +16,8 @@ from .shards import _version
 
 # Dependency order. Never use source-controlled names to construct SQL.
 R2_TABLES = ('makina_goal_hint', 'makina_visit', 'makina_visit_event')
-R2B_TABLES = ('makina_setting', 'equipped_item', 'personal_memory', 'practice_checklist', 'makina_review')
+R2B_TABLES = ('makina_setting', 'equipped_item', 'personal_memory', 'practice_checklist', 'makina_review',
+              'makina_send_intent')
 OPTIONAL_TABLES = (*R2_TABLES, *R2B_TABLES)
 TABLES = (
     'player', 'profile', 'cycle', 'mission', 'evidence_event', 'crown_milestone', 'reward',

@@ -2,7 +2,10 @@
 import asyncio
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
-from time import perf_counter_ns, time
+import logging
+import sqlite3
+from time import monotonic, perf_counter_ns, time
+from uuid import uuid4
 from weakref import WeakValueDictionary
 
 from taiko_bot.runtime.request_timing import phase, record_queue
@@ -19,6 +22,12 @@ from . import visits
 
 _ACTOR_LOCKS = WeakValueDictionary()
 _PLAYER_LOCKS = WeakValueDictionary()
+# Confirmed replies whose receipt the database could not take yet. Written before
+# the same account's next reply. A restart forgets them, as the platform gives no
+# way to ask what it delivered.
+_UNSAVED = {}
+_UNSAVED_PLAYERS, _UNSAVED_REPLIES = 256, 8
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -93,29 +102,119 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
         return await _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key)
 
 
+def _transient(error):
+    """The database was unreachable or busy. A rejected or unauthorized receipt is never retried."""
+    return isinstance(error, sqlite3.OperationalError) or any(
+        kind.__module__.startswith('psycopg2') and kind.__name__ in ('OperationalError', 'InterfaceError')
+        for kind in type(error).__mro__) or isinstance(error, TimeoutError)
+
+
+def _remember(key, item):
+    waiting = _UNSAVED.pop(key, ())
+    while len(_UNSAVED) >= _UNSAVED_PLAYERS:
+        _UNSAVED.pop(next(iter(_UNSAVED)))
+    _UNSAVED[key] = (*waiting, item)[-_UNSAVED_REPLIES:]
+
+
+def _record(ledger, grant, receipt, request, now, attempt):
+    key, score = (str(ledger.path), grant.player_id), visits.score_key(grant, now)
+    for retry in (False, True):
+        try:
+            visits.acknowledge(ledger, grant, receipt, request, now, attempt=attempt, score=score)
+            return
+        except Exception as error:
+            if not _transient(error):
+                _release(ledger, grant.player_id, attempt)
+                raise
+            if retry:
+                _remember(key, (grant.binding_observation, receipt, request, now, attempt, score))
+                raise
+
+
+def _recover(ledger, grant):
+    """Save this account's confirmed replies first, so none of their events is told twice."""
+    key = str(ledger.path), grant.player_id
+    waiting = _UNSAVED.pop(key, ())
+    for index, item in enumerate(waiting):
+        binding, receipt, request, now, attempt, score = item
+        if binding != grant.binding_observation:
+            # Another binding of the same game account can neither save nor discard it.
+            _remember(key, item)
+            continue
+        try:
+            visits.acknowledge(ledger, grant, receipt, request, now, attempt=attempt, score=score)
+        except Exception as error:
+            if _transient(error):
+                for later in waiting[index:]:
+                    _remember(key, later)
+                _LOG.warning('Makina confirmed receipt still waiting: %s', type(error).__name__)
+                return
+            _release(ledger, grant.player_id, attempt)
+            _LOG.warning('Makina confirmed receipt rejected: %s', type(error).__name__)
+
+
+def _release(ledger, player, attempt, sent=None):
+    # Best effort: an intent that cannot be updated expires by itself.
+    try:
+        visits.release(ledger, player, attempt, sent=sent)
+    except Exception as error:
+        _LOG.warning('Makina send intent left to expire: %s', type(error).__name__)
+
+
+async def _reserve(engine, grant, command, prepared, clock, request_key, attempt):
+    """Hold the events of this reply against other processes. No transaction or lock spans the send."""
+    known, deadline = frozenset(), monotonic() + visits.LEASE
+    while prepared and prepared.receipt.events:
+        events = prepared.receipt.events
+        result = await _worker(lambda: visits.claim(engine.ledger, grant.player_id, events, attempt, int(clock()),
+                                                    known=known, force=monotonic() >= deadline))
+        if result == 'claimed':
+            break
+        if result == 'busy':
+            await asyncio.sleep(.25)
+            continue
+        prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
+        if prepared and prepared.receipt.events == events:
+            known = frozenset(events)
+    return prepared
+
+
 async def _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key):
     stack = ExitStack()
     try:
         with phase('makina.native_grant'):
             grant = await _worker(stack.enter_context, reader.grant(actor))
-        # The single Bot event loop serializes the same player's celebration
-        # selection through ACK. No database write lease spans a network send.
+        # The event loop serializes one player's celebration selection through
+        # ACK. Other processes are held off by the persisted intent. No
+        # database write lease spans a network send.
         lock = _PLAYER_LOCKS.setdefault(grant.player_id, asyncio.Lock())
         async with lock:
+            if (str(engine.ledger.path), grant.player_id) in _UNSAVED:
+                await _worker(_recover, engine.ledger, grant)
+            attempt = uuid4().hex
             prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
+            prepared = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
             if prepared is None:
                 return True
             if diagnose:
                 diagnose(prepared.diagnostics)
-            await _worker(grant.verify)
-            reply = prepared.reply
-            if send_rendered:
-                result = await send_rendered(reply, grant.verify)
-            else:
-                result = await send(reply.text, grant.verify, controls=reply.controls)
+            reserved = bool(prepared.receipt.events)
+            try:
+                await _worker(grant.verify)
+                reply = prepared.reply
+                if send_rendered:
+                    result = await send_rendered(reply, grant.verify)
+                else:
+                    result = await send(reply.text, grant.verify, controls=reply.controls)
+            except BaseException:
+                if reserved:
+                    await _worker(_release, engine.ledger, grant.player_id, attempt)
+                raise
             if result is not False:
                 with phase('makina.acknowledge'):
-                    await _worker(visits.acknowledge, engine.ledger, grant, prepared.receipt, request_key, int(clock()))
+                    await _worker(_record, engine.ledger, grant, prepared.receipt, request_key, int(clock()), attempt)
+            elif reserved:
+                await _worker(_release, engine.ledger, grant.player_id, attempt, False)
         return True
     finally:
         await _worker(stack.close)

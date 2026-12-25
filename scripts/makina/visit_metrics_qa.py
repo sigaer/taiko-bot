@@ -171,15 +171,44 @@ def _sheets(scopes, window, held_requests):
     return tuple(valid), stats, tuple(held.values())
 
 
-def _practices(conn, window):
+def _letters(conn, visits, window):
+    """Candidates that each opened weekly letter was written with. Later notes never change them."""
+    if visits is None or not ready(conn, 'makina_review'):
+        return None
+    opened = {(v.player, v.subject) for v in visits if v.page == '回信' and window.includes(v.at)
+              and re.fullmatch('week/[0-9]{1,18}', v.subject)}
+    result = {}
+    for player, subject in opened:
+        row = conn.execute("SELECT payload FROM makina_review WHERE player=? AND kind='week' AND start_at=?",
+                           (player, int(subject[5:]))).fetchone()
+        found = json.loads(row[0]).get('next') if row else None
+        if found:
+            result[player, subject] = tuple((item['target'], item['chart']) for item in found)
+    return result
+
+
+def _purchases(conn, window):
+    """One row per piece. A piece bought in a set can also be worn through that set."""
+    result = []
+    for player, at, item, version, source in conn.execute(
+            'SELECT player,purchased_at,item_id,catalog_version,source_reference FROM purchase '
+            'WHERE purchased_at>=? AND purchased_at<?', (window.week, min(window.week + WEEK, window.until))):
+        result.append((player, at, item))
+        prefix, suffix = f'catalog/{version}/', f'/{item}'
+        if source.startswith(prefix) and source.endswith(suffix) and len(source) > len(prefix) + len(suffix):
+            result.append((player, at, source[len(prefix):-len(suffix)]))
+    return tuple(result)
+
+
+def _practices(conn, window, charts=frozenset()):
     """Immutable attendance facts only. Observation time bounds availability, never play time."""
     from taiko_bot.makina.shared_experience_evidence import verify
 
     if not ready(conn, 'practice_event') or not ready(conn, 'practice_observation'):
-        return None, {}, 0
+        return None, {}, 0, ()
     rollout = week_start(window.since)
     baseline = rollout - 4 * WEEK
-    prior, uncertain, plays = defaultdict(set), set(), set()
+    prior, uncertain, plays, letters = defaultdict(set), set(), set(), set()
     # A clock flag alone is insufficient. Reuse the joint-memory verifier
     # on each immutable pair of scoped observations, never on a live score.
     rows = conn
@@ -199,12 +228,14 @@ def _practices(conn, window):
         if fact and row['grade'] == 'A' and at is not None:
             if window.includes(at):
                 plays.add((player, at))
+            if (player, row['chart']) in charts:
+                letters.add((player, at, row['chart']))
         elif (week == window.week or type(at) is int and window.includes(at)
               or type(upper) is int and upper >= window.week
               and (type(lower) is not int or lower < window.week + WEEK)):
             uncertain.add(player)
     uncertain.difference_update(p for p, _ in plays)
-    return tuple(plays), {p: len(weeks) for p, weeks in prior.items()}, len(uncertain)
+    return tuple(plays), {p: len(weeks) for p, weeks in prior.items()}, len(uncertain), tuple(letters)
 
 
 def read_qa(root, window):
@@ -228,22 +259,21 @@ def summarize_world(conn, scopes, window):
     """Run only inside a guarded, quiescent QA reader. Returns aggregates only."""
     created = dict(conn.execute('SELECT player,created_at FROM player WHERE created_at<?',
                                 (window.week + WEEK,)))
-    plays, prior, uncertain = _practices(conn, window)
-    paid = None
-    if ready(conn, 'purchase'):
-        paid = tuple(conn.execute('SELECT player,purchased_at,item_id FROM purchase '
-                                  'WHERE purchased_at>=? AND purchased_at<?',
-                                  (window.week, min(window.week + WEEK, window.until))))
+    visits, held_requests = _visits(conn, window)
+    letters = _letters(conn, visits, window)
+    plays, prior, uncertain, letter_plays = _practices(
+        conn, window, {(player, chart) for (player, _), items in (letters or {}).items() for _, chart in items})
+    paid = _purchases(conn, window) if ready(conn, 'purchase') else None
     wear = ()
     if ready(conn, 'growth_memory'):
         wear = tuple(conn.execute("""
             SELECT player,occurred_at,item_id FROM growth_memory WHERE kind='equip' AND item_id<>''
             AND occurred_at>=? AND occurred_at<?""", (window.week, min(window.until, window.week + 3 * WEEK))))
-    visits, held_requests = _visits(conn, window)
     sheets, stats, held = _sheets(scopes, window, held_requests)
     if visits is not None:
         visits += held
-    return report(Sample(visits, sheets, plays, paid, created, prior, uncertain, stats, wear), window)
+    return report(Sample(visits, sheets, plays, paid, created, prior, uncertain, stats, wear,
+                         letters, letter_plays), window)
 
 
 def example():

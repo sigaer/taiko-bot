@@ -141,6 +141,74 @@ class WindowTests(unittest.TestCase):
         self.assertLess(len(encoded), len(json.dumps(cohort(rows[0]))) + 200)
 
 
+class HistoryTests(unittest.TestCase):
+    def test_an_unidentified_earlier_visit_is_not_a_first_visit_or_a_first_memory(self):
+        visits = (Visit('p', START - DAY, 1, '回忆详情', 'x', kind='unidentified'),
+                  Visit('p', START, 2, '回忆详情', 'x'), Visit('p', START + DAY, 3, '回忆详情', 'x'),
+                  Visit('p', START + 4 * WEEK, 4, '主页'), Visit('q', START, 5, '回忆详情', 'x'))
+        data = cohort(*visits, since=START - WEEK)
+        self.assertEqual(data['first_observed_accounts'], 1)
+        self.assertEqual(data['metrics']['w4'], dict(hits=0, eligible=1, rate=0., pending=0))
+        self.assertEqual(data['metrics']['memory_revisit_28d'], dict(hits=0, eligible=1, rate=0., pending=0))
+
+    def test_an_unidentified_reply_in_the_first_week_keeps_the_account_in_that_cohort(self):
+        data = cohort(Visit('p', START, 1, '主页', kind='unidentified'), Visit('p', START + 1, 2, '主页'))
+        self.assertEqual(data['first_observed_accounts'], 1)
+
+    def test_a_short_history_is_reported_next_to_the_frequency_bands(self):
+        visits = [Visit(p, START, n, '主页') for n, p in enumerate('abcd')]
+        data = cohort(*visits, prior_weeks=dict(a=1, b=1, c=4), created=dict(
+            a=START - 5 * WEEK, b=START - WEEK, c=START - 4 * WEEK + 1, d=START - WEEK))
+        self.assertEqual(data['baseline']['one_week']['w4']['eligible'], 2)
+        self.assertEqual(data['coverage']['short_history_accounts'], 1)
+
+
+class SecondRoundTests(unittest.TestCase):
+    def test_personal_memory_cards_and_new_growth_pages(self):
+        t = START + DAY
+        pages = (('回忆卡', 'memory/3'), ('回忆卡', ''), ('个人回忆', ''), ('回信', 'week/1'), ('回信', ''),
+                 ('月报', 'month/1'), ('清单', 'list'), ('季度', 's'), ('周年', 'y'), ('成长对照', ''), ('衣橱', ''))
+        visits = [Visit(str(i), t + 1, i, page, subject) for i, (page, subject) in enumerate(pages)]
+        data = cohort(*visits, Visit('0', t + 2 * DAY, 20, '回忆卡', 'memory/3'),
+                      Visit('1', t + 2 * DAY, 21, '回忆卡', 'memory/3'),
+                      plays=tuple((v.player, t) for v in visits))['metrics']
+        # Cards that do not exist and letters that were not written are no return to a growth page. Player 1 came back later.
+        self.assertEqual(data['practice_return_7d']['hits'], 9)
+        self.assertEqual(data['memory_revisit_28d'], dict(hits=1, eligible=2, rate=.5, pending=0))
+
+    def test_editing_the_list_with_unchanged_scores_counts_but_looking_at_it_does_not(self):
+        visits = [v for n, subject in enumerate(('add/7', 'edit', 'list', ''))
+                  for v in (Visit(str(n), START, n, '主页', score_key='k'),
+                            Visit(str(n), START + 1, 10 + n, '清单', subject, 'k'))]
+        self.assertEqual(cohort(*visits)['metrics']['unchanged_engagement'],
+                         dict(hits=2, eligible=4, rate=.5, pending=0))
+
+    def letters(self, *extra, plays=(), until=START + 13 * WEEK, letters=None):
+        opened = [Visit(p, START + DAY, n, '回信', 'week/9') for n, p in enumerate('abcde')]
+        letters = {(p, 'week/9'): ((7, 'song'), (8, 'other')) for p in 'abcd'} if letters is None else letters
+        return cohort(*opened, *extra, letters=letters, letter_plays=plays, until=until)
+
+    def test_letter_conversion_needs_its_own_candidate_after_the_first_open(self):
+        t = START + DAY
+        extra = (Visit('a', t + 7 * DAY, 10, '清单', 'add/5/7'), Visit('b', t + 1, 11, '清单', 'add/70'),
+                 Visit('c', t - 1, 12, '清单', 'add/7'), Visit('d', t + 7 * DAY + 1, 13, '清单', 'add/8'),
+                 Visit('e', t + 1, 14, '清单', 'add/7'))
+        plays = (('a', t + 14 * DAY, 'other'), ('b', t, 'song'), ('c', t + 1, 'unrelated'), ('d', t + 14 * DAY + 1, 'song'))
+        data = self.letters(*extra, plays=plays)
+        self.assertEqual(data['letter_to_list'], dict(hits=1, eligible=4, rate=.25, pending=0))
+        self.assertEqual(data['letter_to_play'], dict(hits=1, eligible=4, rate=.25, pending=0))
+        early = self.letters(*extra, plays=plays, until=t + 7 * DAY + 1)
+        self.assertEqual((early['letter_to_list']['eligible'], early['letter_to_play']['pending']), (4, 4))
+
+    def test_letter_opened_last_week_belongs_to_that_week_and_missing_sources_stay_unknown(self):
+        earlier = Visit('a', START - DAY, 0, '回信', 'week/9')
+        opened = Visit('a', START, 1, '回信', 'week/9')
+        data = cohort(earlier, opened, since=START - WEEK, letters={('a', 'week/9'): ((7, 'song'),)}, letter_plays=())
+        self.assertEqual(data['letter_to_list']['eligible'], 0)
+        self.assertIsNone(cohort(opened, letter_plays=())['letter_to_list'])
+        self.assertIsNone(cohort(opened, letters={}, plays=None)['letter_to_play'])
+
+
 class RealLedger(unittest.TestCase):
     def world(self, **options):
         temp = TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
@@ -423,6 +491,31 @@ class RealLedger(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT subject FROM makina_visit WHERE page='回忆详情' ORDER BY id").fetchall(),
                              [('',), ('practice',), ('practice',)])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM makina_visit WHERE page='装备'").fetchone()[0], 0)
+
+    def test_a_theme_set_counts_through_its_pieces_and_a_letter_through_its_payload(self):
+        w = self.world()
+        w.play()
+        settle_for_sheet(*self.owner, w.now)
+        opened = w.now - 100
+        with sqlite3.connect(w.path) as conn:
+            player = w.fx.player
+            chart = conn.execute("SELECT chart FROM practice_event WHERE kind='play' AND grade='A' "
+                                 'AND occurred_at>? LIMIT 1', (opened,)).fetchone()[0]
+            conn.execute("INSERT INTO purchase(player,item_id,price,catalog_version,purchased_at,source_reference) "
+                         "VALUES(?,'piece',5,'v/1',?,'catalog/v/1/set/piece')", (player, w.now))
+            for kind, start, payload in (('week', 100, dict(next=[dict(target=7, chart=chart)])),
+                                         ('week', 200, dict(next=[]))):
+                conn.execute('INSERT INTO makina_review(player,kind,start_at,end_at,basis,payload,created_at,updated_at) '
+                             "VALUES(?,?,?,?,'',?,1,1)", (player, kind, start, start + 1, json.dumps(payload)))
+            for n, (at, page, subject) in enumerate((
+                    (opened, '回信', 'week/100'), (opened, '回信', 'week/200'), (opened, '回信', 'week/bad'),
+                    (w.now, '清单', 'add/7'), (w.now + 1, '装备', 'set'))):
+                conn.execute('INSERT INTO makina_visit(player,request_key,delivered_at,page,subject) VALUES(?,?,?,?,?)',
+                             (player, f'r{n}', at, page, subject))
+        data = self.measure()
+        for metric in (data['metrics']['equipped_14d'], data['letter_to_list'], data['letter_to_play']):
+            self.assertEqual((metric['hits'], metric['eligible']), (1, 1))
+        self.assertEqual(data['coverage']['purchase_accounts'], 1)
 
     def test_ack_recovery_rotation_and_background_settlement_never_create_active_visit(self):
         w = self.world()
