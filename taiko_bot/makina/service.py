@@ -164,8 +164,8 @@ def _release(ledger, player, attempt, sent=None):
 async def _reserve(engine, grant, command, prepared, clock, request_key, attempt):
     """Hold the events of this reply against other processes. No transaction or lock spans the send."""
     known, deadline = frozenset(), monotonic() + visits.LEASE
-    while prepared and prepared.receipt.events:
-        events = prepared.receipt.events
+    while prepared and visits.celebrations(prepared.receipt):
+        events = visits.celebrations(prepared.receipt)
         result = await _worker(lambda: visits.claim(engine.ledger, grant.player_id, events, attempt, int(clock()),
                                                     known=known, force=monotonic() >= deadline))
         if result == 'claimed':
@@ -174,7 +174,7 @@ async def _reserve(engine, grant, command, prepared, clock, request_key, attempt
             await asyncio.sleep(.25)
             continue
         prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
-        if prepared and prepared.receipt.events == events:
+        if prepared and visits.celebrations(prepared.receipt) == events:
             known = frozenset(events)
     return prepared
 
@@ -198,7 +198,7 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                 return True
             if diagnose:
                 diagnose(prepared.diagnostics)
-            reserved = bool(prepared.receipt.events)
+            reserved = bool(visits.celebrations(prepared.receipt))
             try:
                 await _worker(grant.verify)
                 reply = prepared.reply

@@ -99,7 +99,7 @@ def test_long_challenge_evidence_and_preferred_name(world, monkeypatch):  # noqa
     assert '阿夏' in asyncio.run(w.command('makina 羁绊'))
     assert '恢复成默认' in asyncio.run(w.command('makina 称呼 默认'))
     assert not query(w, "SELECT value FROM makina_setting WHERE name='nickname'")
-    assert '怎么称呼你' in asyncio.run(w.command('makina 故事 3'))
+    assert '分一下工' in asyncio.run(w.command('makina 故事 3'))
     assert '已读' in asyncio.run(w.command('makina 故事'))
     assert '成长礼物' in asyncio.run(w.command('makina 成长礼物'))
     w.now = week + WEEK + DAY + 60

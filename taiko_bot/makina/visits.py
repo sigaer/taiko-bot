@@ -14,6 +14,12 @@ from .presentation.collection import selected_memory
 # Longer than an ordinary picture upload. A reservation this old has an unknown outcome and can be taken over.
 LEASE = 20
 KEEP_INTENT = 30 * 86400
+# Said once, but nothing is lost or hurt when two processes both say it. Not worth a write before sending.
+SMALL_TALK = ('festival/', 'season/', 'habit/', 'attempt/')
+
+
+def celebrations(receipt):
+    return tuple(key for key in receipt.events if not key.startswith(SMALL_TALK))
 
 
 @dataclass(frozen=True, slots=True)
