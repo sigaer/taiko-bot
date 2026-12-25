@@ -205,7 +205,7 @@ def _insert(ledger, player, receipt, request, now, verify, score, *, kind='visit
             conn.executemany('INSERT INTO makina_visit_event(player,event_key,request_key) VALUES(?,?,?) '
                              'ON CONFLICT(player,event_key) DO NOTHING',
                              ((player, key, request) for key in receipt.events))
-            if attempt:
+            if attempt and celebrations(receipt):
                 conn.execute('DELETE FROM makina_send_intent WHERE player=? AND attempt=?', (player, attempt))
         verify()
         return bool(inserted.rowcount)
