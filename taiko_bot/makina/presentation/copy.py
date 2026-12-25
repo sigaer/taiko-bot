@@ -82,6 +82,9 @@ HELP = '''真希奈 · 一起练习
 「makina 奖励」本周收获　「makina 历史」成长记录
 「makina 成就」「makina 商店」「makina 背包」「makina 回忆」
 「makina 履历」太鼓成绩收藏与里程碑
+「makina 个人回忆」「makina 羁绊」「makina 故事」我们的记录　「makina 衣橱」换装扮
+「makina 季度」「makina 周年」「makina 成长对照」走得更远之后再看
+「makina 更多」全部玩法和说明
 「makina 回信」每周的信　「makina 月报」一个月的回顾
 「makina 清单」排好下次想练的歌　「makina 加入清单 推荐」让真希奈先排
 「makina 偏好」练习方向　「makina 强度」练习强度
