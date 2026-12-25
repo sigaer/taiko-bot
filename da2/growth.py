@@ -219,6 +219,13 @@ def read_proof(player, commit):
         return row[0] if row else None
 
 
+def same_score_object(player, commit, *digests):
+    """A publication is renamed when it is superseded. Accept only names recorded for this commit."""
+    from .slim.repository import names_object
+    with session('score', readonly=True) as cur:
+        return all(names_object(cur, player, commit, digest) for digest in digests)
+
+
 @contextmanager
 def practice(store, *, checkpoint=False, write=False):
     # Checkpoints share the source's EX transaction. Enrollment is allowed under

@@ -11,6 +11,11 @@ from .memory_projection import ENTRIES
 from .presentation.collection import selected_memory
 
 
+# Longer than an ordinary picture upload. A reservation this old has an unknown outcome and can be taken over.
+LEASE = 20
+KEEP_INTENT = 30 * 86400
+
+
 @dataclass(frozen=True, slots=True)
 class Receipt:
     page: str
@@ -77,6 +82,47 @@ def seen(conn, player, keys):
         f"SELECT event_key FROM makina_visit_event WHERE player=? AND event_key IN ({marks})", (player, *keys)))
 
 
+def claim(ledger, player, events, attempt, now, *, known=frozenset(), force=False):
+    """Reserve every event before the network send, in one short transaction.
+
+    'told' means another reply has confirmed one since this one was prepared,
+    and 'busy' that another process is sending one. KNOWN events were already
+    confirmed when this reply was prepared.
+    """
+    with ledger.transaction(receipt=True) as conn:
+        if conn is None:
+            return 'claimed'
+        done = seen(conn, player, events)
+        if done - known:
+            return 'told'
+        free = tuple(key for key in dict.fromkeys(events) if key not in done)
+        if not free:
+            return 'claimed'
+        marks = ','.join('?' for _ in free)
+        if not force and conn.execute(
+                f"SELECT 1 FROM makina_send_intent WHERE player=? AND event_key IN ({marks}) "
+                "AND state='sending' AND claimed_at>? LIMIT 1", (player, *free, now - LEASE)).fetchone():
+            return 'busy'
+        conn.execute('DELETE FROM makina_send_intent WHERE player=? AND claimed_at<?', (player, now - KEEP_INTENT))
+        conn.execute('INSERT INTO makina_send_intent(player,event_key,attempt,claimed_at,state) VALUES '
+                     + ','.join("(?,?,?,?,'sending')" for _ in free) +
+                     ' ON CONFLICT(player,event_key) DO UPDATE SET attempt=excluded.attempt,'
+                     'claimed_at=excluded.claimed_at,state=excluded.state',
+                     tuple(value for key in free for value in (player, key, attempt, now)))
+    return 'claimed'
+
+
+def release(ledger, player, attempt, *, sent=None):
+    """The send failed (sent=False) or its outcome is unknown. Either way the event may be told again."""
+    with ledger.transaction(receipt=True) as conn:
+        if conn is None:
+            return
+        if sent is False:
+            conn.execute('DELETE FROM makina_send_intent WHERE player=? AND attempt=?', (player, attempt))
+        else:
+            conn.execute("UPDATE makina_send_intent SET state='unknown' WHERE player=? AND attempt=?", (player, attempt))
+
+
 def prepare(command, state, screen):
     subject = ''
     if command.page_name == '回忆详情':
@@ -103,7 +149,7 @@ def prepare(command, state, screen):
                    trace.get('copy_id', ''), trace.get('events', ()), encode(basis))
 
 
-def _score_key(grant, now):
+def score_key(grant, now):
     # Byte-identical verified objects are a conservative, reproducible subset
     # of visits without new scores. A changed object is never proof of a play.
     if (grant.source not in ('wahlap', 'hiroba') or grant.lineage != (grant.source, grant.player_id, ())
@@ -115,9 +161,11 @@ def _score_key(grant, now):
     return sha256(encode([grant.binding_observation, grant.score_object]).encode()).hexdigest()
 
 
-def acknowledge(ledger, grant, receipt, request, now):
+def acknowledge(ledger, grant, receipt, request, now, *, attempt='', score=None):
+    """ATTEMPT makes a repeated write of one unidentified delivery idempotent, and settles its intent."""
     grant.verify()
-    return _insert(ledger, grant.player_id, receipt, request, now, grant.verify, _score_key(grant, now))
+    return _insert(ledger, grant.player_id, receipt, request, now, grant.verify,
+                   score_key(grant, now) if score is None else score, attempt=attempt)
 
 
 def held_sheet(ledger, player, request, now, verify):
@@ -128,10 +176,10 @@ def held_sheet(ledger, player, request, now, verify):
     return _insert(ledger, player, Receipt('推荐歌曲'), request, now, verify, '', kind='held_sheet')
 
 
-def _insert(ledger, player, receipt, request, now, verify, score_key, *, kind='visit'):
+def _insert(ledger, player, receipt, request, now, verify, score, *, kind='visit', attempt=''):
     if request == '':
         kind = 'unidentified'
-    request = request or uuid4().hex
+    request = request or attempt or uuid4().hex
     with ledger.transaction(receipt=True) as conn:
         if conn is None:
             return False
@@ -141,13 +189,17 @@ def _insert(ledger, player, receipt, request, now, verify, score_key, *, kind='v
         inserted = conn.execute(
             'INSERT INTO makina_visit(player,request_key,delivered_at,kind,page,subject,score_key,'
             'copy_id,bond_level,reference) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(player,request_key) DO NOTHING',
-            (player, request, now, kind, receipt.page, receipt.subject, score_key,
+            (player, request, now, kind, receipt.page, receipt.subject, score,
              receipt.copy_id, receipt.bond_level, receipt.reference))
-        if inserted.rowcount:
+        if receipt.events:
+            # The same request can be answered by two processes. Whichever visit
+            # row came first, what this confirmed reply told stays told.
             # An ordinary pass, a PB and a crown may all describe the same play.
             # A later repair may present any one of those aliases in isolation.
             conn.executemany('INSERT INTO makina_visit_event(player,event_key,request_key) VALUES(?,?,?) '
                              'ON CONFLICT(player,event_key) DO NOTHING',
                              ((player, key, request) for key in receipt.events))
+            if attempt:
+                conn.execute('DELETE FROM makina_send_intent WHERE player=? AND attempt=?', (player, attempt))
         verify()
         return bool(inserted.rowcount)

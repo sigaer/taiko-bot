@@ -12,7 +12,12 @@ from taiko_bot.makina.reward_weeks import SHANGHAI, WEEK, week_start
 
 DAY = 86400
 RETURN_PAGES = frozenset(('成长', '共同成长', '历史', '周计划', '状态', '任务', '委托', '本周练习记录',
-                          '历史练习', '适用目标', '结算', '回忆', '回忆详情', '共同经历'))
+                          '历史练习', '适用目标', '结算', '回忆', '回忆详情', '共同经历', '个人回忆', '回忆卡',
+                          '收藏回忆', '取消收藏', '回信', '月报', '清单', '季度', '周年', '成长对照'))
+MEMORY_PAGES = frozenset(('回忆详情', '回忆卡', '收藏回忆', '取消收藏'))
+# These pages also answer when there is nothing to show. Only a subject proves that something was read.
+SUBJECT_PAGES = MEMORY_PAGES | {'回信', '月报'}
+LETTER_LIST, LETTER_PLAY = 7 * DAY, 14 * DAY
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,9 @@ class Sample:
     uncertain_play_accounts: int = 0
     sheet_coverage: SheetCoverage = SheetCoverage()
     first_wear: tuple[tuple[str, int, str], ...] = ()
+    # (player, letter subject) -> ((target, chart), ...). Letters without candidates are left out.
+    letters: dict[tuple[str, str], tuple[tuple[int, str], ...]] | None = None
+    letter_plays: tuple[tuple[str, int, str], ...] = ()
 
 
 def _date(at):
@@ -125,7 +133,10 @@ def _engagement(visits, window):
     active, same, useful, returning, first = set(), set(), set(), set(), set()
     weeks = defaultdict(set)
     memories, outfits, replies = (defaultdict(list) for _ in range(3))
+    opened, listed = {}, defaultdict(list)
     previous, last_copy = {}, {}
+    # An unidentified delivery cannot be counted, but it does disprove that a later one was the first.
+    unordered, viewed = {}, set()
     total = unchanged = repeat = comparable = 0
     for v in visits:
         p = v.player
@@ -133,12 +144,14 @@ def _engagement(visits, window):
             # Do not skip across an unorderable retry when comparing two observations.
             previous.pop(p, None)
             last_copy.pop(p, None)
+            unordered.setdefault(p, v.at)
+            viewed.add((p, v.subject))
             continue
         prior = previous.get(p)
         week = (week_start(v.at) - window.week) // WEEK
         if window.includes(v.at):
             total += 1
-            if not weeks[p]:
+            if not weeks[p] and unordered.get(p, window.week) >= window.week:
                 first.add(p)
             if p not in active and prior and v.at - prior.at >= 28 * DAY:
                 returning.add(p)
@@ -147,17 +160,22 @@ def _engagement(visits, window):
                 unchanged += 1
                 same.add(p)
                 if v.subject and (v.page == '装备' or
-                                  v.page == '回忆详情' and (p, v.subject) in memories):
+                                  v.page == '清单' and (v.subject == 'edit' or v.subject.startswith('add/')) or
+                                  v.page in MEMORY_PAGES and (p, v.subject) in memories):
                     useful.add(p)
             if v.copy_id and p in last_copy:
                 comparable += 1
                 repeat += last_copy[p] == v.copy_id
         if v.copy_id:
             last_copy[p] = v.copy_id
-        if v.page in RETURN_PAGES and (v.page != '回忆详情' or v.subject):
+        if v.page in RETURN_PAGES and (v.page not in SUBJECT_PAGES or v.subject):
             replies[p, ''].append(v.at)
-        if v.page == '回忆详情' and v.subject:
+        if v.page in MEMORY_PAGES and v.subject:
             memories[p, v.subject].append(v.at)
+        if v.page == '回信' and v.subject:
+            opened.setdefault((p, v.subject), v.at)
+        if v.page == '清单' and v.subject.startswith('add/'):
+            listed[p].append((v.at, frozenset(v.subject.split('/')[1:])))
         if v.page == '装备' and v.subject:
             outfits[p, v.subject].append(v.at)
         weeks[p].add(week)
@@ -165,12 +183,28 @@ def _engagement(visits, window):
     cohorts = dict(unchanged_engagement=Cohort(same, useful, set()))
     for n in (4, 12):
         cohorts[f'w{n}'], cohorts[f'continuous_w{n}'] = _retention(first, weeks, n, window)
-    anchors = ((p, times[0], key) for (p, key), times in memories.items())
+    anchors = ((p, times[0], key) for (p, key), times in memories.items() if (p, key) not in viewed)
     cohorts['memory_revisit_28d'] = _follow(anchors, memories, 28 * DAY, window, across_days=True)
     counts = dict(active_accounts=len(active), first_observed_accounts=len(first),
                   unchanged_share=_rate(unchanged, total), unconfirmed_visits=total - unchanged,
                   consecutive_copy_repeat=_rate(repeat, comparable))
-    return cohorts, counts, active, returning, replies, outfits
+    opened = {key: at for key, at in opened.items() if key not in viewed}
+    return cohorts, counts, active, returning, replies, outfits, opened, listed
+
+
+def _letters(opened, listed, sample, window):
+    """First open of a letter with candidates, then only those candidates count."""
+    anchors = [(p, at, subject) for (p, subject), at in opened.items() if sample.letters.get((p, subject))]
+    added, played, plays = defaultdict(list), defaultdict(list), defaultdict(list)
+    for p, at, chart in sample.letter_plays:
+        plays[p].append((at, chart))
+    for p, _, subject in anchors:
+        targets, charts = zip(*sample.letters[p, subject])
+        names = {str(target) for target in targets}
+        added[p, subject] = sorted(at for at, items in listed.get(p, ()) if items & names)
+        played[p, subject] = sorted(at for at, chart in plays[p] if chart in charts)
+    return (_follow(anchors, added, LETTER_LIST, window),
+            _follow(anchors, played, LETTER_PLAY, window) if sample.plays is not None else None)
 
 
 def _frequency_bands(group, sample, window):
@@ -225,7 +259,7 @@ def report(sample, window):
     coverage['held_sheet_accounts'] = len(held)
     coverage['unidentified_rows'] = sum(v.kind == 'unidentified' and window.includes(v.at) for v in observed)
     visits = [v for v in observed if v.kind in ('visit', 'unidentified')]
-    cohorts, counts, active, returning, replies, outfits = _engagement(visits, window)
+    cohorts, counts, active, returning, replies, outfits, opened, listed = _engagement(visits, window)
     cohorts['recommendation_access'] = (Cohort(sheets | held, active, set())
                                          if sample.sheets is not None else None)
     cohorts['practice_return_7d'] = (_follow(plays, replies, WEEK, window) if sample.plays is not None else None)
@@ -236,10 +270,17 @@ def report(sample, window):
             insort(outfits[player, item], at)
     cohorts['equipped_14d'] = (_follow(paid, outfits, 14 * DAY, window, same_second=True)
                                if sample.purchases is not None else None)
+    cohorts['letter_to_list_7d'], cohorts['letter_to_play_14d'] = (
+        _letters(opened, listed, sample, window) if sample.letters is not None else (None, None))
     identified = counts['unchanged_share']['eligible']
     coverage['identifiable_visit_rows'] = _rate(identified, identified + coverage['unidentified_rows'])
     group = active | sheets | held | exact | {p for p, *_ in paid}
     bands = _frequency_bands(group, sample, window)
+    # An account that joined during the four baseline weeks was not observed for all of them, so its
+    # one, two or three verified weeks are a lower bound and no sign of a low frequency.
+    baseline = week_start(window.since) - 4 * WEEK
+    coverage['short_history_accounts'] = sum(sample.created.get(p, baseline) > baseline for p in group
+                                             if 0 < sample.prior_weeks.get(p, 0) < 4)
 
     def summarize(accounts):
         return {name: metric.summary(accounts) if metric is not None else None
@@ -247,4 +288,6 @@ def report(sample, window):
 
     result.update(counts, metrics=summarize(group), baseline={b: summarize(g) for b, g in sorted(bands.items())},
                   returning_accounts=len(returning))
+    result.update(letter_to_list=result['metrics']['letter_to_list_7d'],
+                  letter_to_play=result['metrics']['letter_to_play_14d'])
     return result

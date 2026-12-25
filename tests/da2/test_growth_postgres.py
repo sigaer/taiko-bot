@@ -31,6 +31,13 @@ def db(monkeypatch):
                 activate(conn, domain, run, rules={name: (source/name).read_bytes() for name in FILES})
             else:
                 activate(conn, domain, run)
+        # Unlike every run-scoped domain, da2_slim holds one score history per
+        # account. Give each test its own unpublished source.
+        with conn, conn.cursor() as cur:
+            cur.execute("UPDATE da2_slim.score_source SET last_snapshot_key=NULL WHERE id='10001'")
+            for table, column in (('chart_score', 'source_id'), ('score_snapshot', 'source_id'), ('score_source', 'id')):
+                cur.execute(f"DELETE FROM da2_slim.{table} WHERE {column}='10001'")
+            cur.execute("INSERT INTO da2_slim.score_source(id,kind,region) VALUES ('10001','real','cn')")
         from da2.control import seed
         from taiko_bot.services.sync_dispatch_targets import get_sync_targets
         seed(conn, run, 'fixture', '0.40.1', 10, 30, get_sync_targets())
@@ -282,6 +289,35 @@ def test_hiroba_proof_and_binding_recheck(world):
             mutate_bot_binding(w.fx.actor, 'remove', value=w.fx.player, force_last=True, connection_factory=_reject_legacy)
             grant.verify()
     assert not w.path.parent.exists()
+
+
+def test_superseded_hiroba_publication_keeps_its_own_proofs(world):
+    from taiko_bot.makina.hiroba_receipts import read_proofs
+    from taiko_store.publication import PublicationStore
+
+    w = world('hiroba')
+    fx = w.fx
+    commit = fx.publication['commitId']
+    store = PublicationStore(fx.userdata, fx.player)
+
+    def proofs(change=lambda value: value):
+        with store.shared():
+            manifest = store.repository.receipt(commit)
+            raw = json.loads(store.read_object(manifest['files']['current']))
+        manifest['files']['current']['sha256'] = change(manifest['files']['current']['sha256'])
+        charts = {f"song:{r['song_no']}:course:{r['level']}" for r in raw['songs']}
+        return manifest, read_proofs(w.path.parent, fx.player, manifest, raw, {c: c for c in charts})
+
+    live, before = proofs()
+    assert before
+    w.play()
+    superseded, after = proofs()
+    assert superseded['commitId'] == live['commitId'] and superseded['sequence'] == live['sequence']
+    assert superseded['files']['current']['sha256'] != live['files']['current']['sha256']
+    assert after == before
+    # A digest never recorded for this commit, including the next head's, is refused.
+    assert proofs(lambda _: '0' * 64)[1] == {}
+    assert proofs(lambda _: fx.publication['files']['current']['sha256'])[1] == {}
 
 
 def test_rules_cold_start_without_packaged_files(db, tmp_path, monkeypatch):
