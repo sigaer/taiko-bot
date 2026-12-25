@@ -61,7 +61,7 @@ def history(conn, player, now):
     rows = [tuple(row) for row in conn.execute(endpoints, (player, now) * 4)]
     first, last = min(rows, default=None), max(rows, default=None)
     copies = conn.execute("SELECT copy_id,delivered_at FROM makina_visit WHERE player=? AND copy_id<>'' "
-                          "AND delivered_at<=? ORDER BY delivered_at DESC,id DESC LIMIT 16", (player, now))
+                          "AND delivered_at<=? ORDER BY delivered_at DESC,id DESC LIMIT 96", (player, now))
     # Compare with the first confirmed level. A higher-priority event or a
     # menu delivery must not swallow a still-unannounced level change.
     return History(first[0] if first else None, last[0] if last else None, first[2] if first else None,

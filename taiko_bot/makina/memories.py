@@ -1,9 +1,13 @@
 """Permanent album entries derived inside the authorized growth transaction."""
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 import json
 
+from taiko_bot.portfolio.store_queries import ready as has_table
+from . import goal_rewards
 from .evidence import source_time
+from .reward_weeks import SHANGHAI
 
 
 @dataclass(frozen=True)
@@ -127,7 +131,28 @@ def remember_equipped(conn, player, at=None):
     return False
 
 
+def late(conn, player):
+    """Whether the newest batch of facts could precede anything known before it.
+
+    A play dated after the previous settlement can never move an earlier first,
+    tenth or hundredth, so the ordinary settlement skips the full replay.
+    """
+    if not has_table(conn, 'practice_event'):
+        return True
+    newest = conn.execute('SELECT MAX(observed_at) FROM practice_event WHERE player=?', (player,)).fetchone()[0]
+    if newest is None:
+        return True
+    prior = conn.execute('SELECT MAX(observed_at) FROM practice_event WHERE player=? AND observed_at<?',
+                         (player, newest)).fetchone()[0]
+    if prior is None:
+        return True
+    return conn.execute("""SELECT 1 FROM practice_event WHERE player=? AND observed_at=?
+        AND (COALESCE(occurred_at,interval_start) IS NULL OR COALESCE(occurred_at,interval_start)<?) LIMIT 1""",
+        (player, newest, prior)).fetchone() is not None
+
+
 def reconcile(conn, player, counts, rules, *, new_evidence=False):
+    new_evidence = new_evidence and late(conn, player)
     stored = {r[0] for r in conn.execute('SELECT kind FROM growth_memory WHERE player=?', (player,))}
     needed = []
     for key, threshold in PRACTICE_GOALS.items():
@@ -154,6 +179,183 @@ def reconcile(conn, player, counts, rules, *, new_evidence=False):
                 added.append(key)
         elif new_evidence and key in PRACTICE_GOALS:
             # Late settlement can locate an earlier play or make its order ambiguous.
+            conn.execute("""UPDATE growth_memory SET occurred_at=?,chart=? WHERE player=? AND kind=?
+                AND (occurred_at<>? OR (occurred_at IS NULL)<>? OR chart<>?)""",
+                (moment.at, moment.chart, player, key, moment.at, moment.at is None, moment.chart))
+    return added
+
+
+GOAL_NODES = {'goal': 1, 'gold': 1, 'stretch': 1, 'gold10': 10}
+CROWN_NODES = {'clear': 1, 'fc10': 10}
+EXTRA_NODES = {'three_levels': 'three_levels', 'three_golds': 'three_golds', 'two_weeks': 'two_weeks'}
+DAY_NODES = {'days10': 10, 'days30': 30, 'days100': 100}
+MET_NODES = {'met30': 30, 'met100': 100}
+YEAR_NODES = {'year1': 1, 'year2': 2, 'year3': 3}
+LEVEL_NODES = {'level10': 10, 'level20': 20, 'level30': 30}
+BOND_NODES = {'bond3': 3, 'bond5': 5, 'bond10': 10}
+CARD_NODES = {'long': 'long', 'reunion': 'reunion', 'debut': 'debut', 'familiar': 'song'}
+# Whole Shanghai calendar days. The offset has been fixed since 1991.
+DAY_NUMBER = '(COALESCE(occurred_at,interval_start)+28800)/86400'
+SAME_DAY = ('(occurred_at IS NOT NULL OR (interval_start IS NOT NULL AND interval_end IS NOT NULL '
+            'AND (interval_start+28800)/86400=(interval_end+28800)/86400))')
+
+
+def midnight(day):
+    return int(datetime.combine(day, datetime.min.time(), SHANGHAI).timestamp())
+
+
+def on_day(stamp, chart=''):
+    """A known calendar day without a known time of day."""
+    return Moment(chart=chart, item=f'day/{stamp}')
+
+
+def anniversary(start, years):
+    try:
+        return start.replace(year=start.year + years)
+    except ValueError:
+        return date(start.year + years, 3, 1)
+
+
+def _goal_moments(conn, player):
+    clocks = {row['id']: play_moment(dict(row, continuous=True), '', row['chart']) for row in conn.execute(
+        "SELECT id,chart,occurred_at,interval_start,interval_end FROM practice_event "
+        "WHERE player=? AND kind IN ('goal','gold')", (player,))}
+    goals, stretches, golds = [], [], defaultdict(list)
+    for fact in goal_rewards.facts(conn, player):
+        moment = clocks[fact['event']]
+        if fact['kind'] == 'goal':
+            goals.append(moment)
+            if fact['level'] == 'stretch':
+                stretches.append(moment)
+        if fact['gold']:
+            golds[fact['target']].append(moment)
+    first_golds = [milestone(rows) for rows in golds.values()]
+    return dict(goal=goals, stretch=stretches, gold=first_golds, gold10=first_golds)
+
+
+def _crown_moments(conn, player):
+    from .continuous_history import records
+    charts = {1: defaultdict(list), 2: defaultdict(list)}
+    # The old weekly crown record proves the stage, not which play started it.
+    for chart, stage in conn.execute('SELECT chart,stage FROM crown_milestone WHERE player=? AND stage<3', (player,)):
+        charts[stage][chart].append(Moment(chart=chart))
+    for row in records(conn, player):
+        for stage in row['crown_stages']:
+            if stage in charts:
+                chart = json.loads(row['spec'])['chart']
+                charts[stage][chart].append(play_moment(row, '', chart))
+    return dict(clear=[milestone(rows) for rows in charts[1].values()],
+                fc10=[milestone(rows) for rows in charts[2].values()])
+
+
+def _calendar_nodes(conn, player, missing, now):
+    today = datetime.fromtimestamp(now, SHANGHAI).date()
+    met = conn.execute('SELECT created_at FROM player WHERE player=?', (player,)).fetchone()[0]
+    start = datetime.fromtimestamp(met, SHANGHAI).date()
+    due = {key: start + timedelta(days=n) for key, n in MET_NODES.items()}
+    due.update({key: anniversary(start, n) for key, n in YEAR_NODES.items()})
+    for key, day in due.items():
+        if key in missing and day <= today:
+            yield key, on_day(midnight(day))
+    wanted = {key: n for key, n in DAY_NODES.items() if key in missing}
+    if wanted:
+        days = conn.execute(f"""SELECT {DAY_NUMBER} FROM practice_event WHERE player=? AND kind='play' AND {SAME_DAY}
+            GROUP BY {DAY_NUMBER} ORDER BY {DAY_NUMBER} LIMIT ?""", (player, max(wanted.values()))).fetchall()
+        for key, n in wanted.items():
+            if len(days) >= n:
+                yield key, on_day(days[n - 1][0] * 86400 - 28800)
+
+
+def _reward_nodes(conn, player, missing, counts, now, rules):
+    if missing & set(EXTRA_NODES):
+        weeks = dict(conn.execute("SELECT entitlement,MIN(week) FROM reward WHERE player=? AND kind='WeeklyExtra' "
+                                  'GROUP BY entitlement', (player,)))
+        for key, name in EXTRA_NODES.items():
+            week = weeks.get('continuous/weekly/' + name)
+            if key in missing and week is not None:
+                yield key, Moment(item=f'week/{week}')
+    if 'full_week' in missing:
+        week = conn.execute('SELECT MIN(week) FROM reward WHERE player=? AND tier=5', (player,)).fetchone()[0]
+        if week is not None:
+            yield 'full_week', Moment(item=f'week/{week}')
+    reached = {key for nodes, name in ((LEVEL_NODES, 'makina_level'), (BOND_NODES, 'bond_level'))
+               for key, n in nodes.items() if key in missing and counts.get(name, 0) >= n}
+    if reached:
+        from .views import level_progress
+        before = conn.execute('SELECT COALESCE(SUM(exp),0) AS exp,COALESCE(SUM(bond),0) AS bond FROM reward '
+                              'WHERE player=? AND at<?', (player, now)).fetchone()
+        levels = level_progress(dict(exp=before['exp'], bond=before['bond']), rules)
+        for key in sorted(reached):
+            prior, n = ((levels['level'], LEVEL_NODES[key]) if key in LEVEL_NODES
+                        else (levels['bond_level'], BOND_NODES[key]))
+            # Reached by the rewards booked just now, or at some earlier, unrecorded moment.
+            yield key, on_day(now) if prior < n else Moment()
+
+
+def _product_nodes(conn, player, missing, now):
+    for key, kind in (('letter', 'week'), ('season', 'season')):
+        if key in missing:
+            at = conn.execute('SELECT MIN(created_at) FROM makina_review WHERE player=? AND kind=?',
+                              (player, kind)).fetchone()[0]
+            if at is not None:
+                yield key, Moment(at)
+    if 'checklist' in missing:
+        rows = conn.execute("""SELECT COUNT(e.id),MIN(e.occurred_at) FROM practice_checklist c
+            LEFT JOIN practice_event e ON e.player=c.player AND e.chart=c.chart AND e.kind='play'
+              AND COALESCE(e.occurred_at,e.interval_start)>=c.added_at
+            WHERE c.player=? GROUP BY c.chart""", (player,)).fetchall()
+        if rows and all(plays for plays, _ in rows):
+            yield 'checklist', Moment() if any(at is None for _, at in rows) else on_day(max(at for _, at in rows))
+    if 'wear' in missing and conn.execute('SELECT 1 FROM equipped_item WHERE player=? LIMIT 1', (player,)).fetchone():
+        yield 'wear', Moment()
+    if 'favorite' in missing:
+        row = conn.execute('SELECT favorite_at,chart FROM personal_memory WHERE player=? AND favorite_at IS NOT NULL '
+                           'ORDER BY favorite_at LIMIT 1', (player,)).fetchone()
+        if row:
+            yield 'favorite', Moment(row[0], row[1])
+    for key in missing & set(CARD_NODES):
+        row = conn.execute('SELECT chart,occurred_at FROM personal_memory WHERE player=? AND kind=? '
+                           'ORDER BY sort_at,number LIMIT 1', (player, CARD_NODES[key])).fetchone()
+        if row and key != 'familiar':
+            yield key, Moment(row[1], row[0])
+    if 'familiar' in missing:
+        for chart, detail in conn.execute("SELECT chart,detail FROM personal_memory WHERE player=? AND kind='song' "
+                                          'ORDER BY sort_at,number', (player,)):
+            if (json.loads(detail).get('weeks') or 0) >= 4:
+                yield 'familiar', Moment(chart=chart)
+                break
+
+
+def nodes(conn, player, counts, now, rules, *, new_evidence=False, ready=True):
+    """The later album pages. Each opens once; a replay is only paid for while one is missing or evidence is late.
+
+    ready=False holds back the pages drawn from personal cards until older history is sorted.
+    """
+    from .memory_projection import ENTRIES
+    stored = {row[0] for row in conn.execute('SELECT kind FROM growth_memory WHERE player=?', (player,))}
+    missing = set(ENTRIES) - stored
+    if not ready:
+        missing -= set(CARD_NODES)
+    revisit = new_evidence and late(conn, player)
+    reached = {key for key, name in (('gold', 'gold_pass'), ('stretch', 'stretch_pass'), ('gold10', 'gold_pass'))
+               if counts.get(name, 0) >= GOAL_NODES[key]}
+    if conn.execute("SELECT 1 FROM practice_event WHERE player=? AND kind='goal' LIMIT 1", (player,)).fetchone():
+        reached.add('goal')
+    reached |= {key for key, name in (('clear', 'clear'), ('fc10', 'fc')) if counts.get(name, 0) >= CROWN_NODES[key]}
+    entries = []
+    for targets, read in ((GOAL_NODES, _goal_moments), (CROWN_NODES, _crown_moments)):
+        keys = [key for key in targets if key in reached and (key in missing or revisit)]
+        if keys:
+            groups = read(conn, player)
+            entries += [(key, milestone(groups[key], targets[key])) for key in keys if len(groups[key]) >= targets[key]]
+    entries += [*_calendar_nodes(conn, player, missing, now), *_reward_nodes(conn, player, missing, counts, now, rules),
+                *_product_nodes(conn, player, missing, now)]
+    added = []
+    for key, moment in entries:
+        if key in missing:
+            if remember(conn, player, key, moment):
+                added.append(key)
+        else:
             conn.execute("""UPDATE growth_memory SET occurred_at=?,chart=? WHERE player=? AND kind=?
                 AND (occurred_at<>? OR (occurred_at IS NULL)<>? OR chart<>?)""",
                 (moment.at, moment.chart, player, key, moment.at, moment.at is None, moment.chart))

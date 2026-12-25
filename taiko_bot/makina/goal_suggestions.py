@@ -1,4 +1,18 @@
-"""Choose among delivered, still authorized continuous goals. Does not issue or mutate recommendations."""
+"""Choose among delivered, still authorized continuous goals. Does not issue or mutate recommendations.
+
+select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catalog=None) -> Choices
+    A tuple of Suggestion, best first. single=True returns at most one and never a goal that is
+    out of reach. Choices.reason is '' or, when nothing suits, 'none' (no verifiable goal) or
+    'far' (there are goals, all of them a long way off). The list still shows those, last.
+
+session(conn, grant, now, bonus, *, catalog=None, exclude=()) -> Session(warmup, carry, challenge)
+    One idea per part of the next visit, on different charts, or None where nothing suits:
+    warmup is an easy goal, carry one already practised since it was delivered (or passed and
+    open for gold), challenge a goal of the hardest level. exclude holds chart ids to leave out.
+
+Both read at most the shortlist, one query for goals and observations, and never the history.
+"""
+from collections import Counter
 from dataclasses import dataclass
 import json
 
@@ -8,7 +22,28 @@ from . import candidates, evidence, goal_rewards, goal_shortlist, practice_progr
 from .shared_experience_evidence import authorized, delivered
 from .shared_experience_query import RECEIPT_JOIN
 
-NEAR = 5_000
+NEAR = goal_shortlist.NEAR
+DAY = 86_400
+FRESH = 30 * DAY  # The recommendation's own limit on the age of a prediction.
+REST_AFTER = 14 * DAY
+REST_TRIES = 5
+
+
+class Choices(tuple):
+    reason = ''
+
+
+@dataclass(frozen=True, slots=True)
+class Session:
+    warmup: object = None
+    carry: object = None
+    challenge: object = None
+
+
+def _choices(items, reason=''):
+    result = Choices(items)
+    result.reason = reason
+    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +61,13 @@ class Suggestion:
     gold_gap: int | None
     adds_gold: bool
     adds_level: bool
+    lane: str
+    reach: int
+    bonus: int  # weight of the weekly extras this goal can realistically fill
+    aim: int | None  # points to the line that matters now, None where no points are measured
+    tries: int
+    gained: bool
+    rise: int = 0  # verified points gained on this chart since the goal was delivered
 
     @property
     def gap(self):
@@ -88,23 +130,77 @@ def _suggest(row, grant, now, facts, bonus, observed):
         ordinary_gap = spec['predicate']['lifecycle']['threshold'] - score
         if ordinary_gap <= 0:
             return None
-    gold_gap = max(0, line - score) if line is not None and score is not None else None
+    # A first play earns gold with a badge. Its card may be a score goal, but that line is not its own.
+    gold_gap = (max(0, line - score) if line is not None and score is not None and kind != 'discovery' else None)
     level = goal_rewards.level(spec)
     gold_needed, missing = remaining(bonus)
+    adds_gold = gold_needed and spec['chart'] not in bonus['progress']['gold']
+    adds_level = len(missing) == 1 and level in missing
+    fresh = now - row['started_at'] <= FRESH
+    golden = goal_shortlist.reach(spec, current, gold=True, fresh=fresh)
+    plain = golden if passed else goal_shortlist.reach(spec, current, gold=False, fresh=fresh)
+    # Judge each extra by its own line. One that is out of reach adds nothing to this goal.
+    extras = [(found, weight) for found, weight, wanted in ((golden, 2, adds_gold), (plain, 1, adds_level))
+              if wanted and found <= goal_shortlist.OPEN]
+    best = min((found for found, _ in extras), default=plain)
+    weight = sum(weight for found, weight in extras if found == best)
+    # A flag's gold also needs the badge, so points alone do not measure it.
+    aim = gold_gap if passed or weight >= 2 and module == 'pb' else ordinary_gap
+    before, after = baseline['record'], current['record']
+    # Clearing the same chart again is another try. Only the first crown of its kind is progress.
+    gained = (any(after[key] > before[key] for key in ('high_score', 'best_score_rank'))
+              or any(after[key] and not before[key] for key in goal_shortlist.CROWN_COUNTS))
     return Suggestion(row['id'], row['started_at'], spec['chart'], level, spec, passed, reading, score,
                       ordinary_gap, line, gold_gap,
-                      gold_needed and spec['chart'] not in bonus['progress']['gold'],
-                      len(missing) == 1 and level in missing)
+                      adds_gold, adds_level, goal_shortlist.lane(spec, current), best, weight, aim,
+                      max(0, after['stage_cnt'] - before['stage_cnt']), gained,
+                      max(0, after['high_score'] - before['high_score']))
 
 
-def _rank(item, warmup):
-    # Only compare distances in points. A badge, crown or attendance isn't a score gap.
-    weight = 2 * item.adds_gold + item.adds_level
-    return (goal_levels.LEVELS.index(item.level) if warmup else 0, -weight, not item.near,
-            item.gap if item.gap is not None else float('inf'), item.passed, -item.number)
+def _stuck(item):
+    return item.tries >= REST_TRIES and not item.gained
 
 
-def select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catalog=None):
+def _order(choices, now, *, warmup=False, prior=None):
+    """Reach before reward. Rewards only decide between goals that are equally realistic."""
+    tries = Counter()
+    for item in choices:
+        tries[item.lane] += item.tries
+    top = tries.most_common(2)
+    habit = top[0][0] if top and top[0][1] > (top[1][1] if len(top) > 1 else 0) else None
+
+    def tier(item):
+        return (item.reach >= goal_shortlist.FAR, prior is not None and item.started > prior,
+                _stuck(item), not item.bonus, item.reach)
+
+    def resting(item):
+        # Someone returning after a break has not been ignoring these goals.
+        return prior is None and not item.tries and now - item.started >= REST_AFTER
+
+    def key(item):
+        gap = item.aim if item.aim is not None else float('inf')
+        if warmup:
+            return (goal_levels.LEVELS.index(item.level), _stuck(item), not item.score, item.reach, gap, -item.number)
+        return (*tier(item), -item.bonus, resting(item), item.lane != habit, gap, item.passed, -item.number)
+
+    ranked = sorted(choices, key=key)
+    if warmup or not ranked:
+        return ranked
+    # Nothing newer to offer: let the untouched goals take turns, a week each.
+    if resting(ranked[0]):
+        head = key(ranked[0])[:7]
+        same = [item for item in ranked if key(item)[:7] == head]
+        turn = now // (7 * DAY) % len(same)
+        ranked = same[turn:] + same[:turn] + ranked[len(same):]
+    # Within a tier the best of every kind comes before the second of any.
+    seen, spread = Counter(), []
+    for place, item in enumerate(ranked):
+        spread.append((tier(item), seen[tier(item), item.lane], place, item))
+        seen[tier(item), item.lane] += 1
+    return [item for *_, item in sorted(spread, key=lambda row: row[:3])]
+
+
+def _load(conn, grant, now, bonus, catalog):
     player = grant.player_id
     ids = goal_shortlist.read(conn, player)
     if not ids:
@@ -133,23 +229,48 @@ def select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, c
             continue
         if choice and (catalog is None or choice.chart in catalog):
             choices.append(choice)
-    gold, missing = remaining(bonus)
-    if not warmup and (gold or len(missing) == 1):
-        choices = [item for item in choices if item.adds_gold or item.adds_level]
-    if not choices:
-        return ()
-    choices.sort(key=lambda item: (prior is not None and item.started > prior, _rank(item, warmup)))
-    # The front shows just one choice. Only re-open all receipts for the
-    # actual list or if the first choice was revoked or is no longer visible.
-    groups = (choices[:1], choices[1:]) if single else (choices,)
+    return choices
+
+
+def _valid(grant, items):
+    statuses = candidates.action_statuses(grant, (item.spec['action'] for item in items))
+    return [item for item in items if not candidates.invalid_reason(item.spec, grant, statuses)]
+
+
+def select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catalog=None):
+    choices = _load(conn, grant, now, bonus, catalog)
+    if warmup:
+        choices = [item for item in choices if item.level != 'stretch']
+    ranked = _order(choices, now, warmup=warmup, prior=prior)
+    near = [item for item in ranked if item.reach < goal_shortlist.FAR]
+    far = [item for item in ranked if item.reach >= goal_shortlist.FAR]
+    if single:
+        # The front shows just one choice. Only re-open more receipts if
+        # the first choice was revoked or is no longer visible.
+        for group in (near[:1], near[1:]):
+            valid = _valid(grant, group) if group else ()
+            if valid:
+                return _choices(valid[:1])
+        return _choices((), 'far' if far and _valid(grant, far) else 'none')
     unique = {}
-    for group in groups:
-        if not group:
-            continue
-        statuses = candidates.action_statuses(grant, (item.spec['action'] for item in group))
-        for item in group:
-            if not candidates.invalid_reason(item.spec, grant, statuses):
-                if single:
-                    return (item,)
-                unique.setdefault(item.chart, item)
-    return tuple(unique.values())
+    for item in _valid(grant, near + far) if ranked else ():
+        unique.setdefault(item.chart, item)
+    items = tuple(unique.values())
+    return _choices(items, 'none' if not items else 'far' if items[0].reach >= goal_shortlist.FAR else '')
+
+
+def session(conn, grant, now, bonus, *, catalog=None, exclude=()):
+    choices = [item for item in _load(conn, grant, now, bonus, catalog)
+               if item.reach < goal_shortlist.FAR and item.chart not in exclude]
+    choices = _valid(grant, choices) if choices else ()
+    ranked, used = _order(choices, now), set()
+
+    def pick(items):
+        item = next((item for item in items if item.chart not in used), None)
+        if item:
+            used.add(item.chart)
+        return item
+    carry = pick(item for item in ranked if item.tries or item.passed)
+    challenge = pick(item for item in ranked if item.level == 'stretch' and not _stuck(item))
+    warmup = pick(item for item in _order(choices, now, warmup=True) if item.level != 'stretch')
+    return Session(warmup, carry, challenge)

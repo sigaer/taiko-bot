@@ -38,6 +38,8 @@ def project_collection(data, catalog):
     new = [ENTRIES[k][1] for k in data.get('new_memories', ()) if k in ENTRIES]
     if new:
         notices.append('回忆解锁 · ' + '、'.join(new[:2]) + (f' 等 {len(new)} 段' if len(new) > 2 else ''))
+    if data.get('new_personal'):
+        notices.append(f"个人回忆 · 新收下 {data['new_personal']} 张「makina 个人回忆」")
     return CollectionDisplay(tuple(families), titles, copy.COLLECTION_FEEDBACK.get(data.get('collection_outcome'), ''),
                              '\n'.join(notices), data.get('collection_outcome') == 'review',
                              project_memories(data.get('memories', ()), catalog))

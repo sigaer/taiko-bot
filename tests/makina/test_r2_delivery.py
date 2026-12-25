@@ -214,7 +214,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         await w.reply('makina', key='proof')
         line, reference = self.sql("SELECT copy_id,reference FROM makina_visit WHERE request_key='proof'")[0]
         evidence = json.loads(reference)
-        self.assertEqual(voice.INDEX[line].scene, 'pb')
+        self.assertEqual(voice.INDEX[line].scene, 'tiny_pb')  # 898,800 to 898,900
         self.assertEqual(evidence['publication'], w.fx.publication['commitId'])
         self.assertTrue(evidence['events'])
         for key in evidence['events']:

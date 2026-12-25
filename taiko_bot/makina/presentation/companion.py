@@ -2,7 +2,6 @@
 from dataclasses import replace
 
 from . import collection, copy
-from .controls import controls_for
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
@@ -14,8 +13,9 @@ CHOICES = ('适用目标', 'makina 适用目标')
 SETTLE = ('查看练习进度', 'makina 结算')
 CHAT_CHOICES = (('选首热身', 'makina 聊聊 热身'), ('聊聊回忆', 'makina 聊聊 回忆'),
                 ('歇一会儿', 'makina 聊聊 休息'))
-SHORTCUTS = ('「makina 聊聊」说说话　「makina 共同经历」看记录',
-             '「makina 商店」逛逛　　「makina 回忆」翻翻纪念册')
+HOME_LINKS = (('下次清单', 'makina 清单'), CHAT, ('周信', 'makina 回信'), ('个人回忆', 'makina 个人回忆'),
+              ('羁绊', 'makina 羁绊'), ('商店', 'makina 商店'), ('衣橱', 'makina 衣橱'), WEEK, ('更多', 'makina 更多'))
+MORE = '发「makina 更多」看全部玩法'
 
 
 def _join(*parts):
@@ -138,10 +138,8 @@ def _navigation(screen):
         return (info.primary, *CHAT_CHOICES, MOMENTS, collection.MEMORIES, CHOICES, collection.HOME)
     if screen.page == 'settle':
         return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, CURRENT, CHAT, collection.HOME)
-    # QQ fits five rows. Keep both direct typed shortcuts as well as links
-    # from inventory to shop, and from journey or chat to the memory album.
-    replaced = {CURRENT[1], WEEK[1], collection.SHOP[1], collection.MEMORIES[1]}
-    return (info.primary, CHAT, CURRENT, WEEK, *(link for link in controls_for(screen) if link[1] not in replaced))
+    # QQ fits five rows of two. Everything else is one step away on the directory page.
+    return (info.primary, *HOME_LINKS)
 
 
 def _front(screen):
@@ -153,6 +151,8 @@ def _front(screen):
     if info.options:
         lines.append(goal_text(info.options[0], info.continue_chart))
     lines.extend((action_text(info) if info.topic != '热身' or not info.options else '', info.instruction))
+    if home:
+        lines.extend(f'{text}「{command}」' for text, _, command in screen.hints)
     if screen.page == 'chat':
         if info.topic == '休息':
             lines.append('想回来时，发「makina」就好。')
@@ -164,8 +164,7 @@ def _front(screen):
             lines.extend((*allowance(screen), f'本周成长 {screen.week.growth}/100',
                           f'成长等级 {p.level} · 羁绊等级 {p.bond_level} · 累计经验 {p.experience} · 星砂 {p.sand}',
                           collection.collection_summary(screen.collection),
-                          f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}', copy.PREFERENCE_PENDING,
-                          *SHORTCUTS))
+                          f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}', MORE))
     return Card(title, '', (Panel('', '', _join(*lines)),)), _navigation(screen)
 
 

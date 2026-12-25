@@ -161,6 +161,13 @@ def _primary(info, page, goals, update):
         return RECOMMEND, '当前来源无法核实持续练习进度。可以先看看推荐。'
     if not info['has_scores']:
         return ('更新成绩', update), '先更新成绩，再发「推荐歌曲」挑第一首。'
+    far = info.get('reason') == 'far'
+    if far and page == 'suggestions':
+        return RECOMMEND, '这些目标都还有一段距离。可以先发「推荐歌曲」，重新挑一首。'
+    if topic == '热身' and not goals:
+        return RECOMMEND, '暂时没有适合热身的目标。可以发「推荐歌曲」，挑首熟悉的歌。'
+    if far and not goals:
+        return RECOMMEND, '目标都还有点远，换一首吧。「makina 适用目标」可回看。'
     if not goals:
         return RECOMMEND, f'暂时没有可核实的候选。也可以发「{update}」更新成绩。'
     if page == 'suggestions' or topic == '热身':

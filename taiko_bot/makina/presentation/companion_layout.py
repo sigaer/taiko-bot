@@ -131,6 +131,23 @@ def _action(c, y, screen):
     return y
 
 
+def _hints(c, y, screen):
+    """At most two short things that are ready, each with the exact words to send."""
+    if not screen.hints:
+        return y
+    mark, top = len(c.ops), y + 24
+    y = top + 20
+    for index, (text, _, command) in enumerate(screen.hints):
+        if index:
+            c.rect(X, y, ROOM, 2, RULE)
+        y += 14
+        y += c.paragraph(X, y, text, 29, INK, 'bold', ROOM, 42)
+        y += c.text(X, y, '发送「' + command + '」', 26, TEAL, line=40) + 12
+    y += 14
+    parts.card(c, mark, top, y, 30)
+    return y
+
+
 def _weekly(c, y, screen, *, home, common=''):
     if not screen.bonus and not home:
         return y
@@ -182,18 +199,18 @@ def _profile(c, y, screen):
     items = [f'累计经验 {p.experience} · 成就 {earned} 项 · 收藏 {count} 件']
     if equipped:
         items.append(f'当前称号 · {equipped}')
-    items.extend((f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}', copy.PREFERENCE_PENDING))
+    items.append(f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}')
     for value in items:
         y += c.paragraph(MARGIN, y, value, 26, BODY, width=INNER, line=40)
-    y += 16
-    for line in companion.SHORTCUTS:
-        y += c.paragraph(MARGIN, y, line, 26, TEAL, 'bold', INNER, 40)
-    return y
+    y += 12
+    return y + c.text(MARGIN, y, companion.MORE, 27, TEAL, 'bold', line=42)
 
 
 def front(c, screen):
     y = _hero(c, screen)
     y = _action(c, y - 24, screen)
+    if screen.page == 'home':
+        y = _hints(c, y, screen)
     if screen.page != 'chat':
         y = _weekly(c, y, screen, home=screen.page == 'home')
     if screen.page == 'home':
@@ -212,5 +229,5 @@ def suggestions(c, screen):
         mark, top = len(c.ops), y + 24
         y = _goal(c, top + 32, row, '候选 ' + str(number)) + 22
         parts.card(c, mark, top, y, 30)
-    y = _step(c, y + 32, info, after_play=bool(rows))
+    y = _step(c, y + 32, info, after_play=bool(rows and info.update and info.primary[1] == info.update))
     return y + MARGIN
