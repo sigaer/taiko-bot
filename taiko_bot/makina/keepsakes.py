@@ -839,7 +839,8 @@ def hints(conn, grant, state, now):
                    f'makina 回忆卡 {today[0].number}')
         return
     recent = latest(conn, grant.player_id, 1)
-    if recent and now - recent[0].recorded_at < WEEK:
+    # She says an anniversary aloud herself, once. Repeating it below would wear it out.
+    if recent and recent[0].kind != 'day' and now - recent[0].recorded_at < WEEK:
         yield Hint(30, f'最近收下的回忆 · 「{title(recent[0])}」', '看看这张卡', f'makina 回忆卡 {recent[0].number}')
 
 
