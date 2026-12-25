@@ -175,7 +175,7 @@ LINES = (
         'mark': '这项目标可以打勾啦。下一首，想换个节奏吗？',
         'bell': '目标达成！先歇一会儿，听听这一下的回响吧。',
         'beat': '又有一项练习达标了，给这页加一小节鼓声吧。',
-        'star': '达成啦！定好的事敲成了，这感觉很踏实。',
+        'star': '达成啦！定好的那一行，咚的一声打上勾。',
     }, 'goal', issue='r20'),
     *lines('goal', {
         'moved': '目标完成，我把它从「进行中」挪走了。',
@@ -194,19 +194,21 @@ LINES = (
     }, 'goal'),
     # `days` is a lower bound between receiving the goal and the verified result.
     *lines('long', {
-        'wait': '从收到目标到达成，至少隔了 {days} 天。终于等到这一拍了！',
-        'page': '把这两页翻到一起，至少隔了 {days} 天。真想替你鼓掌！',
+        'wait': '从收到目标到打上勾，至少隔了 {days} 天。这一声真清楚！',
+        'page': '收到目标的那页和打勾的这页，中间至少隔了 {days} 天。给你鼓掌！',
     }, 'days', issue='r20'),
     *lines('long', {
-        'disbelief': '至少隔了 {days} 天，这个目标自己大概都不敢信。',
-        'answer': '至少隔了 {days} 天，这张谱有了答案。',
-        'hands_grow': '有些谱得等手长大。这张至少隔了 {days} 天。',
-        'between': '中间练没练它都不要紧。至少隔了 {days} 天，达成了。',
+        'disbelief': '这张谱等到了打勾的这一次。',
+        'answer': '至少 {days} 天前留的题，这张谱有答案了。',
+        'hands_grow': '有些目标不赶时间。这一个，至少放了 {days} 天。',
+        'between': '旧目标打上勾了。从收到它那天算起，至少 {days} 天。',
     }, 'days'),
     *staged('long', {
-        4: {'on_shelf': '至少隔了 {days} 天。我可没把它从架子上拿下来过。'},
-        6: {'old_goal': '还记得这项旧目标吗？至少隔了 {days} 天，它亮了。'},
-        8: {'this_song': '至少隔了 {days} 天。敲过多少别的歌，这一首也没落下。'},
+        4: {'on_shelf': '这个目标在架子上放了至少 {days} 天，我一直没收走。看，打勾了。'},
+        6: {'old_goal': '还记得这个旧目标吗？隔了至少 {days} 天，它亮了。'},
+        8: {'this_song': '目标是至少 {days} 天前写的。纸边都软了，字还看得清。'},
         10: {'empty_slot': '至少隔了 {days} 天。旧目标那层抽屉，又空出一格。'},
     }, 'days'),
+    *lines('long', {'its_gold': '这张谱等到了它的金合格。',
+                    'late_gold': '旧目标不光打了勾，还是金色的。'}, 'days', 'gold'),
 )

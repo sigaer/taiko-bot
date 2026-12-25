@@ -114,7 +114,7 @@ def describe(item, catalog):
         return (f'最近四周里有{NUMERALS[item.count]}周都练过《{song.name}》', f'{item.sample} 条这张谱的记录') if song else None
     if item.kind == 'level':
         return (f'最近四周达成的 {item.sample} 项目标里，有 {item.count} 项是{goal_levels.LABELS[item.subject]}档',
-                f'{item.sample} 项已核实的目标')
+                f'{item.sample} 项达成的目标')
     return f'最近四周有 {item.count} 天翻看过以前的记录', f'{item.sample} 次打开回忆类页面'
 
 

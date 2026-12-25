@@ -61,12 +61,20 @@ class Season:
     facts: tuple[str, ...]
     habits: tuple[str, ...]
     voice: str
-    letter: tuple[str, ...]
     empty: str
     revised: str
     end: str
     controls: Controls
     shared: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Essay:
+    name: str
+    title: str
+    period: str
+    paragraphs: tuple[str, ...]
+    controls: Controls
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,7 +182,7 @@ def _season_card(d):
         panels.append(Panel('走得最远的一步', '', '\n'.join(map(_stride_text, d.strides))))
     if d.habits:
         panels.append(Panel('最近的节奏', '', _join(*d.habits)))
-    panels.append(Panel('真希奈', '', _join(d.voice, *d.letter)))
+    panels.append(Panel('真希奈', '', d.voice))
     if d.revised:
         panels.append(Panel('', '', d.revised))
     return Card(f'真希奈 · {d.name}', d.period, tuple(panels))
@@ -202,7 +210,7 @@ def _pair_panel(row):
                                                      f'现在 {row.until} · {row.after:,} 分{gain}', ' · '.join(row.changes)))
 
 
-HABIT_NOTE = '根据最近四周已核实的记录。不想看到可以关闭。'
+HABIT_NOTE = '根据最近四周的练习记录。不想看到可以关闭。'
 
 
 def _card(d):
@@ -210,6 +218,8 @@ def _card(d):
         return _season_card(d)
     if isinstance(d, Letter):
         return _letter_card(d)
+    if isinstance(d, Essay):
+        return Card(f'真希奈 · {d.name}随笔', d.period, (Panel('', d.title, '\n'.join(d.paragraphs)), Panel('', '', '真希奈')))
     if isinstance(d, Beginning):
         return Card('真希奈 · ' + d.title, '', (Panel('', '', d.text), *((_moment_panel(d.first),) if d.first else ()),
                                              Panel('', '', d.note)))
@@ -406,8 +416,6 @@ def _season_words(c, y, d):
     room = ROOM - (0 if d.running or d.empty else 200)
     y += 38
     y = _write(c, X, y, d.voice, 34, INK, 'bold', room, 52)
-    for text in d.letter:
-        y = _write(c, X, y + 10, text, 29, BODY, width=room, line=46)
     y += 14 + c.text(X, y + 14, '真希奈', 28, TEAL, 'bold', line=42) + 34
     if room < ROOM:
         y = max(y, top + 220)
@@ -529,8 +537,22 @@ def _letter(c, d):
     return y + 28
 
 
+def _essay(c, d):
+    y = parts.header(c, f'{d.name}随笔', d.period) + 32
+    mark, top = len(c.ops), y
+    y = _write(c, X, y + 40, d.title, 46, INK, 'heavy', line=66) + 20
+    for text in d.paragraphs:
+        y = _write(c, X, y, text, 32, BODY, line=54) + 22
+    c.text(RIGHT, y + 6, '真希奈', 32, TEAL, 'heavy', anchor='r', line=46)
+    y += 92
+    c.ops.insert(mark, ('rect', MARGIN, top, WIDTH - MARGIN, y, 28, PAPER, PAPER_EDGE, 3))
+    return y + MARGIN
+
+
 def season(c, screen):
     d = screen.feature
+    if isinstance(d, Essay):
+        return _essay(c, d)
     if isinstance(d, Season) and d.shared:
         return share_draw(c, 0, d)
     return _season(c, d) if isinstance(d, Season) else _notice(c, d)
@@ -546,7 +568,7 @@ def anniversary(c, screen):
         y = parts.header(c, d.title) + 28
         y = parts.bubble(c, y, d.text) + 32
         if d.first:
-            y = _moments(c, _section(c, y, '第一条能核实的练习'), (d.first,)) + 28
+            y = _moments(c, _section(c, y, '第一条有日期的练习'), (d.first,)) + 28
         return _write(c, MARGIN, y, d.note, 29, BODY, width=INNER) + MARGIN
     return _notice(c, d)
 

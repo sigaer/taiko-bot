@@ -27,7 +27,7 @@ scene also has lines without any fact.
                       title + weeks or practised + weeks: from habits.read. Bond 3+
     pb, tiny_pb, big_pb  (delta). pb_scene(before, delta) picks the scene
     crown (combo)  perfect (perfect)  clear (clear)  debut (debut)  gold (gold)  goal (goal)
-    long              (days), a lower bound
+    long              (days), a lower bound. gold: this result is also a gold
     trio (trio)  levels (levels)  last_gold (two_golds)  last_level (missing)  full (full)
     bond              (level)
     level_up          (level) milestone: a level with a story, top: the last level
@@ -77,6 +77,9 @@ WINDOW = 96
 # a card without a song. A line that ignores them would be out of place.
 DECISIVE = frozenset(('quiet', 'single', 'removed', 'unset', 'ready', 'top', 'partial_set', 'flat', 'day', 'all'))
 
+# A claim that singles out one card. Said a second time in the same album it would no longer be true.
+ONCE = frozenset(('r22.memory_card.take_along',))
+
 
 def pb_scene(before, delta):
     """How big an improvement feels, measured against the points still open on the chart.
@@ -119,16 +122,18 @@ def options(scene, facts, bond):
     return [line for line in found if DECISIVE.intersection(line.required)] or found
 
 
-def choose(scene, facts, bond, now, shown):
+def choose(scene, facts, bond, now, shown, only=()):
     """Avoid recent confirmed copies and the previous sentence shape, then go round the scene.
 
-    `shown` is (copy id, time), newest first.
+    `shown` is (copy id, time), newest first. `only` narrows the lines to these ids.
     """
-    found = options(scene, facts, bond)
+    found = [line for line in options(scene, facts, bond) if not only or line.id in only]
     if not found:
         return choose('ordinary', {}, 1, now, shown) if scene != 'ordinary' else SCENES['ordinary'][0]
     if not shown:
-        # The first delivery ever is the same for everyone at this stage.
+        if scene == 'hello':  # heard once in a lifetime, so the day decides which one
+            return min(found, key=lambda line: _draw(line, bond, 0, now))
+        # Any other first delivery is the same for everyone at this stage.
         return max(found, key=lambda line: line.minimum)
     previous = next((INDEX[key].text for key, _ in shown if key in INDEX), '')
     if len(shown) < WINDOW and not any(INDEX[key].scene == scene for key, _ in shown if key in INDEX):

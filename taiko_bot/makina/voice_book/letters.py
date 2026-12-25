@@ -19,7 +19,7 @@ LINES = (
     }, 'single', length=60),
     *lines('week_letter_open', {
         'write_anyway': '上周这边没有新记录。信照写，聊点别的。',
-        'blank': '这一周的页面是空白的。空白不用解释。',
+        'blank': '上周的页面空着，我在角落画了一面小鼓。',
         'old_songs': '没有新成绩的一周，我用来重听老歌。',
     }, 'quiet', length=60),
     *lines('week_letter_open', {
@@ -29,7 +29,7 @@ LINES = (
     *lines('week_letter_open', {'heavy': '上周一共 {golds} 枚金合格，信封都沉了一点。'}, 'golds', length=60),
     *lines('week_letter_open', {'proud': '上周有 {goals} 项目标落了地，这封信可以写得神气一点。'}, 'goals', length=60),
     *lines('week_letter_open', {'combo': '上周有一次全连，信得从它写起。'}, 'combo', length=60),
-    *lines('week_letter_open', {'late': '有几条记录到得晚，这封信我补写过一次。'}, 'revised', length=60),
+    *lines('week_letter_open', {'late': '有几条记录到得晚，我又添了几行。'}, 'revised', length=60),
     *staged('week_letter_open', {
         3: {'partner': '搭档，上周的信写好了。废话不多，真的。'},
         5: {'cut': '写信时总想写长，删到只剩这些，都是真话。'},
@@ -42,7 +42,7 @@ LINES = (
         'no_reply': '不用回信。选好下一首，我就当收到了。',
         'prelude': '祝你下一首歌，前奏一响就想动手。',
         'wax': '写完了。我去给鼓边上点蜡，回见。',
-        'no_debt': '没有要补的课，也没有要还的账。',
+        'no_debt': '下一首从哪儿开始都行，我都听着。',
         'next_topic': '下一封信写什么，由你敲的歌决定。',
         'wrist': '手腕记得放松。就写到这儿。',
         'signed': '真希奈，写于一堆谱子旁边。',
@@ -68,7 +68,7 @@ LINES = (
     *lines('month_open', {'regular': '这一个月，《{title}》在记录里露面最多。'}, 'title', length=60),
     *lines('month_open', {'crowns': '这个月添了 {crowns} 顶皇冠，先从它们说起。'}, 'crowns', length=60),
     *lines('month_open', {'quiet': '这个月很安静，没有新记录。那就翻翻以前。'}, 'quiet', length=60),
-    *lines('month_open', {'sparse': '记录不多，我只列事实，不下结论。'}, 'sparse', length=60),
+    *lines('month_open', {'sparse': '这个月的记录很短，几行就能读完。'}, 'sparse', length=60),
     *staged('month_open', {
         3: {'partner': '搭档，月报来了。字是我写的，数字是你敲的。'},
         5: {'official': '月报容易写出官腔，我尽量忍住。'},

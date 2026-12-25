@@ -129,6 +129,17 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(voice.choose('ordinary', {}, 6, NOW, shown), voice.choose('ordinary', {}, 6, NOW, shown))
         self.assertNotEqual(voice.choose('ordinary', {}, 6, NOW, shown).id, 'r20.ordinary.first')
 
+    def test_greetings_for_a_new_and_a_returning_player(self):
+        first = {voice.choose('hello', {}, 1, NOW + day * voice.DAY, ()).id for day in range(60)}
+        self.assertGreaterEqual(len(first), 6)
+        self.assertTrue(all('我是真希奈' in line.text for line in voice.SCENES['hello']))
+        for line in voice.SCENES['return']:
+            self.assertNotRegex(line.text, '好久|隔了|天没|\\{days\\}|这么久|终于', line.id)
+
+    def test_plain_words_instead_of_checking_jargon(self):
+        for text in [line.text for line in voice.BOOK] + [p for story in STORIES.values() for p in story.paragraphs]:
+            self.assertNotRegex(text, '核实|证据|回执|来源|补记|了不起')
+
     def test_no_pair_reads_like_a_synonym_swap(self):
         pairs = [(round(score, 2), a.text, b.text) for score, why, a, b in voice_report.duplicates() if score >= .6 and why == 'words']
         self.assertEqual(pairs, [])
@@ -143,7 +154,7 @@ class VoiceTests(unittest.TestCase):
         wanted = {*(f'bond/{n}' for n in range(1, 11)), *(f'level/{n}' for n in (2, 10, 15, 20, 25, 30)),
                   'letter/first_week', 'letter/return', 'letter/season', 'letter/anniversary'}
         self.assertLessEqual(wanted, set(STORIES))
-        self.assertTrue(20 <= len(STORIES) <= 30)
+        self.assertTrue(20 <= len(STORIES) <= 40)
         self.assertEqual(len({story.title for story in STORIES.values()}), len(STORIES))
         for key, story in STORIES.items():
             self.assertEqual(key, story.id)

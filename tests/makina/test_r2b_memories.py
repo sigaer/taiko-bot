@@ -132,6 +132,63 @@ class Derivation(Keepsakes):
         self.settle()
         self.assertEqual(self.cards(), {1: card})
 
+    def tagged(self, name):
+        return [m for m in self.cards().values() if 'first_' + name in m.detail['tags']]
+
+    def test_a_late_earlier_play_takes_the_first_page_over(self):
+        self.world()
+        self.play(945000, at=self.start + 5 * DAY)
+        old = self.only('first')
+        self.play(945000, song=10, at=self.start + DAY, delay=6 * DAY)
+        now = self.cards()[old.number]
+        self.assertEqual((now.key, now.occurred_at, now.favorite_at), (old.key, old.occurred_at, old.favorite_at))
+        self.assertGreater(now.revision, old.revision)
+        self.assertNotIn(now.kind, ('first', 'play'))
+        for name in ('practice', 'goal', 'gold'):
+            self.assertEqual([m.chart for m in self.tagged(name)], ['song:10:course:4'], name)
+        self.assertNotIn('第一', self.reply(f'makina 回忆卡 {old.number}').text)
+        settled = self.cards()
+        self.play(945100, at=self.w.now + DAY)
+        self.assertEqual(self.tagged('practice')[0], settled[self.tagged('practice')[0].number])
+
+    def rebuild(self):
+        with self.w.engine.ledger.transaction() as conn:
+            conn.execute('DELETE FROM personal_memory')
+            conn.execute("DELETE FROM makina_setting WHERE name='memories.progress'")
+        self.play(946000, song=12, at=self.w.now + DAY)
+
+    def test_a_first_that_left_the_shelf_is_not_replaced_by_the_second(self):
+        self.world()
+        self.play(945000)
+        self.play(945000, song=10, at=self.w.now + DAY)
+        self.w.fx.set_offered(2, False)
+        self.rebuild()
+        self.assertTrue(self.cards())
+        self.assertFalse([m for name in ('practice', 'goal', 'gold') for m in self.tagged(name)])
+        self.w.fx.set_offered(2, True)
+        self.play(946100, song=12, at=self.w.now + DAY)
+        self.assertEqual([m.chart for m in self.tagged('practice')], ['song:2:course:4'])
+
+    def test_a_new_binding_cannot_make_a_later_play_the_first(self):
+        w = self.world()
+        self.play(945000)
+        kept = self.only('first')
+        w.fx.state.records = [(9, w.fx.actor, w.fx.player, 1, 1, w.fx.source, 0)]
+        self.play(945000, song=10, at=w.now + DAY)
+        self.play(945500, song=10, at=w.now + DAY)
+        self.assertEqual(self.tagged('practice'), [kept])
+        self.rebuild()
+        self.assertFalse(self.tagged('practice'))
+
+    def test_two_goals_in_one_interval_have_no_first(self):
+        self.world(source='hiroba')
+        self.advance(self.start + 31 * DAY)
+        row = self.w.rows[9]
+        row.update(stage_cnt=row['stage_cnt'] + 1, high_score=945000)
+        self.play(945000, at=self.w.now + 2 * DAY)
+        self.assertFalse(self.tagged('goal'))
+        self.assertEqual(len(self.tagged('practice')), 1)
+
     def test_repeated_progress_then_the_goal_then_gold_stay_one_numbered_card(self):
         self.world()
         self.play(820100, song=10)
@@ -164,6 +221,44 @@ class Derivation(Keepsakes):
         self.assertIn('至少隔了 38 天', text)
         self.assertIn('2026.12.01 收到目标 · 当时最佳 820,000 分', text)
         self.assertIn('2027.01.08', text)
+
+    def test_a_goal_met_on_a_later_visit_is_only_long_after_an_earlier_try(self):
+        self.world()
+        self.play(945000)
+        self.play(850000, song=10, at=self.start + 2 * DAY)
+        self.play(945000, song=12, at=self.start + 40 * DAY)  # never tried in between
+        self.play(945000, song=10, at=self.start + 41 * DAY)
+        kinds = {m.chart: m for _, m in sorted(self.cards().items()) if m.kind != 'day'}  # the newest card of a chart
+        self.assertEqual(kinds['song:10:course:4'].kind, 'long')
+        plain = kinds['song:12:course:4']
+        self.assertNotIn('long', (plain.kind, *plain.detail['tags']))
+        self.assertGreaterEqual(plain.detail['days'], 30)
+        self.assertIn('至少隔了', self.reply(f'makina 回忆卡 {plain.number}').text)
+
+    def test_half_a_year_is_long_without_another_try(self):
+        self.world()
+        self.play(945000)
+        self.play(945000, song=12, at=self.start + 200 * DAY)
+        self.assertIn('long', {m.kind for m in self.cards().values()})
+
+    def test_quotes_and_titles_do_not_repeat_nearby(self):
+        self.world()
+        with self.w.engine.ledger.transaction() as conn:
+            album = keepsakes._Album(conn, type('Grant', (), dict(player_id=self.w.fx.player))(), self.w.now, 10)
+            album.rows[''] = []
+            for i in range(120):
+                kind = ('goal', 'gold', 'pb', 'combo')[i % 4]
+                album.insert(f'x/{i}', kind, '', (self.w.now + i, None, None), dict(
+                    tags=[kind], before=820000, after=850000 + i * 10, level='easy'), self.w.now + i)
+        cards = [self.cards()[i] for i in range(1, 121)]
+        lines = [m.detail['line'] for m in cards]
+        for once in voice.ONCE:
+            self.assertEqual(lines.count(once), 1)
+        for i, line in enumerate(lines):
+            self.assertNotIn(line, lines[max(0, i - keepsakes.QUIET_FOR):i])
+        titles = [keepsakes.title(m) for m in cards]
+        for i in range(0, 120, 4):
+            self.assertEqual(len(set(titles[i:i + 4])), 4)
 
     def test_hundred_points_stay_in_the_history_and_add_up_on_one_song_card(self):
         self.world()
@@ -538,7 +633,7 @@ class Pages(Keepsakes):
         self.draw(self.reply('makina 个人回忆 2'), 'list-2')
         page = self.reply('makina 个人回忆 重逢')
         self.assertIn('共 1 张', page.text)
-        self.assertIn('终于等到这一天', page.text)
+        self.assertRegex(page.text, '终于等到这一天|隔了 [0-9]+ 天|[0-9]+ 天前|旧目标')
         self.draw(page, 'list-reunion')
         self.draw(self.reply('makina 个人回忆 收藏'), 'list-favorite')
         for number, card in self.cards().items():
@@ -547,7 +642,7 @@ class Pages(Keepsakes):
         page = self.reply('makina 回忆卡 5')
         info = page.screen.feature
         extreme = replace(info.card, song=long_name, date='这段时间 · 2026.12.01 至 2027.02.14',
-                          notes=('这一页是核实记录后补收的', '后来升为金合格 · 这段时间 · 2027.03.01 至 2027.03.04'),
+                          notes=('这一页是后来补上的记录', '后来升为金合格 · 这段时间 · 2027.03.01 至 2027.03.04'),
                           quote='还记得我们第一次选中这首歌吗？过了好久好久，今天终于全连了，真想再听一遍！')
         drawn = replace(page, screen=replace(page.screen, feature=replace(info, card=extreme, favorite=True)))
         self.draw(drawn, 'card-extreme')
@@ -592,7 +687,40 @@ class Sharing(Keepsakes):
         for word in ('星砂', '等级', '回忆 1', '还没有分享', '回忆解锁'):
             self.assertNotIn(word, sent.text + clean)
         self.assertIn('合成曲 2', clean)
-        self.assertIn('share', self.album())
+        self.advance(self.w.now + DAY)
+        self.assertEqual(self.album()['share'][1], self.w.now - DAY)
+        again = self.album()['share']
+        self.reply('makina 分享 回忆 2')
+        self.reply('makina 确认分享')
+        self.advance(self.w.now + DAY)
+        self.assertEqual(self.album()['share'], again)
+
+    def test_a_share_that_never_went_out_opens_no_album_page(self):
+        w = self.ready()
+        self.reply('makina 分享 回忆 1')
+
+        async def refused(reply, verify):
+            return False
+
+        async def broken(reply, verify):
+            raise ConnectionError
+
+        for send in (refused, broken):
+            try:
+                asyncio.run(handle_text(w.fx.actor, 'makina 确认分享', w.fx.reader, w.engine, None, send_rendered=send,
+                                        clock=lambda: w.now))
+            except ConnectionError:
+                pass
+        self.reply('makina 分享 回忆 1')
+        w.now += sharing.TTL + 1
+        self.assertIn('已经失效', self.reply('makina 确认分享').text)
+        self.advance(w.now + DAY)
+        self.assertNotIn('share', self.album())
+        # The next one is delivered, and a new preview must not forget it.
+        self.reply('makina 分享 回忆 1')
+        self.reply('makina 确认分享')
+        self.reply('makina 分享 回忆 2')
+        self.assertEqual(self.album()['share'][1], w.now)
 
     def test_cancel_expiry_missing_and_change_never_send_the_card(self):
         self.ready()

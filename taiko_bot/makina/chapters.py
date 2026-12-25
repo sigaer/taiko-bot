@@ -15,6 +15,7 @@ from .chapter_evidence import compare, first_sheet, month_of, summarize, unpack
 from .display_catalog import load_catalog
 from .display_projection import BADGES
 from .features import Hint
+from .story_book import SEASONS, STORIES
 from .ledger import encode
 from .presentation import chapters as pages
 from .qq import Command
@@ -31,6 +32,7 @@ LAYOUTS = {'season': pages.season, 'anniversary': pages.anniversary, 'compare': 
            'habit_setting': pages.habit_setting}
 COMPARE_SIZE = 4
 SEASON_NEWS, YEAR_NEWS = 14 * 86400, 7 * 86400
+YEAR_SOON = 7 * 86400
 
 
 # --- calendar ---------------------------------------------------------------------------------------------------
@@ -157,6 +159,9 @@ def settle(conn, grant, now, state):
 def parse(tail):
     if tail in ('季度 ' + PROLOGUE, '季度 0'):
         return Command('季度', number=0)
+    match = re.fullmatch(r'季度\s+(?:(序章|0)|(?:第)?([1-9][0-9]{0,3})章?)\s+随笔', tail)
+    if match:
+        return Command('季度', number=int(match[2] or 0), preference='随笔')
     match = re.fullmatch(r'(季度|周年|成长对照)(?:\s+(?:第)?([1-9][0-9]{0,3})(?:章|年|页)?)?', tail)
     if match:
         number = int(match[2]) if match[2] else None
@@ -258,13 +263,19 @@ def _speak(state, view, scene, facts, number=0):
 
 def _long_text(name, number=0):
     """Paragraphs of a prepared letter, or nothing while the story book has none."""
-    try:
-        from .story_book import STORIES
-    except ImportError:
-        return ()
     found = [STORIES[key] for key in sorted(STORIES) if key == name or key.startswith(name + '/')]
     text = found[number % len(found)].paragraphs if found else ()
     return tuple(line for line in text if '{' not in line)
+
+
+def _essay(number):
+    """One of 真希奈's three essays for the season in the middle of this chapter, in turn."""
+    def season(n):
+        first, end = season_bounds(n)
+        return voice.season_scene((first + end) // 2)
+    here = season(number)
+    turn = sum(season(n) == here for n in range(number))
+    return STORIES[SEASONS[here][turn % len(SEASONS[here])]]
 
 
 def _speak_season(state, view):
@@ -289,6 +300,8 @@ def attach(conn, grant, state, command, now):
         view = _season_view(conn, grant, command.number, now)
         if not view['payload']:
             return view
+        if command.preference:
+            return dict(view, essay=True, subject=view['subject'] + '/essay')
         view['habits'] = habits.read(conn, player, now).items if view['number'] == view['current'] else ()
         return _speak_season(state, view)
     if command.page_name == '周年':
@@ -330,7 +343,11 @@ def hints(conn, grant, state, now):
     if years:
         day = year_bounds(start.at, years)[1]
         if now - day < YEAR_NEWS and not _opened(conn, player, '周年', f'year/{years}', day):
-            found.append(Hint(95, f'这一年写成了一封信，等你来拆。', '打开周年信', 'makina 周年'))
+            found.append(Hint(95, '这一年写成了一封信，等你来拆。', '打开周年信', 'makina 周年'))
+    if start and not found:
+        left = year_bounds(start.at, years + 1)[1] - now
+        if 0 < left <= YEAR_SOON:
+            found.append(Hint(90, f'再过 {-(-left // 86400)} 天，就满 {years + 1} 周年了。', '看看这一年', 'makina 周年'))
     return found
 
 
@@ -354,7 +371,9 @@ def _keepsake(row, catalog, memories=()):
         return None
     shown = companion_projection._record(item, catalog)
     number = next((memories[key] for key in item.keys if key in memories), None)
-    return pages.Keepsake(shown.chart, shown.date, shown.result, shown.detail, shown.labels, number)
+    # The days are in the detail line. Whether they were a long wait depends on how often this player comes.
+    labels = ' · '.join(label for label in shown.labels.split(' · ') if label != '终于等到这一天')
+    return pages.Keepsake(shown.chart, shown.date, shown.result, shown.detail, labels, number)
 
 
 def _keepsakes(payload, catalog, memories):
@@ -482,6 +501,13 @@ def _project_season(view, catalog):
                             f"能确认的第一天是 {_date(view['origin'])}，故事从{season_name(view['first'])}开始。",
                             ((season_name(view['first']), _season_command(view['first'])), HOME))
     payload, running = view['payload'], number == current
+    has_essay = bool(payload['records'] and not running)
+    if view.get('essay'):
+        back = (f'回到{season_name(number)}', _season_command(number))
+        if not has_essay:
+            return _unavailable(season_name(number), '这一章没有随笔', '有练习记录的一章收好以后，才会附上一篇。', (back, HOME))
+        story = _essay(number)
+        return pages.Essay(season_name(number), story.title, _period(first, end), story.paragraphs, (back, HOME))
     moments = _keepsakes(payload, catalog, view['memories'])
     theme, reason = _theme(payload, catalog, running)
     shown_start = max(first, _midnight(_day(view['origin']))) if number in (0, view['first']) else first
@@ -504,6 +530,8 @@ def _project_season(view, catalog):
     controls = []
     if payload['records'] and not running and number:
         controls.append(('分享纪念卡', f'makina 分享 季度 {number}'))
+    if has_essay:
+        controls.append(('读随笔', _season_command(number) + ' 随笔'))
     if number > view['first']:
         controls.append(('上一章', _season_command(number - 1)))
     if number < current:
@@ -523,8 +551,7 @@ def _project_season(view, catalog):
     return pages.Season(season_name(number), theme, reason, _period(shown_start, end), status, running,
                         _season_beats(payload, number, first, end, view['now'], view['origin']), _figures(payload),
                         _favorite(payload, catalog), moments, _strides(payload, catalog, moments),
-                        tuple(filter(None, facts)), known[:1], view['voice'],
-                        () if running or not payload['records'] else _long_text('letter/season', number), empty, _revised(view),
+                        tuple(filter(None, facts)), known[:1], view['voice'], empty, _revised(view),
                         _date(end - 1), tuple(controls))
 
 
@@ -562,7 +589,7 @@ def _project_year(view, catalog):
     else:
         opening.append(f"从 {_date(view['origin'])} 算起，这是第 {number} 封周年信。")
     if not payload['records']:
-        body.append('这一年没有可以核实的练习记录，这封信就写得短一些。')
+        body.append('这一年没有找到练习记录，这封信就写得短一些。')
     elif payload['records'] <= 3:
         body.append(f"这一年留下了 {payload['records']} 条练习记录，我把能看清的都附在信里了。")
     else:
@@ -570,7 +597,7 @@ def _project_year(view, catalog):
         body.append(f"{when}一共 {payload['records']} 条，走过 {payload['charts']} 张谱面。")
         earliest = unpack(payload['first']) if payload['first'] else None
         if earliest and earliest.occurred_at and earliest.occurred_at - first > 60 * 86400:
-            body.append(f'其中最早能核实的一条在 {_date(earliest.occurred_at)}，更前面的部分没有可确认的记录。')
+            body.append(f'其中最早有日期的一条在 {_date(earliest.occurred_at)}，更前面的几页没有写下日期。')
         if payload['goals']:
             gold = f"，其中 {payload['golds']} 项拿到了金合格" if payload['golds'] else ''
             body.append(f"我们一起选过的目标，有 {payload['goals']} 项达成{gold}。")
@@ -656,7 +683,7 @@ def _project_habits(view, catalog):
         toggle = ('打开习惯提示', 'makina 习惯提示 开')
     else:
         lead = '习惯提示已打开'
-        body = ('这些来自最近四周已核实的记录，记录足够时我才会提起。' if lines else
+        body = ('这些是从最近四周的练习记录里数出来的，数得够多我才会提。' if lines else
                 '最近四周的记录还不够多，暂时没有可以提起的习惯。')
         toggle = ('关闭习惯提示', 'makina 习惯提示 关')
     return pages.HabitPage(lead, body, lines, (toggle, COMPARE, ('练习偏好', 'makina 偏好'), HOME))
@@ -687,9 +714,9 @@ def share_card(conn, grant, kind, number, now):
     else:
         return None
     card = replace(project(view, None, catalog), controls=(), shared=True)
-    # The long prose is written to the player; the shared picture stays short.
     if kind == '季度':
-        return replace(card, letter=())
+        return card
+    # The long prose is written to the player; the shared picture stays short.
     return replace(card, closing=('下一年，也按喜欢的节奏来。',))
 
 

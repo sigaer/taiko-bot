@@ -123,6 +123,22 @@ def remember(conn, player, key, moment):
         (player, key, moment.at, moment.chart, moment.item)).rowcount
 
 
+SHARED = 'shared'
+
+
+def shared_at(conn, player):
+    """When a confirmed share was delivered, from its receipt. Preparing or failing to send one is not sharing."""
+    row = conn.execute("SELECT value FROM makina_setting WHERE player=? AND name='share'", (player,)).fetchone()
+    return row and conn.execute(
+        "SELECT MIN(delivered_at) FROM makina_visit WHERE player=? AND kind IN ('visit','unidentified') "
+        "AND delivered_at>=? AND page='确认分享' AND subject=?", (player, json.loads(row[0])['at'], SHARED)).fetchone()[0]
+
+
+def shared(conn, player):
+    at = shared_at(conn, player)
+    return bool(at and remember(conn, player, 'share', Moment(at)))
+
+
 def remember_equipped(conn, player, at=None):
     row = conn.execute('SELECT item_id FROM equipped_title WHERE player=?', (player,)).fetchone()
     if row:
@@ -320,6 +336,8 @@ def _product_nodes(conn, player, missing, now):
                            'ORDER BY favorite_at LIMIT 1', (player,)).fetchone()
         if row:
             yield 'favorite', Moment(row[0], row[1])
+    if 'share' in missing and (at := shared_at(conn, player)):
+        yield 'share', Moment(at)
     for key in missing & set(CARD_NODES):
         row = conn.execute('SELECT chart,occurred_at FROM personal_memory WHERE player=? AND kind=? '
                            'ORDER BY sort_at,number LIMIT 1', (player, CARD_NODES[key])).fetchone()

@@ -125,7 +125,7 @@ def _record(item, catalog):
     when = _when(item)
     assigned = item.goal_week if item.target_id else item.reward_week
     if assigned and assigned < week_start(item.observed_at):
-        when += ' · 原周补记'
+        when += ' · 后来补上的记录'
     # A score comparison already says "new best". Don't restate that badge
     # identically on every row of a busy player's timeline.
     labels = item.labels - {'再次超越'} if item.pb_delta else item.labels
@@ -141,6 +141,8 @@ def _fact(moment):
         return f"距上次打开 {moment.facts['days']} 天"
     if moment.scene == 'anniversary':
         return f"距最早一次访问记录 {moment.facts['years']} 周年"
+    if moment.record and moment.record.long_days:
+        return f'从收到目标到达成，至少隔了 {moment.record.long_days} 天'
     return ''
 
 
