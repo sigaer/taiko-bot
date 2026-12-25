@@ -85,6 +85,7 @@ class Life(World):
             # Always a little better, never past the next threshold.
             self.ceiling = {r['song_no']: (r['high_score'] // 10000 + 1)*10000 - 500 for r in self.rows}
         self.publish(self.now - 60)
+        self.left, self.bought = None, 0
         self.commands, self.reactions, self.next_steps, self.elapsed = Counter(), [], [], []
 
     @staticmethod
@@ -193,15 +194,21 @@ class Life(World):
 
     async def spend(self):
         """Save for the cheapest visible item, confirm the quoted price, then wear it."""
-        from taiko_bot.makina import wardrobe
-        choose = getattr(wardrobe, 'affordable', None)
-        if choose is None:
-            return
+        from taiko_bot.makina import collection, collection_catalog, wardrobe_catalog
         with self.engine.ledger.snapshot() as conn:
-            item = choose(conn, self.fx.player, self.now)
+            sand = collection.available_sand(conn, self.fx.player)
+            goods = (*collection_catalog.BY_NUMBER.values(), *wardrobe_catalog.ITEMS)
+            open_goods = [g for g in goods if g.price and wardrobe_catalog.started(g, self.now)
+                          and not collection.owned(conn, self.fx.player, g)]
+        self.left = len(open_goods)
+        # Every fourth purchase waits for something dearer, like a player with a goal.
+        wish = sorted(open_goods, key=lambda g: (g.price, g.number))
+        wish = wish[len(wish) // 2 if self.bought % 4 == 3 else 0:]
+        item = wish[0].number if wish and wish[0].price <= sand else None
         if item:
-            for verb in ('兑换', '确认兑换', '装备'):
+            for verb in ('商品', '兑换', '装备'):
                 await self.say(f'makina {verb} {item}')
+            self.bought += 1
 
     async def week(self, index):
         monday = START + index*WEEK
@@ -246,7 +253,7 @@ class Life(World):
             one = lambda sql: (db.execute(sql).fetchone() or (0,))[0] or 0
             spent = one("SELECT SUM(price) FROM purchase")
             profile = db.execute('SELECT exp,sand,bond FROM profile').fetchone() or (0, 0, 0)
-            return dict(exp=profile[0], earned=profile[1], bond=profile[2], spent=spent, balance=profile[1] - spent,
+            return dict(unowned=self.left, exp=profile[0], earned=profile[1], bond=profile[2], spent=spent, balance=profile[1] - spent,
                         purchases=one('SELECT COUNT(*) FROM purchase'),
                         items=one('SELECT COUNT(*) FROM inventory_entitlement'),
                         memories=one('SELECT COUNT(*) FROM personal_memory'),
