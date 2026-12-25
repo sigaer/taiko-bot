@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from taiko_bot.practice_status import label as standing
 
 from .collection_projection import project_collection
-from . import companion_projection
+from . import companion_projection, features
 from .legacy_projection import project_legacy
 from taiko_bot import goal_levels
 from .adaptive import CONFIG
@@ -224,7 +224,10 @@ def project(command, data, catalog):
         raise TypeError('business notice must be a Notice DTO')
     focus, intensity = data.get('preferences', ('均衡', '均衡'))
     groups = {}
-    return ScreenDisplay(copy.PAGES.get(command.page_name, 'help'), command.page, command.number,
+    module = features.owner(command.page_name)
+    slug = features.slugs().get(command.page_name) or copy.PAGES.get(command.page_name, 'help')
+    feature = module.project(data['feature'], data, catalog) if module and 'feature' in data else None
+    return ScreenDisplay(slug, command.page, command.number,
         profile, week, tuple(_practice(row, catalog, groups.setdefault(row['spec']['chart'], row['id']), c['start']) for row in data['missions']),
         tuple(_reward(row, catalog) for row in data['rewards']),
         tuple(_history(row, catalog) for row in data['history']),
@@ -235,4 +238,5 @@ def project(command, data, catalog):
         project_collection(data, catalog), project_legacy(data),
         data.get('continuous', False), data.get('opportunities_used', 0), data.get('opportunities_limit', 12), data.get('practice_total', 0),
         _bonus(data), companion_projection.project(data.get('companion'), copy.PAGES.get(command.page_name),
-                                                   catalog, BADGES, DIRECTIONS))
+                                                   catalog, BADGES, DIRECTIONS), feature,
+        tuple((hint.text, hint.label, hint.command) for hint in data.get('hints', ())))

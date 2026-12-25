@@ -46,7 +46,7 @@ async def _worker(function, *args):
 def _prepare(engine, grant, command: Command, now, request_key=None):
     state = engine.execute(grant, command.verb, command.number, now=now,
                            validate=grant.verify, preference=command.preference, page=command.page, page_size=PAGE_SIZE,
-                           page_name=command.page_name, request_key=request_key)
+                           page_name=command.page_name, request_key=request_key, command=command)
     if state is None:
         return None
     with phase('makina.screen_dto'):

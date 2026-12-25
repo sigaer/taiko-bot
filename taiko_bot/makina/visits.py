@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from uuid import uuid4
 
+from . import features
 from .collection_catalog import BY_NUMBER
 from .evidence import source_time
 from .ledger import encode
@@ -83,7 +84,10 @@ def prepare(command, state, screen):
         if memory:
             subject = next(key for key, value in ENTRIES.items() if value[0] == memory.number)
     elif state.get('collection_outcome') == 'equipped':
-        subject = BY_NUMBER[command.number].id
+        subject = BY_NUMBER[command.number].id if command.number in BY_NUMBER else ''
+    module = features.owner(command.page_name)
+    if module and hasattr(module, 'subject'):
+        subject = module.subject(command, state)
     trace = state.get('visit_trace', {})
     basis = dict(trace.get('basis', {}))
     if command.page_name in ('共同经历', '适用目标'):

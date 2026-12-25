@@ -42,7 +42,10 @@ def render_text_image(reply, font_path):
 
     canvas = Canvas(Fonts(font_path), reply.player)
     layout = PAGES.get(reply.screen.page) if reply.screen is not None else None
-    if reply.screen is not None and reply.screen.continuous:
+    if reply.screen is not None and reply.screen.feature is not None:
+        from .. import features
+        layout = features.layouts().get(reply.screen.page)
+    if reply.screen is not None and reply.screen.continuous and reply.screen.feature is None:
         layout = continuous_journal.PAGES.get(reply.screen.page, layout)
     height = layout(canvas, reply.screen) if layout else layouts.generic(canvas, card)
     # Fail closed on exactly what was drawn, not only on the transcript.

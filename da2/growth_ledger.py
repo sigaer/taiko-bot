@@ -16,6 +16,8 @@ from .shards import _version
 
 # Dependency order. Never use source-controlled names to construct SQL.
 R2_TABLES = ('makina_goal_hint', 'makina_visit', 'makina_visit_event')
+R2B_TABLES = ('makina_setting', 'equipped_item', 'personal_memory', 'practice_checklist', 'makina_review')
+OPTIONAL_TABLES = (*R2_TABLES, *R2B_TABLES)
 TABLES = (
     'player', 'profile', 'cycle', 'mission', 'evidence_event', 'crown_milestone', 'reward',
     'activity', 'inventory_entitlement', 'practice_preferences', 'plan_generation',
@@ -25,7 +27,7 @@ TABLES = (
     'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action',
     'practice_delivery_sync', 'practice_target_exposure', 'practice_evidence_gap',
     'practice_first_grant', 'practice_pending_goal', 'practice_sync_cursor',
-    *R2_TABLES,
+    *OPTIONAL_TABLES,
 )
 KEY = 'makina/ledger'
 
@@ -55,7 +57,7 @@ def _backup(path):
         names = {name for name, in objects if not name.startswith('sqlite_')}
         # Older v1 backups have no visit history. Do not fabricate any or
         # change the table set (and therefore the hash) of a frozen source.
-        if names not in (set(TABLES), set(TABLES) - set(R2_TABLES)):
+        if names not in (set(TABLES), set(TABLES) - set(R2B_TABLES), set(TABLES) - set(OPTIONAL_TABLES)):
             raise ValueError('incomplete or unknown growth tables')
         mismatch = db.execute('''SELECT 1 FROM player p LEFT JOIN profile a USING(player)
                                  LEFT JOIN (SELECT player,sum(exp) exp,sum(sand) sand,sum(bond) bond
@@ -120,7 +122,7 @@ def _verified(cur, source):
                 yield name, ordinal, checksum, raw
     if fingerprint({'ledger_row': rows()}) != expected:
         raise ValueError('growth partition changed after verification')
-    for table in R2_TABLES:
+    for table in OPTIONAL_TABLES:
         if table not in manifest['columns'] and not data[table]:
             del data[table]
     return data, manifest

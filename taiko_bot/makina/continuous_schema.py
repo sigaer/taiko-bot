@@ -1,5 +1,7 @@
 """Additive continuous-goal tables: goals have no week; evidence and budgets are immutable."""
 
+from .r2_schema import migrate_r2
+
 DDL = (
     """CREATE TABLE continuous_adoption (
         player TEXT PRIMARY KEY REFERENCES player, adopted_at INTEGER NOT NULL)""",
@@ -69,6 +71,7 @@ def migrate_continuous(conn):
                  "next_grace INTEGER, delivery INTEGER NOT NULL, counts TEXT NOT NULL, retry_scope TEXT NOT NULL)")
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='makina_visit'").fetchone():
         _visits(conn)
+    migrate_r2(conn)
     for table in ('practice_event', 'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action',
                   'practice_delivery_sync', 'practice_target_exposure', 'makina_visit', 'makina_visit_event'):
         for operation in ('UPDATE', 'DELETE'):

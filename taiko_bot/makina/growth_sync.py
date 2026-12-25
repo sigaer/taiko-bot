@@ -4,7 +4,7 @@ import json
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.inputs import stamp
 from taiko_bot.runtime.request_timing import measured, phase
-from . import achievements, legacy, memories
+from . import achievements, features, legacy, memories
 from .continuous_settlement import settle
 from .continuous_targets import adopt
 from .ledger import encode, observe_player, publication
@@ -132,6 +132,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
                  (player, version(grant), week, now, grace, _delivery_id(conn, player), encode(counts), retry_scope))
     state = dict(settled=settled['confirmed'], legacy=legacy_state, achievement_counts=counts, unlocked=unlocked,
                  added=added, new_memories=new_memories)
+    features.settle(conn, grant, now, state)
     if feedback:
         state['credits'] = _new_credits(conn, player, paid, week)
         if settled['confirmed']:

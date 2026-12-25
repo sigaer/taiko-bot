@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.usefixtures('score_contracts'), pytest.mark.skipif(
 def test_snapshot_table_set_and_ack_high_water(db, tmp_path, monkeypatch, legacy):  # noqa: F811
     from da2.check_growth import check
     from da2.engine import Engine
-    from da2.growth_ledger import import_ledger, promote_ledger
+    from da2.growth_ledger import R2B_TABLES, import_ledger, promote_ledger
     from taiko_bot.makina import visits
 
     root = Path(__file__).resolve().parents[2]
@@ -44,6 +44,8 @@ def test_snapshot_table_set_and_ack_high_water(db, tmp_path, monkeypatch, legacy
         # Construct the pre-R2 table set without changing a single settlement row.
         with closing(sqlite3.connect(w.path)) as tx:
             tx.execute('PRAGMA foreign_keys = ON')
+            for table in R2B_TABLES:
+                tx.execute('DROP TABLE ' + table)
             tx.execute('DROP TABLE makina_visit_event')
             tx.commit()
         assert import_ledger(source(), w.path) == 'failed'
@@ -51,7 +53,7 @@ def test_snapshot_table_set_and_ack_high_water(db, tmp_path, monkeypatch, legacy
             tx.execute('DROP TABLE makina_visit')
             tx.execute('DROP TABLE makina_goal_hint')
             tx.commit()
-    with ledger.snapshot() as tx:
+    with closing(sqlite3.connect(w.path)) as tx:
         tables = {row[0] for row in tx.execute("SELECT name FROM sqlite_master WHERE type='table'")
                   if not row[0].startswith('sqlite_')}
         events = [] if legacy else [tuple(row) for row in tx.execute(

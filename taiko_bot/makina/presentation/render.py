@@ -109,6 +109,12 @@ def _render(screen):
 def render(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina renderer requires a ScreenDisplay DTO')
+    if screen.feature is not None:
+        from .. import features
+        module = next(m for m in features.modules() if screen.page in getattr(m, 'PAGES', {}).values())
+        reply = module.render(screen)
+        check_visible(reply.text, reply.controls)
+        return reply
     if screen.continuous:
         from .continuous import render as render_continuous
         return render_continuous(screen)

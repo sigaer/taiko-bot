@@ -100,17 +100,17 @@ def install(conn, domain, ddl):
             cur.execute(
                 f"INSERT INTO {domain}.schema_history(version,checksum) VALUES (%s,%s)", (version, digest)
             )
-            if domain == 'growth' and version == 6:
-                # This additive migration preserves every v5 runtime fact.
+            if domain == 'growth' and version >= 6:
+                # These additive migrations preserve every earlier runtime fact.
                 # Advance only the verified runtime contract in the same
                 # transaction, after the FK target exists. Never relabel imports.
-                cur.execute("""UPDATE growth.migration_run r SET schema_version=6
-                               WHERE r.schema_version=5 AND r.source_system='runtime'
+                cur.execute("""UPDATE growth.migration_run r SET schema_version=%s
+                               WHERE r.schema_version=%s AND r.source_system='runtime'
                                  AND r.source_snapshot=r.run_id::text AND r.mapping_version='business-1'
                                  AND EXISTS (SELECT FROM growth.partition p WHERE p.run_id=r.run_id
                                              AND p.partition_key='runtime' AND p.status='verified')
                                  AND NOT EXISTS (SELECT FROM growth.partition p WHERE p.run_id=r.run_id
-                                                 AND p.status<>'verified')""")
+                                                 AND p.status<>'verified')""", (version, version - 1))
 
 
 @contextmanager

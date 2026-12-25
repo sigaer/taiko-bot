@@ -7,7 +7,7 @@ from taiko_bot.portfolio.acceptance import digest
 
 from .db import transaction
 from .engine import fingerprint
-from .growth_ledger import KEY, TABLES, R2_TABLES
+from .growth_ledger import KEY, OPTIONAL_TABLES, TABLES
 
 
 class Mismatch(ValueError):
@@ -236,7 +236,7 @@ def check_ledger(conn, hidden, source, stats, errors, probes, deliveries):
         cur.execute("SELECT original_bytes FROM growth.ledger_row WHERE run_id=%s AND partition_key=%s "
                     "AND relation_name='manifest' AND ordinal=0", (source, KEY))
         columns = json.loads(bytes(cur.fetchone()[0]))['columns']
-        tables = tuple(name for name in TABLES if name not in R2_TABLES or name in columns)
+        tables = tuple(name for name in TABLES if name not in OPTIONAL_TABLES or name in columns)
     with Ledger(hidden/'growth.sqlite3').snapshot() as tx:
         receipt = tx.execute('SELECT source_run::text,partition_key,rows,projected_hash FROM ledger_source').fetchone()
         require(receipt and receipt[:2] == (source, KEY), 'ledger_source')

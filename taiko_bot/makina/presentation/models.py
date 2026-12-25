@@ -239,6 +239,9 @@ class ScreenDisplay:
     practice_total: int = 0
     bonus: BonusDisplay | None = None
     companion: CompanionDisplay | None = None
+    # One feature page's own frozen DTO, and up to two short next things on the home page.
+    feature: object | None = None
+    hints: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

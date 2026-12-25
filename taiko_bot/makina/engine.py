@@ -1,6 +1,6 @@
 """The sole Makina engine: continuous goals and independent weekly rewards."""
 from taiko_bot.runtime.request_timing import measured
-from . import collection, companion, growth_sync, memories, visits
+from . import collection, companion, features, growth_sync, memories, visits
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
 from .continuous_schema import migrate_continuous
@@ -53,7 +53,8 @@ class GrowthEngine:
             grant.verify()
 
     @measured("makina.page_model")
-    def _page(self, conn, grant, now, page, page_size, page_name, state, notice, outcome='', topic=None):
+    def _page(self, conn, grant, now, page, page_size, page_name, state, notice, outcome='', topic=None,
+              command=None):
         player = grant.player_id
         result = read_model(conn, player, week_start(now), now, notice, self.rules, page, page_size,
                             page_name=page_name, publication=grant.publication_id, grant=grant)
@@ -68,11 +69,17 @@ class GrowthEngine:
                       available_sand=collection.available_sand(conn, player, earned=result['profile']['sand']))
         if page_name in companion.PAGES:
             companion.attach(conn, grant, result, page_name, topic, now)
+        if page_name == '主页':
+            result['hints'] = features.hints(conn, grant, result, now)
+        module = features.owner(page_name)
+        if module and command:
+            result['feature'] = module.attach(conn, grant, result, command, now)
         return result
 
     def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8,
-                page_name=None, request_key=None):
-        if verb not in ('view', 'settle', 'focus', 'intensity', 'quote', 'purchase', 'equip', 'unequip'):
+                page_name=None, request_key=None, command=None):
+        if verb not in ('view', 'settle', 'focus', 'intensity', 'quote', 'purchase', 'equip', 'unequip') and not (
+                command and verb.startswith('r2.') and features.owner(page_name)):
             raise ValueError('未知养成操作')
         if type(now) is not int or not 1 <= page_size <= 100 or page < 1:
             raise ValueError('无效的时间或页码')
@@ -91,7 +98,8 @@ class GrowthEngine:
                 if ready and verb == 'view' and ((browse and current['week'] == week)
                                        or not growth_sync.due(conn, grant, current, now, week)):
                     state = growth_sync.cached(conn, player, current, page_name)
-                    result = self._page(conn, grant, now, page, page_size, page_name, state, Notice(), topic=preference)
+                    result = self._page(conn, grant, now, page, page_size, page_name, state, Notice(), topic=preference,
+                                        command=command)
                     validate()
                     return result
                 if current['version'] != growth_sync.version(grant) or current['retry_scope']:
@@ -112,7 +120,10 @@ class GrowthEngine:
             if verb in ('focus', 'intensity'):
                 set_preference(conn, player, week, verb, preference, now)
             previously_worn = memories.remember_equipped(conn, player) if verb in ('equip', 'unequip') else False
-            outcome = collection.act(conn, player, verb, mission_id, now)
+            if verb.startswith('r2.'):
+                outcome = features.owner(page_name).act(conn, grant, command, now)
+            else:
+                outcome = collection.act(conn, player, verb, mission_id, now)
             if outcome == 'purchased':
                 state['new_memories'].extend(memories.reconcile(conn, player, state['achievement_counts'], self.rules))
             if previously_worn or (outcome == 'equipped' and memories.remember_equipped(conn, player, now)):
@@ -121,5 +132,5 @@ class GrowthEngine:
         # Page assembly no longer holds the write reservation. Read all page
         # fields from one committed snapshot, including concurrent equipment.
         with self.ledger.snapshot() as conn:
-            result = self._page(conn, grant, now, page, page_size, page_name, state, notice, outcome, preference)
+            result = self._page(conn, grant, now, page, page_size, page_name, state, notice, outcome, preference, command)
         return result
