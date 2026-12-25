@@ -15,6 +15,8 @@ Center 的 MY MAKINA 提供双轨成长：`makina 履历` 查看已核实的成�
 已有收藏不发放经验、羁绊、星砂或周成长。口径和阈值见 [R1.3 校准说明](docs/makina/r1.3-calibration.md)。
 后续的角色互动、共同回忆与成长规划见 [MY MAKINA 长期策划草案](docs/makina/long-term-design.md)。
 
+**MY MAKINA 第一轮候选**　[开发交接与独立复现](docs/makina/r2-handoff.md) · [Owner Review 验收单](reports/makina/r2-owner-review.md) · [38 组图文](reports/makina/r2-review/README.md) · [测试及性能对照](reports/makina/r2-round1.md)
+
 ## 1. 准备
 
 - Python **3.11**、Git，Windows / Linux / macOS 均可。
