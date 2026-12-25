@@ -83,7 +83,8 @@ def _choice_moments(state, choices, history, now, rows, catalog):
     week = state['cycle']['start']
     bonus = state.get('goal_bonus')
     bond = state['profile']['bond_level']
-    if history.bond is not None and bond > history.bond:
+    # A stage reached only through lower thresholds is explained on the bond page, not celebrated as practice.
+    if history.bond is not None and bond > history.bond and bond != state['profile'].get('bond_adjusted'):
         yield Moment(95, 'bond', dict(level=bond), (f'bond/{bond}',))
     if history.first:
         start, today = (datetime.fromtimestamp(t, SHANGHAI).date() for t in (history.first, now))

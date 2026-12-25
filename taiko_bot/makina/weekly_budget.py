@@ -1,6 +1,8 @@
 """Immutable per-chart/week opportunities; reward tiers have a fixed denominator."""
+from dataclasses import dataclass
 import json
 
+from . import bond_catalog
 from .reward_policy import RewardPolicy
 from .ledger import credit, encode, publication
 from .reward_weeks import WEEK
@@ -20,7 +22,7 @@ def ensure_week(conn, grant, week, now, rules, policy):
     else:
         conn.execute('INSERT INTO cycle(player,week,end_at,grace_end,frozen_publication,rules,starting_crowns,original_cap) '
                      'VALUES(?,?,?,?,?,?,?,?)', (player, week, week+WEEK, week+WEEK+rules['cycle']['grace_hours']*3600,
-                     encode(publication(grant)), encode(rules), '{}', 100))
+                     encode(publication(grant)), encode(bond_catalog.frozen(rules, week)), '{}', 100))
     prior = {}
     for spec, reward_id in conn.execute('SELECT m.spec,r.id FROM reward r JOIN mission m ON '
             '(m.player,m.week,m.id)=(r.player,r.week,r.mission_id) WHERE r.player=? AND r.week=? ORDER BY r.id',
@@ -72,11 +74,103 @@ def spend(conn, grant, event, now, rules, policy, behaviors):
     return dict(week=week, chart=chart, credited=slot is not None, growth=growth)
 
 
+@dataclass(frozen=True, slots=True)
+class BondWeek:
+    """Verified facts of one account-week. credited is what the weekly slots recorded when they were filled."""
+    charts: int
+    credited: frozenset
+    directions: frozenset = frozenset()
+    long: bool = False
+
+    def by_kinds(self, rules):
+        values = rules['bond_by_behavior_count']
+        return values[min(len(self.credited), len(values)-1)]
+
+    def by_charts(self, rule):
+        varied = len(self.directions) >= rule['directions'] or self.long
+        return sum(self.charts >= n for n in rule['charts']) + int(varied) if self.charts else 0
+
+    def value(self, rules):
+        """The week's bond under its own frozen rules. The newer rule can add to the older one, never take away."""
+        old, rule = self.by_kinds(rules), rules.get('weekly_bond')
+        return min(rule['cap'], max(old, self.by_charts(rule))) if rule else old
+
+
+def bond_week(conn, player, week, rules, *, settle=False):
+    args = (player, week)
+    credited = set()
+    for row in conn.execute('SELECT behaviors FROM weekly_reward_opportunity WHERE player=? AND week=? AND slot IS NOT NULL',
+                            args):
+        credited.update(json.loads(row[0]))
+    if settle and not rules.get('weekly_bond'):
+        return BondWeek(0, frozenset(credited))
+    # A later PB or crown on a chart that already used its slot is still a practice direction.
+    allowed = rules['categories'].keys() - {'commission'}
+    charts, directions, goals = set(), set(), set()
+    for chart, kind, raw, target in conn.execute(
+            'SELECT chart,kind,spec,target_id FROM practice_event WHERE player=? AND reward_week=? '
+            "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown')", args):
+        if kind == 'play':
+            charts.add(chart)
+        elif kind == 'goal':
+            goals.add((chart, target))
+        spec = json.loads(raw)
+        directions.add((chart, spec.get('behavior_category', spec['category'])))
+    directions = frozenset(kind for chart, kind in directions if chart in charts and kind in allowed)
+    facts = BondWeek(len(charts), frozenset(credited), directions)
+    # Rechecking 30 days of evidence is only worth it while it can still add the point.
+    goals = {target for chart, target in goals if chart in charts}
+    if goals and not (settle and facts.value(rules) == _best(facts, rules)):
+        from .shared_experience import long_challenges
+        facts = BondWeek(len(charts), facts.credited, directions,
+                         not goals.isdisjoint(long_challenges(conn, player, week)))
+    return facts
+
+
+def ways(facts, rules, slots_left):
+    """The shortest routes to one more point: (more charts, more directions, more directions on new charts)."""
+    rule, want = rules.get('weekly_bond'), facts.value(rules) + 1
+    kinds = next((n for n, value in enumerate(rules['bond_by_behavior_count']) if value >= want), None)
+    fresh = kinds - len(facts.credited) if kinds is not None and slots_left else None
+    if not rule:
+        return None, None, fresh
+    if want > rule['cap']:
+        return None, None, None
+    reached = sum(facts.charts >= n for n in rule['charts'])
+    varied = len(facts.directions) >= rule['directions'] or facts.long
+    step = want - int(varied)
+    charts = rule['charts'][step-1] - facts.charts if 1 <= step <= len(rule['charts']) else None
+    directions = rule['directions'] - len(facts.directions) if facts.charts and not varied and reached + 1 >= want else None
+    return charts, directions, fresh if charts is None and directions is None else None
+
+
+def _best(facts, rules):
+    return BondWeek(facts.charts, facts.credited, facts.directions, True).value(rules)
+
+
+def _award_bond(conn, player, cycle, rules, credited, now):
+    week, rule = cycle['week'], rules.get('weekly_bond')
+    facts = bond_week(conn, player, week, rules, settle=True)
+    bond = facts.value(rules)
+    paid = conn.execute('SELECT COALESCE(SUM(bond),0) FROM reward WHERE player=? AND week=?', (player, week)).fetchone()[0]
+    if bond <= paid:
+        return
+    reason, reference = '按已获名额的可信行为类别补记羁绊', dict(week=week)
+    if rule:
+        credited = dict(version=rule['version'], normalization_version='weekly-bond/1')
+        reason = '按本周的不同谱面和练习方向记入羁绊'
+        reference.update(charts=facts.charts, credited=len(facts.credited), directions=len(facts.directions),
+                         long=facts.long)
+    credit(conn, player, cycle, credited, 'CompensationBond', f'continuous/bond/{bond}', now, reason,
+           encode(reference), bond=bond-paid)
+
+
 def award_weeks(conn, grant, now, rules, *, changed=(), since=None):
     player = grant.player_id
     due = conn.execute("SELECT b.* FROM weekly_reward_budget b JOIN cycle c USING(player,week) WHERE b.player=? "
                        "AND (? IS NULL OR b.week IN (SELECT value FROM json_each(?)) OR c.grace_end>? AND c.grace_end<=?) "
                        "ORDER BY b.week", (player, since, encode(sorted(changed)), since, now))
+    settled = set()
     for budget in due.fetchall():
         week = budget['week']
         # Adoption and a profile query cannot revalue old payouts. A newly verified
@@ -102,14 +196,14 @@ def award_weeks(conn, grant, now, rules, *, changed=(), since=None):
                    encode(dict(week=week, used=used, opportunities=policy.opportunities)), tier=tier,
                    exp=min(award['exp'], max(0, policy.exp_cap-amounts[0])),
                    sand=min(award['sand'], max(0, policy.sand_cap-amounts[1])))
-        if now < cycle['grace_end']:
-            continue
-        kinds = set()
-        for row in conn.execute('SELECT behaviors FROM weekly_reward_opportunity WHERE player=? AND week=? AND slot IS NOT NULL',
-                                (player, week)):
-            kinds.update(json.loads(row[0]))
-        bond = frozen_rules['bond_by_behavior_count'][min(len(kinds), len(frozen_rules['bond_by_behavior_count'])-1)]
-        paid = conn.execute('SELECT COALESCE(SUM(bond),0) FROM reward WHERE player=? AND week=?', (player, week)).fetchone()[0]
-        if bond > paid:
-            credit(conn, player, cycle, credited, 'CompensationBond', f'continuous/bond/{bond}', now,
-                   '按已获名额的可信行为类别补记羁绊', encode(dict(week=week)), bond=bond-paid)
+        if now >= cycle['grace_end']:
+            _award_bond(conn, player, cycle, frozen_rules, credited, now)
+            settled.add(week)
+    # A late PB, crown or thirteenth chart adds no slot, but it can complete a closed week's bond.
+    touched = conn.execute('SELECT DISTINCT reward_week FROM practice_event WHERE player=? AND observed_at=? '
+                           'AND reward_week IS NOT NULL', (player, now)).fetchall()
+    for week in sorted({row[0] for row in touched} - settled):
+        cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
+        rules_then = json.loads(cycle['rules']) if cycle and now >= cycle['grace_end'] else {}
+        if rules_then.get('weekly_bond'):
+            _award_bond(conn, player, cycle, rules_then, None, now)

@@ -367,14 +367,16 @@ class Derivation(Keepsakes):
     def test_the_voice_line_is_chosen_once_and_missing_scenes_fall_back(self):
         lines = tuple(voice.Line(f't.memory.{key}', 'memory_card', text, need) for key, text, need in (
             ('days', '隔了 {days} 天呢。', ('days',)), ('any', '收好啦。', ())))
-        with patch.object(voice, 'BOOK', (*voice.BOOK, *lines)), patch.dict(voice.INDEX, {l.id: l for l in lines}):
+        others = tuple(line for line in voice.BOOK if line.scene != 'memory_card')
+        with patch.object(voice, 'BOOK', (*others, *lines)), patch.dict(voice.INDEX, {l.id: l for l in lines}):
             self.world()
             self.play(945000)
             text = self.reply('makina 回忆卡 1').text
             self.assertIn('收好啦。', text)
             self.w.now += 3 * DAY
             self.assertEqual(self.reply('makina 回忆卡 1').text, text)
-        self.assertIn(keepsakes.LINES['first'], self.reply('makina 回忆卡 1').text)
+        with patch.object(voice, 'BOOK', others):
+            self.assertIn(keepsakes.LINES['first'], self.reply('makina 回忆卡 1').text)
 
     def test_a_chart_off_the_shelf_loses_its_name_not_its_card(self):
         self.world()

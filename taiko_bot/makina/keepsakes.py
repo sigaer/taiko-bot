@@ -846,7 +846,7 @@ def hints(conn, grant, state, now):
 
 def subject(command, state):
     if command.page_name in ('回忆卡', '收藏回忆', '取消收藏'):
-        return f'memory/{command.number}'
+        return f'memory/{command.number}' if (state.get('feature') or {}).get('memory') else ''
     return command.preference or '' if command.page_name in ('个人回忆', '分享') else ''
 
 
