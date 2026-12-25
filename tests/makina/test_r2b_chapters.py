@@ -33,6 +33,12 @@ def stamp(text):
 
 class Year(Room):
     """The same isolated room, played on given Shanghai dates."""
+    def named(self, name):
+        original = self.fx.publish
+        self.fx.publish = lambda payload, *args, **kw: original(
+            dict(payload, profile=dict(mydon_name=name)), *args, **kw)
+        self.publish(self.now - 5)
+
     def on(self, when, song, score=None, *, synced=None, plays=1, **changes):
         at = stamp(when)
         self.now = stamp(synced) if synced else at + 600
@@ -79,6 +85,7 @@ class Base(unittest.TestCase):
         reply = w if isinstance(w, RenderedReply) else w.ask(text)
         with patch.object(Canvas, 'render', capture):
             save(reply, directory, slug)
+        self.drawn = ''.join(captured[0].strings)
         check_visible(reply.text, reply.controls)
         with Image.open(directory / (slug + '.png')) as image:
             self.assertEqual(image.width, WIDTH)
@@ -269,11 +276,12 @@ class Lifecycle(Base):
 
     def test_few_records(self):
         w = self.room()
-        w.fx.publish(dict(w.fx.current, profile=dict(mydon_name='名字特别长的合成鼓手一号')))
+        w.named('名字特别长的合成鼓手一号')
         w.on('2027-02-03 19:00', 2, 823400)
         w.on('2027-02-03 19:20', 10, 900000)
         w.ask('makina', '2027-03-30 10:00')
         chapter = self.sample('12-chapter-few', w, 'makina 季度 1')
+        self.assertIn('名字特别长', self.drawn)
         self.assertIn('短短几拍', chapter.text)
         self.assertNotIn('常客', chapter.text)
         w.ask('makina', '2027-12-23 10:00')
@@ -358,7 +366,7 @@ class Lifecycle(Base):
 
     def test_share_cards_carry_no_identity(self):
         w = self.room()
-        w.fx.publish(dict(w.fx.current, profile=dict(mydon_name='秘密鼓手')))
+        w.named('秘密鼓手')
         w.on('2027-02-03 19:00', 2, 905000)
         w.on('2027-02-10 19:00', 10, 941000)
         w.on('2027-02-17 19:00', 8, 930000, full_combo_cnt=1, crown='gold', best_score_rank=7)
@@ -372,8 +380,13 @@ class Lifecycle(Base):
             for secret in ('秘密鼓手', w.fx.player, w.fx.actor, 'publication', 'song:'):
                 self.assertNotIn(secret, repr(card))
             page = 'anniversary' if kind == '周年' else 'season'
-            screen = w.ask('makina 季度').screen
-            self.sample(slug, pages.render(replace(screen, page=page, feature=card)), '')
+            own = w.ask('makina 季度 1')
+            self.assertEqual(own.player, '秘密鼓手')
+            screen = own.screen
+            reply = replace(pages.render(replace(screen, page=page, feature=card)), player=own.player)
+            self.sample(slug, reply, '')
+            self.assertNotIn('秘密鼓手', self.drawn)
+            self.assertNotIn('秘密鼓手', reply.text)
         self.assertIsNone(self.share(w, '季度', 99))
         self.assertIsNone(self.share(w, '回忆', 1))
 
