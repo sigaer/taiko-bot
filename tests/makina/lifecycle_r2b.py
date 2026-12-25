@@ -81,6 +81,9 @@ class Life(World):
             self.rows.append(dict(song_no=i, level=4, high_score=best, stage_cnt=8 if played else 0, clear_cnt=int(played),
                                   best_score_rank=self.rank(best), full_combo_cnt=0, dondaful_combo_cnt=0,
                                   crown='silver' if played else 'none', update_datetime=iso(self.now - 40*DAY)))
+        if habit.name == '长期卡关':
+            # Always a little better, never past the next threshold.
+            self.ceiling = {r['song_no']: (r['high_score'] // 10000 + 1)*10000 - 500 for r in self.rows}
         self.publish(self.now - 60)
         self.commands, self.reactions, self.next_steps, self.elapsed = Counter(), [], [], []
 
@@ -141,6 +144,8 @@ class Life(World):
         best, top = row['high_score'], self.ceiling[song]
         score = best + (top - best) * self.random.uniform(.2, 1.6) * self.habit.learn if best else top * .86
         score = min(1000000, max(best, round(score + self.random.gauss(0, 1500))) // 10 * 10)
+        if self.habit.name == '长期卡关':
+            score = min(score, top)
         combo = self.random.random() < max(0, (score - 850000) / 900000)
         row.update(stage_cnt=row['stage_cnt'] + 1, high_score=score, best_score_rank=self.rank(score),
                    clear_cnt=row['clear_cnt'] + int(score > 600000), full_combo_cnt=row['full_combo_cnt'] + int(combo),
