@@ -9,8 +9,11 @@ def records(conn, player):
     if not ready(conn, 'practice_event'):
         return
     plays = {}
-    # Gold is a grade of a goal already recorded, not another practice.
-    for row in conn.execute("SELECT * FROM practice_event WHERE player=? AND kind<>'gold' ORDER BY id", (player,)):
+    # Gold is a grade of a goal already recorded, not another practice. A settlement replays every
+    # fact, and only a new crown has something to read from the large evidence document.
+    for row in conn.execute("SELECT id,kind,chart,publication,spec,grade,occurred_at,interval_start,interval_end,reward_week,"
+                            "CASE WHEN detail LIKE ? THEN detail END AS detail "
+                            "FROM practice_event WHERE player=? AND kind<>'gold' ORDER BY id", ('%"crowns"%', player)):
         spec = json.loads(row['spec'])
         behavior = spec.get('behavior_category', spec['category'])
         group = row['chart'], row['publication']
@@ -18,7 +21,7 @@ def records(conn, player):
             plays[group] = behavior
         elif behavior in ('replay', 'discovery') and plays.get(group) == behavior:
             continue  # one fact, not an extra completion for a duplicate goal
-        detail = json.loads(row['detail'])
+        crowns = json.loads(row['detail']).get('crowns', ()) if row['detail'] else ()
         commission_key = None
         if row['kind'] == 'goal' and behavior in ('score_growth', 'specialist', 'crown'):
             action = spec.get('action') or {}
@@ -29,5 +32,5 @@ def records(conn, player):
                    interval_start=row['interval_start'], interval_end=row['interval_end'],
                    baseline=None, observation=None, continuous=True,
                    reference='continuous/'+digest(group), commission_key=commission_key,
-                   crown_stages=detail.get('crowns', ()),
-                   crowns=['fc' if stage == 2 else 'df' for stage in detail.get('crowns', ()) if stage in (2, 3)])
+                   crown_stages=crowns,
+                   crowns=['fc' if stage == 2 else 'df' for stage in crowns if stage in (2, 3)])

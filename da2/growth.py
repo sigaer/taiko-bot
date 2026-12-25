@@ -15,19 +15,27 @@ from .db import transaction
 from .runtime import dedicated, reading, run_id, session
 
 
+_NUMERIC = 1700  # pg_type.oid. Sums of integers arrive as Decimal, nothing else does.
+
+
 class Row(tuple):
     """Business callers use both positional unpacking and dict(row)."""
 
-    def __new__(cls, fields, values):
+    def __new__(cls, fields, values, places=None):
         row = super().__new__(cls, values)
         row.fields = fields
+        row.places = places or _places(fields)
         return row
 
     def keys(self):
         return self.fields
 
     def __getitem__(self, key):
-        return super().__getitem__(self.fields.index(key) if isinstance(key, str) else key)
+        return super().__getitem__(self.places[key] if isinstance(key, str) else key)
+
+
+def _places(fields):
+    return {name: i for i, name in reversed(tuple(enumerate(fields)))}  # The first of two equal names.
 
 
 class Result:
@@ -43,9 +51,12 @@ class Result:
             columns = [(i, c.name) for i, c in enumerate(cursor.description)
                        if c.name not in ('run_id', 'scope_key', 'rowid')]
             fields = tuple(name for _, name in columns)
+            places = _places(fields)
+            keep = [i for i, _ in columns]
+            exact = any(cursor.description[i].type_code == _NUMERIC for i in keep)
             # Nested reads must not invalidate an outer iteration.
-            self.rows = (Row(fields, tuple(int(r[i]) if isinstance(r[i], Decimal) else r[i]
-                                           for i, _ in columns)) for r in cursor.fetchall())
+            self.rows = (Row(fields, [int(r[i]) if exact and isinstance(r[i], Decimal) else r[i] for i in keep], places)
+                         for r in cursor.fetchall())
 
     def fetchone(self):
         return next(self.rows, None)

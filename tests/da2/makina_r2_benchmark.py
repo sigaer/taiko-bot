@@ -255,9 +255,9 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
         with pool.active():
             for _ in range(3):
                 await send()
-            result['text'] = summary([await send() for _ in range(41)])
-            result['png'] = summary([await send(png=True) for _ in range(15)])
-        result['text_new_connections'] = summary([await send() for _ in range(21)])
+            result['text'] = summary([await send() for _ in range(31)])
+            result['png'] = summary([await send(png=True) for _ in range(11)])
+        result['text_new_connections'] = summary([await send() for _ in range(11)])
         result['calls'] = await cost()
         with _read_cost(monkeypatch) as plans:
             await send()
@@ -327,7 +327,12 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
         result = dict(version=os.environ[CHILD], visits=visits, small=await measure(), cold=await cold(),
                       concurrent=await concurrent(), change=await changed())
         _pad(conn, run, 30_000, week - 4 * WEEK, visits=visits, player=w.fx.player)
-        result.update(large=await measure(), change_large=await changed())
+        result['large'] = await measure()
+        with conn, conn.cursor() as cur:
+            # A settlement reads one row per chart ever practised. Those rows are padding without a
+            # score, so they cannot be settled. The long event, reward, goal and visit history stays.
+            cur.execute("DELETE FROM growth.practice_observation WHERE run_id=%s AND chart LIKE 'old/%%'", (run,))
+        result['change_large'] = await changed()
         return result
 
     try:

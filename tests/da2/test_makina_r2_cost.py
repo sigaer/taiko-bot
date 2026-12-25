@@ -9,6 +9,9 @@ from test_growth_postgres import db, world  # noqa: F401 - isolated runtime fixt
 pytestmark = [pytest.mark.usefixtures('score_contracts'), pytest.mark.skipif(
     not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')]
 
+# What a later settlement needs to replay an old attendance fact.
+SPEC = '{"behavior_category":"replay","category":"replay","chart":"song:2:course:4"}'
+
 
 def _analyze(conn, *, visits=True):
     # The small database may also contain prior test runs. Give each
@@ -37,7 +40,7 @@ def _pad(conn, run, n, old_week, *, visits=True, player='10001'):
                        FROM actor,numbers""", (old_week, old_week))
         cur.execute("""INSERT INTO practice_event(id,player,chart,kind,event_key,publication,grade,occurred_at,
                        reward_week,spec,detail,observed_at) SELECT -n,player,'song:2:course:4','play','qa/'||n,
-                       'old/'||n,'A',%s,%s,'{}','{}',%s FROM actor,numbers""", (old_week, old_week, old_week))
+                       'old/'||n,'A',%s,%s,%s,'{}',%s FROM actor,numbers""", (old_week, old_week, SPEC, old_week))
         cur.execute("""INSERT INTO practice_target(id,player,goal_key,spec,status,created_at)
                        SELECT -n,player,'qa/'||n,'{}','invalid',%s FROM actor,numbers""", (old_week,))
         if visits:
