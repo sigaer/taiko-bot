@@ -103,6 +103,15 @@ def write_proofs(root, player, manifest, rows, proofs):
         Path(temp).unlink(missing_ok=True)
 
 
+def _renamed(player, saved, header):
+    """PostgreSQL only: the same commit can be named by more than one verified digest."""
+    if ('TAIKO_DA2_RUN_ID' not in os.environ or not isinstance(saved, dict)
+            or dict(saved, object=header['object']) != header):
+        return False
+    from da2.growth import same_score_object
+    return same_score_object(player, header['commit'], saved['object'], header['object'])
+
+
 def read_proofs(root, player, manifest, current, raw_chart_ids):
     meta = current.get('_meta') or {}
     if (meta.get('source') != 'hiroba' or str(meta.get('source_account', '')) != player
@@ -128,7 +137,9 @@ def read_proofs(root, player, manifest, current, raw_chart_ids):
             if len(data) > _MAX_BYTES:
                 return {}
             saved = json.loads(data)
-        if saved['header'] != header or not isinstance(saved['charts'], dict):
+        if saved['header'] != header and not _renamed(player, saved['header'], header):
+            return {}
+        if not isinstance(saved['charts'], dict):
             return {}
         result = {}
         for row in current['songs']:

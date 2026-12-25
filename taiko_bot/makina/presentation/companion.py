@@ -14,7 +14,7 @@ SETTLE = ('查看练习进度', 'makina 结算')
 CHAT_CHOICES = (('选首热身', 'makina 聊聊 热身'), ('聊聊回忆', 'makina 聊聊 回忆'),
                 ('歇一会儿', 'makina 聊聊 休息'))
 HOME_LINKS = (('下次清单', 'makina 清单'), CHAT, ('周信', 'makina 回信'), ('个人回忆', 'makina 个人回忆'),
-              ('羁绊', 'makina 羁绊'), ('商店', 'makina 商店'), ('衣橱', 'makina 衣橱'), WEEK, ('更多', 'makina 更多'))
+              ('羁绊', 'makina 羁绊'), ('商店', 'makina 商店'), ('练习偏好', 'makina 偏好'), WEEK, ('更多', 'makina 更多'))
 MORE = '发「makina 更多」看全部玩法'
 
 

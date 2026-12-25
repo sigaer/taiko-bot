@@ -1,6 +1,6 @@
 """The sole Makina engine: continuous goals and independent weekly rewards."""
 from taiko_bot.runtime.request_timing import measured
-from . import collection, companion, features, growth_sync, memories, visits
+from . import collection, companion, features, growth_sync, memories, visits, wardrobe
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
 from .continuous_schema import migrate_continuous
@@ -65,7 +65,7 @@ class GrowthEngine:
                                 'AND settled_publication=?', (player, grant.publication_id))
         result.update(state, settled_charts=sorted(row[0] for row in paid), inherited=[],
                       memories=memories.album(conn, player), inventory=inventory, equipped=equipped,
-                      collection_outcome=outcome,
+                      collection_outcome=outcome, theme=wardrobe.equipped(conn, player),
                       available_sand=collection.available_sand(conn, player, earned=result['profile']['sand']))
         if page_name in companion.PAGES:
             companion.attach(conn, grant, result, page_name, topic, now)
@@ -122,6 +122,8 @@ class GrowthEngine:
             previously_worn = memories.remember_equipped(conn, player) if verb in ('equip', 'unequip') else False
             if verb.startswith('r2.'):
                 outcome = features.owner(page_name).act(conn, grant, command, now)
+                # A letter just opened or a list just finished may open an album page of its own.
+                state['new_memories'].extend(memories.nodes(conn, player, state['achievement_counts'], now, self.rules))
             else:
                 outcome = collection.act(conn, player, verb, mission_id, now)
             if outcome == 'purchased':

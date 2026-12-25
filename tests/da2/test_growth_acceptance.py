@@ -43,6 +43,11 @@ def test_promoted_run_aggregate_checks_and_disposable_replays(db, tmp_path, monk
         source.collect()
         evidence = source.base / 'practice-evidence.sqlite3'
     assert execute(w)['settled'] > 0
+    if not spare:
+        # 35 star sand buys the 30-sand title added in 0.48.22. Spend it through
+        # the real purchase, so nothing on sale is affordable any more.
+        assert execute(w, verb='quote', mission_id=23)['collection_outcome'] == 'confirm'
+        assert execute(w, verb='purchase', mission_id=23)['collection_outcome'] == 'purchased'
     conn, target = db
     inputs = {'portfolio': w.fx.store.path, 'practice': evidence}
     runs = {}

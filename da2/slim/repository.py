@@ -434,6 +434,21 @@ def _current_digest(cursor, source_id):
     return sha256(canonical_bytes(document)).hexdigest()
 
 
+def names_object(cursor, source_id, commit_id, digest):
+    """Whether DIGEST is a recorded name of this exact publication's score object."""
+    cursor.execute(
+        """SELECT 1 FROM (SELECT payload->'origin' AS o FROM da2_slim.score_snapshot
+                          WHERE source_id=%s OFFSET 0) entry
+           WHERE o->>'logical_name'='current' AND (
+                 o->>'commit_id'=%s AND %s IN (o->>'content_sha256',o->>'source_digest')
+              OR o->>'parent'=%s AND o->>'parent_object'=%s) LIMIT 1""",
+        (source_id, commit_id, digest, commit_id, digest))
+    if cursor.fetchone():
+        return True
+    current = current_source(cursor, source_id)
+    return bool(current and current.commit_id == commit_id and _current_digest(cursor, source_id) == digest)
+
+
 _STORED_OBJECT = """SELECT {} FROM da2_slim.score_snapshot
        WHERE source_id=%s AND payload->'origin'->>'content_sha256'=%s LIMIT 1"""
 
@@ -538,7 +553,7 @@ def write_publication(
     cursor, source_id, *, commit_id, sequence, parent=None, request_hash=None,
     current=UNCHANGED, history=None, active_history=None, current_snapshot_key=None,
     history_times=None, current_times=None, dependency_hash=None,
-    writer_source=None, source_account=None, expected_base=None,
+    writer_source=None, source_account=None, expected_base=None, submitted=None, parent_object=None,
 ):
     """Persist one current-state change and/or history observations.
 
@@ -655,6 +670,13 @@ def write_publication(
                 "unmapped": unmapped[:50] if unmapped else [],
                 "anomalies": anomalies[:50] if anomalies else [],
             }
+            # The live manifest names a document rebuilt from the chart rows and a
+            # superseded receipt names the stored one, so one commit has several
+            # digests. Keep the two that cannot be recomputed later.
+            if submitted:
+                origin["source_digest"], origin["source_bytes"] = submitted["sha256"], submitted["bytes"]
+            if parent_object:
+                origin["parent_object"] = parent_object
             if dependency_hash:
                 origin["dependency_hash"] = dependency_hash
             observed = origin.get("observed_at")

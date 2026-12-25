@@ -19,7 +19,7 @@
 - 规则 JSON 在 PostgreSQL 中是不可变快照。新增数值写成带生效周的 Python 表，已发布的表不再修改。
 - 奖励只走 `ledger.credit`。物品只走 `inventory_entitlement`，来源为 `purchase/…`、`achievement/…`、`level/N`、`bond/N` 或 `event/…`。
 - 新表见 [r2_schema.py](../../taiko_bot/makina/r2_schema.py) 与 [growth_007.sql](../../da2/sql/growth_007.sql)，两边保持一致。SQL 仅使用两种数据库均支持的写法，`ON CONFLICT(player,…)` 由适配层补上运行编号。
-- `makina_setting` 的键：`nickname`、`collection_goal`、`share`、`theme.*`。`equipped_item.slot`：`palette`、`background`、`frame`、`expression`、`outfit`。称号仍用 `equipped_title`。
+- `makina_setting` 的键：`nickname`、`collection_goal`、`share`、`theme.*`、`bond.adjusted`、`habits`、`memories.progress`。`equipped_item.slot`：`palette`、`background`、`frame`、`expression`、`outfit`。称号仍用 `equipped_title`。
 - 个人回忆的 `memory_key` 由原目标或事件标识构成。补证更新同一行并递增 `revision`。`number` 是玩家看到的稳定编号。
 - 周、月、季、年回顾共用 `makina_review`，每个周期一行，`basis` 是所依据事实的摘要，变化时更新 `payload` 与 `revision`。
 

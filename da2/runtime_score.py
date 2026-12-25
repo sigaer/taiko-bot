@@ -345,6 +345,7 @@ class PostgresScoreRepository:
             current_snapshot_key=f"runtime:{commit_id}:current" if current is not slim.UNCHANGED else None,
             history_times=history_times, current_times=current_times,
             dependency_hash=manifest.get("dependencyHash"),
+            submitted=changes.get("current"), parent_object=previous_files.get("current", {}).get("sha256"),
             writer_source=writer, source_account=account,
             expected_base=(previous or {}).get("lastSnapshotKey"),
         )

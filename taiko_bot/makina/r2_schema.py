@@ -29,7 +29,19 @@ DDL = (
 )
 
 
+# One row per event being celebrated. The key makes the claim exclusive across processes.
+DELIVERY_DDL = """CREATE TABLE IF NOT EXISTS makina_send_intent (
+    player TEXT NOT NULL REFERENCES player, event_key TEXT NOT NULL, attempt TEXT NOT NULL,
+    claimed_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'sending' CHECK(state IN ('sending','unknown')),
+    PRIMARY KEY(player,event_key))"""
+
+
+def migrate_delivery(conn):
+    conn.execute(DELIVERY_DDL)
+
+
 def migrate_r2(conn):
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='makina_review' AND type='table'").fetchone():
         for statement in DDL:
             conn.execute(statement)
+    migrate_delivery(conn)

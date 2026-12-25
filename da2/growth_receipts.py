@@ -22,6 +22,7 @@ from .engine import fingerprint
 from .growth import portfolio, save_cards, write_proof
 from .relations import unique
 from .runtime import run_id
+from .slim.repository import names_object
 
 
 _SOURCES = {
@@ -172,7 +173,7 @@ def promote_hiroba(conn, source_run, store, commit):
             manifest = store.repository.receipt(commit)
             reference = manifest['files'].get('current')
             if ('dependencyHash' in manifest or not reference
-                    or reference['sha256'] != saved['header']['object']
+                    or not names_object(store.repository.cursor, player, commit, saved['header']['object'])
                     or manifest['sequence'] != saved['header']['sequence']):
                 raise ValueError('Hiroba receipt differs from historical publication')
             current = json.loads(store.read_object(reference), object_pairs_hook=unique)
