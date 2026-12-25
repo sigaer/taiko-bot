@@ -204,6 +204,8 @@ class Lifecycle(Base):
         self.assertNotIn('分享', ''.join(label for label, _ in running.controls))
         before = self.sample('04-before-anniversary', w, 'makina 周年')
         self.assertIn('2027.12.22', before.text)
+        soon = w.ask('makina', '2027-12-20 09:00')
+        self.assertIn('再过 2 天，就满 1 周年了。', ' '.join(row[0] for row in soon.screen.hints))
         home = w.ask('makina', '2027-12-22 09:00')
         self.assertIn('这一年写成了一封信', ' '.join(row[0] for row in home.screen.hints))
         letter = self.sample('05-letter-full', w, 'makina 周年')

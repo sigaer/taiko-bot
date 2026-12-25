@@ -32,7 +32,7 @@ LAYOUTS = {'season': pages.season, 'anniversary': pages.anniversary, 'compare': 
            'habit_setting': pages.habit_setting}
 COMPARE_SIZE = 4
 SEASON_NEWS, YEAR_NEWS = 14 * 86400, 7 * 86400
-YEAR_SOON = 7 * DAY
+YEAR_SOON = 7 * 86400
 
 
 # --- calendar ---------------------------------------------------------------------------------------------------
@@ -347,7 +347,7 @@ def hints(conn, grant, state, now):
     if start and not found:
         left = year_bounds(start.at, years + 1)[1] - now
         if 0 < left <= YEAR_SOON:
-            found.append(Hint(60, f'再过 {-(-left // DAY)} 天，就满 {years + 1} 周年了。', '看看这一年', 'makina 周年'))
+            found.append(Hint(90, f'再过 {-(-left // 86400)} 天，就满 {years + 1} 周年了。', '看看这一年', 'makina 周年'))
     return found
 
 
