@@ -1,6 +1,7 @@
 """Explicit display DTOs. No score identity, source object or ledger row crosses this boundary."""
 from dataclasses import dataclass
 from ..reason_codes import NoticeCode, ReasonCode
+from .theme import ThemeDisplay
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +243,7 @@ class ScreenDisplay:
     # One feature page's own frozen DTO, and up to two short next things on the home page.
     feature: object | None = None
     hints: tuple[tuple[str, str, str], ...] = ()
+    theme: ThemeDisplay = ThemeDisplay()
 
 
 @dataclass(frozen=True, slots=True)

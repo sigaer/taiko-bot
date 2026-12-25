@@ -1,11 +1,7 @@
 """Building blocks shared by every Makina picture layout."""
-from functools import lru_cache
 from itertools import groupby
-from pathlib import Path
 
-from PIL import Image
-
-from . import copy
+from . import art, copy
 from .canvas import (BODY, CARD, INK, INNER, MARGIN, MINT, MUTED, NEUTRAL, RULE, SAND, SAND_INK, SAND_TINT, TEAL,
                      TRACK, WIDTH)
 
@@ -16,19 +12,8 @@ EYEBROW = 'MY MAKINA'
 _PLATES = {'owned': (TEAL, WHITE, GOLD), 'open': (MINT, TEAL, TEAL), 'locked': (NEUTRAL, BODY, '#7C918A')}
 
 
-@lru_cache(maxsize=1)
-def _portrait(path, revision):
-    with Image.open(path) as image:
-        return image.convert('RGBA')
-
-
-def makina():
-    path = Path(__file__).with_name('assets') / 'makina.png'
-    try:
-        stat = path.stat()
-        return _portrait(path, (stat.st_dev, stat.st_ino, stat.st_ctime_ns))
-    except OSError:
-        return None
+# The undressed portrait. The canvas puts on the equipped expression and outfit when it draws this image.
+makina = art.base
 
 
 def card(c, mark, top, bottom, radius=28, left=MARGIN, fill=CARD):

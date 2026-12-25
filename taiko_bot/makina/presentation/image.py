@@ -40,7 +40,7 @@ def render_text_image(reply, font_path):
     if len(transcript) > 12000:
         raise ValueError('Makina image exceeds its text budget')
 
-    canvas = Canvas(Fonts(font_path), reply.player)
+    canvas = Canvas(Fonts(font_path), reply.player, reply.screen.theme if reply.screen else None)
     layout = PAGES.get(reply.screen.page) if reply.screen is not None else None
     if reply.screen is not None and reply.screen.feature is not None:
         from .. import features

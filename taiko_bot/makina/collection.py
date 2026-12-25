@@ -1,4 +1,5 @@
 """All actions run under the existing native lease and single writer transaction."""
+from . import wardrobe_catalog as wardrobe
 from .collection_catalog import BY_NUMBER, CATALOG_VERSION
 from .ledger import balances
 
@@ -9,19 +10,37 @@ def available_sand(conn, player, *, earned=None):
     return (balances(conn, player)['sand'] if earned is None else earned) - spent
 
 
+def find(number):
+    return BY_NUMBER.get(number) or wardrobe.BY_NUMBER.get(number)
+
+
 def owned(conn, player, title):
     return conn.execute('SELECT 1 FROM inventory_entitlement WHERE player=? AND item_id=?',
                         (player, title.id)).fetchone() is not None
 
 
-def trade(conn, player, title, verb, now):
-    if title is None or title.price is None:
+def missing(product, inventory):
+    """The pieces still to buy. A theme set never charges for a piece the player already has."""
+    return tuple(part for part in wardrobe.parts(product) if part.id not in inventory)
+
+
+def trade(conn, player, product, verb, now):
+    if product is None:
         return 'missing'
-    if owned(conn, player, title):
+    if product.price is None:
+        return 'gift' if product.number >= wardrobe.FIRST_NUMBER else 'missing'
+    if not wardrobe.started(product, now):
+        return 'upcoming'
+    parts = [part for part in wardrobe.parts(product) if not owned(conn, player, part)]
+    if not parts:
         return 'owned'
-    if available_sand(conn, player) < title.price:
+    price = sum(part.price for part in parts)
+    if available_sand(conn, player) < price:
         return 'insufficient'
-    quote = (title.id, title.price, CATALOG_VERSION)
+    version = CATALOG_VERSION if product.number < wardrobe.FIRST_NUMBER else wardrobe.VERSION
+    # Ownership only grows and prices are positive, so a set's remaining price
+    # also identifies which pieces the player was shown.
+    quote = (product.id, price, version)
     previous = conn.execute('SELECT item_id,price,catalog_version FROM purchase_quote WHERE player=?',
                             (player,)).fetchone()
     if verb == 'quote':
@@ -31,23 +50,44 @@ def trade(conn, player, title, verb, now):
         return 'confirm'
     if not previous or tuple(previous) != quote:
         return 'review'
-    purchase = conn.execute('INSERT INTO purchase(player,item_id,price,catalog_version,purchased_at,source_reference) '
-                            'VALUES(?,?,?,?,?,?)', (player, *quote, now, f'catalog/{CATALOG_VERSION}/{title.id}'))
-    conn.execute('INSERT INTO inventory_entitlement VALUES(?,?,?,?)',
-                 (player, title.id, now, f'purchase/{purchase.lastrowid}'))
+    # One row per piece at its own price: the balance audit and UNIQUE(player,item_id) cover a set as well.
+    for part in parts:
+        source = f'catalog/{version}/{product.id}' + ('' if part is product else f'/{part.id}')
+        purchase = conn.execute('INSERT INTO purchase(player,item_id,price,catalog_version,purchased_at,source_reference) '
+                                'VALUES(?,?,?,?,?,?)', (player, part.id, part.price, version, now, source))
+        conn.execute('INSERT INTO inventory_entitlement VALUES(?,?,?,?)',
+                     (player, part.id, now, f'purchase/{purchase.lastrowid}'))
     conn.execute('DELETE FROM purchase_quote WHERE player=?', (player,))
     return 'purchased'
 
 
+def _wear(conn, player, item):
+    if item.kind == 'title':
+        conn.execute('INSERT INTO equipped_title VALUES(?,?) ON CONFLICT(player) DO UPDATE SET item_id=excluded.item_id',
+                     (player, item.id))
+    else:
+        conn.execute('INSERT INTO equipped_item VALUES(?,?,?) ON CONFLICT(player,slot) DO UPDATE SET '
+                     'item_id=excluded.item_id', (player, item.kind, item.id))
+
+
 def act(conn, player, verb, number, now):
-    title = BY_NUMBER.get(number)
+    product = find(number)
     if verb in ('quote', 'purchase'):
-        return trade(conn, player, title, verb, now)
+        return trade(conn, player, product, verb, now)
     if verb == 'equip':
-        if not title or not owned(conn, player, title):
+        if product and product.number >= wardrobe.FIRST_NUMBER:
+            # A set puts on the pieces the player has. Its two titles share one place, so they stay a choice.
+            held = [part for part in wardrobe.parts(product) if (part is product or part.kind != 'title')
+                    and owned(conn, player, part)]
+            for part in held:
+                _wear(conn, player, part)
+            if not held:
+                return 'unowned'
+            return 'equipped' if product.kind == 'title' else 'worn'
+        if not product or not owned(conn, player, product):
             return 'unowned'
         conn.execute('INSERT INTO equipped_title VALUES(?,?) ON CONFLICT(player) DO UPDATE SET item_id=excluded.item_id',
-                     (player, title.id))
+                     (player, product.id))
         return 'equipped'
     if verb == 'unequip':
         conn.execute('DELETE FROM equipped_title WHERE player=?', (player,))

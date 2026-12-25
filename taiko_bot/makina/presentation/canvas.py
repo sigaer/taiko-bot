@@ -13,6 +13,8 @@ from taiko_bot.runtime.request_timing import phase
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .theme import ThemeDisplay, tint
+
 WIDTH = 1040
 MARGIN = 48
 INNER = WIDTH - 2 * MARGIN
@@ -25,6 +27,7 @@ CORAL, CORAL_TINT, CORAL_INK = '#D9573A', '#FBE6DF', '#9A3520'
 HERO_TEXT, HERO_MUTED = '#E4F2EB', '#A9D3C6'
 
 _TOKEN = re.compile(r'[\x21-\x7e]+|.', re.S)
+_CLOSING = '，。！？、；：」』）》…'
 _SPARKLE = ((0, -10), (2.5, -2.5), (10, 0), (2.5, 2.5), (0, 10), (-2.5, 2.5), (-10, 0), (-2.5, -2.5))
 _CHECK = ((-7, 0), (-2, 5), (7, -5))
 # When only one weight is installed, heavier text is drawn with a same-colour outline.
@@ -73,8 +76,9 @@ class Fonts:
 
 
 class Canvas:
-    def __init__(self, fonts, player=''):
+    def __init__(self, fonts, player='', theme=None):
         self.fonts = fonts
+        self.theme = theme or ThemeDisplay()  # what the player is wearing; colours follow it when drawing
         self.player = player  # whose picture this is; drawn on the top line by parts.eyebrow
         self.ops = []
         self.strings = []
@@ -95,6 +99,8 @@ class Canvas:
             line = ''
             for token in _TOKEN.findall(paragraph):
                 if line and self.measure(line + token, size, weight) > width:
+                    if token in _CLOSING and len(line) > 1 and ord(line[-1]) > 126:
+                        token, line = line[-1] + token, line[:-1]  # never start a line with closing punctuation
                     lines.append(line.rstrip())
                     line = '' if token == ' ' else token
                 else:
@@ -179,7 +185,24 @@ class Canvas:
         if height > MAX_HEIGHT:
             raise ValueError('Makina image exceeds its height budget')
         scale = 2 if height <= 6000 else 1
-        picture = Image.new('RGB', (WIDTH * scale, height * scale), background)
+        picture = self.raster(WIDTH, height, background, scale)
+        if scale != 1:
+            picture = picture.resize((WIDTH, height), Image.LANCZOS)
+        output = BytesIO()
+        with phase('render.png_encode'):
+            picture.save(output, format='PNG', compress_level=compression)
+        output.seek(0)
+        return output
+
+    def raster(self, width, height, background=GROUND, scale=2):
+        """Draw everything so far at scale, in the equipped palette and with the dressed portrait."""
+        from . import art
+        look = self.theme
+
+        def ink(value):
+            return tint(look.palette, value) if look.palette else value
+
+        picture = Image.new('RGB', (width * scale, height * scale), ink(background))
         draw = ImageDraw.Draw(picture)
 
         def px(value):
@@ -189,25 +212,33 @@ class Canvas:
             kind = op[0]
             if kind == 'rect':
                 _, x0, y0, x1, y1, radius, fill, outline, width = op
-                draw.rounded_rectangle((px(x0), px(y0), px(x1) - 1, px(y1) - 1), radius=px(radius), fill=fill,
-                                       outline=outline, width=px(width))
+                draw.rounded_rectangle((px(x0), px(y0), px(x1) - 1, px(y1) - 1), radius=px(radius), fill=ink(fill),
+                                       outline=ink(outline), width=px(width))
             elif kind == 'ellipse':
                 _, x0, y0, x1, y1, fill, outline, width = op
-                draw.ellipse((px(x0), px(y0), px(x1) - 1, px(y1) - 1), fill=fill, outline=outline, width=px(width))
+                draw.ellipse((px(x0), px(y0), px(x1) - 1, px(y1) - 1), fill=ink(fill), outline=ink(outline),
+                             width=px(width))
             elif kind == 'polygon':
-                draw.polygon([(px(x), px(y)) for x, y in op[1]], fill=op[2])
+                draw.polygon([(px(x), px(y)) for x, y in op[1]], fill=ink(op[2]))
             elif kind == 'stroke':
                 points, width = [(px(x), px(y)) for x, y in op[1]], max(1, px(op[3]))
-                draw.line(points, fill=op[2], width=width, joint='curve')
+                draw.line(points, fill=ink(op[2]), width=width, joint='curve')
                 for cx, cy in (points[0], points[-1]):
-                    draw.ellipse((cx - width / 2, cy - width / 2, cx + width / 2, cy + width / 2), fill=op[2])
+                    draw.ellipse((cx - width / 2, cy - width / 2, cx + width / 2, cy + width / 2), fill=ink(op[2]))
             elif kind == 'text':
                 _, x, y, text, size, weight, color, anchor = op
                 font, stroke = self.fonts.get(size * scale, weight)
+                color = ink(color)
                 draw.text((px(x), px(y)), text, font=font, fill=color, anchor=anchor + 'm',
                           stroke_width=stroke, stroke_fill=color)
             elif kind == 'image':
                 _, x, y, w, h, source, crop, circle = op
+                if source.mode == 'RGB' and not crop and not circle:  # a full scene has no transparency to blend
+                    picture.paste(source.resize((px(w), px(h)), Image.BICUBIC), (px(x), px(y)))
+                    continue
+                source = art.dress(source, look)
+                unit = source.info.get('unit', 1)  # dressed portraits are larger; crops stay in 160 x 260 units
+                crop = crop and tuple(value * unit for value in crop)
                 tile = (source.crop(crop) if crop else source).convert('RGBA').resize((px(w), px(h)), Image.LANCZOS)
                 mask = tile.getchannel('A')
                 if circle:
@@ -215,10 +246,4 @@ class Canvas:
                     ImageDraw.Draw(clip).ellipse((0, 0, tile.width - 1, tile.height - 1), fill=255)
                     mask = Image.composite(mask, clip, clip)
                 picture.paste(tile, (px(x), px(y)), mask)
-        if scale != 1:
-            picture = picture.resize((WIDTH, height), Image.LANCZOS)
-        output = BytesIO()
-        with phase('render.png_encode'):
-            picture.save(output, format='PNG', compress_level=compression)
-        output.seek(0)
-        return output
+        return picture

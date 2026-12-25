@@ -1,5 +1,5 @@
 """Picture layouts for achievements, the star-sand shop, the collection and memories."""
-from . import collection, copy, parts
+from . import art, collection, copy, parts
 from .canvas import (BODY, CARD, GROUND, HERO_MUTED, HERO_TEXT, INK, INNER, MARGIN, MINT, MUTED, NEUTRAL, RULE,
                      SAND_INK, SAND_TINT, TEAL, TRACK, WIDTH)
 from .parts import GOLD, WHITE
@@ -238,7 +238,12 @@ def memories(c, screen):
 
 def memory(c, screen):
     row = collection.selected_memory(screen)
-    y = parts.crumb(c, '成长纪念册')
+    y = memory_card(c, parts.crumb(c, '成长纪念册'), row)
+    return (parts.bubble(c, y + 28, row.companion) if row.companion else y) + MARGIN
+
+
+def memory_card(c, y, row):
+    """One keepsake in the equipped frame; returns its bottom."""
     mark, top = len(c.ops), y
     x, inner = MARGIN + 48, INNER - 96
     y += 48
@@ -253,7 +258,8 @@ def memory(c, screen):
         y += c.paragraph(x, y, row.context, 34, INK, 'bold', inner, line=50)
     y += 48
     parts.card(c, mark, top, y, 36)
-    return (parts.bubble(c, y + 28, row.companion) if row.companion else y) + MARGIN
+    art.frame(c, (MARGIN, top, WIDTH - MARGIN, y), c.theme.frame)
+    return y
 
 
 PAGES = {'achievements': achievements, 'theme': theme, 'achievement_detail': achievement, 'shop': shop,
