@@ -1,16 +1,24 @@
 from __future__ import annotations
-from ...public.config import root
 
 import json
 import re
 import time
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from taiko_bot.settings import get_settings
 from taiko_bot.viewer_client import fetch_arcade_snapshot
+
+from ..arcade_reply import (
+    CityEntry,
+    CityShopEntry,
+    CityShopQueryResult,
+    format_city_shop_forward_nickname,
+    format_taiko_city_shop_entry,
+    format_taiko_city_shop_reply,
+    format_taiko_city_shop_summary,
+)
 
 BASE_PATH = get_settings().root_dir
 CITY_DATA_PATH = BASE_PATH / "city.json"
@@ -38,50 +46,8 @@ _CITY_QUERY_CACHE: Dict[str, tuple[float, "CityShopQueryResult"]] = {}
 _LAST_SYNC_STATE: Optional[tuple[float, Dict[str, Any]]] = None
 
 
-@dataclass(frozen=True)
-class CityEntry:
-    city_code: str
-    name: str
-    province_code: str
-    name_pinyin: str = ""
-
-
-@dataclass(frozen=True)
-class CityShopEntry:
-    shop_id: int
-    name: str
-    address: str
-    transport: str
-    longitude: str
-    latitude: str
-    quantity: int
-    coin: int
-    version: str
-    open_hours: str
-    machine_comment: str
-    shop_comment: str
-
-
-@dataclass(frozen=True)
-class CityShopQueryResult:
-    city: CityEntry
-    total_arcade_records: int
-    returned_arcade_records: int
-    shops: tuple[CityShopEntry, ...]
-    pagination_broken: bool
-
-
 def _collapse_text(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "").strip())
-
-
-def _trim_text(value: Any, limit: int) -> str:
-    text = _collapse_text(value)
-    if len(text) <= limit:
-        return text
-    if limit <= 1:
-        return text[:limit]
-    return text[: limit - 1] + "…"
 
 
 def _normalize_city_query(value: str) -> str:
@@ -405,61 +371,6 @@ async def query_taiko_shops_by_city(city_name: str) -> CityShopQueryResult:
     raise RuntimeError(f"{city.name} 暂时没有查到太鼓店铺信息。")
 
 
-def _build_shop_info_bits(shop: CityShopEntry) -> list[str]:
-    info_bits: list[str] = []
-    if shop.quantity > 0:
-        info_bits.append(f"{shop.quantity}台")
-    if shop.version:
-        info_bits.append(shop.version)
-    if shop.coin > 0:
-        info_bits.append(f"{shop.coin}币/PC")
-    if shop.open_hours:
-        info_bits.append(shop.open_hours)
-    return info_bits
-
-
-def format_taiko_city_shop_summary(result: CityShopQueryResult) -> str:
-    lines = [f"{result.city.name}哪有鼓"]
-    if result.pagination_broken:
-        lines.append(
-            f"地图登记 {result.total_arcade_records} 条机台记录；"
-            f"该站快照当前不完整，先展示本机缓存中稳定拿到的 {len(result.shops)} 家店铺。"
-        )
-    elif result.total_arcade_records != len(result.shops):
-        lines.append(
-            f"地图登记 {result.total_arcade_records} 条机台记录，整理后共 {len(result.shops)} 家店铺。"
-        )
-    else:
-        lines.append(f"共 {len(result.shops)} 家店铺。")
-    lines.append("以下为分店铺地图卡片。")
-    return "\n".join(lines)
-
-
-def format_city_shop_forward_nickname(index: int, shop: CityShopEntry) -> str:
-    info_bits = _build_shop_info_bits(shop)
-    title = shop.name or "店铺信息"
-    if info_bits:
-        return f"{index}. {title}｜{'｜'.join(info_bits)}"
-    return f"{index}. {title}"
-
-
-def format_taiko_city_shop_entry(index: int, shop: CityShopEntry) -> str:
-    info_bits = _build_shop_info_bits(shop)
-    lines = [
-        f"{index}. {shop.name}" + (f"｜{'｜'.join(info_bits)}" if info_bits else "")
-    ]
-    if shop.address:
-        lines.append(shop.address)
-    if shop.transport:
-        lines.append(f"交通：{shop.transport}")
-    elif shop.longitude and shop.latitude:
-        lines.append(f"坐标：{shop.longitude}, {shop.latitude}")
-    for comment in (shop.machine_comment, shop.shop_comment):
-        if comment:
-            lines.append(f"备注：{comment}")
-    return "\n".join(lines)
-
-
 def _parse_float_coordinate(
     value: str,
     *,
@@ -507,38 +418,3 @@ def build_tencent_map_location_json(shop: CityShopEntry) -> Optional[str]:
         "config": {"forward": 1, "autosize": 1, "type": "card"},
     }
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-
-
-def format_taiko_city_shop_reply(result: CityShopQueryResult) -> str:
-    if not result.shops:
-        return f"{result.city.name} 暂时没有查到太鼓店铺信息。"
-
-    header_lines = [f"{result.city.name}哪有鼓"]
-    if result.pagination_broken:
-        header_lines.append(
-            f"地图登记 {result.total_arcade_records} 条机台记录；"
-            f"该站快照当前不完整，先展示本机缓存中稳定拿到的 {len(result.shops)} 家店铺。"
-        )
-    elif result.total_arcade_records != len(result.shops):
-        header_lines.append(
-            f"地图登记 {result.total_arcade_records} 条机台记录，整理后共 {len(result.shops)} 家店铺。"
-        )
-    else:
-        header_lines.append(f"共 {len(result.shops)} 家店铺。")
-
-    body_lines: list[str] = []
-    for index, shop in enumerate(result.shops, start=1):
-        info_bits = _build_shop_info_bits(shop)
-        address_line = shop.address or "地址待补充"
-        if shop.transport:
-            address_line = f"{address_line}（{_trim_text(shop.transport, 30)}）"
-        body_lines.append(
-            f"{index}. {shop.name}"
-            + (f"｜{'｜'.join(info_bits)}" if info_bits else "")
-        )
-        body_lines.append(address_line)
-        comment = shop.machine_comment or shop.shop_comment
-        if comment:
-            body_lines.append(f"备注：{comment}")
-
-    return "\n".join(header_lines + [""] + body_lines)

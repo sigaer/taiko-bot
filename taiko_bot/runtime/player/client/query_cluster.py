@@ -2,6 +2,7 @@ from __future__ import annotations
 from taiko_application.song_choices import song_choice_message
 from .. import entry
 from .. import query_access
+from ..arcade_reply import CITY_ARCADE_QUERY_REGEX
 from ..summary_command import SUMMARY_PATTERN, handle_summary
 from taiko_application.private_input import thaw
 from nonebot.matcher import Matcher
@@ -59,8 +60,6 @@ SONG_DATA_PATH = SONGS_DIR / "song_data.json"
 SONG_RANK_FONT_PATH = "/usr/share/fonts/NotoSansCJKSC-Black.ttf"
 
 REGION_MAP_PATH = SONGS_DIR / "region_map.json"
-
-CITY_ARCADE_QUERY_REGEX = re.compile(r"^(?P<city>.+?)(?:哪有鼓|哪里有鼓)\s*[？?]?$")
 
 RANK_DIFF_INPUT_MAP = {
     "简单": 1,
@@ -669,22 +668,21 @@ async def city_arcade_query_handle(bot: Bot, event: MessageEvent):
     city_name = match.group('city').strip()
     try:
         result = await query_taiko_shops_by_city(city_name)
-    except ValueError as exc:
-        await _finish_text_reply(city_arcade_query, event, str(exc))
-        return
-    except RuntimeError as exc:
-        await _finish_text_reply(city_arcade_query, event, str(exc))
+    except (ValueError, RuntimeError) as exc:
+        await _finish_text_reply(city_arcade_query, event, str(exc)[:240])
         return
     except Exception:
         logger.exception('query taiko city shops failed: city=%s', city_name)
         await _finish_text_reply(city_arcade_query, event, '查询失败，鼓众地图可能暂时不可用，请稍后再试。')
         return
-    reply_text = format_taiko_city_shop_reply(result)
-    if not is_qq_official_event(event):
+    keyword = match.group("keyword") or ""
+    page = match.group("page")
+    if not is_qq_official_event(event) and not page and not keyword:
         try:
             forward_messages = _build_city_arcade_forward_messages(bot, event, result)
             if forward_messages and await send_onebot_forward_messages(city_arcade_query, bot, event, forward_messages):
                 return
         except Exception:
             logger.exception('send city arcade forward reply failed: city=%s', city_name)
+    reply_text = format_taiko_city_shop_reply(result, keyword=keyword, page=int(page or 1))
     await _finish_text_reply(city_arcade_query, event, reply_text)
