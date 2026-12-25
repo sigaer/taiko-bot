@@ -12,7 +12,7 @@ from experience_r2 import save
 from PIL import Image
 import test_r2_pictures
 from scripts.makina import simulate_bond, simulate_bond_r2
-from taiko_bot.makina import bond_catalog, relationship, story_book
+from taiko_bot.makina import bond_catalog, relationship, story_book, weekly_budget
 from taiko_bot.makina.continuous_schema import migrate_continuous
 from taiko_bot.makina.economy import load_rules
 from taiko_bot.makina.ledger import credit, observe_player
@@ -219,6 +219,18 @@ class Settlement(Case):
         self.send('makina 结算')
         self.assertEqual(self.bond(), 4)
         self.assertEqual([r[0] for r in self.rows('SELECT bond FROM reward WHERE bond>0 ORDER BY id')], [3, 1])
+
+    def test_a_week_closed_by_the_earlier_release_is_made_up_once(self):
+        self.world()
+        self.start(self.week)
+        self.send()
+        self.play({1, 2, 3})
+        with patch.object(weekly_budget, '_award_bond', lambda *args: None):  # the older rule pays nothing for these
+            self.assertEqual(self.close(), 0)
+        self.w.now += 3 * WEEK
+        for _ in range(3):
+            self.send('makina 结算')
+        self.assertEqual([r[0] for r in self.rows('SELECT bond FROM reward WHERE bond>0')], [2])
 
     def test_a_long_challenge_replaces_the_third_direction_and_is_not_paid_twice(self):
         for late, expected in ((-1, 1), (0, 2)):
