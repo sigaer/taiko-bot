@@ -174,7 +174,7 @@ def _primary(info, page, goals, update):
         if info.get('reason') == 'basic':
             return RECOMMEND, f'先打一首推荐里的歌，再发「{update}」更新成绩，就能看到合适的目标。'
         if info.get('reason') == 'new':
-            return RECOMMEND, f'先挑一首去打，打完发「{update}」更新成绩，合适的目标就会出现在这里。'
+            return RECOMMEND, f'先挑一首去打，打完发「{update}」更新，合适的目标就会出现。'
         return RECOMMEND, f'暂时没有合适的目标。换一批推荐，或发「{update}」更新成绩再看看。'
     if page == 'suggestions' or topic == '热身':
         return ('游玩后更新成绩', update), f'游玩后先发「{update}」，再发「makina 结算」。'

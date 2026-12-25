@@ -62,7 +62,7 @@ async def walk(life, limit=LIMIT, seen=None):
         if parsed is None:
             pages[command] = None      # belongs to another feature, such as 推荐歌曲
             continue
-        if parsed.verb not in ('view', 'quote') and look:
+        if parsed.verb not in ('view', 'quote') and look and command not in PLACES:
             act.append(command)
             continue
         reply = await life.say(command)
@@ -78,7 +78,7 @@ async def walk(life, limit=LIMIT, seen=None):
     return pages
 
 
-def write_review(directory, scenes):
+def write_review(directory, scenes, width=640):
     """One self-contained folder: pictures, texts and a page that follows the same buttons."""
     font = available_font('/unused')
     data = []
@@ -95,7 +95,7 @@ def write_review(directory, scenes):
                     if image.height > 4000:
                         print(f'  过长 {name} {command} {image.height}px', flush=True)
                     image = image.convert('RGB')
-                    image.resize((640, round(image.height * 640 / image.width)), Image.LANCZOS).save(
+                    image.resize((width, round(image.height * width / image.width)), Image.LANCZOS).save(
                         directory / file, quality=72)
             entries[command] = dict(image=file, text=reply.text, buttons=reply.controls,
                                     act=parse(command).verb not in ('view', 'quote'))
@@ -105,7 +105,7 @@ def write_review(directory, scenes):
         template.replace('/*DATA*/null', json.dumps(data, ensure_ascii=False).replace('</', '<\\/')), encoding='utf-8')
 
 
-async def review(scenes):
+async def review(scenes, width):
     directory = Path(os.environ['QA_EVIDENCE_DIR']) / 'review'
     directory.mkdir()
     done = []
@@ -116,7 +116,7 @@ async def review(scenes):
             missing = [command for command, reply in pages.items() if reply is None]
             print(f'{name} {weeks} 周：{len(pages)} 个命令，其他功能 {missing}', flush=True)
             done.append((name, weeks, note, pages))
-    write_review(directory, done)
+    write_review(directory, done, width)
 
 
 async def play(name, weeks):
@@ -155,6 +155,7 @@ async def main():
     options = argparse.ArgumentParser()
     options.add_argument('--play', metavar='账号:周数')
     options.add_argument('--review', action='store_true')
+    options.add_argument('--width', type=int, default=640, help='离线页面的图片宽度')
     options.add_argument('--only', default='', help='逗号分隔的账号名')
     args = options.parse_args()
     if args.play:
@@ -162,7 +163,7 @@ async def main():
         await play(name, int(weeks or 0))
     else:
         only = args.only.split(',') if args.only else [scene[0] for scene in SCENES]
-        await review([scene for scene in SCENES if scene[0] in only])
+        await review([scene for scene in SCENES if scene[0] in only], args.width)
 
 
 if __name__ == '__main__':
