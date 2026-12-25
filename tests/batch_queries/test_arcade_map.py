@@ -387,3 +387,63 @@ def test_query_refreshes_stale_disk_cache(
     cached_at_epoch, loaded_result = cached
     assert cached_at_epoch == fresh_epoch
     assert loaded_result == fresh_result
+
+
+@pytest.mark.parametrize("city_cached", [True, False])
+def test_outage_marks_cache_without_refreshing_it(
+    sample_city_catalog, sample_cache_dir, monkeypatch, city_cached
+):
+    epoch = 1_700_000_000
+    code = "210300000000"
+    if city_cached:
+        am._write_city_disk_cache(code, _build_sample_query_result(), cached_at_epoch=epoch)
+    else:
+        row = {"shop_id": 42, "address": "鞍山市测试路", "store_name": "合成机厅"}
+        am._write_tak_map_snapshot_disk((row, row), "", fetched_at_epoch=epoch)
+
+    async def unavailable(city):
+        raise am.httpx.ReadTimeout("offline")
+
+    monkeypatch.setattr(am, "_fetch_remote_city_query_result", unavailable)
+    result = asyncio.run(am.query_taiko_shops_by_city("鞍山"))
+    assert result.fallback_epoch == epoch and len(result.shops) == 1
+    for render in (am.format_taiko_city_shop_reply, am.format_taiko_city_shop_summary):
+        assert "2023-11" in render(result) and "缓存" in render(result)
+    assert code not in am._CITY_QUERY_CACHE
+    cached = am._load_city_disk_cache(code)
+    if city_cached:
+        assert cached[0] == epoch
+    else:
+        assert cached is None
+    with pytest.raises(RuntimeError, match="暂时不可用"):
+        asyncio.run(am.query_taiko_shops_by_city("北京"))
+
+
+def test_deleted_shop_uses_city_listing_in_same_session(
+    sample_city_catalog, sample_cache_dir, monkeypatch
+):
+    def respond(request):
+        assert request.headers["X-Inertia-Version"] == "fixture"
+        path = request.url.path
+        if path == "/taiko":
+            row = {"shop_id": 10, "store_name": "鞍山市旧店"}
+            return am.httpx.Response(200, json={"component": "Map/TakMap", "props": {"taklist": [row]}})
+        if path == "/s/10":
+            return am.httpx.Response(404)
+        if path == "/games/31":
+            assert request.url.params["city"] == "210300000000"
+            row = {"shop_id": 20, "shop": {"name": "新店"}, "quantity": 2}
+            return am.httpx.Response(200, json={"component": "Games/Show", "props": {"arcades": {"data": [row]}}})
+        assert path == "/s/20"
+        return am.httpx.Response(200, json={"props": {"shop": {"address": "测试路"}}})
+
+    async def login(client, *credentials):
+        client.headers["X-Inertia-Version"] = "fixture"
+
+    client = am.httpx.AsyncClient(transport=am.httpx.MockTransport(respond))
+    monkeypatch.setattr(am.httpx, "AsyncClient", lambda **kwargs: client)
+    monkeypatch.setattr(am, "open_map_session", login)
+    monkeypatch.setattr(am, "_load_bemanicn_credentials", lambda: ("test", "fixture"))
+    result = asyncio.run(am.query_taiko_shops_by_city("鞍山"))
+    assert [(s.name, s.quantity, s.address) for s in result.shops] == [("新店", 2, "测试路")]
+    assert result.fallback_epoch == 0

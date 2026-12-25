@@ -2,19 +2,19 @@ from __future__ import annotations
 from taiko_bot.runtime.paths import root
 
 import asyncio
-import html
 import json
 import logging
 import os
 import re
 import time
-import urllib.parse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from taiko_bot.public_catalog_cache import catalog_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
 
 import httpx
+
+from .arcade_session import open_map_session
 
 BASE_PATH = root()
 CITY_DATA_PATH = BASE_PATH / "city.json"
@@ -24,12 +24,6 @@ MAP_DISK_CACHE_DIR = BASE_PATH / "data" / "arcade_map_cache"
 TAK_MAP_CACHE_PATH = BASE_PATH / "data" / "arcade_map_taklist_cache.json"
 
 MAP_GAME_ID = 31
-MAP_AUTHORIZE_URL = (
-    "https://bemanicn.com/oauth/authorize"
-    "?client_id=94efc137-0b63-4e1b-ae7e-0cd43dc86961"
-    "&redirect_uri=https%3A%2F%2Fmap.bemanicn.com%2Foauth%2Fcallback"
-    "&response_type=code&scope=&state=taiko_map_query"
-)
 MAP_CITY_CACHE_TTL_SECONDS = 300
 MAP_DISK_CACHE_TTL_SECONDS = 72 * 3600
 MAP_DISK_CACHE_SCHEMA_VERSION = 3
@@ -90,6 +84,7 @@ class CityShopQueryResult:
     returned_arcade_records: int
     shops: tuple[CityShopEntry, ...]
     pagination_broken: bool
+    fallback_epoch: int = 0
 
 
 @dataclass(frozen=True)
@@ -249,21 +244,6 @@ def resolve_city_entry(query: str) -> CityEntry:
     raise ValueError(f"没识别出“{query}”是哪个地级市。{suggestion_text}".strip())
 
 
-def _get_cookie_value(
-    client: httpx.AsyncClient,
-    name: str,
-    *,
-    domain: Optional[str] = None,
-) -> str:
-    for cookie in client.cookies.jar:
-        if cookie.name != name:
-            continue
-        if domain and cookie.domain != domain:
-            continue
-        return cookie.value
-    return ""
-
-
 def _load_bemanicn_credentials() -> tuple[str, str]:
     email = str(os.getenv("BEMANICN_EMAIL") or "").strip()
     password = str(os.getenv("BEMANICN_PASSWORD") or "").strip()
@@ -306,54 +286,6 @@ def _load_bemanicn_credentials() -> tuple[str, str]:
         return email, password
 
     raise RuntimeError("未配置 BEMANICN 登录信息，暂时无法查询太鼓地图。")
-
-
-async def _ensure_map_session(client: httpx.AsyncClient) -> None:
-    email, password = _load_bemanicn_credentials()
-    await client.get(
-        "https://bemanicn.com/login",
-        headers={"Accept": "text/html, application/xhtml+xml"},
-    )
-    xsrf_token = urllib.parse.unquote(
-        _get_cookie_value(client, "XSRF-TOKEN", domain="bemanicn.com")
-    )
-    if not xsrf_token:
-        raise RuntimeError("初始化 BEMANICN 登录会话失败。")
-
-    login_resp = await client.post(
-        "https://bemanicn.com/login",
-        json={"email": email, "password": password, "remember": ""},
-        headers={
-            "Accept": "text/html, application/xhtml+xml",
-            "Content-Type": "application/json",
-            "X-Requested-With": "XMLHttpRequest",
-            "X-Inertia": "true",
-            "X-XSRF-TOKEN": xsrf_token,
-            "Origin": "https://bemanicn.com",
-            "Referer": "https://bemanicn.com/login",
-        },
-    )
-    if login_resp.status_code >= 500:
-        raise RuntimeError("BEMANICN 登录失败，请检查登录凭据是否失效。")
-
-    await client.get(
-        MAP_AUTHORIZE_URL,
-        headers={
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-        },
-    )
-    if not _get_cookie_value(client, "arcademap_session", domain="map.bemanicn.com"):
-        raise RuntimeError("地图 OAuth 登录失败，未拿到地图站点会话。")
-
-
-def _extract_inertia_page_payload(page_html: str) -> dict[str, Any]:
-    match = re.search(r'data-page="([^"]+)"', page_html)
-    if not match:
-        raise RuntimeError("地图页面结构异常，未找到 data-page。")
-    try:
-        return json.loads(html.unescape(match.group(1)))
-    except Exception as exc:
-        raise RuntimeError("地图页面返回内容无法解析。") from exc
 
 
 def _normalize_tak_map_row(payload: dict[str, Any]) -> dict[str, Any]:
@@ -451,22 +383,24 @@ def _write_tak_map_snapshot_disk(
 async def _fetch_tak_map_snapshot_remote(
     client: httpx.AsyncClient,
 ) -> tuple[int, tuple[dict[str, Any], ...], str]:
-    resp = await client.get(
-        "https://map.bemanicn.com/taiko",
-        headers={"Accept": "text/html, application/xhtml+xml"},
-    )
-    if resp.status_code >= 400:
+    resp = await client.get("https://map.bemanicn.com/taiko")
+    if not resp.is_success:
         raise RuntimeError(f"全国太鼓地图请求失败，HTTP {resp.status_code}")
-    payload = _extract_inertia_page_payload(resp.text)
-    if payload.get("component") != "Map/TakMap":
+    try:
+        payload = resp.json()
+    except ValueError as exc:
+        raise RuntimeError("全国太鼓地图返回内容无法解析。") from exc
+    if not isinstance(payload, dict) or payload.get("component") != "Map/TakMap":
         raise RuntimeError("全国太鼓地图返回异常，可能是登录已失效或站点结构已变更。")
     props = payload.get("props", {})
-    taklist = props.get("taklist") or []
-    if not isinstance(taklist, list):
+    taklist = props.get("taklist") if isinstance(props, dict) else None
+    if not isinstance(taklist, list) or not taklist:
         raise RuntimeError("全国太鼓地图数据结构异常。")
     normalized = tuple(
         _normalize_tak_map_row(item) for item in taklist if isinstance(item, dict)
     )
+    if not any(row["store_name"] or row["shop"]["name"] for row in normalized):
+        raise RuntimeError("全国太鼓地图缺少店铺信息。")
     latest = _collapse_text(props.get("latest"))
     fetched_at_epoch = int(time.time())
     _write_tak_map_snapshot_disk(
@@ -757,21 +691,12 @@ def _write_city_disk_cache(
     _write_snapshot(cache_path, payload, city_code)
 
 
-def _map_inertia_headers() -> dict[str, str]:
-    return {
-        "Accept": "text/html, application/xhtml+xml",
-        "X-Requested-With": "XMLHttpRequest",
-        "X-Inertia": "true",
-    }
-
-
 async def _fetch_city_page(
     client: httpx.AsyncClient,
     city_code: str,
 ) -> dict[str, Any]:
     resp = await client.get(
         f"https://map.bemanicn.com/games/{MAP_GAME_ID}?city={city_code}",
-        headers=_map_inertia_headers(),
     )
     if resp.status_code >= 400:
         raise RuntimeError(f"地图城市页请求失败，HTTP {resp.status_code}")
@@ -784,14 +709,19 @@ async def _fetch_city_page(
     return payload
 
 
+class _ShopRemoved(RuntimeError):
+    """The national listing can outlive the corresponding map entry."""
+
+
 async def _fetch_shop_detail(
     client: httpx.AsyncClient,
     shop_id: int,
 ) -> dict[str, Any]:
     resp = await client.get(
         f"https://map.bemanicn.com/s/{shop_id}",
-        headers=_map_inertia_headers(),
     )
+    if resp.status_code in (404, 410):
+        raise _ShopRemoved
     if resp.status_code >= 400:
         raise RuntimeError(f"店铺详情请求失败，HTTP {resp.status_code}")
     try:
@@ -883,42 +813,62 @@ async def _gather_shop_details(
     return tuple(entry for entry in entries if entry.shop_id > 0 and entry.name)
 
 
-async def _fetch_city_page_query_result(city: CityEntry) -> CityShopQueryResult:
-    async with httpx.AsyncClient(
-        headers={"User-Agent": USER_AGENT},
-        follow_redirects=True,
-        timeout=HTTP_TIMEOUT_SECONDS,
-        http2=True,
-    ) as client:
-        await _ensure_map_session(client)
-        city_page = await _fetch_city_page(client, city.city_code)
-        arcades = city_page.get("props", {}).get("arcades") or {}
-        rows = arcades.get("data") or []
-        if not isinstance(rows, list):
-            rows = []
+async def _fetch_city_page_query_result(client: httpx.AsyncClient, city: CityEntry) -> CityShopQueryResult:
+    city_page = await _fetch_city_page(client, city.city_code)
+    arcades = city_page.get("props", {}).get("arcades") or {}
+    rows = arcades.get("data") or []
+    if not isinstance(rows, list):
+        rows = []
 
-        unique_rows: list[dict[str, Any]] = []
-        seen_shop_ids: set[int] = set()
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            shop_id = int(row.get("shop_id") or 0)
-            if shop_id <= 0 or shop_id in seen_shop_ids:
-                continue
-            seen_shop_ids.add(shop_id)
-            unique_rows.append(row)
+    unique_rows: list[dict[str, Any]] = []
+    seen_shop_ids: set[int] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        shop_id = int(row.get("shop_id") or 0)
+        if shop_id <= 0 or shop_id in seen_shop_ids:
+            continue
+        seen_shop_ids.add(shop_id)
+        unique_rows.append(row)
 
-        shops = await _gather_shop_details(client, unique_rows)
-        total_arcade_records = int(arcades.get("total") or len(rows))
-        returned_arcade_records = len(rows)
-        result = CityShopQueryResult(
-            city=city,
-            total_arcade_records=total_arcade_records,
-            returned_arcade_records=returned_arcade_records,
-            shops=shops,
-            pagination_broken=total_arcade_records > returned_arcade_records,
-        )
-        return result
+    shops = await _gather_shop_details(client, unique_rows)
+    total_arcade_records = int(arcades.get("total") or len(rows))
+    returned_arcade_records = len(rows)
+    return CityShopQueryResult(
+        city=city,
+        total_arcade_records=total_arcade_records,
+        returned_arcade_records=returned_arcade_records,
+        shops=shops,
+        pagination_broken=total_arcade_records > returned_arcade_records,
+    )
+
+
+def _city_rows(taklist: tuple[dict, ...], city: CityEntry) -> tuple[int, list[dict]]:
+    matchers = _build_address_city_matchers()
+    unique = {}
+    count = 0
+    for row in taklist:
+        if _tak_map_row_matches_city(row, city, matchers):
+            count += 1
+            unique.setdefault(_tak_map_row_key(row), row)
+    return count, list(unique.values())
+
+
+def _cached_city_fallback(
+    city: CityEntry, cached: Optional[tuple[int, CityShopQueryResult]]
+) -> Optional[CityShopQueryResult]:
+    if cached and cached[0] > 0 and cached[1].shops:
+        return replace(cached[1], fallback_epoch=cached[0])
+    snapshot = _load_tak_map_snapshot_disk()
+    if not snapshot or snapshot[0] <= 0:
+        return None
+    epoch, rows, _ = snapshot
+    count, unique = _city_rows(rows, city)
+    entries = map(_build_base_shop_entry_from_tak_map_row, unique)
+    shops = tuple(shop for shop in entries if shop.name)
+    if shops:
+        return CityShopQueryResult(city, count, len(unique), shops, False, fallback_epoch=epoch)
+    return None
 
 
 async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResult:
@@ -928,25 +878,15 @@ async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResul
         timeout=HTTP_TIMEOUT_SECONDS,
         http2=True,
     ) as client:
-        await _ensure_map_session(client)
+        await open_map_session(client, *_load_bemanicn_credentials())
         _fetched_at_epoch, taklist, _latest = await _get_tak_map_snapshot(client)
-        matchers = _build_address_city_matchers()
-        matched_rows = [row for row in taklist if _tak_map_row_matches_city(row, city, matchers)]
-        if not matched_rows:
-            return await _fetch_city_page_query_result(city)
-
-        unique_rows: list[dict[str, Any]] = []
-        seen_keys: set[str] = set()
-        for row in matched_rows:
-            key = _tak_map_row_key(row)
-            if key in seen_keys:
-                continue
-            seen_keys.add(key)
-            unique_rows.append(row)
+        count, unique_rows = _city_rows(taklist, city)
+        if not unique_rows:
+            return await _fetch_city_page_query_result(client, city)
 
         semaphore = asyncio.Semaphore(MAX_DETAIL_CONCURRENCY)
 
-        async def build_entry(row: dict[str, Any]) -> CityShopEntry:
+        async def build_entry(row: dict[str, Any]) -> Optional[CityShopEntry]:
             shop_id = int(row.get("shop_id") or 0)
             if shop_id > 0:
                 try:
@@ -955,6 +895,8 @@ async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResul
                     arcade_row = _select_taiko_arcade_from_shop_detail(shop_detail)
                     if arcade_row is not None:
                         return _build_shop_entry(arcade_row, shop_detail, fallback_row=row)
+                except _ShopRemoved:
+                    return None
                 except Exception:
                     pass
             return _build_base_shop_entry_from_tak_map_row(row)
@@ -962,17 +904,17 @@ async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResul
         shops = tuple(
             shop
             for shop in await asyncio.gather(*(build_entry(row) for row in unique_rows))
-            if shop.name
+            if shop and shop.name
         )
         result = CityShopQueryResult(
             city=city,
-            total_arcade_records=len(matched_rows),
+            total_arcade_records=count,
             returned_arcade_records=len(unique_rows),
             shops=shops,
             pagination_broken=False,
         )
         if not result.shops:
-            return await _fetch_city_page_query_result(city)
+            return await _fetch_city_page_query_result(client, city)
         return result
 
 
@@ -991,7 +933,18 @@ async def query_taiko_shops_by_city(city_name: str) -> CityShopQueryResult:
             _CITY_QUERY_CACHE[cache_key] = (now_monotonic, cached_result)
             return cached_result
 
-    result = await _fetch_remote_city_query_result(city)
+    try:
+        result = await _fetch_remote_city_query_result(city)
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+        fallback = _cached_city_fallback(city, disk_cached)
+        logging.getLogger(__name__).warning(
+            "Arcade map refresh failed (%s), fallback=%s", type(exc).__name__, bool(fallback)
+        )
+        if fallback:
+            return fallback
+        if isinstance(exc, RuntimeError):
+            raise
+        raise RuntimeError("鼓众地图暂时不可用，请稍后再试。") from exc
     _CITY_QUERY_CACHE[cache_key] = (now_monotonic, result)
     _write_city_disk_cache(cache_key, result)
     return result
@@ -1010,8 +963,11 @@ def _build_shop_info_bits(shop: CityShopEntry) -> list[str]:
     return info_bits
 
 
-def format_taiko_city_shop_summary(result: CityShopQueryResult) -> str:
+def _city_shop_header(result: CityShopQueryResult) -> list[str]:
     lines = [f"{result.city.name}哪有鼓"]
+    if result.fallback_epoch:
+        date = time.strftime("%Y-%m-%d", time.localtime(result.fallback_epoch))
+        lines.append(f"地图暂时无法刷新，以下为 {date} 的缓存，店铺信息可能有变。")
     if result.pagination_broken:
         lines.append(
             f"地图登记 {result.total_arcade_records} 条机台记录；"
@@ -1023,6 +979,11 @@ def format_taiko_city_shop_summary(result: CityShopQueryResult) -> str:
         )
     else:
         lines.append(f"共 {len(result.shops)} 家店铺。")
+    return lines
+
+
+def format_taiko_city_shop_summary(result: CityShopQueryResult) -> str:
+    lines = _city_shop_header(result)
     lines.append("以下为分店铺地图卡片。")
     return "\n".join(lines)
 
@@ -1090,19 +1051,7 @@ def format_taiko_city_shop_reply(result: CityShopQueryResult) -> str:
     if not result.shops:
         return f"{result.city.name} 暂时没有查到太鼓店铺信息。"
 
-    header_lines = [f"{result.city.name}哪有鼓"]
-    if result.pagination_broken:
-        header_lines.append(
-            f"地图登记 {result.total_arcade_records} 条机台记录；"
-            f"该站翻页当前会跳回列表页，先展示首页能稳定拿到的 {len(result.shops)} 家店铺。"
-        )
-    elif result.total_arcade_records != len(result.shops):
-        header_lines.append(
-            f"地图登记 {result.total_arcade_records} 条机台记录，整理后共 {len(result.shops)} 家店铺。"
-        )
-    else:
-        header_lines.append(f"共 {len(result.shops)} 家店铺。")
-
+    header_lines = _city_shop_header(result)
     body_lines: list[str] = []
     for index, shop in enumerate(result.shops, start=1):
         info_bits = _build_shop_info_bits(shop)

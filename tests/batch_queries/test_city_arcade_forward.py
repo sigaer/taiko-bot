@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from taiko_bot.runtime.player.center.query_cluster import _build_city_arcade_forward_messages
+from types import SimpleNamespace
+
+import nonebot
+
 from taiko_bot.runtime.player.center import arcade_map as am
-from tests.test_taiko_runtime import FakeOneBotGroupEvent, FakeSegment
 
 
 class FakeBot:
@@ -61,12 +63,13 @@ def _node_content_text(node) -> str:
 
 def test_build_city_arcade_forward_messages_uses_json_for_shops_with_coordinates():
     bot = FakeBot()
-    event = FakeOneBotGroupEvent(
-        user_id="12345",
-        group_id="67890",
-        message_id="1001",
-        segments=[FakeSegment("text", {"text": "鞍山哪有鼓"})],
-    )
+    try:
+        nonebot.get_driver()
+    except ValueError:
+        nonebot.init(driver="~none", log_level="ERROR", taiko_song_profile="center")
+    from taiko_bot.runtime.player.center.query_cluster import _build_city_arcade_forward_messages
+
+    event = SimpleNamespace(self_id=bot.self_id)
     result = _build_sample_query_result()
 
     nodes = _build_city_arcade_forward_messages(bot, event, result)
