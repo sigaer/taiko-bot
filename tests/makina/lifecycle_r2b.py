@@ -169,7 +169,8 @@ class Life(World):
         wanted = list(dict.fromkeys(wanted))[:self.habit.charts * 3]
         self.random.shuffle(wanted)
         if self.habit.name == '长期卡关':
-            return sorted(wanted)[:self.habit.charts]
+            # Without a goal to chase, the same two familiar charts again.
+            return (sorted(wanted) or [1, 2])[:self.habit.charts]
         free = self.random.randint(1, max(1, self.habit.known or 6))
         return list(dict.fromkeys([*wanted[:self.habit.charts - 1], free]))
 

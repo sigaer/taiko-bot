@@ -172,7 +172,7 @@ def _weekly(c, y, screen, *, home, common=''):
             hint = companion.extra_hint(extra)
             c.text(RIGHT, y, hint, 26, color, anchor='r', line=56)
             y += 56
-        y += 4 + c.text(X, y + 4, '周加成 · 经验和星砂同额', 25, MUTED, line=36)
+        y += 4 + c.text(X, y + 4, '周加成 · 经验和星砂同额', 26, MUTED, line=36)
         if common:
             y += 10 + c.paragraph(X, y + 10, common, 27, SAND_TEXT, 'bold', ROOM, 40)
     y += 28
@@ -210,7 +210,8 @@ def front(c, screen):
     if screen.page == 'home':
         y = _hints(c, y, screen)
     if screen.page != 'chat':
-        y = _weekly(c, y, screen, home=screen.page == 'home')
+        if screen.page != 'home' or companion.started(screen):
+            y = _weekly(c, y, screen, home=screen.page == 'home')
     if screen.page == 'home':
         y = _profile(c, y, screen)
     return y + MARGIN
