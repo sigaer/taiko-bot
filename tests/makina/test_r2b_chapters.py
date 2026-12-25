@@ -143,6 +143,15 @@ class Calendar(unittest.TestCase):
             self.assertEqual((chapters.season_at(first), chapters.season_at(end - 1), chapters.season_at(end)),
                              (number, number, number + 1))
 
+    def test_essays_follow_the_season_and_do_not_repeat_within_eight(self):
+        told = [chapters._essay(number).id for number in range(200)]
+        for number, story in enumerate(told):
+            self.assertNotIn(story, told[max(0, number - 7):number], number)
+            first, end = chapters.season_bounds(number)
+            season = chapters.voice.season_scene((first + end) // 2)
+            for other in ('spring', 'summer', 'autumn', 'winter'):
+                self.assertTrue(other == season or f'/{other}/' not in story, (number, story))
+
     def test_year_boundaries_and_leap_day(self):
         origin = stamp('2026-12-22 23:59:59')
         self.assertEqual(chapters.years_since(origin, stamp('2027-12-21 23:59:59')), 0)
@@ -163,7 +172,10 @@ class Calendar(unittest.TestCase):
         self.assertEqual(parse('makina 成长对照 2').page, 2)
         self.assertEqual(parse('makina 习惯提示 关').verb, 'r2.habits')
         self.assertEqual(parse('makina 习惯提示').verb, 'view')
-        for bad in ('makina 季度 abc', 'makina 习惯提示 也许', 'makina 季度 -1'):
+        command = parse('makina 季度 3 随笔')
+        self.assertEqual((command.page_name, command.number, command.preference), ('季度', 3, '随笔'))
+        self.assertEqual(parse('makina 季度 序章 随笔').number, 0)
+        for bad in ('makina 季度 随笔 3', 'makina 季度 abc', 'makina 习惯提示 也许', 'makina 季度 -1'):
             self.assertEqual(parse(bad).page_name, '用法')
         self.assertEqual({slugs()[page] for page in chapters.PAGES}, set(chapters.LAYOUTS))
 
@@ -178,7 +190,15 @@ class Lifecycle(Base):
         self.assertIn('全连', chapter.text)
         self.assertIn('至少隔了', chapter.text)
         self.trace_season(w, 1)
+        self.assertIn(('读随笔', 'makina 季度 1 随笔'), chapter.controls)
+        essay = self.sample('02-chapter-essay', w, 'makina 季度 1 随笔')
+        self.assertIn(chapters._essay(1).title, essay.text)
+        self.assertNotIn(chapters._essay(1).title, chapter.text)
+        self.assertIn(('回到第 1 章', 'makina 季度 1'), essay.controls)
+        self.sample('01-prologue-essay', w, 'makina 季度 序章 随笔')
         running = self.sample('03-chapter-running', w, 'makina 季度')
+        self.assertNotIn('随笔', str(running.controls))
+        self.assertIn('没有随笔', self.sample('03-essay-running', w, f'makina 季度 {running.screen.feature.name[2]} 随笔').text)
         self.assertIn('进行中', running.text)
         self.assertIn('刚刚开头', running.text)
         self.assertNotIn('分享', ''.join(label for label, _ in running.controls))
@@ -265,7 +285,7 @@ class Lifecycle(Base):
             w.on(day + ' 18:00', 2, score)
             w.on(day + ' 18:30', 12, score + 5000)
         text = self.sample('10-letter-partial', (w.ask('makina', '2027-12-23 10:00'), w)[1], 'makina 周年').text
-        self.assertIn('最早能核实的一条在 2027.07.08', text)
+        self.assertIn('最早有日期的一条在 2027.07.08', text)
         self.assertNotIn('还没有', text)
         # Without any delivery on record, the letter says which day it counts from instead.
         w = self.room(delivered=False)
@@ -306,7 +326,7 @@ class Lifecycle(Base):
         self.assertIn('成长对照', self.sample('21-compare-page-out', w, 'makina 成长对照 7').text)
         w.ask('makina', '2027-06-30 10:00')
         w.ask('makina', '2027-12-25 10:00')
-        self.assertIn('没有可以核实', self.sample('22-letter-empty', w, 'makina 周年').text)
+        self.assertIn('没有找到练习记录', self.sample('22-letter-empty', w, 'makina 周年').text)
 
     def test_long_interruption_states_dates_only(self):
         w = self.room()

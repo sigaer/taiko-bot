@@ -70,14 +70,13 @@ def _ready(conn, grant, now):
 def act(conn, grant, command, now):
     player = grant.player_id
     grant.verify()
+    if command.verb != 'r2.confirm':
+        memories.shared(conn, player)  # the pending row that locates an earlier share is about to go
     if command.verb == 'r2.cancel':
         return 'share_cancelled' if _drop(conn, player) else 'share_none'
     if command.verb == 'r2.confirm':
-        outcome = _ready(conn, grant, now)[0]
-        if outcome == 'share_ready':
-            # The preview stays valid until it expires, so a failed send can be asked for again.
-            memories.remember(conn, player, 'share', memories.Moment(now))
-        return outcome
+        # The preview stays valid until it expires, so a failed send can be asked for again.
+        return _ready(conn, grant, now)[0]
     card = _content(conn, grant, command.preference, command.number, now)
     if card is None:
         _drop(conn, player)

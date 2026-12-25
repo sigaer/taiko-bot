@@ -347,7 +347,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         w.now += 28*DAY
         returning = await w.reply('makina')
         self.assertIn('距上次打开 28 天', returning.text)
-        self.assertIn('好久不见', returning.text)
+        self.assertRegex(returning.text, '欢迎回来|回来啦')
         self.assertNotIn('没练', returning.text)
         self.assertNotIn('上次打开', (await w.reply('makina')).text)
         w = self.room(delivered=False)
@@ -384,7 +384,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('全连皇冠', message.text)
         self.assertIn('至少隔了 38 天', message.text)
         self.assertNotIn('练了 38 天', message.text)
-        self.assertNotIn('好久不见', message.text)
+        self.assertNotRegex(message.text, '欢迎回来|回来啦')
 
     async def test_ordinary_visit_is_not_a_claim_about_login_or_sentiment(self):
         for item in voice.BOOK:

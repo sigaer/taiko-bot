@@ -191,7 +191,7 @@ class HomeTests(unittest.IsolatedAsyncioTestCase):
         reply = await w.reply('makina 结算')
         self.assertIn(datetime.fromtimestamp(occurred, SHANGHAI).strftime('%Y.%m.%d'), reply.text)
         self.assertNotIn('今天达成', reply.text)
-        self.assertIn('原周补记', reply.text)
+        self.assertIn('后来补上的记录', reply.text)
         self.assertIn('本次入账（含补记）', reply.text)
         self.assertIn('金色三重奏 0/3', reply.text)
         self.assertEqual(reply.screen.bonus.earned, 0)
@@ -299,7 +299,7 @@ class HomeTests(unittest.IsolatedAsyncioTestCase):
         result = await w.reply('makina 结算')
         self.assertIn('金色三重奏 1/3', result.text)
         self.assertIn('目标奖励各 +8、周加成各 +10', result.text)
-        self.assertNotIn('原周补记', result.text)
+        self.assertNotIn('后来补上的记录', result.text)
         self.assertEqual([r[2] for r in self.paid() if r[0] == week_start(w.now) and r[1] == 'GoalReward'], [8])
 
     async def test_weekly_progress_is_computed_from_play_and_previous_play_not_a_visit(self):

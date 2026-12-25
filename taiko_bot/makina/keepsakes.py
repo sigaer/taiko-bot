@@ -10,6 +10,7 @@ import json
 import re
 
 from taiko_bot import goal_levels
+from taiko_bot.portfolio.acceptance import digest
 from . import goal_rewards, memories, shared_experience, sharing, voice
 from .display_catalog import load_catalog
 from .economy import load_rules
@@ -29,7 +30,7 @@ FILTERS = {'全部': (), '收藏': (), '突破': ('long', 'gold', 'goal', 'debut
            '长期': ('long', 'approach', 'song'), '重逢': (), '纪念日': ('first', 'day')}
 PAGE_SIZE = 4
 # The main thing a card is about. A later, rarer fact may promote the same card.
-RANK = ('clear', 'pb', 'approach', 'goal', 'debut', 'gold', 'combo', 'reunion', 'perfect', 'long', 'first')
+RANK = ('play', 'clear', 'pb', 'approach', 'goal', 'debut', 'gold', 'combo', 'reunion', 'perfect', 'long', 'first')
 # These compete for a few places a week. A long wait, a reunion or a first is always kept.
 QUOTA = ('clear', 'pb', 'approach', 'goal', 'debut', 'gold', 'combo', 'perfect', 'song')
 ORDINARY, RARE = 3, 6
@@ -497,37 +498,114 @@ def _older(album, progress, slices):
         progress['back'] = low if low > 1 else 0
 
 
-def _firsts(album, progress):
-    """The first verified practice, goal and gold. Each is searched for forward, once."""
-    conn, player = album.conn, album.player
-    for name in ('practice', 'goal', 'gold'):
-        after = progress['firsts'].get(name, 0)
-        if after is True:
-            continue
-        kinds = "kind='play'" if name == 'practice' else "kind IN ('goal','gold')"
-        rows = conn.execute(f'SELECT id,kind,chart,publication,spec,detail FROM practice_event WHERE player=? AND id>? '
-                            f'AND {kinds} ORDER BY id LIMIT ?', (player, after, 8 if name == 'practice' else 48)).fetchall()
-        for row in rows:
-            progress['firsts'][name] = row['id']
-            if name != 'practice':
-                spec = json.loads(row['spec'])
-                if not goal_rewards.counts(spec):
-                    continue
-                if name == 'gold' and row['kind'] != 'gold':
-                    detail = json.loads(row['detail'])
-                    if not goal_rewards.gold(spec, detail['previous_observation'], detail['current_observation']):
-                        continue
-            anchor = conn.execute('SELECT MAX(id) FROM practice_event WHERE player=? AND chart=? AND publication=?',
-                                  (player, row['chart'], row['publication'])).fetchone()[0]
-            item = next((i for i in shared_experience.recent(conn, album.grant, album.now, limit=2, before=anchor + 1,
-                                                             enrich=True) if row['id'] in i.event_ids), None)
-            if not item or name != 'practice' and not getattr(item, name):
+# Which facts count, and how many are read per visit.
+FIRSTS = {'practice': (('play',), 1000), 'goal': (('goal',), 200), 'gold': (('goal', 'gold'), 200)}
+
+
+def _proofs(conn, player, name, after):
+    """(id, [earliest, latest, id, chart, publication] or None) of the next facts that could be this first."""
+    kinds, limit = FIRSTS[name]
+    rows = conn.execute(
+        'SELECT e.id,e.kind,e.chart,e.publication,e.occurred_at,e.interval_start,e.interval_end,e.observed_at,'
+        'CASE WHEN e.detail LIKE ? OR e.detail LIKE ? THEN 1 ELSE 0 END AS single,'
+        '(SELECT t.started_at FROM practice_target t WHERE t.player=e.player AND t.id=e.target_id) AS started'
+        + (',e.spec,e.detail' if name != 'practice' else '') + ' FROM practice_event e WHERE e.player=? AND e.id>? '
+        'AND e.kind IN (' + ','.join('?' for _ in kinds) + ') ORDER BY e.id LIMIT ?',
+        ('%"delta":1,%', '%"delta":1}%', player, after, *kinds, limit)).fetchall()
+    for row in rows:
+        if name != 'practice':
+            spec = json.loads(row['spec'])
+            if not goal_rewards.counts(spec):
+                yield row['id'], None
                 continue
+            if name == 'gold' and row['kind'] != 'gold':
+                detail = json.loads(row['detail'])
+                if not goal_rewards.gold(spec, detail['previous_observation'], detail['current_observation']):
+                    yield row['id'], None
+                    continue
+        # The clock of several plays is that of the last one.
+        latest = next(t for t in (row['occurred_at'], row['interval_end'], row['observed_at']) if t is not None)
+        exact = row['occurred_at'] is not None and row['single']
+        earliest = latest if exact else row['interval_start'] if row['interval_start'] is not None else row['started'] or 0
+        yield row['id'], [earliest, latest, row['id'], row['chart'], row['publication']]
+
+
+def _contenders(rows):
+    """Only facts that may lie before the earliest end still matter. Exact ties can't, so a few stand for all."""
+    rows = sorted(rows, key=lambda row: (row[1], row[2]))
+    end = rows[0][1] if rows else 0
+    ties = [row for row in rows if row[1] == end][:6]
+    return ties + sorted(row for row in rows if row not in ties and row[0] < end)[:18]
+
+
+def _stages(conn, player, rows):
+    return {number: json.loads(detail)['current_observation']['record'].get('stage_cnt') or 0
+            for number, detail in conn.execute('SELECT id,detail FROM practice_event WHERE player=? AND id IN ('
+                                               + ','.join('?' for _ in rows) + ')', (player, *(row[2] for row in rows)))}
+
+
+def _award(album, name, known):
+    """Name the first only when nothing else could be earlier and it can be verified today. Never the next best."""
+    conn, player, rows = album.conn, album.player, known['open']
+    end = rows[0][1]
+    if known['card'] and known['end'] == end:
+        return
+    lead, stages = rows[0], _stages(conn, player, rows)
+    # A higher play counter on the same chart is a later play. Songs of one unordered session began together.
+    rivals = [row[2] for row in rows[1:] if row[0] < end
+              and not (row[3] == lead[3] and stages[row[2]] >= stages[lead[2]])
+              and not (name == 'practice' and row[4] == lead[4])]
+    basis = digest([lead[2], sorted(rivals), album.grant.binding_observation, album.grant.catalog_revision])
+    if basis == known['basis']:
+        return
+    card = None
+    for _, _, number, chart, publication in () if rivals else [row for row in rows if row[1] == end and row[3] == lead[3]]:
+        anchor = conn.execute('SELECT MAX(id) FROM practice_event WHERE player=? AND chart=? AND publication=?',
+                              (player, chart, publication)).fetchone()[0]
+        item = next((i for i in shared_experience.recent(conn, album.grant, album.now, limit=2, before=anchor + 1,
+                                                         enrich=True) if number in i.event_ids), None)
+        if item and (name == 'practice' or getattr(item, name)):
             target = _target(item)
             key = f'goal/{target}' if target else item.key
             _collect(album, (item,), {key: name})
-            progress['firsts'][name] = True
+            card = album.find(item, key).key
             break
+    if known['card'] and known['card'] != card:
+        _not_first(album, known['card'], name)
+    known.update(card=card, end=end, basis=basis)
+
+
+def _not_first(album, key, name):
+    """An earlier one turned up. The card keeps its place and number and is told as what it still is."""
+    row = album.conn.execute('SELECT * FROM personal_memory WHERE player=? AND memory_key=?', (album.player, key)).fetchone()
+    if row:
+        row = _memory(row)
+        album.load([row.chart])
+        tags = [tag for tag in row.detail['tags'] if tag != 'first_' + name]
+        kind = row.kind
+        if name == 'practice' and kind == 'first':
+            kind = max((tag for tag in tags if tag in RANK), key=RANK.index, default='play')
+        album.update(row, kind, (row.occurred_at, row.interval_start, row.interval_end), dict(row.detail, tags=tags),
+                     row.sort_at)
+
+
+def _firsts(album, progress):
+    """The first verified practice, goal and gold by the time of play. Late facts may move or remove the title."""
+    conn, player = album.conn, album.player
+    for name, (_, limit) in FIRSTS.items():
+        known = progress['firsts'].get(name)
+        if not isinstance(known, dict):
+            row = conn.execute('SELECT memory_key FROM personal_memory WHERE player=? AND detail LIKE ? LIMIT 1',
+                               (player, f'%"first_{name}"%')).fetchone()
+            known = progress['firsts'][name] = dict(after=0, open=[], card=row[0] if row else None, end=None, basis='', more=False)
+        found = list(_proofs(conn, player, name, known['after']))
+        if found:
+            known['after'] = found[-1][0]
+            known['open'] = _contenders([*known['open'], *(row for _, row in found if row)])
+        # A long history is read over several visits. Until its end nothing is called the first.
+        known['more'] = len(found) == limit
+        if known['open'] and not known['more']:
+            _award(album, name, known)
 
 
 def _days(album, progress):
@@ -573,7 +651,8 @@ def settle(conn, grant, now, state):
             # An unusually large batch joins the older queue; known cards are only refreshed there.
             progress['back'] = max(progress['back'], before)
         progress['through'] = top
-    if top and (stored is None or top > stored['through']):
+    if top and (stored is None or top > stored['through'] or any(
+            isinstance(known, dict) and known['more'] for known in progress['firsts'].values())):
         _firsts(album, progress)
     _older(album, progress, 1)
     _days(album, progress)
@@ -631,10 +710,10 @@ def date_text(occurred, start, end):
 
 
 CROWNS = dict(clear='通关皇冠', full_combo='全连皇冠', dondaful_combo='全良皇冠')
-TAGS = dict(first='起点', long='长期目标', perfect='全良', combo='全连', reunion='重逢', gold='金合格', goal='目标达成',
+TAGS = dict(play='练习', first='起点', long='长期目标', perfect='全良', combo='全连', reunion='重逢', gold='金合格', goal='目标达成',
             approach='靠近中', debut='初见', pb='个人最佳', clear='通关', song='常练的歌', day='纪念日')
 # Used until the voice book has a line for the scene, or when its facts are missing.
-LINES = dict(first='第一页写好啦。往后的鼓点，接着往下记。', long='这一拍等了很久，听起来格外清楚。',
+LINES = dict(play='平常的一次练习，也有自己的一页。', first='第一页写好啦。往后的鼓点，接着往下记。', long='这一拍等了很久，听起来格外清楚。',
              perfect='每一颗音符都落在正中间，真漂亮。', combo='一条连击线从头画到尾，我舍不得合上这页。',
              reunion='前奏响起来的时候，手有没有先想起来？', gold='金色的印章，盖在这里正合适。',
              goal='打上勾啦。这一页我折了个角。', approach='一点一点往前挪，都看得见。',
@@ -657,7 +736,7 @@ def _titles(memory):
     if kind == 'long':
         days = f"{d['days']} 天" if memory.occurred_at else f"至少 {d['days']} 天"
         what = {'full_combo': '全连', 'dondaful_combo': '全良'}.get(d.get('crown')) or ('金合格' if 'gold' in tags else '达成')
-        return f'隔了{days}，{what}', '终于等到这一天', f'{days}前收下的目标', f'旧目标，{what}'
+        return f"隔了{'' if days.startswith('至') else ' '}{days}，{what}", '终于等到这一天', f'{days}前收下的目标', f'旧目标，{what}'
     if kind in ('gold', 'goal'):
         near = ('一次次靠近，终于到了', f"至少 {d['steps']} 次往前，到了") if d.get('steps', 0) >= 2 else ()
         if kind == 'gold':
@@ -670,7 +749,7 @@ def _titles(memory):
         return '再次超越', number('多了 {} 分', gain), f'越过 {line // 10_000} 万分' if line else '', \
             number('新最佳，{} 分', after), '最佳那一行，重写'
     return dict(
-        first=('第一次一起练习',), debut=('一鸣惊人', '第一面就这么响'),
+        play=('记下一次练习', '这一天的鼓点'), first=('第一次一起练习',), debut=('一鸣惊人', '第一面就这么响'),
         perfect=('每一拍都是良', '从头到尾，全是良', '彩虹色的皇冠'),
         combo=('从初见到全连',) if 'origin' in tags else (
             '从头连到尾', number('全连，还多了 {} 分', gain), '一条没断的线', number('{} 分的全连', after)),
@@ -684,8 +763,9 @@ def title(memory):
     if memory.kind == 'day':
         return f"相识 {d['together_days']} 天" if d.get('together_days') else f"相识 {d['years']} 周年"
     if memory.kind == 'song':
-        known = [f"至少 {d['weeks']} 周里都有它", '熟悉的旋律'] if d.get('weeks') else ['一点一点往前', f"攒下的 {d['delta']:,} 分"]
-        return known[memory.number % 2]
+        known = [f"至少 {d['weeks']} 周里都有它", '熟悉的旋律', '常来的老地方', f"陪了你至少 {d['weeks']} 周", '还是这首'] \
+            if d.get('weeks') else ['一点一点往前', f"攒下的 {d['delta']:,} 分", '小步也在走', f"从 {d['before']:,} 分起步"]
+        return known[memory.number % len(known)]
     if memory.kind in ('gold', 'goal') and {'first_gold', 'first_goal'} & set(tags):
         return '第一枚金合格' if 'first_gold' in tags else '第一个完成的目标'
     # The number never changes, so neither does the wording, and neighbours start from different places.
@@ -903,6 +983,8 @@ def hints(conn, grant, state, now):
 def subject(command, state):
     if command.page_name in ('回忆卡', '收藏回忆', '取消收藏'):
         return f'memory/{command.number}' if (state.get('feature') or {}).get('memory') else ''
+    if command.page_name == '确认分享':  # the receipt of a card that really went out
+        return memories.SHARED if state['feature'].outcome == 'share_ready' else ''
     return command.preference or '' if command.page_name in ('个人回忆', '分享') else ''
 
 

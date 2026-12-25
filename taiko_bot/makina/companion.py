@@ -21,15 +21,19 @@ class Moment:
     record: shared_experience.Experience | None = None
 
 
+# A month passes easily between two visits to a chart. She remarks on the wait itself from a season on.
+LONG_AGO = 84
+
+
 def _milestone(item):
     if '一鸣惊人' in item.labels:
         scene, facts = 'debut', dict(debut=True)
-    elif item.long_days:
-        scene, facts = 'long', dict(days=item.long_days)
     elif item.crown == 'dondaful_combo':
         scene, facts = 'perfect', dict(perfect=True)
     elif item.crown == 'full_combo':
         scene, facts = 'crown', dict(combo=True)
+    elif item.long_days and item.long_days >= LONG_AGO:
+        scene, facts = 'long', dict(days=item.long_days, gold=item.gold)
     elif item.gold:
         scene, facts = 'gold', dict(gold=True)
     elif item.pb_delta:
