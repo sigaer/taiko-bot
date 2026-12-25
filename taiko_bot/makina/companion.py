@@ -126,7 +126,7 @@ def attach(conn, grant, state, page, topic, now):
         records = tuple(row for row in shared_experience.recent(
             conn, grant, now, limit=48 if detailed else 8, enrich=detailed, unseen=front) if row.chart in catalog)
     state['companion'] = dict(choices=options, records=records, source=grant.source, topic=topic,
-                              credits=state.get('credits'),
+                              credits=state.get('credits'), reason=getattr(options, 'reason', ''),
                               has_scores=bool(grant.current.get('songs')))
     basis = dict(week=state['cycle']['start'], publication=grant.publication_id)
     if state.get('credits'):

@@ -229,5 +229,5 @@ def suggestions(c, screen):
         mark, top = len(c.ops), y + 24
         y = _goal(c, top + 32, row, '候选 ' + str(number)) + 22
         parts.card(c, mark, top, y, 30)
-    y = _step(c, y + 32, info, after_play=bool(rows))
+    y = _step(c, y + 32, info, after_play=bool(rows and info.update and info.primary[1] == info.update))
     return y + MARGIN
