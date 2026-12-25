@@ -102,7 +102,8 @@ def shop(screen):
     if not panels:
         panels.append(Panel('商店', '货架暂时空着'))
     return picture('星砂商店', f'可用星砂 {screen.profile.sand}　·　{label}', panels,
-                   [(t.name, f'makina 商品 {t.number}') for t in rows] + nav + [BAG, HOME])
+                   [(t.name, f'makina 商品 {t.number}') for t in rows] + nav +
+                   [('装扮商店', 'makina 商店 装扮'), ('我的衣橱', 'makina 衣橱'), BAG, HOME])
 
 
 def selected_product(screen):

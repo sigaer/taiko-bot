@@ -4,6 +4,7 @@ from itertools import groupby
 from zoneinfo import ZoneInfo
 
 from .collection_catalog import ACHIEVEMENTS, BY_ID, TITLES
+from .wardrobe_catalog import TITLES as THEME_TITLES
 from .memory_projection import ENTRIES, project_memories
 from .presentation import copy
 from .presentation.models import CollectionDisplay, FamilyDisplay, StageDisplay, TitleDisplay
@@ -25,6 +26,10 @@ def project_collection(data, catalog):
                    datetime.fromtimestamp(inventory[t.id], ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d')
                    if t.id in inventory else '', t.id == data.get('equipped'),
                    '履历里程碑' if t.id.startswith('legacy_') else '星砂兑换' if t.price else '成长成就') for t in TITLES)
+    # Theme titles are sold on their own pages. Once collected they sit with the other titles.
+    titles += tuple(TitleDisplay(t.number, t.name, t.description, None,
+                    datetime.fromtimestamp(inventory[t.id], ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d'),
+                    t.id == data.get('equipped'), '主题收藏') for t in THEME_TITLES if t.id in inventory)
     notices = []
     for key, lead in [('inherited', '根据此前已验证的成长记录解锁'), ('added', '新成就')]:
         newly_unlocked = set(data.get(key, ()))
