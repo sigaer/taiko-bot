@@ -15,7 +15,7 @@ A feature module may define (all optional):
 from dataclasses import dataclass
 from importlib import import_module
 
-NAMES = ('relationship', 'keepsakes', 'correspondence', 'wardrobe', 'chapters')
+NAMES = ('menu', 'relationship', 'keepsakes', 'correspondence', 'wardrobe', 'chapters')
 
 
 @dataclass(frozen=True, slots=True)
