@@ -54,14 +54,20 @@ def test_letter_list_practice_feedback_and_late_revision(world):  # noqa: F811
     assert rows("SELECT revision FROM makina_review WHERE kind='week'") == [(2,)]
 
     frozen = [rows(f'SELECT * FROM {table} ORDER BY id') for table in ('reward', 'practice_target', 'practice_event')]
-    ids = dict(rows("SELECT json_extract(spec,'$.chart'),id FROM practice_target ORDER BY id DESC"))
+    targets = rows("SELECT json_extract(spec,'$.chart'),id,status FROM practice_target ORDER BY id")
+    ids = {chart: number for chart, number, status in targets if status == 'offered'}
+    golden = next(number for chart, number, status in targets if chart == 'song:2:course:4' and status == 'completed')
     songs = [f'song:{song}:course:4' for song in (10, 12, 4)]
 
     def add(chart):
+        number = ids.get(chart, golden)
         with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.transaction() as tx:
-            return checklist.act(tx, grant, parse(f'makina 加入清单 目标 {ids[chart]}'), w.now)
+            return checklist.act(tx, grant, parse(f'makina 加入清单 目标 {number}'), w.now)
     with ThreadPoolExecutor(3) as pool:
-        codes = list(pool.map(add, songs * 2))
+        codes = list(pool.map(add, [*songs, 'golden'] * 2))
+    # A goal already at gold is refused, whichever writer comes first. The others lose nothing.
+    assert sorted(codes) == ['added/1', 'added/2', 'added/3', 'already/1', 'already/2', 'already/3',
+                             'finished', 'finished']
     assert sorted(code for code in codes if code.startswith('added')) == ['added/1', 'added/2', 'added/3']
     assert '最前面' in send('makina 清单上移 3')
     order = rows('SELECT chart FROM practice_checklist ORDER BY position')

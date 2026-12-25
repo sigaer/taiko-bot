@@ -11,7 +11,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from experience_r2 import DAY, Room, save
-from taiko_bot.makina import checklist, correspondence, features
+from taiko_bot.makina import checklist, correspondence, features, voice
 from taiko_bot.makina.display_catalog import load_catalog
 from taiko_bot.makina.native import NativeGrant
 from taiko_bot.makina.presentation.canvas import Canvas, WIDTH
@@ -80,6 +80,12 @@ class Correspondence(unittest.IsolatedAsyncioTestCase):
 
 
 class LetterTests(Correspondence):
+    QUIET = tuple(line.text for line in voice.options('week_letter_open', dict(quiet=True), 1))
+
+    def quiet(self, text):
+        """An empty week says so once, in her words."""
+        self.assertEqual(sum(line in text for line in self.QUIET), 1, text)
+
     async def test_letter_to_list_to_practice_to_feedback(self):
         w = self.room()
         w.practice(10, high_score=898900)
@@ -130,7 +136,7 @@ class LetterTests(Correspondence):
         self.next_week()
         self.assertNotIn('makina 回信', self.hints())
         empty = await w.reply('makina 回信')
-        self.assertIn('没有新的练习记录', empty.text)
+        self.quiet(empty.text)
         self.assertNotIn('《', empty.text)
         self.assertNotIn('加入清单', str(empty.controls))
         for word in ('没来', '好久', '忘', '为什么', '应该', '失败', '错过'):
@@ -174,12 +180,12 @@ class LetterTests(Correspondence):
     async def test_an_empty_letter_filled_later_still_says_so(self):
         w = self.room()
         self.next_week()
-        self.assertIn('没有新的练习记录', (await w.reply('makina 回信')).text)
+        self.quiet((await w.reply('makina 回信')).text)
         self.practice_at(week_start(w.now) - 7200, 2, delay=9 * 3600, high_score=904000)
         text = (await w.reply('makina 回信')).text
         self.assertIn('《合成曲 2》', text)
         self.assertIn('补记', text)
-        self.assertNotIn('没有新的练习记录', text)
+        self.assertFalse(any(line in text for line in self.QUIET), text)
         self.assertEqual([row[5] for row in self.reviews()], [2])
 
     async def test_evidence_across_monday_is_named_but_not_claimed(self):
@@ -248,6 +254,60 @@ class LetterTests(Correspondence):
         self.assertEqual((await w.reply('makina 回信 1')).text, order)
 
 
+    async def test_words_and_enclosed_pages_are_true_for_their_week(self):
+        w = self.room()
+        for index in range(3):
+            w.practice(2, high_score=821000 + 1000 * index)
+            self.passive()
+            self.next_week()
+        await w.reply('makina 回信')  # three letters at once, two of them about older weeks
+        bodies = [json.loads(row[2]) for row in self.reviews()]
+        for body in bodies[:-1]:
+            self.assertNotIn('上周', body['opening'] + body['closing'])
+            self.assertNotIn('新的一周', body['opening'])
+        self.assertEqual([body['story'] for body in bodies], ['letter/first_week', '', ''])
+        self.assertIn('第一封回信', (await w.reply('makina 回信 1')).text)
+        self.next_week()
+        self.assertIn('安静的一周', (await w.reply('makina 回信')).text)
+        self.next_week()
+        self.assertNotIn('安静的一周', (await w.reply('makina 回信')).text)  # not the same page twice in a row
+        w.now += 6 * WEEK
+        await w.reply('makina')
+        self.assertIn('门没锁', (await w.reply('makina 回信')).text)
+
+    async def test_new_year_page_and_facts_by_scene(self):
+        w = self.room()
+        w.practice(2, high_score=904000)
+        self.next_week()
+        await w.reply('makina 回信')
+        w.now = stamp('2027-01-04T10:00:00')
+        self.assertIn('新日历', (await w.reply('makina 回信')).text)
+        counts = dict(charts=0, goals=0, golds=0, unsure=1)
+        self.assertEqual(correspondence._facts('week', counts, [], {}, {}), {})
+        self.assertEqual(correspondence._facts('week', dict(counts, unsure=0), [], {}, {}), dict(quiet=True))
+        one = correspondence._facts('week', dict(counts, charts=1), [], {}, {})
+        self.assertTrue(one['single'])
+        self.assertNotIn('charts', one)
+
+    async def test_share_shows_the_week_without_private_words(self):
+        w = self.room()
+        w.practice(2, high_score=945000)
+        self.next_week()
+        letter = await w.reply('makina 回信')
+        self.assertIn(('分享这一周', 'makina 分享 回信 1'), letter.controls)
+        preview = await w.reply('makina 分享 回信 1')
+        self.assertIn('还没有分享', preview.text)
+        shared = await w.reply('makina 确认分享')
+        for words in ('《' not in shared.text, '合成曲 2' in shared.text, '练习 1 张不同的谱面' in shared.text):
+            self.assertTrue(words, shared.text)
+        for private in ('给你', '加入清单', '回信 1', '下次想试'):
+            self.assertNotIn(private, shared.text)
+        self.next_week()
+        await w.reply('makina 回信')
+        self.assertIn('没找到可以分享', (await w.reply('makina 分享 回信 2')).text)
+        self.assertIn('没找到可以分享', (await w.reply('makina 分享 回信 9')).text)
+
+
 class MonthTests(Correspondence):
     async def test_shanghai_month_edge_and_year_change(self):
         w = self.room()
@@ -311,12 +371,13 @@ class MonthTests(Correspondence):
         w = self.room()
         w.practice(10, high_score=945000)
         self.passive()
-        with w.engine.ledger.transaction() as conn:
-            conn.execute('INSERT INTO personal_memory(player,memory_key,number,kind,chart,sort_at,detail,recorded_at,'
-                         "updated_at) VALUES(?,?,7,'gold',?,?,'{}',?,?) ON CONFLICT(player,memory_key) DO NOTHING",
-                         (w.fx.player, f'goal/{self.target(10)}', chart(10), w.now, w.now, w.now))
         w.now = stamp('2027-01-05T10:00:00')
-        self.assertIn(('回忆卡 7', 'makina 回忆卡 7'), (await w.reply('makina 月报')).controls)
+        month = await w.reply('makina 月报')
+        number = self.sql('SELECT number FROM personal_memory WHERE chart=?', chart(10))[0][0]
+        self.assertIn((f'回忆卡 {number}', f'makina 回忆卡 {number}'), month.controls)
+        stored = json.loads(self.reviews('month')[0][2])['moments']
+        self.assertEqual([(item['chart'], item['number']) for item in stored], [(chart(10), number)])
+        self.assertIn(stored[0]['title'], month.text)
 
 
 class ListTests(Correspondence):
@@ -397,6 +458,29 @@ class ListTests(Correspondence):
             self.assertEqual(checklist.first_open(conn, grant, load_catalog(grant._songs)),
                              dict(number=1, chart=chart(10), role='challenge', target=self.target(10)))
 
+    async def test_putting_a_finished_list_away_keeps_its_album_page(self):
+        w = self.room()
+        for song in (10, 2):
+            await w.reply(f'makina 加入清单 目标 {self.target(song)}')
+
+        def page():
+            return self.sql("SELECT kind FROM growth_memory WHERE kind='checklist'")
+
+        def act(command):
+            with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.transaction() as conn:
+                return checklist.act(conn, grant, parse(command), w.now)
+        w.practice(2, high_score=945000)
+        partial = await w.reply('makina 清单')
+        self.assertNotIn('全部', partial.text)
+        act('makina 延续清单')
+        self.assertEqual((page(), self.numbers()), ([], [(1, chart(10))]))
+        w.practice(10, high_score=900500)
+        with patch('taiko_bot.makina.memories._product_nodes', return_value=()):  # settlement did not notice
+            self.passive()
+        self.assertEqual(page(), [])
+        act('makina 确认清空清单')
+        self.assertEqual(page(), [('checklist',)])
+
     async def test_memory_entry_and_account_isolation(self):
         w = self.room()
         with w.engine.ledger.transaction() as conn:
@@ -466,6 +550,7 @@ class Pictures(Correspondence):
             start = x - width if anchor == 'r' else x - width / 2 if anchor == 'm' else x
             self.assertGreaterEqual(start, 20, (slug, text))
             self.assertLessEqual(start + width, WIDTH - 20, (slug, text))
+            self.assertFalse(text.endswith(('「', '《', '（')), (slug, text))
             self.assertFalse(text.startswith(('，', '。', '、', '？', '！', '》', '」')), (slug, text))
             for a, b, mid, scale, other in boxes:
                 if abs(y - mid) < .42 * (size + scale):
@@ -489,6 +574,7 @@ class Pictures(Correspondence):
         self.passive()
         self.next_week()
         await self.sample('02-letter', 'makina 回信')
+        await self.sample('14-letter-share', 'makina 分享 回信 1')
         await self.sample('03-list', 'makina 加入清单 推荐')
         self.practice_at(week_start(w.now) - 3600, 6, delay=12 * 3600, high_score=850000)
         await self.sample('04-letter-late', 'makina 回信')
@@ -506,6 +592,8 @@ class Pictures(Correspondence):
         self.next_week()
         self.next_week()
         await self.sample('09-letter-empty', 'makina 回信')
+        w.now += 6 * WEEK
+        await self.sample('15-letter-return', 'makina 回信')
 
     async def test_small_samples(self):
         w = self.room()

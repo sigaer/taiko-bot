@@ -8,6 +8,7 @@ from ..reward_weeks import SHANGHAI
 from . import collection, copy, parts
 from .canvas import (BODY, CARD, CORAL, CORAL_INK, CORAL_TINT, INK, INNER, MARGIN, MINT, MUTED, NEUTRAL, RULE, SAND_INK,
                      SAND_TINT, TEAL, TEAL_SOFT, TRACK, WIDTH)
+from .keepsakes import KeepsakeCard
 from .models import Card, Panel, RenderedReply
 
 X, RIGHT, ROOM = MARGIN + 44, WIDTH - MARGIN - 44, INNER - 88
@@ -39,6 +40,7 @@ class LetterDisplay:
     notes: tuple[str, ...]
     postmark: str
     controls: tuple[tuple[str, str], ...]
+    enclosure: tuple[str, tuple[str, ...]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,8 +198,8 @@ def _week(data, catalog):
     elif counts['unsure']:
         words.append('这一周还没有能确定日期的练习记录，信就先写到这里。')
     else:
-        words += ['这一周没有新的练习记录，所以这封信很短。',
-                  '以前的信都还在，想翻就翻。想敲的时候，挑一首喜欢的就好。']
+        # Her opening for a quiet week already says there is no new record.
+        words += ['以前的信都还在，想翻就翻。想敲的时候，挑一首喜欢的就好。']
     words.append(_unsure(counts['unsure'], '周'))
     rows, links = [], []
     for number, item in enumerate(body['next'], 1):
@@ -208,11 +210,14 @@ def _week(data, catalog):
         action = (f'加入第 {number} 首', f"makina 加入清单 目标 {item['target']}") if state == 'open' else None
         rows.append(NextDisplay(_line(item['chart'], catalog), note, action))
         links.append(action)
-    controls = (*links, LIST, *_turns(data, '回信', '封'), RECOMMEND, MONTHLY, collection.HOME)
+    share = ('分享这一周', f"makina 分享 回信 {data['number']}") if body['total']['charts'] else None
+    controls = (*links, LIST, *_turns(data, '回信', '封'), share, RECOMMEND, MONTHLY, collection.HOME)
+    story = data['story']
     name = data['nickname']
     return LetterDisplay('真希奈的回信', period, (name if name else '给你') + '：', tuple(filter(None, words)), tuple(rows),
                          body['closing'], '真希奈 · ' + _day(data['written']), _notes(body, '周', catalog),
-                         _dot(data['written']), tuple(filter(None, controls)))
+                         _dot(data['written']), tuple(filter(None, controls)),
+                         (story.title, story.paragraphs) if story else None)
 
 
 def _month(data, catalog):
@@ -253,16 +258,28 @@ def _month(data, catalog):
     if body['moments']:
         rows = []
         for item in sorted(body['moments'], key=lambda item: item['at'] or item['lower'] or 0):
-            number = next((data['memories'][key] for key in item['keys'] if key in data['memories']), None)
+            number = item.get('number') or next(
+                (data['memories'][key] for key in item['keys'] if key in data['memories']), None)
             if number:
                 links.append((f'回忆卡 {number}', f'makina 回忆卡 {number}'))
-            rows.append((_line(item['chart'], catalog), f'{_when(item)} · {_what(item)}'))
+            rows.append((_line(item['chart'], catalog), f'{_when(item)} · ' + (
+                f"{item['title']}。{item['text']}" if 'title' in item else _what(item))))
         sections.append(('想留下的瞬间', tuple(rows)))
     bars = tuple((_dot(at), count) for at, count in body['bars']) if enough else ()
     if not enough:
         unsure = ('这个月的记录还不多，这里只列出确认过的事实。', *unsure)
     return PageDisplay(title, period, body['opening'], figures, bars, tuple(sections), body['closing'],
                        (*unsure, *notes), (*links, *turns))
+
+
+def share(start, end, body, catalog, frame):
+    moment = next(iter(body['moments']), None)
+    song = catalog.get(moment['chart']) if moment else None
+    total = body['total']
+    return KeepsakeCard('letter', '回信', '这一周的练习', song.name if song else '', parts.meta(song) if song else '',
+                        f'{_day(start)} 至 {_day(end - 1)}', '', _what(moment) if song else '',
+                        '\n'.join(filter(None, (f"练习 {total['charts']} 张不同的谱面", _reached(total).rstrip('。')))),
+                        (), '', frame)
 
 
 def project_review(data, catalog):
@@ -366,6 +383,8 @@ def _transcript(data, confirm):
         panels.append(Panel('', '', '\n'.join(filter(None, (data.closing, data.signed)))))
         if data.notes:
             panels.append(Panel('', '', '\n'.join(data.notes)))
+        if data.enclosure:
+            panels.append(Panel(ENCLOSED, data.enclosure[0], '\n'.join(data.enclosure[1])))
         return Card(data.title, data.period, tuple(panels))
     if isinstance(data, PageDisplay):
         panels = [Panel('', '', data.opening)]
@@ -389,6 +408,7 @@ def _transcript(data, confirm):
     return Card('清空清单' if confirm else data.title, '', tuple(panels))
 
 
+ENCLOSED = '信封里还有一页'
 BARS = '每周练过的不同谱面'
 BARS_NOTE = '日期是每格的第一天。月初和月末只算这个月的部分。'
 CLEAR = '要把清单清空吗？只会拿掉清单，原来的目标、成绩和奖励都不变。'
@@ -409,6 +429,7 @@ def render(screen):
 PAPER, LINED = '#FFFDF7', '#EFE9DA'
 STEP = 58
 _CLOSING = tuple('，。、！？：；）》」…')
+_OPENING = tuple('「《（')
 _TAIL = re.compile(r'(?:[\x21-\x7e]+|.)\s*$')
 
 
@@ -416,6 +437,8 @@ def _wrap(c, text, size, weight, width):
     """No line starts with closing punctuation, and none is left with a lone unit such as 分."""
     lines = c.wrap(text, size, weight, width)
     for index in range(1, len(lines)):
+        if lines[index - 1][-1:] in _OPENING:
+            lines[index - 1], lines[index] = lines[index - 1][:-1], lines[index - 1][-1] + lines[index]
         while (lines[index][:1] in _CLOSING or index == len(lines) - 1 and len(lines[index].strip()) < 3) and lines[index]:
             token = _TAIL.search(lines[index - 1])
             if not token or not token.start():
@@ -470,6 +493,17 @@ def _notes_card(c, y, notes):
     return y
 
 
+def _enclosed(c, y, title, paragraphs):
+    mark, top = len(c.ops), y
+    y += 34 + c.text(X, y + 34, ENCLOSED, 26, TEAL, 'bold', line=38)
+    y += c.text(X, y, title, 40, INK, 'heavy', line=60) + 14
+    for text in paragraphs:
+        y += _para(c, X, y, text, 30, INK, width=ROOM, line=50) + 18
+    y += 20
+    c.ops.insert(mark, ('rect', MARGIN, top, WIDTH - MARGIN, y, 14, PAPER, LINED, 2))
+    return y
+
+
 def letter(c, screen):
     data = screen.feature
     y = _heading(c, data.title, data.period, 260) + 28
@@ -509,6 +543,8 @@ def letter(c, screen):
     c.rect(WIDTH / 2 - 84, top - 16, 168, 34, TRACK, 4)
     if data.notes:
         y = _notes_card(c, y + 24, data.notes)
+    if data.enclosure:
+        y = _enclosed(c, y + 28, *data.enclosure)
     return y + MARGIN
 
 

@@ -10,7 +10,7 @@ from collections import defaultdict
 import json
 
 from taiko_bot import goal_levels
-from . import candidates, evidence, goal_rewards, goal_suggestions
+from . import candidates, evidence, goal_rewards, goal_suggestions, memories
 from .continuous_targets import ACTIVE
 from .display_catalog import load_catalog
 
@@ -22,23 +22,9 @@ ROLES = {'warmup': '热身', 'continue': '延续', 'challenge': '挑战', 'free'
 
 def ideas(conn, grant, now, catalog, exclude=()):
     """{role: Suggestion} on different charts. The only place that asks the goal package for candidates."""
-    session = getattr(goal_suggestions, 'session', None)
-    if session:
-        found = session(conn, grant, now, None, catalog=catalog, exclude=exclude)
-        picked = {'warmup': found.warmup, 'continue': found.carry, 'challenge': found.challenge}
-        return {role: item for role, item in picked.items() if item}
-    rows = [item for item in goal_suggestions.select(conn, grant, now, None, catalog=catalog)
-            if item.chart not in exclude]
-    result = {}
-    hardest = goal_levels.LEVELS[-1]
-    for role, usable in (('continue', lambda item: item.passed or item.near),
-                         ('challenge', lambda item: item.level == hardest),
-                         ('warmup', lambda item: item.level != hardest)):
-        used = {item.chart for item in result.values()}
-        choice = next((item for item in rows if item.chart not in used and usable(item)), None)
-        if choice:
-            result[role] = choice
-    return result
+    found = goal_suggestions.session(conn, grant, now, None, catalog=catalog, exclude=exclude)
+    picked = {'warmup': found.warmup, 'continue': found.carry, 'challenge': found.challenge}
+    return {role: item for role, item in picked.items() if item}
 
 
 def entries(conn, player):
@@ -191,6 +177,13 @@ def _add_ideas(conn, grant, roles, now, catalog):
     return 'arranged' if added else 'full' if 'full' in result else 'none'
 
 
+def _remember(conn, player, rows, now):
+    """Settlement notices a finished list while it exists. Putting it away first must not lose that page."""
+    events = _events(conn, player, rows)
+    if rows and all(events.get(row['chart']) for row in rows):
+        memories.remember(conn, player, 'checklist', memories.Moment(now))
+
+
 def act(conn, grant, command, now):
     player, verb = grant.player_id, command.verb
     if verb == 'r2.list_add':
@@ -202,6 +195,8 @@ def act(conn, grant, command, now):
         roles = (WORDS[command.preference],) if command.preference in WORDS else ('warmup', 'continue', 'challenge')
         return _add_ideas(conn, grant, roles, now, catalog)
     rows = entries(conn, player)
+    if verb in ('r2.list_clear', 'r2.list_keep', 'r2.list_remove'):
+        _remember(conn, player, rows, now)
     if verb == 'r2.list_clear':
         conn.execute('DELETE FROM practice_checklist WHERE player=?', (player,))
         return 'cleared'
