@@ -27,7 +27,7 @@ from experience import World, iso
 from test_native import NativeFixture, action
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.qq import parse
-from taiko_bot.makina.service import handle_text
+from taiko_bot.makina.service import handle_text, sync_sheet_delivery
 
 DAY, WEEK = 86400, 7*86400
 START = int(datetime.fromisoformat('2027-01-04T00:00:00+08:00').timestamp())
@@ -139,6 +139,8 @@ class Life(World):
         if pool:
             self.fx.offer(pool)
             self.deliver()
+            # The real 推荐歌曲 registers its goals right after the acknowledged delivery.
+            sync_sheet_delivery(self.fx.reader, self.fx.actor, self.fx.player, self.engine, self.now)
 
     def play(self, song):
         row = self.rows[song - 1]
