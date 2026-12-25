@@ -151,7 +151,7 @@ class Life(World):
         """Prefer goals this habit cares about. Nobody plays only what the bot says, so one chart is free."""
         with sqlite3.connect(self.path) as db:
             held = [json.loads(s) for s, in db.execute(
-                "SELECT spec FROM practice_target WHERE status='accepted' ORDER BY id DESC LIMIT 60")]
+                "SELECT spec FROM practice_target WHERE status IN ('offered','accepted') ORDER BY id DESC LIMIT 60")]
         wanted = []
         for spec in held:
             act = spec.get('action', spec)
