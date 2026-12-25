@@ -20,17 +20,18 @@ def _analyze(conn, *, visits=True):
             cur.execute('ANALYZE growth.makina_visit,growth.makina_visit_event')
 
 
-def _pad(conn, run, n, old_week, *, visits=True):
+def _pad(conn, run, n, old_week, *, visits=True, player='10001'):
     """Old keys in the test run only. Newest confirmed practice stays untouched."""
     with conn, conn.cursor() as cur:
         cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run,))
         cur.execute("SET LOCAL search_path=pg_catalog,growth")
-        cur.execute("CREATE TEMP TABLE actor ON COMMIT DROP AS SELECT player FROM growth.player WHERE run_id=%s", (run,))
+        cur.execute("CREATE TEMP TABLE actor ON COMMIT DROP AS SELECT player FROM growth.player "
+                    "WHERE run_id=%s AND player=%s", (run, player))
         assert cur.rowcount == 1
         cur.execute("CREATE TEMP TABLE numbers ON COMMIT DROP AS SELECT generate_series(1,%s) AS n", (n,))
         cur.execute("""INSERT INTO cycle SELECT player,%s,%s,%s,frozen_publication,rules,starting_crowns,
-                       original_cap,%s FROM cycle WHERE run_id=%s ORDER BY week DESC LIMIT 1""",
-                    (old_week, old_week + 604800, old_week + 604800, old_week + 604800, run))
+                       original_cap,%s FROM cycle WHERE run_id=%s AND player=%s ORDER BY week DESC LIMIT 1""",
+                    (old_week, old_week + 604800, old_week + 604800, old_week + 604800, run, player))
         cur.execute("""INSERT INTO reward(id,player,week,kind,entitlement,at,reason,reference,rule_version,
                        normalization_version) SELECT -n,player,%s,'padding','old/'||n,%s,'padding','{}','qa','qa'
                        FROM actor,numbers""", (old_week, old_week))

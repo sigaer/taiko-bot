@@ -3,16 +3,23 @@ from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
 
-from taiko_bot.portfolio.inputs import read, stamp
+from taiko_bot.portfolio.inputs import catalog_reads, read, stamps
 from taiko_bot.portfolio.cn_shelf import offered_stars
 from .presentation import copy
 from .presentation.models import ChartDisplay
 from .presentation.safety import safe_name
 
 
+_FILES = ('song_data.json', 'song_data_raw.json')
+
+
 @lru_cache(maxsize=2)
-def _read(root, stamps):
-    merged, raw = (read(root / name) for name in ('song_data.json', 'song_data_raw.json'))
+def _read(root, expected):
+    paths = [root / name for name in _FILES]
+    with catalog_reads():
+        if stamps(paths) != expected:
+            raise ValueError('catalog changed while it was read')
+        merged, raw = map(read, paths)
     stars = offered_stars(merged, raw)
     result = {}
     for row in merged:
@@ -24,6 +31,7 @@ def _read(root, stamps):
     return MappingProxyType(result)
 
 
-def load_catalog(root):
+def load_catalog(root, revision=None):
+    """With the revision of a live grant, its fences prove the release and a known one needs no read here."""
     root = Path(root)
-    return _read(root, tuple(stamp(root / name) for name in ('song_data.json', 'song_data_raw.json')))
+    return _read(root, stamps([root / name for name in _FILES], revision))

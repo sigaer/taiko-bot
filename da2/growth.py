@@ -12,7 +12,7 @@ import re
 from psycopg2.extras import register_default_jsonb
 
 from .db import transaction
-from .runtime import dedicated, run_id, session
+from .runtime import dedicated, reading, run_id, session
 
 
 class Row(tuple):
@@ -128,6 +128,11 @@ def _lock(cursor, namespace, identity=''):
 
 @contextmanager
 def ledger(*, readonly=False, writer=None):
+    if readonly and writer is None:
+        # Immutable cards belong to the same snapshot as the goals that name them.
+        with reading('growth') as cur:
+            yield BusinessTransaction(cur, 'growth')
+        return
     with (writer or session)('growth', readonly=readonly) as cur:
         if not readonly:
             # Assignment of target IDs shares a sequence with archived missions.

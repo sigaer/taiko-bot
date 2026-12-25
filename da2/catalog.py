@@ -126,6 +126,14 @@ def aliases():
         return slim_catalog.legacy_map(cur)
 
 
+def release_stamps(paths, revision):
+    """The same stamps for a release the caller has already read, and still checks at its own fences."""
+    names = [Path(path).name for path in paths]
+    if any(name not in SLIM_NAMES for name in names):
+        raise ValueError("not derived from the release revision")
+    return tuple((run_id(), name, sha256(f"slim:{name}:{revision}".encode()).hexdigest()) for name in names)
+
+
 def stamps(paths):
     """Read both parts of the public search index in one statement."""
     run = run_id()

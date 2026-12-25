@@ -1,10 +1,11 @@
 """Center-only, request-local native grant. All business state stays with its owner."""
 from collections import defaultdict
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager, ExitStack, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import lru_cache
 import json
+import os
 from pathlib import Path
 from types import MappingProxyType
 
@@ -12,11 +13,19 @@ from taiko_bot.runtime.request_timing import count, measured, phase
 from taiko_bot.catalog_identity import canonical_song_id, load_identity_map, normalize_score_payload
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
-from taiko_bot.portfolio.inputs import read, revision, shelf, stamp
+from taiko_bot.portfolio.inputs import catalog_reads, read, revision, shelf, stamp
 from taiko_store.publication import PublicationError, PublicationStore
 from .native_history import EvidenceSeries
 
 _ISSUER = object()
+
+
+def _committed():
+    """Never let a fence read through a snapshot that a caller still has open."""
+    if "TAIKO_DA2_RUN_ID" not in os.environ:
+        return nullcontext()
+    from da2.runtime import current
+    return current()
 
 
 class NativeReadError(Exception):
@@ -140,18 +149,54 @@ class NativeGrant:
     _series: EvidenceSeries = field(default_factory=EvidenceSeries, init=False, repr=False)
     _score_rows: MappingProxyType | None = field(default=None, init=False, repr=False)
     _captured_actions: tuple | None = field(default=None, init=False, repr=False)
+    _fence: dict = field(default_factory=lambda: dict(depth=0, owed=False), init=False, repr=False)
 
     @property
     def score_object(self):
         return self._view.manifest["files"]["current"]["sha256"]
 
-    def verify(self, player_id=None):
-        count("grant_verifications")
+    def _issued(self, player_id):
         # The lease registers this exact issued instance. A dataclass copy
         # carrying an altered fingerprint or shelf cannot inherit the grant.
         if (self._issuer is not _ISSUER or player_id not in (None, self.player_id)
                 or getattr(self._view, "_makina_grant", None) is not self):
             raise PermissionError("foreign native grant")
+
+    @contextmanager
+    def fenced(self):
+        """Let one closing fence cover the reads inside a block whose result is discarded if it fails.
+
+        Only verify_read() is deferred, never verify(). A block that ends with an
+        uncovered read is verified here, before its caller receives anything.
+        """
+        self._fence["depth"] += 1
+        try:
+            yield
+            if self._fence["depth"] == 1 and self._fence["owed"]:
+                self.verify()
+        finally:
+            self._fence["depth"] -= 1
+
+    def verify_read(self, player_id=None):
+        """Check a read, not a write or a send. Outside fenced() this is a complete verification."""
+        if not self._fence["depth"]:
+            return self.verify(player_id)
+        self._issued(player_id)
+        self._fence["owed"] = True
+        try:
+            self._view.publication
+        except PublicationError as error:
+            raise NativeReadError("changed") from error
+
+    def verify(self, player_id=None):
+        count("grant_verifications")
+        self._issued(player_id)
+        with _committed():
+            self._verify(player_id)
+        if player_id is None:
+            self._fence["owed"] = False
+
+    def _verify(self, player_id):
         binding = self._binding()
         try:
             # PublicationStore validates committed.json against the immutable receipt,
@@ -178,7 +223,7 @@ class NativeGrant:
         """Index one authorized score object once, retaining duplicate rows for evidence."""
         if self._score_rows is None:
             from taiko_bot.portfolio.outcomes import row_chart_id
-            self.verify()
+            self.verify_read()
             rows = defaultdict(list)
             for index, row in enumerate(self.current['songs']):
                 chart = row_chart_id(row)
@@ -195,7 +240,7 @@ class NativeGrant:
             cards = actions(self, self._batch) if self._batch else ()
             object.__setattr__(self, "_captured_actions", cards)
         else:
-            self.verify()
+            self.verify_read()
         return deepcopy(self._captured_actions)
 
     def retain_practice(self, charts):
@@ -203,22 +248,22 @@ class NativeGrant:
         enroll(self, charts)
 
     def evidence_series(self, anchor_seq, anchor_publication, charts):
-        self.verify()
+        self.verify_read()
         try:
             return self._series.read(self, self._view, anchor_seq, anchor_publication, charts)
         finally:
-            self.verify()
+            self.verify_read()
 
     def action_status(self, action):
         if self._batch is None:
-            self.verify(self.player_id)
+            self.verify_read(self.player_id)
             return "missing"
         return self._batch.makina_action_status(self, action)
 
     def action_statuses(self, actions):
         if self._batch:
             return self._batch.makina_action_statuses(self, actions)
-        self.verify(self.player_id)
+        self.verify_read(self.player_id)
         return {digest(action): "missing" for action in actions}
 
     def deliver(self, batch_id, action_ids):
@@ -255,16 +300,16 @@ class NativeReader:
                     raise NativeReadError("unavailable")
                 if "dependencyHash" in view.manifest:
                     raise NativeReadError("merged")
-                with phase("makina.catalog"):
-                    catalog_revision = revision(self.songs)
                 object_signature = _object_signature(view)
-                aliases = _decoder_aliases(self.userdata, self.songs)
+                with phase("makina.catalog"), catalog_reads():
+                    catalog_revision = revision(self.songs)
+                    aliases = _decoder_aliases(self.userdata, self.songs)
+                    eligible = shelf(self.songs)
+                    catalog = self.songs / "song_data.json"
+                    names = _titles(catalog, stamp(catalog))
                 current, duplicates, raw_chart_ids = _scores(view, aliases)
                 lineage = _lineage(current, binding)
                 proofs = _chart_proofs(self.makina_root, binding.player_id, lineage, view, current, raw_chart_ids)
-                eligible = shelf(self.songs)
-                catalog = self.songs / "song_data.json"
-                names = _titles(catalog, stamp(catalog))
                 titles = MappingProxyType({chart: names.get(chart.split(":")[1]) or chart for chart in eligible})
                 grant = NativeGrant(
                     binding.player_id, binding.source, binding.observation,

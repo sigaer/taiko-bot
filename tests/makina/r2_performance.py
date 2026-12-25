@@ -1,8 +1,15 @@
-"""The same synthetic request sequence against a source export or this checkout."""
+"""The same synthetic request sequence against a committed version or this checkout. One command per version:
+
+    r2_performance.py --version original        (then round1, then current)
+
+Only one version may run at a time. Nothing here may need a feature that the older trees lack.
+"""
 import argparse
 import asyncio
 from collections import Counter
 from contextlib import contextmanager
+import functools
+import gc
 import inspect
 import json
 from math import ceil
@@ -10,10 +17,23 @@ import os
 from pathlib import Path
 import sqlite3
 import statistics
+import subprocess
 import sys
 import tempfile
 from time import perf_counter
 from unittest.mock import patch
+
+VERSIONS = dict(original='c4644b20632174e7443f2a5b28e2b664063a9aac',
+                round1='a45b74c1f4ebf4a3879697ee1aec7d39438849f4')
+PEERS = 4
+
+
+def forget():
+    """What a restarted process has not loaded yet: every memo of the application itself."""
+    for item in gc.get_objects():
+        if isinstance(item, functools._lru_cache_wrapper) and (getattr(item, '__module__', '') or '').startswith(
+                ('taiko_bot', 'taiko_store', 'sakura_taiko_core')):
+            item.cache_clear()
 
 
 def fill_history(path, old_week, n):
@@ -71,7 +91,8 @@ def summary(values):
 
 
 async def bench(options):
-    from experience import World, iso
+    import experience
+    from experience import NativeFixture, World, iso
     from taiko_bot.makina.goal_rewards import TABLES
     from taiko_bot.makina.service import handle_text
     from taiko_bot.makina.presentation.image import available_font, render_text_image
@@ -94,9 +115,18 @@ async def bench(options):
                           clock=lambda: w.now, send_rendered=send, **kwargs)
         return 1000*(perf_counter()-start)
 
-    def room(root):
+    def room(root, *, book=0):
         w = World(root, delivered=False)
         w.now = clock
+        if book:
+            # A long score book, all of it on the released shelf, but no additional recommendation.
+            songs = range(31, 31 + book)
+            for name in ('song_data.json', 'song_data_raw.json'):
+                path = w.fx.songs / name
+                rows = json.loads(path.read_text())
+                rows += [dict(rows[0], id=n, song_name=f'合成曲 {n}') for n in songs]
+                path.write_text(json.dumps(rows, ensure_ascii=False))
+            w.rows += [dict(w.rows[0], song_no=n) for n in songs]
         w.publish(clock-60)
         w.fx.offer(w.pool())
         w.deliver()
@@ -110,17 +140,54 @@ async def bench(options):
                        update_datetime=iso(w.now-20))
         w.publish(w.now-5)
 
+    async def ready(root, **options):
+        w = room(root, **options)
+        await measure(w)
+        practice(w, (2, 16), 945000)
+        await measure(w, command='makina 结算')
+        for _ in range(3):
+            await measure(w)
+        return w
+
     result = {}
     scratch = os.environ['QA_RUN_TMPDIR']
-    cold, change = [], []
+    cold, change, again, restart = [], [], [], []
     for _ in range(options.cold):
         with tempfile.TemporaryDirectory(dir=scratch) as root:
             w = room(root)
             cold.append(await measure(w))
             practice(w, (2,16), 945000)
             change.append(await measure(w))
+            again.append(await measure(w))
+            forget()
+            restart.append(await measure(w))
     result['first'] = summary(cold)
     result['new_scores'] = summary(change)
+    result['repeat_after_scores'] = summary(again)
+    result['restart'] = summary(restart)
+    with tempfile.TemporaryDirectory(dir=scratch) as root:
+        w = await ready(root, book=options.book)
+        result['long_book'] = dict(text=summary([await measure(w) for _ in range(options.loops)]))
+    with tempfile.TemporaryDirectory(dir=scratch) as root:
+        rooms = []
+        for n in range(PEERS):
+            folder = Path(root) / str(n)
+            folder.mkdir()
+            # Another player and platform account each, so that the requests do not wait for one another.
+            def fixture(path, source, number=n):
+                fx = NativeFixture(path, str(20000 + number), source)
+                fx.actor = f'onebot_v11:{200000 + number}'
+                fx.state.records = [(1, fx.actor, fx.player, 1, 1, source, 0)]
+                return fx
+            with patch.object(experience, 'NativeFixture', fixture):
+                rooms.append(await ready(folder))
+        values = []
+        for _ in range(max(1, options.loops // 4)):
+            values += await asyncio.gather(*(measure(w) for w in rooms))
+        burst = []
+        for _ in range(max(1, options.loops // 8)):
+            burst += await asyncio.gather(*(measure(rooms[0]) for _ in range(PEERS)))
+        result['concurrent'] = dict(players=summary(values), one_player=summary(burst))
     with tempfile.TemporaryDirectory(dir=scratch) as root:
         w = room(root)
         await measure(w)
@@ -153,6 +220,8 @@ async def bench(options):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument('--version', choices=(*VERSIONS, 'current'), default='current')
+    parser.add_argument('--book', type=int, default=1200)
     parser.add_argument('--loops', type=int, default=31)
     parser.add_argument('--cold', type=int, default=9)
     parser.add_argument('--images', type=int, default=11)
@@ -162,8 +231,12 @@ def main():
             or not os.environ.get('QA_EVIDENCE_DIR') or min(opts.cold, opts.loops, opts.rows, opts.images) < 1):
         parser.error('run only in a disposable QA vault with positive sizes')
     root = opts.source.resolve(strict=True)
+    if opts.version in VERSIONS:
+        archive = subprocess.run(['git', '-C', str(root), 'archive', VERSIONS[opts.version]], check=True, capture_output=True)
+        root = Path(tempfile.mkdtemp(dir=os.environ['QA_RUN_TMPDIR'])).resolve()
+        subprocess.run(['tar', '-x', '-C', str(root)], input=archive.stdout, check=True)
     sys.path[:0] = [str(root), str(root / 'packages/taiko-application/src'), str(root / 'tests/makina')]
-    result = asyncio.run(bench(opts))
+    result = dict(asyncio.run(bench(opts)), version=opts.version)
     report = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2)
     (Path(os.environ['QA_EVIDENCE_DIR']) / 'performance.txt').write_text(report, encoding='utf8')
     print(report)

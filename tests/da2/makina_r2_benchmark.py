@@ -1,50 +1,189 @@
-"""Opt-in comparison on separate disposable databases. Run this file explicitly with pytest -s."""
+"""One comparable PostgreSQL request sequence for the original, round one and current trees. Opt-in:
+
+    pytest -s 'tests/da2/makina_r2_benchmark.py::test_version[original]'      (then round1, then current)
+
+test_callers[...] prints which code opens the sessions of one repeated home request instead.
+
+Every version runs alone, in its own source export and its own empty database on the private cluster. The same
+benchmark file is copied into each export, so nothing here may need a feature that the older trees lack.
+"""
 import asyncio
-from collections import Counter
+from collections import Counter, defaultdict
+from contextlib import contextmanager
+import functools
+import gc
 import inspect
 import json
 import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
 from time import perf_counter
+import traceback
 
 import pytest
 from test_growth_postgres import db, world  # noqa: F401
 from test_makina_r2_cost import _analyze, _pad, _read_cost, _touched
 
-pytestmark = [pytest.mark.usefixtures('score_contracts'), pytest.mark.skipif(
-    not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')]
+pytestmark = pytest.mark.skipif(not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')
+
+ROOT = Path(__file__).resolve().parents[2]
+VERSIONS = dict(original='c4644b20632174e7443f2a5b28e2b664063a9aac',
+                round1='a45b74c1f4ebf4a3879697ee1aec7d39438849f4', current=None)
+SHARED = ('tests/da2/makina_r2_benchmark.py', 'tests/da2/test_makina_r2_cost.py', 'tests/makina/r2_performance.py')
+CHILD = 'MAKINA_BENCHMARK_CHILD'
+PEERS = 4
 
 
-def _count_calls(hook, counts):
-    """Count application cursor calls, including lab connection checks, without retaining any SQL."""
+def _run(version, tmp_path, **extra):
+    import psycopg2
+
+    source = ROOT
+    if VERSIONS[version]:
+        source = tmp_path / 'source'
+        source.mkdir()
+        archive = subprocess.run(['git', '-C', str(ROOT), 'archive', VERSIONS[version]], check=True, capture_output=True)
+        subprocess.run(['tar', '-x', '-C', str(source)], input=archive.stdout, check=True)
+        for name in SHARED:
+            shutil.copy(ROOT / name, source / name)
+    # Each tree installs its own migrations. They can never share a database.
+    name = f'da2_bench_{version}_test'
+    conn = psycopg2.connect(host=os.environ['DA2_TEST_SOCKET'], port=int(os.environ['DA2_TEST_PORT']),
+                            dbname=os.environ['DA2_TEST_DB'], user='da2_admin')
+    try:
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute(f'DROP DATABASE IF EXISTS {name}')
+            cur.execute(f'CREATE DATABASE {name}')
+    finally:
+        conn.close()
+    path = [str(source), str(source / 'packages/taiko-application/src')]
+    path += [p for p in os.getenv('PYTHONPATH', '').split(os.pathsep) if p and not Path(p).is_relative_to(ROOT)]
+    env = dict(os.environ, DA2_TEST_DB=name, PYTHONPATH=os.pathsep.join(path), **{CHILD: version}, **extra)
+    done = subprocess.run([sys.executable, '-B', '-m', 'pytest', '-p', 'no:cacheprovider', '-q', '-s',
+                           'tests/da2/makina_r2_benchmark.py', '-k', 'compare_home'],
+                          cwd=source, env=env, capture_output=True, text=True)
+    print(done.stdout[-20000:])
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert '1 passed' in done.stdout
+
+
+@pytest.mark.skipif(CHILD in os.environ, reason='already inside one version')
+@pytest.mark.parametrize('version', VERSIONS)
+def test_version(version, tmp_path):
+    _run(version, tmp_path)
+
+
+@pytest.mark.skipif(CHILD in os.environ, reason='already inside one version')
+@pytest.mark.parametrize('version', VERSIONS)
+def test_callers(version, tmp_path):
+    _run(version, tmp_path, MAKINA_BENCHMARK_TRACE='1')
+
+
+def _caller():
+    # The nearest business frames, without the session plumbing under them.
+    frames = [f for f in traceback.extract_stack() if ('/taiko_bot/' in f.filename or '/da2/' in f.filename
+              or '/taiko_store/' in f.filename) and '/tests/' not in f.filename]
+    names = [f'{Path(f.filename).stem}.{f.name}' for f in frames
+             if Path(f.filename).stem not in ('db', 'runtime', 'request_timing')]
+    return ' < '.join(reversed(names[-4:]))
+
+
+@contextmanager
+def _count_calls(monkeypatch, counts, callers=None):
+    """Count sessions and cursor calls, including lab connection checks, without retaining any SQL."""
     import psycopg2
     from psycopg2.extensions import cursor
 
+    lock = threading.Lock()
+
     class Meter(cursor):
         def execute(self, query, *args, **kwargs):
-            counts['execute'] += 1
+            with lock:
+                counts['execute'] += 1
+                if callers is not None:
+                    callers[_caller()]['execute'] += 1
             return super().execute(query, *args, **kwargs)
 
         def executemany(self, query, *args, **kwargs):
-            counts['executemany'] += 1
+            with lock:
+                counts['executemany'] += 1
             return super().executemany(query, *args, **kwargs)
 
     connect = psycopg2.connect
 
-    def open_metered(*args, **kwargs):
-        counts['connections'] += 1
+    def metered(*args, **kwargs):
+        with lock:
+            counts['connections'] += 1
+            if callers is not None:
+                callers[_caller()]['connections'] += 1
         return connect(*args, cursor_factory=Meter, **kwargs)
 
-    hook.setattr(psycopg2, 'connect', open_metered)
+    with monkeypatch.context() as hook:
+        hook.setattr(psycopg2, 'connect', metered)
+        yield
 
 
-def test_compare_home(db, world, monkeypatch):  # noqa: F811
-    from experience import iso
+class _Pool:
+    """Keep verified lab connections, as production does. Transactions, roles and run checks stay per session."""
+
+    def __init__(self, monkeypatch):
+        from da2 import db as lab
+        self.idle, self.open, self.lock, self.original = [], [], threading.Lock(), lab.laboratory
+        self.hook = monkeypatch
+
+    @contextmanager
+    def lease(self):
+        with self.lock:
+            conn = self.idle.pop() if self.idle else None
+        if conn is None:
+            owner = self.original()
+            conn = owner.__enter__()
+            with self.lock:
+                self.open.append(owner)
+        try:
+            yield conn
+        finally:
+            conn.rollback()
+            with self.lock:
+                self.idle.append(conn)
+
+    @contextmanager
+    def active(self):
+        from da2 import db as lab
+        with self.hook.context() as hook:
+            hook.setattr(lab, 'laboratory', self.lease)
+            yield
+
+    def close(self):
+        for owner in self.open:
+            owner.__exit__(None, None, None)
+
+
+def _forget():
+    """What a restarted process has not loaded yet: every memo of the application itself."""
+    for item in gc.get_objects():
+        if isinstance(item, functools._lru_cache_wrapper) and (getattr(item, '__module__', '') or '').startswith(
+                ('taiko_bot', 'da2', 'taiko_store', 'sakura_taiko_core')):
+            item.cache_clear()
+    from da2 import catalog
+    catalog._slim_pair = None
+
+
+@pytest.mark.skipif(CHILD not in os.environ, reason='run through test_version')
+def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noqa: F811
+    import experience
+    from experience import World, iso
     from r2_performance import summary
     from taiko_bot.makina import goal_rewards
     from taiko_bot.makina.presentation.image import available_font, render_text_image
     from taiko_bot.makina.reward_weeks import WEEK, week_start
     from taiko_bot.makina.service import handle_text
+    from taiko_bot.runtime.player.center.bot_binding_mutation import mutate_bot_binding
 
+    started = perf_counter()
     w = world()
     conn, run = db
     week = week_start(w.now)
@@ -53,7 +192,7 @@ def test_compare_home(db, world, monkeypatch):  # noqa: F811
     visits = 'request_key' in inspect.signature(handle_text).parameters
     counter = 0
 
-    async def send(command='makina', *, png=False):
+    async def send(command='makina', *, png=False, who=w):
         nonlocal counter
         counter += 1
         keys = dict(request_key=f'bench/{counter}') if visits else {}
@@ -67,47 +206,134 @@ def test_compare_home(db, world, monkeypatch):  # noqa: F811
             delivered += 1
 
         start = perf_counter()
-        await handle_text(w.fx.actor, command, w.fx.reader, w.engine, None,
-                          send_rendered=receive, clock=lambda: w.now, **keys)
+        await handle_text(who.fx.actor, command, who.fx.reader, who.engine, None,
+                          send_rendered=receive, clock=lambda: who.now, **keys)
         elapsed = 1000 * (perf_counter() - start)
         assert delivered == 1
         return elapsed
 
+    def play(who, songs, score):
+        who.now += 120
+        for row in who.rows:
+            if row['song_no'] in songs:
+                row.update(stage_cnt=row['stage_cnt'] + 1, clear_cnt=row['clear_cnt'] + 1,
+                           high_score=score, update_datetime=iso(who.now - 20))
+        who.publish(who.now - 5)
+
+    def peer(number):
+        """Another player on the same released catalog, for requests that do not wait for one account."""
+        class Fixture(experience.NativeFixture):
+            def __init__(self, path, player='10001', source='wahlap'):
+                super().__init__(path, str(20000 + number), source)
+                self.actor = f'onebot_v11:{200000 + number}'
+        mutate_bot_binding(f'onebot_v11:{200000 + number}', 'upsert', value=str(20000 + number), source='wahlap',
+                           connection_factory=None)
+        folder = tmp_path / f'peer{number}'
+        folder.mkdir()
+        with monkeypatch.context() as hook:
+            hook.setattr(experience, 'NativeFixture', Fixture)
+            other = World(folder, delivered=False)
+            other.fx.songs.rename(folder / 'hidden-catalog')
+            other.deliver()
+        return other
+
+    async def cost(**options):
+        counts = Counter()
+        with _count_calls(monkeypatch, counts):
+            for _ in range(3):
+                await send(**options)
+        assert counts['connections'] and counts['execute']
+        return {key: round(n / 3, 1) for key, n in counts.items()}
+
+    pool = _Pool(monkeypatch)
+
     async def measure():
-        for _ in range(4):
+        result = {}
+        for _ in range(3):
             await send()
         await send(png=True)
-        plain = [await send() for _ in range(31)]
-        pictures = [await send(png=True) for _ in range(15)]
-        counts = Counter()
-        with monkeypatch.context() as hook:
-            _count_calls(hook, counts)
-            for _ in range(5):
+        with pool.active():
+            for _ in range(3):
                 await send()
+            result['text'] = summary([await send() for _ in range(41)])
+            result['png'] = summary([await send(png=True) for _ in range(15)])
+        result['text_new_connections'] = summary([await send() for _ in range(21)])
+        result['calls'] = await cost()
         with _read_cost(monkeypatch) as plans:
             await send()
-        assert counts['connections'] and counts['execute'] and plans
-        return dict(text=summary(plain), png=summary(pictures),
-                    calls={k: n / 5 for k, n in counts.items()}, growth_reads=len(plans),
-                    blocks=sum(p['Plan']['Shared Hit Blocks'] + p['Plan']['Shared Read Blocks'] for p in plans),
-                    max_rows=max(s[0] for p in plans for s in _touched(p['Plan'])))
+        assert plans
+        result.update(growth_reads=len(plans),
+                      blocks=sum(p['Plan']['Shared Hit Blocks'] + p['Plan']['Shared Read Blocks'] for p in plans),
+                      max_rows=max(s[0] for p in plans for s in _touched(p['Plan'])))
+        return result
+
+    async def cold():
+        values = []
+        with pool.active():
+            for _ in range(9):
+                _forget()
+                values.append(await send())
+        counts = Counter()
+        _forget()
+        with _count_calls(monkeypatch, counts):
+            await send()
+        return dict(time=summary(values), calls=dict(counts))
+
+    async def changed():
+        first, again, counts = [], [], Counter()
+        score = 900000
+        with pool.active():
+            for _ in range(13):
+                score += 100
+                play(w, {10}, score)
+                first.append(await send())
+                again.append(await send())
+        for _ in range(3):
+            score += 100
+            play(w, {10}, score)
+            with _count_calls(monkeypatch, counts):
+                await send()
+        return dict(first=summary(first), again=summary(again),
+                    calls={key: round(n / 3, 1) for key, n in counts.items()})
+
+    async def concurrent():
+        players = [peer(n) for n in range(PEERS)]
+        for who in players:
+            await send(who=who)
+        with pool.active():
+            values = []
+            for _ in range(12):
+                values += await asyncio.gather(*(send(who=who) for who in players))
+            burst = []
+            for _ in range(6):
+                burst += await asyncio.gather(*(send() for _ in range(PEERS)))
+        return dict(players=summary(values), one_player=summary(burst))
 
     async def exercise():
         await send()
         for songs, score in [({2}, s) for s in range(820100, 820800, 100)] + [({2, 16}, 945000), ({10}, 900000)]:
-            w.now += 120
-            for row in w.rows:
-                if row['song_no'] in songs:
-                    row.update(stage_cnt=row['stage_cnt'] + 1, clear_cnt=row['clear_cnt'] + 1,
-                               high_score=score, update_datetime=iso(w.now - 20))
-            w.publish(w.now - 5)
+            play(w, songs, score)
             await send('makina 结算')
         for _ in range(8):
             await send()
+        if os.getenv('MAKINA_BENCHMARK_TRACE'):
+            callers, totals = defaultdict(Counter), Counter()
+            with _count_calls(monkeypatch, totals, callers):
+                await send()
+            for name, n in sorted(callers.items(), key=lambda row: -row[1]['execute']):
+                print(f"{n['connections']:4} {n['execute']:4}  {name}")
+            return dict(totals)
         _analyze(conn, visits=visits)
-        small = await measure()
-        _pad(conn, run, 30_000, week - 4 * WEEK, visits=visits)
-        return dict(visits=visits, small=small, large=await measure())
+        result = dict(version=os.environ[CHILD], visits=visits, small=await measure(), cold=await cold(),
+                      concurrent=await concurrent(), change=await changed())
+        _pad(conn, run, 30_000, week - 4 * WEEK, visits=visits, player=w.fx.player)
+        result.update(large=await measure(), change_large=await changed())
+        return result
 
-    print(json.dumps(asyncio.run(exercise()), sort_keys=True))
+    try:
+        report = asyncio.run(exercise())
+    finally:
+        pool.close()
+    report['seconds'] = round(perf_counter() - started, 1)
+    print(json.dumps(report, sort_keys=True, ensure_ascii=False))
     assert not w.path.exists()
