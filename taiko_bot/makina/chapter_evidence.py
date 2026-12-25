@@ -1,0 +1,337 @@
+"""One window of verified practice, reduced to a small summary that can be kept. No identities, no raw observations."""
+from collections import Counter, defaultdict
+from dataclasses import asdict, fields
+from datetime import datetime
+import json
+
+from . import evidence, goal_rewards
+from .display_projection import DIRECTIONS
+from .reward_weeks import SHANGHAI, week_start
+from .shared_experience import Experience, _experience, _groups
+from .shared_experience_evidence import long_days, verify
+from .shared_experience_query import _FACTS, _initial_passes
+
+DAY = 86400
+# How many (chart, score version) pairs are rechecked in full to find the moments of one window.
+CANDIDATES = 12
+_FIELDS = tuple(field.name for field in fields(Experience))
+_CROWN_WEIGHT = dict(clear=3, full_combo=6, dondaful_combo=7)
+
+_SELECT = """SELECT e.id,e.chart,e.kind,e.target_id,e.publication,e.occurred_at,e.interval_start,e.interval_end,
+    e.reward_week,e.spec,t.started_at,
+    CASE WHEN e.kind IN ('goal','gold','growth-pb') OR e.occurred_at IS NULL THEN e.detail END AS detail
+    FROM practice_event e LEFT JOIN practice_target t ON t.id=e.target_id AND t.player=e.player
+    WHERE e.player=? AND """
+
+
+def _window(conn, player, start, end):
+    """Two index ranges: facts owned by a week of the window, and facts only known by an interval."""
+    return conn.execute(_SELECT + 'e.reward_week>=? AND e.reward_week<? UNION ALL ' + _SELECT +
+                        'e.reward_week IS NULL AND e.observed_at>=? AND e.interval_start<?',
+                        (player, week_start(start) if start else 0, end, player, start, end))
+
+
+def play_key(chart, occurred_at, detail):
+    """One play, however often it was recorded.
+
+    While a goal on the chart stays open, each later sync proves the same play again from the goal's
+    baseline. The source clock names it, or the play counter where only an interval is known.
+    """
+    if occurred_at is not None:
+        return chart, 'at', occurred_at
+    return chart, 'count', json.loads(detail)['current_observation']['record']['stage_cnt']
+
+
+def _span(row, detail):
+    """The clock of a fact, never narrower than its proof."""
+    at = row['occurred_at']
+    if at is not None and row['kind'] == 'goal' and detail.get('delta') != 1:
+        at = None  # the last play of several dates neither the first success nor its week
+    if at is not None:
+        return at, at
+    low, high = row['interval_start'], row['interval_end']
+    return (low, high) if low is not None and high is not None and low <= high else None
+
+
+def specialty(raw):
+    """The training direction of a play that answered a specialist goal."""
+    try:
+        spec = json.loads(raw)
+        return DIRECTIONS.get((spec.get('action') or {}).get('kind')) if (
+            spec.get('behavior_category') == 'specialist') else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def month_of(stamp):
+    day = datetime.fromtimestamp(stamp, SHANGHAI)
+    return day.year * 12 + day.month - 1
+
+
+def _gap(spans, days):
+    """The longest stretch between two records that no known interval reaches into."""
+    best, reach = None, None
+    for low, high in sorted(spans):
+        if reach is not None and low - reach >= days * DAY and (best is None or low - reach > best[1] - best[0]):
+            best = reach, low
+        reach = high if reach is None else max(reach, high)
+    return list(best) if best else None
+
+
+def _breakthroughs(scores, limit):
+    """First and last verified best of one chart, only where both ends are the same source and chart."""
+    result = []
+    for chart, rows in scores.items():
+        rows.sort(key=lambda row: row[1]['sequence'])
+        last = rows[-1][2]
+        rows = [row for row in rows if evidence._same_player(row[1], last) and evidence._same_player(row[2], last)]
+        if not rows:
+            continue
+        before, after = rows[0][1]['record']['high_score'], rows[-1][2]['record']['high_score']
+        if type(before) is int and type(after) is int and 0 < before < after:
+            result.append(dict(chart=chart, before=before, after=after, first=list(rows[0][3]), last=list(rows[-1][3]),
+                               events=sorted({rows[0][0], rows[-1][0]})))
+    return sorted(result, key=lambda row: (row['before'] - row['after'], row['chart']))[:limit]
+
+
+def _favourites(conn, player, start, end):
+    """Memories the player chose to keep come first."""
+    return {row[0] for row in conn.execute(
+        'SELECT memory_key FROM personal_memory WHERE player=? AND sort_at>=? AND sort_at<? '
+        'AND favorite_at IS NOT NULL ORDER BY sort_at DESC,number DESC LIMIT 24', (player, start, end))}
+
+
+def _experiences(conn, grant, now, groups):
+    if not groups:
+        return []
+    player = grant.player_id
+    probes = ' UNION ALL '.join('SELECT id FROM practice_event WHERE player=? AND chart=? AND publication=?'
+                                for _ in groups)
+    rows = conn.execute(_FACTS + 'e.id IN (' + probes + ')',
+                        (player, *(arg for chart, pub in groups for arg in (player, chart, pub)))).fetchall()
+    passes = _initial_passes(conn, rows, grant, now)
+    found = defaultdict(dict)
+    for row in rows:
+        fact = verify(row, grant=grant, now=now, initial=passes.get(row['initial_id']))
+        if fact:
+            found[row['chart'], row['publication']][fact.id] = fact
+    batches = {max(facts): tuple(facts.values()) for facts in found.values()}
+    items = (_experience(cursor, keys, facts, now) for cursor, keys, facts in _groups(batches))
+    return [item for item in items if item]
+
+
+def _when(item):
+    return item.occurred_at or item.interval_end or item.observed_at
+
+
+def pack(item):
+    # Whether today is an anniversary of the moment is a property of the reader's day, not of the record.
+    return dict(asdict(item), labels=sorted(item.labels - {'历史上的今天'}))
+
+
+def unpack(row):
+    """A kept moment, or None when it was written by an incompatible version."""
+    try:
+        row = {name: row[name] for name in _FIELDS if name in row}
+        return Experience(**dict(row, labels=frozenset(row['labels']), keys=tuple(row['keys']),
+                                 event_ids=tuple(row['event_ids']), support_ids=tuple(row.get('support_ids', ()))))
+    except (KeyError, TypeError):
+        return None
+
+
+def _moments(items, liked, limit, few):
+    ranked = sorted(items, key=lambda item: (not liked.intersection(item.keys), -item.priority, -(item.long_days or 0),
+                                             -(item.pb_delta or 0), _when(item), item.key))
+    chosen, charts = [], set()
+    for item in ranked:
+        # A plain play is an entry in the counts. It is a moment only where little else was recorded.
+        if item.chart in charts or (item.kind == 'practice' and chosen and not few):
+            continue
+        charts.add(item.chart)
+        chosen.append(item)
+        if len(chosen) == limit:
+            break
+    return sorted(chosen, key=lambda item: (_when(item), item.key))
+
+
+def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_days=28):
+    """Every number is a count of this player's rows inside [start, end). Straddling facts are left out."""
+    player = grant.player_id
+    weeks, months = defaultdict(lambda: [0, set()]), Counter()
+    charts, directions = defaultdict(lambda: [0, set(), None]), defaultdict(lambda: [0, set()])
+    goals, golds, crowns = set(), set(), set()
+    scores, weight, spans = defaultdict(list), Counter(), []
+    records = loose = 0
+    earliest = None
+    plays, bests = {}, {}
+    for row in sorted(_window(conn, player, start, end), key=lambda row: row['id']):
+        try:
+            kind, chart, group = row['kind'], row['chart'], (row['chart'], row['publication'])
+            if kind == 'play':
+                key = play_key(chart, row['occurred_at'], row['detail'])
+                span = _span(row, {})
+                known = plays.get(key)
+                if span and (known is None or span[1] - span[0] < known[0][1] - known[0][0]):
+                    plays[key] = span, group, row
+                continue
+            detail = json.loads(row['detail']) if row['detail'] else {}
+            span = _span(row, detail)
+            if span is None or not (start <= span[0] and span[1] < end):
+                continue
+            if kind == 'growth-pb':
+                previous, current = detail['previous_observation'], detail['current_observation']
+                before, after = previous['record']['high_score'], current['record']['high_score']
+                known = bests.get((chart, after))
+                # The narrowest pair of observations is the step itself; wider ones repeat it from the goal's start.
+                if known is None or previous['sequence'] > known[1]['sequence']:
+                    bests[chart, after] = row['id'], previous, current, span, group, after - before
+                continue
+            spec = json.loads(row['spec'])
+            if kind in ('goal', 'gold') and goal_rewards.counts(spec):
+                weight[group] = max(weight[group], 2)
+                if kind == 'goal':
+                    goals.add(row['target_id'])
+                    days = long_days(row['started_at'], None if span[0] != span[1] else span[0], *span)
+                    if days:
+                        weight[group] = max(weight[group], 5 + min(days, 365) / 1000)
+                if kind == 'gold' or goal_rewards.gold(spec, detail['previous_observation'], detail['current_observation']):
+                    golds.add(row['target_id'])
+                    weight[group] = max(weight[group], 4)
+            if kind == 'growth-crown' or kind == 'goal' and spec['category'] == 'crown':
+                crown = chart, spec['predicate']['kind']
+                if crown not in crowns:
+                    crowns.add(crown)
+                    weight[group] = max(weight[group], _CROWN_WEIGHT.get(crown[1], 0))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue  # one unreadable old row must not hide the rest of the chapter
+    for (chart, _), (number, previous, current, span, group, gain) in bests.items():
+        scores[chart].append((number, previous, current, span))
+        weight[group] = max(weight[group], 4 + min(gain, 999999) / 1e6)
+    for span, group, row in plays.values():
+        spans.append(span)
+        if not (start <= span[0] and span[1] < end):
+            continue
+        records += 1
+        weight[group] += 0
+        chart, week = row['chart'], row['reward_week']
+        known = charts[chart]
+        known[0] += 1
+        known[2] = min(known[2] or span, span)
+        if week is None:
+            loose += 1
+        else:
+            weeks[week][0] += 1
+            weeks[week][1].add(chart)
+            known[1].add(week)
+        if month_of(span[0]) == month_of(span[1]):
+            months[month_of(span[0])] += 1
+        label = specialty(row['spec'])
+        if label:
+            directions[label][0] += 1
+            if week is not None:
+                directions[label][1].add(week)
+        if earliest is None or (span[1], row['id']) < earliest[0]:
+            earliest = (span[1], row['id']), group
+    # The number of full rechecks is constant, however much was practised.
+    liked = _favourites(conn, player, start, end)
+    top = [group for group, _ in sorted(weight.items(), key=lambda pair: (-pair[1], pair[0]))[:CANDIDATES]]
+    if earliest and earliest[1] not in top:
+        top.append(earliest[1])
+    if liked:
+        top += _liked_groups(conn, player, liked, weight, top)
+    items = _experiences(conn, grant, now, top)
+    first = min((item for item in items if earliest and item.chart == earliest[1][0]), key=_when, default=None)
+    steps = _breakthroughs(scores, breakthroughs)
+    favourite = max(charts.items(), key=lambda pair: (len(pair[1][1]), pair[1][0], pair[0]), default=None)
+    if favourite:
+        chart, (count, known_weeks, span) = favourite
+        favourite = dict(chart=chart, records=count, weeks=len(known_weeks), first=list(span)) if (
+            len(known_weeks) > 1 or count > 2) else None
+    return dict(
+        records=records, charts=len(charts), loose=loose,
+        weeks=[[week, count, len(seen)] for week, (count, seen) in sorted(weeks.items())],
+        months=[[month, count] for month, count in sorted(months.items())],
+        goals=len(goals), golds=len(golds),
+        crowns=[[kind, sum(found == kind for _, found in crowns)] for kind in _CROWN_WEIGHT
+                if any(found == kind for _, found in crowns)],
+        bests=len(scores), breakthroughs=steps, favorite=favourite,
+        directions=[[label, len(seen), count] for label, (count, seen) in
+                    sorted(directions.items(), key=lambda pair: (-len(pair[1][1]), -pair[1][0], pair[0]))],
+        first=pack(first) if first else None, moments=[pack(item) for item in _moments(items, liked, moments, records <= moments)],
+        gap=_gap(spans, gap_days))
+
+
+def _liked_groups(conn, player, liked, weight, top):
+    """Kept goals carry their target id, so they can be found again without a scan."""
+    targets = {int(key.partition('/')[2]) for key in liked
+               if key.startswith(('goal/', 'gold/')) and key.partition('/')[2].isdigit()}
+    if not targets:
+        return []
+    rows = conn.execute("SELECT chart,publication FROM practice_event WHERE player=? AND kind IN ('goal','gold') "
+                        'AND target_id IN (' + ','.join('?' for _ in targets) + ')', (player, *sorted(targets)))
+    return sorted({tuple(row) for row in rows if tuple(row) in weight and tuple(row) not in top})
+
+
+def first_sheet(conn, player):
+    """The goals of the earliest acknowledged recommendation, and how many of them were reached since."""
+    rows = [row for row in conn.execute(
+        'SELECT id,started_at,status,spec FROM practice_target WHERE player=? AND legacy_id IS NULL '
+        'AND started_at IS NOT NULL ORDER BY id LIMIT 48', (player,))]
+    if not rows:
+        return None
+    start = min(row['started_at'] for row in rows)
+    goals = [row for row in rows if row['started_at'] == start and goal_rewards.counts(json.loads(row['spec']))]
+    if not goals:
+        return None
+    return dict(at=start, goals=len(goals), reached=sum(row['status'] == 'completed' for row in goals))
+
+
+def standings(conn, grant):
+    """Charts whose first and latest verified observation can be put side by side, largest change first."""
+    found = []
+    for row in conn.execute('SELECT chart,started_at,baseline,observation FROM practice_observation '
+                            'WHERE player=? AND baseline<>observation', (grant.player_id,)):
+        try:
+            then, now = json.loads(row['baseline']), json.loads(row['observation'])
+            change = _change(then, now)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        if change:
+            found.append((change, row['chart'], row['started_at'], then))
+    found.sort(key=lambda row: (-row[0]['stage'], -row[0]['gain'], row[1]))
+    return found
+
+
+def _change(then, now):
+    if not (evidence._complete_counters(then) and evidence._complete_counters(now) and evidence._same_player(then, now)
+            and then['sequence'] < now['sequence']):
+        return None
+    old, new = then['record'], now['record']
+    stages = evidence.crown_stage(then), evidence.crown_stage(now)
+    if (old['stage_cnt'] < 1 or old['high_score'] < 1 or None in stages or stages[1] < stages[0]
+            or new['stage_cnt'] < old['stage_cnt'] or new['high_score'] < old['high_score']
+            or new['best_score_rank'] < old['best_score_rank']):
+        return None
+    gain, stage = new['high_score'] - old['high_score'], stages[1] - stages[0]
+    if not (gain or stage or new['best_score_rank'] > old['best_score_rank']):
+        return None
+    return dict(gain=gain, stage=stage, before=old['high_score'], after=new['high_score'], crowns=stages,
+                badges=(old['best_score_rank'], new['best_score_rank']), plays=new['stage_cnt'] - old['stage_cnt'])
+
+
+def compare(conn, grant, page, size):
+    """One page of then and now. The right side is reread from the scores of this very request."""
+    found = standings(conn, grant)
+    shown = found[(page - 1) * size:page * size]
+    live = evidence.capture_many(grant, [chart for _, chart, _, _ in shown]) if shown else {}
+    rows = []
+    for _, chart, started, then in shown:
+        try:
+            change = _change(then, live[chart])
+        except (KeyError, TypeError):
+            continue
+        if change and chart in grant.eligible and chart not in grant.ambiguous_charts:
+            rows.append(dict(change, chart=chart, started=started,
+                             synced=int(evidence.source_time(live[chart]['syncedAt']).timestamp())))
+    tracked = conn.execute('SELECT COUNT(*) FROM practice_observation WHERE player=?', (grant.player_id,)).fetchone()[0]
+    return dict(rows=rows, total=len(found), tracked=tracked)
