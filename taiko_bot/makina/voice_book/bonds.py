@@ -91,6 +91,10 @@ LINES = (
         'then': '{when}，那时敲的是《{title}》。',
         'dated': '这一页写着{when}，《{title}》。',
     }, 'memory', 'title', 'when'),
+    *lines('recall', {
+        'lately': '{recent}刚敲过《{title}》，还热着呢。',
+        'fresh_page': '{recent}的《{title}》，这一页墨还没干。',
+    }, 'memory', 'title', 'recent'),
     *staged('recall', {
         3: {'quiz': '搭档，考考你，这一页是哪首歌？答案就在旁边。'},
         5: {'secretly': '这一页我私下翻过好几次，别说出去。'},

@@ -79,7 +79,7 @@ def _hero(c, screen):
 
 def _goal(c, y, row, title, *, same=False):
     c.text(X, y, title, 28, TEAL, 'bold', line=46)
-    c.pill(RIGHT, y, parts.meta(row.chart, row.level), TEAL, MINT, right=True, h=46, size=25)
+    c.pill(RIGHT, y, parts.meta(row.chart, row.level), TEAL, MINT, right=True, h=46, size=26)
     y += 60
     if not same:
         y += c.paragraph(X, y, row.chart.name, 40, INK, 'heavy', ROOM, 54, 2) + 8
@@ -88,7 +88,7 @@ def _goal(c, y, row, title, *, same=False):
     y += 12
     for value, color, fill in ((row.ordinary, TEAL, MINT), (row.gold, SAND_INK, SAND_TINT)):
         head, _, body = value.partition(' · ')
-        c.pill(X, y, head, color, fill, size=25, weight='bold')
+        c.pill(X, y, head, color, fill, size=26, weight='bold')
         y += max(48, c.paragraph(X + 164, y, body, 30, INK, 'bold', ROOM - 164, 48)) + 12
     if row.benefit:
         y += c.paragraph(X, y + 6, row.benefit, 27, SAND_TEXT, 'bold', ROOM, 40) + 9

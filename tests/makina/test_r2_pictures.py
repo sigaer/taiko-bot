@@ -185,7 +185,7 @@ class R2Pictures(unittest.TestCase):
         asyncio.run(w.reply('makina'))
         w.now += WEEK
         w.play()
-        self.assertIn('周加成已领齐', self.sample('26-all-bonus', w).text)
+        self.assertIn('周加成已拿齐', self.sample('26-all-bonus', w).text)
         w = self.room()
         asyncio.run(w.two_gold())
         self.assertIn('上一页', self.sample('27-page-two', w, 'makina 适用目标 2').text)

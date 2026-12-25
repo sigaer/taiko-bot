@@ -57,7 +57,7 @@ def allowance(screen):
     if screen.bonus:
         remaining = screen.bonus.cap - screen.bonus.earned
         targets = f'目标奖励还可得 {remaining}（上限）' if remaining else '目标奖励已满'
-        extras = '周加成已领齐' if all(e.done for e in screen.bonus.extras) else '周加成另计'
+        extras = '周加成已拿齐' if all(e.done for e in screen.bonus.extras) else '周加成另计'
         if full:
             lines.append(f'基础奖励已满 · {targets} · {extras}')
         else:
