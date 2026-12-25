@@ -11,7 +11,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from experience_r2 import DAY, Room, save
-from taiko_bot.makina import checklist, correspondence, features, voice
+from taiko_bot.makina import checklist, correspondence, voice
 from taiko_bot.makina.display_catalog import load_catalog
 from taiko_bot.makina.native import NativeGrant
 from taiko_bot.makina.presentation.canvas import Canvas, WIDTH
@@ -76,7 +76,7 @@ class Correspondence(unittest.IsolatedAsyncioTestCase):
     def hints(self):
         w = self.w
         with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.snapshot() as conn:
-            return [hint.command for hint in features.hints(conn, grant, {}, w.now)]
+            return [hint.command for hint in correspondence.hints(conn, grant, {}, w.now)]
 
 
 class LetterTests(Correspondence):
