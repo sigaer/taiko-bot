@@ -68,7 +68,7 @@ def _light_moments(state, choices, now, catalog):
     if holiday := voice.festival(now):
         yield Moment(30, 'festival', holiday, (f'festival/{day:%Y-%m-%d}',))
     charts = state['opportunities_used']
-    if state.get('habits', True) and state['profile']['bond_level'] >= 3 and 3 <= charts < state['opportunities_limit']:
+    if state['profile'].get('habits', True) and state['profile']['bond_level'] >= 3 and 3 <= charts < state['opportunities_limit']:
         yield Moment(50, 'habit', dict(charts=charts), (f"habit/{state['cycle']['start'] // WEEK // 4}",))
     yield Moment(30, voice.season_scene(now), {}, (f'season/{day:%Y-%m}',))
     if scene := voice.time_scene(now):

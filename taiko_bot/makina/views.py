@@ -9,13 +9,14 @@ def profile_view(conn, player, rules):
     row = conn.execute("""SELECT p.exp,p.sand,p.bond,
         (SELECT c.rules FROM cycle c WHERE c.player=p.player ORDER BY c.week DESC LIMIT 1) AS frozen,
         (SELECT s.value FROM makina_setting s WHERE s.player=p.player AND s.name='nickname') AS nickname,
-        (SELECT a.value FROM makina_setting a WHERE a.player=p.player AND a.name='bond.adjusted') AS adjusted
+        (SELECT a.value FROM makina_setting a WHERE a.player=p.player AND a.name='bond.adjusted') AS adjusted,
+        (SELECT h.value FROM makina_setting h WHERE h.player=p.player AND h.name='habits') AS habits
         FROM profile p WHERE p.player=?""", (player,)).fetchone()
     result = {key: row[key] for key in ('exp', 'sand', 'bond')}
     result.update(level_progress(result, bond_catalog.current(row['frozen'], rules)))
     # adjusted is a stage reached only because the thresholds came down, not by new practice.
     result.update(bond_name=bond_catalog.STAGE[result['bond_level']].name, nickname=row['nickname'] or '',
-                  bond_adjusted=int(row['adjusted'] or 0))
+                  bond_adjusted=int(row['adjusted'] or 0), habits=row['habits'] != 'off')
     return result
 
 
