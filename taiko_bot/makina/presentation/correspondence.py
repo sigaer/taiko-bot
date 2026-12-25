@@ -329,7 +329,7 @@ def _message(outcome, count):
             'changed': f'第 {number} 项换成了这个目标。', 'arranged': '清单排好了。',
             'full': f'清单已经有 {count} 项。先移出一项，再加新的。', 'missing': '没有找到这一项，回列表里看看编号吧。',
             'gone': '这张谱面现在不能选，换一首吧。', 'finished': '这项目标已经拿到金合格，换一项吧。',
-            'none': '暂时没有合适的候选。可以先看看推荐，拿到新目标再来。', 'absent': '这一项已经不在清单里。',
+            'none': '手上还没有能排进清单的目标。先打一首推荐里的歌，更新成绩后再来。', 'absent': '这一项已经不在清单里。',
             'removed': '移出来了，原来的目标和进度都还在。', 'first': f'第 {number} 项放到最前面了。',
             'kept': '没完成的留到下次，已完成的收起来了。', 'cleared': '清单已经清空，原来的目标和进度都还在。'}.get(code, '')
 
@@ -350,7 +350,7 @@ def project_list(data, catalog):
                 items.append(ItemDisplay('', ROLES[role], _line(choice.chart, catalog), goal, '', 'open'))
         links = ((('按这个排好', 'makina 加入清单 推荐'), *(add for add, role in zip(adds, ROLES) if role in data['preview']))
                  if items else ())
-        help_lines = (('这几首是候选，还没有加入清单。', '只选一首也很好。') if items else ('暂时没有能核实的候选目标。', '发「推荐歌曲」拿到新目标后，就能加进来。'))
+        help_lines = (('这几首是候选，还没有加入清单。', '只选一首也很好。') if items else ('暂时没有能核实的候选目标。', '打过推荐里的歌并更新成绩后，这里就会有。'))
         return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines,
                            (*links, ('适用目标', 'makina 适用目标'), RECOMMEND, LETTERS, collection.HOME))
     tones = [item.tone for item in items]

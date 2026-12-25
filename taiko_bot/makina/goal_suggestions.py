@@ -2,7 +2,8 @@
 
 select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catalog=None) -> Choices
     A tuple of Suggestion, best first. single=True returns at most one and never a goal that is
-    out of reach. Choices.reason is '' or, when nothing suits, 'none' (no verifiable goal) or
+    out of reach. Choices.reason is '' or, when nothing suits, 'none' (no verifiable goal),
+    'basic' (only practice without a line to aim for, as on a first day) or
     'far' (there are goals, all of them a long way off). The list still shows those, last.
 
 session(conn, grant, now, bonus, *, catalog=None, exclude=()) -> Session(warmup, carry, challenge)
@@ -237,6 +238,13 @@ def _valid(grant, items):
     return [item for item in items if not candidates.invalid_reason(item.spec, grant, statuses)]
 
 
+def _nothing(conn, player):
+    """A first recommendation may hold only basic practice, which has no line to aim for yet."""
+    held = conn.execute("SELECT 1 FROM practice_target WHERE player=? AND status IN ('offered','accepted') LIMIT 1",
+                        (player,)).fetchone()
+    return 'basic' if held else 'none'
+
+
 def select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catalog=None):
     choices = _load(conn, grant, now, bonus, catalog)
     if warmup:
@@ -251,12 +259,12 @@ def select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, c
             valid = _valid(grant, group) if group else ()
             if valid:
                 return _choices(valid[:1])
-        return _choices((), 'far' if far and _valid(grant, far) else 'none')
+        return _choices((), 'far' if far and _valid(grant, far) else _nothing(conn, grant.player_id))
     unique = {}
     for item in _valid(grant, near + far) if ranked else ():
         unique.setdefault(item.chart, item)
     items = tuple(unique.values())
-    return _choices(items, 'none' if not items else 'far' if items[0].reach >= goal_shortlist.FAR else '')
+    return _choices(items, _nothing(conn, grant.player_id) if not items else 'far' if items[0].reach >= goal_shortlist.FAR else '')
 
 
 def session(conn, grant, now, bonus, *, catalog=None, exclude=()):

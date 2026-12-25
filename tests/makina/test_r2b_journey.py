@@ -39,6 +39,15 @@ class Journey(unittest.TestCase):
         life.sheet()
         self.say('makina 适用目标')
         self.say('makina 加入清单 推荐')
+        self.say('makina 清单', '空清单')
+        self.say('makina', '先打一首推荐里的歌')
+        # The first recommendation is basic practice. One session later there are real goals to line up.
+        asyncio.run(practise(life))
+        self.say('makina 结算')
+        life.now += DAY
+        life.sheet()
+        self.say('makina 适用目标', '合成曲')
+        self.say('makina 加入清单 推荐')
         first = self.say('makina 清单', '合成曲')
         self.assertIn('还没有看到新的成绩', first.text)
         # A synthetic score, trusted settlement, feedback, growth and bond.
@@ -89,6 +98,9 @@ class Journey(unittest.TestCase):
         self.say('makina 季度 1', '第 1 章')
         self.say('makina 主题', '第 2 季')
         self.say('makina 档案商店', '冬日暖雪')
+        async def save_up():
+            pass
+        life.spend = save_up
         for index in range(12, 20):
             asyncio.run(life.week(index))
         life.now = START + 20 * WEEK

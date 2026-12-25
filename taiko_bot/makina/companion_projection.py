@@ -169,6 +169,8 @@ def _primary(info, page, goals, update):
     if far and not goals:
         return RECOMMEND, '目标都还有点远，换一首吧。「makina 适用目标」可回看。'
     if not goals:
+        if info.get('reason') == 'basic':
+            return RECOMMEND, f'先打一首推荐里的歌，再发「{update}」更新成绩，就能看到合适的目标。'
         return RECOMMEND, f'暂时没有可核实的候选。也可以发「{update}」更新成绩。'
     if page == 'suggestions' or topic == '热身':
         return ('游玩后更新成绩', update), f'游玩后先发「{update}」，再发「makina 结算」。'
