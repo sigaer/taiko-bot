@@ -239,12 +239,25 @@ def share_panels(card):
 
 # --- drawing ----------------------------------------------------------------------------------------------------
 
+CLOSERS, OPENERS = tuple('，。、？！：；）》」』…'), tuple('（《「『')
+
+
+def _whole(lines):
+    """Take one character along when a line would start with closing punctuation or end on an opening bracket."""
+    for index in range(1, len(lines)):
+        last, line = lines[index - 1], lines[index]
+        while len(last) > 2 and (line.startswith(CLOSERS) or last.endswith(OPENERS)):
+            last, line = last[:-1], last[-1] + line
+        lines[index - 1:index + 1] = last, line
+    return lines
+
+
 def _balanced(c, text, size, weight, width):
     """Wrap, but never leave one or two characters alone on the last line."""
-    lines = c.wrap(text, size, weight, width)
+    lines = _whole(c.wrap(text, size, weight, width))
     if len(lines) > 1 and len(lines[-1].strip()) < 4:
         for less in range(20, 200, 20):
-            tried = c.wrap(text, size, weight, width - less)
+            tried = _whole(c.wrap(text, size, weight, width - less))
             if len(tried) > len(lines):
                 break
             if len(tried[-1].strip()) >= 4:
@@ -375,7 +388,7 @@ def _season_hero(c, d):
     del c.ops[mark:]
     c.rect(0, 0, WIDTH, y, TEAL)
     center = (lane + 24) / 2 + 12
-    c.circle(866, center, 214, None, '#2F6A60', 2)
+    c.circle(866, center, 196, None, '#2F6A60', 2)
     c.circle(866, center, 132, MINT)
     if parts.makina() is not None:
         c.image(778, center - 143, 176, 286, parts.makina())

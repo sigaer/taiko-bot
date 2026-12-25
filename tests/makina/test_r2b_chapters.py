@@ -173,6 +173,7 @@ class Lifecycle(Base):
         self.trace_season(w, 1)
         running = self.sample('03-chapter-running', w, 'makina 季度')
         self.assertIn('进行中', running.text)
+        self.assertIn('刚刚开头', running.text)
         self.assertNotIn('分享', ''.join(label for label, _ in running.controls))
         before = self.sample('04-before-anniversary', w, 'makina 周年')
         self.assertIn('2027.12.22', before.text)
@@ -181,7 +182,7 @@ class Lifecycle(Base):
         letter = self.sample('05-letter-full', w, 'makina 周年')
         self.assertIn('2026.12.22 至 2027.12.21', letter.text)
         self.trace_year(w, letter)
-        self.assertNotIn('相识 1 周年', ' '.join(row[0] for row in w.ask('makina').screen.hints))
+        self.assertNotIn('有一封信写给你', ' '.join(row[0] for row in w.ask('makina').screen.hints))
         self.sample('06-compare', w, 'makina 成长对照')
         self.sample('07-compare-two', w, 'makina 成长对照 2')
         # The row itself follows with the next settlement, and says the same.
@@ -268,6 +269,7 @@ class Lifecycle(Base):
 
     def test_few_records(self):
         w = self.room()
+        w.fx.publish(dict(w.fx.current, profile=dict(mydon_name='名字特别长的合成鼓手一号')))
         w.on('2027-02-03 19:00', 2, 823400)
         w.on('2027-02-03 19:20', 10, 900000)
         w.ask('makina', '2027-03-30 10:00')

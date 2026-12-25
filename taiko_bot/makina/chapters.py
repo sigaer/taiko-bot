@@ -95,7 +95,7 @@ def origin(conn, player, now):
         UNION ALL SELECT 'visit',delivered_at FROM (SELECT delivered_at FROM makina_visit
             WHERE player=? AND kind='visit' ORDER BY delivered_at,id LIMIT 1) v
         UNION ALL SELECT 'delivery',started_at FROM (SELECT started_at FROM practice_target
-            WHERE player=? AND legacy_id IS NULL AND started_at IS NOT NULL ORDER BY id LIMIT 1) t
+            WHERE player=? AND legacy_id IS NULL ORDER BY id LIMIT 1) t
         UNION ALL SELECT 'archive',week FROM (SELECT week FROM mission
             WHERE player=? ORDER BY week,id LIMIT 1) m""", (player,) * 4)}
     found = [(rows[kind], order, kind) for order, kind in enumerate(('delivery', 'visit', 'record'))
@@ -105,7 +105,7 @@ def origin(conn, player, now):
     at = min(found)[0]
     # Several of them usually fall on one day. Name the most telling.
     kind = next(kind for stamp, _, kind in sorted(found, key=lambda row: row[1]) if _day(stamp) == _day(at))
-    return Origin(at, kind, 'archive' in rows or 'delivery' not in rows)
+    return Origin(at, kind, 'archive' in rows or not rows.get('delivery'))
 
 
 # --- settlement -------------------------------------------------------------------------------------------------
@@ -398,13 +398,13 @@ def _figures(payload):
     return tuple(row for row in values if row[1])
 
 
-def _theme(payload, catalog):
+def _theme(payload, catalog, running=False):
     """The chapter's own name comes from its largest verifiable trait, with the reason beside it."""
     records, crowns = payload['records'], sum(count for _, count in payload['crowns'])
     if not records:
-        return '留白的一章', ''
+        return '新的一章' if running else '留白的一章', ''
     if records <= 3:
-        return '短短几拍', ''
+        return '刚刚开头' if running else '短短几拍', ''
     if payload['directions'] and payload['directions'][0][1] >= 3:
         label, weeks, _ = payload['directions'][0]
         return f'{label}之章', f'有 {weeks} 周练过{label}专项'
@@ -487,7 +487,7 @@ def _project_season(view, catalog):
                             ((season_name(view['first']), _season_command(view['first'])), HOME))
     payload, running = view['payload'], number == current
     moments = _keepsakes(payload, catalog, view['memories'])
-    theme, reason = _theme(payload, catalog)
+    theme, reason = _theme(payload, catalog, running)
     shown_start = max(first, _midnight(_day(view['origin']))) if number in (0, view['first']) else first
     weeks, facts = len(payload['weeks']), []
     if payload['records']:
@@ -688,7 +688,11 @@ def share_card(conn, grant, kind, number, now):
         view = _speak_year(None, dict(view, payload=dict(view['payload'], gap=None), revision=1), catalog)
     else:
         return None
-    return replace(project(view, None, catalog), controls=(), shared=True)
+    card = replace(project(view, None, catalog), controls=(), shared=True)
+    # The long prose is written to the player; the shared picture stays short.
+    if kind == '季度':
+        return replace(card, letter=())
+    return replace(card, closing=('下一年，也按喜欢的节奏来。',))
 
 
 share_draw, share_panels = pages.share_draw, pages.share_panels

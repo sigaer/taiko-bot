@@ -276,7 +276,7 @@ def first_sheet(conn, player):
     """The goals of the earliest acknowledged recommendation, and how many of them were reached since."""
     rows = [row for row in conn.execute(
         'SELECT id,started_at,status,spec FROM practice_target WHERE player=? AND legacy_id IS NULL '
-        'AND started_at IS NOT NULL ORDER BY id LIMIT 48', (player,))]
+        'ORDER BY id LIMIT 48', (player,)) if row['started_at'] is not None]
     if not rows:
         return None
     start = min(row['started_at'] for row in rows)
