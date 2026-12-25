@@ -133,7 +133,7 @@ def _record(item, catalog):
                          '。'.join(detail), ' · '.join(sorted(labels)))
 
 
-def _fact(moment):
+def _fact(moment, reaction):
     if moment.scene == 'legacy':
         prefix = '至少 ' if moment.facts['lower'] else ''
         return f"履历起点 · {prefix}{moment.facts['charts']:,} 张谱面已有成绩"
@@ -141,7 +141,7 @@ def _fact(moment):
         return f"距上次打开 {moment.facts['days']} 天"
     if moment.scene == 'anniversary':
         return f"距最早一次访问记录 {moment.facts['years']} 周年"
-    if moment.record and moment.record.long_days:
+    if moment.record and moment.record.long_days and f'{moment.record.long_days} 天' not in reaction:
         return f'从收到目标到达成，至少隔了 {moment.record.long_days} 天'
     return ''
 
@@ -214,6 +214,6 @@ def project(info, page, catalog, badges, directions):
     title = {'home': '真希奈', 'chat': '和真希奈聊聊', 'settle': '练习进度',
              'suggestions': '适用目标', 'experiences': '共同经历'}[page]
     same = bool(current and goals and moment.record.chart == info['choices'][0].chart)
-    return CompanionDisplay(title, _fact(moment) if moment else '', info.get('reaction', ''),
+    return CompanionDisplay(title, _fact(moment, info.get('reaction') or '') if moment else '', info.get('reaction', ''),
                             action, instruction, goals, records, current, info['topic'] or '', update,
                             _credits(info.get('credits')), same)
