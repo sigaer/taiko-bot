@@ -13,6 +13,7 @@ Center 的 MY MAKINA 提供双轨成长：`makina 履历` 查看已核实的成�
 `makina 履历详情` 比较履历起点与当前记录，`makina 履历成就` 查看永久履历里程碑。
 `makina 共同成长` 进入原有练习、等级、羁绊、成就和回忆。履历称号可在背包装备，
 已有收藏不发放经验、羁绊、星砂或周成长。口径和阈值见 [R1.3 校准说明](docs/makina/r1.3-calibration.md)。
+后续的角色互动、共同回忆与成长规划见 [MY MAKINA 长期策划草案](docs/makina/long-term-design.md)。
 
 ## 1. 准备
 
