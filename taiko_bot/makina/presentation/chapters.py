@@ -317,7 +317,7 @@ def _moments(c, y, rows, *, edge=None, inset=0):
         mark, top = len(c.ops), y
         y += 28
         if row.number:
-            c.pill(left + width - 32, y - 2, f'回忆卡 {row.number}', TEAL, MINT, h=42, size=25, right=True)
+            c.pill(left + width - 32, y - 2, f'回忆卡 {row.number}', TEAL, MINT, h=42, size=26, right=True)
         y += c.text(x, y, row.date, 26, MUTED, line=40) + 4
         y = _write(c, x, y, row.chart.name, 38, INK, 'heavy', width - 80, 52)
         y += c.text(x, y, parts.meta(row.chart), 26, MUTED, line=40) + 6
@@ -353,7 +353,7 @@ def _seal(c, cx, cy, top, bottom, radius=84):
     c.circle(cx, cy, radius, None, CORAL, 4)
     c.circle(cx, cy, radius - 12, None, CORAL, 2)
     c.text(cx, cy - 38, top, 32, CORAL_INK, 'heavy', anchor='m', line=42)
-    c.text(cx, cy + 4, bottom, 25, CORAL_INK, 'bold', anchor='m', line=36)
+    c.text(cx, cy + 4, bottom, 26, CORAL_INK, 'bold', anchor='m', line=36)
 
 
 def _section(c, y, label):

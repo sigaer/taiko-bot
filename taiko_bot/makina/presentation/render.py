@@ -28,7 +28,7 @@ def _bond(p):
 
 
 def _week(week):
-    stage = '还没领取阶段奖励' if week.stage == 0 else '已到达「' + copy.stage_name(week.stage) + '」'
+    stage = '还没到第一个阶段' if week.stage == 0 else '已到达「' + copy.stage_name(week.stage) + '」'
     return f'{week.start} 至 {week.end} · 本周成长 {week.growth}/100\n{stage}\n{week.phase}'
 
 
@@ -98,8 +98,12 @@ def _render(screen):
         return '\n'.join(lines)
     if page == 'history':
         lines = ['真希奈 · 成长记录 · ' + _pages(screen.page_index, screen.history_total)]
-        lines.extend(row.date + ' ' + row.description + ('\n' + _chart(row.chart) if row.chart is not None else '')
-                     for row in screen.history)
+        for date, group in groupby(screen.history, key=lambda row: row.date):
+            lines.append('\n' + date)
+            for row in group:
+                lines.append(row.description + (' · ' + copy.gain_line(row) if copy.gain_line(row) else ''))
+                if row.chart is not None:
+                    lines.append(_chart(row.chart))
         if not screen.history_total:
             lines.append(copy.HISTORY_EMPTY)
         return '\n'.join(lines)

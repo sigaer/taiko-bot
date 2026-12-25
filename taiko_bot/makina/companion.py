@@ -128,23 +128,30 @@ def _choice_moments(state, choices, history, now, rows, catalog):
     if state['opportunities_used'] >= state['opportunities_limit']:
         yield Moment(55, 'full', dict(full=True))
     if rows and state['memories'] and rows[0].observed_at < now - WEEK:
-        yield Moment(40, 'recall', _memory_facts(rows[0], catalog), _milestone(rows[0]).keys, rows[0])
+        yield Moment(40, 'recall', _memory_facts(rows[0], catalog, now), _milestone(rows[0]).keys, rows[0])
     yield from _light_moments(state, choices, now, catalog)
     yield Moment(10, 'ordinary', {})
 
 
-def _memory_facts(item, catalog):
-    when = item.occurred_at and datetime.fromtimestamp(item.occurred_at, SHANGHAI)
-    return dict(memory=True, title=catalog[item.chart].name, when=f'{when.year} 年 {when.month} 月' if when else '')
+def _memory_facts(item, catalog, now):
+    """A month is only worth naming once it is a while ago. The last two weeks are 'recent' instead."""
+    facts = dict(memory=True, title=catalog[item.chart].name)
+    if item.occurred_at:
+        when, today = (datetime.fromtimestamp(t, SHANGHAI) for t in (item.occurred_at, now))
+        days = (today.date() - when.date()).days
+        if days <= 14:
+            return dict(facts, recent={0: '今天', 1: '昨天'}.get(days, '前几天'))
+        facts['when'] = f'{when.year} 年 {when.month} 月'
+    return facts
 
 
-def _chat(topic, choices, rows, catalog):
+def _chat(topic, choices, rows, catalog, now):
     if topic == '休息':
         return Moment(0, 'rest', {})
     if topic == '热身':
         return Moment(0, 'warm', dict(target=True)) if choices else Moment(0, 'ordinary', {})
     if topic == '回忆':
-        return Moment(0, 'recall', _memory_facts(rows[0], catalog), record=rows[0]) if rows else Moment(0, 'empty_memory', {})
+        return Moment(0, 'recall', _memory_facts(rows[0], catalog, now), record=rows[0]) if rows else Moment(0, 'empty_memory', {})
     return Moment(0, 'chat', {})
 
 
@@ -161,7 +168,11 @@ def _main(conn, player, moments, history):
         if seen.intersection(moment.keys):
             return False
         return moment.keys or moment.scene == 'ordinary' or _family(moment.scene) not in recent
-    return max((moment for moment in moments if usable(moment)), key=lambda moment: moment.priority), seen
+    ready = [moment for moment in moments if usable(moment)]
+    # A leftover from an earlier settlement, or an old play that only arrived now, waits behind the fresh ones.
+    news = shared_experience.headline([moment.record for moment in ready if moment.record and moment.scene != 'recall'])
+    ready = [moment for moment in ready if not moment.record or moment.scene == 'recall' or moment.record in news]
+    return max(ready, key=lambda moment: moment.priority), seen
 
 
 def attach(conn, grant, state, page, topic, now):
@@ -177,7 +188,7 @@ def attach(conn, grant, state, page, topic, now):
                                           single=page != '适用目标', prior=prior, catalog=catalog)
     if page in ('主页', '结算', '共同经历') or topic == '回忆':
         detailed = page == '共同经历'
-        records = tuple(row for row in shared_experience.recent(
+        records = shared_experience.newest_first(row for row in shared_experience.recent(
             conn, grant, now, limit=48 if detailed else 8, enrich=detailed, unseen=front) if row.chart in catalog)
     state['companion'] = dict(choices=options, records=records, source=grant.source, topic=topic,
                               credits=state.get('credits'), reason=getattr(options, 'reason', ''),
@@ -190,7 +201,7 @@ def attach(conn, grant, state, page, topic, now):
         return
     seen = frozenset()
     if page == '聊聊':
-        moment = _chat(topic, options, records, catalog)
+        moment = _chat(topic, options, records, catalog, now)
     else:
         moments = tuple(_choice_moments(state, options, history, now, records, catalog))
         moment, seen = _main(conn, player, moments, history)

@@ -32,8 +32,13 @@ class Achievement:
     item_id: str | None
 
 
+# The installed JSON snapshot is immutable. Only what a player reads is worded here.
+RULE_WORDS = {'high_growth_week': '本周成长到达第四阶段的周数'}
+
+
 def stages(families):
     for family, theme, label, rule, unit, levels in families:
+        rule = RULE_WORDS.get(family, rule)
         for index, (threshold, name, *item) in enumerate(levels, 1):
             yield Achievement(f'{family}_{threshold}', family, theme, label, rule, unit,
                               index, threshold, name, item[0] if item else None)

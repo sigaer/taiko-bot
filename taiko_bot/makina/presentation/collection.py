@@ -8,8 +8,10 @@ BAG = ('查看收藏', 'makina 背包')
 TITLES = ('查看称号', 'makina 称号')
 ACHIEVEMENTS = ('查看成就', 'makina 成就')
 MEMORIES = ('查看回忆', 'makina 回忆')
+LEGACY = ('太鼓履历', 'makina 履历')
 PERSONAL = ('个人回忆', 'makina 个人回忆')
 THEMES = ('探索', '成绩', '专项', '皇冠', '长期陪伴')
+CROWNS_SINCE = '从认识真希奈那天起算，以前的皇冠在「太鼓履历」。'
 
 
 def paginate(rows, requested, size, command):
@@ -45,6 +47,8 @@ def achievements(screen):
         if upcoming:
             f, s = upcoming
             goal = f'下一阶段 · {s.name}　{f.progress}/{s.threshold}{f.unit}'
+        if theme == '皇冠':
+            goal += '\n' + CROWNS_SINCE
         panels.append(Panel('成长主题', theme, goal, f'{done}/{len(stages)} 已达成', done == len(stages),
                             (done, len(stages))))
         links.append((theme + '成就', f'makina 成就 {i}'))
@@ -63,7 +67,9 @@ def theme(screen):
         panels.append(Panel('成就', f.name, goal, f'{done}/{len(f.stages)} 已达成', stage is None,
                             (done, len(f.stages))))
         buttons.append((f'{f.name}详情', f'makina 成就详情 {f.number}'))
-    return picture(themes[0] + '成就', label, panels, buttons + nav + [ACHIEVEMENTS, HOME])
+    crowns = themes[0] == '皇冠'
+    return picture(themes[0] + '成就', label + ('\n' + CROWNS_SINCE if crowns else ''), panels,
+                   buttons + nav + ([LEGACY] if crowns else []) + [ACHIEVEMENTS, HOME])
 
 
 def selected_family(screen):
@@ -86,7 +92,7 @@ def detail(screen):
             description += '\n' + copy.INHERITED
         panels.append(Panel(f'目标 · {stage.threshold}{family.unit}', stage.name, description.strip(),
                             state, stage.unlocked, (family.progress, stage.threshold)))
-    return picture(family.name, f'{family.rule}\n当前进度 · {family.progress}{family.unit}', panels,
+    return picture(family.name, f'{family.rule}\n当前进度 · {family.progress}{family.unit}' + ('\n' + CROWNS_SINCE if family.theme == '皇冠' else ''), panels,
                    [(family.theme + '成就', f'makina 成就 {THEMES.index(family.theme)+1}'), ACHIEVEMENTS, BAG, HOME])
 
 

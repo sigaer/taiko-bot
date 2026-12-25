@@ -6,7 +6,6 @@ back from the practice ledger that settlement already wrote.
 Entry numbers never move while the entry exists, so a repeated 「移出清单 2」 cannot reach
 the next song. `position` packs both: position = place * 100 + number.
 """
-from collections import defaultdict
 import json
 
 from taiko_bot import goal_levels
@@ -34,40 +33,63 @@ def entries(conn, player):
         'WHERE c.player=? ORDER BY c.position LIMIT ?', (player, SLOTS))]
 
 
+class Found:
+    """Facts that arrived after an entry was added: played after it, before it, or impossible to tell."""
+    def __init__(self):
+        self.proven, self.unsure, self.older = [], [], []
+
+
 def _events(conn, player, rows, *, detail=False):
-    """New ledger facts per entry. A play dated before the entry was added is not its result."""
     if not rows:
         return {}
-    extra = ',detail' if detail else ''
-    found = defaultdict(list)
+    found = {row['chart']: Found() for row in rows}
     added = {row['chart']: row['added_at'] for row in rows}
+    # A goal needs its detail even here: with several plays in between, its clock is only the last one's.
+    column = 'detail' if detail else "CASE WHEN kind='play' THEN NULL ELSE detail END AS detail"
     for event in conn.execute(
-            f'SELECT id,kind,chart,target_id,occurred_at,interval_end,observed_at{extra} FROM practice_event '
-            'WHERE player=? AND chart IN (' + ','.join('?' for _ in added) + ') AND observed_at>? ORDER BY id',
-            (player, *added, min(added.values()))):
-        since = added[event['chart']]
-        located = event['occurred_at'] if event['occurred_at'] is not None else event['interval_end']
-        if event['observed_at'] > since and (located is None or located > since):
-            found[event['chart']].append(event)
+            f'SELECT id,kind,chart,target_id,occurred_at,interval_start,interval_end,observed_at,{column} '
+            'FROM practice_event WHERE player=? AND chart IN (' + ','.join('?' for _ in added)
+            + ') AND observed_at>? ORDER BY id', (player, *added, min(added.values()))):
+        since, facts = added[event['chart']], found[event['chart']]
+        if event['observed_at'] <= since:
+            continue
+        last = event['occurred_at'] if event['occurred_at'] is not None else event['interval_end']
+        if last is not None and last < since:
+            facts.older.append(event)
+        elif _first_possible(event) >= since:
+            facts.proven.append(event)
+        else:
+            facts.unsure.append(event)
     return found
 
 
-def _outcome(row, events):
-    """'' when nothing new is recorded, 'played', or a finished entry: 'done', 'reached', 'gold'."""
-    kinds = {event['kind'] for event in events if row['target_id'] and event['target_id'] == row['target_id']}
-    if 'gold' in kinds:
+def _first_possible(event):
+    """The earliest this can have happened, or 0 without any lower bound."""
+    if event['occurred_at'] is not None and (event['kind'] == 'play' or json.loads(event['detail']).get('delta') == 1):
+        return event['occurred_at']
+    return event['interval_start'] or 0
+
+
+def _outcome(row, found):
+    """'' when nothing new is recorded, 'unsure' when it may be older than the entry, 'played',
+    or a finished entry: 'done', 'reached', 'gold', 'earlier' (the goal stands, but not provably since it was added)."""
+    def kinds(events):
+        return {event['kind'] for event in events if row['target_id'] and event['target_id'] == row['target_id']}
+    new = kinds(found.proven)
+    if 'gold' in new:
         return 'gold'
-    if 'goal' in kinds:
+    if 'goal' in new:
         return 'reached'
-    if not events:
-        # A goal can also be settled from an older play that arrived later.
-        late = row['status'] == 'completed' and row['completed_at'] and row['completed_at'] > row['added_at']
-        return 'earlier' if late else ''
-    return 'played' if row['target_id'] and row['role'] != 'warmup' else 'done'
+    late = row['status'] == 'completed' and row['completed_at'] and row['completed_at'] > row['added_at']
+    if late or 'gold' in kinds(found.unsure + found.older):
+        return 'earlier'
+    if found.proven:
+        return 'played' if row['target_id'] and row['role'] != 'warmup' else 'done'
+    return 'unsure' if found.unsure else ''
 
 
 def _finished(outcome):
-    return outcome not in ('', 'played')
+    return outcome not in ('', 'unsure', 'played')
 
 
 def _gone(row, grant, catalog, statuses=None):
@@ -92,7 +114,7 @@ def first_open(conn, grant, catalog):
     rows = entries(conn, grant.player_id)
     events = _events(conn, grant.player_id, rows)
     for row in rows:
-        if not _finished(_outcome(row, events.get(row['chart'], ()))) and not _gone(row, grant, catalog):
+        if not _finished(_outcome(row, events[row['chart']])) and not _gone(row, grant, catalog):
             return dict(number=row['number'], chart=row['chart'], role=row['role'], target=row['target_id'])
     return None
 
@@ -101,8 +123,8 @@ def status(conn, player):
     """(entries, unfinished, observed_at of the newest result) without opening any receipt."""
     rows = entries(conn, player)
     events = _events(conn, player, rows)
-    unfinished = sum(not _finished(_outcome(row, events.get(row['chart'], ()))) for row in rows)
-    return len(rows), unfinished, max((event['observed_at'] for found in events.values() for event in found), default=0)
+    unfinished = sum(not _finished(_outcome(row, events[row['chart']])) for row in rows)
+    return len(rows), unfinished, max((event['observed_at'] for found in events.values() for event in found.proven), default=0)
 
 
 # Actions. Each one converges when the same message is handled twice.
@@ -164,7 +186,7 @@ def _add_ideas(conn, grant, roles, now, catalog):
     rows = entries(conn, player)
     events = _events(conn, player, rows)
     held = {row['role']: row['number'] for row in rows
-            if not _finished(_outcome(row, events.get(row['chart'], ()))) and not _gone(row, grant, catalog)}
+            if not _finished(_outcome(row, events[row['chart']])) and not _gone(row, grant, catalog)}
     wanted = [role for role in roles if role not in held]
     if not wanted:
         return f'already/{held[roles[0]]}' if len(roles) == 1 else 'arranged'
@@ -177,11 +199,11 @@ def _add_ideas(conn, grant, roles, now, catalog):
     return 'arranged' if added else 'full' if 'full' in result else 'none'
 
 
-def _remember(conn, player, rows, now):
+def _remember(conn, player):
     """Settlement notices a finished list while it exists. Putting it away first must not lose that page."""
-    events = _events(conn, player, rows)
-    if rows and all(events.get(row['chart']) for row in rows):
-        memories.remember(conn, player, 'checklist', memories.Moment(now))
+    moment = memories.finished_list(conn, player)
+    if moment:
+        memories.remember(conn, player, 'checklist', moment)
 
 
 def act(conn, grant, command, now):
@@ -196,7 +218,7 @@ def act(conn, grant, command, now):
         return _add_ideas(conn, grant, roles, now, catalog)
     rows = entries(conn, player)
     if verb in ('r2.list_clear', 'r2.list_keep', 'r2.list_remove'):
-        _remember(conn, player, rows, now)
+        _remember(conn, player)
     if verb == 'r2.list_clear':
         conn.execute('DELETE FROM practice_checklist WHERE player=?', (player,))
         return 'cleared'
@@ -204,12 +226,12 @@ def act(conn, grant, command, now):
         events = _events(conn, player, rows)
         kept = 0
         for row in rows:
-            outcome = _outcome(row, events.get(row['chart'], ()))
+            outcome = _outcome(row, events[row['chart']])
             if _finished(outcome):
                 conn.execute('DELETE FROM practice_checklist WHERE player=? AND chart=?', (player, row['chart']))
             else:
                 kept += 1
-                if outcome:  # the next session starts counting from here
+                if outcome == 'played':  # the next session starts counting from here
                     conn.execute('UPDATE practice_checklist SET added_at=? WHERE player=? AND chart=?',
                                  (now, player, row['chart']))
         return 'kept' if kept else 'cleared'
@@ -259,20 +281,23 @@ def attach(conn, grant, now, *, ideas_when_empty=True):
     statuses = _statuses(grant, rows)
     result = []
     for row in rows:
-        found = events.get(row['chart'], ())
+        found = events[row['chart']]
         spec = json.loads(row['spec']) if row['spec'] else None
         outcome = _outcome(row, found)
         passed = outcome in ('reached', 'gold') or bool(row['status'] == 'completed')
         scores = None
-        if found:
-            details = [json.loads(event['detail']) for event in found]
-            scores = _score(details[0]['previous_observation']), _score(details[-1]['current_observation'])
+        # Several plays seen at once can start before the entry: then no gain is claimed for it.
+        first = found.proven[0] if found.proven else None
+        if first and (first['interval_start'] or 0) < row['added_at'] and json.loads(first['detail']).get('delta') != 1:
+            first = None
+        if first:
+            details = [json.loads(event['detail']) for event in (first, found.proven[-1])]
+            scores = _score(details[0]['previous_observation']), _score(details[1]['current_observation'])
         observation = current.get(row['chart'])
         result.append(dict(
             number=row['number'], chart=row['chart'], role=row['role'], spec=spec, outcome=outcome,
-            target=row['target_id'], added=row['added_at'],
+            target=row['target_id'], added=row['added_at'], unsure=bool(found.unsure) and not found.older,
             passed=passed, scores=scores, best=_score(observation),
-            start=_score(json.loads(row['baseline'])) if row['baseline'] else None,
             gap=_gap(spec, observation, passed) if spec and outcome != 'gold' else None,
             gone=_gone(row, grant, catalog, statuses)))
     preview = ideas(conn, grant, now, catalog) if ideas_when_empty and not rows else {}

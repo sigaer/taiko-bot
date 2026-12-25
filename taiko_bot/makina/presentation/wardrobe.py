@@ -244,11 +244,16 @@ def _theme(d):
     panels.append(Panel('整套', f'原价合计 {season.full_price} 星砂', _set_line(season)))
     buttons = [(piece.name, f'makina 试穿 {piece.number}') for piece in season.pieces]
     if bundle.state in ('open', 'short'):
-        buttons.append(('兑换其余' if bundle.held else '整套兑换', f'makina 商品 {bundle.number}'))
+        buttons.append(_offer(bundle))
     elif bundle.state == 'owned':
         buttons.append(('整套换上', f'makina 装备 {bundle.number}'))
     return picture(f'主题 · {season.name}', f'第 {season.number} 季 · {PHASES[season.phase]}', panels,
                    buttons + [ARCHIVE, HALL, HOME])
+
+
+def _offer(bundle):
+    name = '看看整套' if bundle.state == 'short' else '兑换其余' if bundle.held else '整套兑换'
+    return name, f'makina 商品 {bundle.number}'
 
 
 def _set_line(season):
@@ -611,7 +616,7 @@ def _draw_theme(c, screen):
     y += 36
     y += c.paragraph(x, y, _set_line(season), 26, BODY, width=right - x, line=40)
     if bundle.state in ('open', 'short'):
-        y = _step(c, y + 16, ('兑换其余' if bundle.held else '整套兑换', f'makina 商品 {bundle.number}'))
+        y = _step(c, y + 16, _offer(bundle))
     elif bundle.state == 'owned':
         y = _step(c, y + 16, ('整套换上', f'makina 装备 {bundle.number}'))
     y += 28

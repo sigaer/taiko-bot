@@ -9,7 +9,6 @@ from .controls import PRACTICE_PAGE_SIZE, controls_for
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
-NOTE = copy.CONTINUOUS_NOTE
 NAV = (('查看持续练习', 'makina 任务'), ('返回主页', 'makina'))
 
 
@@ -26,7 +25,7 @@ def budget_line(screen):
 
 
 def bonus_text(bonus):
-    lines = [f'本周目标奖励 {bonus.earned}/{bonus.cap}，经验和星砂同额']
+    lines = [f'目标奖励 · 本周已得 {bonus.earned}，上限 {bonus.cap}，经验和星砂同额']
     lines += [f'{level}目标 · 达成 +{reached}　{copy.GOLD} +{gold}' for level, reached, gold in bonus.levels]
     lines.append('本周加成 · 经验和星砂同额')
     for e in bonus.extras:
@@ -35,7 +34,7 @@ def bonus_text(bonus):
         if e.hint and not e.done and e.hint != e.condition:
             progress += ' · ' + e.hint
         lines.append(label + progress)
-    return '\n'.join((*lines, copy.BONUS_NOTE, copy.GOLD_NOTE))
+    return '\n'.join(lines)
 
 
 def _standing(row):
@@ -60,20 +59,32 @@ def _pages(command, screen, total, size):
     return nav
 
 
-def _chart_cards(screen):
-    title, command = SECTIONS[screen.page]
+def practice_groups(screen):
+    """Goals by chart. The ones still worth something lead their card."""
     groups = {}
     for row in screen.practices:
         groups.setdefault(row.group or row.number, []).append(row)
+    return [sorted(rows, key=lambda row: not rewarded(row)) for rows in groups.values()]
+
+
+def rewarded(row):
+    return bool(row.gold) and row.progress_label != GOLDEN
+
+
+def practice_meta(row):
+    return _labels(' · '.join(filter(None, (row.level if row.gold else '', row.category, _standing(row)))))
+
+
+def _chart_cards(screen):
+    title, command = SECTIONS[screen.page]
     panels = []
-    for goals in groups.values():
+    for goals in practice_groups(screen):
         head = goals[0]
         lines = []
         for row in goals:
-            lines.append(' · '.join(filter(None, (row.level if row.gold else '', row.category, _standing(row)))))
-            lines.append(' · '.join(filter(None, (row.goal, row.measurement))))
-            if row.gold and row.progress_label != GOLDEN:
-                lines.append('　'.join(filter(None, (row.gold, row.reward))))
+            lines.append(practice_meta(row))
+            lines.append(('普通目标 · ' if rewarded(row) else '') + row.goal)
+            lines += filter(None, (rewarded(row) and row.gold, row.measurement, rewarded(row) and row.reward))
         if head.group_size > len(goals):
             lines.append(f'另有 {head.group_size-len(goals)} 个更早的目标')
         done = sum(row.progress_label in (REACHED, GOLDEN) for row in goals)
@@ -101,6 +112,7 @@ def render(screen):
     text_only = False
     if page in SECTIONS:
         original_card, controls = _chart_cards(screen)
+        scene = screen if screen.practices else None
         text = original_card.transcript()
     elif page == 'week_records':
         panels = tuple(Panel(row.date, copy.chart_line(row.chart) if row.chart else '练习记录', row.description)
@@ -111,9 +123,10 @@ def render(screen):
         controls = _pages('本周练习记录', screen, screen.history_total, 6) + list(NAV)
     elif page == 'week':
         scene = screen
-        text = '真希奈 · 本周成长\n' + _week(screen.week) + '\n' + budget + '\n' + NOTE + '\n' + copy.WEEK_RULE
+        text = '真希奈 · 本周成长\n' + _week(screen.week) + '\n' + budget
         if screen.bonus:
             text += '\n' + bonus_text(screen.bonus)
+        text += '\n\n' + copy.RULES + '\n' + '\n'.join(copy.week_rules(bool(screen.bonus)))
         controls = NAV
     elif page in ('preferences', 'focus', 'intensity'):
         scene = screen

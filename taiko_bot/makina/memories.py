@@ -291,6 +291,17 @@ def _reward_nodes(conn, player, missing, counts, now, rules):
             yield key, on_day(now) if prior < n else Moment()
 
 
+def finished_list(conn, player):
+    """When the last song of the current list was first played after joining it, or None while one has no proven play."""
+    rows = conn.execute("""SELECT COUNT(e.id),MIN(e.occurred_at) FROM practice_checklist c
+        LEFT JOIN practice_event e ON e.player=c.player AND e.chart=c.chart AND e.kind='play'
+          AND COALESCE(e.occurred_at,e.interval_start)>=c.added_at
+        WHERE c.player=? GROUP BY c.chart""", (player,)).fetchall()
+    if not rows or not all(plays for plays, _ in rows):
+        return None
+    return Moment() if any(at is None for _, at in rows) else on_day(max(at for _, at in rows))
+
+
 def _product_nodes(conn, player, missing, now):
     for key, kind in (('letter', 'week'), ('season', 'season')):
         if key in missing:
@@ -299,12 +310,9 @@ def _product_nodes(conn, player, missing, now):
             if at is not None:
                 yield key, Moment(at)
     if 'checklist' in missing:
-        rows = conn.execute("""SELECT COUNT(e.id),MIN(e.occurred_at) FROM practice_checklist c
-            LEFT JOIN practice_event e ON e.player=c.player AND e.chart=c.chart AND e.kind='play'
-              AND COALESCE(e.occurred_at,e.interval_start)>=c.added_at
-            WHERE c.player=? GROUP BY c.chart""", (player,)).fetchall()
-        if rows and all(plays for plays, _ in rows):
-            yield 'checklist', Moment() if any(at is None for _, at in rows) else on_day(max(at for _, at in rows))
+        moment = finished_list(conn, player)
+        if moment:
+            yield 'checklist', moment
     if 'wear' in missing and conn.execute('SELECT 1 FROM equipped_item WHERE player=? LIMIT 1', (player,)).fetchone():
         yield 'wear', Moment()
     if 'favorite' in missing:

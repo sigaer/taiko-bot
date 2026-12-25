@@ -64,7 +64,9 @@ def _metric_rows(c, y, rows):
 
 
 def overview(c, screen):
-    data, p = screen.legacy, screen.profile
+    data = screen.legacy
+    if data.update:
+        return _unread(c, screen, '我的太鼓履历')
     y = parts.header(c, '我的太鼓履历', f'{data.source}\n当前成绩观察于 {data.observed}') + 40
     y = _origin(c, y, data)
     if data.metrics[:2]:
@@ -91,7 +93,12 @@ def overview(c, screen):
         y += 36
         parts.card(c, mark, top, y, 32)
 
-    mark, top = len(c.ops), y + 28
+    return _journey(c, y + 28, screen) + MARGIN
+
+
+def _journey(c, y, screen):
+    p, x, right = screen.profile, MARGIN + 40, WIDTH - MARGIN - 40
+    mark, top = len(c.ops), y
     y = top + 36
     y += c.text(x, y, '与真希奈的共同成长', 26, MUTED, line=36) + 8
     y += c.paragraph(x, y, f'等级 {p.level} · 羁绊等级 {p.bond_level}', 36, INK, 'bold', right - x, line=50) + 4
@@ -99,11 +106,19 @@ def overview(c, screen):
     y += c.paragraph(x, y, f'共同成长成就 {count} 项 · 成长回忆 {len(screen.collection.memories)} 段', 28, BODY,
                      width=right - x, line=42) + 36
     parts.card(c, mark, top, y, 32, fill=MINT)
-    return y + MARGIN
+    return y
+
+
+def _unread(c, screen, title):
+    y = parts.header(c, title) + 40
+    y = parts.note(c, y, *legacy.unread(screen.legacy))
+    return _journey(c, y + 28, screen) + MARGIN
 
 
 def detail(c, screen):
     data = screen.legacy
+    if data.update:
+        return _unread(c, screen, '履历起点与当前')
     y = parts.header(c, '履历起点与当前', f'当前成绩观察于 {data.observed}') + 40
     y = _origin(c, y, data, legacy.DATES_NOTE)
     x, right = MARGIN + 40, WIDTH - MARGIN - 40

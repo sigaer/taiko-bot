@@ -1,7 +1,8 @@
 """Picture layouts for preferences, the weekly plan, progress checks, the profile and the growth records."""
 from ..adaptive import CONFIG
 from . import copy, parts
-from .canvas import (BODY, CARD, CORAL, CORAL_TINT, INK, INNER, MARGIN, MINT, MUTED, TEAL, TEAL_SOFT, TRACK, WIDTH)
+from .canvas import (BODY, CARD, CORAL, CORAL_TINT, INK, INNER, MARGIN, MINT, MUTED, SAND_INK, TEAL, TEAL_SOFT, TRACK,
+                     WIDTH)
 from .controls import listed_practices
 from .parts import WHITE
 
@@ -61,7 +62,7 @@ def _stage_card(c, y, week):
     x, inner = MARGIN + 40, INNER - 80
     y += 36
     c.text(x, y, '成长阶段', 34, INK, 'bold', line=46)
-    reached = '已到达「' + copy.stage_name(week.stage) + '」' if week.stage else '还没领取阶段奖励'
+    reached = '已到达「' + copy.stage_name(week.stage) + '」' if week.stage else '还没到第一个阶段'
     c.text(x + inner, y, reached, 26, TEAL if week.stage else MUTED, 'bold' if week.stage else 'medium', anchor='r',
            line=46)
     y = parts.stages(c, x, y + 70, inner, week) + 36
@@ -165,7 +166,7 @@ def _records(c, screen, title, rows, total, command, empty, body):
         return parts.note(c, y, '', label if total else empty) + MARGIN
     y = parts.timeline(c, y, rows, body)
     more = screen.page_index * 6 < total
-    return parts.footer(c, y, f'发送「makina {command} {screen.page_index + 1}」翻看更早的记录。' if more else '')
+    return parts.footer(c, y, '点「下一页」翻看更早的记录。' if more else '')
 
 
 def _chart(c, x, y, width, chart):
@@ -176,8 +177,13 @@ def _chart(c, x, y, width, chart):
 
 def history(c, screen):
     def body(c, x, y, width, row):
-        y += c.paragraph(x, y, row.description, 30, INK, 'bold', width, line=44)
-        return _chart(c, x, y, width, row.chart)
+        if row.chart is not None:
+            y += c.paragraph(x, y, row.chart.name or copy.chart_line(row.chart), 34, INK, 'heavy', width, 48, 2)
+            if row.chart.name:
+                y += c.text(x, y, parts.meta(row.chart), 26, MUTED, line=38) + 4
+        y += c.paragraph(x, y, row.description, 30, BODY if row.chart else INK, 'bold', width, line=44)
+        gain = copy.gain_line(row)
+        return y + c.paragraph(x, y, gain, 28, SAND_INK, 'bold', width, 42) if gain else y
     return _records(c, screen, '成长记录', screen.history, screen.history_total, '历史', copy.HISTORY_EMPTY, body)
 
 

@@ -8,8 +8,11 @@ select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catal
 
 session(conn, grant, now, bonus, *, catalog=None, exclude=()) -> Session(warmup, carry, challenge)
     One idea per part of the next visit, on different charts, or None where nothing suits:
-    warmup is an easy goal, carry one already practised since it was delivered (or passed and
-    open for gold), challenge a goal of the hardest level. exclude holds chart ids to leave out.
+    warmup is an easy goal on an easy chart, carry one already practised since it was delivered
+    (or passed and open for gold), challenge a goal of the hardest level. The warm-up is not a
+    harder chart than the challenge while another choice exists. exclude holds chart ids to leave out.
+
+select(warmup=True) is the warm-up of that same session, so the chat, the list and the letter agree.
 
 Both read at most the shortlist, one query for goals and observations, and never the history.
 """
@@ -162,7 +165,20 @@ def _stuck(item):
     return item.tries >= REST_TRIES and not item.gained
 
 
-def _order(choices, now, *, warmup=False, prior=None):
+def _warmups(choices, catalog):
+    """Known charts first, then easy ones. An easier goal is worth two stars, so neither rules alone."""
+    def key(item):
+        gap = item.aim if item.aim is not None else float('inf')
+        return (_stuck(item), not item.score, _stars(item, catalog) + 2 * goal_levels.LEVELS.index(item.level),
+                item.reach, gap, -item.number)
+    return sorted((item for item in choices if item.level != 'stretch'), key=key)
+
+
+def _stars(item, catalog):
+    return (catalog[item.chart].stars if catalog else item.spec['action'].get('stars')) or 10
+
+
+def _order(choices, now, *, prior=None):
     """Reach before reward. Rewards only decide between goals that are equally realistic."""
     tries = Counter()
     for item in choices:
@@ -180,12 +196,10 @@ def _order(choices, now, *, warmup=False, prior=None):
 
     def key(item):
         gap = item.aim if item.aim is not None else float('inf')
-        if warmup:
-            return (goal_levels.LEVELS.index(item.level), _stuck(item), not item.score, item.reach, gap, -item.number)
         return (*tier(item), -item.bonus, resting(item), item.lane != habit, gap, item.passed, -item.number)
 
     ranked = sorted(choices, key=key)
-    if warmup or not ranked:
+    if not ranked:
         return ranked
     # Nothing newer to offer: let the untouched goals take turns, a week each.
     if resting(ranked[0]):
@@ -246,10 +260,11 @@ def _nothing(conn, player):
 
 
 def select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catalog=None):
-    choices = _load(conn, grant, now, bonus, catalog)
     if warmup:
-        choices = [item for item in choices if item.level != 'stretch']
-    ranked = _order(choices, now, warmup=warmup, prior=prior)
+        # Warming up is not about the weekly extras, and it must not depend on where it is asked.
+        item = session(conn, grant, now, None, catalog=catalog).warmup
+        return _choices((item,) if item else (), '' if item else _nothing(conn, grant.player_id))
+    ranked = _order(_load(conn, grant, now, bonus, catalog), now, prior=prior)
     near = [item for item in ranked if item.reach < goal_shortlist.FAR]
     far = [item for item in ranked if item.reach >= goal_shortlist.FAR]
     if single:
@@ -279,6 +294,14 @@ def session(conn, grant, now, bonus, *, catalog=None, exclude=()):
             used.add(item.chart)
         return item
     carry = pick(item for item in ranked if item.tries or item.passed)
-    challenge = pick(item for item in ranked if item.level == 'stretch' and not _stuck(item))
-    warmup = pick(item for item in _order(choices, now, warmup=True) if item.level != 'stretch')
-    return Session(warmup, carry, challenge)
+    hard = [item for item in ranked if item.level == 'stretch' and not _stuck(item) and item.chart not in used]
+    easy = [item for item in _warmups(choices, catalog) if item.chart not in used]
+    # The best challenge that leaves an equally easy or easier chart to warm up on.
+    known = [item for item in easy if item.score and not _stuck(item)]
+    pairs = ((warm, item) for pool in (known, easy) for item in hard for warm in pool
+             if warm.chart != item.chart and _stars(warm, catalog) <= _stars(item, catalog))
+    warmup, challenge = next(pairs, (None, None))
+    challenge = challenge or pick(hard)
+    if challenge:
+        used.add(challenge.chart)
+    return Session(warmup or pick(easy), carry, challenge)

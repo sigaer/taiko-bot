@@ -1,18 +1,20 @@
 """Growth and progress pictures for continuous practice, over display DTOs only."""
+from taiko_bot.practice_status import GOLDEN, REACHED
+
 from . import copy, parts, companion_layout
-from .canvas import (BODY, CORAL, INK, INNER, MARGIN, MINT, MUTED, SAND_INK, SAND_TINT, TEAL, TEAL_SOFT, TRACK,
+from .canvas import (BODY, CORAL, INK, INNER, MARGIN, MINT, MUTED, RULE, SAND_INK, SAND_TINT, TEAL, TEAL_SOFT, TRACK,
                      WIDTH)
 
 
 def week(c, screen):
     week = screen.week
     y = parts.header(c, '本周成长', f'{week.start} 至 {week.end} · {week.phase}',
-                     '成长值', str(week.growth), '/ 100') + 40
+                     '本周成长值', str(week.growth), '/ 100') + 40
     x, inner = MARGIN + 40, INNER - 80
     mark, top = len(c.ops), y
     y += 36
     c.text(x, y, '成长阶段', 34, INK, 'bold', line=46)
-    reached = '已到达「' + copy.stage_name(week.stage) + '」' if week.stage else '还没领取阶段奖励'
+    reached = '已到达「' + copy.stage_name(week.stage) + '」' if week.stage else '还没到第一个阶段'
     c.text(WIDTH - MARGIN - 40, y, reached, 26, TEAL if week.stage else MUTED, anchor='r', line=46)
     y = parts.stages(c, x, y + 70, inner, week) + 36
     parts.card(c, mark, top, y, 32)
@@ -25,10 +27,7 @@ def week(c, screen):
     c.text(x, y, f'每周 {screen.opportunities_limit} 次', 30, INK, 'bold', line=44)
     y += 60
     c.bar(x, y, inner, screen.opportunities_used / screen.opportunities_limit if screen.opportunities_limit else 0)
-    y += 36
-    for text in (copy.CONTINUOUS_NOTE, copy.WEEK_RULE):
-        y += c.paragraph(x, y, text, 26, BODY, width=inner, line=38) + 16
-    y += 20
+    y += 52
     parts.card(c, mark, top, y, 32)
 
     if screen.bonus:
@@ -40,15 +39,26 @@ def week(c, screen):
         left += c.pill(left, y, text, TEAL, MINT, h=52, pad=22) + 16
     y += 76
     y += c.paragraph(MARGIN, y, copy.PREFERENCE_PENDING, 26, MUTED, width=INNER, line=38)
-    return y + MARGIN
+
+    y = parts.section(c, y + 40, copy.RULES) + 20
+    for text in copy.week_rules(bool(screen.bonus)):
+        y += c.paragraph(MARGIN, y, text, 26, MUTED, width=INNER, line=40) + 16
+    return y - 16 + MARGIN
 
 
 def _bonus(c, y, bonus):
     """What each level pays, then the week's extras with the earned ones ticked."""
     x, right, inner = MARGIN + 40, WIDTH - MARGIN - 40, INNER - 80
-    y = parts.section(c, y, '目标奖励', f'本周 {bonus.earned} / {bonus.cap}') + 20
+    y = parts.section(c, y, '目标奖励') + 20
     mark, top = len(c.ops), y
     y += 32
+    c.text(x, y, '本周已得', 28, BODY, line=56)
+    left = x + c.measure('本周已得', 28) + 18
+    c.text(left, y, f'+{bonus.earned}', 44, SAND_INK, 'heavy', line=56)
+    c.text(right, y, f'每周最多 +{bonus.cap}', 26, MUTED, anchor='r', line=56)
+    y += 72
+    c.rect(x, y, inner, 2, RULE)
+    y += 22
     columns = right - 210, right
     for column, label in zip(columns, ('达成', copy.GOLD)):
         c.text(column, y, label, 26, MUTED, anchor='r', line=36)
@@ -60,10 +70,7 @@ def _bonus(c, y, bonus):
         c.text(columns[0], y, f'+{reached}', 40, INK, 'heavy', anchor='r', line=68)
         c.text(columns[1], y, f'+{gold}', 40, SAND_INK, 'heavy', anchor='r', line=68)
         y += 68
-    y += 20
-    for text in (copy.BONUS_NOTE, copy.GOLD_NOTE):
-        y += c.paragraph(x, y, text, 26, BODY, width=inner, line=38) + 12
-    y += 20
+    y += 28
     parts.card(c, mark, top, y, 32)
 
     y = parts.section(c, y + 40, '本周加成', f'{sum(e.done for e in bonus.extras)} / {len(bonus.extras)}') + 20
@@ -80,6 +87,50 @@ def _bonus(c, y, bonus):
     return y
 
 
+def practices(c, screen):
+    from .continuous import SECTIONS, practice_groups
+    y = parts.header(c, '持续练习 · ' + SECTIONS[screen.page][0],
+                     f'第 {screen.page_index} 页 · 共 {screen.practice_total} 张谱面') + 40
+    for goals in practice_groups(screen):
+        y = _practice(c, y, goals) + 24
+    return y - 24 + MARGIN
+
+
+def _practice(c, y, goals):
+    """One chart. Open goals carry the same two tags as the suggestion page, the rest stay small below."""
+    from .continuous import practice_meta, rewarded
+    x, right = MARGIN + 40, WIDTH - MARGIN - 40
+    head, mark, top = goals[0], len(c.ops), y
+    y += 32
+    done = sum(row.progress_label in (REACHED, GOLDEN) for row in goals)
+    side = c.pill(right, y + 2, f'已达成 {done} 项', TEAL, TRACK, right=True, icon='check') + 20 if done else 0
+    y += c.paragraph(x, y, head.chart.name or copy.chart_line(head.chart), 38, INK, 'heavy', right - x - side, 52, 2)
+    if head.chart.name:
+        y += c.text(x, y, parts.meta(head.chart), 26, MUTED, line=38)
+    for index, row in enumerate(goals):
+        y += 18
+        if index:
+            c.rect(x, y, right - x, 2, RULE)
+            y += 18
+        y += c.paragraph(x, y, practice_meta(row), 26, TEAL if rewarded(row) else MUTED, 'bold', right - x, 38) + 6
+        if rewarded(row):
+            for label, value, color, fill in (('普通目标', row.goal, TEAL, MINT),
+                                              (copy.GOLD, row.gold.partition(' · ')[2], SAND_INK, SAND_TINT)):
+                c.pill(x, y, label, color, fill, weight='bold')
+                y += max(48, c.paragraph(x + 164, y, value, 30, INK, 'bold', right - x - 164, 48)) + 10
+        else:
+            y += c.paragraph(x, y, row.goal, 28, BODY, width=right - x, line=42)
+        if row.measurement:
+            y += c.paragraph(x, y, row.measurement, 28, BODY, width=right - x, line=42)
+        if rewarded(row) and row.reward:
+            y += c.paragraph(x, y, row.reward, 28, SAND_INK, 'bold', right - x, 42)
+    if head.group_size > len(goals):
+        y += 14 + c.text(x, y + 14, f'另有 {head.group_size - len(goals)} 个更早的目标', 26, MUTED, line=38)
+    y += 32
+    parts.card(c, mark, top, y, 32)
+    return y
+
+
 def settle(c, screen):
     if screen.companion:
         return companion_layout.front(c, screen)
@@ -88,4 +139,4 @@ def settle(c, screen):
     return parts.footer(c, y, copy.CONTINUOUS_HINT)
 
 
-PAGES = {'week': week, 'settle': settle, 'chat': companion_layout.front, 'suggestions': companion_layout.suggestions}
+PAGES = {'practices': practices, 'commissions': practices, 'archived_practices': practices, 'week': week, 'settle': settle, 'chat': companion_layout.front, 'suggestions': companion_layout.suggestions}

@@ -8,11 +8,12 @@ from taiko_bot import goal_levels
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.crown import FIELDS
 from . import evidence, goal_rewards
-from .reward_weeks import SHANGHAI
+from .reward_weeks import SHANGHAI, WEEK
 from .shared_experience_evidence import long_days, verify
 from .shared_experience_query import latest, long_challenges, related, new_plays
 
-__all__ = ['Experience', 'long_challenges', 'long_days', 'recent', 'new_play_summary']
+__all__ = ['Experience', 'headline', 'long_challenges', 'long_days', 'new_play_summary', 'newest_first', 'played_at',
+           'recent']
 
 
 def new_play_summary(conn, grant, after_id, now):
@@ -260,6 +261,26 @@ def _experience(cursor, keys, facts, now):
         long_days=goal.days if goal else None, first_play=first is not None,
         pb_before=before, pb_after=after, pb_delta=delta, crown=milestone.crown if milestone else None,
         labels=frozenset(labels), recorded_weeks=int(play is not None and play.reward_week is not None))
+
+
+def played_at(item):
+    """When this happened, as far as it is known. Never use it to claim a date."""
+    return item.occurred_at or item.interval_end or item.observed_at
+
+
+def newest_first(items):
+    """The order a player reads. recent() itself stays in cursor order, so a late record cannot make a seek skip or repeat."""
+    return tuple(sorted(items, key=lambda item: (played_at(item), item.cursor), reverse=True))
+
+
+def headline(items):
+    """What the latest settlement brought in, without old plays it only caught up on."""
+    if not items:
+        return ()
+    arrived = max(item.observed_at for item in items)
+    batch = [item for item in items if item.observed_at == arrived]
+    last = max((item.occurred_at or item.interval_end or 0 for item in batch), default=0)
+    return tuple(item for item in batch if last - played_at(item) < WEEK)
 
 
 def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False):
