@@ -334,7 +334,7 @@ def hints(conn, grant, state, now):
     if years:
         day = year_bounds(start.at, years)[1]
         if now - day < YEAR_NEWS and not _opened(conn, player, '周年', f'year/{years}', day):
-            found.append(Hint(95, f'相识 {years} 周年，有一封信写给你。', '打开周年信', 'makina 周年'))
+            found.append(Hint(95, f'这一年写成了一封信，等你来拆。', '打开周年信', 'makina 周年'))
     return found
 
 

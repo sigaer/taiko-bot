@@ -372,7 +372,8 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         reply = await w.reply('makina')
         self.assertIn('距最早一次访问记录 1 周年', reply.text)
         self.assertNotIn('练了 365 天', reply.text)
-        self.assertNotIn('周年', (await w.reply('makina')).text)
+        # The celebration is said once; the letter itself stays on the page until it is opened.
+        self.assertNotIn('1 周年', (await w.reply('makina')).text)
 
     async def test_completed_long_goal_has_elapsed_lower_bound_not_a_claim_about_days_played(self):
         w = self.room()

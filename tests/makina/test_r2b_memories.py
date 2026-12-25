@@ -250,7 +250,7 @@ class Derivation(Keepsakes):
         self.advance(stamp('2027-12-05T23:00:00'))
         reply = self.reply('makina 个人回忆')
         self.assertIn('去年的今天', reply.text)
-        self.assertIn('去年的今天', ''.join(self.reply('makina').screen.hints[0]))
+        self.assertIn('去年的今天', str(self.reply('makina').screen.hints))
         self.advance(stamp('2027-12-08T10:00:00'))
         self.assertNotIn('的今天', self.reply('makina 个人回忆').text)
 

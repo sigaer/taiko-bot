@@ -193,10 +193,11 @@ def _profile(c, y, screen):
     y += 116
     earned = sum(s.unlocked for f in screen.collection.families for s in f.stages)
     count = sum(bool(t.acquired) for t in titles)
-    items = [f'累计经验 {p.experience} · 成就 {earned} 项 · 收藏 {count} 件']
+    items = [f'累计经验 {p.experience} · 成就 {earned} 项 · 称号 {count} 个']
     if equipped:
         items.append(f'当前称号 · {equipped}')
     items.append(f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}')
+    items.append(copy.PREFERENCES_NOTE)
     for value in items:
         y += c.paragraph(MARGIN, y, value, 26, BODY, width=INNER, line=40)
     y += 12
