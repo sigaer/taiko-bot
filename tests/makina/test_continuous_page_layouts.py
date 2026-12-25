@@ -20,8 +20,8 @@ class ContinuousPageLayouts(unittest.TestCase):
                        practice_total=len(seed.practices))
         pages = (*PAGES, ('26-focus', 'focus', None, {}), ('27-intensity', 'intensity', None, {}),
                  ('28-archived', 'archived_practices', None, {}), ('29-week-records', 'week_records', None, {}))
-        # These lists deliberately group multiple goals by chart, with no numbered missions.
-        grouped_lists = {'practices', 'commissions', 'archived_practices', 'week_records'}
+        # The dated record list has no layout of its own.
+        grouped_lists = {'week_records'}
         audit = []
         font = image.available_font('/unused')
         for name, page, selected, extra in pages:

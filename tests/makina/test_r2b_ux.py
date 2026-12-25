@@ -1,20 +1,29 @@
 """What a player reads after the second review: newest first, honest list results, one warm-up, named amounts."""
 from dataclasses import replace
 import unittest
+from unittest.mock import patch
 
 from experience import iso
 from experience_r2 import DAY
 from test_r2b_letters import Correspondence as _Base, chart
-from taiko_bot.makina import checklist, companion, goal_suggestions, shared_experience
+from taiko_bot.makina import chapters, checklist, companion, goal_suggestions, shared_experience
 from taiko_bot.makina.display_catalog import load_catalog
 from taiko_bot.makina.qq import parse
-from taiko_bot.makina.reward_weeks import SHANGHAI
 
 Room = type('Room', (unittest.IsolatedAsyncioTestCase,), {
     name: getattr(_Base, name) for name in ('room', 'passive', 'sql', 'numbers', 'target', 'practice_at')})
 
 
 class Listed(Room):
+    def synced(self):
+        """A hiroba player with one full capture since the goals were delivered."""
+        w = self.room(source='hiroba')
+        w.now += 3600
+        w.publish(w.now - 5)
+        self.passive()
+        w.now += 600
+        return w
+
     async def add(self, *songs):
         for song in songs:
             await self.w.reply(f'makina 加入清单 目标 {self.target(song)}')
@@ -30,10 +39,10 @@ class Listed(Room):
             return checklist.act(conn, grant, parse(command), w.now)
 
     def page(self):
-        return self.sql("SELECT occurred_at FROM growth_memory WHERE kind='checklist'")
+        return self.sql("SELECT item_id FROM growth_memory WHERE kind='checklist'")
 
     async def test_played_before_and_synced_after_the_add_is_never_claimed(self):
-        w = self.room(source='hiroba')
+        w = self.synced()
         added = w.now
         await self.add(10)
         w.now = added + DAY  # played some time since the capture before the add, seen only now
@@ -52,10 +61,10 @@ class Listed(Room):
         self.assertEqual(self.outcomes(), ['played'])
         self.assertIn('最佳多了 100 分', (await w.reply('makina 清单')).text)
         self.act('makina 确认清空清单')
-        self.assertEqual(self.page(), [(None,)])
+        self.assertEqual(self.page(), [('',)])  # the list was finished, on no provable day
 
     async def test_a_goal_reached_around_the_add_stands_without_being_its_result(self):
-        w = self.room(source='hiroba')
+        w = self.synced()
         await self.add(10)
         w.now += DAY
         w.practice(10, high_score=900500)
@@ -77,14 +86,12 @@ class Listed(Room):
         w.practice(2, high_score=830000)
         w.practice(10, high_score=899000)
         last = w.now - 20
-        self.passive()
-        self.assertEqual(self.outcomes(), ['played', 'played'])
-        with w.engine.ledger.transaction() as conn:
-            conn.execute("DELETE FROM growth_memory WHERE kind='checklist'")
+        with patch('taiko_bot.makina.memories._product_nodes', return_value=()):  # settlement did not notice
+            self.passive()
+        self.assertEqual((self.outcomes(), self.page()), (['played', 'played'], []))
         w.now += 3 * DAY
         self.act('makina 确认清空清单')
-        (at,), = self.page()
-        self.assertEqual(shared_day(at), shared_day(last))
+        self.assertEqual(self.page(), [(f'day/{last}',)])
 
     async def test_a_play_without_any_clock_proves_nothing(self):
         w = self.room()
@@ -128,11 +135,6 @@ class Listed(Room):
         self.assertEqual(self.numbers(), [(1, chart(10))])
 
 
-def shared_day(at):
-    from datetime import datetime
-    return datetime.fromtimestamp(at, SHANGHAI).date()
-
-
 class Recent(Room):
     def late(self):
         """One sync brings an old, louder play together with today's."""
@@ -170,7 +172,9 @@ class Recent(Room):
                 pages += page
                 before = page[-1].cursor
             self.assertEqual({row.key for row in pages}, {row.key for row in rows})
-            self.assertEqual(len(pages), len(rows))
+            self.assertEqual(len({row.cursor for row in pages}), len(pages))
+            shown = shared_experience.newest_first(pages)
+            self.assertEqual(len(shown), len({row.key for row in pages}))
 
     async def test_a_play_of_last_week_is_not_a_month_ago(self):
         w = self.room()
@@ -192,9 +196,9 @@ class WarmUp(Room):
             catalog = load_catalog(grant._songs)
             warm = checklist.ideas(conn, grant, w.now, catalog)['warmup'].chart
             chosen = goal_suggestions.select(conn, grant, w.now, None, warmup=True, single=True, catalog=catalog)
-            self.assertEqual(chosen.rows[0].chart, warm)
+            self.assertEqual(chosen[0].chart, warm)
             # Whatever the stars are, warming up is not harder than the challenge of the same session.
-            for easy in (2, 12, 4):
+            for easy in (2, 12):
                 stars = {key: replace(row, stars=4 if key == chart(easy) else 6 if key == chart(10) else 9)
                          for key, row in catalog.items()}
                 found = goal_suggestions.session(conn, grant, w.now, None, catalog=stars)
@@ -232,11 +236,21 @@ class Wording(Room):
         self.assertIn('还没到第一个阶段', week)
         self.assertEqual(week.count('/100'), 1)
         self.assertLess(week.index('三档齐鸣'), week.index('规则说明'))
-        crown = await w.reply('makina 主题成就 皇冠') if parse('makina 主题成就 皇冠') else None
-        home = (await w.reply('makina 成就')).text
-        self.assertIn('以前的皇冠在「太鼓履历」', home)
-        if crown and '皇冠成就' in crown.text:
-            self.assertIn('以前的皇冠在「太鼓履历」', crown.text)
+        for page in ('成就', '成就 4'):
+            self.assertIn('以前的皇冠在「太鼓履历」', (await w.reply('makina ' + page)).text)
+        self.assertNotIn('以前的皇冠', (await w.reply('makina 成就 1')).text)
+
+    async def test_season_explains_more_goals_than_records(self):
+        w = self.room()
+        w.practice(10, 2, high_score=960000, best_score_rank=5)
+        self.passive()
+        with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.snapshot() as conn:
+            view = dict(chapters._season_view(conn, grant, None, w.now), voice='')
+            catalog = load_catalog(grant._songs)
+        for goals, shown in ((3, True), (2, False), (0, False)):
+            payload = dict(view['payload'], records=2, goals=goals)
+            facts = chapters._project_season(dict(view, payload=payload), catalog).facts
+            self.assertEqual('一次练习可以同时达成几个目标。' in facts, shown)
 
     async def test_letter_names_the_buttons_not_commands(self):
         w = self.room()

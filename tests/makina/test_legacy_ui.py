@@ -116,7 +116,11 @@ class LegacyPages(unittest.TestCase):
         self.assertNotIn('private-', text)
         self.assertIn('时间暂时无法核实', text)
         self.assertEqual(data, original)
-        self.assertIn('暂时无法核实', self.page('履历', state()).text)
+        for command in ('履历', '履历详情'):  # nothing read yet: one plain card, no row of disclaimers
+            text = self.page(command, state()).text
+            self.assertIn('还没有读到你的成绩。', text)
+            self.assertIn('taikoupdate', text)
+            self.assertNotIn('暂时无法核实', text)
         data['legacy']['latest']['metrics']['charts'] = True
         self.assertIn('暂时无法核实', self.page('履历', data).text)
 

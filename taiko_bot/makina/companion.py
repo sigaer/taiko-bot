@@ -188,8 +188,9 @@ def attach(conn, grant, state, page, topic, now):
                                           single=page != '适用目标', prior=prior, catalog=catalog)
     if page in ('主页', '结算', '共同经历') or topic == '回忆':
         detailed = page == '共同经历'
+        # One sync can record many repairs after today's plays, so the newest play needs more than the last few rows.
         records = shared_experience.newest_first(row for row in shared_experience.recent(
-            conn, grant, now, limit=48 if detailed else 8, enrich=detailed, unseen=front) if row.chart in catalog)
+            conn, grant, now, limit=8 if front else 48, enrich=detailed, unseen=front) if row.chart in catalog)
     state['companion'] = dict(choices=options, records=records, source=grant.source, topic=topic,
                               credits=state.get('credits'), reason=getattr(options, 'reason', ''),
                               has_scores=bool(grant.current.get('songs')))

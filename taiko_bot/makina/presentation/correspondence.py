@@ -478,12 +478,12 @@ def _written(c, y, text, size=33, color=INK, weight='medium'):
 
 
 def _postmark(c, x, y, text):
-    c.circle(x, y, 58, outline=CORAL, width=3)
-    c.circle(x, y, 47, outline=CORAL, width=2)
+    c.circle(x, y, 66, outline=CORAL, width=3)
+    c.circle(x, y, 56, outline=CORAL, width=2)
     c.text(x, y - 34, '真希奈', 26, CORAL, 'bold', anchor='m', line=28)
     c.text(x, y - 8, text, 28, CORAL, 'heavy', anchor='m', line=36)
     for offset in (-16, 0, 16):
-        c.rect(x - 178, y + offset - 1, 108, 3, CORAL_TINT, 1)
+        c.rect(x - 184, y + offset - 1, 108, 3, CORAL_TINT, 1)
 
 
 def _heading(c, title, period, reserved=0):

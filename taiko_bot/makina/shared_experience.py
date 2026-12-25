@@ -269,8 +269,14 @@ def played_at(item):
 
 
 def newest_first(items):
-    """The order a player reads. recent() itself stays in cursor order, so a late record cannot make a seek skip or repeat."""
-    return tuple(sorted(items, key=lambda item: (played_at(item), item.cursor), reverse=True))
+    """The order a player reads, with a play that was proven twice shown once.
+
+    recent() itself stays in cursor order, so a late record cannot make a seek skip or repeat.
+    """
+    unique = {}
+    for item in items:
+        unique.setdefault(item.key, item)
+    return tuple(sorted(unique.values(), key=lambda item: (played_at(item), item.cursor), reverse=True))
 
 
 def headline(items):
