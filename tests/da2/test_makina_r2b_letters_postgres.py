@@ -88,3 +88,53 @@ def test_letter_list_practice_feedback_and_late_revision(world):  # noqa: F811
     assert '个人最佳' in send('makina 月报') or '月报' in send('makina 月报')
     assert send('makina')
     assert not w.path.exists()
+
+
+def test_unproven_play_newest_headline_and_named_history(world):  # noqa: F811
+    from experience import iso
+    from taiko_bot.makina.service import handle_text, settle_for_sheet
+
+    w, day = world(), 86400
+
+    def send(command):
+        messages = []
+        async def receive(body, verify, **options):
+            verify()
+            messages.append(body)
+        asyncio.run(handle_text(w.fx.actor, command, w.fx.reader, w.engine, receive, clock=lambda: w.now))
+        return ''.join(messages)
+
+    def play(song, score, at):
+        row = w.rows[song - 1]
+        row.update(stage_cnt=row['stage_cnt'] + 1, clear_cnt=row['clear_cnt'] + 1, high_score=score,
+                   update_datetime=iso(at) if at else None)
+
+    def settle():
+        w.publish(w.now - 5)
+        settle_for_sheet(w.fx.reader, w.fx.actor, w.fx.player, w.engine, w.now)
+
+    def pages():
+        with w.engine.ledger.snapshot() as tx:
+            return [tuple(row) for row in tx.execute("SELECT item_id FROM growth_memory WHERE kind='checklist'")]
+
+    settle_for_sheet(w.fx.reader, w.fx.actor, w.fx.player, w.engine, w.now)
+    with w.engine.ledger.snapshot() as tx:
+        number = tx.execute("SELECT id FROM practice_target WHERE json_extract(spec,'$.chart')=? ORDER BY id",
+                            ('song:10:course:4',)).fetchone()[0]
+    assert '编号 1' in send(f'makina 加入清单 目标 {number}')
+    w.now += day
+    play(10, 900500, None)
+    settle()
+    assert '拿到金合格' not in send('makina 清单') and '目标达成' not in send('makina 清单')
+    send('makina 确认清空清单')
+    assert not pages()
+
+    # One sync with an old, louder play and today's. The headline is today's.
+    old = w.now + day
+    w.now += 20 * day
+    play(2, 960000, old)
+    play(12, 830000, w.now - 60)
+    settle()
+    headline = send('makina 结算')
+    assert '830,000' in headline and '960,000' not in headline
+    assert '经验和星砂各 +' in send('makina 历史') + send('makina 历史 2')

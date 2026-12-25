@@ -116,7 +116,7 @@ class R2Pictures(unittest.TestCase):
         asyncio.run(w.two_gold())
         second = self.sample('37-specialist', w, 'makina 任务 2')
         self.assertIn('金雅以上，且达到 970,000 分', second.text)
-        self.assertIn('刷新最佳，零分起步需金雅以上', second.text)
+        self.assertIn('刷新最佳；第一次打这张谱，要拿到金雅以上', second.text)
         third = self.sample('38-crown', w, 'makina 任务 3')
         self.assertIn('通关并取得金雅以上，或全良', third.text)
         self.assertIn('全连并取得紫雅以上，或全良', third.text)

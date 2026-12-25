@@ -219,7 +219,7 @@ class GoalPictureTests(GoalWorld):
         self.world()
         self.play({2}, high_score=945000)
         week = self.page('makina 周计划').text
-        for text in ('本周目标奖励 10/100', '轻松目标 · 达成 +3　金合格 +5', '适当目标 · 达成 +6　金合格 +10',
+        for text in ('目标奖励 · 本周已得 10，上限 100', '轻松目标 · 达成 +3　金合格 +5', '适当目标 · 达成 +6　金合格 +10',
                      '挑战目标 · 达成 +12　金合格 +20', '开场鼓点 +5（已获得）', '三档齐鸣 +10（轻松、适当、挑战各达成一个）'):
             self.assertIn(text, week)
         rewards = self.page('makina 奖励').text

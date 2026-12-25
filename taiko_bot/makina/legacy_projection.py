@@ -83,8 +83,11 @@ def project_legacy(data):
     source = SOURCES.get(latest.get('source'), '来源暂时无法核实（仅展示可确认记录）')
     if latest.get('authoritative') is False:
         source += ' · 来源一致性未核实'
+    # An attained milestone is worth its page even when the current scores cannot be read.
+    unread = not attained and all(_value(latest, key)[0] is None for key, *_ in METRICS)
     return LegacyDisplay(
         ORIGINS.get(state.get('baseline_kind'), ORIGINS['r1_3_adoption']),
         _date(state.get('baseline_at')), _date(latest.get('observed_at')),
         source,
-        comparison, _metrics(latest), _metrics(baseline), tuple(milestones), announcement)
+        comparison, _metrics(latest), _metrics(baseline), tuple(milestones), announcement,
+        ('更新hiroba' if latest.get('source') == 'hiroba' else 'taikoupdate') if unread else '')

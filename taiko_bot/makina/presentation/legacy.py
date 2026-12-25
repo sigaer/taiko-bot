@@ -1,8 +1,7 @@
 """Legacy cards share the existing image and keyboard transport."""
-from .collection import ACHIEVEMENTS, BAG, HOME, MEMORIES, paginate, picture
+from .collection import ACHIEVEMENTS, BAG, HOME, LEGACY, MEMORIES, paginate, picture
 from .models import Panel
 
-LEGACY = ('太鼓履历', 'makina 履历')
 DETAIL = ('履历起点与当前', 'makina 履历详情')
 MILESTONES = ('履历里程碑', 'makina 履历成就')
 JOURNEY = ('共同成长', 'makina 共同成长')
@@ -21,8 +20,18 @@ def _journey(screen):
                  f'共同成长成就 {count} 项　·　成长回忆 {len(screen.collection.memories)} 段')
 
 
+def unread(data):
+    return '还没有读到你的成绩。', f'发「{data.update}」更新后，这里会列出你的谱面和皇冠。'
+
+
+def _unread(screen, title):
+    return picture(title, '', [Panel('', *unread(screen.legacy)), _journey(screen)], [JOURNEY, MEMORIES, HOME])
+
+
 def overview(screen):
     data = screen.legacy
+    if data.update:
+        return _unread(screen, '我的太鼓履历')
     panels = [Panel('履历起点', data.origin, f'履历建立于 {data.established}')]
     for row in data.metrics[:2]:
         panels.append(Panel(row.name, row.value, row.note))
@@ -41,6 +50,8 @@ def overview(screen):
 
 def detail(screen):
     data = screen.legacy
+    if data.update:
+        return _unread(screen, '履历起点与当前')
     panels = [Panel('履历起点', data.origin, f'履历建立于 {data.established}\n' + DATES_NOTE)]
     for before, latest in zip(data.baseline_metrics, data.metrics):
         panels.append(Panel(latest.name, f'当前 · {latest.value}',

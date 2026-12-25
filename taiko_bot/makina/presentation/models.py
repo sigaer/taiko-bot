@@ -71,6 +71,9 @@ class HistoryDisplay:
     date: str
     description: str
     chart: ChartDisplay | None = None
+    experience: int = 0
+    sand: int = 0
+    bond: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +182,7 @@ class LegacyDisplay:
     baseline_metrics: tuple[LegacyMetricDisplay, ...] = ()
     milestones: tuple[LegacyMilestoneDisplay, ...] = ()
     announcement: str = ''
+    update: str = ''  # how to send in scores, only while none were read
 
 
 @dataclass(frozen=True, slots=True)

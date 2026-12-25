@@ -43,6 +43,14 @@ def controls_for(screen):
             options = map(copy.intensity, options)
         return tuple((v + ('（已选）' if v == current else ''), f'makina {label} {v}') for v in options) + (
             ('练习偏好', 'makina 偏好'), ('查看本周练习', 'makina 任务'), ('返回主页', 'makina'))
+    if screen.page in ('history', 'rewards'):
+        name, total = ('历史', screen.history_total) if screen.page == 'history' else ('奖励', screen.rewards_total)
+        last = max(1, -(-total // 6))
+        nav = [('上一页', f'makina {name} {min(screen.page_index - 1, last)}')] if screen.page_index > 1 else []
+        if screen.page_index < last:
+            nav.append(('下一页', f'makina {name} {screen.page_index + 1}'))
+        if nav:
+            return (*nav, *(row for row in HOME if row[1] not in ('makina ' + name, 'makina 委托')))
     if screen.page == 'practices':
         return (('查看本周计划', 'makina 周计划'), ('返回主页', 'makina'))
     if screen.page == 'commissions':

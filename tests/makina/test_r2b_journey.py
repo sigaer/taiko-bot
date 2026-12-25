@@ -49,7 +49,7 @@ class Journey(unittest.TestCase):
         self.say('makina 适用目标', '合成曲')
         self.say('makina 加入清单 推荐')
         first = self.say('makina 清单', '合成曲')
-        self.assertIn('还没有看到新的成绩', first.text)
+        self.assertIn('加入清单后还没有新成绩', first.text)
         # A synthetic score, trusted settlement, feedback, growth and bond.
         listed = [int(chart.split(':')[1]) for chart, in sqlite3.connect(life.path).execute(
             'SELECT chart FROM practice_checklist ORDER BY position')]

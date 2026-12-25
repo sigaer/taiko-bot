@@ -301,36 +301,42 @@ def _feedback(row):
     if outcome == 'reached':
         return '目标达成' + (f'，{better}' if better else '') + left, 'done'
     if outcome == 'earlier':
-        return '补到了更早的成绩，这项目标已经达成', 'done'
+        return ('这项目标已经达成，说不准是加入前还是加入后打的' if row['unsure'] else
+                '补到了更早的成绩，这项目标已经达成'), 'done'
     if row['gone'] and not outcome:
         return _GONE[row['gone']], 'gone'
+    if outcome == 'unsure':
+        return '有新成绩，说不准是加入前还是加入后打的', 'open'
     if outcome:
         text = better or (f'记下了成绩 {after:,} 分' if after and not before else
                           f'有新的游玩记录，最佳还是 {after:,} 分' if after else '有新的游玩记录')
         return text + left, 'done' if outcome == 'done' else 'new'
-    return '还没有看到新的成绩', 'open'
+    return '加入清单后还没有新成绩', 'open'
 
 
 def _goal(row):
     from ..display_projection import _goal as goal_text
+    before, after = row.get('scores') or (None, None)
+    said = bool(row['outcome'] and after and not (before and after > before))  # the feedback already names this score
+    best = f"当前最佳 {row['best']:,} 分" if row['best'] and not said else ''
     if not row['spec']:
-        return f"目前最佳 {row['best']:,} 分" if row['best'] else '自由练习'
+        return best or '自由练习'
     text = goal_text(row['spec'])[0]
     if row['passed'] and row['outcome'] not in ('reached', 'gold', 'earlier'):
         text += ' · 已达成，接着争取金合格'
-    elif row['start'] and (row['spec'].get('predicate') or {}).get('module') == 'pb':
-        text += f" · 起点 {row['start']:,} 分"
-    return text
+    if best and row['gap'] and not row['outcome']:  # with a new result, the feedback says what is left
+        best += f" · 离{row['gap'][0]}还差 {row['gap'][1]:,} 分"
+    return '\n'.join(filter(None, (text, best)))
 
 
 def _message(outcome, count):
     code, _, number = outcome.partition('/')
-    return {'added': f'加好了，是第 {number} 项。', 'already': f'它已经是清单的第 {number} 项。',
-            'changed': f'第 {number} 项换成了这个目标。', 'arranged': '清单排好了。',
+    return {'added': f'加好了，编号 {number}。', 'already': f'它已经在清单里，编号 {number}。',
+            'changed': f'编号 {number} 换成了这个目标。', 'arranged': '清单排好了。',
             'full': f'清单已经有 {count} 项。先移出一项，再加新的。', 'missing': '没有找到这一项，回列表里看看编号吧。',
             'gone': '这张谱面现在不能选，换一首吧。', 'finished': '这项目标已经拿到金合格，换一项吧。',
             'none': '手上还没有能排进清单的目标。先打一首推荐里的歌，更新成绩后再来。', 'absent': '这一项已经不在清单里。',
-            'removed': '移出来了，原来的目标和进度都还在。', 'first': f'第 {number} 项放到最前面了。',
+            'removed': '移出来了，原来的目标和进度都还在。', 'first': f'编号 {number} 放到最前面了。',
             'kept': '没完成的留到下次，已完成的收起来了。', 'cleared': '清单已经清空，原来的目标和进度都还在。'}.get(code, '')
 
 
@@ -346,7 +352,8 @@ def project_list(data, catalog):
         for role in ('warmup', 'continue', 'challenge'):
             if role in data['preview']:
                 choice = data['preview'][role]
-                goal = _goal(dict(spec=choice.spec, passed=choice.passed, outcome='', start=None))
+                goal = _goal(dict(spec=choice.spec, passed=choice.passed, outcome='', best=choice.score,
+                                  gap=(('金合格线' if choice.passed else '普通目标'), choice.gap) if choice.gap else None))
                 items.append(ItemDisplay('', ROLES[role], _line(choice.chart, catalog), goal, '', 'open'))
         links = ((('按这个排好', 'makina 加入清单 推荐'), *(add for add, role in zip(adds, ROLES) if role in data['preview']))
                  if items else ())
@@ -357,21 +364,26 @@ def project_list(data, catalog):
     links = []
     first_gone = next((item for item in items if item.tone == 'gone'), None)
     if first_gone:
-        links.append((f'移出第 {first_gone.number} 项', f'makina 移出清单 {first_gone.number}'))
+        links.append((f'移出编号 {first_gone.number}', f'makina 移出清单 {first_gone.number}'))
     if 'done' in tones or 'new' in tones:
         links.append(('没完成的留到下次', 'makina 延续清单'))
     held = {row['role'] for row, item in zip(rows, items) if item.tone in ('open', 'new')}
     if len(rows) < 8:
         links += [add for add, role in zip(adds, ROLES) if role not in held]
     if len(items) > 1:
-        links.append((f'先练第 {items[-1].number} 项', f'makina 清单上移 {items[-1].number}'))
+        links.append((f'先练编号 {items[-1].number}', f'makina 清单上移 {items[-1].number}'))
     links += [('查看练习进度', 'makina 结算'), ('清空清单', 'makina 清空清单'), RECOMMEND, collection.HOME]
-    help_lines = ('「makina 移出清单 编号」拿掉一首', '「makina 清单上移 编号」放到最前面',
-                  '练完更新成绩，再打开清单看结果。')
+    help_lines = ('从上往下练就好，编号只用来移出或提前，不会变。', '「makina 移出清单 编号」拿掉一首',
+                  '「makina 清单上移 编号」放到最前面', '练完更新成绩，再打开清单看结果。')
     return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines, tuple(links))
 
 
 # Transcript
+
+def _tap(rows):
+    names = '或'.join(f'「{row.action[0]}」' for row in rows if row.action)
+    return f'点下面的{names}，就放进下次清单。' if names else ''
+
 
 def _transcript(data, confirm):
     if isinstance(data, LetterDisplay):
@@ -379,7 +391,7 @@ def _transcript(data, confirm):
         panels = [Panel('', '', '\n'.join(filter(None, lines)))]
         if data.next:
             panels.append(Panel('下次想试的话', '', '\n'.join(
-                f'{row.chart}\n{row.note}' + (f'\n「{row.action[1]}」' if row.action else '') for row in data.next)))
+                [f'{row.chart}\n{row.note}' for row in data.next] + ([_tap(data.next)] if _tap(data.next) else []))))
         panels.append(Panel('', '', '\n'.join(filter(None, (data.closing, data.signed)))))
         if data.notes:
             panels.append(Panel('', '', '\n'.join(data.notes)))
@@ -401,7 +413,7 @@ def _transcript(data, confirm):
         return Card(data.title, data.period, tuple(panels))
     head = CLEAR if confirm else '\n'.join(filter(None, (data.message, data.line)))
     panels = [Panel('', '', head)] if head else []
-    panels += [Panel(' · '.join(filter(None, (item.number and f'第 {item.number} 项', item.role))), item.chart,
+    panels += [Panel(' · '.join(filter(None, (item.role, item.number and f'编号 {item.number}'))), item.chart,
                      '\n'.join(filter(None, (item.goal, item.feedback)))) for item in data.items]
     if not confirm:
         panels.append(Panel('', '', '\n'.join(data.help)))
@@ -466,12 +478,12 @@ def _written(c, y, text, size=33, color=INK, weight='medium'):
 
 
 def _postmark(c, x, y, text):
-    c.circle(x, y, 58, outline=CORAL, width=3)
-    c.circle(x, y, 47, outline=CORAL, width=2)
-    c.text(x, y - 34, '真希奈', 20, CORAL, 'bold', anchor='m', line=28)
+    c.circle(x, y, 66, outline=CORAL, width=3)
+    c.circle(x, y, 56, outline=CORAL, width=2)
+    c.text(x, y - 34, '真希奈', 26, CORAL, 'bold', anchor='m', line=28)
     c.text(x, y - 8, text, 28, CORAL, 'heavy', anchor='m', line=36)
     for offset in (-16, 0, 16):
-        c.rect(x - 178, y + offset - 1, 108, 3, CORAL_TINT, 1)
+        c.rect(x - 184, y + offset - 1, 108, 3, CORAL_TINT, 1)
 
 
 def _heading(c, title, period, reserved=0):
@@ -524,11 +536,11 @@ def letter(c, screen):
             c.text(X + 48, y, str(number), 28, CARD, 'heavy', anchor='m', line=52)
             y += c.paragraph(X + 92, y, row.chart, 31, INK, 'bold', ROOM - 120, 48, 2)
             y += _para(c, X + 92, y, row.note, 27, BODY, width=ROOM - 120)
-            if row.action:
-                y += c.paragraph(X + 92, y + 2, '「' + row.action[1] + '」', 26, TEAL, 'bold', ROOM - 120, 40)
             y += 20
             c.ops.insert(inner, ('rect', X, start, RIGHT, y, 20, SAND_TINT, None, 0))
             y += 16
+        if tap := _tap(data.next):
+            y += _para(c, X, y, tap, 26, TEAL, 'bold', ROOM, 40) + 12
     if data.closing:
         y = _written(c, y + 8, data.closing)
     portrait = parts.makina()
@@ -612,14 +624,12 @@ def checklist(c, screen):
         mark, top = len(c.ops), y
         color, fill, icon = _TONES[item.tone]
         y += 28
-        c.pill(RIGHT, y, item.role, TEAL, MINT, right=True, size=26, weight='bold')
-        left = X
+        side = c.pill(RIGHT, y, item.role, TEAL, MINT, right=True, size=26, weight='bold')
         if item.number:
-            c.circle(X + 26, y + 26, 26, TEAL if item.tone != 'gone' else MUTED)
-            c.text(X + 26, y, item.number, 28, CARD, 'heavy', anchor='m', line=52)
-            left += 72
-        room = RIGHT - left
-        first = c.paragraph(left, y, item.chart, 33, INK, 'bold', room - 120, 50, 2)
+            c.text(RIGHT - side - 16, y, '编号 ' + item.number, 26, MUTED, anchor='r', line=48)
+            side += 16 + c.measure('编号 ' + item.number, 26)
+        left, room = X, ROOM
+        first = c.paragraph(left, y, item.chart, 33, INK, 'bold', room - side - 24, 50, 2)
         y += max(52, first) + 4
         y += _para(c, left, y, item.goal, 28, BODY, width=room) + 12
         if not item.feedback:

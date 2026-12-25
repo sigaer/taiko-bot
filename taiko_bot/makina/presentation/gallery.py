@@ -54,7 +54,8 @@ def achievements(c, screen):
         rows = [f for f in families if f.theme == theme]
         stages = [s for f in rows for s in f.stages]
         upcoming = next(((f, s) for f in rows for s in f.stages if not s.unlocked), None)
-        y = _goal_card(c, y + 20, theme, sum(s.unlocked for s in stages), len(stages), upcoming)
+        y = _goal_card(c, y + 20, theme, sum(s.unlocked for s in stages), len(stages), upcoming,
+                       collection.CROWNS_SINCE if theme == '皇冠' else '')
     return parts.footer(c, y, copy.ACHIEVEMENTS_HINT)
 
 
@@ -64,6 +65,8 @@ def theme(c, screen):
     stages = [s for f in rows for s in f.stages]
     y = parts.header(c, themes[0] + '成就', label, '已达成', str(sum(s.unlocked for s in stages)),
                      f'/ {len(stages)}') + 20
+    if themes[0] == '皇冠':
+        y += c.paragraph(MARGIN, y, collection.CROWNS_SINCE, 28, TEAL, width=INNER, line=42)
     for f in rows:
         stage = next((s for s in f.stages if not s.unlocked), None)
         y = _goal_card(c, y + 20, f.name, sum(s.unlocked for s in f.stages), len(f.stages),
@@ -74,7 +77,8 @@ def theme(c, screen):
 def achievement(c, screen):
     family = collection.selected_family(screen)
     current = next((s for s in family.stages if not s.unlocked), None)
-    y = parts.header(c, family.name, family.rule, '当前进度', str(family.progress), family.unit) + 40
+    since = '\n' + collection.CROWNS_SINCE if family.theme == '皇冠' else ''
+    y = parts.header(c, family.name, family.rule + since, '当前进度', str(family.progress), family.unit) + 40
     left, rail, nodes = MARGIN + 72, MARGIN + 22, []
     x, right = left + 32, WIDTH - MARGIN - 32
     for stage in family.stages:

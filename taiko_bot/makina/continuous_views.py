@@ -1,5 +1,6 @@
 """Page-scoped practice and reward ledger reads."""
 import json
+import re
 
 from . import goal_rewards
 from .practice_pages import read as practice_page
@@ -52,6 +53,32 @@ def _rewards(conn, player, week, page, size):
     return items, total
 
 
+# The amounts ledger.credit appends to its own summary. Nothing else of that text is read.
+_CREDITED = re.compile(r'，(?:T(\d) )?EXP \+(\d+)、星砂 \+(\d+)、羁绊 \+(\d+)$')
+
+
+def _activity(row):
+    """What one activity row already says about itself, without another query."""
+    kind, facts = row['kind'], dict(practice_spec=None)
+    if kind in ('AchievementUnlocked', 'LegacyAchievement'):
+        return dict(facts, achievement=row['reference'].partition('/')[2])
+    found = _CREDITED.search(row['reason'])
+    if found:
+        tier, exp, sand, bond = found.groups()
+        facts.update(tier=tier and int(tier), exp=int(exp), sand=int(sand), bond=int(bond))
+    if kind not in ('PracticeVerified', *goal_rewards.KINDS):
+        return facts
+    reference = json.loads(row['reference'])
+    if kind == 'PracticeVerified':
+        facts['practice_spec'] = reference['spec']
+    elif kind == 'WeeklyExtra':
+        facts['extra'] = next((title for name, title, *_ in (goal_rewards.table(row['week']) or {'extras': ()})['extras']
+                               if name == reference['extra']), '')
+    else:
+        facts.update(practice_spec=dict(chart=reference['chart']), level=reference['level'], grade=reference['grade'])
+    return facts
+
+
 def read_model(conn, player, week, now, notice, rules, page, page_size, *, page_name=None,
                publication=None, grant=None):
     cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
@@ -76,6 +103,5 @@ def read_model(conn, player, week, now, notice, rules, page, page_size, *, page_
         result['history_total'] = conn.execute('SELECT COUNT(*) FROM activity WHERE player=?', (player,)).fetchone()[0]
         for row in conn.execute('SELECT * FROM activity WHERE player=? ORDER BY id DESC LIMIT ? OFFSET ?',
                                 (player, page_size, (page-1)*page_size)):
-            spec = json.loads(row['reference'])['spec'] if row['kind'] == 'PracticeVerified' else None
-            result['history'].append(dict(row, practice_spec=spec))
+            result['history'].append(dict(row, **_activity(row)))
     return result

@@ -6,6 +6,7 @@ import re
 from zoneinfo import ZoneInfo
 from taiko_bot.practice_status import label as standing
 
+from .collection_catalog import ACHIEVEMENTS
 from .collection_projection import project_collection
 from . import companion_projection, features
 from .legacy_projection import project_legacy
@@ -28,6 +29,7 @@ DIRECTIONS = {'train_complex': '复合', 'train_stamina': '体力', 'train_burst
 
 
 NAME_LIMIT = 32
+STAGE_NAMES = {stage.id: stage.name for stage in ACHIEVEMENTS}
 
 
 def player_name(current):
@@ -113,7 +115,7 @@ def _gold_condition(spec):
     if behavior == 'crown':
         return companion_projection.CROWN_GOLD.get(action.get('kind'), '')
     if behavior == 'specialist':
-        return '刷新最佳，零分起步需金雅以上'
+        return '刷新最佳；第一次打这张谱，要拿到金雅以上'
     if action.get('module') == 'flag':
         badge = BADGES.get((action.get('lifecycle') or {}).get('threshold'))
         line = goal_levels.gold_score(action)
@@ -187,6 +189,22 @@ def _reward(row, catalog):
                          row.get('sand', 0), row.get('bond', 0), _record_chart(row, catalog))
 
 
+def _event(row):
+    """What happened, by name where the row carries one."""
+    kind = row['kind']
+    if kind == 'GoalReward' and row.get('level') in copy.LEVELS:
+        return f"{copy.LEVELS[row['level']]}目标 · " + (copy.GOLD if row['grade'] == 'gold' else '达成')
+    if kind == 'WeeklyExtra' and row.get('extra'):
+        return '本周加成 · ' + row['extra']
+    if kind in ('WeeklyTier', 'CompensationTier') and row.get('tier'):
+        return ('补上的阶段奖励' if kind == 'CompensationTier' else '阶段奖励') + ' · ' + copy.stage_name(row['tier'])
+    if kind in ('AchievementUnlocked', 'LegacyAchievement') and row.get('achievement') in STAGE_NAMES:
+        return '解锁成就 · ' + STAGE_NAMES[row['achievement']]
+    return {'WeeklyTier': '到达了新的成长阶段。', 'CompensationTier': '到达了新的成长阶段。',
+            'WeeklyBond': '羁绊又近了一些。', 'CompensationBond': '羁绊又近了一些。',
+            'CompensationMission': '完成了一项练习。'}.get(kind) or copy.EVENTS.get(kind, '练习记录已更新。')
+
+
 def _history(row, catalog):
     if 'credited_event' in row:
         kind = row['kind']
@@ -200,15 +218,13 @@ def _history(row, catalog):
             label = {'growth-pb': '个人最佳成绩提升', 'growth-flag': '成绩徽章提升',
                      'growth-crown': '皇冠提升'}.get(kind, '已记录成长')
     else:
-        label = {'WeeklyTier': '到达了新的成长阶段。', 'CompensationTier': '到达了新的成长阶段。',
-                 'WeeklyBond': '羁绊又近了一些。', 'CompensationBond': '羁绊又近了一些。',
-                 'CompensationMission': '完成了一项练习。'}.get(row['kind']) or copy.EVENTS.get(row['kind'], '练习记录已更新。')
+        label = _event(row)
     date = _day(row['at'])
     if row.get('interval_start') is not None and row.get('occurred_at') is None:
         lower = _day(row['interval_start'])
         if lower != date:
             date = lower + ' 至 ' + date
-    return HistoryDisplay(date, label, _record_chart(row, catalog))
+    return HistoryDisplay(date, label, _record_chart(row, catalog), row.get('exp', 0), row.get('sand', 0), row.get('bond', 0))
 
 
 def project(command, data, catalog):

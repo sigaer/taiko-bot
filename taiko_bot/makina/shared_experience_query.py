@@ -64,15 +64,17 @@ def latest(conn, grant, now, limit, before, *, unseen=False):
     # home open. Review pages always recheck everything in their window.
     skip = (""" AND NOT EXISTS (SELECT 1 FROM makina_visit_event v WHERE v.player=r.player
                AND v.event_key=r.anchor_key)""" if unseen else '')
-    # A score sync can also re-observe many old attendance endpoints. In the
-    # bounded home batch, don't let those rows push out the only actual PB.
-    priority = "CASE WHEN r.kind='play' THEN 1 ELSE 0 END," if unseen else ''
+    # The home batch starts with the latest settlement. A score sync can also
+    # re-observe many old attendance endpoints: don't let those rows push out the
+    # only actual PB, nor a late record push out what was played last.
+    priority = ("r.observed_at DESC,CASE WHEN r.kind='play' THEN 1 ELSE 0 END,"
+                'COALESCE(r.occurred_at,r.interval_end,r.observed_at) DESC,' if unseen else '')
     # Omit seen anchors before taking the final eight, so one large sync
     # doesn't hide the rest. Project anchor_key within the *inner* bound.
     # With RLS, a concatenation in the anti-join can scan prior receipts.
     anchors = conn.execute("""
         SELECT r.chart,r.publication,r.id FROM (
-            SELECT player,chart,publication,id,kind,'anchor/' || id AS anchor_key
+            SELECT player,chart,publication,id,kind,observed_at,occurred_at,interval_end,'anchor/' || id AS anchor_key
             FROM practice_event WHERE player=?""" + seek + """
             ORDER BY id DESC LIMIT ?) r
         WHERE r.id=(

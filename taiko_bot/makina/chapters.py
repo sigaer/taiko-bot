@@ -519,6 +519,8 @@ def _project_season(view, catalog):
                                                   f"{payload['loose']} 条记录只能确认大致时间"))) + '。')
         elif weeks > 1:
             facts.append(span + '。')
+    if payload['goals'] > payload['records'] > 0:
+        facts.append('一次练习可以同时达成几个目标。')
     if payload['crowns']:
         facts.append(f'新皇冠里，{_crown_text(payload)}。')
     if payload['directions'] and (len(payload['directions']) > 1 or not theme.startswith(payload['directions'][0][0])):

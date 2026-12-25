@@ -97,6 +97,7 @@ CONTINUOUS_NOTE = '同一张谱面每周只占一次基础奖励机会。\n用�
 BONUS_NOTE = '同谱同周按最高一项计算，普通达成后升金只补差额。\n目标奖励每周有上限，周加成另计。'
 GOLD_NOTE = '每张谱的金合格条件看「makina 适用目标」或「makina 任务」。'
 WEEK_RULE = '每周一 0 点重新计算，没用完的次数不累积。\n迟到的成绩能核实游玩时间时，记入原来的那一周。'
+RULES = '规则说明'
 CONTINUOUS_HINT = '游玩并更新成绩后，进度会自动更新。'
 EMPTY_LISTS = {'practices': ('还没有持续练习', '发送「推荐歌曲」拿到一批目标后，会自动出现在这里。'),
                'archived_practices': ('还没有历史练习', '换下来的练习会收在这里。')}
@@ -122,6 +123,10 @@ INHERITED = '根据之前的成长记录解锁。'
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'
 GENERIC_ERROR = '暂时没能打开你的成长记录，请稍后再来找我。'
+
+
+def week_rules(bonus):
+    return (CONTINUOUS_NOTE, WEEK_RULE, *((BONUS_NOTE, GOLD_NOTE) if bonus else ()))
 
 
 def stage_name(number):
@@ -161,8 +166,14 @@ def settle_cheer(screen):
 
 
 def gains(reward):
-    return tuple((label, value) for label, value in (('成长值', reward.growth), ('经验', reward.experience),
+    return tuple((label, value) for label, value in (('成长值', getattr(reward, 'growth', 0)), ('经验', reward.experience),
                                                      ('星砂', reward.sand), ('羁绊', reward.bond)) if value)
+
+
+def gain_line(row):
+    if row.experience and row.experience == row.sand:
+        return ' · '.join(filter(None, (f'经验和星砂各 +{row.sand}', row.bond and f'羁绊 +{row.bond}')))
+    return ' · '.join(f'{label} +{value}' for label, value in gains(row))
 
 
 def intensity(value):
