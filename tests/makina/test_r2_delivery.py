@@ -101,7 +101,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         reply = await w.reply('makina 结算', key='lost')
         self.assertIn('898,800 → 940,000', reply.text)
         self.assertIn('金色三重奏 3/3 · 已获得 +15', reply.text)
-        self.assertIn('这条练习已记下', reply.text)
+        self.assertIn('这次练习已经记下了', reply.text)
         self.assertNotIn('本次入账', reply.text)
         self.assertNotIn('新的游玩记录', reply.text)
         self.assertEqual(rewards, self.sql('SELECT * FROM reward ORDER BY id'))

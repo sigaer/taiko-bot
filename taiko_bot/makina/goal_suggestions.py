@@ -3,7 +3,7 @@
 select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catalog=None) -> Choices
     A tuple of Suggestion, best first. single=True returns at most one and never a goal that is
     out of reach. Choices.reason is '' or, when nothing suits, 'none' (no verifiable goal),
-    'basic' (only practice without a line to aim for, as on a first day) or
+    'new' (nothing delivered is open), 'basic' (only practice without a line to aim for) or
     'far' (there are goals, all of them a long way off). The list still shows those, last.
 
 session(conn, grant, now, bonus, *, catalog=None, exclude=()) -> Session(warmup, carry, challenge)
@@ -242,6 +242,8 @@ def _nothing(conn, player):
     """A first recommendation may hold only basic practice, which has no line to aim for yet."""
     held = conn.execute("SELECT spec FROM practice_target WHERE player=? AND status IN ('offered','accepted') "
                         'ORDER BY id DESC LIMIT 12', (player,)).fetchall()
+    if not held:
+        return 'new'
     return 'basic' if any(json.loads(row[0]).get('kind') == 'explore' for row in held) else 'none'
 
 

@@ -13,8 +13,10 @@ CHOICES = ('适用目标', 'makina 适用目标')
 SETTLE = ('查看练习进度', 'makina 结算')
 CHAT_CHOICES = (('选首热身', 'makina 聊聊 热身'), ('聊聊回忆', 'makina 聊聊 回忆'),
                 ('歇一会儿', 'makina 聊聊 休息'))
-HOME_LINKS = (('下次清单', 'makina 清单'), CHAT, ('周信', 'makina 回信'), ('个人回忆', 'makina 个人回忆'),
+HOME_LINKS = (('下次清单', 'makina 清单'), CHAT, ('回信', 'makina 回信'), ('个人回忆', 'makina 个人回忆'),
               ('羁绊', 'makina 羁绊'), ('商店', 'makina 商店'), ('练习偏好', 'makina 偏好'), WEEK, ('更多', 'makina 更多'))
+# These step aside first when something new needs its own button. 更多 still lists them.
+YIELD = ('makina 周计划', 'makina 商店', 'makina 个人回忆')
 MORE = '发「makina 更多」看全部玩法'
 
 
@@ -24,7 +26,7 @@ def _join(*parts):
 
 def notice(screen):
     if screen.page == 'settle' and screen.companion.moment and not screen.notice.completed:
-        return '这条练习已记下，重复查看不会重复发奖。'
+        return '这次练习已经记下了。'
     return copy.notice_text(screen.notice)
 
 
@@ -114,7 +116,7 @@ def _list(screen):
                      if info.update else '使用已绑定的广场或 Hiroba 账号，可核实练习经历。')
             panels.append(Panel('', '还没有可回看的共同经历', start))
         controls = [*links, info.primary, collection.MEMORIES, CHAT, CHOICES, collection.HOME]
-        subtitle = _join('最近核实的练习 · ' + page, turn_page(links), info.instruction) if items else ''
+        subtitle = _join('最近的练习 · ' + page, turn_page(links), info.instruction) if items else ''
     else:
         items, heading, common, links = suggestions(screen)
         if screen.bonus:
@@ -135,11 +137,23 @@ def _list(screen):
 def _navigation(screen):
     info = screen.companion
     if screen.page == 'chat':
-        return (info.primary, *CHAT_CHOICES, MOMENTS, collection.MEMORIES, CHOICES, collection.HOME)
+        here = f'makina 聊聊 {info.topic}'
+        return (info.primary, *(link for link in CHAT_CHOICES if link[1] != here), MOMENTS, collection.MEMORIES, CHOICES, collection.HOME)
     if screen.page == 'settle':
         return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, CURRENT, CHAT, collection.HOME)
     # QQ fits five rows of two. Everything else is one step away on the directory page.
-    return (info.primary, *HOME_LINKS)
+    first = tuple(dict((link[1], link) for link in (
+        info.primary, *((label, command) for _, label, command in screen.hints)) if link).values())
+    links = [link for link in HOME_LINKS if link not in first and link[1] not in {command for _, command in first}]
+    for command in YIELD:
+        if len(first) + len(links) > 10:
+            links = [link for link in links if link[1] != command]
+    return (*first, *links)
+
+
+def started(screen):
+    """Before the first recorded practice, counters at zero only hide what to do next."""
+    return bool(screen.week.growth or screen.opportunities_used or screen.profile.experience)
 
 
 def _front(screen):
@@ -157,11 +171,13 @@ def _front(screen):
         if info.topic == '休息':
             lines.append('想回来时，发「makina」就好。')
     else:
-        if screen.bonus:
+        if screen.bonus and (not home or started(screen)):
             lines += [*progress(screen), '周加成 · 经验和星砂同额']
         if home:
             p = screen.profile
-            lines.extend((*allowance(screen), f'本周成长 {screen.week.growth}/100',
+            if started(screen):
+                lines.extend((*allowance(screen), f'本周成长 {screen.week.growth}/100'))
+            lines.extend((
                           f'成长等级 {p.level} · 羁绊等级 {p.bond_level} · 累计经验 {p.experience} · 星砂 {p.sand}',
                           collection.collection_summary(screen.collection),
                           f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}', MORE))

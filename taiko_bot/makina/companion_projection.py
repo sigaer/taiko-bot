@@ -158,7 +158,7 @@ def _primary(info, page, goals, update):
         if topic != '热身':
             return WARMUP, '也可以说「makina 聊聊 休息」或「makina 聊聊 回忆」'
     if not update:
-        return RECOMMEND, '当前来源无法核实持续练习进度。可以先看看推荐。'
+        return RECOMMEND, '现在绑定的成绩来源还看不到练习进度。可以先看看推荐。'
     if not info['has_scores']:
         return ('更新成绩', update), '先更新成绩，再发「推荐歌曲」挑第一首。'
     far = info.get('reason') == 'far'
@@ -171,7 +171,9 @@ def _primary(info, page, goals, update):
     if not goals:
         if info.get('reason') == 'basic':
             return RECOMMEND, f'先打一首推荐里的歌，再发「{update}」更新成绩，就能看到合适的目标。'
-        return RECOMMEND, f'暂时没有可核实的候选。也可以发「{update}」更新成绩。'
+        if info.get('reason') == 'new':
+            return RECOMMEND, f'先挑一首去打，打完发「{update}」更新成绩，合适的目标就会出现在这里。'
+        return RECOMMEND, f'暂时没有合适的目标。换一批推荐，或发「{update}」更新成绩再看看。'
     if page == 'suggestions' or topic == '热身':
         return ('游玩后更新成绩', update), f'游玩后先发「{update}」，再发「makina 结算」。'
     return SUGGESTIONS, f'练完发「{update}」更新成绩，再发「makina 结算」。'

@@ -207,7 +207,7 @@ class R2Pictures(unittest.TestCase):
             raise TimeoutError()
         with self.assertRaises(TimeoutError):
             asyncio.run(w.reply('makina 结算', receive=timeout))
-        self.assertIn('这条练习已记下', self.sample('31-retry', w, 'makina 结算').text)
+        self.assertIn('这次练习已经记下了', self.sample('31-retry', w, 'makina 结算').text)
         self.assertIn('新的游玩记录', self.sample('32-unchanged', w, 'makina 结算').text)
         w = self.room()
         asyncio.run(w.reply('makina'))

@@ -43,7 +43,8 @@ def test_finished_periods_are_kept_revised_and_shared(world):  # noqa: F811
     play(10, 905000, '2027-02-10 19:00')
     ask('makina', '2027-03-30 10:00')
     prologue, first = rows('season')
-    assert (prologue['start_at'], first['start_at'], first['revision']) == (0, chapters.SEASON_ANCHOR, 1)
+    assert (prologue['start_at'], first['start_at'], first['revision']) == (
+        chapters.SEASON_ANCHOR - chapters.SEASON, chapters.SEASON_ANCHOR, 1)
     assert json.loads(first['payload'])['records'] == 2
     assert '练习记录 2 条' in ask('makina 季度 1')
     play(12, 830000, '2027-03-24 19:00', '2027-04-06 10:00')
