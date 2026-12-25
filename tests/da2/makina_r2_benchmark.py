@@ -2,7 +2,8 @@
 
     pytest -s 'tests/da2/makina_r2_benchmark.py::test_version[original]'      (then round1, then current)
 
-test_callers[...] prints which code opens the sessions of one repeated home request instead.
+On a shared machine ::test_side_by_side alternates between all three, so that the load is the same for each.
+::test_callers[...] prints which code opens the sessions of one repeated home request, and a profile, instead.
 
 Every version runs alone, in its own source export and its own empty database on the private cluster. The same
 benchmark file is copied into each export, so nothing here may need a feature that the older trees lack.
@@ -34,15 +35,17 @@ VERSIONS = dict(original='c4644b20632174e7443f2a5b28e2b664063a9aac',
                 round1='a45b74c1f4ebf4a3879697ee1aec7d39438849f4', current=None)
 SHARED = ('tests/da2/makina_r2_benchmark.py', 'tests/da2/test_makina_r2_cost.py', 'tests/makina/r2_performance.py')
 CHILD = 'MAKINA_BENCHMARK_CHILD'
+TURNS = 'MAKINA_BENCHMARK_TURN'
 PEERS = 4
 
 
-def _run(version, tmp_path, **extra):
+def _command(version, tmp_path, **extra):
+    """The source export, the empty database and the process arguments of one version."""
     import psycopg2
 
     source = ROOT
     if VERSIONS[version]:
-        source = tmp_path / 'source'
+        source = tmp_path / version
         source.mkdir()
         archive = subprocess.run(['git', '-C', str(ROOT), 'archive', VERSIONS[version]], check=True, capture_output=True)
         subprocess.run(['tar', '-x', '-C', str(source)], input=archive.stdout, check=True)
@@ -62,9 +65,20 @@ def _run(version, tmp_path, **extra):
     path = [str(source), str(source / 'packages/taiko-application/src')]
     path += [p for p in os.getenv('PYTHONPATH', '').split(os.pathsep) if p and not Path(p).is_relative_to(ROOT)]
     env = dict(os.environ, DA2_TEST_DB=name, PYTHONPATH=os.pathsep.join(path), **{CHILD: version}, **extra)
-    done = subprocess.run([sys.executable, '-B', '-m', 'pytest', '-p', 'no:cacheprovider', '-q', '-s',
-                           'tests/da2/makina_r2_benchmark.py', '-k', 'compare_home'],
-                          cwd=source, env=env, capture_output=True, text=True)
+    return dict(args=[sys.executable, '-B', '-m', 'pytest', '-p', 'no:cacheprovider', '-q', '-s',
+                      'tests/da2/makina_r2_benchmark.py', '-k', 'compare_home'], cwd=source, env=env, text=True)
+
+
+def _until_turn(child):
+    for line in child.stdout:
+        if line.strip().endswith(TURNS):
+            return True
+        print(line, end='')
+    return False
+
+
+def _run(version, tmp_path, **extra):
+    done = subprocess.run(capture_output=True, **_command(version, tmp_path, **extra))
     print(done.stdout[-20000:])
     assert done.returncode == 0, done.stderr[-2000:]
     assert '1 passed' in done.stdout
@@ -74,6 +88,29 @@ def _run(version, tmp_path, **extra):
 @pytest.mark.parametrize('version', VERSIONS)
 def test_version(version, tmp_path):
     _run(version, tmp_path)
+
+
+@pytest.mark.skipif(CHILD in os.environ, reason='already inside one version')
+def test_side_by_side(tmp_path):
+    """The same measurement on a busy machine: only one version runs at any time, in short alternating turns."""
+    active = {}
+    try:
+        for version in VERSIONS:
+            # Preparation is serial as well. Each child stops at its first turn.
+            active[version] = subprocess.Popen(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                               **_command(version, tmp_path, **{TURNS: '1'}))
+            assert _until_turn(active[version]), version
+        while active:
+            for version, child in tuple(active.items()):
+                child.stdin.write('go\n')
+                child.stdin.flush()
+                if not _until_turn(child):
+                    assert child.wait() == 0, version
+                    del active[version]
+    finally:
+        for child in active.values():
+            child.kill()
+            child.wait()
 
 
 @pytest.mark.skipif(CHILD in os.environ, reason='already inside one version')
@@ -162,6 +199,35 @@ class _Pool:
             owner.__exit__(None, None, None)
 
 
+def _turn():
+    """Side by side, every version works only while the parent lets it, a few requests at a time."""
+    if TURNS in os.environ:
+        print(TURNS, flush=True)
+        assert sys.stdin.readline()
+
+
+async def _inline(function, *args, **kwargs):
+    return function(*args, **kwargs)
+
+
+async def _profile(monkeypatch, pool, send):
+    """Where the processor time of a repeated home request goes, with its worker steps on this thread."""
+    import cProfile
+    import pstats
+    profile = cProfile.Profile()
+    with monkeypatch.context() as hook, pool.active():
+        hook.setattr(asyncio, 'to_thread', _inline)
+        for _ in range(3):
+            await send()
+        profile.enable()
+        for _ in range(10):
+            await send()
+        profile.disable()
+    for order in ('tottime', 'cumtime'):
+        pstats.Stats(profile).strip_dirs().sort_stats(order).print_stats(45)
+    return {}
+
+
 def _forget():
     """What a restarted process has not loaded yet: every memo of the application itself."""
     for item in gc.get_objects():
@@ -237,6 +303,8 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
             other.deliver()
         return other
 
+    pool = _Pool(monkeypatch)
+
     async def cost(**options):
         counts = Counter()
         with _count_calls(monkeypatch, counts):
@@ -245,7 +313,13 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
         assert counts['connections'] and counts['execute']
         return {key: round(n / 3, 1) for key, n in counts.items()}
 
-    pool = _Pool(monkeypatch)
+    async def repeat(n, **options):
+        values = []
+        for i in range(n):
+            if i % 4 == 0:
+                _turn()
+            values.append(await send(**options))
+        return summary(values)
 
     async def measure():
         result = {}
@@ -255,9 +329,9 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
         with pool.active():
             for _ in range(3):
                 await send()
-            result['text'] = summary([await send() for _ in range(31)])
-            result['png'] = summary([await send(png=True) for _ in range(11)])
-        result['text_new_connections'] = summary([await send() for _ in range(11)])
+            result['text'] = await repeat(31)
+            result['png'] = await repeat(11, png=True)
+        result['text_new_connections'] = await repeat(11)
         result['calls'] = await cost()
         with _read_cost(monkeypatch) as plans:
             await send()
@@ -270,7 +344,9 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
     async def cold():
         values = []
         with pool.active():
-            for _ in range(9):
+            for i in range(9):
+                if i % 3 == 0:
+                    _turn()
                 _forget()
                 values.append(await send())
         counts = Counter()
@@ -283,7 +359,9 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
         first, again, counts = [], [], Counter()
         score = 900000
         with pool.active():
-            for _ in range(13):
+            for i in range(13):
+                if i % 3 == 0:
+                    _turn()
                 score += 100
                 play(w, {10}, score)
                 first.append(await send())
@@ -302,10 +380,14 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
             await send(who=who)
         with pool.active():
             values = []
-            for _ in range(12):
+            for i in range(12):
+                if i % 3 == 0:
+                    _turn()
                 values += await asyncio.gather(*(send(who=who) for who in players))
             burst = []
-            for _ in range(6):
+            for i in range(6):
+                if i % 3 == 0:
+                    _turn()
                 burst += await asyncio.gather(*(send() for _ in range(PEERS)))
         return dict(players=summary(values), one_player=summary(burst))
 
@@ -322,7 +404,8 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
                 await send()
             for name, n in sorted(callers.items(), key=lambda row: -row[1]['execute']):
                 print(f"{n['connections']:4} {n['execute']:4}  {name}")
-            return dict(totals)
+            print(dict(totals))
+            return await _profile(monkeypatch, pool, send)
         _analyze(conn, visits=visits)
         result = dict(version=os.environ[CHILD], visits=visits, small=await measure(), cold=await cold(),
                       concurrent=await concurrent(), change=await changed())

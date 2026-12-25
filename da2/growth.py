@@ -6,6 +6,7 @@ reuse IDs in independent rehearsal runs without sharing balances or receipts.
 """
 from contextlib import contextmanager
 from decimal import Decimal
+from functools import lru_cache
 import json
 import re
 
@@ -98,6 +99,21 @@ def _growth_statement(query):
     return query
 
 
+@lru_cache(maxsize=512)
+def _compiled(domain, query, named):
+    """The PostgreSQL text of a static SQL template. Parameters are never part of it."""
+    if domain == 'growth':
+        query = _growth_statement(query)
+    query = _NAMED.sub(r'%(\1)s', query) if named else query.replace('?', '%s')
+    if domain in ('score', 'portfolio'):
+        relations = _BATCH_TABLE if domain == 'portfolio' else _EVIDENCE_TABLE
+        query = relations.sub(r'\1 ' + domain + r'.live_\2', query)
+        return query.replace("ON CONFLICT(", "ON CONFLICT(run_id,scope_key,"), False
+    query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,")
+    generated = query.startswith(('INSERT INTO practice_event(', 'INSERT INTO purchase('))
+    return query + ' RETURNING id' if generated else query, generated
+
+
 class BusinessTransaction:
     postgres = True
 
@@ -108,22 +124,7 @@ class BusinessTransaction:
             register_default_jsonb(cursor, loads=lambda value: value)
 
     def execute(self, query, params=()):
-        # Only the service's static SQL templates are compiled, never parameters.
-        if self.domain == 'growth':
-            query = _growth_statement(query)
-        if isinstance(params, dict):
-            query = _NAMED.sub(r'%(\1)s', query)
-        else:
-            query = query.replace('?', '%s')
-        if self.domain in ('score', 'portfolio'):
-            relations = _BATCH_TABLE if self.domain == 'portfolio' else _EVIDENCE_TABLE
-            query = relations.sub(r'\1 ' + self.domain + r'.live_\2', query)
-            query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,scope_key,")
-        else:
-            query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,")
-        generated = query.startswith(('INSERT INTO practice_event(', 'INSERT INTO purchase('))
-        if generated:
-            query += ' RETURNING id'
+        query, generated = _compiled(self.domain, query, isinstance(params, dict))
         self.cursor.execute(query, params)
         return Result(self.cursor, generated=generated)
 
