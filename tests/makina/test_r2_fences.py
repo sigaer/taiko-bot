@@ -107,7 +107,11 @@ class FenceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_reward_is_committed_past_a_failed_fence(self):
         await self.w.reply('makina')
+        # The reference is the same kind of settlement as the attempts below: one more play, no goal completed.
+        # Completing a goal checks the grant more often and would move the commit to a later fence.
         self.w.practice(2, high_score=945000, best_score_rank=5)
+        await self.w.reply('makina 结算')
+        self.w.practice(12, high_score=820050)
         clean, sent, error = await self.attempt('makina 结算', None, None)
         self.assertIsNone(error)
         commit, transport, total = clean.settled, sent[0], clean.count

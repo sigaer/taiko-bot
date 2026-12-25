@@ -195,7 +195,7 @@ class PresentationTests(unittest.TestCase):
             for category in ('replay', 'score_growth'):
                 data = state(category)
                 engine = SimpleNamespace(execute=lambda *args, **kwargs: data)
-                grant = SimpleNamespace(_songs=root, verify=lambda: None,
+                grant = SimpleNamespace(_songs=root, catalog_revision=None, verify=lambda: None,
                                         actions=lambda: self.fail("practice view read a new display batch"))
                 prepared = _prepare(engine, grant, Command('任务'), 1796193055)
                 self.clean(prepared.reply)
