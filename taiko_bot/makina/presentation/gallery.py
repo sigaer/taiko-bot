@@ -171,7 +171,7 @@ def product(c, screen):
 
 def inventory(c, screen):
     command, items, equipped, rows, label, _ = collection.shelf_owned(screen)
-    y = parts.header(c, '我的' + command, f'已收藏 {len(items)} 件 · {label}') + 40
+    y = parts.header(c, '我的' + command, f'称号 {len(items)} 个 · {label}') + 40
     if not items:
         return parts.note(c, y, '第一件称号会放在这里', '完成第一项有效练习，就能收下「初见鼓点」。') + MARGIN
     mark, top = len(c.ops), y

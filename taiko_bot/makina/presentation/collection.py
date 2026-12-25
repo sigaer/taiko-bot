@@ -7,7 +7,7 @@ SHOP = ('查看商店', 'makina 商店')
 BAG = ('查看收藏', 'makina 背包')
 TITLES = ('查看称号', 'makina 称号')
 ACHIEVEMENTS = ('查看成就', 'makina 成就')
-MEMORIES = ('查看回忆', 'makina 回忆')
+MEMORIES = ('纪念册', 'makina 回忆')
 PERSONAL = ('个人回忆', 'makina 个人回忆')
 THEMES = ('探索', '成绩', '专项', '皇冠', '长期陪伴')
 
@@ -31,7 +31,7 @@ def picture(title, subtitle, panels, buttons, caption='', *, timeline=False):
 def collection_summary(collection):
     count = sum(s.unlocked for f in collection.families for s in f.stages)
     title = next((t.name for t in collection.titles if t.equipped), '未装备')
-    return f'已解锁成就 {count} 项 · 收藏 {sum(bool(t.acquired) for t in collection.titles)} 件\n当前称号 · {title}'
+    return f'已解锁成就 {count} 项 · 称号 {sum(bool(t.acquired) for t in collection.titles)} 个\n当前称号 · {title}'
 
 
 def achievements(screen):
@@ -175,7 +175,7 @@ def inventory(screen):
         panels.append(Panel('收藏', '第一件称号会放在这里', '完成第一项有效练习，就能收下「初见鼓点」。'))
     if equipped:
         buttons.append(('卸下称号', 'makina 卸下称号'))
-    return picture('我的' + command, f'已收藏 {len(items)} 件　·　{label}', panels,
+    return picture('我的' + command, f'称号 {len(items)} 个　·　{label}', panels,
                    buttons + nav + [TITLES if command == '背包' else BAG, SHOP, HOME])
 
 
