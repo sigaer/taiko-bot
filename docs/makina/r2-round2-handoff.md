@@ -12,7 +12,7 @@
 # 指定合成账号，先自动练若干周，再逐条输入命令
 python -I -B tests/makina/experience_r2b.py --play 综合练习:13
 
-# 生成五个账号的可点击离线页面，写到 $QA_EVIDENCE_DIR/review-r2b
+# 生成五个账号的可点击离线页面，写到 $QA_EVIDENCE_DIR/review
 python -I -B tests/makina/experience_r2b.py --review
 ```
 
