@@ -166,7 +166,7 @@ def _main(conn, player, moments, history):
 
 def attach(conn, grant, state, page, topic, now):
     player = grant.player_id
-    catalog = load_catalog(grant._songs)
+    catalog = load_catalog(grant._songs, grant.catalog_revision)
     options, records = (), ()
     front = page in ('主页', '结算')
     history = visits.history(conn, player, now) if front or page == '聊聊' else None

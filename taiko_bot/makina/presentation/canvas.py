@@ -187,7 +187,7 @@ class Canvas:
         scale = 2 if height <= 6000 else 1
         picture = self.raster(WIDTH, height, background, scale)
         if scale != 1:
-            picture = picture.resize((WIDTH, height), Image.LANCZOS)
+            picture = picture.reduce(scale)
         output = BytesIO()
         with phase('render.png_encode'):
             picture.save(output, format='PNG', compress_level=compression)

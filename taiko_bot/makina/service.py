@@ -59,7 +59,7 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
     if state is None:
         return None
     with phase('makina.screen_dto'):
-        screen = project(command, state, load_catalog(grant._songs))
+        screen = project(command, state, load_catalog(grant._songs, grant.catalog_revision))
         # Several players share one chat; the picture says whose it is. The name
         # is cosmetic, so a grant without scores simply draws none.
         reply = replace(render(screen), player=player_name(getattr(grant, 'current', None)))

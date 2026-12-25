@@ -746,7 +746,7 @@ def share_card(conn, grant, kind, number, now):
     if kind != '回忆' or number is None:
         return None
     memory = by_number(conn, grant.player_id, number)
-    return card(memory, load_catalog(grant._songs), frame(conn, grant.player_id)) if memory else None
+    return card(memory, load_catalog(grant._songs, grant.catalog_revision), frame(conn, grant.player_id)) if memory else None
 
 
 # Pages.

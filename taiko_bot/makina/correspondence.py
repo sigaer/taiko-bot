@@ -410,7 +410,7 @@ def act(conn, grant, command, now):
     if command.verb != 'r2.review':
         raise ValueError('未知回信操作')
     kind, player = KINDS[command.page_name], grant.player_id
-    catalog = load_catalog(grant._songs)
+    catalog = load_catalog(grant._songs, grant.catalog_revision)
     _catch_up(conn, grant, kind, now, catalog)
     order = _order(conn, player, kind)
     if not order:
@@ -494,7 +494,7 @@ def attach(conn, grant, state, command, now):
                 number=ranks[start], older=ranks[timeline[place - 1]] if place else None,
                 newer=ranks[timeline[place + 1]] if place + 1 < len(timeline) else None, previous=previous,
                 enough=ENOUGH, story=story_book.STORIES.get(payload.get('story')), nickname=_nickname(conn, player), memories=memories, now=now,
-                targets=_open_targets(conn, grant, payload['next'], load_catalog(grant._songs)))
+                targets=_open_targets(conn, grant, payload['next'], load_catalog(grant._songs, grant.catalog_revision)))
 
 
 def share_card(conn, grant, kind, number, now):
@@ -505,7 +505,7 @@ def share_card(conn, grant, kind, number, now):
     row = conn.execute("SELECT * FROM makina_review WHERE player=? AND kind='week' AND start_at=?",
                        (grant.player_id, order[number - 1])).fetchone()
     body = json.loads(row['payload'])
-    return view.share(row['start_at'], row['end_at'], body, load_catalog(grant._songs),
+    return view.share(row['start_at'], row['end_at'], body, load_catalog(grant._songs, grant.catalog_revision),
                       keepsakes.frame(conn, grant.player_id)) if body['total']['charts'] else None
 
 

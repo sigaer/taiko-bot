@@ -187,7 +187,7 @@ def _remember(conn, player, rows, now):
 def act(conn, grant, command, now):
     player, verb = grant.player_id, command.verb
     if verb == 'r2.list_add':
-        catalog = load_catalog(grant._songs)
+        catalog = load_catalog(grant._songs, grant.catalog_revision)
         if command.preference == '目标':
             return _add_target(conn, grant, command.number, now, catalog)
         if command.preference == '回忆':
@@ -248,7 +248,7 @@ def _gap(spec, observation, passed):
 
 
 def attach(conn, grant, now, *, ideas_when_empty=True):
-    player, catalog = grant.player_id, load_catalog(grant._songs)
+    player, catalog = grant.player_id, load_catalog(grant._songs, grant.catalog_revision)
     rows = entries(conn, player)
     events = _events(conn, player, rows, detail=True)
     current = {}
