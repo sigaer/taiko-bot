@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict
 import json
 
-from . import goal_rewards
+from . import bond_catalog, goal_rewards
 from .collection_catalog import ACHIEVEMENTS, ACHIEVEMENT_VERSION
 from .ledger import activity, balances, encode
 from .views import level_progress
@@ -81,7 +81,7 @@ def progress(conn, player, rules):
         SELECT COUNT(DISTINCT CASE WHEN tier IN (4,5) THEN week END),COALESCE(MAX(id),0)
         FROM reward WHERE player=?""", (player,)).fetchone()
     totals = balances(conn, player)
-    levels = level_progress(totals, rules)
+    levels = level_progress(totals, bond_catalog.effective(conn, player, rules))
     counts.update(high_growth_week=high_weeks, makina_level=levels['level'], bond_level=levels['bond_level'])
     counts['companion'] = int(levels['level'] >= 10) + int(levels['bond_level'] >= 5)
     reference = encode(dict(evidence_through=last_event, reward_through=last_reward,
