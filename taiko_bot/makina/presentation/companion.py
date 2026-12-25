@@ -1,0 +1,182 @@
+"""Shared wording and actions for the home, conversation, progress and review pictures."""
+from dataclasses import replace
+
+from . import collection, copy
+from .controls import controls_for
+from .models import Card, Panel, RenderedReply
+from .safety import check_visible
+
+CHAT = ('和我聊聊', 'makina 聊聊')
+MOMENTS = ('共同经历', 'makina 共同经历')
+WEEK = ('本周成长', 'makina 周计划')
+CURRENT = ('持续练习', 'makina 任务')
+CHOICES = ('适用目标', 'makina 适用目标')
+SETTLE = ('查看练习进度', 'makina 结算')
+CHAT_CHOICES = (('选首热身', 'makina 聊聊 热身'), ('聊聊回忆', 'makina 聊聊 回忆'),
+                ('歇一会儿', 'makina 聊聊 休息'))
+SHORTCUTS = ('「makina 聊聊」说说话　「makina 共同经历」看记录',
+             '「makina 商店」逛逛　　「makina 回忆」翻翻纪念册')
+
+
+def _join(*parts):
+    return '\n'.join(filter(None, parts))
+
+
+def notice(screen):
+    if screen.page == 'settle' and screen.companion.moment and not screen.notice.completed:
+        return '这条练习已记下，重复查看不会重复发奖。'
+    return copy.notice_text(screen.notice)
+
+
+def extra_hint(extra):
+    suffix = extra.hint
+    if extra.done:
+        suffix += f' +{extra.amount}'
+    elif '还差' in extra.hint:
+        suffix += f' · 达成 +{extra.amount}'
+    return suffix
+
+
+def bonus_line(extra):
+    return f'{extra.name} {extra.progress} · {extra_hint(extra)}'
+
+
+def progress(screen):
+    bonus = screen.bonus
+    if not bonus:
+        return ()
+    return tuple(bonus_line(e) for e in bonus.extras if e.name in ('三档齐鸣', '金色三重奏'))
+
+
+def allowance(screen):
+    from .continuous import budget_line
+    lines = [budget_line(screen)]
+    full = screen.opportunities_used >= screen.opportunities_limit
+    if screen.bonus:
+        remaining = screen.bonus.cap - screen.bonus.earned
+        targets = f'目标奖励还可得 {remaining}（上限）' if remaining else '目标奖励已满'
+        extras = '周加成已领齐' if all(e.done for e in screen.bonus.extras) else '周加成另计'
+        if full:
+            lines.append(f'基础奖励已满 · {targets} · {extras}')
+        else:
+            lines.append(f'目标奖励 {screen.bonus.earned}/{screen.bonus.cap} · {targets}' if not remaining
+                         else f'目标奖励 {screen.bonus.earned}/{screen.bonus.cap} · {extras}')
+    elif full:
+        lines.append('基础奖励已满，目标仍可继续')
+    return tuple(lines)
+
+
+def goal_text(goal, same):
+    label = '接着练这张谱' if same else copy.chart_line(goal.chart)
+    return _join(f'{goal.level} · {label}', goal.reading, goal.ordinary, goal.gold, goal.benefit)
+
+
+def moment_text(moment):
+    return _join(moment.date + ' · ' + copy.chart_line(moment.chart), moment.result)
+
+
+def action_text(info):
+    if not info.primary:
+        return ''
+    label, command = info.primary
+    return f'下一步 · {label}「{command}」' if command != label else f'下一步 · 发送「{command}」'
+
+
+def page_rows(section, index, rows):
+    return collection.paginate(rows, index, 3, section)
+
+
+def turn_page(links):
+    return '　'.join(f'{label}「{command}」' for label, command in links)
+
+
+def suggestions(screen):
+    info = screen.companion
+    rows, page, links = page_rows(info.title, screen.page_index, info.options)
+    heading = ('从已送达的目标中选出 · ' + page) if rows else '还没有适用的目标'
+    common = ''
+    if len(rows) > 1 and rows[0].benefit and all(item.benefit == rows[0].benefit for item in rows):
+        common = '本页任选一张，' + rows[0].benefit
+        rows = tuple(replace(row, benefit='') for row in rows)
+    return rows, heading, common, links
+
+
+def _list(screen):
+    info = screen.companion
+    controls, panels = [], []
+    if screen.page == 'experiences':
+        items, page, links = page_rows(info.title, screen.page_index, info.records)
+        for item in items:
+            panels.append(Panel(item.date, copy.chart_line(item.chart),
+                                _join(item.result.replace(' · 个人最佳', '\n个人最佳'), item.detail, item.labels)))
+        if not items:
+            start = (f'从「推荐歌曲」选一首，练完发「{info.update}」更新成绩。'
+                     if info.update else '使用已绑定的广场或 Hiroba 账号，可核实练习经历。')
+            panels.append(Panel('', '还没有可回看的共同经历', start))
+        controls = [*links, info.primary, collection.MEMORIES, CHAT, CHOICES, collection.HOME]
+        subtitle = _join('最近核实的练习 · ' + page, turn_page(links), info.instruction) if items else ''
+    else:
+        items, heading, common, links = suggestions(screen)
+        if screen.bonus:
+            panels.append(Panel('本周加成 · 经验和星砂同额', '', _join(*progress(screen), common)))
+        for goal in items:
+            panels.append(Panel(goal.level + '目标', copy.chart_line(goal.chart),
+                                _join(goal.reading, goal.ordinary, goal.gold, goal.benefit)))
+        if not items:
+            panels.append(Panel('', '', _join(action_text(info), info.instruction)))
+        else:
+            panels.append(Panel('', '', info.instruction))
+        controls = [info.primary, SETTLE if items else None, *links, CURRENT,
+                    ('历史练习', 'makina 历史练习'), WEEK, collection.HOME]
+        subtitle = _join(heading, turn_page(links))
+    return Card(info.title, subtitle, tuple(panels), timeline=screen.page == 'experiences' and bool(items)), controls
+
+
+def _navigation(screen):
+    info = screen.companion
+    if screen.page == 'chat':
+        return (info.primary, *CHAT_CHOICES, MOMENTS, collection.MEMORIES, CHOICES, collection.HOME)
+    if screen.page == 'settle':
+        return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, CURRENT, CHAT, collection.HOME)
+    # QQ fits five rows. Keep both direct typed shortcuts as well as links
+    # from inventory to shop, and from journey or chat to the memory album.
+    replaced = {CURRENT[1], WEEK[1], collection.SHOP[1], collection.MEMORIES[1]}
+    return (info.primary, CHAT, CURRENT, WEEK, *(link for link in controls_for(screen) if link[1] not in replaced))
+
+
+def _front(screen):
+    info = screen.companion
+    home = screen.page == 'home'
+    title = '真希奈 · 一起练习' if home else info.title
+    lines = [info.fact, moment_text(info.moment) if info.moment else '', info.reaction,
+             notice(screen), info.credits]
+    if info.options:
+        lines.append(goal_text(info.options[0], info.continue_chart))
+    lines.extend((action_text(info) if info.topic != '热身' or not info.options else '', info.instruction))
+    if screen.page == 'chat':
+        if info.topic == '休息':
+            lines.append('想回来时，发「makina」就好。')
+    else:
+        if screen.bonus:
+            lines += [*progress(screen), '周加成 · 经验和星砂同额']
+        if home:
+            p = screen.profile
+            lines.extend((*allowance(screen), f'本周成长 {screen.week.growth}/100',
+                          f'成长等级 {p.level} · 羁绊等级 {p.bond_level} · 累计经验 {p.experience} · 星砂 {p.sand}',
+                          collection.collection_summary(screen.collection),
+                          f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}', copy.PREFERENCE_PENDING,
+                          *SHORTCUTS))
+    return Card(title, '', (Panel('', '', _join(*lines)),)), _navigation(screen)
+
+
+def render(screen):
+    card, links = (_list(screen) if screen.page in ('experiences', 'suggestions') else _front(screen))
+    controls = tuple(dict((link[1], link) for link in links if link).values())
+    additions = list(filter(None, (screen.collection.announcement, screen.legacy.announcement)))
+    if screen.page in ('suggestions', 'experiences'):
+        additions.append(_join(copy.notice_text(screen.notice), screen.companion.credits))
+    caption = _join(*dict.fromkeys(additions))
+    text = _join(card.transcript(), caption)
+    check_visible(text, controls)
+    check_visible(caption)
+    return RenderedReply(text, controls, card, caption, screen)

@@ -1,0 +1,285 @@
+"""A single, reviewable memory per verified breakthrough, independent of rewards."""
+from collections import defaultdict
+from dataclasses import dataclass, replace
+from datetime import datetime
+import json
+
+from taiko_bot import goal_levels
+from taiko_bot.portfolio.acceptance import digest
+from taiko_bot.portfolio.crown import FIELDS
+from . import evidence, goal_rewards
+from .reward_weeks import SHANGHAI
+from .shared_experience_evidence import long_days, verify
+from .shared_experience_query import latest, long_challenges, related, new_plays
+
+__all__ = ['Experience', 'long_challenges', 'long_days', 'recent', 'new_play_summary']
+
+
+def new_play_summary(conn, grant, after_id, now):
+    """Count confirmed play endpoints, not goal aliases or repeated evidence repairs."""
+    observed = set()
+    multiple = False
+    for row in new_plays(conn, grant.player_id, after_id):
+        fact = verify(row, grant=grant, now=now)
+        if not fact:
+            continue
+        key = next(_keys(fact))
+        if row['prior_detail']:
+            try:
+                previous = json.loads(row['prior_detail'])['current_observation']
+                if (evidence._same_player(previous, fact.current)
+                        and previous['record']['stage_cnt'] >= fact.current['record']['stage_cnt']):
+                    continue
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+        observed.add(key)
+        multiple |= (fact.current['record']['stage_cnt'] - (fact.previous['record'].get('stage_cnt') or 0)) != 1
+    return len(observed), multiple
+
+
+@dataclass(frozen=True, slots=True)
+class Experience:
+    """Only substantiated claims leave this boundary. No accounts, raw observations or user copy."""
+    key: str
+    keys: tuple[str, ...]
+    cursor: int
+    chart: str
+    event_ids: tuple[int, ...]
+    kind: str
+    priority: int
+    observed_at: int
+    occurred_at: int | None
+    interval_start: int | None
+    interval_end: int | None
+    reward_week: int | None
+    target_id: int | None
+    level: str | None
+    goal: bool
+    gold: bool
+    long_days: int | None
+    first_play: bool
+    pb_before: int | None
+    pb_after: int | None
+    pb_delta: int | None
+    crown: str | None
+    labels: frozenset[str]
+    recorded_weeks: int
+    goal_kind: str | None = None
+    goal_week: int | None = None
+    progress_target_id: int | None = None
+    previous_gap: int | None = None
+    gap: int | None = None
+    progress_count: int = 0
+    support_ids: tuple[int, ...] = ()
+
+
+def _keys(fact):
+    # A repaired history may locate a previously verified endpoint in another
+    # publication. Keep both provenance and milestone aliases for ACK checks.
+    location = [fact.current['source'], fact.current.get('rawChart'), fact.chart]
+    record = fact.current['record']
+    yield 'practice/' + digest([*location, record['stage_cnt']])
+    if fact.kind == 'goal':
+        yield 'goal/' + str(fact.target_id)
+    if fact.gold:
+        yield 'gold/' + str(fact.target_id)
+    module = (fact.spec.get('predicate') or {}).get('module')
+    if fact.kind == 'growth-pb' or (fact.kind == 'goal' and module == 'pb'):
+        yield 'pb/' + digest([*location, record['high_score']])
+    if fact.kind == 'growth-flag' or (fact.kind == 'goal' and module == 'flag'):
+        yield 'flag/' + digest([*location, record['best_score_rank']])
+    if fact.crown:
+        yield 'crown/' + digest([*location, fact.crown])
+
+
+def _repair_probes(facts):
+    kinds = {f.kind for f in facts}
+    for fact in facts:
+        if fact.kind == 'goal' and fact.occurred_at is None:
+            module = (fact.spec.get('predicate') or {}).get('module')
+            if module in ('pb', 'flag', 'crown') and 'growth-' + module not in kinds:
+                yield fact.chart, 'growth-' + module
+        if fact.kind.startswith('growth-') and 'goal' not in kinds:
+            action = fact.spec.get('origin_action') or {}
+            if not isinstance(action, dict) or fact.kind != 'growth-' + str(action.get('module')):
+                continue
+            try:
+                if (evidence._met({'predicate': action}, fact.previous) is False
+                        and evidence._met({'predicate': action}, fact.current) is True):
+                    yield fact.chart, 'goal'
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue  # an incomplete origin cannot link a separate target
+
+
+def _link_repairs(conn, grant, now, batches):
+    probes = {pair for facts in batches.values() for pair in _repair_probes(facts)}
+    if not probes:
+        return
+    anchors = set(batches)
+    known = {key for facts in batches.values() for f in facts for key in _keys(f)}
+    for cursor, fact in related(conn, grant, now, probes):
+        if cursor not in anchors and not known.isdisjoint(_keys(fact)):
+            batches[cursor] = (*batches.get(cursor, ()), fact)
+
+
+def _located_goals(batches):
+    """A repaired FC at A and a different PB at B are two distinct moments."""
+    milestones = defaultdict(list)
+    unresolved = []
+    for cursor, facts in batches.items():
+        for fact in facts:
+            if fact.kind == 'goal' and fact.occurred_at is None:
+                unresolved.append(fact)
+            elif fact.kind in ('growth-crown', 'growth-flag') and fact.occurred_at:
+                milestones[fact.chart, fact.kind].append((cursor, fact))
+    for goal in unresolved:
+        module = (goal.spec.get('predicate') or {}).get('module')
+        if module not in ('crown', 'flag'):
+            continue
+        for cursor, fact in milestones[goal.chart, 'growth-' + module]:
+            if (fact.occurred_at <= goal.started_at or fact.previous['sequence'] < goal.baseline['sequence']
+                    or fact.current['sequence'] >= goal.current['sequence']
+                    or fact.crown != goal.crown
+                    or (module == 'flag' and fact.current['record']['best_score_rank'] !=
+                        goal.current['record']['best_score_rank'])
+                    or fact.current['record']['high_score'] > goal.current['record']['high_score']
+                    or evidence._met(goal.spec, fact.previous) is not False
+                    or evidence._met(goal.spec, fact.current) is not True):
+                continue
+            # Attach the undated goal to A only if A also proves its grade.
+            # A gold proved only by B must never borrow the earlier FC date.
+            same_grade = goal.gold == goal_rewards.gold(goal.spec, fact.previous, fact.current)
+            if same_grade and fact.current['record']['high_score'] == goal.current['record']['high_score']:
+                continue
+            yield goal.id, cursor if same_grade else None
+            break
+
+
+def _groups(batches):
+    """Join overlapping evidence, retaining one key for each original fact."""
+    by_key, groups = {}, {}
+    moved = dict(_located_goals(batches))
+    if moved:
+        relocated = {cursor: [] for cursor in batches}
+        for cursor, facts in batches.items():
+            for fact in facts:
+                destination = moved.get(fact.id, cursor)
+                if destination is None:
+                    fact = replace(fact, crown=None)
+                    destination = cursor
+                relocated[destination].append(fact)
+        batches = {cursor: tuple(facts) for cursor, facts in relocated.items() if facts}
+    for cursor, facts in batches.items():
+        keys = {key for fact in facts for key in _keys(fact)
+                if fact.id not in moved or key.startswith(('goal/', 'gold/'))}
+        same = {by_key[key] for key in keys if key in by_key}
+        identity = max(same | {cursor})
+        for other in same:
+            known, previous = groups.pop(other)
+            keys.update(known)
+            facts += previous
+        for key in keys:
+            by_key[key] = identity
+        groups[identity] = keys, facts
+    for cursor in sorted(groups, reverse=True):
+        yield cursor, *groups[cursor]
+
+
+def _anniversary(stamp, now):
+    if stamp is None:
+        return False
+    date, today = (datetime.fromtimestamp(t, SHANGHAI).date() for t in (stamp, now))
+    return date.year < today.year and (date.month, date.day) == (today.month, today.day)
+
+
+def _highlight(goal, milestone, pb, first, play):
+    if goal and goal.days:
+        return 'long_goal', 90, goal
+    if milestone and milestone.crown in ('full_combo', 'dondaful_combo'):
+        return 'crown', 100, milestone
+    if goal and goal.gold:
+        return 'gold', 80, goal
+    if pb:
+        return 'pb', 80, pb
+    if goal:
+        return 'goal', 70, goal
+    if milestone:
+        return 'crown', 70, milestone
+    if first:
+        return 'first_play', 50, first
+    return 'practice', 50, play
+
+
+def _experience(cursor, keys, facts, now):
+    goals = [f for f in facts if f.kind in ('goal', 'gold')]
+    goal = max(goals, default=None, key=lambda f: (bool(f.days), f.gold,
+               goal_levels.LEVELS.index(goal_rewards.level(f.spec)), -f.id))
+    milestone = max((f for f in facts if f.crown), default=None,
+                key=lambda f: (tuple(FIELDS).index(f.crown), f.kind == 'growth-crown'))
+    pb = max((f for f in facts if f.kind == 'growth-pb'), default=None,
+             key=lambda f: (f.current['record']['high_score'], f.previous['sequence']))
+    play = next((f for f in facts if f.kind == 'play'), None)
+    first = next((f for f in facts if f.current['record']['stage_cnt'] == 1
+                  and evidence.known_unplayed(f.previous)), None)
+    kind, priority, main = _highlight(goal, milestone, pb, first, play)
+    if not main:
+        return None
+    if pb and main.current['publication'] != pb.current['publication']:
+        pb = next((f for f in facts if f.kind == 'growth-pb'
+                   and f.current['publication'] == main.current['publication']), None)
+    labels = set()
+    badge = evidence.goal_measurement(first.spec, first.current, 'best_score_rank') if first else None
+    if badge is not None and badge >= goal_levels.CROWN_BADGES['clear']:
+        labels.add('一鸣惊人')
+        priority = 100
+    if goal and goal.days:
+        labels.add('终于等到这一天')
+    if milestone and milestone.crown == 'full_combo' and evidence.known_unplayed(milestone.baseline):
+        labels.add('从初见到全连')
+    if _anniversary(main.occurred_at, now):
+        labels.add('历史上的今天')
+    before = after = delta = None
+    if pb:
+        before, after = (v['record']['high_score'] for v in (pb.previous, pb.current))
+        delta = after - before
+        labels.add('再次超越')
+    if goal:
+        key = f'{goal.kind}/{goal.target_id}'
+        goal_kind = (goal.spec.get('predicate') or {}).get('kind') or goal.spec['kind']
+    else:
+        key = next(_keys(main))
+        goal_kind = None
+    return Experience(
+        key=key, keys=(key, *sorted(keys - {key})), cursor=cursor, chart=main.chart,
+        event_ids=tuple(sorted(f.id for f in facts)), kind=kind, priority=priority,
+        observed_at=min(f.observed_at for f in facts), occurred_at=main.occurred_at,
+        interval_start=main.interval_start, interval_end=main.interval_end, reward_week=main.reward_week,
+        target_id=goal.target_id if goal else None, level=goal_rewards.level(goal.spec) if goal else None,
+        goal=bool(goal and goal.kind == 'goal'), gold=bool(goal and goal.gold),
+        goal_kind=goal_kind, goal_week=goal.reward_week if goal else None,
+        long_days=goal.days if goal else None, first_play=first is not None,
+        pb_before=before, pb_after=after, pb_delta=delta, crown=milestone.crown if milestone else None,
+        labels=frozenset(labels), recorded_weeks=int(play is not None and play.reward_week is not None))
+
+
+def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False):
+    """Newest observation first. Seek with the last .cursor, never use query time as play time."""
+    if type(limit) is not int or not 1 <= limit <= 48 or (before is not None and type(before) is not int):
+        raise ValueError('Invalid shared experience page')
+    groups = latest(conn, grant, now, limit + int(before is not None), before, unseen=unseen)
+    if groups:
+        grant.verify(grant.player_id)
+        _link_repairs(conn, grant, now, groups)
+    entries = []
+    for cursor, keys, facts in _groups(groups):
+        if before is not None and cursor >= before:
+            continue
+        item = _experience(cursor, keys, facts, now)
+        if item:
+            entries.append((item, facts))
+            if len(entries) == limit:
+                break
+    if enrich and entries:
+        from .shared_experience_history import enrich_page
+        return enrich_page(conn, grant, now, entries)
+    return tuple(item for item, _ in entries)

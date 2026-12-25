@@ -222,4 +222,6 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, p
             confirmed, credited, changed_weeks)
     award_weeks(conn, grant, now, rules, changed=changed_weeks, since=award_since)
     goal_rewards.award(conn, grant.player_id, now)
+    from .goal_shortlist import refresh
+    refresh(conn, grant.player_id, by_chart, latest)
     return dict(confirmed=len(confirmed), credited=credited)

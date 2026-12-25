@@ -3,7 +3,7 @@ from itertools import groupby
 
 from . import copy
 from .canvas import (BODY, CARD, CORAL, CORAL_INK, CORAL_TINT, GROUND, HERO_MUTED, HERO_TEXT, INK, INNER, MARGIN,
-                     MINT, MUTED, NEUTRAL, RULE, SAND_INK, SAND_TEXT, SAND_TINT, TEAL, TEAL_SOFT, TRACK, WIDTH)
+                     MINT, MUTED, NEUTRAL, RULE, SAND_INK, SAND_TINT, TEAL, TEAL_SOFT, TRACK, WIDTH)
 from .controls import PRACTICE_PAGE_SIZE, listed_practices, practice_page
 from .parts import (WHITE, card as _card, eyebrow as _eyebrow, footer as _footer, header as _header,
                     makina as _makina, meta as _meta,
@@ -53,6 +53,9 @@ def generic(c, card):
 
 
 def home(c, screen):
+    if screen.companion:
+        from .companion_layout import front
+        return front(c, screen)
     p, week = screen.profile, screen.week
     titles = screen.collection.titles
     equipped = next((t.name for t in titles if t.equipped), '')

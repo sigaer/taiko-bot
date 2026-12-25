@@ -47,6 +47,10 @@ def render_text_image(reply, font_path):
     height = layout(canvas, reply.screen) if layout else layouts.generic(canvas, card)
     # Fail closed on exactly what was drawn, not only on the transcript.
     check_visible('\n'.join(canvas.strings))
+    # Interactive scenes are opened repeatedly. Retain the same 2x
+    # antialiasing and pixels with a faster lossless PNG encode.
+    if reply.screen and reply.screen.companion:
+        return canvas.render(height, compression=2)
     return canvas.render(height)
 
 

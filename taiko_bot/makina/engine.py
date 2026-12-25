@@ -1,6 +1,6 @@
 """The sole Makina engine: continuous goals and independent weekly rewards."""
 from taiko_bot.runtime.request_timing import measured
-from . import collection, growth_sync, memories
+from . import collection, companion, growth_sync, memories, visits
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
 from .continuous_schema import migrate_continuous
@@ -53,22 +53,25 @@ class GrowthEngine:
             grant.verify()
 
     @measured("makina.page_model")
-    def _page(self, conn, grant, now, page, page_size, page_name, state, notice, outcome=''):
+    def _page(self, conn, grant, now, page, page_size, page_name, state, notice, outcome='', topic=None):
         player = grant.player_id
         result = read_model(conn, player, week_start(now), now, notice, self.rules, page, page_size,
                             page_name=page_name, publication=grant.publication_id, grant=grant)
         inventory, equipped = collection.holdings(conn, player)
         paid = ()
-        if page_name in (None, '结算'):
+        if page_name in (None, '结算', '换批结算'):
             paid = conn.execute('SELECT chart FROM weekly_reward_opportunity WHERE player=? AND slot IS NOT NULL '
                                 'AND settled_publication=?', (player, grant.publication_id))
         result.update(state, settled_charts=sorted(row[0] for row in paid), inherited=[],
                       memories=memories.album(conn, player), inventory=inventory, equipped=equipped,
-                      collection_outcome=outcome, available_sand=collection.available_sand(conn, player))
+                      collection_outcome=outcome,
+                      available_sand=collection.available_sand(conn, player, earned=result['profile']['sand']))
+        if page_name in companion.PAGES:
+            companion.attach(conn, grant, result, page_name, topic, now)
         return result
 
     def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8,
-                page_name=None):
+                page_name=None, request_key=None):
         if verb not in ('view', 'settle', 'focus', 'intensity', 'quote', 'purchase', 'equip', 'unequip'):
             raise ValueError('未知养成操作')
         if type(now) is not int or not 1 <= page_size <= 100 or page < 1:
@@ -82,10 +85,13 @@ class GrowthEngine:
         with self.ledger.snapshot() as conn:
             current = growth_sync.cursor(conn, player) if conn is not None else None
             if current:
-                if verb == 'view' and ((browse and current['week'] == week)
+                ready = visits.ready(conn)
+                if ready and request_key and visits.delivered(conn, player, request_key):
+                    return None
+                if ready and verb == 'view' and ((browse and current['week'] == week)
                                        or not growth_sync.due(conn, grant, current, now, week)):
                     state = growth_sync.cached(conn, player, current, page_name)
-                    result = self._page(conn, grant, now, page, page_size, page_name, state, Notice())
+                    result = self._page(conn, grant, now, page, page_size, page_name, state, Notice(), topic=preference)
                     validate()
                     return result
                 if current['version'] != growth_sync.version(grant) or current['retry_scope']:
@@ -97,10 +103,12 @@ class GrowthEngine:
                 migrate_continuous(conn)
             current = growth_sync.cursor(conn, player)
             if growth_sync.due(conn, grant, current, now, week):
-                state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy, prepared=prepared)
+                state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy,
+                                                prepared=prepared, feedback=page_name in companion.PAGES)
             else:
                 state = growth_sync.cached(conn, player, current, page_name)
-            notice = Notice(NoticeCode.SETTLED, completed=state['settled']) if verb == 'settle' or state['settled'] else Notice()
+            plays = state.get('new_plays', state['settled'])
+            notice = Notice(NoticeCode.SETTLED, completed=plays) if verb == 'settle' or plays else Notice()
             if verb in ('focus', 'intensity'):
                 set_preference(conn, player, week, verb, preference, now)
             previously_worn = memories.remember_equipped(conn, player) if verb in ('equip', 'unequip') else False
@@ -113,5 +121,5 @@ class GrowthEngine:
         # Page assembly no longer holds the write reservation. Read all page
         # fields from one committed snapshot, including concurrent equipment.
         with self.ledger.snapshot() as conn:
-            result = self._page(conn, grant, now, page, page_size, page_name, state, notice, outcome)
+            result = self._page(conn, grant, now, page, page_size, page_name, state, notice, outcome, preference)
         return result

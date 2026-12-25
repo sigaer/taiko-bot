@@ -76,8 +76,33 @@ def receive(conn, grant, now):
                      ((grant.player_id, number) for number in added))
 
 
+def _new_credits(conn, player, after_id, week):
+    """Count only newly inserted rewards inside this settlement's writer transaction."""
+    start = end = None
+    exp = sand = bond = goal = extra = tier_exp = tier_sand = 0
+    other_week = False
+    for row in conn.execute(
+            'SELECT id,week,kind,exp,sand,bond FROM reward WHERE player=? AND id>? '
+            'AND (exp<>0 OR sand<>0 OR bond<>0) ORDER BY id', (player, after_id)):
+        start, end = start or row['id'], row['id']
+        other_week |= row['week'] != week
+        exp += row['exp']
+        sand += row['sand']
+        bond += row['bond']
+        if row['kind'] == 'GoalReward':
+            goal += row['exp']
+        elif row['kind'] == 'WeeklyExtra':
+            extra += row['exp']
+        elif row['kind'] in ('WeeklyTier', 'CompensationTier'):
+            tier_exp += row['exp']
+            tier_sand += row['sand']
+    if start is not None:
+        return dict(ids=(start, end), exp=exp, sand=sand, bond=bond, goal=goal, extra=extra, late=other_week,
+                    tier_exp=tier_exp, tier_sand=tier_sand)
+
+
 @measured("makina.growth_sync")
-def synchronize(conn, grant, current, week, now, rules, policy, prepared=None):
+def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *, feedback=False):
     player = grant.player_id
     new = not conn.execute('SELECT 1 FROM player WHERE player=?', (player,)).fetchone()
     observe_player(conn, grant, now)
@@ -89,6 +114,9 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None):
     ensure_week(conn, grant, week, now, rules, policy)
     receive(conn, grant, now)
     pending = {r[0] for r in conn.execute('SELECT target FROM practice_pending_goal WHERE player=?', (player,))}
+    if feedback:
+        before = conn.execute('SELECT COALESCE(MAX(id),0) FROM practice_event WHERE player=?', (player,)).fetchone()[0]
+        paid = conn.execute('SELECT COALESCE(MAX(id),0) FROM reward WHERE player=?', (player,)).fetchone()[0]
     settled = settle(conn, grant, now, rules, policy, recovered=pending,
                      award_since=current['evaluated_at'] if current else None, prepared=prepared)
     with phase("makina.achievements"):
@@ -102,11 +130,17 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None):
                  'version=excluded.version,week=excluded.week,evaluated_at=excluded.evaluated_at,'
                  'next_grace=excluded.next_grace,delivery=excluded.delivery,counts=excluded.counts,retry_scope=excluded.retry_scope',
                  (player, version(grant), week, now, grace, _delivery_id(conn, player), encode(counts), retry_scope))
-    return dict(settled=settled['confirmed'], legacy=legacy_state, achievement_counts=counts, unlocked=unlocked,
-                added=added, new_memories=new_memories)
+    state = dict(settled=settled['confirmed'], legacy=legacy_state, achievement_counts=counts, unlocked=unlocked,
+                 added=added, new_memories=new_memories)
+    if feedback:
+        state['credits'] = _new_credits(conn, player, paid, week)
+        if settled['confirmed']:
+            from .shared_experience import new_play_summary
+            state['new_plays'], state['multiple_plays'] = new_play_summary(conn, grant, before, now)
+    return state
 
 
 def cached(conn, player, current, page_name):
     unlocked = dict(conn.execute('SELECT achievement_id,legacy_verified FROM achievement_unlock WHERE player=?', (player,)))
     return dict(settled=0, achievement_counts=json.loads(current['counts']), unlocked=unlocked, added=[], new_memories=[],
-                legacy=legacy.read(conn, player) if page_name in (None, '主页', '履历', '履历详情', '履历成就') else {})
+                legacy=legacy.read(conn, player) if page_name in (None, '主页', '聊聊', '履历', '履历详情', '履历成就') else {})

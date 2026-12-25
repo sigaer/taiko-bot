@@ -400,7 +400,7 @@ class BatchStore:
                     or len(set(ids)) != len(ids)):
                 return ()
             from .makina_display import assigned_cards
-            from taiko_bot.makina.display_receipts import read_display, save_displays
+            from taiko_bot.makina.display_receipts import read_displays, save_displays
             scope = dict(batchId=row['id'], publicationId=row['snapshot'], sequence=row['sequence'],
                          fingerprint=row['fingerprint'], catalogRevision=row['revision'])
             projected = assigned_cards(db, row['id'], ids)
@@ -408,7 +408,7 @@ class BatchStore:
                 return ()
             grant.verify(self.player_id)
             save_displays(self.makina_root, self.player_id, scope, projected)
-            cards = [read_display(self.makina_root, self.player_id, scope, key) for key in ids]
+            cards = read_displays(self.makina_root, self.player_id, ((scope, key) for key in ids))
             if any(card != dict(original, **scope) for card, original in zip(cards, projected)):
                 return ()
             actions = tuple(c for c in cards if c['chartId'] in grant.eligible)
@@ -431,7 +431,7 @@ class BatchStore:
     def makina_action_statuses(self, grant, actions):
         """Validate original scope and immutable card content under a single native lease."""
         from taiko_bot.makina.native import NativeGrant
-        from taiko_bot.makina.display_receipts import read_display
+        from taiko_bot.makina.display_receipts import read_displays
 
         if not isinstance(grant, NativeGrant):
             raise PermissionError("missing native Makina grant")
@@ -454,13 +454,17 @@ class BatchStore:
             assignments = {}
             for row in store_queries.assignments(db, ids):
                 assignments[tuple(row[:5])] = set(json.loads(row[5])), set(json.loads(row[6]))
+            selected = []
             for key, action in unique.items():
                 scope = tuple(action[name] for name in ('batchId','publicationId','sequence','fingerprint','catalogRevision'))
                 assigned = assignments.get(scope)
                 if assigned and action['actionId'] in assigned[0]:
-                    original = read_display(self.makina_root, self.player_id, action, action['actionId'])
-                    if original == action:
-                        statuses[key] = 'revoked' if action['actionId'] in assigned[1] else 'available'
+                    selected.append((key, action, action['actionId'] in assigned[1]))
+            cards = read_displays(self.makina_root, self.player_id,
+                                  ((action, action['actionId']) for _, action, _ in selected))
+            for (key, action, revoked), original in zip(selected, cards, strict=True):
+                if original == action:
+                    statuses[key] = 'revoked' if revoked else 'available'
         grant.verify(self.player_id)
         return statuses
 

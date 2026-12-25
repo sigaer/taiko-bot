@@ -75,14 +75,27 @@ def save_displays(root, player, scope, cards):
         _save(folder, account, scope, projected)
 
 
+def read_displays(root, player, requests):
+    """Validate the caller's exact scopes in order, with one PG session per lookup set."""
+    requests = tuple(requests)
+    rows = None
+    if root and 'TAIKO_DA2_RUN_ID' in os.environ:
+        from da2.growth import read_cards
+        rows = read_cards(player, {(scope['batchId'], key) for scope, key in requests})
+    return [_read(root, player, scope, key, rows) for scope, key in requests]
+
+
 def read_display(root, player, scope, action_id):
+    return read_displays(root, player, ((scope, action_id),))[0]
+
+
+def _read(root, player, scope, action_id, rows):
     """Missing/invalid receipts are unavailable. Operational read failures abort settlement."""
     if not root:
         return None
     try:
-        if 'TAIKO_DA2_RUN_ID' in os.environ:
-            from da2.growth import read_card
-            receipt = read_card(player, scope['batchId'], action_id)
+        if rows is not None:
+            receipt = rows.get((scope['batchId'], action_id))
             if not receipt:
                 return None
             saved = dict(account=digest(player), action=receipt[0], checksum=receipt[1])

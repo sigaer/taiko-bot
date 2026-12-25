@@ -1,0 +1,138 @@
+"""Read-only, account-scoped seeks into Makina's immutable practice ledger."""
+from .shared_experience_evidence import verify
+
+# Fetch the original delivery only. A goal can have hundreds of later exposures.
+# All joins include the player wherever the source table carries an owner.
+RECEIPT_JOIN = """
+    LEFT JOIN practice_target_exposure x ON x.target=t.id AND x.delivery=(
+        SELECT MIN(z.delivery) FROM practice_target_exposure z WHERE z.target=t.id)
+    LEFT JOIN practice_delivery_sync d ON d.player=t.player AND d.delivery=x.delivery AND length(d.digest)=64
+"""
+
+_DETAILS = """
+           COALESCE(t.started_at, o.started_at) AS started_at,
+           COALESCE(t.baseline, o.baseline) AS baseline,
+           t.spec AS frozen,t.status,t.legacy_id,t.goal_key,
+           x.action AS sent_action,x.at AS sent_at,d.reason AS sync_reason,d.at AS sync_at,
+           CASE WHEN e.target_id IS NOT NULL THEN (
+               SELECT g.id FROM practice_event g
+               WHERE g.player=e.player AND g.target_id=e.target_id AND g.kind='goal'
+               ORDER BY g.id LIMIT 1) END AS initial_id
+    FROM practice_event e
+    LEFT JOIN practice_observation o ON e.target_id IS NULL AND o.player=e.player AND o.chart=e.chart
+    LEFT JOIN practice_target t ON t.id=e.target_id AND t.player=e.player
+    """ + RECEIPT_JOIN + """
+    WHERE e.player=? AND """
+_FACTS = 'SELECT e.*, ' + _DETAILS
+
+
+def new_plays(conn, player, after_id):
+    """Only new play facts from this settlement and one preceding chart endpoint each."""
+    return conn.execute("""SELECT e.*, (
+        SELECT prior.detail FROM practice_event prior
+        WHERE prior.player=e.player AND prior.chart=e.chart AND prior.kind='play' AND prior.id<e.id
+        ORDER BY prior.id DESC LIMIT 1) AS prior_detail, """ + _DETAILS +
+        "e.id>? AND e.kind='play'", (player, after_id))
+
+
+def long_challenges(conn, player, week):
+    """Offline simulation only. Include the first dated pass, never a later gold."""
+    rows = conn.execute(_FACTS + "e.reward_week=? AND e.kind='goal'", (player, week))
+    valid = (verify(row) for row in rows)
+    return tuple(sorted({f.target_id for f in valid if f and f.reward_week == week and f.days}))
+
+
+def _initial_passes(conn, rows, grant, now):
+    ids = {row['initial_id'] for row in rows if row['kind'] == 'gold' and row['initial_id'] is not None}
+    if not ids:
+        return {}
+    query = _FACTS + 'e.id IN (' + ','.join('?' for _ in ids) + ')'
+    initial = (verify(row, grant=grant, now=now) for row in conn.execute(query, (grant.player_id, *ids)))
+    return {f.id: f for f in initial if f and f.kind == 'goal'}
+
+
+def latest(conn, grant, now, limit, before, *, unseen=False):
+    """Seek by the newest source ID of each (chart, publication), not a mutable list offset."""
+    args = [grant.player_id]
+    seek = ''
+    if before is not None:
+        seek = ' AND id<?'
+        args.append(before)
+    # The inner bound limits the work even if a batch has an unusual number
+    # of goals on one chart. Never rank or group an entire player's history.
+    # Already acknowledged anchors need no evidence replay on a repeat
+    # home open. Review pages always recheck everything in their window.
+    skip = (""" AND NOT EXISTS (SELECT 1 FROM makina_visit_event v WHERE v.player=r.player
+               AND v.event_key=r.anchor_key)""" if unseen else '')
+    # A score sync can also re-observe many old attendance endpoints. In the
+    # bounded home batch, don't let those rows push out the only actual PB.
+    priority = "CASE WHEN r.kind='play' THEN 1 ELSE 0 END," if unseen else ''
+    # Omit seen anchors before taking the final eight, so one large sync
+    # doesn't hide the rest. Project anchor_key within the *inner* bound.
+    # With RLS, a concatenation in the anti-join can scan prior receipts.
+    anchors = conn.execute("""
+        SELECT r.chart,r.publication,r.id FROM (
+            SELECT player,chart,publication,id,kind,'anchor/' || id AS anchor_key
+            FROM practice_event WHERE player=?""" + seek + """
+            ORDER BY id DESC LIMIT ?) r
+        WHERE r.id=(
+            SELECT newer.id FROM practice_event newer WHERE newer.player=r.player
+              AND newer.chart=r.chart AND newer.publication=r.publication ORDER BY newer.id DESC LIMIT 1)"""
+        + skip + " ORDER BY " + priority + " r.id DESC LIMIT ?",
+        (*args, 12 * limit, limit))
+    groups = {(chart, publication): cursor for chart, publication, cursor in anchors}
+    if not groups:
+        return {}
+    # Use bounded index probes on both databases. The (player, chart, publication, id)
+    # index is not optional here: a row-value IN list may still scan every player row in SQLite.
+    selectors = ' UNION ALL '.join('SELECT id FROM practice_event WHERE player=? AND chart=? AND publication=?'
+                                   for _ in groups)
+    args = [arg for chart, pub in groups for arg in (grant.player_id, chart, pub)]
+    rows = conn.execute(_FACTS + 'e.id IN (' + selectors + ')', (grant.player_id, *args)).fetchall()
+    passes = _initial_passes(conn, rows, grant, now)
+    found = {cursor: {} for cursor in groups.values()}
+    for row in rows:
+        fact = verify(row, grant=grant, now=now, initial=passes.get(row['initial_id']))
+        if fact:
+            found[groups[row['chart'], row['publication']]][fact.id] = fact
+    return {cursor: tuple(facts.values()) for cursor, facts in found.items() if facts}
+
+
+def related(conn, grant, now, pairs):
+    """A late repair can place the same breakthrough on opposite sides of a page cursor."""
+    if not pairs:
+        return
+    probes = ' UNION ALL '.join(
+        'SELECT id FROM (SELECT id FROM practice_event WHERE player=? AND chart=? AND kind=? '
+        'ORDER BY id DESC LIMIT 12) picked' for _ in pairs)
+    args = [arg for chart, kind in pairs for arg in (grant.player_id, chart, kind)]
+    query = """SELECT e.*,(SELECT MAX(a.id) FROM practice_event a
+                WHERE a.player=e.player AND a.chart=e.chart AND a.publication=e.publication) AS anchor,
+             """ + _DETAILS + 'e.id IN (' + probes + ')'
+    for row in conn.execute(query, (grant.player_id, *args)):
+        if fact := verify(row, grant=grant, now=now):
+            yield row['anchor'], fact
+
+
+def context(conn, grant, now, charts):
+    """Bound history probes by chart and cursor, even on years of the same song."""
+    queries, args = [], []
+    for chart, cursor in charts.items():
+        for kind, order, count in (('play', 'DESC', 12), ('play', 'ASC', 1), ('growth-pb', 'DESC', 12)):
+            queries.append('SELECT id FROM (SELECT id FROM practice_event WHERE player=? AND chart=? '
+                           f'AND kind=? AND id<=? ORDER BY id {order} LIMIT {count}) picked')
+            args.extend((grant.player_id, chart, kind, cursor))
+    query = _FACTS + 'e.id IN (' + ' UNION ALL '.join(queries) + ')'
+    for row in conn.execute(query, (grant.player_id, *args)):
+        if fact := verify(row, grant=grant, now=now):
+            yield fact
+
+
+def score_targets(conn, player, keys):
+    """Resolve only frozen score predicates actually referenced by the page."""
+    if not keys:
+        return ()
+    return conn.execute("""
+        SELECT t.*,x.action AS sent_action,x.at AS sent_at,d.reason AS sync_reason,d.at AS sync_at
+        FROM practice_target t """ + RECEIPT_JOIN + """
+        WHERE t.player=? AND t.goal_key IN (""" + ','.join('?' for _ in keys) + ')', (player, *keys))

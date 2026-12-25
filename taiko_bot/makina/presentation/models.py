@@ -78,6 +78,8 @@ class ExtraDisplay:
     condition: str
     amount: int
     done: bool
+    progress: str = ''
+    hint: str = ''
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +96,7 @@ class NoticeDisplay:
     code: NoticeCode = NoticeCode.NONE
     reason: ReasonCode = ReasonCode.NONE
     completed: int = 0
+    multiple_plays: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +181,41 @@ class LegacyDisplay:
 
 
 @dataclass(frozen=True, slots=True)
+class GoalDisplay:
+    chart: ChartDisplay
+    level: str
+    reading: str
+    ordinary: str
+    gold: str
+    benefit: str
+
+
+@dataclass(frozen=True, slots=True)
+class MomentDisplay:
+    chart: ChartDisplay
+    date: str
+    result: str
+    detail: str
+    labels: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompanionDisplay:
+    title: str
+    fact: str
+    reaction: str
+    primary: tuple[str, str] | None
+    instruction: str
+    options: tuple[GoalDisplay, ...] = ()
+    records: tuple[MomentDisplay, ...] = ()
+    moment: MomentDisplay | None = None
+    topic: str = ''
+    update: str = ''
+    credits: str = ''
+    continue_chart: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ScreenDisplay:
     page: str
     page_index: int
@@ -200,6 +238,7 @@ class ScreenDisplay:
     opportunities_limit: int = 12
     practice_total: int = 0
     bonus: BonusDisplay | None = None
+    companion: CompanionDisplay | None = None
 
 
 @dataclass(frozen=True, slots=True)

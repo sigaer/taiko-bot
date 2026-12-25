@@ -1,5 +1,5 @@
 """Growth and progress pictures for continuous practice, over display DTOs only."""
-from . import copy, parts
+from . import copy, parts, companion_layout
 from .canvas import (BODY, CORAL, INK, INNER, MARGIN, MINT, MUTED, SAND_INK, SAND_TINT, TEAL, TEAL_SOFT, TRACK,
                      WIDTH)
 
@@ -7,7 +7,7 @@ from .canvas import (BODY, CORAL, INK, INNER, MARGIN, MINT, MUTED, SAND_INK, SAN
 def week(c, screen):
     week = screen.week
     y = parts.header(c, '本周成长', f'{week.start} 至 {week.end} · {week.phase}',
-                     '本周成长', str(week.growth), '/ 100') + 40
+                     '成长值', str(week.growth), '/ 100') + 40
     x, inner = MARGIN + 40, INNER - 80
     mark, top = len(c.ops), y
     y += 36
@@ -72,18 +72,20 @@ def _bonus(c, y, bonus):
     for extra in bonus.extras:
         side = (c.pill(right, y + 14, f'已获得 +{extra.amount}', TEAL, TRACK, right=True, icon='check') if extra.done else
                 c.pill(right, y + 14, f'+{extra.amount}', SAND_INK, SAND_TINT, right=True, weight='bold'))
-        c.text(x, y, extra.name, 32, INK, 'bold', line=42)
-        c.text(x, y + 40, c.wrap(extra.condition, 26, 'medium', inner - side - 24, 1)[0], 26, MUTED, line=36)
-        y += 92
+        c.text(x, y, extra.name + '  ' + extra.progress, 32, INK, 'bold', line=42)
+        note = extra.condition if extra.done else (extra.hint or extra.condition)
+        y += 58 + c.paragraph(x, y + 40, note, 26, MUTED, width=inner - side - 24, line=36)
     y += 8
     parts.card(c, mark, top, y, 32)
     return y
 
 
 def settle(c, screen):
+    if screen.companion:
+        return companion_layout.front(c, screen)
     y = parts.header(c, '练习进度', label='新记下的游玩', value=str(screen.notice.completed), unit='次') + 40
     y = parts.bubble(c, y, copy.notice_text(screen.notice))
     return parts.footer(c, y, copy.CONTINUOUS_HINT)
 
 
-PAGES = {'week': week, 'settle': settle}
+PAGES = {'week': week, 'settle': settle, 'chat': companion_layout.front, 'suggestions': companion_layout.suggestions}

@@ -1,0 +1,206 @@
+"""Translate verified moments and frozen goals into player-safe, image-sized facts."""
+from datetime import datetime
+
+from taiko_bot import goal_levels
+from .presentation.models import CompanionDisplay, ExtraDisplay, GoalDisplay, MomentDisplay
+from .reward_weeks import SHANGHAI, week_start
+
+CROWNS = dict(clear='通关', full_combo='全连', dondaful_combo='全良')
+CROWN_GOLD = dict(clear='通关并取得金雅以上，或全良', full_combo='全连并取得紫雅以上，或全良',
+                  dondaful_combo='全良即得')
+SUGGESTIONS = ('查看适用目标', 'makina 适用目标')
+EXPERIENCES = ('共同经历', 'makina 共同经历')
+RECOMMEND = ('查看推荐', '推荐歌曲')
+WARMUP = ('选首热身', 'makina 聊聊 热身')
+
+
+def extra(bonus, key, name, condition, amount):
+    paid = key in bonus['extras']
+    if key == 'two_weeks':
+        condition = '连续两周有练习'
+    if key == 'three_golds':
+        condition = '三张不同谱面拿到金合格'
+    progress = bonus.get('progress')
+    if not progress:
+        return ExtraDisplay(name, condition, amount, paid)
+    if progress.get('incomplete') and key in ('three_levels', 'three_golds'):
+        return ExtraDisplay(name, condition, amount, paid, '3/3' if paid else '—',
+                            '已获得' if paid else '进度暂时无法核实')
+    missing = [goal_levels.LABELS[v] for v in goal_levels.LEVELS if v not in progress['levels']]
+    gold = min(3, len(progress['gold']))
+    value, hint = {
+        'first_play': (f"{int(progress['played'])}/1", '本周首次有效练习'),
+        'two_weeks': (f"{int(progress['prior']) + int(progress['played'])}/2",
+                      '上周已有记录，本周再练一张' if progress['prior'] else
+                      '上周暂无记录，本周已有练习' if progress['played'] else '两周各练一张'),
+        'three_levels': (f"{len(progress['levels'])}/3", '还差' + '、'.join(missing) + '档' if missing else ''),
+        'three_golds': (f'{gold}/3', f'还差 {3-gold} 张不同谱面的金合格' if gold < 3 else ''),
+    }[key]
+    if paid:
+        hint = '已获得'
+    elif key in progress['reached']:
+        hint = '条件已达成，尚未入账'
+    return ExtraDisplay(name, condition, amount, paid, value, hint)
+
+
+def _score_line(line, gap):
+    return f'{line:,} 分' + (f' · 还差 {gap:,} 分' if gap else '')
+
+
+def _goal(choice, catalog, badges, directions):
+    spec = choice.spec
+    action = spec['action']
+    level = goal_levels.LABELS[choice.level]
+    kind = action['kind']
+    module = action['module']
+    reading = ''
+    if spec['category'] == 'discovery':
+        ordinary, gold = '首次游玩这张谱面', CROWN_GOLD['clear']
+    elif module == 'pb':
+        reading = f'当前最佳 {choice.score:,} 分'
+        ordinary = _score_line(action['target'], choice.ordinary_gap)
+        gold = _score_line(choice.gold_line, choice.gold_gap)
+    elif module == 'flag':
+        badge = badges[action['lifecycle']['threshold']]
+        reading = f"当前{badges.get(choice.reading, '无徽章')} · 最佳 {choice.score:,} 分"
+        ordinary = f'达到{badge}以上'
+        gold = f'{badge}以上，且达到 {_score_line(choice.gold_line, choice.gold_gap)}'
+        if not choice.gold_gap:
+            gold = f'分数线已到，还需{badge}以上'
+    elif module == 'crown':
+        reading = '当前皇冠 · ' + ('无皇冠', '通关', '全连', '全良')[choice.reading]
+        ordinary = '获得' + CROWNS[kind] + '皇冠'
+        gold = CROWN_GOLD[kind]
+    else:
+        ordinary = f"{directions.get(kind, '')}专项 · 游玩一次"
+        if choice.score:
+            reading = f'当前最佳 {choice.score:,} 分'
+            gold = '练习时刷新当前最佳'
+        else:
+            gold = '这次练习取得金雅以上'
+    if choice.passed:
+        ordinary += ' · 已达成'
+    benefit = ('金合格可同时补齐两项周加成' if choice.adds_level and choice.adds_gold else
+               '金合格可补齐第三张不同谱面' if choice.adds_gold else
+               f'升为金合格可补齐{level}档' if choice.adds_level and choice.passed else
+               f'可补齐{level}档' if choice.adds_level else '')
+    return GoalDisplay(catalog[choice.chart], level, reading, '普通目标 · ' + ordinary,
+                       '金合格 · ' + gold, benefit)
+
+
+def _date(stamp):
+    return datetime.fromtimestamp(stamp, SHANGHAI).strftime('%Y.%m.%d')
+
+
+def _when(item):
+    if item.occurred_at:
+        return _date(item.occurred_at)
+    if item.interval_start and item.interval_end:
+        dates = tuple(dict.fromkeys(map(_date, (item.interval_start, item.interval_end))))
+        return '这段时间 · ' + ' 至 '.join(dates)
+    return '已核实达标 · 日期未确定'
+
+
+def _record(item, catalog):
+    parts = []
+    if item.first_play:
+        parts.append('初次游玩')
+    if item.crown:
+        parts.append('获得' + CROWNS[item.crown] + '皇冠')
+    if item.gold or item.goal:
+        label = goal_levels.LABELS[item.level] + '目标'
+        parts.append(label + (' · 金合格' if item.gold else '达成'))
+    if item.pb_delta:
+        parts.append(f'个人最佳 {item.pb_before:,} → {item.pb_after:,} 分')
+    detail = []
+    if item.long_days:
+        goal = CROWNS.get(item.goal_kind, '') + '目标'
+        detail.append(f'从收到{goal}到达成，至少隔了 {item.long_days} 天')
+    if item.progress_target_id and item.gap and item.previous_gap is not None:
+        detail.append(f'同一普通目标的分差从 {item.previous_gap:,} 缩到 {item.gap:,} 分')
+    if item.recorded_weeks > 1:
+        detail.append(f'这张谱至少 {item.recorded_weeks} 周有记录')
+    if item.target_id and item.goal_week is None:
+        detail.append('目标未归入特定奖励周')
+    when = _when(item)
+    assigned = item.goal_week if item.target_id else item.reward_week
+    if assigned and assigned < week_start(item.observed_at):
+        when += ' · 原周补记'
+    # A score comparison already says "new best". Don't restate that badge
+    # identically on every row of a busy player's timeline.
+    labels = item.labels - {'再次超越'} if item.pb_delta else item.labels
+    return MomentDisplay(catalog[item.chart], when, ' · '.join(parts) or '记下一次练习',
+                         '。'.join(detail), ' · '.join(sorted(labels)))
+
+
+def _fact(moment):
+    if moment.scene == 'legacy':
+        prefix = '至少 ' if moment.facts['lower'] else ''
+        return f"履历起点 · {prefix}{moment.facts['charts']:,} 张谱面已有成绩"
+    if moment.scene == 'return':
+        return f"距上次打开 {moment.facts['days']} 天"
+    if moment.scene == 'anniversary':
+        return f"距最早一次访问记录 {moment.facts['years']} 周年"
+    return ''
+
+
+def _primary(info, page, goals, update):
+    topic = info['topic']
+    if page == 'experiences':
+        if not info['records']:
+            return RECOMMEND, ''
+        return ('查看回忆', 'makina 回忆'), '发「makina 回忆」翻看纪念册'
+    if page == 'chat':
+        if topic == '休息':
+            return None, ''
+        if topic == '回忆' and info['records']:
+            return EXPERIENCES, '翻到最近记下的几页'
+        if topic != '热身':
+            return WARMUP, '也可以说「makina 聊聊 休息」或「makina 聊聊 回忆」'
+    if not update:
+        return RECOMMEND, '当前来源无法核实持续练习进度。可以先看看推荐。'
+    if not info['has_scores']:
+        return ('更新成绩', update), '先更新成绩，再发「推荐歌曲」挑第一首。'
+    if not goals:
+        return RECOMMEND, f'暂时没有可核实的候选。也可以发「{update}」更新成绩。'
+    if page == 'suggestions' or topic == '热身':
+        return ('游玩后更新成绩', update), f'游玩后先发「{update}」，再发「makina 结算」。'
+    return SUGGESTIONS, f'练完发「{update}」更新成绩，再发「makina 结算」。'
+
+
+def _credits(new):
+    if not new:
+        return ''
+    totals = [f"{name} +{new[key]}" for key, name in (('exp', '经验'), ('sand', '星砂'), ('bond', '羁绊'))
+              if new[key]]
+    line = '本次入账' + ('（含补记）' if new['late'] else '') + ' · ' + ' · '.join(totals)
+    detail = [(name, new[key]) for key, name in (('goal', '目标奖励'), ('extra', '周加成')) if new[key]]
+    if new['tier_exp'] or new['tier_sand']:
+        if new['tier_exp'] == new['tier_sand']:
+            detail.insert(0, ('阶段奖励', new['tier_exp']))
+        else:
+            line += f"\n阶段奖励 · 经验 +{new['tier_exp']} · 星砂 +{new['tier_sand']}"
+    if len(detail) == 1 and not new['bond'] and new['exp'] == new['sand'] == detail[0][1]:
+        line += '（' + detail[0][0] + '）'
+    elif detail:
+        line += '\n' + '、'.join(f'{name}各 +{amount}' for name, amount in detail)
+    return line
+
+
+def project(info, page, catalog, badges, directions):
+    if not info:
+        return None
+    moment = info.get('moment')
+    goals = tuple(_goal(item, catalog, badges, directions) for item in info['choices'])
+    if page != 'suggestions':
+        goals = goals[:1]
+    records = tuple(_record(item, catalog) for item in info['records']) if page == 'experiences' else ()
+    current = _record(moment.record, catalog) if moment and moment.record else None
+    update = {'hiroba': '更新hiroba', 'wahlap': 'taikoupdate'}.get(info['source'], '')
+    action, instruction = _primary(info, page, goals, update)
+    title = {'home': '真希奈', 'chat': '和真希奈聊聊', 'settle': '练习进度',
+             'suggestions': '适用目标', 'experiences': '共同经历'}[page]
+    same = bool(current and goals and moment.record.chart == info['choices'][0].chart)
+    return CompanionDisplay(title, _fact(moment) if moment else '', info.get('reaction', ''),
+                            action, instruction, goals, records, current, info['topic'] or '', update,
+                            _credits(info.get('credits')), same)

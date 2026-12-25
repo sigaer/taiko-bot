@@ -3,9 +3,10 @@ from .collection_catalog import BY_NUMBER, CATALOG_VERSION
 from .ledger import balances
 
 
-def available_sand(conn, player):
+def available_sand(conn, player, *, earned=None):
+    """Only the display can reuse the profile read in this snapshot. Trades always audit rewards."""
     spent = conn.execute('SELECT COALESCE(SUM(price),0) FROM purchase WHERE player=?', (player,)).fetchone()[0]
-    return balances(conn, player)['sand'] - spent
+    return (balances(conn, player)['sand'] if earned is None else earned) - spent
 
 
 def owned(conn, player, title):

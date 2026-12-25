@@ -66,6 +66,8 @@ def read_model(conn, player, week, now, notice, rules, page, page_size, *, page_
         preferences=settings(conn, player), weekly_replacement_count=0, history=[], history_total=0,
         rewards=[], rewards_total=0, continuous=True, opportunities_used=used, opportunities_limit=policy.opportunities,
         goal_bonus=goal_rewards.summary(conn, player, week))
+    if result['goal_bonus'] and page_name in ('主页', '适用目标', '聊聊', '周计划', '状态', '结算'):
+        result['goal_bonus']['progress'] = goal_rewards.display_progress(conn, player, week)
     if page_name in (None, '奖励'):
         result['rewards'], result['rewards_total'] = _rewards(conn, player, week, page, page_size)
     if page_name == '本周练习记录':

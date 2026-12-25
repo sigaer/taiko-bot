@@ -1,0 +1,169 @@
+"""Bound hot-home work with run-level PostgreSQL policies, using only a lab run."""
+import asyncio
+from contextlib import contextmanager
+import os
+
+import pytest
+from test_growth_postgres import db, world  # noqa: F401 - isolated runtime fixtures
+
+pytestmark = [pytest.mark.usefixtures('score_contracts'), pytest.mark.skipif(
+    not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')]
+
+
+def _analyze(conn, *, visits=True):
+    # The small database may also contain prior test runs. Give each
+    # measurement the same planner statistics as its padded counterpart.
+    with conn, conn.cursor() as cur:
+        cur.execute("""ANALYZE growth.practice_event,growth.practice_target,growth.practice_observation,
+                       growth.practice_delivery_sync,growth.practice_target_exposure,growth.reward,growth.display_receipt""")
+        if visits:
+            cur.execute('ANALYZE growth.makina_visit,growth.makina_visit_event')
+
+
+def _pad(conn, run, n, old_week, *, visits=True):
+    """Old keys in the test run only. Newest confirmed practice stays untouched."""
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT set_config('taiko.run_id',%s,true)", (run,))
+        cur.execute("SET LOCAL search_path=pg_catalog,growth")
+        cur.execute("CREATE TEMP TABLE actor ON COMMIT DROP AS SELECT player FROM growth.player WHERE run_id=%s", (run,))
+        assert cur.rowcount == 1
+        cur.execute("CREATE TEMP TABLE numbers ON COMMIT DROP AS SELECT generate_series(1,%s) AS n", (n,))
+        cur.execute("""INSERT INTO cycle SELECT player,%s,%s,%s,frozen_publication,rules,starting_crowns,
+                       original_cap,%s FROM cycle WHERE run_id=%s ORDER BY week DESC LIMIT 1""",
+                    (old_week, old_week + 604800, old_week + 604800, old_week + 604800, run))
+        cur.execute("""INSERT INTO reward(id,player,week,kind,entitlement,at,reason,reference,rule_version,
+                       normalization_version) SELECT -n,player,%s,'padding','old/'||n,%s,'padding','{}','qa','qa'
+                       FROM actor,numbers""", (old_week, old_week))
+        cur.execute("""INSERT INTO practice_event(id,player,chart,kind,event_key,publication,grade,occurred_at,
+                       reward_week,spec,detail,observed_at) SELECT -n,player,'song:2:course:4','play','qa/'||n,
+                       'old/'||n,'A',%s,%s,'{}','{}',%s FROM actor,numbers""", (old_week, old_week, old_week))
+        cur.execute("""INSERT INTO practice_target(id,player,goal_key,spec,status,created_at)
+                       SELECT -n,player,'qa/'||n,'{}','invalid',%s FROM actor,numbers""", (old_week,))
+        if visits:
+            cur.execute("""INSERT INTO makina_visit(id,player,request_key,delivered_at,page,copy_id)
+                           SELECT -n,player,'old/'||n,%s,'主页','archive' FROM actor,numbers""", (old_week,))
+            cur.execute("""INSERT INTO makina_visit_event(player,event_key,request_key)
+                           SELECT player,'anchor/'||(-n),'old/'||n FROM actor,numbers""")
+        cur.execute("""INSERT INTO practice_delivery_sync(player,delivery,digest,reason,at)
+                       SELECT player,-n,repeat('a',64),'qa',%s FROM actor,numbers""", (old_week,))
+        cur.execute("""INSERT INTO practice_target_exposure(target,delivery,action,at)
+                       SELECT -n,-n,'qa',%s FROM numbers""", (old_week,))
+        cur.execute("""INSERT INTO practice_observation(player,chart,started_at,baseline,observation)
+                       SELECT player,'old/'||n,%s,'{}','{}' FROM actor,numbers""", (old_week,))
+        cur.execute("""INSERT INTO display_receipt(player,batch,action,payload,checksum)
+                       SELECT player,'old/'||n,'qa','{}',repeat('a',64) FROM actor,numbers""")
+    _analyze(conn, visits=visits)
+
+
+def _touched(node):
+    if node.get('Relation Name') or node.get('Index Name'):
+        rows = node['Actual Rows'] + node.get('Rows Removed by Filter', 0)
+        yield (node['Actual Loops'] * rows, rows, node.get('Relation Name', ''), node['Node Type'],
+               node.get('Index Name', ''))
+    for child in node.get('Plans', ()):
+        yield from _touched(child)
+
+
+@contextmanager
+def _read_cost(monkeypatch):
+    """Replay just the SELECTs on the same app cursor/role. Never emit SQL, bindings or plans."""
+    from da2 import growth
+    execute, session = growth.BusinessTransaction.execute, growth.session
+    plans = []
+
+    def inspect(cur):
+        with cur.connection.cursor() as inspector:
+            inspector.execute(b'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + cur.query)
+            plans.append(inspector.fetchone()[0][0])
+
+    def trace(tx, query, params=()):
+        result = execute(tx, query, params)
+        if tx.domain == 'growth' and query.strip().upper().startswith(('SELECT', 'WITH')):
+            inspect(tx.cursor)
+        return result
+
+    @contextmanager
+    def cards(*args, **kwargs):
+        with session(*args, **kwargs) as cur:
+            yield cur
+            if cur.query and cur.query.startswith(b'SELECT r.batch,'):
+                inspect(cur)
+
+    with monkeypatch.context() as hook:
+        hook.setattr(growth.BusinessTransaction, 'execute', trace)
+        hook.setattr(growth, 'session', cards)
+        yield plans
+
+
+def test_indexed_home_with_run_level_security(world, db, monkeypatch):  # noqa: F811
+    from experience import iso
+    from taiko_bot.makina import goal_rewards
+    from taiko_bot.makina.reward_weeks import WEEK, week_start
+    from taiko_bot.makina.service import handle_text
+
+    w = world()
+    conn, run = db
+    week = week_start(w.now)
+    monkeypatch.setattr(goal_rewards, 'TABLES', ((week, goal_rewards.TABLES[0][1]),))
+    serial = 0
+
+    def send(command='makina'):
+        nonlocal serial
+        serial += 1
+        messages = []
+
+        async def reply(body, verify, **kwargs):
+            verify()
+            messages.append(body)
+
+        asyncio.run(handle_text(w.fx.actor, command, w.fx.reader, w.engine, reply,
+                                request_key=f'qa/{serial}', clock=lambda: w.now))
+        assert len(messages) == 1
+        return messages[0]
+
+    def play(numbers, score):
+        w.now += 120
+        for row in w.rows:
+            if row['song_no'] in numbers:
+                row.update(stage_cnt=row['stage_cnt'] + 1, clear_cnt=row['clear_cnt'] + 1, high_score=score,
+                           update_datetime=iso(w.now - 20))
+        w.publish(w.now - 5)
+        send('makina 结算')
+
+    def inspect(label):
+        with _read_cost(monkeypatch) as plans:
+            text = send()
+            # The standard PG fixture's score goals are all growth level.
+            # Its eligible stretch is the FC on chart 8, also a possible third gold.
+            assert '合成曲 8' in text and '同时补齐两项周加成' in text
+            assert '三档齐鸣 2/3' in text and '金色三重奏 2/3' in text
+        scans = [value for plan in plans for value in _touched(plan['Plan'])]
+        max_touched, *path = max(scans)
+        per_loop = max(scan[1] for scan in scans)
+        elapsed = sum(p['Execution Time'] for p in plans)
+        blocks = sum(p['Plan']['Shared Hit Blocks'] + p['Plan']['Shared Read Blocks'] for p in plans)
+        print(f'{label}  reads={len(plans)}  max_rows={max_touched}  per_loop={per_loop}  '
+              f'blocks={blocks}  explain_ms={elapsed:.3f}')
+        # The planner can repeatedly scan a one-page table shared with
+        # other small QA runs. Bound every probe and, for a long history,
+        # also the total over all loops, including discarded rows.
+        assert per_loop < 500
+        if label != 'small':
+            assert max_touched < 500, path
+        return len(plans)
+
+    send()
+    for score in range(820100, 820800, 100):
+        play({2}, score)
+    play({2, 16}, 945000)
+    play({10}, 900000)
+    for _ in range(8):
+        send()
+    _analyze(conn)
+    before = inspect('small')
+    assert before >= 20
+    _pad(conn, run, 30000, week - WEEK * 4)
+    assert inspect('large') <= before + 2
+    for _ in range(6):
+        send()
+    assert inspect('large-warm') <= before + 2

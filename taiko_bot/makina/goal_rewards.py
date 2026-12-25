@@ -77,22 +77,43 @@ def gold(spec, previous, current):
     return badge is not None and badge >= goal_levels.CROWN_BADGES['clear']
 
 
-def facts(conn, player, week=None):
+def facts(conn, player, week=None, *, targets=None, check_display=False):
     """(event, chart, target, week, level, gold) for every reached goal, oldest first.
 
     A later play that lifts a reached goal to gold is its own fact, kind 'gold'.
+    Shortlist probes only need membership, never chronological settlement order.
     """
     if not ready(conn, 'practice_event'):
         return
-    query = "SELECT id,kind,chart,target_id,reward_week,spec,detail FROM practice_event WHERE player=? " \
+    query = "SELECT id,kind,chart,target_id,reward_week,spec,detail,publication FROM practice_event WHERE player=? " \
             "AND kind IN ('goal','gold')"
-    rows = conn.execute(query + ('' if week is None else ' AND reward_week=?') + ' ORDER BY id',
-                        (player,) if week is None else (player, week))
+    args = [player]
+    if week is not None:
+        query += ' AND reward_week=?'
+        args.append(week)
+    if targets is not None:
+        if not targets:
+            return
+        query += ' AND target_id IN (' + ','.join('?' for _ in targets) + ')'
+        args.extend(targets)
+    # Sorting a sparse IN probe by id makes SQLite scan the entire player-id
+    # index instead of seeking (player,target_id,kind). Settlement keeps its order.
+    rows = conn.execute(query if targets is not None else query + ' ORDER BY id', args)
     for row in rows:
         spec = json.loads(row['spec'])
         if not counts(spec):
             continue
         detail = json.loads(row['detail'])
+        if check_display:
+            previous, current = detail['previous_observation'], detail['current_observation']
+            if (not evidence._complete_counters(current) or current['chart'] != spec['chart']
+                    or current['chart'] != row['chart'] or current['player'] != player
+                    or current['publication'] != row['publication'] or current['source'] != spec['source']
+                    or not evidence._identified(previous) or not evidence._same_player(previous, current)
+                    or detail['publication'] != current['publication'] or detail['previous'] != previous['publication']
+                    or detail['reward_week'] != row['reward_week']
+                    or row['kind'] == 'gold' and not gold(spec, previous, current)):
+                raise ValueError('incomplete display evidence')
         golden = row['kind'] == 'gold' or gold(spec, detail['previous_observation'], detail['current_observation'])
         yield dict(event=row['id'], kind=row['kind'], chart=row['chart'], target=row['target_id'],
                    week=row['reward_week'], level=level(spec), gold=golden)
@@ -100,6 +121,18 @@ def facts(conn, player, week=None):
 
 def golden_targets(conn, player):
     return {fact['target'] for fact in facts(conn, player) if fact['gold']}
+
+
+def display_facts(conn, player, week=None, *, targets=None):
+    """A partial set cannot prove that precisely one level or gold is missing.
+
+    Treat a malformed projection as unknown, never as a zero or as a reason
+    to change the stricter transaction/settlement error path.
+    """
+    try:
+        return list(facts(conn, player, week, targets=targets, check_display=True))
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError):
+        return None
 
 
 def _best(rows, levels):
@@ -121,13 +154,26 @@ def _played(conn, player, week):
                         (player, week)).fetchone() is not None
 
 
-def reached_extras(conn, player, week, rows=None):
+def progress(conn, player, week, rows=None):
+    """The very same distinct sets drive settlement and next-step hints."""
     rows = list(facts(conn, player, week)) if rows is None else rows
     played = _played(conn, player, week)
-    reached = {'first_play': played, 'two_weeks': played and _played(conn, player, week - WEEK),
-               'three_levels': {row['level'] for row in rows} == set(goal_levels.LEVELS),
-               'three_golds': len({row['chart'] for row in rows if row['gold']}) >= 3}
-    return {name for name, done in reached.items() if done}
+    prior = _played(conn, player, week - WEEK)
+    levels = {row['level'] for row in rows}
+    gold = {row['chart'] for row in rows if row['gold']}
+    reached = {'first_play': played, 'two_weeks': played and prior,
+               'three_levels': levels == set(goal_levels.LEVELS), 'three_golds': len(gold) >= 3}
+    return dict(levels=levels, gold=gold, played=played, prior=prior,
+                reached={name for name, done in reached.items() if done})
+
+
+def reached_extras(conn, player, week, rows=None):
+    return progress(conn, player, week, rows)['reached']
+
+
+def display_progress(conn, player, week):
+    rows = display_facts(conn, player, week)
+    return dict(progress(conn, player, week, rows or ()), incomplete=rows is None)
 
 
 def award(conn, player, now):

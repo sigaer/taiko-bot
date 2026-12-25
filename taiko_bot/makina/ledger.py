@@ -71,6 +71,14 @@ class Ledger:
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError('无效的 Makina 数据库路径')
 
+    @staticmethod
+    def _ready(conn, *, visits=False):
+        from .schema import APPLICATION_ID, VERSION
+        return (conn.execute('PRAGMA application_id').fetchone()[0] == APPLICATION_ID
+                and conn.execute('PRAGMA user_version').fetchone()[0] == VERSION
+                and conn.execute("SELECT 1 FROM sqlite_master WHERE name=? AND type='table'",
+                                 ('makina_visit_event' if visits else 'practice_sync_cursor',)).fetchone())
+
     @contextmanager
     def snapshot(self):
         """Hold a consistent read snapshot without reserving a SQLite writer."""
@@ -89,20 +97,19 @@ class Ledger:
         try:
             trace_sqlite(conn)
             conn.execute('BEGIN')
-            from .schema import APPLICATION_ID, VERSION
-            ready = (conn.execute('PRAGMA application_id').fetchone()[0] == APPLICATION_ID
-                     and conn.execute('PRAGMA user_version').fetchone()[0] == VERSION
-                     and conn.execute("SELECT 1 FROM sqlite_master WHERE name='practice_sync_cursor'").fetchone())
-            yield conn if ready else None
+            yield conn if self._ready(conn) else None
         finally:
             conn.close()
 
     @contextmanager
-    def transaction(self):
+    def transaction(self, *, receipt=False):
         if 'TAIKO_DA2_RUN_ID' in os.environ:
             from da2.growth import ledger
             with ledger(readonly=False) as conn:
                 yield conn
+            return
+        if receipt and not self.path.exists():
+            yield None
             return
         self._prepare()
         conn = sqlite3.connect(self.path.absolute().as_uri() + '?mode=rw', uri=True,
@@ -114,7 +121,14 @@ class Ledger:
             with phase('sqlite.write_lock_wait'):
                 conn.execute('BEGIN IMMEDIATE')
             with phase('sqlite.write_lock_held'):
-                migrate(conn)
+                if receipt:
+                    # A held recommendation may predate the ledger. Never
+                    # create a player or run a migration just to count a view.
+                    if not self._ready(conn, visits=True):
+                        yield None
+                        return
+                else:
+                    migrate(conn)
                 yield conn
                 conn.commit()
         finally:

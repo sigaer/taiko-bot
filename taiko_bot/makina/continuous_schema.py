@@ -67,8 +67,33 @@ def migrate_continuous(conn):
     conn.execute("CREATE TABLE IF NOT EXISTS practice_sync_cursor (player TEXT PRIMARY KEY REFERENCES player, "
                  "version TEXT NOT NULL, week INTEGER NOT NULL, evaluated_at INTEGER NOT NULL, "
                  "next_grace INTEGER, delivery INTEGER NOT NULL, counts TEXT NOT NULL, retry_scope TEXT NOT NULL)")
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='makina_visit'").fetchone():
+        _visits(conn)
     for table in ('practice_event', 'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action',
-                  'practice_delivery_sync', 'practice_target_exposure'):
+                  'practice_delivery_sync', 'practice_target_exposure', 'makina_visit', 'makina_visit_event'):
         for operation in ('UPDATE', 'DELETE'):
             conn.execute(f'CREATE TRIGGER IF NOT EXISTS {table}_no_{operation} BEFORE {operation} ON {table} '
                          "BEGIN SELECT RAISE(ABORT,'immutable continuous practice history'); END")
+
+
+def _visits(conn):
+    # Only ids, rebuilt from the existing settlement pass. No target, score or reward copies.
+    conn.execute("CREATE TABLE makina_goal_hint (player TEXT PRIMARY KEY REFERENCES player, choices TEXT NOT NULL)")
+    conn.execute("""CREATE TABLE makina_visit (
+        id INTEGER PRIMARY KEY, player TEXT NOT NULL REFERENCES player, request_key TEXT NOT NULL,
+        delivered_at INTEGER NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'visit' CHECK(kind IN ('visit','held_sheet','unidentified')),
+        page TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', score_key TEXT NOT NULL DEFAULT '',
+        copy_id TEXT NOT NULL DEFAULT '', bond_level INTEGER, reference TEXT NOT NULL DEFAULT '{}',
+        UNIQUE(player,request_key))""")
+    conn.execute("""CREATE TABLE makina_visit_event (
+        player TEXT NOT NULL, event_key TEXT NOT NULL, request_key TEXT NOT NULL,
+        PRIMARY KEY(player,event_key),
+        FOREIGN KEY(player,request_key) REFERENCES makina_visit(player,request_key))""")
+    conn.execute("CREATE INDEX visit_player_time ON makina_visit(player,kind,delivered_at,id)")
+    conn.execute("CREATE INDEX visit_copy_time ON makina_visit(player,delivered_at,id) WHERE copy_id<>''")
+    conn.execute("CREATE INDEX IF NOT EXISTS practice_event_publication ON practice_event(player,chart,publication,id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS practice_event_target ON practice_event(player,target_id,kind,id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS practice_event_chart_order ON practice_event(player,chart,kind,id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS practice_event_observed ON practice_event(player,observed_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS practice_target_recent ON practice_target(player,id)")

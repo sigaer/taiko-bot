@@ -66,7 +66,7 @@ def _growth_statement(query):
     # Business IDs survive explicit promotion. A ledger writer holds the run
     # lock, so continue after that run's high-water mark even when the global
     # PostgreSQL identity sequence is behind imported values.
-    for table in ('reward', 'practice_event', 'activity', 'purchase'):
+    for table in ('reward', 'practice_event', 'activity', 'purchase', 'makina_visit'):
         prefix = f'INSERT INTO {table}('
         if query.startswith(prefix):
             query = query.replace(prefix, prefix + 'id,', 1)
@@ -185,11 +185,15 @@ def save_cards(player, batch, receipts):
     return inserted
 
 
-def read_card(player, batch, action):
+def read_cards(player, pairs):
+    if not pairs:
+        return {}
+    batches, actions = zip(*pairs)
     with session('growth', readonly=True) as cur:
-        cur.execute('SELECT payload,checksum FROM growth.display_receipt '
-                    'WHERE player=%s AND batch=%s AND action=%s', (player, batch, action))
-        return cur.fetchone()
+        cur.execute('SELECT r.batch,r.action,r.payload,r.checksum FROM growth.display_receipt r '
+                    'JOIN unnest(%s::text[],%s::text[]) AS k(batch,action) USING(batch,action) '
+                    'WHERE r.player=%s', (list(batches), list(actions), player))
+        return {(batch, action): (payload, checksum) for batch, action, payload, checksum in cur}
 
 
 def write_proof(player, commit, payload):

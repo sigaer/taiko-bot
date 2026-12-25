@@ -7,7 +7,7 @@ from taiko_bot.portfolio.acceptance import digest
 
 from .db import transaction
 from .engine import fingerprint
-from .growth_ledger import KEY, TABLES
+from .growth_ledger import KEY, TABLES, R2_TABLES
 
 
 class Mismatch(ValueError):
@@ -233,6 +233,10 @@ def check_ledger(conn, hidden, source, stats, errors, probes, deliveries):
         cur.execute('SET TRANSACTION READ ONLY')
         cur.execute("SELECT status FROM growth.partition WHERE run_id=%s AND partition_key=%s", (source, KEY))
         require(cur.fetchone() == ('verified',), 'unverified_source')
+        cur.execute("SELECT original_bytes FROM growth.ledger_row WHERE run_id=%s AND partition_key=%s "
+                    "AND relation_name='manifest' AND ordinal=0", (source, KEY))
+        columns = json.loads(bytes(cur.fetchone()[0]))['columns']
+        tables = tuple(name for name in TABLES if name not in R2_TABLES or name in columns)
     with Ledger(hidden/'growth.sqlite3').snapshot() as tx:
         receipt = tx.execute('SELECT source_run::text,partition_key,rows,projected_hash FROM ledger_source').fetchone()
         require(receipt and receipt[:2] == (source, KEY), 'ledger_source')
@@ -244,10 +248,10 @@ def check_ledger(conn, hidden, source, stats, errors, probes, deliveries):
                 for row in reader:
                     yield row[:-1]
 
-        actual = fingerprint({name: table_rows(name) for name in TABLES})
+        actual = fingerprint({name: table_rows(name) for name in tables})
         require(actual == receipt[2:], 'ledger_projection')
         stats['verified_rows'] = actual[0]
-        stats['verified_tables'] = len(TABLES)
+        stats['verified_tables'] = len(tables)
         stats['rewards'] = tx.execute('SELECT count(*) FROM reward').fetchone()[0]
         stats['legacy_missions'] = tx.execute('SELECT count(*) FROM mission').fetchone()[0]
         if deliveries is not None:

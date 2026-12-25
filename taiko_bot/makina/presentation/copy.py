@@ -1,5 +1,5 @@
 """The single vocabulary for Makina text, feedback and button labels."""
-from taiko_bot.goal_levels import GOLD, LABELS as LEVELS
+from taiko_bot.goal_levels import GOLD as GOLD, LABELS as LEVELS  # noqa: F401 - public display vocabulary
 from ..reason_codes import NoticeCode, ReasonCode
 
 # The stored preference keeps its name; players see the same three words as on the goals.
@@ -16,7 +16,7 @@ PAGES = {'履历': 'legacy', '履历详情': 'legacy_detail', '履历成就': 'l
          '兑换': 'purchase_result', '确认兑换': 'purchase_result', '背包': 'inventory', '称号': 'titles',
          '装备': 'wear_result', '卸下称号': 'wear_result', '偏好': 'preferences', '方向': 'focus', '强度': 'intensity', '主页': 'home', '成长': 'growth', '羁绊': 'bond', '周计划': 'week', '状态': 'week',
          '历史练习': 'archived_practices', '本周练习记录': 'week_records',
-         '任务': 'practices', '委托': 'commissions',
+         '任务': 'practices', '委托': 'commissions', '聊聊': 'chat', '适用目标': 'suggestions', '共同经历': 'experiences',
          '结算': 'settle', '奖励': 'rewards', '历史': 'history'}
 FEEDBACK = {
     ReasonCode.NONE: '',
@@ -74,22 +74,24 @@ HELP = '''真希奈 · 一起练习
 发送「推荐歌曲」拿到一批目标，直接去游玩，不用另外接受。
 更新成绩后再发「推荐歌曲」，能看到每个目标是否已达成、完成了多少。
 发送「推荐歌曲 换一批」时结算这一批，并换上新的目标。
-发送「makina」打开主页，点图片下方的按钮查看练习、成长、成就、商店和回忆。
-也可以直接发送：
+发送「makina」打开主页，看看最近的变化和下一首建议。
+「makina 聊聊」和真希奈说说话，也可以加上「热身」「休息」或「回忆」。
+「makina 适用目标」看下一首怎么练　「makina 共同经历」回看最近的突破
+练完用「taikoupdate」或「更新hiroba」同步对应账号，再发「makina 结算」。
 「makina 任务」当前练习　「makina 周计划」本周成长与奖励次数
 「makina 奖励」本周收获　「makina 历史」成长记录
 「makina 成就」「makina 商店」「makina 背包」「makina 回忆」
 「makina 履历」太鼓成绩收藏与里程碑
 「makina 偏好」练习方向　「makina 强度」练习强度
-偏好修改后，下次发送「推荐歌曲 换一批」生效；当前目标和进度保留。
-每张谱面每周奖励一次，每周一 0 点重新计算；目标不会过期。
-目标分轻松、适当、挑战三档，越难奖励越多；超过金合格线还有加成，具体数值看「makina 周计划」。'''
+偏好在下次发送「推荐歌曲 换一批」时生效，当前目标和进度保留。
+每张谱面每周只占一次基础奖励机会。每周一 0 点重算，持续目标保留。
+轻松、适当、挑战三档各有普通达成和金合格奖励。升金只补差额，具体数值看「makina 周计划」。'''
 WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
 HOME_HINT = '点下方按钮，看看本周练习吧。'
-CONTINUOUS_NOTE = '每张谱面每周奖励一次。次数用完后，成绩、皇冠和成就仍会照常记录。'
-BONUS_NOTE = '每张谱面每周按最好的一次达成计算，先达成、后来再拿到金合格会补上差额。'
-GOLD_NOTE = '金合格要比目标更进一步，每个目标的金合格条件写在练习页。'
-WEEK_RULE = '每周一 0 点重新计算，没用完的次数不累积；隔周才更新的成绩，算在实际游玩的那一周。'
+CONTINUOUS_NOTE = '同一张谱面每周只占一次基础奖励机会。\n用完后仍可拿目标奖励和周加成，成绩和成就照常记录。'
+BONUS_NOTE = '同谱同周按最高一项计算，普通达成后升金只补差额。\n目标奖励每周有上限，周加成另计。'
+GOLD_NOTE = '每张谱的金合格条件看「makina 适用目标」或「makina 任务」。'
+WEEK_RULE = '每周一 0 点重新计算，没用完的次数不累积。\n迟到的成绩能核实游玩时间时，记入原来的那一周。'
 CONTINUOUS_HINT = '游玩并更新成绩后，进度会自动更新。'
 EMPTY_LISTS = {'practices': ('还没有持续练习', '发送「推荐歌曲」拿到一批目标后，会自动出现在这里。'),
                'archived_practices': ('还没有历史练习', '换下来的练习会收在这里。')}
@@ -184,8 +186,11 @@ def home_line(week):
 def notice_text(notice):
     if notice.code != NoticeCode.SETTLED:
         return '' if notice.code == NoticeCode.NONE else GENERIC_ERROR
-    return (f'这次新记下了 {notice.completed} 次游玩，成长已经更新。' if notice.completed else
-            '这次没有新的游玩记录。游玩并更新成绩后，再来看看吧。')
+    if notice.multiple_plays:
+        return f'这次核实了 {notice.completed} 条游玩记录。'
+    # A new record can arrive after all growth and rewards have been capped.
+    return (f'这次新记下了 {notice.completed} 次游玩。' if notice.completed else
+            '这次还没核实到新的游玩记录。')
 
 
 def unsupported_button(command):

@@ -15,6 +15,7 @@ from .runtime import run_id
 from .shards import _version
 
 # Dependency order. Never use source-controlled names to construct SQL.
+R2_TABLES = ('makina_goal_hint', 'makina_visit', 'makina_visit_event')
 TABLES = (
     'player', 'profile', 'cycle', 'mission', 'evidence_event', 'crown_milestone', 'reward',
     'activity', 'inventory_entitlement', 'practice_preferences', 'plan_generation',
@@ -24,6 +25,7 @@ TABLES = (
     'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action',
     'practice_delivery_sync', 'practice_target_exposure', 'practice_evidence_gap',
     'practice_first_grant', 'practice_pending_goal', 'practice_sync_cursor',
+    *R2_TABLES,
 )
 KEY = 'makina/ledger'
 
@@ -50,7 +52,10 @@ def _backup(path):
                 or db.execute('PRAGMA foreign_key_check').fetchone()):
             raise ValueError('inconsistent growth ledger')
         objects = db.execute("SELECT name FROM sqlite_master WHERE type IN ('view','table')")
-        if {name for name, in objects if not name.startswith('sqlite_')} != set(TABLES):
+        names = {name for name, in objects if not name.startswith('sqlite_')}
+        # Older v1 backups have no visit history. Do not fabricate any or
+        # change the table set (and therefore the hash) of a frozen source.
+        if names not in (set(TABLES), set(TABLES) - set(R2_TABLES)):
             raise ValueError('incomplete or unknown growth tables')
         mismatch = db.execute('''SELECT 1 FROM player p LEFT JOIN profile a USING(player)
                                  LEFT JOIN (SELECT player,sum(exp) exp,sum(sand) sand,sum(bond) bond
@@ -59,6 +64,8 @@ def _backup(path):
                                     OR a.sand<>coalesce(r.sand,0) OR a.bond<>coalesce(r.bond,0)
                                  LIMIT 1''').fetchone()
         for table in TABLES:
+            if table not in names:
+                continue
             columns[table] = []
             for _, name, kind, _, _, _, hidden in db.execute(f'PRAGMA table_xinfo("{table}")'):
                 if hidden or kind.upper() not in ('INTEGER', 'TEXT'):
@@ -113,6 +120,9 @@ def _verified(cur, source):
                 yield name, ordinal, checksum, raw
     if fingerprint({'ledger_row': rows()}) != expected:
         raise ValueError('growth partition changed after verification')
+    for table in R2_TABLES:
+        if table not in manifest['columns'] and not data[table]:
+            del data[table]
     return data, manifest
 
 
@@ -130,6 +140,8 @@ def _write(tx, source, data, manifest):
         cur.execute(f'SELECT * FROM growth.{table} LIMIT 1')
         if cur.fetchone():
             raise ValueError('cannot replace an existing growth ledger')
+        if table not in data:
+            continue
         if [c.name for c in cur.description] != [*manifest['columns'][table], 'run_id']:
             raise ValueError('growth ledger schema mismatch')
         execute_values(cur, f'INSERT INTO growth.{table} VALUES %s', data[table], page_size=128)
@@ -141,7 +153,7 @@ def _write(tx, source, data, manifest):
             for row in reader:
                 yield row[:-1]
 
-    actual = fingerprint({name: projected(name) for name in TABLES})
+    actual = fingerprint({name: projected(name) for name in data})
     if actual != expected:
         raise ValueError('growth projection did not round-trip')
     cur.execute("""SELECT 1 FROM growth.player p LEFT JOIN growth.profile a USING(player)

@@ -18,7 +18,14 @@ class UnsafeCopy(ValueError):
 def safe_name(value):
     if not isinstance(value, str):
         return ''
-    value = ' '.join(value.split())[:120]
+    value = re.sub(r'[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]', ' ', value)
+    # Names can appear in OneBot text and in QQ markdown. Drop entire
+    # mention/control sequences, including the private id, before truncation.
+    value = re.sub(r'\[CQ:[^\]]*(?:\]|$)|<@[^>]*(?:>|$)', ' ', value, flags=re.I)
+    value = ' '.join(value.split())
+    if len(value) > 120:
+        value = value[:119].rstrip() + '…'
+    value = value.replace('[CQ:', '［CQ：').replace('<@', '＜＠')
     return '' if FORBIDDEN.search(value) else value
 
 

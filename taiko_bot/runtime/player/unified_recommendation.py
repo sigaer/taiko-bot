@@ -19,7 +19,7 @@ from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
 from taiko_bot.portfolio.monitor import PublicationMonitor
 from taiko_bot.portfolio.presentation import (
-    named, parse_request, player_name, project_bot, project_held, render_image,
+    named, parse_request as parse_request, player_name, project_bot, project_held, render_image,
 )
 from taiko_bot.portfolio.publications import catch_up
 from taiko_bot.portfolio.service import interactive, query
@@ -263,11 +263,15 @@ async def _handle(operation, private, provider, matcher, event, monitor):
     if sheet is None:
         return await send_text('该玩家还没有可查看的当前推荐。')
 
+    from taiko_bot.makina.visits import platform_key
+    request_key = platform_key(event, actor, '推荐歌曲') if actor else ''
     context = None
     if batch_id:
         try:
             context = await asyncio.to_thread(_prepare_makina, actor, player, root, userdata, songs,
                                               batch_id, sheet.action_ids)
+            if context is not None:
+                context['request_key'] = request_key
             verify()
         except (ValueError, NativeReadError, sqlite3.Error, PublicationError):
             return await send_text('当前推荐的授权或成绩已变化，请重新查询。')
@@ -282,6 +286,18 @@ async def _handle(operation, private, provider, matcher, event, monitor):
             except Exception as error:
                 logger.warning('Makina will recover acknowledged recommendation sheet: {}', type(error).__name__)
 
-    receipt = acknowledge if batch_id else None
+    def acknowledge_held(*, timestamp):
+        from taiko_bot.makina.ledger import Ledger
+        from taiko_bot.makina.visits import held_sheet
+        try:
+            state = _makina_state(actor)
+            if state is not None and any(section.cards for section in sheet.sections):
+                held_sheet(Ledger(state / 'growth.sqlite3'), player, request_key,
+                           int(datetime.fromisoformat(timestamp).timestamp()), verify)
+        except Exception as error:
+            # A missing metric must not trigger a second recommendation.
+            logger.warning('Makina held view unavailable: {}', type(error).__name__)
+
+    receipt = acknowledge if batch_id else (acknowledge_held if actor and operation == 'query' else None)
     transport = entry.AuthorizedDelivery(matcher, entry.create_provider(), private)
     await _send_sheet(transport, event, image, receipt)

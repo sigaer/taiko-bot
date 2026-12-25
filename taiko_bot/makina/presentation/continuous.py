@@ -28,8 +28,13 @@ def budget_line(screen):
 def bonus_text(bonus):
     lines = [f'本周目标奖励 {bonus.earned}/{bonus.cap}，经验和星砂同额']
     lines += [f'{level}目标 · 达成 +{reached}　{copy.GOLD} +{gold}' for level, reached, gold in bonus.levels]
-    lines += ['本周加成 · ' + '　'.join(f'{e.name} +{e.amount}' + ('（已获得）' if e.done else f'（{e.condition}）')
-                                    for e in bonus.extras)]
+    lines.append('本周加成 · 经验和星砂同额')
+    for e in bonus.extras:
+        label = f'{e.name} +{e.amount}（' + ('已获得' if e.done else e.condition) + '）'
+        progress = ' · ' + e.progress if e.progress else ''
+        if e.hint and not e.done and e.hint != e.condition:
+            progress += ' · ' + e.hint
+        lines.append(label + progress)
     return '\n'.join((*lines, copy.BONUS_NOTE, copy.GOLD_NOTE))
 
 
@@ -86,6 +91,9 @@ def _chart_cards(screen):
 
 def render(screen):
     from .render import _week, render as original
+    if screen.companion:
+        from .companion import render as render_companion
+        return render_companion(screen)
     budget = budget_line(screen)
     page, notice = screen.page, copy.notice_text(screen.notice)
     caption = ''

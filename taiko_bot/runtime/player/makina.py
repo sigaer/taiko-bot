@@ -17,6 +17,7 @@ from taiko_bot.makina.ledger import PublicationConflict
 from taiko_bot.makina.native import NativeReader, NativeReadError
 from taiko_bot.makina.qq import ROUTE, parse
 from taiko_bot.makina.service import handle_text
+from taiko_bot.makina.visits import platform_key
 from taiko_bot.makina.diagnostics import error_diagnostics
 from taiko_bot.makina.reason_codes import ReasonCode
 from taiko_bot.makina.presentation import copy
@@ -122,7 +123,7 @@ def install(entry):
             reader = NativeReader(entry.create_provider(), userdata, center / 'songs',
                                   os.getenv('TAIKO_R21_STATE') or None, state)
             await handle_text(actor, text, reader, GrowthEngine(state / 'growth.sqlite3'), send, diagnose=diagnose,
-                              send_rendered=send_rendered)
+                              send_rendered=send_rendered, request_key=platform_key(event, actor, text))
         except DeliveryFailed:
             logger.warning('Makina reply had no delivery acknowledgement')
         except NativeReadError as error:

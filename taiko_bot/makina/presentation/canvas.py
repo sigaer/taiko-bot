@@ -87,6 +87,11 @@ class Canvas:
     def wrap(self, text, size, weight, width, max_lines=None):
         lines = []
         for paragraph in str(text).splitlines() or ['']:
+            # Most facts, controls and role lines already fit. Measure them
+            # once instead of shaping each growing prefix twice.
+            if self.measure(paragraph, size, weight) <= width:
+                lines.append(paragraph)
+                continue
             line = ''
             for token in _TOKEN.findall(paragraph):
                 if line and self.measure(line + token, size, weight) > width:
@@ -169,7 +174,7 @@ class Canvas:
     def image(self, x, y, w, h, source, crop=None, circle=False):
         self.ops.append(('image', x, y, w, h, source, crop, circle))
 
-    def render(self, height, background=GROUND):
+    def render(self, height, background=GROUND, *, compression=6):
         height = int(round(height))
         if height > MAX_HEIGHT:
             raise ValueError('Makina image exceeds its height budget')
@@ -214,6 +219,6 @@ class Canvas:
             picture = picture.resize((WIDTH, height), Image.LANCZOS)
         output = BytesIO()
         with phase('render.png_encode'):
-            picture.save(output, format='PNG')
+            picture.save(output, format='PNG', compress_level=compression)
         output.seek(0)
         return output
