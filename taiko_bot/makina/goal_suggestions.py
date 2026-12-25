@@ -240,8 +240,8 @@ def _valid(grant, items):
 
 def _nothing(conn, player):
     """A first recommendation may hold only basic practice, which has no line to aim for yet."""
-    held = conn.execute("SELECT 1 FROM practice_target WHERE player=? AND status IN ('offered','accepted') LIMIT 1",
-                        (player,)).fetchone()
+    held = conn.execute("SELECT 1 FROM practice_target WHERE player=? AND status IN ('offered','accepted') "
+                        "AND json_extract(spec,'$.category')='replay' LIMIT 1", (player,)).fetchone()
     return 'basic' if held else 'none'
 
 
