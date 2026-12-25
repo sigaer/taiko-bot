@@ -248,3 +248,29 @@ def test_router_and_matcher_agree(text, expected):
 
 def test_the_adapter_accepts_a_real_bot_account():
     assert Bot(SimpleNamespace(), "1", BotInfo(id="1", token="t", secret="s")).self_id == "1"
+
+
+def test_local_roster_uses_live_members_before_game_exclusions(store, monkeypatch):
+    from taiko_bot.runtime.community.center import roster
+
+    account = SimpleNamespace(self_id="app", adapter=SimpleNamespace(get_name=lambda: "QQ"))
+    monkeypatch.setattr(nonebot, "get_bots", lambda: {"app": account})
+
+    async def work():
+        await say(message("hello", person("a", "甲", "名片")))
+        group = absorb.group_of(GROUP)
+        group.protect["a"] = "甲"
+        group.enabled = False
+        group.members["old"] = ["过期", (absorb.today() - timedelta(days=30)).isoformat()]
+        assert not group.pool()
+        assert await roster.lookup("app", GROUP) == {"a": "名片"}
+        assert await roster.lookup("app", "other") == {}
+        with pytest.raises(ValueError):
+            await roster.lookup("other", GROUP)
+        group.leave("a")
+        assert await roster.lookup("app", GROUP) == {}
+        store[GROUP, "persistent"] = {"members": {"b": ["乙", absorb.today().isoformat()]}}
+        absorb._groups.clear()
+        assert await roster.lookup("app", GROUP) == {"b": "乙"}
+
+    run(work())

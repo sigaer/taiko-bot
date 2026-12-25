@@ -102,11 +102,14 @@ class Group:
         if self.members.pop(openid, None):
             self.dirty = True
 
-    def pool(self):
+    def active_members(self):
         oldest = (today() - timedelta(days=ACTIVE_DAYS)).isoformat()
         rows = [(openid, name, day) for openid, (name, day) in self.members.items()
-                if day > oldest and openid not in self.protect]
+                if day > oldest]
         return sorted(rows, key=lambda row: row[2], reverse=True)
+
+    def pool(self):
+        return [row for row in self.active_members() if row[0] not in self.protect]
 
     async def save(self):
         async with self.lock:

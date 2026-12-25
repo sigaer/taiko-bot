@@ -40,6 +40,9 @@ def create_app():
         driver.register_adapter(QQAdapter)
         if "TAIKO_DA2_MODE" in os.environ:
             observe(driver)
+            if os.getenv("TAIKO_DA2_MODE") == "production" and os.getenv("TAIKO_MESSAGE_MODE") == "live":
+                from .runtime.community.center.roster import install as install_roster
+                install_roster(driver)
             if os.getenv("TAIKO_BOT_PROXY") == "1":
                 from da2.bot_proxy import install
                 install(driver)
