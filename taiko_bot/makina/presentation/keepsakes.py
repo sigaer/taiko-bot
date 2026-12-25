@@ -80,7 +80,7 @@ SHARE_COPY = {'share_none': '现在没有等待确认的分享。先打开一张
               'share_expired': '这次预览超过 10 分钟，已经失效。想分享的话，再预览一次就好。',
               'share_changed': '这张卡的内容刚刚有了变化，先重新预览一次吧。',
               'share_missing': '没找到可以分享的内容，回去挑一张吧。',
-              'share_cancelled': '好，这次不分享。卡片还在你的纪念册里。'}
+              'share_cancelled': '好，这次不分享。它还好好地留在原处。'}
 # accent, tint, ink on the tint
 _LOOK = {'crown': (SAND, SAND_TINT, SAND_INK), 'near': (CORAL, CORAL_TINT, CORAL_INK), 'plain': (TEAL, MINT, TEAL)}
 _TONE = dict(perfect='crown', combo='crown', gold='crown', clear='crown', first='near', reunion='near', day='near',

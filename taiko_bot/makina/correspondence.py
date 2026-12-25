@@ -513,7 +513,12 @@ def subject(command, state):
     data = state.get('feature') or {}
     if command.page_name in KINDS:
         return f"{data['kind']}/{data['start']}" if data.get('start') else ''
-    return 'list'
+    # The visit statistics connect a letter with the songs it put on the list.
+    code = (data.get('outcome') or '').partition('/')[0]
+    new = [str(row['target']) for row in data.get('rows', ()) if row['target'] and row['added'] == data['now']]
+    if code in ('added', 'changed', 'arranged') and new:
+        return 'add/' + '/'.join(new)
+    return 'edit' if code in ('added', 'changed', 'removed', 'first', 'cleared', 'kept') else 'list'
 
 
 def project(data, state, catalog):

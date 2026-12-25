@@ -270,6 +270,7 @@ def attach(conn, grant, now, *, ideas_when_empty=True):
         observation = current.get(row['chart'])
         result.append(dict(
             number=row['number'], chart=row['chart'], role=row['role'], spec=spec, outcome=outcome,
+            target=row['target_id'], added=row['added_at'],
             passed=passed, scores=scores, best=_score(observation),
             start=_score(json.loads(row['baseline'])) if row['baseline'] else None,
             gap=_gap(spec, observation, passed) if spec and outcome != 'gold' else None,
