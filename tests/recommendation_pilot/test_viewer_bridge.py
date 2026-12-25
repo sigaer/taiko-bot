@@ -1,5 +1,6 @@
 """Independent bridge API tests: real ASGI, SQLite and native Publications; synthetic input only."""
 from collections import Counter
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
@@ -157,7 +158,39 @@ class ViewerBridgeTests(unittest.TestCase):
             self.assertNotIn('dimension', result['evidenceDetails'])
         self.assertEqual(tree_hash(self.root), before)
 
-    def test_six_card_frozen_pool_obeys_viewer_contract_and_hides_extra_details(self):
+    def test_acknowledged_sheet_survives_a_later_unsent_rotation_and_exposes_exactly_its_details(self):
+        from taiko_bot.portfolio.sheet_history import save
+        material = frozen_material()
+        limits = dict(pb=6, flag=6, specialist=2, crown=2)
+        chosen = {module: [a['actionId'] for a in material['candidatePool'] if a['module'] == module]
+                  [start:start + limits[module]][::-1] for start, module in zip((0, 6, 12, 14), limits)}
+        with sqlite3.connect(self.store.path) as db:
+            save(db, self.batch['batchId'], sum(chosen.values(), []), '2026-12-10T10:00:00Z')
+            # A failed delivery can leave a different display budget on the same batch.
+            state = json.loads(db.execute('SELECT state FROM batches').fetchone()[0])
+            state['displayLimits'] = dict(pb=2, flag=2, specialist=6, crown=6)
+            db.execute('UPDATE batches SET state=?', (json.dumps(state),))
+        original = BatchStore._transaction
+
+        @contextmanager
+        def read_receipt(store, *, read):
+            self.assertTrue(read)
+            with original(store, read=True) as db:
+                yield SimpleNamespace(postgres=True, execute=db.execute)
+
+        before = tree_hash(self.root)
+        with patch.object(BatchStore, '_transaction', read_receipt), patch('taiko_bot.portfolio.publication_state.head', return_value=None):
+            response = self.get()
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual({k: [card['actionId'] for card in cards]
+                              for k, cards in response.json()['modules'].items()}, chosen)
+            for action in chosen['pb'][4:] + chosen['flag'][4:]:
+                self.assertEqual(self.get(self.action_path(action)).json()['card']['actionId'], action)
+            hidden = next(a for a in material['candidatePool'] if a['module']=='pb' and a['actionId'] not in chosen['pb'])
+            self.assertEqual(self.get(self.action_path(hidden['actionId'])).status_code, 404)
+        self.assertEqual(tree_hash(self.root), before)
+
+    def test_legacy_selection_without_receipt_only_exposes_the_bot_default_sheet(self):
         material = frozen_material()
         shown = [a for group, module in enumerate(('pb', 'flag', 'specialist', 'crown'))
                  for a in [a for a in material['candidatePool'] if a['module'] == module][group * 6:group * 6 + 6]]

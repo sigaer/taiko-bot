@@ -121,7 +121,7 @@ class PreferenceSelectionTests(unittest.TestCase):
                 for projected in (project_bot(batch), project_held(batch, {})):
                     self.assertEqual({s.module: len(s.cards) for s in projected.sections}, limits)
                 self.assertEqual({s.module: len(s.cards) for s in project_viewer(batch).sections},
-                                 {module: min(4, limit) for module, limit in limits.items()})
+                                 limits)
 
     def test_intensity_changes_stages_without_rewriting_actions(self):
         original = pool()

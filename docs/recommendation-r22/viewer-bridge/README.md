@@ -20,7 +20,7 @@
 
 两份示例全部由合成输入生成，不含真实玩家成绩、标识、指纹或私人说明。JSON Schema 为 Draft 2020-12；`schemaVersion` 为整数 `1`。顶层及卡片字段关闭额外属性。
 
-Snapshot 包含 `batchId`、`sourcePublicationId`、`sourceSequence`、`fingerprint`、`generatedAt`、`catalogRevision`、`cohortRevision` 与 `modules`。`modules.pb/flag/specialist/crown` 按固定模块顺序组织，每模块最多四项，完整批次共 16 项；顺序与 Bot 当前展示一致。候选不足、下架或已撤销时保留实际缺额，不补位、不构造目标。`generatedAt` 是冻结批次生成时间，不是 HTTP 请求时间。revision 与 fingerprint 沿用冻结存储和 Bot 的 decoded-current SHA-256 语义。
+Snapshot 包含 `batchId`、`sourcePublicationId`、`sourceSequence`、`fingerprint`、`generatedAt`、`catalogRevision`、`cohortRevision` 与 `modules`。`modules.pb/flag/specialist/crown` 按固定模块顺序组织，各模块的数量和顺序以 Bot 实际送达的推荐为准。四个模块始终存在，允许空列表。候选不足、下架或已撤销时保留实际缺额，不补位、不构造目标。`generatedAt` 是冻结批次生成时间，不是 HTTP 请求时间。revision 与 fingerprint 沿用冻结存储和 Bot 的 decoded-current SHA-256 语义。
 
 卡片直接复用 `project_viewer()`，仅将字段名序列化为 camelCase，保留完整标题、目标、分差、可选挑战、训练阶段和展示文本。不返回 `candidatePool`、`activeActions`、玩家原始成绩、其他玩家数据、轮换内部状态或内部路径。详情的 `card` 与当前折叠卡一致，其余为 `reason`、`confidence`、`summary`、`evidenceDetails`、`lifecycle`、`weakDimensions`，均复用 `viewer_detail.project_detail()` 白名单。原始 EvidenceBundle 永不返回。
 
@@ -40,7 +40,7 @@ Viewer 后端持有的是仅可读推荐的服务权限，其最终用户认证�
 2. `PublicationStore(read_only=True)` 只打开已有目录和只读锁。在原生共享租约内读取、校验 manifest identity、提交记录及当前对象 SHA-256，使用与 Bot 相同的 `ScoreReadView.decoded()` 和 `digest()`。
 3. 由服务端创建请求内 `ViewerReadGrant`，绑定服务认证回调、目标 identity、当前 Publication ID/sequence、decoded-current fingerprint 与原生读租约。不能由 HTTP 参数提交 grant、Publication 或成绩。读取前后均验证身份、租约、Publication、fingerprint 及服务 Token。
 4. 使用 `BatchStore.current_display()` 读取最新批次，严格核对 Publication ID、sequence 和 fingerprint。已存在批次但三者任一不一致，返回明确 409，不搜索旧批次充当当前。不创建推荐批次，不补算 Publication。
-5. 详情通过 `BatchStore.viewer_detail(grant=...)` 复验 grant，再与原 Bot `detail(provider, prepared)` 共用 `_visible_detail()` 与白名单投影。只接受当前批次、当前 displayIds、仍上架且未撤销的动作；候选池中其他动作、旧批次、换出动作均拒绝。不存在直接读原始 EvidenceBundle 的 HTTP 通道。
+5. 详情通过 `BatchStore.viewer_detail(grant=...)` 复验 grant，再与原 Bot `detail(provider, prepared)` 共用 `_visible_detail()` 与白名单投影。只接受当前可见推荐中仍上架且未撤销的动作；候选池中其他动作、旧批次、换出动作均拒绝。不存在直接读原始 EvidenceBundle 的 HTTP 通道。
 
 读租约覆盖整个响应材料准备阶段，阻止中途原生 Publication 切换；原生校验失败时不返回部分数据。BatchStore 使用 SQLite 只读事务，读取当前展示作为一次一致快照；其后其他 Bot 请求可能正常换批，因此 Viewer 展开遇到 404 时应重新读取 current。旧版批次缺少 displayIds 时，沿用已有 current_display 的内存投影，不写回状态。所有读取均不调用 `deliver()`。
 

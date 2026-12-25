@@ -26,7 +26,7 @@ def schemas():
         sourcePublicationId={'type': 'string', 'pattern': '^[a-f0-9]{32}$'},
         sourceSequence={'type': 'integer', 'minimum': 0}, fingerprint={'type': 'string', 'pattern': '^[a-f0-9]{64}$'},
         generatedAt={'type': 'string', 'format': 'date-time'}, catalogRevision=string, cohortRevision=string,
-        modules=obj({m: dict(type='array', maxItems=4, items={'allOf': [card, {'properties': {'module': {'const': m}}}]})
+        modules=obj({m: dict(type='array', items={'allOf': [card, {'properties': {'module': {'const': m}}}]})
                      for m in ('pb', 'flag', 'specialist', 'crown')}))))
     scalar = {'type': ['number', 'string', 'boolean']}
     by_module = dict(pb=('scoreCeiling', 'referenceRollIPS', 'stableSource'),

@@ -1,4 +1,14 @@
-# 0.44.2 候选：Viewer 四类、每类最多四首
+# Viewer 组合推荐与 Bot 送达回执
+
+从 Bot 0.49.1 和 Viewer 1.29.5 起，网页保留刷分、徽章、专项与探索、皇冠四个分类。每类显示的曲目和顺序取自 Bot 最近确认送达的推荐，通过上架状态、成绩来源和撤销检查后展示。成绩偏好可以显示 6、6、2、2，均衡仍为 4、4、4、4。候选不足时保留实际数量。
+
+读取回执时按送达的动作计算数量。同批次换一批但未成功送达时，后续选曲预算不会裁切已送达的曲目。未保存送达回执的旧批次沿用 Bot 的展示规则。列表和详情共用同一可见范围。接口继续检查四个分类、动作唯一性、模块归属及字段白名单。
+
+发布时先更新 Viewer，再更新 Bot。旧版 Viewer 会拒绝单个分类超过四项的响应。
+
+## 历史记录
+
+### 0.44.2 的四首上限
 
 核对 Viewer 的 `recommendation-portfolio-snapshot-v1.schema.json` 与 `decodeSnapshot`
 发现：四个分区 `pb/flag/specialist/crown` 都是必填项，每区 `maxItems: 4`；允许少于
@@ -21,7 +31,7 @@ Bot 的偏好展示、送达记录和练习进度不变。Viewer 仓库、Schema
 这是每区最多四首的上限契约，不是各方向均保证补满 16 首。空分区仍显式保留，数据不足
 不补造目标；隐藏的第五、六首仍不能通过 Viewer 的当前可见动作校验读取详情。
 
-## 验证
+### 验证
 
 - `qa-8e44404794fe`：Viewer 投影、15 种偏好组合、超大 Bot 数量预算、空分区、偏好设置
   与 R3 运行态共 21 项通过，外部访问违规 0。
@@ -42,7 +52,7 @@ node --experimental-transform-types scripts/makina/verify_viewer_contract.mjs \
 所有验证输入均为合成数据，没有读写真实成绩、推荐批次或业务配置。
 0.44.2 已于北京时间 2026-12-11 16:24 上线，见 [上线验收](releases/0.44.2-makina-preferences-specialist-viewer.md)。
 
-## 安装包
+### 安装包
 
 - `qa-0e1f9ad3668d`：离线安装 `/opt/taiko-bot/releases/0.44.2`，`pip check` 通过。
 - Wheel：`/var/tmp/taiko-viewer-contract/wheelhouse/taiko_bot-0.44.2-py3-none-any.whl`，

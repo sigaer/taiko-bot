@@ -37,6 +37,11 @@ def receipt(db, *, growth=False):
     return dict(row) if row else None
 
 
+def delivered_limits(actions):
+    """A later rotation can change the budget on the very same batch."""
+    return dict(Counter(action['module'] for action in actions))
+
+
 def held(db):
     delivery = receipt(db)
     if delivery is None:
@@ -50,10 +55,8 @@ def held(db):
         actions[action['actionId']] = action
     if any(key not in actions for key in ids):
         raise ValueError('acknowledged sheet has missing candidates')
-    # The receipt is the authority for the actual sheet size. Later rotations
-    # on the same batch may have entirely different saved preferences.
-    counts = Counter(actions[key]['module'] for key in ids)
-    return dict(batchId=delivery['batch'], displayActions=[actions[key] for key in ids], displayLimits=dict(counts))
+    ordered = [actions[key] for key in ids]
+    return dict(batchId=delivery['batch'], displayActions=ordered, displayLimits=delivered_limits(ordered))
 
 
 def last(db):

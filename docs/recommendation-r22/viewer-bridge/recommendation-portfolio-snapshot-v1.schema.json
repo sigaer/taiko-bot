@@ -56,7 +56,6 @@
       "properties": {
         "pb": {
           "type": "array",
-          "maxItems": 4,
           "items": {
             "allOf": [
               {
@@ -169,7 +168,6 @@
         },
         "flag": {
           "type": "array",
-          "maxItems": 4,
           "items": {
             "allOf": [
               {
@@ -282,7 +280,6 @@
         },
         "specialist": {
           "type": "array",
-          "maxItems": 4,
           "items": {
             "allOf": [
               {
@@ -395,7 +392,6 @@
         },
         "crown": {
           "type": "array",
-          "maxItems": 4,
           "items": {
             "allOf": [
               {

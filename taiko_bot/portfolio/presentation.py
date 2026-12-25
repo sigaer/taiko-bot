@@ -233,16 +233,19 @@ class ViewerSheet(Sheet):
 
 
 def _sections(batch, make_card):
+    limits = batch.get('displayLimits') or {}
     groups = {module: [] for module in QUOTAS}
     for action in batch['displayActions']:
-        groups[action['module']].append(make_card(action))
+        module = action['module']
+        if len(groups[module]) < limits.get(module, DISPLAY_LIMIT):
+            groups[module].append(make_card(action))
     return tuple(Section(module, tuple(cards)) for module, cards in groups.items())
 
 
 def project_bot(batch):
     """Project precisely the goals selected for this delivery in their frozen module order."""
     limits = batch.get('displayLimits') or {}
-    return BotSheet(tuple(BotSection(s.module, s.cards[:limits.get(s.module, DISPLAY_LIMIT)],
+    return BotSheet(tuple(BotSection(s.module, s.cards,
                                     limit=limits.get(s.module, DISPLAY_LIMIT)) for s in _sections(batch, _bot_card)))
 
 
@@ -308,9 +311,8 @@ def project_settlement(rows, *, paid=()):
 
 
 def project_viewer(batch):
-    """Viewer v1 always caps each of its four modules at four original goals."""
-    sections = tuple(Section(section.module, section.cards[:DISPLAY_LIMIT])
-                     for section in _sections(batch, viewer_card))
+    """Use the same visible actions and order as the Bot sheet."""
+    sections = _sections(batch, viewer_card)
     return ViewerSheet(sections, batch['batchId'],
                        *(batch.get(key) for key in ('sourcePublicationId', 'sourceSequence', 'fingerprint',
                                                     'generatedAt', 'catalogRevision', 'cohortRevision')))

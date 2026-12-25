@@ -327,7 +327,7 @@ class BatchStore:
         with self._transaction(read=True) as db:
             if not store_queries.ready(db, 'batches'):
                 return None
-            from .sheet_history import receipt
+            from .sheet_history import delivered_limits, receipt
             delivery = receipt(db) if grant and getattr(db, 'postgres', False) else None
             row = _by_id(db, delivery['batch']) if delivery else _latest(db)
             if row is None:
@@ -344,7 +344,7 @@ class BatchStore:
             material = json.loads(row['material'])
             pool = material['candidatePool']
             state = json.loads(row['state'])
-            if 'displayIds' not in state:
+            if not delivery and 'displayIds' not in state:
                 self._choose_display(pool, state)
             by_id = {a['actionId']: a for a in pool}
             ids = json.loads(delivery['actions']) if delivery else state['displayIds']
@@ -370,7 +370,7 @@ class BatchStore:
                                  modelVersions=material['modelVersions'])
             if 'displayPolicy' in material:
                 extra['displayPolicy'] = material['displayPolicy']
-            extra['displayLimits'] = state.get('displayLimits', {})
+            extra['displayLimits'] = delivered_limits(actions) if delivery else state.get('displayLimits', {})
             return dict(**extra, batchId=row['id'], sourcePublicationId=snapshot_id,
                         sourceSequence=row['sequence'] if sequence is None else sequence,
                         fingerprint=fingerprint, generatedAt=material['generatedAt'],
