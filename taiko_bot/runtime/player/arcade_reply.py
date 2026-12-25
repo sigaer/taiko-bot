@@ -46,6 +46,7 @@ class CityShopQueryResult:
     shops: tuple[CityShopEntry, ...]
     pagination_broken: bool
     fallback_epoch: int = 0
+    area_name: str = ""
 
 
 def _build_shop_info_bits(shop: CityShopEntry) -> list[str]:
@@ -62,7 +63,7 @@ def _build_shop_info_bits(shop: CityShopEntry) -> list[str]:
 
 
 def _city_shop_header(result: CityShopQueryResult, title: str = "") -> list[str]:
-    lines = [title or f"{result.city.name}哪有鼓"]
+    lines = [title or f"{result.area_name or result.city.name}哪有鼓"]
     if result.fallback_epoch:
         date = time.strftime("%Y-%m-%d", time.localtime(result.fallback_epoch))
         lines.append(f"地图暂时无法刷新，以下为 {date} 的缓存，店铺信息可能有变。")
@@ -133,7 +134,7 @@ def _shop_lines(index: int, shop: CityShopEntry, *, budget: int = 0) -> list[str
 def format_taiko_city_shop_reply(
     result: CityShopQueryResult, *, keyword: str = "", page: int = 1
 ) -> str:
-    city = result.city.name
+    city = result.area_name or result.city.name
     if not result.shops:
         return f"{city} 暂时没有查到太鼓店铺信息。"
 
@@ -158,7 +159,7 @@ def format_taiko_city_shop_reply(
     if page < pages:
         hints.append(f"下一页发「{command} {page + 1}」")
     if not keyword and pages > 1:
-        hints.append("可在指令后加空格和区名或店名筛选")
+        hints.append("可在指令后加店名筛选" if result.area_name else "也可直接发「区县名哪有鼓」")
     footer = "\n" + "，".join(hints) if hints else ""
 
     def render(budget: int = 0) -> str:

@@ -16,6 +16,7 @@ import httpx
 
 from .arcade_session import open_map_session
 
+from ..arcade_area import UnknownPlace, city_alias_candidates, find_district, normalize_city_query, resolve_city
 from ..arcade_reply import (
     CityEntry,
     CityShopEntry,
@@ -44,19 +45,6 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) "
     "Gecko/20100101 Firefox/150.0"
 )
-CITY_SUFFIXES = (
-    "特别行政区",
-    "自治州",
-    "自治县",
-    "自治旗",
-    "地区",
-    "郊县",
-    "城区",
-    "盟",
-    "市",
-    "县",
-)
-
 _CITY_QUERY_CACHE: Dict[str, tuple[float, "CityShopQueryResult"]] = {}
 _TAK_MAP_SNAPSHOT_CACHE: Optional[
     tuple[int, tuple[dict[str, Any], ...], str]
@@ -115,27 +103,6 @@ def _resolve_coordinates(
     return _split_lnglat_text(temp_lnglat)
 
 
-def _normalize_city_query(value: str) -> str:
-    return re.sub(r"[\s·•．.·()（）]+", "", str(value or "").strip())
-
-
-def _city_alias_candidates(name: str) -> set[str]:
-    text = _normalize_city_query(name)
-    aliases = {text}
-    working = text
-    for suffix in CITY_SUFFIXES:
-        if working.endswith(suffix):
-            working = working[: -len(suffix)]
-            if working:
-                aliases.add(working)
-    if "自治" in text:
-        prefix = text.split("自治", 1)[0]
-        prefix = re.sub(r"(?:[\u4e00-\u9fa5]{1,4}族)+$", "", prefix)
-        if prefix:
-            aliases.add(prefix)
-    return {alias for alias in aliases if alias}
-
-
 @catalog_cache(maxsize=1)
 def _load_city_entries() -> tuple[CityEntry, ...]:
     from taiko_bot.public_catalog_cache import load_public_json
@@ -164,7 +131,7 @@ def _load_city_entries() -> tuple[CityEntry, ...]:
 def _build_city_alias_index() -> dict[str, tuple[CityEntry, ...]]:
     alias_index: dict[str, list[CityEntry]] = {}
     for entry in _load_city_entries():
-        for alias in _city_alias_candidates(entry.name):
+        for alias in city_alias_candidates(entry.name):
             alias_index.setdefault(alias, []).append(entry)
     return {key: tuple(value) for key, value in alias_index.items()}
 
@@ -173,8 +140,8 @@ def _build_city_alias_index() -> dict[str, tuple[CityEntry, ...]]:
 def _build_address_city_matchers() -> tuple[tuple[str, CityEntry], ...]:
     matchers: list[tuple[str, CityEntry]] = []
     for entry in _load_city_entries():
-        tokens = set(_city_alias_candidates(entry.name))
-        tokens.add(_normalize_city_query(entry.name))
+        tokens = set(city_alias_candidates(entry.name))
+        tokens.add(normalize_city_query(entry.name))
         for token in tokens:
             if token:
                 matchers.append((token, entry))
@@ -183,41 +150,7 @@ def _build_address_city_matchers() -> tuple[tuple[str, CityEntry], ...]:
 
 
 def resolve_city_entry(query: str) -> CityEntry:
-    normalized = _normalize_city_query(query)
-    if not normalized:
-        raise ValueError("城市名不能为空，请直接发送“鞍山哪有鼓”这类指令。")
-
-    alias_index = _build_city_alias_index()
-    exact_matches = alias_index.get(normalized)
-    if exact_matches:
-        if len(exact_matches) == 1:
-            return exact_matches[0]
-        names = "、".join(entry.name for entry in exact_matches)
-        raise ValueError(f"“{query}”可能指：{names}，请说得更完整一些。")
-
-    partial_matches: list[CityEntry] = []
-    for entry in _load_city_entries():
-        entry_name = _normalize_city_query(entry.name)
-        if normalized in entry_name or entry_name in normalized:
-            partial_matches.append(entry)
-    unique_partial = {entry.city_code: entry for entry in partial_matches}
-    if len(unique_partial) == 1:
-        return next(iter(unique_partial.values()))
-    if len(unique_partial) > 1:
-        names = "、".join(entry.name for entry in unique_partial.values())
-        raise ValueError(f"“{query}”可能指：{names}，请说得更完整一些。")
-
-    suggestions: list[str] = []
-    for entry in _load_city_entries():
-        entry_name = _normalize_city_query(entry.name)
-        if not normalized:
-            continue
-        if entry_name.startswith(normalized[:1]) or normalized[:1] in entry_name:
-            suggestions.append(entry.name)
-        if len(suggestions) >= 4:
-            break
-    suggestion_text = f" 你可以试试：{'、'.join(suggestions)}。" if suggestions else ""
-    raise ValueError(f"没识别出“{query}”是哪个地级市。{suggestion_text}".strip())
+    return resolve_city(query, _build_city_alias_index(), _load_city_entries())
 
 
 def _load_bemanicn_credentials() -> tuple[str, str]:
@@ -406,13 +339,13 @@ async def _get_tak_map_snapshot(
 
 
 def _city_match_tokens(city: CityEntry) -> tuple[str, ...]:
-    tokens = set(_city_alias_candidates(city.name))
-    tokens.add(_normalize_city_query(city.name))
+    tokens = set(city_alias_candidates(city.name))
+    tokens.add(normalize_city_query(city.name))
     return tuple(sorted((token for token in tokens if token), key=len, reverse=True))
 
 
 def _resolve_city_from_text(text: str, matchers=None) -> Optional[CityEntry]:
-    haystack = _normalize_city_query(text)
+    haystack = normalize_city_query(text)
     if not haystack:
         return None
 
@@ -458,7 +391,7 @@ def _tak_map_row_matches_city(row: dict[str, Any], city: CityEntry, matchers=Non
     )
     if resolved is not None:
         return resolved.city_code == city.city_code
-    haystack = _normalize_city_query(
+    haystack = normalize_city_query(
         " ".join(
             part
             for part in (
@@ -847,13 +780,17 @@ def _cached_city_fallback(
     return None
 
 
-async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResult:
-    async with httpx.AsyncClient(
+def _map_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
         headers={"User-Agent": USER_AGENT},
         follow_redirects=True,
         timeout=HTTP_TIMEOUT_SECONDS,
         http2=True,
-    ) as client:
+    )
+
+
+async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResult:
+    async with _map_client() as client:
         await open_map_session(client, *_load_bemanicn_credentials())
         _fetched_at_epoch, taklist, _latest = await _get_tak_map_snapshot(client)
         count, unique_rows = _city_rows(taklist, city)
@@ -894,8 +831,32 @@ async def _fetch_remote_city_query_result(city: CityEntry) -> CityShopQueryResul
         return result
 
 
+async def _district_rows() -> tuple[dict, ...]:
+    snapshot = _TAK_MAP_SNAPSHOT_CACHE or _load_tak_map_snapshot_disk()
+    if snapshot and _is_disk_cache_fresh(snapshot[0]):
+        return snapshot[1]
+    try:
+        async with _map_client() as client:
+            await open_map_session(client, *_load_bemanicn_credentials())
+            return (await _get_tak_map_snapshot(client))[1]
+    except (httpx.HTTPError, RuntimeError, ValueError):
+        if snapshot:
+            return snapshot[1]
+        raise RuntimeError("鼓众地图暂时不可用，请稍后再试。") from None
+
+
 async def query_taiko_shops_by_city(city_name: str) -> CityShopQueryResult:
-    city = resolve_city_entry(city_name)
+    try:
+        city = resolve_city_entry(city_name)
+    except UnknownPlace:
+        district = find_district(city_name, await _district_rows(), _build_city_alias_index())
+        if district is None:
+            raise
+        return district.select(await _query_city(district.city))
+    return await _query_city(city)
+
+
+async def _query_city(city: CityEntry) -> CityShopQueryResult:
     cache_key = city.city_code
     now_monotonic = time.monotonic()
     cached = _CITY_QUERY_CACHE.get(cache_key)

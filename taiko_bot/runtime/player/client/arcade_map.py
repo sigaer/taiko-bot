@@ -10,6 +10,7 @@ from typing import Any, Dict, Optional
 from taiko_bot.settings import get_settings
 from taiko_bot.viewer_client import fetch_arcade_snapshot
 
+from ..arcade_area import UnknownPlace, city_alias_candidates, find_district, resolve_city
 from ..arcade_reply import (
     CityEntry,
     CityShopEntry,
@@ -29,46 +30,12 @@ MAP_CITY_CACHE_TTL_SECONDS = 300
 MAP_DISK_CACHE_TTL_SECONDS = 72 * 3600
 MAP_DISK_CACHE_SCHEMA_VERSION = 3
 TAK_MAP_CACHE_SCHEMA_VERSION = 1
-CITY_SUFFIXES = (
-    "特别行政区",
-    "自治州",
-    "自治县",
-    "自治旗",
-    "地区",
-    "郊县",
-    "城区",
-    "盟",
-    "市",
-    "县",
-)
-
 _CITY_QUERY_CACHE: Dict[str, tuple[float, "CityShopQueryResult"]] = {}
 _LAST_SYNC_STATE: Optional[tuple[float, Dict[str, Any]]] = None
 
 
 def _collapse_text(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "").strip())
-
-
-def _normalize_city_query(value: str) -> str:
-    return re.sub(r"[\s·•．.·()（）]+", "", str(value or "").strip())
-
-
-def _city_alias_candidates(name: str) -> set[str]:
-    text = _normalize_city_query(name)
-    aliases = {text}
-    working = text
-    for suffix in CITY_SUFFIXES:
-        if working.endswith(suffix):
-            working = working[: -len(suffix)]
-            if working:
-                aliases.add(working)
-    if "自治" in text:
-        prefix = text.split("自治", 1)[0]
-        prefix = re.sub(r"(?:[\u4e00-\u9fa5]{1,4}族)+$", "", prefix)
-        if prefix:
-            aliases.add(prefix)
-    return {alias for alias in aliases if alias}
 
 
 @lru_cache(maxsize=1)
@@ -99,45 +66,13 @@ def _load_city_entries() -> tuple[CityEntry, ...]:
 def _build_city_alias_index() -> dict[str, tuple[CityEntry, ...]]:
     alias_index: dict[str, list[CityEntry]] = {}
     for entry in _load_city_entries():
-        for alias in _city_alias_candidates(entry.name):
+        for alias in city_alias_candidates(entry.name):
             alias_index.setdefault(alias, []).append(entry)
     return {key: tuple(value) for key, value in alias_index.items()}
 
 
 def resolve_city_entry(query: str) -> CityEntry:
-    normalized = _normalize_city_query(query)
-    if not normalized:
-        raise ValueError("城市名不能为空，请直接发送“鞍山哪有鼓”这类指令。")
-
-    alias_index = _build_city_alias_index()
-    exact_matches = alias_index.get(normalized)
-    if exact_matches:
-        if len(exact_matches) == 1:
-            return exact_matches[0]
-        names = "、".join(entry.name for entry in exact_matches)
-        raise ValueError(f"“{query}”可能指：{names}，请说得更完整一些。")
-
-    partial_matches: list[CityEntry] = []
-    for entry in _load_city_entries():
-        entry_name = _normalize_city_query(entry.name)
-        if normalized in entry_name or entry_name in normalized:
-            partial_matches.append(entry)
-    unique_partial = {entry.city_code: entry for entry in partial_matches}
-    if len(unique_partial) == 1:
-        return next(iter(unique_partial.values()))
-    if len(unique_partial) > 1:
-        names = "、".join(entry.name for entry in unique_partial.values())
-        raise ValueError(f"“{query}”可能指：{names}，请说得更完整一些。")
-
-    suggestions: list[str] = []
-    for entry in _load_city_entries():
-        entry_name = _normalize_city_query(entry.name)
-        if entry_name.startswith(normalized[:1]) or normalized[:1] in entry_name:
-            suggestions.append(entry.name)
-        if len(suggestions) >= 4:
-            break
-    suggestion_text = f" 你可以试试：{'、'.join(suggestions)}。" if suggestions else ""
-    raise ValueError(f"没识别出“{query}”是哪个地级市。{suggestion_text}".strip())
+    return resolve_city(query, _build_city_alias_index(), _load_city_entries())
 
 
 def _city_disk_cache_path(city_code: str) -> Path:
@@ -339,8 +274,36 @@ def sync_taiko_arcade_snapshot(
     return dict(summary)
 
 
+def _district_rows() -> list[dict]:
+    def read():
+        try:
+            return json.loads(TAK_MAP_CACHE_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    snapshot = read()
+    if not _is_disk_cache_fresh(int(snapshot.get("fetched_at_epoch") or 0)):
+        try:
+            sync_taiko_arcade_snapshot()
+            snapshot = read()
+        except Exception:
+            if not snapshot:
+                raise RuntimeError("同步本机地图缓存失败，请稍后再试。") from None
+    return snapshot.get("taklist") or []
+
+
 async def query_taiko_shops_by_city(city_name: str) -> CityShopQueryResult:
-    city = resolve_city_entry(city_name)
+    try:
+        city = resolve_city_entry(city_name)
+    except UnknownPlace:
+        district = find_district(city_name, _district_rows(), _build_city_alias_index())
+        if district is None:
+            raise
+        return district.select(await _query_city(district.city))
+    return await _query_city(city)
+
+
+async def _query_city(city: CityEntry) -> CityShopQueryResult:
     cache_key = city.city_code
     now_monotonic = time.monotonic()
     cached = _CITY_QUERY_CACHE.get(cache_key)
