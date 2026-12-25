@@ -240,9 +240,9 @@ def _valid(grant, items):
 
 def _nothing(conn, player):
     """A first recommendation may hold only basic practice, which has no line to aim for yet."""
-    held = conn.execute("SELECT 1 FROM practice_target WHERE player=? AND status IN ('offered','accepted') "
-                        "AND json_extract(spec,'$.category')='replay' LIMIT 1", (player,)).fetchone()
-    return 'basic' if held else 'none'
+    held = conn.execute("SELECT spec FROM practice_target WHERE player=? AND status IN ('offered','accepted') "
+                        'ORDER BY id DESC LIMIT 12', (player,)).fetchall()
+    return 'basic' if any(json.loads(row[0]).get('kind') == 'explore' for row in held) else 'none'
 
 
 def select(conn, grant, now, bonus, *, warmup=False, single=False, prior=None, catalog=None):
