@@ -47,6 +47,8 @@ async def walk(directory):
     with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
         world = Room(root)
         await world.two_gold()
+        world.now = shelf.THEMES[0].start + 34*3600
+        await world.reply('makina')
         savings(world, 420)
         for number, command in enumerate((*STEPS, None, *RICH), 1):
             if command is None:
