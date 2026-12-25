@@ -196,7 +196,9 @@ def attach(conn, grant, state, command, now):
         data = dict(suggestion=check_name(player_name(grant.current))[0])
         events = ['nickname/offer'] if profile['bond_level'] >= bond_catalog.NICKNAME_LEVEL else []
     # The receipt is written after delivery, so an undelivered page leaves its hint in place.
-    state['visit_trace'] = dict(events=tuple(events), basis={})
+    # Only what this reply says for the first time needs a claim before sending.
+    told = visits.seen(conn, player, events)
+    state['visit_trace'] = dict(events=tuple(key for key in events if key not in told), basis={})
     return dict(data, name=command.page_name, number=command.number)
 
 

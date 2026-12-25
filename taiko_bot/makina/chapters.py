@@ -36,13 +36,14 @@ SEASON_NEWS, YEAR_NEWS = 14 * 86400, 7 * 86400
 # --- calendar ---------------------------------------------------------------------------------------------------
 
 def season_at(stamp):
-    """0 is the prologue: every week before the shared calendar begins."""
+    """0 is the prologue: the twelve weeks before the shared calendar begins, and anything earlier."""
     return 0 if stamp < SEASON_ANCHOR else (stamp - SEASON_ANCHOR) // SEASON + 1
 
 
 def season_bounds(number):
     if number == 0:
-        return 0, SEASON_ANCHOR
+        # As long as any chapter, so that reading it stays bounded for a player with years of history.
+        return SEASON_ANCHOR - SEASON, SEASON_ANCHOR
     start = SEASON_ANCHOR + (number - 1) * SEASON
     return start, start + SEASON
 
