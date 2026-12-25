@@ -269,6 +269,27 @@ def _away(conn, player, now):
         (player, week_start(before) + WEEK)).fetchone() is None
 
 
+# Fixed memories with a page of their own. Each page is enclosed once, in the first ordinary letter after it.
+KEEPSAKE_PAGES = {'gold': 'letter/first_gold', 'fc': 'letter/full_combo', 'long': 'letter/long_goal',
+                  'met100': 'letter/hundred_days'}
+
+
+def _keepsake_page(conn, player, end):
+    dated = []
+    for row in conn.execute('SELECT kind,occurred_at,item_id FROM growth_memory WHERE player=? AND kind IN ('
+                            + ','.join('?' * len(KEEPSAKE_PAGES)) + ')', (player, *KEEPSAKE_PAGES)):
+        day = row['item_id'][4:] if row['item_id'].startswith('day/') else None
+        at = row['occurred_at'] or (int(day) if day else None)
+        # Without a date it could belong to any week, and an old one is no longer news.
+        if at is not None and end - 8 * WEEK <= at < end:
+            dated.append((at, KEEPSAKE_PAGES[row['kind']]))
+    for _, story in sorted(dated):
+        if not conn.execute("SELECT 1 FROM makina_review WHERE player=? AND kind='week' AND payload LIKE ? LIMIT 1",
+                            (player, f'%"{story}"%')).fetchone():
+            return story
+    return ''
+
+
 def _enclosure(conn, player, counts, start, end, now, *, first, latest):
     """At most one of her own pages, and only where its title is true. '' for an ordinary week."""
     if first:
@@ -277,7 +298,7 @@ def _enclosure(conn, player, counts, start, end, now, *, first, latest):
     if latest and start <= new_year < end:
         return 'letter/new_year'
     if counts['charts'] or counts['unsure']:
-        return ''
+        return _keepsake_page(conn, player, end)
     recent = {json.loads(row[0]).get('story') for row in conn.execute(
         "SELECT payload FROM makina_review WHERE player=? AND kind='week' ORDER BY start_at DESC LIMIT 8", (player,))}
     if latest and 'letter/return' not in recent and _away(conn, player, now):

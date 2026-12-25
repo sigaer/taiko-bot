@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -274,6 +275,38 @@ class LetterTests(Correspondence):
         w.now += 6 * WEEK
         await w.reply('makina')
         self.assertIn('门没锁', (await w.reply('makina 回信')).text)
+
+    async def test_a_first_gold_and_its_page_arrive_once_after_the_first_letter(self):
+        w = self.room()
+        w.practice(2, high_score=945000)
+        self.passive()
+        stories = []
+        for index in range(4):
+            self.next_week()
+            letter = await w.reply('makina 回信')
+            stories.append(json.loads(self.reviews()[-1][2])['story'])
+            if stories[-1] == 'letter/first_gold':
+                self.assertIn('第一枚金色', letter.text)
+            w.practice(10, high_score=898900 + index)
+            self.passive()
+        self.assertEqual(stories, ['letter/first_week', 'letter/new_year', 'letter/first_gold', ''])
+
+    async def test_keepsake_pages_need_a_date_and_wait_at_most_eight_weeks(self):
+        temp = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
+        self.addCleanup(temp.cleanup)
+        db, end = sqlite3.connect(os.path.join(temp.name, 'pages.sqlite3')), 1000 * WEEK
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+        db.execute('CREATE TABLE growth_memory(player,kind,occurred_at,chart,item_id)')
+        db.execute('CREATE TABLE makina_review(player,kind,payload)')
+        db.executemany('INSERT INTO growth_memory VALUES(?,?,?,?,?)', [
+            ('p', 'fc', None, '', ''), ('p', 'long', end - 8 * WEEK - 1, '', ''),
+            ('p', 'met100', None, '', f'day/{end - 60}'), ('other', 'gold', end - 60, '', '')])
+        page = lambda at: correspondence._keepsake_page(db, 'p', at)
+        self.assertEqual(page(end), 'letter/hundred_days')
+        self.assertEqual(page(end - WEEK), 'letter/long_goal')
+        db.execute('INSERT INTO makina_review VALUES(?,?,?)', ('p', 'week', '{"story":"letter/hundred_days"}'))
+        self.assertEqual(page(end), '')
 
     async def test_new_year_page_and_facts_by_scene(self):
         w = self.room()
