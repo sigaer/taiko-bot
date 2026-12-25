@@ -7,6 +7,8 @@ from .reward_policy import RewardPolicy
 from .ledger import credit, encode, publication
 from .reward_weeks import WEEK
 
+BOND_ENTRY, REPAIR_WEEKS = 'weekly-bond/1', 12
+
 
 def ensure_week(conn, grant, week, now, rules, policy):
     player = grant.player_id
@@ -157,7 +159,7 @@ def _award_bond(conn, player, cycle, rules, credited, now):
         return
     reason, reference = '按已获名额的可信行为类别补记羁绊', dict(week=week)
     if rule:
-        credited = dict(version=rule['version'], normalization_version='weekly-bond/1')
+        credited = dict(version=rule['version'], normalization_version=BOND_ENTRY)
         reason = '按本周的不同谱面和练习方向记入羁绊'
         reference.update(charts=facts.charts, credited=len(facts.credited), directions=len(facts.directions),
                          long=facts.long)
@@ -202,7 +204,14 @@ def award_weeks(conn, grant, now, rules, *, changed=(), since=None):
     # A late PB, crown or thirteenth chart adds no slot, but it can complete a closed week's bond.
     touched = conn.execute('SELECT DISTINCT reward_week FROM practice_event WHERE player=? AND observed_at=? '
                            'AND reward_week IS NOT NULL', (player, now)).fetchall()
-    for week in sorted({row[0] for row in touched} - settled):
+    # An earlier release running for a while closes weeks by the older rule only. Those weeks have plays
+    # but no entry of the newer rule, which pays at least one point for any play.
+    missed = conn.execute(
+        'SELECT DISTINCT r.week FROM reward r JOIN cycle c ON c.player=r.player AND c.week=r.week '
+        "WHERE r.player=? AND r.week>=? AND r.kind='PracticeReward' AND c.grace_end<=? AND NOT EXISTS("
+        'SELECT 1 FROM reward b WHERE b.player=r.player AND b.week=r.week AND b.normalization_version=?)',
+        (player, now - REPAIR_WEEKS * WEEK, now, BOND_ENTRY)).fetchall()
+    for week in sorted({row[0] for row in (*touched, *missed)} - settled):
         cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
         rules_then = json.loads(cycle['rules']) if cycle and now >= cycle['grace_end'] else {}
         if rules_then.get('weekly_bond'):
