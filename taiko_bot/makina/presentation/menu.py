@@ -1,6 +1,6 @@
 """The full directory of Makina commands, one line each."""
 from . import parts
-from .canvas import BODY, INK, INNER, MARGIN, RULE, TEAL, WIDTH
+from .canvas import BODY, INK, INNER, MARGIN, RULE, TEAL
 from .models import Card, Panel, RenderedReply
 
 GROUPS = (
@@ -30,7 +30,7 @@ def render(screen):
 
 def draw(c, screen):
     y = parts.header(c, '更多', LEAD) + 8
-    left, right = MARGIN + 36, WIDTH - MARGIN - 36
+    left = MARGIN + 36
     for title, rows in screen.feature:
         mark, top = len(c.ops), y + 20
         y = top + 26
@@ -39,7 +39,7 @@ def draw(c, screen):
             if index:
                 c.rect(left, y, INNER - 72, 2, RULE)
             c.text(left, y, name, 31, INK, 'bold', line=68)
-            c.text(right, y, text, 28, BODY, anchor='r', line=68)
+            c.text(left + 200, y, text, 28, BODY, line=68)
             y += 68
         y += 16
         parts.card(c, mark, top, y, 30)
