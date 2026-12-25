@@ -237,8 +237,11 @@ class PreferenceExperienceTests(unittest.TestCase):
         with world.fx.reader.grant(world.fx.actor) as grant:
             sync_sheet_delivery(world.fx.reader, world.fx.actor, world.fx.player, world.engine, world.now)
             reply = _prepare(world.engine, grant, parse('makina'), world.now).reply
+            settings = _prepare(world.engine, grant, parse('makina 偏好'), world.now).reply
         self.assertIn(('练习偏好', 'makina 偏好'), reply.controls)
-        self.assertIn(('练习强度', 'makina 强度'), reply.controls)
+        # Home has one entry for both settings; the settings page offers each of them.
+        self.assertIn('makina 强度', str(settings.controls))
+        self.assertIn('makina 方向', str(settings.controls))
         self.assertLessEqual(len(reply.controls), 10)
         # Persist a real partial advance before changing either preference.
         world.now += 60

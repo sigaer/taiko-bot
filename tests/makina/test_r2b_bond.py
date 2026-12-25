@@ -75,7 +75,7 @@ class Rule(unittest.TestCase):
         self.assertEqual([s.name for s in bond_catalog.STAGES], [name for _, name in simulate_bond.STAGES])
         with self.assertRaises(ValueError):
             bond_catalog.scheduled((dict(RULE, starts='2027-01-05'),))
-        self.assertEqual({p.id for p in bond_catalog.PAGES}, set(story_book.STORIES))
+        self.assertEqual({p.id for p in bond_catalog.PAGES}, {id for id in story_book.STORIES if not id.startswith('letter/')})
         self.assertEqual([p.number for p in bond_catalog.PAGES], list(range(1, 17)))
         self.assertEqual(len({g.item for g in bond_catalog.GIFTS}), 14)
 
@@ -328,7 +328,7 @@ class Pages(Case):
     def test_new_player_can_open_every_page(self):
         self.world(empty=True)
         self.assertIn('初次见面', self.send('makina 羁绊').text)
-        self.assertIn('第一声鼓', self.send('makina 故事 1').text)
+        self.assertIn('桌上的两根鼓棒', self.send('makina 故事 1').text)
         self.assertIn('羁绊 2 级后就能翻开', self.send('makina 故事 2').text)
         self.assertIn('没有找到这一篇', self.send('makina 故事 99').text)
         self.assertIn('可以翻开 1/16', self.send('makina 故事').text)
@@ -370,7 +370,7 @@ class Pages(Case):
         self.assertEqual(self.hints(), {})
         self.assertIn('可以翻开', self.send('makina 故事').text)
         self.send('makina 故事 1')
-        self.assertIn('第一声鼓 · 已读', self.send('makina 故事').text)
+        self.assertIn('桌上的两根鼓棒 · 已读', self.send('makina 故事').text)
 
     def sample(self, slug, text):
         captured, original = [], Canvas.render

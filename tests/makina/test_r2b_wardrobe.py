@@ -301,6 +301,7 @@ class Pages(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
         self.addCleanup(temp.cleanup)
         self.world = Room(temp.name)
+        self.world.now = shelf.THEMES[0].start + 34*3600
         self.reply('makina')
         self.font = available_font('/unused')
 
