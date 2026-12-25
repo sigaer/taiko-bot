@@ -1,4 +1,6 @@
 """The sole Makina engine: continuous goals and independent weekly rewards."""
+from contextlib import nullcontext
+
 from taiko_bot.runtime.request_timing import measured
 from . import collection, companion, features, growth_sync, memories, visits, wardrobe
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
@@ -83,7 +85,14 @@ class GrowthEngine:
             raise ValueError('未知养成操作')
         if type(now) is not int or not 1 <= page_size <= 100 or page < 1:
             raise ValueError('无效的时间或页码')
-        validate()
+        # Evidence reads inside this action share its closing fence. No page, None
+        # aside, and no write leaves without a complete check of the live grant.
+        with grant.fenced() if hasattr(grant, 'fenced') else nullcontext():
+            return self._execute(grant, verb, mission_id, now, validate, preference, page, page_size, page_name,
+                                 request_key, command)
+
+    def _execute(self, grant, verb, mission_id, now, validate, preference, page, page_size, page_name, request_key,
+                 command):
         week, player = week_start(now), grant.player_id
         # Static collection views can browse committed state while new score
         # evidence is pending. The first visit in a new week creates its budget.
@@ -104,6 +113,8 @@ class GrowthEngine:
                     return result
                 if current['version'] != growth_sync.version(grant) or current['retry_scope']:
                     plan = select_inputs(conn, grant)
+        # Nothing was changed or shown so far. Do not start to write for a grant that is already stale.
+        validate()
         prepared = prepare_evidence(grant, plan) if plan else None
 
         with self.ledger.transaction() as conn:

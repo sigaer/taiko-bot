@@ -6,28 +6,37 @@ reuse IDs in independent rehearsal runs without sharing balances or receipts.
 """
 from contextlib import contextmanager
 from decimal import Decimal
+from functools import lru_cache
 import json
 import re
 
 from psycopg2.extras import register_default_jsonb
 
 from .db import transaction
-from .runtime import dedicated, run_id, session
+from .runtime import dedicated, reading, run_id, session
+
+
+_NUMERIC = 1700  # pg_type.oid. Sums of integers arrive as Decimal, nothing else does.
 
 
 class Row(tuple):
     """Business callers use both positional unpacking and dict(row)."""
 
-    def __new__(cls, fields, values):
+    def __new__(cls, fields, values, places=None):
         row = super().__new__(cls, values)
         row.fields = fields
+        row.places = places or _places(fields)
         return row
 
     def keys(self):
         return self.fields
 
     def __getitem__(self, key):
-        return super().__getitem__(self.fields.index(key) if isinstance(key, str) else key)
+        return super().__getitem__(self.places[key] if isinstance(key, str) else key)
+
+
+def _places(fields):
+    return {name: i for i, name in reversed(tuple(enumerate(fields)))}  # The first of two equal names.
 
 
 class Result:
@@ -43,9 +52,12 @@ class Result:
             columns = [(i, c.name) for i, c in enumerate(cursor.description)
                        if c.name not in ('run_id', 'scope_key', 'rowid')]
             fields = tuple(name for _, name in columns)
+            places = _places(fields)
+            keep = [i for i, _ in columns]
+            exact = any(cursor.description[i].type_code == _NUMERIC for i in keep)
             # Nested reads must not invalidate an outer iteration.
-            self.rows = (Row(fields, tuple(int(r[i]) if isinstance(r[i], Decimal) else r[i]
-                                           for i, _ in columns)) for r in cursor.fetchall())
+            self.rows = (Row(fields, [int(r[i]) if exact and isinstance(r[i], Decimal) else r[i] for i in keep], places)
+                         for r in cursor.fetchall())
 
     def fetchone(self):
         return next(self.rows, None)
@@ -87,6 +99,21 @@ def _growth_statement(query):
     return query
 
 
+@lru_cache(maxsize=512)
+def _compiled(domain, query, named):
+    """The PostgreSQL text of a static SQL template. Parameters are never part of it."""
+    if domain == 'growth':
+        query = _growth_statement(query)
+    query = _NAMED.sub(r'%(\1)s', query) if named else query.replace('?', '%s')
+    if domain in ('score', 'portfolio'):
+        relations = _BATCH_TABLE if domain == 'portfolio' else _EVIDENCE_TABLE
+        query = relations.sub(r'\1 ' + domain + r'.live_\2', query)
+        return query.replace("ON CONFLICT(", "ON CONFLICT(run_id,scope_key,"), False
+    query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,")
+    generated = query.startswith(('INSERT INTO practice_event(', 'INSERT INTO purchase('))
+    return query + ' RETURNING id' if generated else query, generated
+
+
 class BusinessTransaction:
     postgres = True
 
@@ -97,22 +124,7 @@ class BusinessTransaction:
             register_default_jsonb(cursor, loads=lambda value: value)
 
     def execute(self, query, params=()):
-        # Only the service's static SQL templates are compiled, never parameters.
-        if self.domain == 'growth':
-            query = _growth_statement(query)
-        if isinstance(params, dict):
-            query = _NAMED.sub(r'%(\1)s', query)
-        else:
-            query = query.replace('?', '%s')
-        if self.domain in ('score', 'portfolio'):
-            relations = _BATCH_TABLE if self.domain == 'portfolio' else _EVIDENCE_TABLE
-            query = relations.sub(r'\1 ' + self.domain + r'.live_\2', query)
-            query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,scope_key,")
-        else:
-            query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,")
-        generated = query.startswith(('INSERT INTO practice_event(', 'INSERT INTO purchase('))
-        if generated:
-            query += ' RETURNING id'
+        query, generated = _compiled(self.domain, query, isinstance(params, dict))
         self.cursor.execute(query, params)
         return Result(self.cursor, generated=generated)
 
@@ -128,6 +140,11 @@ def _lock(cursor, namespace, identity=''):
 
 @contextmanager
 def ledger(*, readonly=False, writer=None):
+    if readonly and writer is None:
+        # Immutable cards belong to the same snapshot as the goals that name them.
+        with reading('growth') as cur:
+            yield BusinessTransaction(cur, 'growth')
+        return
     with (writer or session)('growth', readonly=readonly) as cur:
         if not readonly:
             # Assignment of target IDs shares a sequence with archived missions.

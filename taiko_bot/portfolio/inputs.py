@@ -1,4 +1,5 @@
 """Private, read-only recommendation inputs and current CN shelf."""
+from contextlib import nullcontext
 from functools import lru_cache
 from hashlib import sha256
 import json
@@ -52,6 +53,22 @@ def stamp(path):
         return compute.stamp(path)
     info = path.stat()
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def catalog_reads():
+    """One connection and one snapshot for the public catalog reads of a block."""
+    from da2 import catalog, runtime
+    return runtime.reading('catalog') if catalog.run_id() else nullcontext()
+
+
+def stamps(paths, revision=None):
+    """The stamps of one release. PostgreSQL answers all in a single read, or none when the release is known."""
+    from da2 import catalog
+    if revision is not None and catalog.run_id():
+        return catalog.release_stamps(paths, revision)
+    if paths and all(catalog.enabled(path) for path in paths):
+        return catalog.stamps(paths)
+    return tuple(stamp(path) for path in paths)
 
 
 @lru_cache(maxsize=2)

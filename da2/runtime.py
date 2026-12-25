@@ -1,6 +1,7 @@
 """Explicit PostgreSQL composition for the isolated business application."""
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 from uuid import UUID
 
@@ -53,10 +54,38 @@ def ensure_partition(cur, domain, key):
     _partition(cur, domain, run_id(), key)
 
 
+# Read-only snapshots open in this task, by domain. Never a writer, never kept past its own with block.
+_reads = ContextVar("da2_reads", default={})
+
+
+@contextmanager
+def reading(domain):
+    """Answer the related reads inside this block from one read-only snapshot and one connection."""
+    with session(domain, readonly=True) as cur:
+        token = _reads.set({**_reads.get(), domain: cur})
+        try:
+            yield cur
+        finally:
+            _reads.reset(token)
+
+
+@contextmanager
+def current():
+    """An authorization fence must see what is committed now, even if a caller holds an older snapshot."""
+    token = _reads.set({})
+    try:
+        yield
+    finally:
+        _reads.reset(token)
+
+
 @contextmanager
 def session(domain, *, readonly=False):
     from .db import laboratory, transaction
 
+    if readonly and (shared := _reads.get().get(domain)) is not None:
+        yield shared
+        return
     run = run_id()
     if not run:
         raise RuntimeError("missing PostgreSQL business run")

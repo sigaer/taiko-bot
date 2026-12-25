@@ -59,7 +59,7 @@ class BatchStore:
                 yield player
 
     def cursor(self):
-        if not self.exists():
+        if self._absent():
             return None
         with self._transaction(read=True) as db:
             if not store_queries.ready(db, 'batches'):
@@ -70,12 +70,16 @@ class BatchStore:
 
     def pending_publication(self):
         """Latest observed version not yet selected by a foreground request."""
-        if self.exists():
+        if not self._absent():
             with self._transaction(read=True) as db:
                 checkpoint = publication_state.head(db)
                 if checkpoint:
                     return checkpoint['sequence'], checkpoint['snapshot']
         return None
+
+    def _absent(self):
+        # PostgreSQL always has the schema, and an unknown player simply has no rows. Only a file can be missing.
+        return os.getenv('TAIKO_DA2_RUN_ID') is None and not self.exists()
 
     def exists(self):
         if os.getenv('TAIKO_DA2_RUN_ID') is not None:
@@ -322,7 +326,7 @@ class BatchStore:
 
     def _current_display_batch(self, snapshot_id, fingerprint, eligible, *, sequence=None, evidence_action=None, grant=None):
         """Read just the current, still-offered display actions without recording a delivery."""
-        if not self.exists():
+        if self._absent():
             return None
         with self._transaction(read=True) as db:
             if not store_queries.ready(db, 'batches'):
@@ -384,7 +388,7 @@ class BatchStore:
         if not isinstance(grant, NativeGrant):
             raise PermissionError("missing native Makina grant")
         grant.verify(self.player_id)
-        if not self.makina_root or not self.exists():
+        if not self.makina_root or self._absent():
             return ()
         with self._transaction(read=True) as db:
             if not store_queries.ready(db, 'batches'):
@@ -435,7 +439,7 @@ class BatchStore:
 
         if not isinstance(grant, NativeGrant):
             raise PermissionError("missing native Makina grant")
-        grant.verify(self.player_id)
+        grant.verify_read(self.player_id)
         unique = {digest(action): action for action in actions}
         statuses = dict.fromkeys(unique, 'missing')
         if not unique:
@@ -465,7 +469,7 @@ class BatchStore:
             for (key, action, revoked), original in zip(selected, cards, strict=True):
                 if original == action:
                     statuses[key] = 'revoked' if revoked else 'available'
-        grant.verify(self.player_id)
+        grant.verify_read(self.player_id)
         return statuses
 
     def current_display(self, snapshot_id, fingerprint, eligible, *, sequence=None, grant=None):
@@ -478,14 +482,14 @@ class BatchStore:
     def held_receipt(self, *, growth=True):
         """The last confirmed whole Bot sheet, including its immutable growth context."""
         from .sheet_history import receipt
-        if self.exists():
+        if not self._absent():
             with self._transaction(read=True) as db:
                 return receipt(db, growth=growth)
         return None
 
     def held_sheet(self):
         from .sheet_history import held
-        if self.exists():
+        if not self._absent():
             with self._transaction(read=True) as db:
                 return held(db)
         return None
@@ -498,7 +502,7 @@ class BatchStore:
 
     def growth_deliveries(self, after=0):
         """Only immutable, acknowledged full sheets can authorize practice creation."""
-        if not self.exists():
+        if self._absent():
             return []
         with self._transaction(read=True) as db:
             if not store_queries.ready(db, 'bot_sheet_delivery'):
@@ -509,7 +513,7 @@ class BatchStore:
 
     def legacy_delivery_time(self, action):
         """Historical exposure proof; assignment alone is never delivery."""
-        if not self.exists():
+        if self._absent():
             return None
         with self._transaction(read=True) as db:
             row = db.execute(f"SELECT {store_queries.timestamp(db)} FROM events WHERE batch=? AND action=? "
@@ -547,7 +551,7 @@ class BatchStore:
     def settlement(self, current, publication, eligible, *, verify):
         """Read the last successfully sent sheet; never rotate or record delivery."""
         verify()
-        if not self.exists():
+        if self._absent():
             return []
         from .sheet_history import summarize
         with self._transaction(read=True) as db:
@@ -594,7 +598,7 @@ class BatchStore:
         raise KeyError('unknown visible batch action')
 
     def events(self, batch_id=None):
-        if not self.exists():
+        if self._absent():
             return []
         with self._transaction(read=True) as db:
             if batch_id is None:
