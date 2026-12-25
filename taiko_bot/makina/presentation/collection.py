@@ -8,6 +8,7 @@ BAG = ('查看收藏', 'makina 背包')
 TITLES = ('查看称号', 'makina 称号')
 ACHIEVEMENTS = ('查看成就', 'makina 成就')
 MEMORIES = ('查看回忆', 'makina 回忆')
+PERSONAL = ('个人回忆', 'makina 个人回忆')
 THEMES = ('探索', '成绩', '专项', '皇冠', '长期陪伴')
 
 
@@ -210,7 +211,7 @@ def memory_page(screen):
     if not panels:
         panels.append(Panel('成长纪念册', '第一页，留给我们的初次练习', copy.MEMORIES_EMPTY))
     buttons = [(m.name, f'makina 回忆详情 {m.number}') for m in rows]
-    return picture('成长回忆', f'已收录 {len(memories)} 段　·　{label}', panels, buttons + nav + [('查看本周练习', 'makina 任务'), HOME],
+    return picture('成长回忆', f'已收录 {len(memories)} 段　·　{label}', panels, buttons + nav + [PERSONAL, ('查看本周练习', 'makina 任务'), HOME],
                    timeline=bool(rows))
 
 
