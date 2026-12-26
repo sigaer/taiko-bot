@@ -1,12 +1,11 @@
 """Letters, the monthly review and the next-session list: display values, transcript and pictures."""
 from dataclasses import dataclass
 from datetime import datetime
-import re
 
 from taiko_bot import goal_levels
 from ..release_calendar import ANCHOR, STARTS
 from ..reward_weeks import SHANGHAI
-from . import collection, copy, parts
+from . import collection, copy, letter_lines, parts
 from .canvas import (BODY, CARD, CORAL, CORAL_INK, CORAL_TINT, INK, INNER, MARGIN, MINT, MUTED, NEUTRAL, RULE, SAND_INK,
                      SAND_TINT, TEAL, TEAL_SOFT, TRACK, WIDTH)
 from .keepsakes import KeepsakeCard
@@ -507,29 +506,10 @@ def render(screen):
 
 PAPER, LINED = '#FFFDF7', '#EFE9DA'
 STEP = 58
-_CLOSING = tuple('，。、！？：；）》」…')
-_OPENING = tuple('「《（')
-_TAIL = re.compile(r'(?:[\x21-\x7e]+|.)\s*$')
-
-
-def _wrap(c, text, size, weight, width):
-    """No line starts with closing punctuation, and none is left with a lone unit such as 分."""
-    lines = c.wrap(text, size, weight, width)
-    for index in range(1, len(lines)):
-        if lines[index - 1][-1:] in _OPENING:
-            lines[index - 1], lines[index] = lines[index - 1][:-1], lines[index - 1][-1] + lines[index]
-        while (lines[index][:1] in _CLOSING or index == len(lines) - 1 and len(lines[index].strip()) < 3) and lines[index]:
-            token = _TAIL.search(lines[index - 1])
-            if not token or not token.start():
-                break
-            space = ' ' if lines[index - 1].endswith(' ') or token[0].isascii() and lines[index][0] == '分' else ''
-            lines[index] = token[0].strip() + space + lines[index]
-            lines[index - 1] = lines[index - 1][:token.start()].rstrip()
-    return lines
 
 
 def _para(c, x, y, text, size, color, weight='medium', width=INNER, line=42):
-    lines = _wrap(c, text, size, weight, width)
+    lines = letter_lines.wrap(c, text, size, weight, width)
     for index, value in enumerate(lines):
         c.text(x, y + index * line, value, size, color, weight, line=line)
     return len(lines) * line
@@ -556,9 +536,9 @@ def _chart(c, x, y, text, width, size=31, line=48):
 
 def _written(c, y, text, size=33, color=INK, weight='medium'):
     """Handwriting sits on the ruled lines of the paper."""
-    for line in _wrap(c, text, size, weight, ROOM):
+    for line, actual in letter_lines.written_lines(c, text, size, weight, ROOM):
         c.rect(X, y + STEP - 4, ROOM, 2, LINED)
-        c.text(X, y, line, size, color, weight, line=STEP - 6)
+        c.text(X, y, line, actual, color, weight, line=STEP - 6)
         y += STEP
     return y
 

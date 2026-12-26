@@ -81,3 +81,19 @@ class MobileFeedback(unittest.TestCase):
         left, value = '这张谱的个人最佳提高了 ', '71,500 分。'
         width = c.measure(left + '71,500', 28)
         self.assertEqual(c.wrap(left + value, 28, 'medium', width), [left.rstrip(), value])
+
+    def test_weekly_letter_keeps_course_and_stars_with_the_title(self):
+        from taiko_bot.makina.presentation.correspondence import ROOM
+        from taiko_bot.makina.presentation.letter_lines import written_lines
+        c = Canvas(Fonts(self.font))
+        for name in ('逆风纸飞机', '星空的另一端也有夏天', '一段很长的歌名' * 7, 'M' * 29, 'mini' * 20):
+            for course in ('简单谱', '鬼谱', '里谱'):
+                meta = f'（{course} · 10★）。'
+                heading = f'最想记住的，是1月25日的《{name}》' + meta
+                result = '个人最佳从 832,000 到 832,500 分，多了 500 分。'
+                rows = list(written_lines(c, heading + result, 33, 'medium', ROOM))
+                self.assertTrue(all(c.measure(s, n) <= ROOM and n >= 31 for s, n in rows), rows)
+                self.assertTrue(any(meta in s for s, _ in rows), rows)
+                self.assertEqual(''.join(s for s, _ in rows), heading + result)
+                if name == '逆风纸飞机' and course == '鬼谱':
+                    self.assertEqual([s for s, _ in rows], [heading, result])
