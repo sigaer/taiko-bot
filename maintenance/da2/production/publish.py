@@ -1,4 +1,5 @@
 """Publish verified installed PG services. Never open the old global edge marker."""
+from email.parser import BytesHeaderParser
 import json
 from hashlib import sha256
 import os
@@ -53,6 +54,21 @@ def verify(base, names, digest):
            'find "$@" -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum', 'verify', *names]
     if sp.check_output(cmd, cwd=base).decode().split()[0] != digest:
         raise RuntimeError('Unverified artifact')
+
+
+def verify_runtime():
+    verify(ROOT, ['./node', './guard.mjs', './launch.py'], RELEASE['runtime'])
+
+
+def verify_bot():
+    bot = PACKAGE / 'bot'
+    verify(bot, ['.'], BOT_HASH)
+    info = bot / f'taiko_bot-{BOT_VERSION}.dist-info'
+    if list(bot.glob('taiko_bot-*.dist-info')) != [info]:
+        raise RuntimeError('Bot distribution version disagrees with release manifest')
+    with (info / 'METADATA').open('rb') as stream:
+        if BytesHeaderParser().parse(stream).get_all('Version') != [BOT_VERSION]:
+            raise RuntimeError('Bot metadata version disagrees with release manifest')
 
 
 def public_api_ready():
@@ -436,6 +452,15 @@ def bot_units():
             run('systemctl','start','taiko-da2-internal.target')
 
 
+def install_read_services(cold):
+    # Keep live_edge.run's isolated PATH, forwarding only the cold-start flag.
+    # Its 20 s limit is shorter than a single title refresh (up to 29 s).
+    env = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'TAIKO_DA2_COLD': '1' if cold else '0'}
+    sp.run(['bash', str(HERE / 'install-public.sh'), str(PACKAGE / 'bot')],
+           check=True, env=env, timeout=120)
+    sp.run(['bash', str(HERE / 'loopback/install.sh')], check=True, env=env, timeout=20)
+
+
 def main():
     if Path('/run/taiko-da2-edge.open').exists() or not all(
         Path('/etc/taiko-da2', name).is_file() for name in ('accepted-run.env','internal.env','maintenance')):
@@ -449,9 +474,9 @@ def main():
         run('systemctl','start','taiko-da2-internal.target')
         for name in ('pg.service','@bot','@viewer','@worker','@sync','@timer','read.socket','compute.socket'):
             run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
-    verify(ROOT, ['./node','./guard.mjs','./launch.py'], RELEASE['runtime'])
+    verify_runtime()
     if sys.argv[1:] == ['bot', BOT_VERSION]:
-        verify(PACKAGE / 'bot', ['.'], BOT_HASH)
+        verify_bot()
         prepare_plot_fonts(HERE / 'plot-fonts')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):
@@ -471,8 +496,7 @@ def main():
                 time.sleep(.5)
         else:
             raise RuntimeError('message transport did not start')
-        run('bash',str(HERE/'install-public.sh'),str(PACKAGE/'bot'))
-        run('bash',str(HERE/'loopback/install.sh'))
+        install_read_services(cold)
         message_edge()
         login_edge()
         for task in ('catalog','practice','storage-maintenance','tmp-cleanup'):

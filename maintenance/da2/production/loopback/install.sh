@@ -20,4 +20,6 @@ install -d "$unit@.service.d"
 echo "$mount" > "$unit@.service.d/worker.conf"
 systemctl daemon-reload
 systemctl enable --now taiko-da2-loopback@{worker,sync}.socket
-if ((changed)); then systemctl try-restart taiko-da2-loopback@{worker,sync}.service; fi
+if ((changed)) || [[ ${TAIKO_DA2_COLD:-0} == 1 ]]; then
+  systemctl try-restart taiko-da2-loopback@{worker,sync}.service
+fi

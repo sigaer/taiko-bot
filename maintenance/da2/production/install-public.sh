@@ -17,16 +17,18 @@ for unit in taiko-da2-titles.service taiko-da2-public.service taiko-da2-public-s
 done
 systemctl daemon-reload
 systemctl enable --now taiko-da2-public-score.socket taiko-da2-titles.socket
-if ((titles_changed)); then systemctl try-restart taiko-da2-titles.service; fi
+if ((titles_changed)) || [[ ${TAIKO_DA2_COLD:-0} == 1 ]]; then
+  systemctl try-restart taiko-da2-titles.service
+fi
 systemctl enable taiko-da2-public.service
-if ((public_changed)); then
+if ((public_changed)) || [[ ${TAIKO_DA2_COLD:-0} == 1 ]]; then
   systemctl restart taiko-da2-public.service
 else
   systemctl start taiko-da2-public.service
 fi
 for attempt in {1..45}; do
-  if curl -fs --noproxy '*' http://127.0.0.1:9999/api/titles |python3 -c 'import sys,json;data=json.load(sys.stdin);assert len(data["titles"])==data["total"]>0' 2>/dev/null; then
-    curl -fsS --noproxy '*' http://127.0.0.1:9999/api/song_data |python3 -c 'import sys,json;data=json.load(sys.stdin);assert data and all("aliases" in row for row in data)'
+  if curl -fs --noproxy '*' --connect-timeout 1 --max-time 35 http://127.0.0.1:9999/api/titles |python3 -c 'import sys,json;data=json.load(sys.stdin);assert len(data["titles"])==data["total"]>0' 2>/dev/null; then
+    curl -fsS --noproxy '*' --connect-timeout 1 --max-time 10 http://127.0.0.1:9999/api/song_data |python3 -c 'import sys,json;data=json.load(sys.stdin);assert data and all("aliases" in row for row in data)'
     exit 0
   fi
   sleep 1

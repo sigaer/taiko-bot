@@ -17,9 +17,12 @@ dest=/opt/taiko-da2/publisher
 python3 -IB - "$src" "$component" "$version" <<'PYTHON'
 import sys
 sys.path.insert(0, sys.argv[1])
-from publish import artifact
+from publish import artifact, verify_bot, verify_runtime
 if artifact(sys.argv[2])[0] != sys.argv[3]:
     sys.exit("Release manifest and version disagree")
+if sys.argv[2] == 'bot':
+    verify_runtime()
+    verify_bot()
 PYTHON
 install -d -m755 "$dest/production" "$dest/edge"
 install -m644 "$src"/../{live_edge,policy,fences,host}.py "$dest/"
