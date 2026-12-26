@@ -398,7 +398,7 @@ def _merge(album, row, item, kind, detail):
         if name in old and name in detail:
             merged[name] = choose(old[name], detail[name])
     same_target = detail.get('target') is not None and detail['target'] == old.get('target')
-    if same_target and item.goal and not item.standing_only:
+    if same_target and item.goal and not detail.get('standing_only'):
         merged.pop('standing_only', None)
     if same_target and item.gold and not item.goal and reached:
         merged.update(gold_at=clock[0], gold_start=clock[1], gold_end=clock[2])
@@ -701,13 +701,16 @@ def settle(conn, grant, now, state):
             isinstance(known, dict) and known['more'] for known in progress['firsts'].values())):
         _firsts(album, progress, revised=revised)
     _older(album, progress, 1)
-    keepsake_days.collect(album, progress)
+    from . import chapters
+    start = state['calendar_origin'] = chapters.origin(conn, player, now)
+    if start:
+        state['calendar_changed'] = keepsake_days.collect(album, progress, start)
     if progress != stored:
         _save(conn, player, progress, now)
     state['new_personal'] = album.news
     state['new_memories'].extend(memories.nodes(conn, player, counts, now, load_rules(),
                                                 new_evidence=bool(state['settled']), milestones=album.milestones,
-                                                window=state.get('album_window')))
+                                                window=state.get('album_window'), met=start.at if start else None))
 
 
 def act(conn, grant, command, now):

@@ -30,16 +30,32 @@ def totals(conn, player, days):
             for end, charts, count in conn.execute(query, (*bounds, player, bounds[-1]))}
 
 
-def collect(album, progress):
+def collect(album, progress, origin):
     """30 days, 100 days and each year since Makina's first record of this player."""
     conn, player = album.conn, album.player
-    met = conn.execute('SELECT created_at FROM player WHERE player=?', (player,)).fetchone()[0]
+    met = origin.at
     start, today = (datetime.fromtimestamp(t, SHANGHAI).date() for t in (met, album.now))
     marks = [(f'met/{n}', start + timedelta(days=n), dict(together_days=n)) for n in (30, 100)]
     marks += [(f'year/{n}', memories.anniversary(start, n), dict(years=n)) for n in range(1, today.year - start.year + 1)]
+    # Re-date the same cards when an earlier delivery was acknowledged late.
+    # Recount all affected cutoffs together and preserve numbers and favorites.
+    marker = [met, origin.kind, origin.missing]
+    changed = progress.get('met') != marker
+    earlier = changed and progress['days'] and (progress.get('met') or [None])[0] != met
+    progress['met'] = marker
+    if earlier:
+        album.load([''])
     pending = [(key, memories.midnight(day), facts) for key, day, facts in marks
-               if day <= today and key not in progress['days']]
+               if day <= today and (earlier or key not in progress['days'])]
     counts = totals(conn, player, (at for _, at, _ in pending))
     for key, at, facts in pending:
-        progress['days'].append(key)
-        album.insert(key, 'day', '', (at, None, None), dict(facts, tags=['day'], start_at=met, **counts[at]), at)
+        detail = dict(facts, tags=['day'], start_at=met, **counts[at])
+        if key in progress['days']:
+            row = next((r for r in album.rows[''] if r.key == key), None)
+            if row:
+                album.update(row, 'day', (at, None, None), {**row.detail, **detail}, at)
+                continue
+        else:
+            progress['days'].append(key)
+        album.insert(key, 'day', '', (at, None, None), detail, at)
+    return changed

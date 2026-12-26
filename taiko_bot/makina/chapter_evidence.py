@@ -173,7 +173,18 @@ def _moments(items, liked, limit, few):
     return sorted(chosen, key=lambda item: (_when(item), item.key))
 
 
-def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_days=28, introduction=False):
+def _archived(kept, start, end):
+    """The account's previously verified highlights can outlive their issuing binding."""
+    items = {}
+    for body in kept:
+        for row in (*body.get('moments', ()), body.get('first')):
+            item = unpack(row) if row else None
+            if item and item.event_ids and in_period(item, start, end):
+                items[item.event_ids] = item
+    return items.values()
+
+
+def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_days=28, introduction=False, kept=()):
     """Every number is a count of this player's rows inside [start, end). Straddling facts are left out."""
     player = grant.player_id
     weeks, months = defaultdict(lambda: [0, set()]), Counter()
@@ -183,10 +194,22 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
     records = loose = 0
     earliest = None
     plays, bests = {}, {}
+    # Reuse the current window to check *every* component of a saved moment.
+    # A superseded PB, crown or goal drops out even if the play survives.
+    saved = _archived(kept, start, end)
+    needed = {key: item.chart for item in saved for key in item.event_ids}
+    valid = set()
     for row in sorted(_window(conn, player, start, end), key=lambda row: row[0]):
         try:
             number, chart, kind, target, publication, at, lower, upper, week, raw, started, proof = row
             group = chart, publication
+            if needed and needed.get(number) == chart:
+                prior = json.loads(proof) if proof and kind in ('goal', 'gold') else {}
+                zone = _span(kind, at, lower, upper, prior)
+                if clock := prior.get('gold_clock'):
+                    zone = _span('gold', clock['occurred_at'], clock['interval_start'], clock['interval_end'], {})
+                if zone and start <= zone[0] and zone[1] < end:
+                    valid.add(number)
             if kind == 'play':
                 key = play_key(chart, at, proof)
                 span = _span(kind, at, lower, upper, {})
@@ -272,7 +295,10 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
     if liked:
         top += _liked_groups(conn, player, liked, weight, top)
     items = period_experiences(conn, grant, now, top, start, end)
-    # If this binding cannot verify the first play, a later play on that chart cannot stand in for it.
+    if valid:
+        fresh = {key for item in items for key in item.event_ids}
+        items.extend(item for item in saved if valid.issuperset(item.event_ids) and fresh.isdisjoint(item.event_ids))
+    # A later play on the same chart cannot stand in for an unverified first play.
     first = next((item for item in items if earliest and earliest[0][1] in item.event_ids), None)
     steps = _breakthroughs(scores, breakthroughs)
     favourite = max(charts.items(), key=lambda pair: (len(pair[1][1]), pair[1][0], pair[0]), default=None)
@@ -309,15 +335,21 @@ def _liked_groups(conn, player, liked, weight, top):
     return sorted({tuple(row) for row in rows if tuple(row) in weight and tuple(row) not in top})
 
 
+# Use the same confirmed receipt for the anniversary and the sheet summary.
+# A delayed ACK can give the earliest delivery a later practice_target ID.
+# Pin SQLite's join order to the delivery key. The batch reader starts
+# at watermark zero, so only positive receipt numbers can be deliveries.
+FIRST_DELIVERY = (
+    'SELECT e.delivery,e.at FROM practice_delivery_sync d CROSS JOIN practice_target_exposure e '
+    'CROSS JOIN practice_target t WHERE d.player=? AND d.delivery>0 AND e.delivery=d.delivery '
+    'AND e.at>0 AND e.at<=d.at AND length(d.digest)=64 '
+    "AND t.id=e.target AND t.player=d.player AND d.reason='synchronized' AND t.legacy_id IS NULL "
+    'ORDER BY d.delivery LIMIT 1')
+
+
 def first_sheet(conn, player, *, reached=None):
     """Use the delivery id, not the second it arrived. A letter counts only goals proved within its year."""
-    # Seek the first confirmed sheet, even if a platform replays its
-    # acknowledgement late. Pin SQLite's join order to the delivery key.
-    first = conn.execute(
-        'SELECT e.delivery,e.at FROM practice_delivery_sync d CROSS JOIN practice_target_exposure e '
-        'CROSS JOIN practice_target t WHERE d.player=? AND e.delivery=d.delivery '
-        "AND t.id=e.target AND t.player=d.player AND d.reason='synchronized' AND t.legacy_id IS NULL "
-        'ORDER BY d.delivery LIMIT 1', (player,)).fetchone()
+    first = conn.execute(FIRST_DELIVERY, (player,)).fetchone()
     if not first:
         return None
     rows = conn.execute(

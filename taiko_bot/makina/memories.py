@@ -337,14 +337,19 @@ def _crown_moments(conn, player):
                 fc10=[milestone(rows) for rows in charts[2].values()])
 
 
-def _calendar_nodes(conn, player, missing, now, window=None):
+def _calendar_nodes(conn, player, missing, now, window=None, met=None):
     today = datetime.fromtimestamp(now, SHANGHAI).date()
-    met = conn.execute('SELECT created_at FROM player WHERE player=?', (player,)).fetchone()[0]
+    if met is None:
+        from . import chapters
+        origin = chapters.origin(conn, player, now)
+        if not origin:
+            return
+        met = origin.at
     start = datetime.fromtimestamp(met, SHANGHAI).date()
     due = {key: start + timedelta(days=n) for key, n in MET_NODES.items()}
     due.update({key: anniversary(start, n) for key, n in YEAR_NODES.items()})
     for key, day in due.items():
-        if key in missing and day <= today:
+        if day <= today:
             yield key, on_day(midnight(day))
     if window:
         days = window.progress['days']
@@ -459,7 +464,8 @@ def _product_nodes(conn, player, missing, now):
             yield 'favorite', Moment(row[0], row[1])
 
 
-def nodes(conn, player, counts, now, rules, *, new_evidence=False, milestones=None, window=None, product_only=False):
+def nodes(conn, player, counts, now, rules, *, new_evidence=False, milestones=None, window=None, product_only=False,
+          met=None):
     """Fixed pages come from verified facts, independently of which cards fit in the album."""
     from .memory_projection import ENTRIES
     stored = dict(conn.execute('SELECT kind,item_id FROM growth_memory WHERE player=?', (player,)))
@@ -490,7 +496,7 @@ def nodes(conn, player, counts, now, rules, *, new_evidence=False, milestones=No
     entries.extend((key, moment) for key, moment in (milestones or {}).items() if key in missing)
     if window and window.progress['familiar']:
         entries.append(('familiar', Moment(chart=window.progress['familiar'])))
-    entries += [*_calendar_nodes(conn, player, missing, now, window),
+    entries += [*_calendar_nodes(conn, player, missing, now, window, met),
                 *_reward_nodes(conn, player, missing, counts, now, rules, window, stored),
                 *_product_nodes(conn, player, missing, now)]
     added = []
@@ -498,7 +504,7 @@ def nodes(conn, player, counts, now, rules, *, new_evidence=False, milestones=No
         if key in missing:
             if remember(conn, player, key, moment):
                 added.append(key)
-        elif key in DAY_NODES or key in EXTRA_NODES or key == 'full_week':
+        elif key in DAY_NODES or key in MET_NODES or key in YEAR_NODES or key in EXTRA_NODES or key == 'full_week':
             if stored[key] != moment.item:
                 conn.execute('UPDATE growth_memory SET item_id=? WHERE player=? AND kind=?', (moment.item, player, key))
         else:

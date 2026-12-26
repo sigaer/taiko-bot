@@ -11,7 +11,7 @@ import re
 from taiko_bot.portfolio.acceptance import digest
 from . import companion_projection, habits, voice
 from .continuous_history import news
-from .chapter_evidence import compare, first_sheet, in_period, month_of, summarize, unpack
+from .chapter_evidence import FIRST_DELIVERY, compare, first_sheet, in_period, month_of, summarize, unpack
 from .display_catalog import load_catalog
 from .display_projection import BADGES
 from .features import Hint
@@ -84,12 +84,11 @@ class Origin:
 
 def origin(conn, player, now):
     """The earliest confirmable start, from four single-row seeks."""
-    rows = {row[0]: row[1] for row in conn.execute("""
+    rows = {row[0]: row[1] for row in conn.execute(f"""
         SELECT 'record' AS kind,created_at AS at FROM player WHERE player=?
         UNION ALL SELECT 'visit',delivered_at FROM (SELECT delivered_at FROM makina_visit
             WHERE player=? AND kind='visit' ORDER BY delivered_at,id LIMIT 1) v
-        UNION ALL SELECT 'delivery',started_at FROM (SELECT started_at FROM practice_target
-            WHERE player=? AND legacy_id IS NULL ORDER BY id LIMIT 1) t
+        UNION ALL SELECT 'delivery',at FROM ({FIRST_DELIVERY}) t
         UNION ALL SELECT 'archive',week FROM (SELECT week FROM mission
             WHERE player=? ORDER BY week,id LIMIT 1) m""", (player,) * 4)}
     found = [(rows[kind], order, kind) for order, kind in enumerate(('delivery', 'visit', 'record'))
@@ -106,13 +105,13 @@ def origin(conn, player, now):
 
 # --- settlement -------------------------------------------------------------------------------------------------
 
-def _season(conn, grant, number, now):
-    return dict(v=1, **summarize(conn, grant, *season_bounds(number), now))
+def _season(conn, grant, number, now, kept=()):
+    return dict(v=1, **summarize(conn, grant, *season_bounds(number), now, kept=kept))
 
 
-def _year(conn, grant, start, number, now):
+def _year(conn, grant, start, number, now, kept=()):
     facts = summarize(conn, grant, *year_bounds(start.at, number), now, moments=4, breakthroughs=3, gap_days=56,
-                      introduction=number == 1)
+                      introduction=number == 1, kept=kept)
     return dict(v=1, **facts, origin=dict(at=start.at, kind=start.kind, missing=start.missing))
 
 
@@ -126,7 +125,8 @@ def _ended(start, now):
 
 def settle(conn, grant, now, state):
     player = grant.player_id
-    start = origin(conn, player, now)
+    start = state.pop('calendar_origin', None) or origin(conn, player, now)
+    changed = state.pop('calendar_changed', False)
     if not start:
         return
     # Weekly rollover already settles chapters. An anniversary can arrive midweek even with the
@@ -138,15 +138,39 @@ def settle(conn, grant, now, state):
     periods = list(_ended(start, now))
     if not periods:
         return
-    stored = {(row[0], row[1]) for row in conn.execute(
+    stored = {(kind, first) for kind, first in conn.execute(
         "SELECT kind,start_at FROM makina_review WHERE player=? AND kind IN ('season','year')", (player,))}
+    years = sorted(first for kind, first in stored if kind == 'year')
+    moved = []
+    # The same numbered letter follows a newly proved earlier origin.
+    # Moving keys oldest first avoids collisions and keeps its creation time.
+    if years and year_bounds(start.at, 1)[0] < years[0]:
+        # A full-year shift can reuse the former first key for a new
+        # second letter. That key is free once its owner has moved.
+        stored.difference_update(('year', first) for first in years)
+        moved = [(a, b, json.loads(raw)) for a, b, raw in conn.execute(
+            "SELECT start_at,end_at,payload FROM makina_review WHERE player=? AND kind='year'", (player,))]
+    else:
+        years = []
     # A sync also repeats plays of open goals that are already known. Only new facts reopen a finished period.
     touched = set(news(conn, player, now, before=max(end for _, _, _, end in periods)))
     for kind, number, first, end in periods:
-        if (kind, first) in stored and not any(low is not None and high is not None and first <= low and high < end
-                                               for low, high in touched):
+        kept = []
+        if (kind, first) in stored:
+            if not (kind == 'year' and changed) and not any(
+                    low is not None and high is not None and first <= low and high < end for low, high in touched):
+                continue
+            if old := _stored(conn, player, kind, first):
+                kept.append(old[0])
+        elif kind == 'year':
+            kept.extend(body for a, b, body in moved if a < end and first < b)
+        payload = (_season(conn, grant, number, now, kept) if kind == 'season'
+                   else _year(conn, grant, start, number, now, kept))
+        if kind == 'year' and number <= len(years):
+            conn.execute("UPDATE makina_review SET start_at=?,end_at=?,basis=?,payload=?,updated_at=?,revision=revision+1 "
+                         "WHERE player=? AND kind='year' AND start_at=?",
+                         (first, end, digest(payload), encode(payload), now, player, years[number - 1]))
             continue
-        payload = _season(conn, grant, number, now) if kind == 'season' else _year(conn, grant, start, number, now)
         conn.execute('INSERT INTO makina_review(player,kind,start_at,end_at,basis,payload,created_at,updated_at,revision) '
                      'VALUES(?,?,?,?,?,?,?,?,1) ON CONFLICT(player,kind,start_at) DO UPDATE SET basis=excluded.basis,'
                      'payload=excluded.payload,updated_at=excluded.updated_at,revision=makina_review.revision+1 '
