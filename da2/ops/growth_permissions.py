@@ -14,8 +14,9 @@ RUNTIME = "(run_id = (current_setting('taiko.run_id'::text))::uuid)"
 PIN = "(run_id = ( SELECT da2_endpoint.authorized_run() AS authorized_run))"
 
 OWNER, APP, LOADER = ("da2_growth_" + role for role in ("owner", "app", "loader"))
-# Canonical pg_proc.prosrc from maintenance/da2/production/run_scope.sql.
+# Canonical pg_proc.prosrc from production/run_scope.sql and contracts_006.sql.
 SCOPE = "6fa067f791f3b21ebc720a284307f00574b4a4ca8fb6035c6fd57430a6d5f606"
+SYSTEM_ID = "2a3db7afd5d35e1184e08491a03c7cded7571b64539f6e9414346c09601c517e"
 UNSCOPED = {"schema_history", "ledger_row", "difference", "inbox", "outbox"}
 CONTROL = {"migration_run", "partition"}
 ADDITIONS = {
@@ -40,8 +41,12 @@ def _roles(cur):
     if len(cur.fetchall()) != len(growth):
         raise ValueError("unexpected growth role attributes")
     expected = {"taiko_" + name: (limit, "growth" in domains) for name, (limit, domains) in BUDGET.items()}
+    # The service HBA requires SCRAM. Check presence and expiry server-side,
+    # never return a verifier or ask the administrator for a service secret.
     cur.execute("""SELECT rolname,rolconnlimit,pg_has_role(rolname,'da2_growth_app','SET')
-                   FROM pg_roles WHERE rolname=ANY(%s) AND rolcanlogin
+                   FROM pg_authid WHERE rolname=ANY(%s) AND rolcanlogin
+                     AND starts_with(rolpassword,'SCRAM-SHA-256$')
+                     AND (rolvaliduntil IS NULL OR rolvaliduntil>statement_timestamp())
                      AND has_database_privilege(rolname,current_database(),'CONNECT')
                      AND NOT (rolinherit OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolsuper
                               OR rolreplication OR pg_has_role(rolname,'da2_growth_owner','SET')
@@ -61,14 +66,22 @@ def _roles(cur):
 
 def verify_endpoint(cur, run):
     expected = _roles(cur)
-    cur.execute("""SELECT FROM pg_proc p WHERE p.oid='da2_endpoint.authorized_run()'::regprocedure
-                   AND p.prosecdef AND p.provolatile='s' AND p.prorettype='uuid'::regtype
+    # A pooled session uses authorized_run each time, but a fresh process
+    # also needs system_id on its very first request. Never execute a
+    # security-definer function to decide whether it is the expected one.
+    cur.execute("""SELECT p.proname,p.prorettype::regtype::text,encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')
+                   FROM pg_proc p WHERE p.pronamespace='da2_endpoint'::regnamespace
+                   AND p.proname IN ('authorized_run','system_id') AND p.pronargs=0
+                   AND NOT EXISTS (SELECT FROM pg_proc x WHERE x.pronamespace=p.pronamespace
+                                   AND x.proname=p.proname AND x.pronargs>0 AND x.pronargdefaults=x.pronargs)
+                   AND p.prokind='f' AND NOT p.proretset AND p.prosecdef AND p.provolatile='s'
                    AND p.proowner='taiko_db_admin'::regrole AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='sql')
                    AND p.proconfig=ARRAY['search_path=pg_catalog']
-                   AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=%s
                    AND has_function_privilege('da2_growth_app',p.oid,'EXECUTE')
-                   AND has_schema_privilege('da2_growth_app','da2_endpoint','USAGE')""", (SCOPE,))
-    if cur.fetchone() is None:
+                   AND NOT EXISTS (SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                                   WHERE a.grantee=0 OR a.is_grantable)
+                   AND has_schema_privilege('da2_growth_app','da2_endpoint','USAGE')""")
+    if set(cur) != {("authorized_run", "uuid", SCOPE), ("system_id", "text", SYSTEM_ID)}:
         raise ValueError("unexpected growth endpoint privileges")
     cur.execute("""SELECT FROM pg_class c WHERE c.oid='da2_endpoint.business_grant'::regclass
                    AND c.relowner='taiko_db_admin'::regrole AND c.relkind='r'
@@ -76,8 +89,22 @@ def verify_endpoint(cur, run):
                    AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND cardinality(a.attacl)>0)""")
     if cur.fetchone() is None:
         raise ValueError("unexpected growth endpoint ACL")
+    # The authorization function expects precisely one UUID per login.
+    # Casting to text and building a dict alone would mask type drift
+    # and duplicate grants, both of which break fresh sessions.
+    cur.execute("""SELECT FROM pg_constraint k JOIN pg_index i ON i.indexrelid=k.conindid
+                   JOIN pg_class c ON c.oid=k.conrelid
+                   JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='login'
+                   JOIN pg_attribute r ON r.attrelid=c.oid AND r.attname='run_id'
+                   WHERE k.conrelid='da2_endpoint.business_grant'::regclass AND k.contype='p'
+                   AND c.relpersistence='p' AND a.atttypid='name'::regtype AND a.attnotnull
+                   AND r.atttypid='uuid'::regtype AND r.attnotnull
+                   AND k.convalidated AND i.indisvalid AND i.indisready AND i.indislive
+                   AND pg_get_constraintdef(k.oid)='PRIMARY KEY (login)'""")
+    if cur.fetchone() is None:
+        raise ValueError("unexpected business grants definition")
     cur.execute("SELECT login,run_id::text FROM da2_endpoint.business_grant")
-    if dict(cur) != dict.fromkeys(expected, run):
+    if cur.rowcount != len(expected) or dict(cur) != dict.fromkeys(expected, run):
         raise ValueError("unexpected business grants")
 
 
