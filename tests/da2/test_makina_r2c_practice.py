@@ -45,6 +45,46 @@ def test_independent_events_from_slim_history_and_concurrent_grants(world, sourc
     assert not w.path.exists()
 
 
+def test_scattered_updates_do_not_replay_unrelated_hot_chart(world, db, monkeypatch):  # noqa: F811
+    from experience import iso
+    from test_makina_r2_cost import _analyze, _read_cost, _touched, SPEC
+    from taiko_bot.makina import shared_experience_query as history
+    from taiko_bot.makina.release_calendar import ANCHOR
+
+    conn, run = db
+    w = world(self_selected=True)
+    w.now = ANCHOR + 500
+    w.rows = [dict(song_no=i, level=4, high_score=820000, stage_cnt=8, best_score_rank=4,
+                   clear_cnt=1, full_combo_cnt=0, dondaful_combo_cnt=0, crown='silver',
+                   update_datetime=iso(w.now-200)) for i in range(3, 15)]
+    w.publish(w.now-10)
+    assert execute(w)['settled'] == 0
+    for _ in range(2):
+        w.now += 120
+        for row in w.rows:
+            row.update(stage_cnt=row['stage_cnt'] + 1, update_datetime=iso(w.now-30))
+        w.publish(w.now-2)
+        assert execute(w)['settled'] == 12
+    # All old rows belong to a *different* chart. An outer-parameter
+    # lookup can make PG walk these 30,000 rows once per changed song.
+    with conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO growth.practice_event(run_id,id,player,chart,kind,event_key,publication,
+                       grade,occurred_at,spec,detail,observed_at)
+                       SELECT %s,-n,%s,'song:2:course:4','play','qa/'||n,'old/'||n,'A',%s,%s,'{}',%s
+                       FROM generate_series(1,30000) AS n""", (run, w.fx.player, ANCHOR, SPEC, ANCHOR))
+    _analyze(conn)
+    with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.snapshot() as tx, _read_cost(monkeypatch) as plans:
+        rows = list(history.new_plays(tx, w.fx.player, 0))
+        assert len(rows) == 24
+        assert all(r['prior_detail'] is None for r in rows[:12])
+        assert {r['chart']: r['prior_detail'] for r in rows[12:]} == {r['chart']: r['detail'] for r in rows[:12]}
+        charts = {r['chart']: r['id'] for r in rows}
+        actual = list(history.context(tx, grant, w.now, charts))
+        assert {f.id for f in actual} == {r['id'] for r in rows}
+    examined = [s[0] for p in plans for s in _touched(p['Plan']) if s[2] == 'practice_event']
+    assert examined and max(examined) < 500, examined
+
+
 def test_reduced_reader_never_indexes_history_and_still_fences_a_replaced_head(world, db, monkeypatch):  # noqa: F811
     from da2.slim import repository as slim
     from taiko_bot.makina.native import NativeReadError

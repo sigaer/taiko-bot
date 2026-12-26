@@ -67,7 +67,7 @@ PRACTICE_GOALS = {'practice': 1, 'score': 1, 'specialist': 1, 'fc': 1, 'df': 1,
                   'explore10': 10, 'explore30': 30, 'explore100': 100, 'week': 1}
 
 
-def practice_memories(conn, player, rules, needed):
+def practice_memories(conn, player, rules, needed, *, after=None):
     groups = defaultdict(list)
     charts = defaultdict(list)
     weeks = defaultdict(lambda: defaultdict(list))
@@ -80,7 +80,7 @@ def practice_memories(conn, player, rules, needed):
         WHERE e.player=? AND e.achieved=1 AND e.grade IN ('A','B')""", (player,))
     from itertools import chain
     from .continuous_history import records
-    for row in chain((dict(row) for row in events), records(conn, player)):
+    for row in chain((dict(row) for row in events), records(conn, player, after=after)):
         spec = json.loads(row['spec'])
         category, chart = spec.get('category'), spec.get('chart')
         behavior = spec.get('behavior_category', category)
@@ -175,7 +175,8 @@ def reconcile(conn, player, counts, rules, *, new_evidence=False, window=None):
         family = 'exploration' if key.startswith('explore') else 'variety_week' if key == 'week' else key
         if (key not in stored or new_evidence or window and window.changed(key)) and counts.get(family, 0) >= threshold:
             needed.append(key)
-    entries = list(practice_memories(conn, player, rules, needed)) if needed else []
+    after = window.since(needed) if needed and window else None
+    entries = list(practice_memories(conn, player, rules, needed, after=after)) if needed else []
     if 'achievement' not in stored:
         rows = conn.execute("""SELECT i.acquired_at,i.item_id,a.legacy_verified FROM inventory_entitlement i
             JOIN achievement_unlock a ON i.player=a.player AND i.source_reference='achievement/' || a.achievement_id
@@ -250,7 +251,7 @@ def _crown_moments(conn, player):
     # The old weekly crown record proves the stage, not which play started it.
     for chart, stage in conn.execute('SELECT chart,stage FROM crown_milestone WHERE player=? AND stage<3', (player,)):
         charts[stage][chart].append(Moment(chart=chart))
-    for row in records(conn, player):
+    for row in records(conn, player, crowns_only=True):
         for stage in row['crown_stages']:
             if stage in charts:
                 chart = json.loads(row['spec'])['chart']

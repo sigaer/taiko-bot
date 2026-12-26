@@ -13,7 +13,7 @@ from .ledger import encode
 
 
 class Window:
-    def __init__(self, conn, player):
+    def __init__(self, conn, player, *, prior_counts=None):
         self.conn, self.player = conn, player
         self.progress = progress_index._cursor(conn, player)
         row = conn.execute("SELECT value FROM makina_progress WHERE player=? AND kind='account' AND name='album'",
@@ -22,11 +22,14 @@ class Window:
         try:
             stored = json.loads(self.raw) if self.raw else None
             valid = (isinstance(stored, dict) and isinstance(stored.get('bounds'), dict)
-                     and 'through' in stored and all(type(v) is int or v is None for v in stored['bounds'].values()))
+                     and 'through' in stored and (stored['through'] is None or type(stored['through']) is int)
+                     and all(type(v) is int or v is None for v in stored['bounds'].values()))
         except (ValueError, TypeError):
             valid = False
         self.bounds = stored['bounds'] if valid else {}
         self.through = self.progress['last_event']
+        self.prior_counts = prior_counts if valid and isinstance(prior_counts, dict) else {}
+        self.prior_event = stored['through'] if valid else None
         self.lower = {}
         # The progress rebuild clears this row too. Recompute the ranks
         # once on upgrade or repair, including legacy evidence.
@@ -38,6 +41,16 @@ class Window:
                 query += ' AND id>?'
                 params.append(stored['through'])
             self.lower = dict(conn.execute(query + ' GROUP BY kind', params))
+
+    def since(self, needed):
+        # Counts and album are committed in the same growth transaction.
+        # The first score after years of repeats needs just the new facts.
+        # Higher ranks, ambiguous absence, old writers and repairs still
+        # use the original full-history adjudication.
+        if all(k in ('practice', 'score', 'fc', 'df', 'specialist') and k not in self.bounds
+               and self.prior_counts.get(k) == 0 for k in needed):
+            return self.prior_event
+        return None
 
     def changed(self, key):
         if key not in self.bounds:

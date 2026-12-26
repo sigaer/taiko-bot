@@ -143,6 +143,19 @@ class Projection(unittest.TestCase):
         with w.engine.ledger.snapshot() as conn:
             self.assertTrue(progress_index.audit(conn, w.fx.player, w.engine.rules, deep=True))
 
+    def test_first_score_after_many_unchanged_attempts_checks_only_new_evidence(self):
+        w = self.setup_world()
+        for _ in range(6):
+            self.play([1])
+        previous = self.snapshot("SELECT MAX(id) FROM practice_event")[0][0]
+        with patch.object(memories, 'practice_memories', wraps=memories.practice_memories) as read:
+            self.play([1, 2], 1800)
+        self.assertEqual([call.kwargs['after'] for call in read.call_args_list], [previous])
+        self.assertEqual(self.snapshot("SELECT chart,occurred_at FROM growth_memory WHERE kind='score'"),
+                         [('', w.now - 20)])  # both PBs share a clock, never invent the first chart
+        with w.engine.ledger.snapshot() as conn:
+            self.assertTrue(progress_index.audit(conn, w.fx.player, w.engine.rules, deep=True))
+
     def test_random_changes_rebuild_and_corruption_detection(self):
         rng = random.Random(251426)
         w = self.setup_world(recommendations=True)

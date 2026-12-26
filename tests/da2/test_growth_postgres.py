@@ -55,7 +55,7 @@ def world(db, monkeypatch, tmp_path):
     import test_native
     from experience import World
 
-    def start(source='wahlap', *, catalog_size=30):
+    def start(source='wahlap', *, catalog_size=30, self_selected=False):
         conn, run = db
         catalog = json.dumps([dict(id=i, song_name=f'合成曲 {i}', shelf_status=0, level_1=0, level_2=0, level_3=0, level_4=6, level_5=0)
                               for i in range(1, catalog_size + 1)]).encode()
@@ -66,9 +66,10 @@ def world(db, monkeypatch, tmp_path):
         monkeypatch.setattr(test_native, '_Connection', _reject_legacy)
         mutate_bot_binding('onebot_v11:100000', 'upsert', value='10001', source=source,
                            connection_factory=_reject_legacy)
-        w = World(tmp_path, source=source, delivered=False)
+        w = World(tmp_path, source=source, delivered=False, empty=self_selected)
         w.fx.songs.rename(tmp_path / 'hidden-catalog')
-        w.deliver()
+        if not self_selected:
+            w.deliver()
         return w
     return start
 

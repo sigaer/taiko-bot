@@ -22,6 +22,26 @@ def meter(monkeypatch, totals):
     import psycopg2
     from psycopg2.extensions import cursor
     from da2 import db as lab
+    plans = set()
+
+    def explain(connection, query, label):
+        # Only synthetic read-only probes, in the same role and snapshot.
+        # Never export SQL or parameter values.
+        if label in plans or not query.strip().upper().startswith((b'SELECT', b'WITH')):
+            return
+        plans.add(label)
+        with connection.cursor(cursor_factory=cursor) as inspector:
+            inspector.execute(b'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + query)
+            data = inspector.fetchone()[0][0]
+        def cost(node):
+            n = node['Actual Loops']
+            name = node.get('Index Name') or node.get('Relation Name')
+            if name:
+                yield (name, node['Node Type'], node['Plan Rows'], n, node['Actual Rows'],
+                       node.get('Rows Removed by Filter', 0), node.get('Shared Hit Blocks', 0))
+            for child in node.get('Plans', ()):
+                yield from cost(child)
+        print('R2C_PLAN', label, data['Execution Time'], list(cost(data['Plan'])), flush=True)
 
     class Timed(cursor):
         def execute(self, *args, **kwargs):
@@ -38,6 +58,10 @@ def meter(monkeypatch, totals):
                         call = call.f_back
                     label = call.f_code.co_name + '@' + str(call.f_lineno)
                     totals['slow.' + label] += elapsed
+                    if (os.getenv('R2C_PLANS') and totals['queries'] and
+                            call.f_code.co_name in ('news', 'context', 'new_plays', 'award_weeks', '_prior_groups',
+                                                    'latest', 'records') and totals.get('padded')):
+                        explain(self.connection, self.query, label)
 
     connect = psycopg2.connect
     transaction = lab.transaction
@@ -79,6 +103,7 @@ def test_scale(world, db, monkeypatch, size):  # noqa: F811
     conn, run_id = db
     w.now = ANCHOR + 500
     iterations = int(os.getenv('R2C_LOOPS', '5'))
+    padding = int(os.getenv('R2C_PAD', '0'))
     source = w.rows[0]
     w.rows.extend(dict(source, song_no=i, update_datetime=iso(w.now-200)) for i in range(len(w.rows)+1, size+1))
     w.publish(w.now-5)
@@ -121,11 +146,44 @@ def test_scale(world, db, monkeypatch, size):  # noqa: F811
     def log(event, batch):
         print('R2C_SCALE', size, event, len(batch), json.dumps(_median(batch)), flush=True)
 
+    async def profile():
+        """Measure interpreter hot spots separately from the end-to-end stopwatch."""
+        import cProfile
+        import pstats
+        from makina_r2_benchmark import _inline
+        with monkeypatch.context() as patch:
+            patch.setattr(asyncio, 'to_thread', _inline)
+            for changed in (False, True):
+                instrument = cProfile.Profile()
+                for _ in range(4):
+                    if changed:
+                        publish(1)
+                    instrument.enable()
+                    await invoke()
+                    instrument.disable()
+                print('R2C_PROFILE', size, 'one' if changed else 'warm')
+                for order in ('tottime', 'cumtime'):
+                    pstats.Stats(instrument).strip_dirs().sort_stats(order).print_stats(44)
+
     async def run():
         with meter(monkeypatch, totals), pool.active():
             log('first', [await invoke()])
             with w.fx.reader.grant(w.fx.actor) as grant:
                 assert len(grant.current['songs']) == size and len(grant.eligible) == size
+            if os.getenv("R2C_PROFILE"):
+                return await profile()
+            if padding:
+                from test_makina_r2_cost import _pad
+                from taiko_bot.makina.reward_weeks import WEEK
+                _pad(conn, run_id, padding, ANCHOR - 4 * WEEK)
+                # Include a real new Publication so the missing prefix
+                # must be indexed before measuring subsequent updates.
+                w.now += 120
+                w.publish(w.now - 10)
+                totals.clear()
+                log('index-' + str(padding), [await invoke()])
+                with w.engine.ledger.snapshot() as tx:
+                    assert progress_index.audit(tx, w.fx.player, w.engine.rules, deep=True)
             plays = 0
             for n in (1, 10, 100):
                 if size < n + 22:
@@ -134,14 +192,19 @@ def test_scale(world, db, monkeypatch, size):  # noqa: F811
                 for _ in range(iterations):
                     publish_ms = publish(n)
                     totals.clear()
+                    if os.getenv('R2C_PLANS') and n >= 10:
+                        totals['padded'] = 1
                     row = await invoke()
                     row['publish_ms'] = publish_ms
                     samples.append(row)
                     plays += n
                 log('change-' + str(n), samples)
+                totals.pop('padded', None)
                 with w.engine.ledger.snapshot() as tx:
-                    assert tx.execute("SELECT count(*) FROM practice_event WHERE kind='play'").fetchone()[0] == plays
+                    assert tx.execute("SELECT count(*) FROM practice_event WHERE kind='play'").fetchone()[0] == plays + padding
                     assert progress_index.audit(tx, w.fx.player, w.engine.rules, deep=True)
+                if os.getenv('R2C_PLANS') and n >= 10:
+                    return
             for key, n in (('warm', 11), ('image', 5)):
                 samples = []
                 for _ in range(n):

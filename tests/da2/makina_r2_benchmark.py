@@ -38,6 +38,7 @@ SHARED = ('tests/da2/makina_r2_benchmark.py', 'tests/da2/test_makina_r2_cost.py'
 CHILD = 'MAKINA_BENCHMARK_CHILD'
 TURNS = 'MAKINA_BENCHMARK_TURN'
 PEERS = 4
+NOW = 1799114400  # 2027-01-05 Shanghai, inside the shared release window.
 
 
 def _command(version, tmp_path, **extra):
@@ -252,17 +253,22 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
 
     started = perf_counter()
     w = world()
+    w.now = NOW
+    w.publish(w.now - 15)
     conn, run = db
     week = week_start(w.now)
-    monkeypatch.setattr(goal_rewards, 'TABLES', ((week, goal_rewards.TABLES[0][1]),))
+    assert goal_rewards.table(week)
     font = available_font('/unused')
     visits = 'request_key' in inspect.signature(handle_text).parameters
+    scoped = 'conversation' in inspect.signature(handle_text).parameters
     counter = 0
 
     async def send(command='makina', *, png=False, who=w):
         nonlocal counter
         counter += 1
         keys = dict(request_key=f'bench/{counter}') if visits else {}
+        if scoped:
+            keys['conversation'] = 'lab'
         delivered = 0
 
         async def receive(reply, verify):
@@ -302,6 +308,8 @@ def test_compare_home(score_contracts, db, world, monkeypatch, tmp_path):  # noq
             other = World(folder, delivered=False)
             other.fx.songs.rename(folder / 'hidden-catalog')
             other.deliver()
+            other.now = NOW
+            other.publish(other.now - 15)
         return other
 
     pool = _Pool(monkeypatch)

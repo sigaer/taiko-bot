@@ -271,10 +271,14 @@ def award_weeks(conn, grant, now, rules, *, changed=(), since=None, touched=None
         touched = touched_weeks(conn, player, now)
     # An earlier release running for a while closes weeks by the older rule only. Those weeks have plays
     # but no entry of the newer rule, which pays at least one point for any play.
+    # Seek the at-most-12 closed weeks and their paid opportunities. A
+    # reward-first scan would visit every historic payout on each update.
     missed = conn.execute(
-        'SELECT DISTINCT r.week FROM reward r JOIN cycle c ON c.player=r.player AND c.week=r.week '
-        "WHERE r.player=? AND r.week>=? AND r.kind='PracticeReward' AND c.grace_end<=? AND NOT EXISTS("
-        'SELECT 1 FROM reward b WHERE b.player=r.player AND b.week=r.week AND b.normalization_version=?)',
+        'SELECT c.week FROM cycle c WHERE c.player=? AND c.week>=? AND c.grace_end<=? AND EXISTS('
+        'SELECT 1 FROM weekly_reward_opportunity o WHERE o.player=c.player AND o.week=c.week '
+        'AND o.slot IS NOT NULL AND o.event_id IS NOT NULL AND o.reward_id IS NOT NULL) AND NOT EXISTS('
+        'SELECT 1 FROM reward b WHERE b.player=c.player AND b.week=c.week AND b.normalization_version=? '
+        "AND b.entitlement IN ('continuous/bond/1','continuous/bond/2','continuous/bond/3','continuous/bond/4'))",
         (player, now - REPAIR_WEEKS * WEEK, now, BOND_ENTRY)).fetchall()
     for week in sorted((touched | {row[0] for row in missed}) - settled):
         cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()

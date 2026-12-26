@@ -29,7 +29,7 @@ def news(conn, player, observed_at, *, before=None):
         yield (at, at) if at is not None else (start, end)
 
 
-def records(conn, player, *, after=None, through=None):
+def records(conn, player, *, after=None, through=None, crowns_only=False):
     if not ready(conn, 'practice_event'):
         return
     plays, specs, references = {}, {}, {}
@@ -39,6 +39,8 @@ def records(conn, player, *, after=None, through=None):
         CASE WHEN kind IN ('growth-crown','goal') AND detail LIKE ? THEN detail END AS detail
         FROM practice_event WHERE player=? AND kind<>'gold'"""
     args = ['%"crowns"%', player]
+    if crowns_only:
+        query += " AND kind IN ('growth-crown','goal')"
     if after is not None:
         query += ' AND id>?'
         args.append(after)

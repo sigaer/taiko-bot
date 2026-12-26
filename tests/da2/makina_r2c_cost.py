@@ -4,9 +4,10 @@ Use the same file on the round-two export and the candidate. Spans include
 their children. Tracing neither changes results nor logs application data.
 """
 import asyncio
-from collections import Counter, defaultdict
+from collections import Counter
 from functools import wraps
 import json
+import inspect
 import os
 from statistics import median
 from time import perf_counter
@@ -35,6 +36,7 @@ def test_cost(world, db, monkeypatch):  # noqa: F811
     serial, pool, totals = 0, _Pool(monkeypatch), Counter()
     count = int(os.getenv('R2C_PAD', '30000'))
     loops = int(os.getenv('R2C_LOOPS', '5'))
+    platform = dict(conversation='lab') if 'conversation' in inspect.signature(service.handle_text).parameters else {}
 
     def monitor(owner, attr):
         if not hasattr(owner, attr):
@@ -77,7 +79,7 @@ def test_cost(world, db, monkeypatch):  # noqa: F811
         start = perf_counter()
         with trace.activate():
             await service.handle_text(w.fx.actor, 'makina', w.fx.reader, w.engine, None,
-                                      send_rendered=receive, clock=lambda: w.now, request_key=f'timing/{serial}')
+                                      send_rendered=receive, clock=lambda: w.now, request_key=f'timing/{serial}', **platform)
         assert sent == [True]
         totals['overall'] = 1000 * (perf_counter() - start)
         for span in trace.spans:

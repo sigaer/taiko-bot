@@ -149,7 +149,8 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
     with phase("makina.achievements"):
         counts, unlocked, added = achievements.reconcile(conn, player, week, now, rules, legacy=new, incremental=True)
     with phase('makina.album'):
-        window = memory_window.Window(conn, player)
+        prior_counts = json.loads(current['counts']) if current and not _old_binary(current) else None
+        window = memory_window.Window(conn, player, prior_counts=prior_counts)
         new_memories = memories.reconcile(conn, player, counts, rules, window=window)
     grace = conn.execute('SELECT MIN(grace_end) FROM cycle WHERE player=? AND grace_end>?', (player, now)).fetchone()[0]
     remaining = conn.execute('SELECT 1 FROM practice_pending_goal WHERE player=? UNION ALL '
