@@ -144,6 +144,7 @@ class LetterTests(Correspondence):
             self.assertNotIn(word, empty.text)
         self.assertIn(('查看推荐', '推荐歌曲'), empty.controls)
         self.assertIn(('上一封', 'makina 回信 1'), empty.controls)
+        self.assertIn('以前的信都还在', empty.text)
         self.assertEqual((await w.reply('makina 回信 1')).text.replace('下一封', ''), first.text)
         self.assertEqual(len(self.reviews()), 2)  # the second absent week is the last one, the first left no letter
 
@@ -181,7 +182,10 @@ class LetterTests(Correspondence):
     async def test_an_empty_letter_filled_later_still_says_so(self):
         w = self.room()
         self.next_week()
-        self.quiet((await w.reply('makina 回信')).text)
+        empty = await w.reply('makina 回信')
+        self.quiet(empty.text)
+        self.assertNotIn('以前的信', empty.text)
+        self.assertIn('想敲的时候，挑一首喜欢的就好。', empty.text)
         self.practice_at(week_start(w.now) - 7200, 2, delay=9 * 3600, high_score=904000)
         text = (await w.reply('makina 回信')).text
         self.assertIn('《合成曲 2》', text)
@@ -390,7 +394,10 @@ class MonthTests(Correspondence):
     async def test_month_revision_and_empty_month(self):
         w = self.room()
         w.now = stamp('2027-01-01T09:00:00')
-        self.assertIn('这个月没有新的练习记录', (await w.reply('makina 月报')).text)
+        empty = await w.reply('makina 月报')
+        self.assertIn('这个月没有新的练习记录', empty.text)
+        self.assertNotIn('以前的', empty.text)
+        self.assertIn('想敲的时候，挑一首喜欢的就好。', empty.text)
         self.practice_at(stamp('2026-12-31T22:00:00'), 2, delay=12 * 3600, high_score=830000)
         revised = await w.reply('makina 月报')
         self.assertIn('补记', revised.text)
@@ -402,6 +409,16 @@ class MonthTests(Correspondence):
         self.practice_at(w.now + 60, 4, high_score=830000)
         self.assertEqual((await w.reply('makina 月报')).text, revised.text)
         self.assertEqual(self.reviews('month')[0][5], 2)
+
+    async def test_older_month_available_without_assuming_any_opened_letters(self):
+        w = self.room()
+        w.now = stamp('2027-01-01T09:00:00')
+        await w.reply('makina 月报')
+        w.now = stamp('2027-02-01T09:00:00')
+        empty = await w.reply('makina 月报')
+        self.assertIn(('上一份', 'makina 月报 1'), empty.controls)
+        self.assertIn('以前的月报', empty.text)
+        self.assertNotIn('以前的回信', empty.text)
 
     async def test_representative_moments_link_to_their_memory_cards(self):
         w = self.room()

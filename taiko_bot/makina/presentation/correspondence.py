@@ -18,6 +18,7 @@ LETTERS = ('回信', 'makina 回信')
 MONTHLY = ('月报', 'makina 月报')
 RECOMMEND = ('查看推荐', '推荐歌曲')
 SELF = ('自主练习', 'makina 自主练习')
+QUIET = '想敲的时候，挑一首喜欢的就好。'
 CROWNS = {'clear': '通关', 'full_combo': '全连', 'dondaful_combo': '全良'}
 WAYS = {'score_growth': '成绩提升', 'specialist': '专项', 'crown': '皇冠', 'discovery': '新谱'}
 ROLES = {'warmup': '热身', 'continue': '延续', 'challenge': '挑战', 'free': '自选'}
@@ -207,7 +208,7 @@ def _week(data, catalog):
         words.append('这一周还没有能确定日期的练习记录，信就先写到这里。')
     else:
         # Her opening for a quiet week already says there is no new record.
-        words += ['以前的信都还在，想翻就翻。想敲的时候，挑一首喜欢的就好。']
+        words.append(('以前的信都还在，想翻就翻。' if data.get('older') else '') + QUIET)
     words.append(_unsure(counts['unsure'], '周'))
     rows, links = [], []
     for number, item in enumerate(body['next'], 1):
@@ -245,7 +246,8 @@ def _month(data, catalog):
     notes = _notes(body, '月', catalog)
     if not total['charts']:
         words = ('这个月没有能确定日期的练习记录。' if total['unsure'] else '这个月没有新的练习记录。')
-        return PageDisplay(title, period, words + '以前的回信和月报都还在。', (), (), (), '', (*unsure, *notes), turns)
+        closing = '以前的月报还在，往前翻就能看。' if data.get('older') else QUIET
+        return PageDisplay(title, period, words + closing, (), (), (), '', (*unsure, *notes), turns)
     enough = total['charts'] >= data['enough'] and sum(bool(count) for _, count in body['bars']) > 1
     figures = (('不同谱面', str(total['charts']), '张'), ('达成目标', str(total['goals']), '个'),
                ('金合格', str(total['golds']), '个'))
@@ -357,7 +359,7 @@ def project_self(data, catalog):
                            (('查看帮助', 'makina 帮助'), collection.HOME))
     links, items = [], []
     for number, row in enumerate(rows, 1):
-        reasons = []
+        reasons = [datetime.fromtimestamp(row['at'], SHANGHAI).strftime('%Y.%m.%d')] if row.get('at') else []
         if row['repeated']:
             reasons.append('多次练过这张谱')
         if row['pb']:
@@ -372,7 +374,7 @@ def project_self(data, catalog):
                                  'done' if row['listed'] else 'open'))
         if not row['listed']:
             links.append((f'加入第 {number} 首', f"makina 加入清单 自主 {row['play']}"))
-    line = '这些歌最近有了新记录。还想练哪首，就把它放进下次清单。' if items else (
+    line = '从最近的记录里挑一首还想练的，放进下次清单吧。' if items else (
         f'想练的歌都可以选。下次玩完发「{update}」，再来看看新记录吧。')
     history = copy.BINDING_SCOPE if data.get('has_history') else '以前的成绩只作起点。'
     help_lines = ('加入清单只记选曲，原来的目标和奖励不变。' if items else history,
