@@ -5,7 +5,7 @@ from unittest.mock import patch
 from experience import iso
 import test_r2c_practice as practice
 from taiko_bot.makina import chapter_evidence, continuous_history, memories
-from taiko_bot.makina import memory_projection, memory_window, progress_index
+from taiko_bot.makina import achievements, memory_projection, memory_window, progress_buckets, progress_index
 from taiko_bot.makina.release_calendar import ANCHOR, WEEK
 
 DAY = 86400
@@ -17,6 +17,52 @@ class ColdHistory(unittest.TestCase):
     sync = practice.Practice.sync
     sql = practice.Practice.sql
     scalar = practice.Practice.scalar
+
+    def test_replay_never_infers_a_duplicate_from_a_hash_collision(self):
+        w = self.setup_world(rows=3)
+        self.ask()
+        self.sync(1, 2, 3)
+        self.ask()
+        with w.engine.ledger.transaction() as conn:
+            player, rules = w.fx.player, w.engine.rules
+            # Import a second reference to the first play beyond two unrelated
+            # pages. Live writers use unique keys, old archives can overlap.
+            conn.execute("""INSERT INTO practice_event(player,chart,kind,event_key,publication,grade,
+                            occurred_at,reward_week,spec,detail,observed_at)
+                            SELECT player,chart,kind,'again',publication,grade,occurred_at,reward_week,
+                            spec,detail,observed_at FROM practice_event WHERE player=? AND kind='play'
+                            ORDER BY id LIMIT 1""", (player,))
+            mark = progress_index._mark(conn, player)
+            reference = achievements.progress(conn, player, rules)
+            self.assertEqual(reference[0]['practice'], 3)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM practice_event WHERE kind='play'").fetchone()[0], 4)
+            args = conn, player, rules, mark
+            with patch.object(progress_buckets, 'PlayPrefix', side_effect=AssertionError('unnecessary filter')):
+                # Small archives and incremental calls retain the original lookup path.
+                expected, groups = progress_index._advance(*args)
+                self.assertEqual(progress_index.update(conn, player, rules), reference)
+            for size in (1, 2, 3):
+                with self.subTest(size=size), patch.object(progress_index, 'BATCH', size):
+                    state, rebuilt = progress_index._advance(*args)
+                    self.assertEqual((state, rebuilt.known), (expected, groups.known))
+                    with patch.object(progress_buckets.PlayPrefix, '_bit', return_value=(0, 1)):
+                        state, rebuilt = progress_index._advance(*args)
+                        self.assertEqual((state, rebuilt.known), (expected, groups.known))
+                        self.assertEqual(progress_index._result(state, rules), reference)
+
+    def test_goal_without_play_still_checks_for_a_prior_specialist_fact(self):
+        prefix = progress_buckets.PlayPrefix()
+        pair = 'song:3:course:4', 'receipt'
+        row = dict(chart=pair[0], publication=pair[1], kind='goal')
+        def lookups():
+            return list(progress_index._lookup_keys([row], prefix))
+        row['behavior'] = 'specialist'
+        self.assertEqual(lookups(), [pair])
+        for behavior in ('discovery', 'replay'):
+            row['behavior'] = behavior
+            self.assertEqual(lookups(), [])
+        prefix.add(pair)
+        self.assertEqual(lookups(), [pair])
 
     def ranks(self, before, *, full, need=('practice', 'score')):
         w = self.w

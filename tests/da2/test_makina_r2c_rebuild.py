@@ -103,3 +103,24 @@ def test_prior_groups_only_recheck_matching_edges(world, db, monkeypatch):  # no
         retired, specialist, replay = [(f'song:{i}:course:4', f'old/{i}') for i in (1, 2, 3)]
         assert _prior_groups(tx, player, {retired, specialist, replay}, -1) == (
             {specialist, replay}, {specialist}, {specialist: 'specialist', replay: 'replay'})
+
+    # Another source reference to an earlier play falls after the revision.
+    # Its publication can have many rows but is still one practice on this chart.
+    with conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO growth.practice_event(run_id,id,player,chart,kind,event_key,publication,
+                       grade,reward_week,spec,detail,observed_at)
+                       SELECT run_id,2,player,chart,kind,'late',publication,grade,reward_week,spec,detail,observed_at
+                       FROM growth.practice_event WHERE run_id=%s AND player=%s AND id=-700""", (run, player))
+        assert cur.rowcount == 1
+    from taiko_bot.makina import achievements, progress_index as index, progress_buckets
+    with w.engine.ledger.snapshot() as tx:
+        args = tx, player, w.engine.rules
+        mark = index._mark(tx, player)
+        full = achievements.progress(*args)
+        assert (full[0]['practice'], full[0]['specialist']) == (999, 1)
+        monkeypatch.setattr(index, 'BATCH', 37)
+        first, groups = index._advance(*args, mark)
+        assert index._result(first, w.engine.rules) == full
+        monkeypatch.setattr(progress_buckets.PlayPrefix, '_bit', lambda self, key: (0, 1))
+        second, collided = index._advance(*args, mark)
+        assert (first, groups.known) == (second, collided.known)

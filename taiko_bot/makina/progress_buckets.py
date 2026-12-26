@@ -10,6 +10,29 @@ class Incomplete(ValueError):
     """The affected projection must be rebuilt before it can support any new award."""
 
 
+class PlayPrefix:
+    """Rule out absent play pairs during one ordered replay, never infer a match.
+
+    Only a scan from the first event sees the complete prefix. A collision
+    costs an extra indexed lookup. No hash or slot survives the replay.
+    """
+
+    def __init__(self):
+        self._slots = bytearray(256 * 1024)
+
+    def _bit(self, key):
+        offset = hash(key) % (8 * len(self._slots))
+        return offset // 8, 1 << (offset % 8)
+
+    def add(self, key):
+        slot, mask = self._bit(key)
+        self._slots[slot] |= mask
+
+    def may_contain(self, key):
+        slot, mask = self._bit(key)
+        return bool(self._slots[slot] & mask)
+
+
 def pack(player, kind, name, value):
     # A partial JSON object can still parse and silently drop a watch or
     # a previously counted direction. This is a consistency check only.

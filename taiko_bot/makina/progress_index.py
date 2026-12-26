@@ -178,15 +178,25 @@ def watch_goal(watch, fact):
         watch.pop(key, None)
 
 
-def _events(groups, counts, state, start, end):
+def _lookup_keys(records, prefix):
+    for row in records:
+        key = row['chart'], row['publication']
+        if row['behavior'] == 'specialist':
+            # A specialist goal alone also counts. A play filter cannot exclude it.
+            yield key
+        elif row['kind'] == 'play' or row['behavior'] in ('discovery', 'replay'):
+            if prefix is None or prefix.may_contain(key):
+                yield key
+
+
+def _events(groups, counts, state, start, end, prefix):
     records = list(continuous_history.records(groups.conn, groups.player, after=start, through=end,
                                               with_references=False))
     goals = list(goal_rewards.facts(groups.conn, groups.player, after=start, through=end))
     groups.load('chart', {r['chart'] for r in records + goals})
     groups.load('week', {r['week'] for r in records + goals if r['week'] is not None})
     groups.load('gold', {f['target'] for f in goals if f['gold']})
-    keys = {(r['chart'], r['publication']) for r in records
-            if r['kind'] == 'play' or r['behavior'] in ('specialist', 'discovery', 'replay')}
+    keys = set(_lookup_keys(records, prefix))
     seen, specialist, played = _prior_groups(groups.conn, groups.player, keys, start)
     days = set(state['days'])
     for row in records:
@@ -206,6 +216,8 @@ def _events(groups, counts, state, start, end):
         if row['commission_key'] and _add(item, 'commissions', row['commission_key']):
             counts['commission'] += 1
         if row['kind'] == 'play':
+            if prefix is not None:
+                prefix.add(key)
             item.setdefault('first', event)
             # A favorite may have a separate PB card on every visit. Count
             # the actual practice weeks, even when the weekly budget ran out.
@@ -292,8 +304,11 @@ def _advance(conn, player, rules, mark, state=None):
     counts = Counter(state['counts'])
     if fresh:
         _seed_legacy(groups, counts, state, rules)
+    prefix = None
     for start, end in _slices(conn, player, state['last_event'], mark['last_event']):
-        _events(groups, counts, state, start, end)
+        if fresh and start is None and end != mark['last_event']:
+            prefix = progress_buckets.PlayPrefix()
+        _events(groups, counts, state, start, end, prefix)
     _rewards(groups, counts, state, mark['last_reward'])
     state.update(mark, counts=counts)
     return state, groups
