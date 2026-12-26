@@ -377,10 +377,10 @@ def _body(conn, grant, kind, rows, unsure, start, end, now, catalog):
     return body, moments
 
 
-def _write(conn, grant, kind, start, end, now, catalog, *, latest):
+def _write(conn, grant, kind, start, end, now, catalog, readings, *, latest):
     player = grant.player_id
     turn = conn.execute('SELECT COUNT(*) FROM makina_review WHERE player=? AND kind=?', (player, kind)).fetchone()[0]
-    rows, unsure = _collect(conn, player, start, end)
+    rows, unsure = readings
     payload, found = _body(conn, grant, kind, rows, unsure, start, end, now, catalog)
     counts, week = payload['counts'], kind == 'week'
     advice = _advice(conn, grant, now, catalog, rows) if latest and rows and week else []
@@ -473,24 +473,51 @@ def _order(conn, player, kind):
                                            'ORDER BY created_at,start_at', (player, kind))]
 
 
+def _candidate_periods(conn, player, kind, current):
+    """Seek unopened periods from small week buckets. Only _collect can authorize a claim."""
+    for name, in conn.execute("SELECT name FROM makina_progress WHERE player=? AND kind='week'", (player,)):
+        week = int(name)
+        if week < current:
+            yield _span(kind, week)
+            if kind == 'month':
+                yield _month(week + WEEK - 1)
+    # A verified interval can fit inside a month without a reward week.
+    # Read only that index range, grouped by local date. An interval
+    # straddling a calendar edge never becomes practice on its first day.
+    for lower, upper in conn.execute(
+            "SELECT DISTINCT (interval_start+28800)/86400,(interval_end+28800)/86400 FROM practice_event "
+            "WHERE player=? AND reward_week IS NULL AND kind<>'correction' "
+            "AND interval_start IS NOT NULL AND interval_end<?", (player, current)):
+        span = _span(kind, lower * DAY - 28800)
+        if upper * DAY - 28800 < span[1]:
+            yield span
+
+
 def _catch_up(conn, grant, kind, now, catalog):
     player = grant.player_id
     current = _span(kind, now)[0]
     last = _span(kind, current - 1)
     created = conn.execute('SELECT created_at FROM player WHERE player=?', (player,)).fetchone()[0]
-    held = set(_order(conn, player, kind))
-    # Weeks actually practised, by index. An absence never becomes a pile of empty letters.
-    weeks = [row[0] for row in conn.execute(
-        'SELECT reward_week FROM practice_event WHERE player=? AND reward_week<? GROUP BY reward_week '
-        'ORDER BY reward_week DESC LIMIT ?', (player, current, 2 * CATCH_UP))]
-    spans = {last} if created < last[1] else set()
-    for week in weeks:
-        spans.update(span for span in (_span(kind, week), _span(kind, week + WEEK - 1)) if span[0] < current)
-    missing = sorted((span for span in spans if span[0] not in held), reverse=True)[:CATCH_UP]
-    for start, end in reversed(missing):
-        # A week touching two months has facts in at least one of them, not always both.
-        if (start, end) == last or _collect(conn, player, start, end)[0]:
-            _write(conn, grant, kind, start, end, now, catalog, latest=(start, end) == last)
+    held = dict(conn.execute('SELECT start_at,created_at FROM makina_review WHERE player=? AND kind=?', (player, kind)))
+    # Letter numbers are ordered by (created_at, start_at). Inserting
+    # older periods into a batch that has already been shown would move
+    # existing buttons and previews. Revisions still run on every request.
+    if held and max(held.values()) >= now:
+        return
+    spans = set(_candidate_periods(conn, player, kind, current))
+    if created < last[1]:
+        spans.add(last)
+    missing = []
+    for start, end in sorted(spans, reverse=True):
+        if start in held or end > current:
+            continue
+        readings = _collect(conn, player, start, end)
+        if (start, end) == last or readings[0]:
+            missing.append((start, end, readings))
+            if len(missing) == CATCH_UP:
+                break
+    for start, end, readings in reversed(missing):
+        _write(conn, grant, kind, start, end, now, catalog, readings, latest=(start, end) == last)
 
 
 def act(conn, grant, command, now):
