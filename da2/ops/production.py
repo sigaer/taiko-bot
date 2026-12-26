@@ -12,6 +12,9 @@ SOCKET = "/run/taiko-da2-pg"
 PORT = 55432
 DATABASE = "taiko_da2"
 CLUSTER = "taiko-da2"
+# Both the installer and the live lease must require this reviewed schema.
+# Agreement between an old runtime and an old history is insufficient.
+GROWTH_RUNTIME_VERSION = 10
 _lock = Lock()
 _pool = None
 _identity = None
@@ -138,6 +141,8 @@ def validate(cur, domain, *, trial=False, write=False):
             endpoint += ",da2_endpoint.system_id()"
     grant = ",da2_endpoint.authorized_run()::text" if pin else ""
     schema = f"AND r.schema_version=(SELECT max(version) FROM {domain}.schema_history)" if fresh else ""
+    if domain == "growth":
+        schema += f" AND r.schema_version={GROWTH_RUNTIME_VERSION}"
     # The score role already sees only verified source partitions through RLS.
     # Live Catalog, Compute, Control, Growth and Portfolio use only 'runtime'.
     # Principal also reads the native bindings and Hiroba vault across partitions.

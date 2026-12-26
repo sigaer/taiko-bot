@@ -185,6 +185,14 @@ def backup(migration, pin):
     pg("createdb", destination)
     try:
         pg("pg_restore", "--exit-on-error", "-d", destination, dump)
+        # Exercise each *committed* intermediate state with a separate bot
+        # login. Restore the same small dump again for the independent v8 path.
+        with closing(psycopg2.connect(host=str(SOCKET), port=PORT, dbname=destination,
+                                      user="taiko_db_admin", options="-c search_path=pg_catalog")) as restored:
+            reject_intermediate(restored, destination, pin)
+        pg("dropdb", destination)
+        pg("createdb", destination)
+        pg("pg_restore", "--exit-on-error", "-d", destination, dump)
         with closing(psycopg2.connect(host=str(SOCKET), port=PORT, dbname=destination,
                                       user="taiko_db_admin", options="-c search_path=pg_catalog")) as restored:
             check = snapshots(restored)
@@ -236,6 +244,18 @@ def earlier_candidate(conn, migration, destination, pin):
         result = migration.upgrade(conn, pin, RUN, apply=True)
         assert result["before"] == 8 and result["after"] == 10 and result["advanced"] == 2
     print("Restored copy also verified the intermediate 5 -> 8 -> 10 path")
+
+
+def reject_intermediate(conn, destination, pin):
+    from unittest.mock import patch
+    from da2.db import SQL, apply_migrations, migration_scripts
+    from r2c_upgrade_policies import reject_old
+    scripts = migration_scripts("growth", SQL / "growth.sql")
+    with patch.object(production, "DATABASE", destination):
+        for version in range(5, 10):
+            with conn, conn.cursor() as cur:
+                apply_migrations(cur, "growth", scripts[:version])
+            reject_old(production, pin, RUN, version)
 
 
 def cli(migration, pin, mode):

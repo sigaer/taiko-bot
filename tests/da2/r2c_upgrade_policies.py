@@ -87,6 +87,26 @@ def constraints(cur):
     assert cur.fetchone() == ("ok",)
 
 
+def reject_old(daemon, pin, run, version):
+    """A matching runtime and history can both be too old for these binaries."""
+    with patch.dict(os.environ, TAIKO_DA2_MODE="production", TAIKO_DA2_RUN_ID=run, TAIKO_DA2_SERVICE="bot",
+                    TAIKO_DA2_SYSTEM_ID=pin, TAIKO_DA2_INTERNAL_RUN=run, HOST="127.0.0.1"):
+        pool = Pool("bot", 1, host=daemon.SOCKET, port=daemon.PORT, dbname=daemon.DATABASE,
+                    options="-c timezone=UTC")
+        try:
+            with pool.connection("growth") as conn:
+                with transaction(conn, "growth") as cur:
+                    cur.execute("SELECT r.schema_version,(SELECT MAX(version) FROM growth.schema_history) "
+                                "FROM growth.migration_run r WHERE run_id=%s", (run,))
+                    assert cur.fetchone() == (version, version)
+                for write in (False, True):
+                    with pytest.raises(ValueError, match="inactive or partial run"), transaction(conn, "growth") as cur:
+                        daemon.validate(cur, "growth", write=write)
+        finally:
+            pool.pool.closeall()
+    print("Candidate rejected old matching runtime and schema", version)
+
+
 def invalid_identity(admin, conn, production, run, other):
     # Exercise validation on a fresh backend, before its identity is cached.
     with patch.dict(os.environ, TAIKO_DA2_SYSTEM_ID="0"), \
@@ -103,6 +123,8 @@ def invalid_identity(admin, conn, production, run, other):
             assert cur.rowcount == 1
             operator.commit()
 
+    with transaction(conn, "growth") as cur:
+        production.validate(cur, "growth")
     version(10, 5)
     try:
         with pytest.raises(ValueError, match="inactive or partial run"), transaction(conn, "growth") as cur:

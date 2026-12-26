@@ -10,7 +10,7 @@ from uuid import UUID
 
 from .growth_permissions import verify_access, verify_endpoint
 from .growth_structure import verify_definitions
-from .production import CLUSTER, DATABASE, PORT, SOCKET
+from .production import CLUSTER, DATABASE, GROWTH_RUNTIME_VERSION, PORT, SOCKET
 from .watch import DATA
 from ..db import SQL, apply_migrations, migration_scripts
 
@@ -89,7 +89,7 @@ def upgrade(conn, pin, run, *, apply=False):
     """Fail before commit if the exact target or any preserved version fails verification."""
     run = str(UUID(run))
     scripts = migration_scripts("growth", DDL)
-    if len(scripts) != 10:
+    if len(scripts) != GROWTH_RUNTIME_VERSION:
         raise ValueError("incomplete or unreviewed growth release")
     with conn, conn.cursor() as cur:
         if not apply:
