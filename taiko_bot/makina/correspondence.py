@@ -184,6 +184,15 @@ def _moments(items):
                  keys=list(item.keys)) for item in found]
 
 
+def _changes(moments):
+    changes = {}
+    for item in moments:
+        if item['pb']:
+            low, high = changes.get(item['chart'], item['pb'])
+            changes[item['chart']] = [min(low, item['pb'][0]), max(high, item['pb'][1])]
+    return sorted(([chart, *pair] for chart, pair in changes.items()), key=lambda row: row[1] - row[2])[:3]
+
+
 def _month_extra(rows, moments, start, end):
     plays = [row for row in rows if row['kind'] == 'play']
     weekly = {week: set() for week in range(week_start(start), end, WEEK)}
@@ -193,11 +202,7 @@ def _month_extra(rows, moments, start, end):
             weekly[week_start(first)].add(row['chart'])
     frequent = Counter(row['chart'] for row in plays)
     ways = {way: len({row['chart'] for row in rows if row['way'] == way}) for way in WAYS}
-    changes, crowns = {}, {}
-    for item in moments:
-        if item['pb']:
-            low, high = changes.get(item['chart'], item['pb'])
-            changes[item['chart']] = [min(low, item['pb'][0]), max(high, item['pb'][1])]
+    crowns = {}
     # The display shortlist is bounded, the month's earned crowns are not.
     for row in rows:
         if row['crown']:
@@ -205,8 +210,7 @@ def _month_extra(rows, moments, start, end):
     return dict(bars=[[max(week, start), len(charts)] for week, charts in weekly.items()],
                 frequent=[[chart, count] for chart, count in frequent.most_common(3) if count > 1],
                 ways={way: count for way, count in ways.items() if count},
-                changes=sorted(([chart, *pair] for chart, pair in changes.items()),
-                               key=lambda row: row[1] - row[2])[:3],
+                changes=_changes(moments),
                 crowns={kind: len(charts) for kind, charts in crowns.items()})
 
 
@@ -397,8 +401,13 @@ def _amend_month(old, body, catalog):
     """The month's opening and table quote the same revised totals."""
     kept = {item['chart'] for item in old['moments']}
     moments = (old['moments'] + [item for item in body['moments'] if item['chart'] not in kept])[:3]
-    payload = dict(old, **{key: body[key] for key in ('ids', 'bars', 'frequent', 'ways', 'changes', 'crowns', 'independent')},
-                   moments=moments)
+    # Nothing from the previous report was withdrawn. A new reader may
+    # have evidence for a different chart, but neither endpoint of a
+    # comparison can be borrowed from a different binding.
+    changes = {row[0]: row for row in old['changes']}
+    changes.update((row[0], row) for row in body['changes'])
+    payload = dict(old, **{key: body[key] for key in ('ids', 'bars', 'frequent', 'ways', 'crowns', 'independent')},
+                   moments=moments, changes=sorted(changes.values(), key=lambda row: row[1] - row[2])[:3])
     line = voice.INDEX.get(old['copies'][0]) if old['copies'] else None
     if line and line.scene == 'month_open' and line.required:
         said = line.render(_facts('month', body['counts'], (), body, catalog))
@@ -406,6 +415,35 @@ def _amend_month(old, body, catalog):
         if not said:
             payload['copies'] = old['copies'][1:]
     return payload
+
+
+def _empty_highlight(conn, grant, kind, start, end, now, catalog, old):
+    """The first reader of a shared archive may lack this particular play's binding."""
+    if old['moments'] or old['notes'] or not old['ids']:
+        return old
+    # Try a small tail of the original ids. Never use another binding's
+    # observation or create a new suggestion on the already signed page.
+    ids = old['ids'][-24:]
+    rows = conn.execute(
+        "SELECT id,chart,publication,occurred_at AS at,interval_end AS upper,kind,detail FROM practice_event e "
+        "WHERE player=? AND id IN (" + ','.join('?' for _ in ids) + ") "
+        "AND kind IN ('play','goal','gold','growth-pb','growth-crown') "
+        "AND json_extract(detail,'$.current_observation.binding')=? AND " + practice_revision.current(),
+        (grant.player_id, *ids, grant.binding_observation)).fetchall()
+    rows = [row for row in rows if row['kind'] != 'play' or
+            json.loads(row['detail'])['current_observation']['record'].get('stage_cnt') == 1]
+    if not rows:
+        return old
+    found = _moments(_verified(conn, grant, now, rows, catalog, start, end))
+    if not found:
+        return old
+    amended = dict(old, moments=_distinct(found, 3 if kind == 'month' else 1),
+                   notes=[dict(at=now, checked=True)])
+    if kind == 'month' and not old['changes']:
+        amended['changes'] = _changes(found)
+    conn.execute('UPDATE makina_review SET payload=?,updated_at=?,revision=revision+1 '
+                 'WHERE player=? AND kind=? AND start_at=?', (encode(amended), now, grant.player_id, kind, start))
+    return amended
 
 
 def _revise(conn, grant, kind, start, now, catalog, *, writing=True):
@@ -416,7 +454,7 @@ def _revise(conn, grant, kind, start, now, catalog, *, writing=True):
     end, old = row['end_at'], json.loads(row['payload'])
     basis = _basis(conn, player, start, end)[1]
     if basis == row['basis']:
-        return old
+        return _empty_highlight(conn, grant, kind, start, end, now, catalog, old) if writing else old
     if not writing:
         # A late correction between preview and transport must not
         # leave an outdated card available from this read-only view.

@@ -143,7 +143,17 @@ def _unsure(count, unit):
 
 def _notes(body, unit, catalog):
     result = []
-    for note in body['notes'][-3:]:
+    notes = body['notes'][-3:]
+    summary = unit == '周' and len(body['notes']) > len(notes)
+    if summary:
+        total = body['total']
+        result.append(f"算上补记，这周共练了 {total['charts']} 张不同的谱面。" + _reached(total)
+                      + _unsure(total['unsure'], unit) + '下面是最近两条补记。')
+        notes = notes[-2:]
+    for note in notes:
+        if note.get('checked'):
+            result.append(f"{_day(note['at'])}补记 · 这次能核对当时的成绩了，我把变化也记了下来。")
+            continue
         if note.get('revised'):
             result.append(f"{_day(note['at'])}修订 · 对过补齐的成绩后，我更新了这一{unit}能确认的记录。")
             continue
@@ -158,6 +168,8 @@ def _notes(body, unit, catalog):
             said.append(f"另有 {note['unsure']} 张谱面的时间分不清属于哪一{unit}")
         text = f"{_day(note['at'])}补记 · " + ('，'.join(said) or f'这一{unit}的记录更完整了') + '。'
         if note['moment']:
+            if summary:
+                text += '\n'
             text += f"{_song(note['moment']['chart'], catalog)}：{_what(note['moment'])}。"
         result.append(text)
     return tuple(result)

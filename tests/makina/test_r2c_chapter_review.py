@@ -198,6 +198,82 @@ def without_week(cases, source):
     cases.assertFalse(c.sql('SELECT * FROM weekly_reward_opportunity'))
 
 
+def across_platforms(cases, bind):
+    c = cases.opened('wahlap')
+    w = c.w
+    onebot, official = w.fx.actor, 'qq_official:calendar'
+    bind(w, official)
+    w.fx.actor = official
+    c.ask()
+    w.fx.actor = onebot
+    c.sync(1, high_score=895000, full_combo_cnt=1, crown='gold')
+    c.ask()
+    play = c.scalar("SELECT id FROM practice_event WHERE kind='play'")
+    query = "SELECT start_at,created_at,revision,payload FROM makina_review WHERE kind=?"
+    end = correspondence._month(ANCHOR)[1]
+    for kind, title, after in (('week', '回信', ANCHOR + WEEK), ('month', '月报', end)):
+        w.now = after + 60
+        w.fx.actor = official
+        command = 'makina ' + title + ' 1'
+        cases.assertNotIn('895,000', c.ask(command))
+        start, written, rev, raw = c.sql(query, kind)[0]
+        initial = json.loads(raw)
+        cases.assertEqual(initial['moments'], [])
+        if kind == 'week':
+            cases.assertNotIn('895,000', c.ask('makina 分享 回信 1'))
+        paid = cases.credited(c)
+        w.fx.actor = onebot
+        if kind == 'week':
+            cases.assertIn('原会话', c.ask('makina 确认分享'))
+        with patch.object(correspondence, '_body', wraps=correspondence._body) as read:
+            letter = c.ask(command)
+            cases.assertIn('补记', letter)
+            cases.assertIn('895,000', letter)
+            cases.assertIn('全连', letter)
+            amended, = c.sql(query, kind)
+            cases.assertEqual(amended[:3], (start, written, rev + 1))
+            payload = json.loads(amended[-1])
+            for field in set(initial) - {'moments', 'changes', 'notes'}:
+                cases.assertEqual(payload[field], initial[field], field)
+            w.fx.actor = official
+            if kind == 'week':
+                cases.assertIn('重新预览', c.ask('makina 确认分享'))
+                cases.assertIn('没有找到', c.ask(f'makina 加入清单 自主 {play}'))
+                cases.assertFalse(c.sql('SELECT * FROM practice_checklist'))
+                cases.assertIn('895,000', c.ask('makina 分享 回信 1'))
+                c.ask('makina 取消分享')
+            cases.assertEqual(c.ask(command), letter)
+            read.assert_not_called()
+        cases.assertEqual(c.sql(query, kind), [amended])
+        cases.assertEqual(cases.credited(c), paid)
+    # Appending a genuinely new PB on another chart does not disprove
+    # a previously verified comparison on this account.
+    c.sync(2, high_score=865000, update_datetime=iso(end - 3600))
+    for actor in (official, onebot):
+        w.fx.actor = actor
+        page = c.ask('makina 月报 1')
+        cases.assertIn('820,000 → 895,000', page)
+        cases.assertIn('820,000 → 865,000', page)
+
+
+def many_notes(cases, c):
+    c.ask()
+    c.sync(1, high_score=830000)
+    c.ask()
+    c.w.now = ANCHOR + WEEK + 60
+    c.ask('makina 回信')
+    for song in range(2, 7):
+        c.sync(song, high_score=840000, update_datetime=iso(ANCHOR + WEEK - 3600 + song * 60))
+        letter = c.ask('makina 回信')
+    cases.assertIn('共练了 6 张不同的谱面', letter)
+    cases.assertIn('合成曲 5', letter)
+    cases.assertNotIn('合成曲 4', letter)
+    cases.assertEqual(letter.count('补记 ·'), 2)
+    cases.assertIn('练习 6 张不同的谱面', c.ask('makina 分享 回信 1'))
+    cases.assertEqual(len(json.loads(c.scalar("SELECT payload FROM makina_review WHERE kind='week'"))['notes']), 5)
+    cases.assertEqual(c.ask('makina 回信 1'), letter)
+
+
 class ChapterReview(unittest.TestCase):
     def setUp(self):
         self.cases = history.EqualEvidence()
@@ -223,3 +299,30 @@ class ChapterReview(unittest.TestCase):
         for source in ('wahlap', 'hiroba'):
             with self.subTest(source=source):
                 without_week(self.cases, source)
+
+    def test_readers_of_the_same_account_can_add_verified_details_to_an_empty_highlight(self):
+        def bind(w, actor):
+            w.fx.state.records.append((2, actor, w.fx.player, 1, 1, 'wahlap', 0))
+
+        across_platforms(self.cases, bind)
+
+    def test_letter_with_many_delayed_records_and_long_title(self):
+        import asyncio
+        from functools import partial
+        from experience_r2 import Room
+        from test_r2b_letters import Pictures
+        from test_r2c_practice import Practice
+
+        c = Practice()
+        self.addCleanup(c.doCleanups)
+        self.w = c.setup_world(rows=6)
+        title = '星空を渡る夏の夕暮れ ～ 合成曲 6 と長い長い題名の練習 ～ Extra Long Mix'
+        for leaf in ('song_data.json', 'song_data_raw.json'):
+            path = self.w.fx.songs / leaf
+            songs = json.loads(path.read_text())
+            songs[5]['song_name'] = title
+            path.write_text(json.dumps(songs, ensure_ascii=False))
+        many_notes(self.cases, c)
+        self.w.reply = partial(Room.reply, self.w)
+        page = asyncio.run(Pictures.sample(self, 'r2c-delayed-long', 'makina 回信'))
+        self.assertIn(title, page.text)
