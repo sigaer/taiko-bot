@@ -17,7 +17,7 @@ from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.ledger import PublicationConflict
 from taiko_bot.makina.native import NativeReader, NativeReadError
 from taiko_bot.makina.qq import ROUTE, parse
-from taiko_bot.makina.service import handle_text
+from taiko_bot.makina.service import AlreadyRefused, handle_text
 from taiko_bot.makina.request_slots import pooled_bot
 from taiko_bot.makina.visits import LEASE, conversation_key, platform_key
 from taiko_bot.makina.diagnostics import error_diagnostics
@@ -199,6 +199,8 @@ def install(entry):
                               conversation=conversation_key(event, actor))
         except DeliveryFailed:
             logger.warning('Makina reply had no delivery acknowledgement')
+        except AlreadyRefused:
+            return
         except NativeReadError as error:
             await failure(error, copy.NATIVE_ERRORS.get(error.code, ReasonCode.TEMPORARILY_UNAVAILABLE))
         except PublicationConflict as error:

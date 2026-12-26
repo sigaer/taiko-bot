@@ -306,6 +306,28 @@ class ConfirmedReplies(unittest.TestCase):
         self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE subject='shared'"), [(1,)])
         self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE page='确认分享'"), [(4,)])
 
+    def test_unbound_redelivery_has_only_one_rejection_notice_even_after_binding(self):
+        self.ready()
+        w = self.w
+        known = w.fx.state.records
+        w.fx.state.records = []
+        bot, one = _OfficialBot(), InProcessBot()
+        command = 'makina 习惯提示 关'
+        messages = [(bot, _event('group', user='100000', openid='100000', text=command)),
+                    (one, _onebot(w, command))]
+        before = self.rows("SELECT player,name,value FROM makina_setting ORDER BY player,name")
+        with _registered(w) as dispatch:
+            for _ in range(2):
+                for provider, event in messages:
+                    asyncio.run(dispatch(provider, event))
+                    self.assertEqual(len(provider.sent), 1)
+            w.fx.state.records = known + [(2, 'qq_official:100000', *known[0][2:])]
+            for provider, event in messages:
+                asyncio.run(dispatch(provider, event))
+                self.assertEqual(len(provider.sent), 1)
+        self.assertEqual(before, self.rows("SELECT player,name,value FROM makina_setting ORDER BY player,name"))
+        self.assertEqual(self.rows("SELECT count(*) FROM makina_refused"), [(2,)])
+
     def test_registered_route_rejects_ambiguous_identity_before_mutating_the_ledger(self):
         self.ready()
         w = self.w

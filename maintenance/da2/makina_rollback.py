@@ -25,7 +25,9 @@ ADAPTER = "taiko_bot/runtime/player/makina.py"
 IDENTITY = "taiko_bot/makina/request_identity.py"
 GUARD = Path(__file__).with_name("rollback")
 DELTA = "taiko_store/score_delta.py"
-ADDITIONS = frozenset({IDENTITY, DELTA})
+RECIPIENT = "taiko_bot/runtime/player/makina_recipient.py"
+ADDRESS = "taiko_bot/runtime/player/center/qq_address.py"
+ADDITIONS = frozenset({IDENTITY, DELTA, RECIPIENT, ADDRESS})
 SLIM = ("da2/slim/repository.py", "da2/slim/score.py", "da2/runtime_score.py", DELTA,
         "taiko_bot/runtime/player/center/hiroba/observation.py",
         "taiko_bot/runtime/player/center/userdata_storage.py", "taiko_bot/services/sync_dispatch_server.py")
@@ -86,19 +88,6 @@ def sheet():
     return text.encode()
 
 
-def adapter():
-    text = git(BASE, ADAPTER).decode()
-    for original, replacement in (
-        ("from taiko_bot.makina.service import handle_text",
-         "from taiko_bot.makina.service import handle_text\nfrom taiko_bot.makina.request_identity import platform_key"),
-        ("send_rendered=send_rendered)", "send_rendered=send_rendered, request_key=platform_key(event, actor, text))"),
-    ):
-        if text.count(original) != 1:
-            raise ValueError("unexpected old message entry")
-        text = text.replace(original, replacement)
-    return text.encode()
-
-
 def patch():
     # Writers continue to accept score submissions while settlement is
     # suspended. They must preserve aliases and full/partial distinctions.
@@ -106,8 +95,9 @@ def patch():
     files[NATIVE] = native()
     files[EVIDENCE] = git(FIX, EVIDENCE)
     files[SHEET] = sheet()
-    files[ADAPTER] = adapter()
-    files[IDENTITY] = (ROOT / IDENTITY).read_bytes()
+    files[ADAPTER] = (GUARD / 'adapter.py').read_bytes()
+    for name in (IDENTITY, RECIPIENT, ADDRESS):
+        files[name] = (ROOT / name).read_bytes()
     for name in ("engine.py", "service.py", "held_progress.py"):
         files["taiko_bot/makina/" + name] = (GUARD / name).read_bytes()
     stream = io.BytesIO()

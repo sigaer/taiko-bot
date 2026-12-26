@@ -160,6 +160,7 @@ def _receive(w, text, event_id, *, rendered=True, qq_kind=""):
 
 def _adapter_replay(w, event_time, *, restored):
     """Use the real old and restored matchers. One delivery times out before ACK."""
+    from r2c_maintenance_routes import check
     from test_qq_route import InProcessBot, Message, PrivateMessageEvent, Rule, helpers
     from taiko_bot.makina import service
     from taiko_bot.runtime.player import makina as adapter
@@ -196,6 +197,7 @@ def _adapter_replay(w, event_time, *, restored):
         matcher.destroy()
     assert attempts == ([] if restored else [NOTICE, NOTICE])
     assert bot.sent == ([] if restored else [NOTICE])
+    check(w, PURCHASE, NOTICE, restored=restored)
 
 
 def _rebind(w, postgres):
@@ -236,11 +238,11 @@ def _maintenance(w, state, postgres):
     # These were first seen *during* maintenance, with a preceding valid
     # quote still outstanding. Both transports may redeliver after recovery.
     assert _receive(w, PURCHASE, 300) == [(NOTICE, ())]
-    # Maintenance always returns the same generic warning. Repeated
-    # deliveries cannot authorize a transaction, even after restoration.
-    assert _receive(w, PURCHASE, 300) == [(NOTICE, ())]
+    # Only the first identifiable attempt gets a maintenance notice.
+    # Repeating it cannot send a second one or authorize a transaction.
+    assert _receive(w, PURCHASE, 300) == []
     assert _receive(w, PURCHASE, 301, qq_kind="GroupMessageCreateEvent") == [(NOTICE, ())]
-    assert _receive(w, PURCHASE, 301, qq_kind="GroupAtMessageCreateEvent") == [(NOTICE, ())]
+    assert _receive(w, PURCHASE, 301, qq_kind="GroupAtMessageCreateEvent") == []
     state["adapter_time"] = w.now
     _adapter_replay(w, state["adapter_time"], restored=False)
     # The real delivery survives. Losing this grant before service resumes
@@ -254,7 +256,7 @@ def _maintenance(w, state, postgres):
         assert grant._batch.held_receipt()["growth"]
     play(w, {17: 951000})
     state["replacement"] = _rebind(w, postgres)
-    assert _receive(w, PURCHASE, 100) == [(NOTICE, ())]
+    assert _receive(w, PURCHASE, 100) == []
     # Replay the actual caller, including the score-only fallback if a
     # missing response would be interpreted as a successful performance.
     with patch.object(sheets, "_makina_reader", return_value=w.fx.reader), \

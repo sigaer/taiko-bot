@@ -204,18 +204,22 @@ class FinalPrivacy(unittest.TestCase):
         fx.state.records.append((2, 'onebot_v11:100000', *fx.state.records[0][2:]))
         bot = adapter.InProcessBot()
         with adapter._registered(self.w) as dispatch:
-            def ask(key, *targets):
+            def ask(key, *targets, sender=100000, transport=1):
                 msg = Message('makina 个人回忆 ')
                 for target in targets:
                     msg.append(MessageSegment.at(target))
-                event = GroupMessageEvent(time=self.w.now, self_id=1, post_type='message', user_id=100000,
+                event = GroupMessageEvent(time=self.w.now, self_id=transport, post_type='message', user_id=100000,
                                           message_type='group', sub_type='normal', message=msg, message_id=key,
-                                          raw_message=str(msg), font=0, sender=dict(user_id=100000), group_id=777)
+                                          raw_message=str(msg), font=0, sender=dict(user_id=sender), group_id=777)
                 asyncio.run(dispatch(bot, event))
 
             for key, targets in enumerate((('24680',), ('all',), ('1', '24680'), ('24680', '1')), start=101):
                 ask(key, *targets)
                 self.assertEqual(len(bot.sent), 0)
+            ask(120, '1', sender=222222)
+            ask(121, '2', transport=2)
+            ask(122, '')
+            self.assertEqual(bot.sent, [])
             self.assertFalse(self.rows("SELECT 1 FROM makina_visit WHERE page='个人回忆'"))
             for _ in range(2):
                 ask(0, '1')

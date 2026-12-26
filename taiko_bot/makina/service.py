@@ -32,6 +32,10 @@ _UNSAVED_PLAYERS, _UNSAVED_REPLIES = 256, 8
 _LOG = logging.getLogger(__name__)
 
 
+class AlreadyRefused(NativeReadError):
+    """The grant failed, but a prior delivery owns the rejection notice."""
+
+
 @dataclass(frozen=True)
 class PreparedReply:
     reply: RenderedReply
@@ -275,10 +279,10 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
             else:
                 await send(reply.text, grant.verify, controls=reply.controls)
         return True
-    except NativeReadError:
+    except NativeReadError as error:
         # Before a player has claimed this id, even a read could replay
         # against an entirely different account. After a claim, the existing
         # intent allows only the original player to retry an unknown send.
-        if request_key and not reserved:
-            await _worker(refuse, engine.ledger, request_key)
+        if request_key and not reserved and not await _worker(refuse, engine.ledger, request_key):
+            raise AlreadyRefused(error.code) from error
         raise

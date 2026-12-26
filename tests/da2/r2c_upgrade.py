@@ -96,7 +96,8 @@ def guarded(source, root, old):
     tree = scratch / "bot"
     for part in (scratch / makina_rollback.ARCHIVE, scratch / makina_rollback.STATEMENT,
                  tree / makina_rollback.EVIDENCE, tree / makina_rollback.IDENTITY, tree / makina_rollback.ADAPTER,
-                 tree / makina_rollback.DELTA, tree / "taiko_bot/services/sync_dispatch_server.py",
+                 tree / makina_rollback.DELTA, tree / makina_rollback.ADDRESS, tree / makina_rollback.RECIPIENT,
+                 tree / "taiko_bot/services/sync_dispatch_server.py",
                  tree / "taiko_bot/makina/engine.py",
                  tree / "taiko_bot/makina/ledger.py"):
         before = part.read_bytes()

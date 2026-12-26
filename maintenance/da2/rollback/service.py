@@ -12,8 +12,8 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
                       request_key=''):
     if not ROUTE.fullmatch(text.strip()):
         return False
-    if request_key:
-        await asyncio.to_thread(refuse, engine.ledger, request_key)
+    if request_key and not await asyncio.to_thread(refuse, engine.ledger, request_key):
+        return True
     if send is not None:
         await send(NOTICE, None)
     else:
