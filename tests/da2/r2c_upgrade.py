@@ -127,6 +127,20 @@ def guarded(source, root, old):
     return tree
 
 
+def environment(root, pg, tools, anchor):
+    """Build a clean child environment, with no service or production secrets."""
+    env = dict(LANG="C.UTF-8", PATH=os.environ["PATH"], HOME=str(root), TMPDIR=str(root),
+               QA_RUN_TMPDIR=str(root), QA_EVIDENCE_DIR=str(root), R2C_SOCKET=pg,
+               R2C_PORT=PG_PORT, R2C_DATABASE=DATABASE, R2C_CLUSTER=CLUSTER,
+               R2C_RUN=str(uuid4()), R2C_FOREIGN=str(uuid4()), R2C_PARTIAL=str(uuid4()),
+               R2C_ARCHIVE=str(uuid4()), R2C_TOOLS=str(tools), R2C_START=str(anchor),
+               CREDENTIALS_DIRECTORY=str(root / "secrets"), TAIKO_RUNTIME_ENV_FILE=str(root / "none"),
+               TAIKO_CENTER_ROOT=str(root / "center"), TAIKO_USERDATA_DIR=str(root / "synthetic"))
+    (root / "secrets").mkdir()
+    (root / "center").mkdir()
+    return env
+
+
 def main():
     parser = ArgumentParser(allow_abbrev=False)
     parser.add_argument("--main", default=MAIN, help="full, locally available main commit")
@@ -146,15 +160,7 @@ def main():
         baseline = root / "round2" / module
         baseline.parent.mkdir(parents=True)
         baseline.write_bytes(run("git", "show", f"{ROUND2}:{module}", cwd=ROOT, stdout=subprocess.PIPE).stdout)
-        env = dict(LANG="C.UTF-8", PATH=os.environ["PATH"], HOME=str(root), TMPDIR=str(root),
-                   QA_RUN_TMPDIR=str(root), QA_EVIDENCE_DIR=str(root), R2C_SOCKET=pg,
-                   R2C_PORT=PG_PORT, R2C_DATABASE=DATABASE, R2C_CLUSTER=CLUSTER,
-                   R2C_RUN=str(uuid4()), R2C_FOREIGN=str(uuid4()), R2C_PARTIAL=str(uuid4()),
-                   R2C_ARCHIVE=str(uuid4()), R2C_TOOLS=str(tools), R2C_START=str(ANCHOR),
-                   CREDENTIALS_DIRECTORY=str(root / "secrets"), TAIKO_RUNTIME_ENV_FILE=str(root / "none"),
-                   TAIKO_CENTER_ROOT=str(root / "center"), TAIKO_USERDATA_DIR=str(root / "synthetic"))
-        (root / "secrets").mkdir()
-        (root / "center").mkdir()
+        env = environment(root, pg, tools, ANCHOR)
 
         def step(tree, phase, *params):
             label = "main" if tree == old else "candidate" if tree == ROOT else "guarded main"

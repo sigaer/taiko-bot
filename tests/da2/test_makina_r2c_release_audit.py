@@ -18,7 +18,6 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
-from uuid import uuid4
 
 
 HERE = Path(__file__).resolve().parent
@@ -499,15 +498,7 @@ def _scenario(lab, guarded, package):
         old = work / "main"
         lab.export_main(old, lab.MAIN)
         fallback = _fallback(lab, work, old, guarded, package)
-        for folder in ("secrets", "center"):
-            (work / folder).mkdir()
-        env = dict(LANG="C.UTF-8", PATH=os.environ["PATH"], HOME=str(work), TMPDIR=str(work),
-                   QA_RUN_TMPDIR=str(work), QA_EVIDENCE_DIR=str(work), R2C_SOCKET=pg,
-                   R2C_PORT=lab.PG_PORT, R2C_DATABASE=lab.DATABASE, R2C_CLUSTER=lab.CLUSTER,
-                   R2C_RUN=str(uuid4()), R2C_FOREIGN=str(uuid4()), R2C_PARTIAL=str(uuid4()),
-                   R2C_ARCHIVE=str(uuid4()), R2C_TOOLS=str(tools), R2C_START=str(ANCHOR),
-                   CREDENTIALS_DIRECTORY=str(work / "secrets"), TAIKO_RUNTIME_ENV_FILE=str(work / "none"),
-                   TAIKO_CENTER_ROOT=str(work / "center"), TAIKO_USERDATA_DIR=str(work / "synthetic"))
+        env = lab.environment(work, pg, tools, ANCHOR)
         lab.run(sys.executable, "-IB", lab.STAGE, "init", env=env, cwd=old)
         for backend in ("postgres", "sqlite"):
             lab.run(sys.executable, "-IB", lab.STAGE, "journey", "baseline", backend, env=env, cwd=old)

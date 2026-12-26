@@ -5,7 +5,7 @@ import signal
 import threading
 import time
 
-from .production import acceptance, settings, target, DATABASE
+from .production import acceptance, pool, settings, target, DATABASE
 
 
 def check_identity(service):
@@ -36,14 +36,23 @@ def review_sync():
         stop.wait(30)
 
 
-def main():
+def ready(service):
     from .access import BUDGET
-    service = os.environ["TAIKO_DA2_SERVICE"]
     check_identity(service)
+    if service == "bot" and os.getenv("TAIKO_MESSAGE_MODE") == "live":
+        # Hold score and growth leases while independently rechecking the
+        # binding or catalog. Other bot-role clients keep their single idle
+        # connection, including short-lived score and maintenance tools.
+        pool(retain=3)
     for domain in BUDGET[service][1]:
         with acceptance(domain) as cur:
             cur.execute("SELECT 1")
     print("ready", service, len(BUDGET[service][1]), "domains", flush=True)
+
+
+def main():
+    service = os.environ["TAIKO_DA2_SERVICE"]
+    ready(service)
     if service == "sync":
         return review_sync()
     if service == "bot":

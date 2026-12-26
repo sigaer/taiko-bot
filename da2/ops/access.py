@@ -101,13 +101,13 @@ def provision(conn):
 class Pool:
     """Bound concurrent acquisition and discard session state before re-use."""
 
-    def __init__(self, service, size, **target):
-        if not 1 <= size <= BUDGET[service][0]:
+    def __init__(self, service, size, *, retain=1, **target):
+        if type(retain) is not int or not 1 <= retain <= size <= BUDGET[service][0]:
             raise ValueError("invalid pool")
         self.service = service
         self.slots = BoundedSemaphore(size)
         self.pool = ThreadedConnectionPool(
-            1, size, user="taiko_" + service, password=credential(service), connect_timeout=5, **target
+            retain, size, user="taiko_" + service, password=credential(service), connect_timeout=5, **target
         )
 
     @contextmanager

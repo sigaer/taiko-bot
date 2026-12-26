@@ -55,7 +55,7 @@ def verify_lab():
     return pin
 
 
-def init():
+def init(size=30):
     from da2 import bootstrap, catalog, catalog_store, control, growth_rules, runtime
     from da2.slim import install as slim
     from taiko_bot.services.sync_dispatch_targets import get_sync_targets
@@ -72,7 +72,7 @@ def init():
         runtime.activate(conn, "growth", PARTIAL)
         control.seed(conn, RUN, "fixture", "0.40.1", 10, 30, get_sync_targets())
         songs = json.dumps([dict(id=i, song_name=f"合成曲 {i}", shelf_status=0, level_4=6)
-                            for i in range(1, 31)]).encode()
+                            for i in range(1, size + 1)]).encode()
         catalog.seed(conn, RUN, dict(zip(catalog.FILES, (
             songs, songs, b'{"songs":{},"const_table":{}}', b'[]', b'id,title,level\n'), strict=True)))
         provision(conn)
@@ -419,7 +419,7 @@ def main():
     pin = verify_lab()
     command, *args = sys.argv[1:]
     if command == "init":
-        init()
+        init(*(int(size) for size in args))
     elif command == "pool":
         pooled_slots(pin)
     elif command == "upgrade":

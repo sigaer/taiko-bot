@@ -56,7 +56,8 @@ def target():
     return DATABASE
 
 
-def pool():
+def pool(*, retain=1):
+    """Set the idle count only at first acquisition. The role's ceiling is unchanged."""
     from .access import BUDGET, Pool
 
     global _pool, _identity
@@ -64,7 +65,7 @@ def pool():
     with _lock:
         if _pool is None:
             service = key[0]
-            _pool = Pool(service, BUDGET[service][0], host=SOCKET, port=PORT, dbname=target(),
+            _pool = Pool(service, BUDGET[service][0], retain=retain, host=SOCKET, port=PORT, dbname=target(),
                          application_name="da2-" + service, passfile="/etc/taiko-da2/no-passfile",
                          options="-c default_transaction_read_only=on -c timezone=UTC")
             _identity = key
