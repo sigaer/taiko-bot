@@ -58,8 +58,12 @@ class Result:
             keep = [i for i, _ in columns]
             exact = any(cursor.description[i].type_code == _NUMERIC for i in keep)
             # Nested reads must not invalidate an outer iteration.
-            self.rows = (Row(fields, [int(r[i]) if exact and isinstance(r[i], Decimal) else r[i] for i in keep], places)
-                         for r in cursor.fetchall())
+            rows = cursor.fetchall()
+            if not exact and len(keep) == len(cursor.description):
+                self.rows = (Row(fields, row, places) for row in rows)
+            else:
+                self.rows = (Row(fields, [int(r[i]) if exact and isinstance(r[i], Decimal) else r[i]
+                                          for i in keep], places) for r in rows)
 
     def fetchone(self):
         return next(self.rows, None)

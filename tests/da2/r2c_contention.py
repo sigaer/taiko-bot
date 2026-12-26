@@ -20,9 +20,11 @@ async def contend(cold, monitor):
     import r2c_upgrade_stage as stage
     from r2c_upgrade_journey import GrowthEngine, query
     from taiko_bot.makina import service
+    from taiko_bot.runtime.request_timing import RequestTrace
 
     reader, writer = (account(stage.WORK, i) for i in (42, 44))
     sent = Counter()
+    retries = {}
 
     async def ask(w, key, page=''):
         def open_runtime():
@@ -37,9 +39,12 @@ async def contend(cold, monitor):
             sent[key] += 1
 
         start = perf_counter()
-        assert await service.handle_text(w.fx.actor, 'makina ' + page, None, None, None,
-                                         open_runtime=open_runtime, send_rendered=deliver, request_key=key,
-                                         conversation='lab', clock=lambda: w.now)
+        trace = RequestTrace(platform='onebot_v11', profile='center')
+        with trace.activate():
+            assert await service.handle_text(w.fx.actor, 'makina ' + page, None, None, None,
+                                             open_runtime=open_runtime, send_rendered=deliver, request_key=key,
+                                             conversation='lab', clock=lambda: w.now)
+        retries[key] = trace.counts.get('growth_lock_retries', 0)
         return round(perf_counter() - start, 3)
 
     jobs = [(cold, 'cold'), (reader, 'reader'), (writer, 'writer', '方向 皇冠')]
@@ -64,7 +69,7 @@ async def contend(cold, monitor):
         released = perf_counter()
         results = await asyncio.gather(*tasks, return_exceptions=True)
         print('R2C_LOCK', round(acquired - started, 3), round(released - acquired, 3), waiting,
-              'responses', results, 'ack', dict(sent), flush=True)
+              'responses', results, 'ack', dict(sent), 'lock_retries', retries, flush=True)
         assert not holders(cur, stage.RUN)
     for job in jobs:
         w, key, *_ = job

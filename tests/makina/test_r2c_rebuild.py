@@ -165,10 +165,56 @@ def missing_gold(cases, source):
     cases.repeat(c, cases.credited(c))
 
 
+def batch_integrity(cases):
+    c = cases.opened('wahlap')
+    ledger, player = c.w.engine.ledger, c.w.fx.player
+    names = [f'song:{n}:course:4' for n in range(1000, 1301)]
+    query = 'SELECT * FROM makina_progress ORDER BY kind,name'
+    before = c.sql(query)
+    batches = []
+
+    def upsert(n):
+        batches.append(n)
+        return progress_index._upsert(n)
+
+    def populate(tx):
+        groups = progress_buckets.Buckets(tx, player, None)
+        groups('chart', 'empty')
+        for value, name in enumerate(names):
+            groups('chart', name)['plays'] = value
+        return groups
+
+    def interrupt(n):
+        if len(batches) == 2:
+            raise RuntimeError('last batch')
+        return upsert(n)
+
+    with c.assertRaisesRegex(RuntimeError, 'last batch'), ledger.transaction() as tx:
+        populate(tx).save(interrupt)
+    c.assertEqual(batches, [150, 150])
+    c.assertEqual(c.sql(query), before)
+    batches.clear()
+    with ledger.transaction() as tx:
+        populate(tx).save(upsert)
+        c.assertEqual(batches, [150, 150, 1])
+        groups = progress_buckets.Buckets(tx, player, {})
+        groups.load('chart', names)
+        c.assertEqual([groups('chart', name)['plays'] for name in names], list(range(301)))
+        groups('chart', names[150])['plays'] += 8
+        groups.save(upsert)
+        c.assertEqual(batches, [150, 150, 1, 1])
+    c.assertEqual(len(c.sql(query)), len(before) + 301)
+    raw = c.scalar("SELECT value FROM makina_progress WHERE kind='chart' AND name=?", names[150])
+    c.assertEqual(progress_buckets.unpack(player, 'chart', names[150], raw), {'plays': 158})
+
+
 class Rebuild(unittest.TestCase):
     def setUp(self):
         self.cases = support.EqualEvidence()
         self.addCleanup(self.cases.doCleanups)
+
+    def test_batched_rebuild_rollback_and_deltas(self):
+        batch_integrity(self.cases)
 
     def test_nine_distinct_charts_cannot_earn_the_tenth_title(self):
         for mode in ('dropped', 'partial', 'legacy', 'stale'):

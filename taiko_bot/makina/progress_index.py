@@ -16,8 +16,15 @@ BATCH = 2048
 DAY_LIMIT = 100
 FAMILY = {'discovery': 'exploration', 'score_growth': 'score', 'replay': 'replay'}
 CROWN = ('clear', 'fc', 'df')
-UPSERT = ('INSERT INTO makina_progress(player,kind,name,value) VALUES(?,?,?,?) '
-          'ON CONFLICT(player,kind,name) DO UPDATE SET value=excluded.value')
+
+
+def _upsert(size):
+    values = ','.join(['(?,?,?,?)'] * size)
+    return (f'INSERT INTO makina_progress(player,kind,name,value) VALUES{values} '
+            'ON CONFLICT(player,kind,name) DO UPDATE SET value=excluded.value')
+
+
+UPSERT = _upsert(1)
 
 
 def _cursor(conn, player, *, committed=False):
@@ -331,7 +338,7 @@ def update(conn, player, rules, *, rebuild=False):
         conn.execute('DELETE FROM makina_progress WHERE player=?', (player,))
         state, groups = _advance(conn, player, rules, mark)
     if groups is not None:
-        groups.save(UPSERT)
+        groups.save(_upsert)
         raw = progress_buckets.pack(player, 'account', 'progress', state)
         conn.execute(UPSERT, (player, 'account', 'progress', raw))
     first_delivery.refresh(conn, player)

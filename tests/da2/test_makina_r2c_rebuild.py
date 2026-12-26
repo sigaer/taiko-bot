@@ -6,6 +6,11 @@ from test_makina_r2c_equivalence import cases  # noqa: F401
 pytestmark = pytest.mark.usefixtures('score_contracts', 'empty_score_database')
 
 
+def test_batched_rebuild_rollback_and_deltas(cases):
+    from test_r2c_rebuild import batch_integrity
+    batch_integrity(cases)
+
+
 @pytest.mark.parametrize('mode', ['dropped', 'partial', 'legacy', 'stale'])
 def test_restore_before_title_grant(cases, mode):
     from test_r2c_rebuild import chart_threshold

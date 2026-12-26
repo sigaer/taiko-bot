@@ -44,6 +44,23 @@ def db(monkeypatch):
         yield conn, run
 
 
+def test_buffered_rows_preserve_names_and_domain_types(db, monkeypatch):
+    from da2.growth import ledger
+
+    monkeypatch.setenv('TAIKO_DA2_RUN_ID', db[1])
+    with ledger(readonly=True) as tx:
+        rows = tx.execute('SELECT i AS n,i+1 AS n,NULL AS missing FROM generate_series(1,3) i ORDER BY i')
+        first = rows.fetchone()
+        assert first.keys() == ('n', 'n', 'missing')
+        assert first == (1, 2, None) and first['n'] == 1 and dict(first) == {'n': 1, 'missing': None}
+        hidden = tx.execute("SELECT 'run' AS run_id,42 AS answer,'scope' AS scope_key,7 AS rowid").fetchone()
+        assert hidden == (42,) and dict(hidden) == {'answer': 42}
+        for extra in ('', ',1 AS rowid'):
+            total = tx.execute('SELECT SUM(n::bigint) AS amount' + extra + ' FROM generate_series(1,3) n').fetchone()
+            assert total == (6,) and type(total['amount']) is int
+        assert rows.fetchall() == [(2, 3, None), (3, 4, None)] and rows.fetchone() is None
+
+
 @pytest.fixture
 def world(db, monkeypatch, tmp_path):
     from da2.catalog import FILES, seed

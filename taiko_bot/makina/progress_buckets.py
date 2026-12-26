@@ -5,6 +5,8 @@ from taiko_bot.portfolio.acceptance import digest
 from . import goal_rewards
 from .ledger import encode
 
+WRITE_BATCH = 150
+
 
 class Incomplete(ValueError):
     """The affected projection must be rebuilt before it can support any new award."""
@@ -110,9 +112,15 @@ class Buckets:
     def __call__(self, kind, name):
         return self.known.setdefault((kind, str(name)), {})
 
-    def save(self, statement):
-        rows = []
+    def save(self, upsert_for):
+        # Each (kind, name) occurs once. Send bounded batches in the caller's
+        # transaction, staying below even SQLite's old 999-parameter limit.
+        values = []
         for (kind, name), value in self.known.items():
             if value and (raw := pack(self.player, kind, name, value)) != self.original.get((kind, name)):
-                rows.append((self.player, kind, name, raw))
-        self.conn.executemany(statement, rows)
+                values.extend((self.player, kind, name, raw))
+                if len(values) == 4 * WRITE_BATCH:
+                    self.conn.execute(upsert_for(WRITE_BATCH), values)
+                    values = []
+        if values:
+            self.conn.execute(upsert_for(len(values) // 4), values)
