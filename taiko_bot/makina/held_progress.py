@@ -8,7 +8,7 @@ import os
 
 from taiko_bot.runtime.request_timing import phase, trace_sqlite
 
-from . import candidates, receipt_goals, sheet_evidence
+from . import candidates, evidence, receipt_goals, sheet_evidence
 from .continuous_targets import key
 from .practice_progress import advance_rows, can_follow, exposures, projection, read_baseline
 from .reward_weeks import week_start
@@ -91,7 +91,16 @@ def read(grant, growth_path, batch_id, ids, now):
         missing = set(ids) - {r['sheet_action']['actionId'] for r in rows}
         extra = receipt_goals.missing(grant, batch_id, missing, week_start(now), conn, full=full)
     with phase('makina.held_score_projection'):
+        checkpoints = [row.get('score_checkpoint', row['observation']) for row in rows]
         advance_rows(grant, rows, now)
+        for row, previous in zip(rows, checkpoints):
+            # A known contradiction survives a gap in the retained score
+            # history. Never use this check to complete the held sheet.
+            current = row['observation']
+            if ((row.get('missing_chain') or previous.get('scoreConflict'))
+                    and evidence._same_player(previous, current)
+                    and not evidence.score_consistent(previous, current, since=row['started_at'])):
+                row['observation'] = dict(current, scoreConflict=True)
     with phase('makina.held_action_validity'):
         actions = [row['spec']['action'] for row in rows]
         actions.extend(row['original']['action'] for row in rows if row['original']['action'] != row['spec']['action'])

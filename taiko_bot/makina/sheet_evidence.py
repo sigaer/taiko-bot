@@ -35,10 +35,25 @@ def attach(conn, grant, rows, now):
             row['facts'].add('play')
             if achievement(row['spec'], baseline, previous, current, start, play):
                 row['verified'] = True
-            if change_proof(previous, current, start, play):
+            if evidence.score_consistent(previous, current, since=start) and change_proof(previous, current, start, play):
                 for module, field in (('pb', 'high_score'), ('flag', 'best_score_rank')):
                     before = previous['record'].get(field)
                     if type(before) is int and 0 < before < current['record'][field]:
                         row['facts'].add('growth-' + module)
             if current['sequence'] > row['observation']['sequence']:
-                row['observation'] = current
+                # A more recent score pair can contradict the PB time even
+                # when the sheet's older delivery baseline looks plausible.
+                row['observation'] = evidence.advance(previous, current)
+    if grant.source != 'wahlap':
+        return
+    # A sync with no play leaves no event. Keep its score observation for
+    # the case where the native history needed to replay this sheet has gone.
+    for chart, raw in conn.execute(
+            f"SELECT chart,observation FROM practice_observation WHERE player=? AND chart IN ({marks})",
+            (grant.player_id, *by_chart)):
+        checkpoint = json.loads(raw)
+        for row in by_chart[chart]:
+            prior = row['observation']
+            if (prior['sequence'] <= checkpoint['sequence'] <= grant.sequence
+                    and evidence._same_player(prior, checkpoint) and evidence._complete_counters(checkpoint)):
+                row['score_checkpoint'] = checkpoint

@@ -200,3 +200,79 @@ class OriginalGoal(unittest.TestCase):
             self.assertIn('仅供参考', ''.join(strings))
             for word in ('继续练习', '金合格', '达成 +', self.a, self.fx.actor):
                 self.assertNotIn(word, ''.join(strings))
+
+
+class DisputedScore(unittest.TestCase):
+    def test_owner_sheet_and_rotation_preview_honor_the_last_known_score_pair(self):
+        from experience import iso
+        from test_r2b_goals import crown, specialist
+        from test_rotation_route import RotationRoute
+        from taiko_bot.makina.release_calendar import ANCHOR
+
+        for settled in (False, True):
+            with self.subTest(settled=settled):
+                route = RotationRoute()
+                try:
+                    route.setUp()
+                    c = practice.Practice()
+                    c.w = w = route.native_world(pool=[practice.action(1), crown(2), specialist(3)])
+                    w.now = ANCHOR + 600
+                    w.publish(w.now - 10)
+                    route.current, route.publication = w.fx.current, w.fx.publication
+                    route.call('query')
+                    c.sync()
+                    c.ask()
+                    c.sync(1, 2, 3, high_score=960000, best_score_rank=7, full_combo_cnt=1,
+                           crown='gold', highscore_datetime=iso(w.now - 30))
+                    if settled:
+                        c.ask()
+                    before = c.sql('SELECT id,exp,sand FROM reward ORDER BY id')
+                    sheet = self.check_held(route, w, expect_training=True)
+                    if settled:
+                        self.check_image(w, sheet)
+                    # A later query may see the same score but no longer have
+                    # enough retained Publications to replay the intervening pair.
+                    for _ in range(4):
+                        c.sync()
+                    with w.fx.reader.grant(w.fx.actor) as grant:
+                        missing = grant._view.parent(max_metadata_bytes=8*1024**2).parent(max_metadata_bytes=8*1024**2)
+                        (missing.store.commits / (missing.manifest['commitId'] + '.json')).unlink()
+                    self.check_held(route, w, expect_training=settled)
+                    self.assertEqual(c.sql('SELECT id,exp,sand FROM reward ORDER BY id'), before)
+                finally:
+                    route.doCleanups()
+
+    def check_held(self, route, w, *, expect_training):
+        route.current, route.publication = w.fx.current, w.fx.publication
+        route.call('query')
+        sheet = route.rendered[-1]
+        cards = {card.chart_id: card for section in sheet.sections for card in section.cards}
+        self.assertEqual(len(cards), 3)
+        self.assertFalse(any(card.golden for card in cards.values()))
+        self.assertEqual(cards['song:1:course:4'].progress, '仅供参考')
+        self.assertFalse(cards['song:1:course:4'].done)
+        self.assertTrue(cards['song:2:course:4'].done)
+        self.assertEqual(cards['song:3:course:4'].done, expect_training)
+        with w.fx.reader.grant(w.fx.actor) as grant:
+            held = grant._batch.held_sheet()
+            ids = [action['actionId'] for action in held['displayActions']]
+            facts = read(grant, w.path, held['batchId'], ids, w.now)
+            recap = presentation.project_held(held, facts, settlement=True)
+            selected = [card for section in recap.sections for card in section.cards]
+            self.assertFalse(any(card.golden for card in selected))
+            self.assertEqual({c.chart_id for c in selected}, {k for k, c in cards.items() if c.done})
+        return sheet
+
+    def check_image(self, w, sheet):
+        fonts = w.fx.root / 'assets/fonts'
+        fonts.mkdir(parents=True)
+        for name in ('DDFont.ttf', 'FZPW_GBK.ttf'):
+            (fonts / name).symlink_to('/usr/share/fonts/SourceHanSansCN-Medium.otf')
+        with patch.object(sheet_image, 'ROOT', w.fx.root), \
+                patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
+            self.assertTrue(presentation.render_image(sheet))
+        labels = [call.args[2] for call in draw.call_args_list]
+        self.assertEqual(labels.count('已达成目标'), 2)
+        self.assertIn('仅供参考', labels)
+        self.assertIn('当前 待确认', labels)
+        self.assertNotIn('金合格', ''.join(labels))

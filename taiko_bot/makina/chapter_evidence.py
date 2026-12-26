@@ -8,7 +8,7 @@ from . import evidence, goal_rewards, practice_changes
 from .display_projection import DIRECTIONS
 from .reward_weeks import SHANGHAI, week_start
 from .shared_experience import Experience, _experience, _groups
-from .shared_experience_evidence import long_days, verify
+from .shared_experience_evidence import crown_change, long_days, verify
 from .shared_experience_query import _FACTS, _initial_passes
 
 DAY = 86400
@@ -19,7 +19,7 @@ _CROWN_WEIGHT = dict(clear=3, full_combo=6, dondaful_combo=7)
 
 _SELECT = """SELECT e.id,e.chart,e.kind,e.target_id,e.publication,e.occurred_at,e.interval_start,e.interval_end,
     e.reward_week,e.spec,t.started_at,
-    CASE WHEN e.kind IN ('goal','gold','growth-pb') OR e.occurred_at IS NULL THEN e.detail END AS detail
+    CASE WHEN e.kind IN ('goal','gold','growth-pb','growth-crown') OR e.occurred_at IS NULL THEN e.detail END AS detail
     FROM practice_event e LEFT JOIN practice_target t ON t.id=e.target_id AND t.player=e.player
     WHERE e.player=? AND """
 
@@ -61,6 +61,13 @@ def specialty(raw):
             spec.get('behavior_category') == 'specialist') else None
     except (TypeError, ValueError, AttributeError):
         return None
+
+
+def session_pass(row, spec, start, end):
+    """A specialist pass needs attendance alone. This dates neither the first attempt nor its grade."""
+    at = row['occurred_at']
+    return (row['kind'] == 'goal' and at is not None and start <= at < end
+            and spec.get('behavior_category', spec['category']) == 'specialist' and goal_rewards.counts(spec))
 
 
 def month_of(stamp):
@@ -111,10 +118,12 @@ def in_period(fact, start, end):
             and start <= fact.interval_start <= fact.interval_end < end)
 
 
-def _experiences(conn, grant, now, groups, start, end):
+def period_experiences(conn, grant, now, groups, start, end):
+    """Verify the selected (chart, publication) groups and clip each fact before combining it."""
     if not groups:
         return []
     player = grant.player_id
+    grant.verify(player)
     probes = ' UNION ALL '.join('SELECT id FROM practice_event WHERE player=? AND chart=? AND publication=?'
                                 for _ in groups)
     rows = conn.execute(_FACTS + 'e.id IN (' + probes + ')',
@@ -188,6 +197,8 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
             detail = json.loads(row['detail']) if row['detail'] else {}
             span = _span(row, detail)
             if span is None or not (start <= span[0] and span[1] < end):
+                if kind == 'goal' and session_pass(row, json.loads(row['spec']), start, end):
+                    goals.add(row['target_id'])
                 continue
             if kind == 'growth-pb':
                 previous, current = detail['previous_observation'], detail['current_observation']
@@ -205,14 +216,13 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
                     days = long_days(row['started_at'], None if span[0] != span[1] else span[0], *span)
                     if days:
                         weight[group] = max(weight[group], 5 + min(days, 365) / 1000)
-                if kind == 'gold' or goal_rewards.gold(spec, detail['previous_observation'], detail['current_observation']):
+                if kind == 'gold' or goal_rewards.confirmed(spec, detail, period=(start, end)):
                     golds.add(row['target_id'])
                     weight[group] = max(weight[group], 4)
-            if kind == 'growth-crown' or kind == 'goal' and spec['category'] == 'crown':
-                crown = chart, spec['predicate']['kind']
-                if crown not in crowns:
-                    crowns.add(crown)
-                    weight[group] = max(weight[group], _CROWN_WEIGHT.get(crown[1], 0))
+            crown = crown_change(kind, spec, detail)
+            if crown and (chart, crown) not in crowns:
+                crowns.add((chart, crown))
+                weight[group] = max(weight[group], _CROWN_WEIGHT[crown])
         except (KeyError, TypeError, ValueError, AttributeError):
             continue  # one unreadable old row must not hide the rest of the chapter
     for (chart, _), (number, previous, current, span, group, gain) in bests.items():
@@ -256,7 +266,7 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
         top.append(earliest[1])
     if liked:
         top += _liked_groups(conn, player, liked, weight, top)
-    items = _experiences(conn, grant, now, top, start, end)
+    items = period_experiences(conn, grant, now, top, start, end)
     # If this binding cannot verify the first play, a later play on that chart cannot stand in for it.
     first = next((item for item in items if earliest and earliest[0][1] in item.event_ids), None)
     steps = _breakthroughs(scores, breakthroughs)

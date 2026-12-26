@@ -10,8 +10,8 @@ import json
 import re
 
 from taiko_bot.portfolio.acceptance import digest
-from . import (checklist, goal_rewards, goal_suggestions, keepsakes, practice_choices,
-               shared_experience, story_book, visits, voice)
+from . import (chapter_evidence, checklist, goal_rewards, goal_suggestions, keepsakes,
+               practice_choices, story_book, visits, voice)
 from .companion import RETURN_AFTER
 from .display_catalog import load_catalog
 from .features import Hint
@@ -20,6 +20,7 @@ from .presentation import correspondence as view
 from .presentation.safety import safe_name
 from .qq import Command
 from .reward_weeks import SHANGHAI, WEEK, week_start
+from .shared_experience_evidence import crown_change
 
 PAGES = {'回信': 'letter', '月报': 'month_review', '清单': 'checklist', '清空清单': 'checklist_clear',
          '自主练习': 'self_practice'}
@@ -121,7 +122,7 @@ def _collect(conn, player, start, end):
     # A play can be dated by its own clock. A goal reached somewhere within
     # several plays only has their interval, exactly as in shared_experience.
     rows = _ledger(conn, player, start, end,
-                   'id,kind,chart,target_id,occurred_at,interval_start,interval_end,spec,detail')
+                   'id,kind,chart,target_id,publication,occurred_at,interval_start,interval_end,spec,detail')
     for row in sorted(rows, key=lambda row: row['id']):
         spec, detail = json.loads(row['spec']), json.loads(row['detail'])
         goal = row['kind'] in ('goal', 'gold')
@@ -133,16 +134,17 @@ def _collect(conn, player, start, end):
             continue
         at = row['occurred_at'] if row['kind'] == 'play' or detail.get('delta') == 1 else None
         place = _inside(at, row['interval_start'], row['interval_end'], start, end)
-        if place is None:
-            unsure.add(row['chart'])
-        elif place:
+        if place or chapter_evidence.session_pass(row, spec, start, end):
             seen.add(endpoint)
-            gold = goal and (row['kind'] == 'gold' or goal_rewards.gold(
-                spec, detail['previous_observation'], detail['current_observation']))
+            gold = place and goal and (row['kind'] == 'gold'
+                                      or goal_rewards.confirmed(spec, detail, period=(start, end)))
             inside.append(dict(id=row['id'], kind=row['kind'], chart=row['chart'], target=row['target_id'], at=at,
                                lower=row['interval_start'], upper=row['interval_end'], gold=bool(gold),
+                               publication=row['publication'], crown=crown_change(row['kind'], spec, detail),
                                independent=row['kind'] == 'play' and spec.get('origin') == 'self',
                                way=spec.get('behavior_category', spec['category'])))
+        elif place is None:
+            unsure.add(row['chart'])
     return inside, unsure - {row['chart'] for row in inside}
 
 
@@ -152,22 +154,29 @@ def _counts(rows, unsure):
                 golds=len({row['target'] for row in rows if row['gold']}), unsure=len(unsure))
 
 
-def _moments(conn, grant, now, ids, catalog, start, end):
-    """The verified breakthroughs behind these facts, best first. Reuses the shared-experience boundary."""
-    if not ids:
-        return []
-    # recent() seeks below the newest fact of a chart's sync, which may be an alias no review counts.
-    newest = max(_basis(conn, grant.player_id, start, end)[0])
-    ids, before, found = set(ids), newest + 1, []
-    for _ in range(8):  # 8 pages of 48 charts bound even an extraordinary month
-        page = shared_experience.recent(conn, grant, now, limit=48, before=before)
-        for item in page:
-            if (item.kind != 'practice' and item.chart in catalog and ids.intersection(item.event_ids)
-                    and _inside(item.occurred_at, item.interval_start, item.interval_end, start, end)):
-                found.append(item)
-        if not page or page[-1].cursor <= min(ids):
+def _verified(conn, grant, now, rows, catalog, start, end, cards=()):
+    """Inspect at most eight pages of 48 groups, including only evidence of this period."""
+    # A favourite from the first day of a busy month may be older than the latest eight pages.
+    selected = {(card.chart, card.sort_at) for card in cards if card.chart in catalog}
+    groups = {(row['chart'], row['publication']): None for row in rows
+              if (row['chart'], row['at'] or row['upper']) in selected}
+    for row in reversed(rows):
+        if len(groups) >= 8 * 48:
             break
-        before = page[-1].cursor
+        if row['chart'] in catalog:
+            groups[row['chart'], row['publication']] = None
+    groups = list(groups)[:8 * 48]
+    ids = {row['id'] for row in rows}
+    for offset in range(0, len(groups), 48):
+        page = chapter_evidence.period_experiences(conn, grant, now, groups[offset:offset + 48], start, end)
+        for item in page:
+            if ids.intersection(item.event_ids):
+                yield item
+
+
+def _moments(items):
+    """The verified breakthroughs behind these facts, best first."""
+    found = [item for item in items if item.kind != 'practice']
     found.sort(key=lambda item: (-item.priority, -(item.pb_delta or 0), -item.cursor))
     return [dict(chart=item.chart, kind=item.kind, crown=item.crown, goal=item.goal, gold=item.gold, level=item.level,
                  first=item.first_play, pb=[item.pb_before, item.pb_after] if item.pb_delta else None,
@@ -189,8 +198,10 @@ def _month_extra(rows, moments, start, end):
         if item['pb']:
             low, high = changes.get(item['chart'], item['pb'])
             changes[item['chart']] = [min(low, item['pb'][0]), max(high, item['pb'][1])]
-        if item['crown']:
-            crowns.setdefault(item['crown'], set()).add(item['chart'])
+    # The display shortlist is bounded, the month's earned crowns are not.
+    for row in rows:
+        if row['crown']:
+            crowns.setdefault(row['crown'], set()).add(row['chart'])
     return dict(bars=[[max(week, start), len(charts)] for week, charts in weekly.items()],
                 frequent=[[chart, count] for chart, count in frequent.most_common(3) if count > 1],
                 ways={way: count for way, count in ways.items() if count},
@@ -329,11 +340,13 @@ def _advice(conn, grant, now, catalog, rows):
     return (suggested[:1] + selected + suggested[1:])[:2]
 
 
-def _kept(conn, player, start, end, moments, catalog):
-    """Use dated evidence in place of a card whose later upgrade would rewrite the original period."""
+def _kept(cards, moments, catalog, verified):
+    """A card can combine an in-month FC with a PB or gold whose dates straddle the boundary."""
     kept = []
-    for memory in keepsakes.representative(conn, player, start, end):
-        if keepsakes.later_gold(memory.detail):
+    allowed = {key for item in verified for key in item.keys}
+    for memory in cards:
+        keys = memory.detail.get('keys')
+        if keepsakes.later_gold(memory.detail) or not keys or not allowed.issuperset(keys):
             continue
         if memory.chart in catalog:
             card = keepsakes.card(memory, catalog)
@@ -350,11 +363,13 @@ def _kept(conn, player, start, end, moments, catalog):
 def _body(conn, grant, kind, rows, unsure, start, end, now, catalog):
     """(stored facts, every breakthrough found)."""
     ids = [row['id'] for row in rows]
-    moments = _moments(conn, grant, now, ids, catalog, start, end)
+    cards = keepsakes.representative(conn, grant.player_id, start, end) if kind == 'month' else ()
+    verified = tuple(_verified(conn, grant, now, rows, catalog, start, end, cards))
+    moments = _moments(verified)
     body = dict(ids=ids, counts=_counts(rows, unsure), played=[], moments=_distinct(moments, 3 if kind == 'month' else 1),
                 independent=len({row['chart'] for row in rows if row['independent']}))
-    if kind == 'month':
-        body['moments'] = _kept(conn, grant.player_id, start, end, body['moments'], catalog)
+    if cards:
+        body['moments'] = _kept(cards, body['moments'], catalog, verified)
     body['played'] = list(dict.fromkeys(row['chart'] for row in rows if row['chart'] in catalog))[:3]
     if kind == 'month':
         body.update(_month_extra(rows, moments, start, end))
@@ -396,7 +411,7 @@ def _revise(conn, grant, kind, start, now, catalog):
                      (basis, player, kind, start))
         return
     body, found = _body(conn, grant, kind, rows, unsure, start, end, now, catalog)
-    added = _moments(conn, grant, now, [fact['id'] for fact in fresh], catalog, start, end)
+    added = _moments(_verified(conn, grant, now, fresh, catalog, start, end))
     note = dict(at=now, plays=sum(fact['kind'] == 'play' for fact in fresh),
                 moment=(added or [None])[0], **{key: total[key] - old['total'][key] for key in total})
     if not old['ids']:

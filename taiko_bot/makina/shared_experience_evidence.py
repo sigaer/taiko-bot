@@ -74,7 +74,9 @@ def authorized(grant, current, *, observed=None, archive=False):
     if observed is None:
         observed = evidence.capture_many(grant, (chart,))
     live = observed.get(chart)
-    return bool(live and all(live.get(key) == current.get(key)
+    # Receipts signed by earlier versions do not contain a PB clock.
+    return bool(live and ('bestAt' not in current or 'bestAt' in live and live['bestAt'] == current['bestAt'])
+                and all(live.get(key) == current.get(key)
                              for key in ('state', 'record', 'sourceCrown', 'sourceBadge', 'syncedAt', 'lastPlayAt')))
 
 
@@ -119,7 +121,7 @@ def _replay(row, spec, detail, previous, current, baseline, initial):
               or initial.spec != spec or initial.target_id != row['target_id']
               or not evidence._same_player(initial.current, previous)
               or initial.id >= row['id'] or initial.current['sequence'] > previous['sequence']
-              or goal_rewards.standing(spec, previous) or not goal_rewards.gold(spec, previous, current)):
+              or not goal_rewards.upgraded(spec, previous, current)):
             return None
     elif row['target_id'] is not None:
         return None
@@ -149,7 +151,7 @@ def _replay(row, spec, detail, previous, current, baseline, initial):
     if kind == 'goal':
         return proof.achievement(spec, baseline, previous, current, start, play)
     if kind == 'gold':
-        return proof.change_proof(previous, current, start, play)
+        return proof.gold_proof(spec, previous, current, start, play)
     for name, actual, result in proof.growth_facts(spec, previous, current, start, play):
         if name == kind and spec['predicate'] == actual['predicate']:
             return result
@@ -177,6 +179,20 @@ def _original_start(conn, row, previous):
                      (base['sequence'] == previous['sequence'] and base['publication'] == previous['publication']))):
             return dict(row, started_at=start), base
     return row, None
+
+
+def crown_change(kind, spec, detail):
+    """Highest newly proven crown, even when the delivered goal asked only for a lower one."""
+    if kind != 'growth-crown' and not (kind == 'goal' and spec['category'] == 'crown'):
+        return None
+    previous, current = detail['previous_observation'], detail['current_observation']
+    before, after = evidence.crown_stage(previous), evidence.crown_stage(current)
+    if (before is None and kind == 'growth-crown' and current['source'] == 'wahlap'
+            and previous['state'] == 'missing' and current['record']['stage_cnt'] == 1):
+        before = 0
+    if before is not None and after is not None and before < after:
+        return tuple(FIELDS)[after - 1]
+    return None
 
 
 def _verify(row, grant, now, initial, conn, archive):
@@ -212,6 +228,7 @@ def _verify(row, grant, now, initial, conn, archive):
         return None
     result = _replay(row, spec, detail, previous, current, baseline, initial)
     if (not result or any(result[k] != detail[k] or result[k] != row[k] for k in _CLOCK)
+            or ('gold_clock' in detail or 'bestAt' in current) and result.get('gold_clock') != detail.get('gold_clock')
             or any(result.get(k) != detail.get(k) for k in ('attribution', 'delta', 'crowns'))):
         return None
     at, lower, upper, week = (row[k] for k in _CLOCK[1:])
@@ -222,15 +239,10 @@ def _verify(row, grant, now, initial, conn, archive):
         week = interval_week(lower, upper)
         if lower < row['started_at']:
             lower = week = None
-    gold = row['kind'] in ('goal', 'gold') and goal_rewards.gold(spec, previous, current)
-    crown = None
-    if row['kind'] == 'growth-crown' or (row['kind'] == 'goal' and spec['category'] == 'crown'):
-        before, after = evidence.crown_stage(previous), evidence.crown_stage(current)
-        if (before is None and row['kind'] == 'growth-crown' and current['source'] == 'wahlap'
-                and previous['state'] == 'missing' and current['record']['stage_cnt'] == 1):
-            before = 0
-        if before is not None and after is not None and before < after:
-            crown = tuple(FIELDS)[after - 1]
+    gold = row['kind'] in ('goal', 'gold') and goal_rewards.confirmed(spec, detail)
+    if gold and (clock := detail.get('gold_clock')):
+        at, lower, upper, week = (clock[key] for key in _CLOCK[1:])
+    crown = crown_change(row['kind'], spec, detail)
     return Fact(row['id'], row['kind'], row['chart'], row['target_id'], row['observed_at'],
                 at, lower, upper, week, spec, previous, current, baseline, row['started_at'], gold, crown)
 

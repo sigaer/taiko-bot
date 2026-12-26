@@ -171,6 +171,15 @@ def audit_weeks(db, player, data):
     observations = defaultdict(list)
     for goal in goal_rewards.facts(db, player, check_display=True):
         if goal['week'] is not None:
+            # A specialist pass or FC can have a proven week while its score upgrade straddles Monday.
+            clock = goal.get('gold_clock')
+            if clock:
+                lower = clock['occurred_at'] or clock['interval_start']
+                upper = clock['occurred_at'] or clock['interval_end']
+                assert lower is not None and upper is not None and lower <= upper
+                period = week_start(lower) if week_start(lower) == week_start(upper) else None
+                assert clock['reward_week'] == period
+                goal = dict(goal, gold=period == goal['week'])
             observations[goal['week']].append(goal)
     rules = {row[0]: json.loads(row[1]) for row in db.execute('SELECT week,rules FROM cycle WHERE player=?', (player,))}
     expected = {ANCHOR + i * WEEK for i, row in enumerate(timeline) if row['distinct']}
