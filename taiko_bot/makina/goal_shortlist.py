@@ -10,7 +10,7 @@ import json
 
 from taiko_bot import goal_levels
 from taiko_bot.portfolio.outcomes import source_interval_delta
-from . import evidence, goal_rewards, practice_revision
+from . import evidence, goal_rewards, practice_progress, practice_revision
 from .ledger import encode
 from .shared_experience_evidence import verify
 from .shared_experience_query import _PERSONAL, _ids
@@ -132,20 +132,60 @@ def reach(spec, item, *, gold, fresh=True):
     return result
 
 
-def _entries(target, item, *, fresh):
+def measurement(row, spec, baseline, current, grant, now):
+    """Use the same eligible score pair before ranking and before display.
+
+    A reset or a conflicting PB cannot take a seat, even if its raw score
+    is very close. Display still checks the live source and delivery.
+    """
+    if not (baseline and current and current['publication'] == grant.publication_id
+            and current['sequence'] == grant.sequence and current['chart'] == spec['chart']
+            and evidence._same_player(baseline, current) and evidence._complete_counters(baseline)
+            and evidence._complete_counters(current) and evidence.source_time(current['syncedAt']).timestamp() <= now
+            and current.get('counterResetSequence', 0) <= baseline['sequence']
+            and source_interval_delta(baseline, current, grant.player_id) is not None):
+        return None
+    passed = row['status'] == 'completed'
+    values = practice_progress.projection(dict(row, spec=spec, baseline=baseline, observation=current),
+                                          publication=grant.publication_id, grant=grant)
+    kind = spec['category']
+    module = (spec.get('predicate') or {}).get('module')
+    reading, score = values['current'], evidence.goal_measurement(spec, current, 'high_score')
+    if kind == 'discovery':
+        if not passed and not evidence.known_unplayed(current):
+            return None
+    elif module in ('pb', 'flag', 'crown'):
+        if values['met'] is not passed:
+            return None
+    elif kind != 'specialist' or score is None:
+        return None
+    if passed and (goal_rewards.standing(spec, current) or kind == 'discovery' and not current['record']['stage_cnt']):
+        return None
+    line = goal_levels.gold_score(spec['action'])
+    if module in ('flag', 'pb') and (line is None or score is None):
+        return None
+    ordinary_gap = None
+    if module == 'pb' and not passed:
+        ordinary_gap = spec['predicate']['lifecycle']['threshold'] - score
+        if ordinary_gap <= 0:
+            return None
+    return reading, score, line, ordinary_gap
+
+
+def _entries(target, item, *, fresh, grant, now):
     spec, passed = target['spec'], target['status'] == 'completed'
-    if not item or not evidence._complete_counters(item):
-        return  # Nothing can be claimed about it, so it takes no seat.
-    if passed and goal_rewards.standing(spec, item):
+    baseline = json.loads(target['baseline']) if target.get('baseline') else None
+    if grant is not None:
+        if measurement(target, spec, baseline, item, grant, now) is None:
+            return
+    elif not item or not evidence._complete_counters(item) or passed and goal_rewards.standing(spec, item):
         return
     paused = check_recent = False
-    if target.get('baseline') and item['record']['stage_cnt'] >= REST_TRIES:
-        baseline = json.loads(target['baseline'])
-        if baseline and evidence._complete_counters(baseline):
-            before, after = baseline['record'], item['record']
-            tries = after['stage_cnt'] - before['stage_cnt']
-            paused = tries >= REST_TRIES and not gained(before, after)
-            check_recent = tries > REST_TRIES and not paused
+    if baseline and item['record']['stage_cnt'] >= REST_TRIES:
+        before, after = baseline['record'], item['record']
+        tries = after['stage_cnt'] - before['stage_cnt']
+        paused = tries >= REST_TRIES and not gained(before, after)
+        check_recent = tries > REST_TRIES and not paused
     points = spec['action']['module'] in ('pb', 'flag') and spec['category'] != 'discovery'
     # Close gold and a close ordinary pass are different questions, so both keep their own queue.
     for name, gold in ((lane(spec, item), passed), *([('gold', True)] if points else ())):
@@ -153,7 +193,9 @@ def _entries(target, item, *, fresh):
         gap = max(0, line - item['record']['high_score']) if points and line else 0
         distance = reach(spec, item, gold=gold, fresh=fresh)
         if distance != SPENT:
-            yield name, check_recent, (paused or distance >= LONG, distance, gap, -target['id'])
+            expires = (name != 'gold' and fresh and distance < LONG
+                       and reach(spec, item, gold=gold, fresh=False) >= LONG)
+            yield name, check_recent, (paused or distance >= LONG, distance, gap, -target['id']), expires
 
 
 def _front(queue, full, check):
@@ -181,11 +223,23 @@ def _front(queue, full, check):
     return sorted(best.values())[:PER_LEVEL]
 
 
+def _keep_available(picked, stable, check):
+    """A prediction can expire without a new Publication to rebuild the list.
+
+    Keep one offer that remains usable on its own evidence. Only displace
+    a candidate if there is no room and no such offer is already present.
+    """
+    options = _front(stable, True, check)
+    live = [-rank[-1] for rank in options if not rank[0]]
+    if live and set(live).isdisjoint(picked):
+        picked[PER_LEVEL - 1:] = live[:1]
+
+
 def refresh(conn, player, by_chart, latest, *, now=None, catalog=None, grant=None):
     """Rank every open goal settlement just checked, including old ones after rotation.
 
-    `latest` only holds charts settlement had to capture again. The stored observations
-    cover all of them and were brought up to date a moment ago, so rank from those.
+    Rank from the advanced observations, including counter resets and
+    contradictory score clocks. Fill any missing cursor in bounded pages.
     """
     latest = dict(latest)
     needed = [chart for chart in by_chart if chart not in latest]
@@ -195,6 +249,7 @@ def refresh(conn, player, by_chart, latest, *, now=None, catalog=None, grant=Non
                             + ','.join('?' for _ in part) + ')', (player, *part))
         latest.update((chart, json.loads(raw)) for chart, raw in rows)
     levels = {level: defaultdict(dict) for level in goal_levels.LEVELS}
+    stable, expiring = defaultdict(dict), set()
     for chart, targets in by_chart.items():
         for target in targets:
             spec = target['spec']
@@ -202,10 +257,15 @@ def refresh(conn, player, by_chart, latest, *, now=None, catalog=None, grant=Non
                     or target.get('legacy_id') is not None):
                 continue
             fresh = fresh_prediction(spec, target.get('started_at'), now, catalog)
-            for name, probe, rank in _entries(target, latest.get(chart), fresh=fresh):
-                queue = levels[goal_rewards.level(spec)][name]
+            level = goal_rewards.level(spec)
+            for name, probe, rank, expires in _entries(target, latest.get(chart), fresh=fresh, grant=grant, now=now):
+                queue = levels[level][name]
                 key = chart, probe
                 queue[key] = min(rank, queue.get(key, rank))
+                if expires:
+                    expiring.add(target['id'])
+                elif name != 'gold' and not rank[0]:
+                    stable[level][key] = min(rank, stable[level].get(key, rank))
     checked, stalled = set(), set()
 
     def check(charts):
@@ -215,12 +275,15 @@ def refresh(conn, player, by_chart, latest, *, now=None, catalog=None, grant=Non
         return stalled
 
     ids = []
-    for queues in levels.values():
+    for level, queues in levels.items():
         # Take the best of every kind before the second of any. Distant goals only fill what is left.
         full = len({rank[-1] for group in queues.values() for rank in group.values()}) > PER_LEVEL
         order = sorted((rank[0], turn, rank) for queue in queues.values()
                        for turn, rank in enumerate(_front(queue, full, check)))
-        ids.extend(tuple(dict.fromkeys(-rank[-1] for _, _, rank in order))[:PER_LEVEL])
+        picked = list(dict.fromkeys(-rank[-1] for _, _, rank in order))[:PER_LEVEL]
+        if expiring.intersection(picked):
+            _keep_available(picked, stable[level], check)
+        ids.extend(picked)
     conn.execute('INSERT INTO makina_goal_hint(player,choices) VALUES(?,?) ON CONFLICT(player) '
                  'DO UPDATE SET choices=excluded.choices', (player, encode(ids)))
 

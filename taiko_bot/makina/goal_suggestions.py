@@ -21,8 +21,7 @@ from dataclasses import dataclass, replace
 import json
 
 from taiko_bot import goal_levels
-from taiko_bot.portfolio.outcomes import source_interval_delta
-from . import candidates, evidence, goal_rewards, goal_shortlist, practice_progress
+from . import candidates, evidence, goal_rewards, goal_shortlist
 from .adaptive import CONFIG
 from .plan_state import settings
 from .shared_experience_evidence import authorized, delivered
@@ -130,41 +129,19 @@ def _suggest(row, grant, now, facts, bonus, observed):
         return None
     baseline, current = (json.loads(row[field]) for field in ('baseline', 'observation'))
     if not (baseline and current and delivered(row, spec, baseline, now)
-            and authorized(grant, current, observed=observed) and current['publication'] == grant.publication_id
-            and current['sequence'] == grant.sequence and current['chart'] == spec['chart']
-            and evidence._same_player(baseline, current) and evidence._complete_counters(baseline)
-            and evidence._complete_counters(current) and evidence.source_time(current['syncedAt']).timestamp() <= now
-            and current.get('counterResetSequence', 0) <= baseline['sequence']
-            and source_interval_delta(baseline, current, grant.player_id) is not None):
+            and authorized(grant, current, observed=observed)):
         return None
     passed = row['status'] == 'completed'
     # Completed ordinary goals remain valid gold upgrades. Current standing
     # alone cannot tell whether specialist gold was already earned in the past.
     if passed != (row['id'] in facts) or facts.get(row['id']):
         return None
-    values = practice_progress.projection(dict(row, spec=spec, baseline=baseline, observation=current),
-                                          publication=grant.publication_id, grant=grant)
+    step = goal_shortlist.measurement(row, spec, baseline, current, grant, now)
+    if step is None:
+        return None
+    reading, score, line, ordinary_gap = step
     kind = spec['category']
     module = (spec.get('predicate') or {}).get('module')
-    reading, score = values['current'], evidence.goal_measurement(spec, current, 'high_score')
-    if kind == 'discovery':
-        if not passed and not evidence.known_unplayed(current):
-            return None
-    elif module in ('pb', 'flag', 'crown'):
-        if values['met'] is not passed:
-            return None
-    elif kind != 'specialist' or score is None:
-        return None
-    if passed and (goal_rewards.standing(spec, current) or kind == 'discovery' and not current['record']['stage_cnt']):
-        return None
-    line = goal_levels.gold_score(spec['action'])
-    if module in ('flag', 'pb') and (line is None or score is None):
-        return None
-    ordinary_gap = None
-    if module == 'pb' and not passed:
-        ordinary_gap = spec['predicate']['lifecycle']['threshold'] - score
-        if ordinary_gap <= 0:
-            return None
     # A first play earns gold with a badge. Its card may be a score goal, but that line is not its own.
     gold_gap = (max(0, line - score) if line is not None and score is not None and kind != 'discovery' else None)
     level = goal_rewards.level(spec)
