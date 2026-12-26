@@ -109,6 +109,7 @@ def project_rows(cursor, document, *, legacy=None, songs=None, charts=None):
     cursor.execute("SELECT id FROM da2_slim.song")
     songs = {row[0] for row in cursor} if songs is None else set(songs)
     chosen = {}
+    duplicates = set()
     unmapped = []
     anomalies = []
     for index, row in enumerate(document["songs"]):
@@ -129,8 +130,10 @@ def project_rows(cursor, document, *, legacy=None, songs=None, charts=None):
             continue
         key = (song_id, course, side)
         prior = chosen.get(key)
-        if prior is not None and score_key(prior[1]) >= score_key(row):
-            continue
+        if prior is not None:
+            duplicates.add(key)
+            if score_key(prior[1]) >= score_key(row):
+                continue
         chosen[key] = (index, row)
     if charts is None:
         charts = chart_lookup(cursor, sorted({key[0] for key in chosen}))
@@ -160,6 +163,10 @@ def project_rows(cursor, document, *, legacy=None, songs=None, charts=None):
             if name == "song_name" and value is None:
                 continue
             extra[name] = value
+        # Keep the normal best-row projection. An ambiguous input cannot
+        # establish a new play or an independent cohort observation.
+        if key in duplicates:
+            extra['_duplicate_chart'] = True
         tuples.append((chart_id, *values, extra))
     return tuples, unmapped, anomalies
 

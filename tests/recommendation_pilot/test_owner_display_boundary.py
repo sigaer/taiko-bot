@@ -2,11 +2,13 @@
 from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
+import os
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
 from taiko_bot.portfolio import presentation, sheet_image
-from test_presentation_r21 import batch
+from tests.recommendation_pilot.test_presentation_r21 import batch
 
 BANNED = ('样本不足', '候选不足', '数据不足', '证据不足', '置信度有限', '未达到样本门槛',
           '模型无法判断', '未绑定评分数据', '本次快照无对应实绩', '获得真希奈奖励',
@@ -22,6 +24,13 @@ def assert_clean(test, strings):
 
 class OwnerDisplayBoundary(TestCase):
     def test_current_empty_held_complete_and_recap_drawn_strings(self):
+        # Use the same public font as the isolated Makina renderer. No live mounts.
+        root = Path(self.enterContext(TemporaryDirectory(dir=os.getenv("QA_RUN_TMPDIR"))))
+        fonts = root / "assets/fonts"
+        fonts.mkdir(parents=True)
+        for name in ("FZPW_GBK.ttf", "DDFont.ttf"):
+            (fonts / name).symlink_to("/usr/share/fonts/SourceHanSansCN-Medium.otf")
+        self.enterContext(patch.object(sheet_image, "ROOT", root))
         b = batch()
         for a in b['displayActions']:
             a.update(chart_id=f"song:{len(a['actionId'])}:course:4", reason='样本不足 V2 B4',
@@ -38,7 +47,7 @@ class OwnerDisplayBoundary(TestCase):
                   presentation.project_settlement([dict(action=a,state='achieved') for a in b['displayActions']], paid={'private'})]
         for sheet in sheets:
             with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
-                self.assertTrue(presentation.render_image(sheet, assets=Path('/home/sigaer/taiko/assets')))
+                self.assertTrue(presentation.render_image(sheet))
             strings = [c.args[2] for c in draw.call_args_list]
             assert_clean(self, strings)
             self.assertNotIn('rewards', asdict(sheet))
@@ -52,7 +61,7 @@ class OwnerDisplayBoundary(TestCase):
         from taiko_bot.makina.presentation.canvas import Canvas
         from taiko_bot.makina.presentation.image import available_font, render_text_image
         from taiko_bot.makina.qq import Command
-        from test_presentation import state, catalog
+        from tests.makina.test_presentation import state, catalog
 
         font = available_font('/unused')
         for progress in ('pending','played','progressed','achieved'):

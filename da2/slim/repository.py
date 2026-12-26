@@ -369,19 +369,53 @@ def state(cursor, source_id):
     return State(result, document, raw, keys)
 
 
+def empty_adoption(source_id):
+    return {
+        "schema": 1, "identity": source_id, "sequence": 0,
+        "commitId": sha256(("slim-adopt/" + source_id).encode()).hexdigest()[:32],
+        "files": {}, "fileMtimes": {}, "fileCtimes": {},
+    }
+
+
 def receipt(cursor, source_id, commit_id):
     current = current_source(cursor, source_id)
     if current is not None and current.commit_id == commit_id:
         return manifest(cursor, source_id)
+    # Normal current snapshots have a primary key derived from the commit.
+    # Avoid decoding all historical JSON payloads to find a recent parent.
     cursor.execute(
-        """SELECT payload->'origin',stored_at FROM da2_slim.score_snapshot
-           WHERE source_id=%s AND payload->'origin'->>'commit_id'=%s
-             AND payload->'origin'->>'logical_name'='current'
-           ORDER BY stored_at DESC LIMIT 1""",
-        (source_id, commit_id),
+        """SELECT payload->'origin',stored_at,kind FROM da2_slim.score_snapshot
+           WHERE source_id=%s AND snapshot_key=%s
+             AND payload#>>'{origin,commit_id}'=%s
+             AND payload#>>'{origin,logical_name}'='current'""",
+        (source_id, f"runtime:{commit_id}:current", commit_id),
     )
     row = cursor.fetchone()
+    keyed = bool(row and row[0].get("source") == "runtime")
     if not row:
+        # Legacy observations and explicit delta writes have independent keys.
+        cursor.execute(
+            """SELECT payload->'origin',stored_at,kind FROM da2_slim.score_snapshot
+               WHERE source_id=%s AND payload->'origin'->>'commit_id'=%s
+                 AND payload->'origin'->>'logical_name'='current'
+               ORDER BY stored_at DESC LIMIT 1""",
+            (source_id, commit_id),
+        )
+        row = cursor.fetchone()
+    if not row:
+        # The initial empty adoption has no snapshot. Only an actual first
+        # publication referring to that exact empty receipt can prove it.
+        empty = empty_adoption(source_id)
+        if commit_id == empty["commitId"]:
+            cursor.execute(
+                """SELECT 1 FROM da2_slim.score_snapshot WHERE source_id=%s
+                   AND payload#>>'{origin,source}'='runtime'
+                   AND payload#>>'{origin,logical_name}'='current'
+                   AND payload#>>'{origin,sequence}'='1'
+                   AND payload#>>'{origin,parent}'=%s LIMIT 1""", (source_id, commit_id),
+            )
+            if cursor.fetchone():
+                return empty
         raise FileNotFoundError("No receipt for this commit")
     origin, stored_at = row[0] or {}, row[1]
     files, mtimes, ctimes = {}, {}, {}
@@ -394,13 +428,17 @@ def receipt(cursor, source_id, commit_id):
             ctime = origin.get("ctime_ns") or mtime
             mtimes["current"] = mtime / 1e9
             ctimes["current"] = ctime / 1e9
+    # Runtime history uses runtime:<commit>:history/<file>. Restrict keys
+    # first, then verify the origin. Never interpret a delta as a full parent.
+    pattern = f"runtime:{commit_id}:history/%" if keyed else "%"
     cursor.execute(
         """SELECT payload->'origin',stored_at FROM da2_slim.score_snapshot
-           WHERE source_id=%s AND payload->'origin'->>'commit_id'=%s
+           WHERE source_id=%s AND snapshot_key LIKE %s
+             AND payload->'origin'->>'commit_id'=%s
              AND (payload->'origin'->>'logical_name') LIKE 'history/%%'
              AND coalesce(payload->'origin'->>'deleted','false')<>'true'
            ORDER BY payload->'origin'->>'logical_name'""",
-        (source_id, commit_id),
+        (source_id, pattern, commit_id),
     )
     for entry, stored in cursor:
         entry = entry or {}
@@ -420,6 +458,8 @@ def receipt(cursor, source_id, commit_id):
         "commitId": commit_id,
         "files": files, "fileMtimes": mtimes, "fileCtimes": ctimes,
     }
+    if row[2] == "delta":
+        result["partialCurrent"] = True
     if origin.get("parent"):
         result["previousCommitId"] = origin["parent"]
     if origin.get("request_hash"):

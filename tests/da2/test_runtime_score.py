@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
@@ -21,7 +22,7 @@ def forbid(*a, **kw):
 
 
 @pytest.fixture
-def isolated(tmp_path, monkeypatch):
+def isolated(tmp_path, monkeypatch, empty_score_database, request):
     import pymysql
     import requests
 
@@ -59,29 +60,42 @@ def isolated(tmp_path, monkeypatch):
             else:
                 activate(conn, domain, run)
         songs = json.dumps([dict(id=10, max_combo=[0, 0, 50], shelf_status=0, song_name="Test",
-                                 level_1=0, level_2=0, level_3=4, level_4=0, level_5=0)]).encode()
-        catalog.seed(
-            conn,
-            run,
-            dict(
-                zip(
-                    catalog.FILES,
-                    (
-                        songs,
-                        songs,
-                        b'{"songs":{"10":{"title":"Test"}},"const_table":{"const_to_score":{"1.0":0.1}}}',
-                        b"[]",
-                        b"id,title,difficulty,totalNotes,sub_constant_1,main_constant,sub_constant_2,stamina,handspeed,burst,complex,rhythm\n10,Test,hard,50,4.0,4.5,5.0,4.1,4.2,4.3,4.4,4.5\n",
-                    ),
-                    strict=True,
-                )
-            ),
-        )
+                                 level_1=0, level_2=0, level_3=4, level_4=7, level_5=0)]).encode()
+        if getattr(request, "param", None) == "before-slim":
+            # Historical import tests must start with catalog.item populated
+            # and no SLIM rows, as at the actual cutover.
+            install(conn, "catalog", SQL / "catalog.sql")
+            activate(conn, "catalog", run)
+            with conn, conn.cursor() as cur:
+                cur.execute("INSERT INTO catalog.release(run_id,revision) VALUES(%s,'fixture')", (run,))
+                for name in catalog.SLIM_NAMES:
+                    cur.execute("INSERT INTO catalog.dataset VALUES(%s,%s,%s,%s,1,%s)",
+                                (run, name, sha256(songs).hexdigest(), len(songs), songs))
+                    cur.execute("""INSERT INTO catalog.item VALUES(%s,%s,0,NULL,'10',NULL,%s::jsonb->0)""",
+                                (run, name, songs.decode()))
+        else:
+            catalog.seed(
+                conn,
+                run,
+                dict(
+                    zip(
+                        catalog.FILES,
+                        (
+                            songs,
+                            songs,
+                            b'{"songs":{"10":{"title":"Test"}},"const_table":{"const_to_score":{"1.0":0.1}}}',
+                            b"[]",
+                            b"id,title,difficulty,totalNotes,sub_constant_1,main_constant,sub_constant_2,stamina,handspeed,burst,complex,rhythm\n10,Test,hard,50,4.0,4.5,5.0,4.1,4.2,4.3,4.4,4.5\n",
+                        ),
+                        strict=True,
+                    )
+                ),
+            )
     yield root
     assert not root.exists()
 
 
-def example(value=500):
+def sparse(value=500):
     return {
         "profile": {"name": "QA"},
         "achievement": {},
@@ -89,15 +103,39 @@ def example(value=500):
     }
 
 
+def example(value=500):
+    # Complete wire shape rebuilt by the live SLIM projection.
+    return {
+        "profile": {"name": "QA"}, "achievement": {}, "dojo": None, "_meta": {},
+        "songs": [dict(song_no=10, level=3, high_score=value, good_cnt=None, ok_cnt=None,
+                       ng_cnt=None, combo_cnt=None, pound_cnt=None, best_score_rank=None, stage_cnt=None,
+                       clear_cnt=None, full_combo_cnt=None, dondaful_combo_cnt=None)],
+    }
+
+
+def canonical(document):
+    return json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+
+
+def snapshot_bytes(document):
+    # Historical receipts hash the actual jsonb bytes. Live receipts hash
+    # the API document. Derive the expected bytes independently of storage.
+    from da2.db import laboratory
+
+    with laboratory() as conn, conn.cursor() as cur:
+        cur.execute("SELECT %s::jsonb::text", (json.dumps(document),))
+        return cur.fetchone()[0].encode()
+
+
 def test_publication_lease_replay_and_rollback(isolated, monkeypatch):
     from da2.db import laboratory
     from da2.runtime import run_id, session
-    from da2.score_repo import ScoreRepository
     from taiko_store import PublicationError, PublicationStore
 
     doc = example()
     doc["extended"] = [None, False, {}, {"nested/field~": 2**70}]
-    raw = json.dumps(doc).encode()
+    raw = canonical(doc)
+    archived = snapshot_bytes(doc)
     history = "history/data_20261214_111111_000001.json"
     changes = {"current": raw, history: raw}
     nonce = uuid4().hex
@@ -109,15 +147,22 @@ def test_publication_lease_replay_and_rollback(isolated, monkeypatch):
     with ThreadPoolExecutor(3) as pool:
         first, *others = list(pool.map(write, range(3)))
     assert all(first == item for item in others) and first["sequence"] == 1
-    with laboratory() as conn:
-        assert ScoreRepository(conn, run_id()).view(ID) == [("current", doc), (history, doc)]
+    with laboratory() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT payload#>>'{origin,logical_name}',payload->'data'
+                       FROM da2_slim.score_snapshot WHERE source_id=%s ORDER BY 1""", (ID,))
+        assert cur.fetchall() == [("current", doc), (history, doc)]
+    assert first["files"][history] == {"sha256": sha256(archived).hexdigest(), "bytes": len(archived)}
     with PublicationStore(isolated, ID).shared() as store:
         reader = store.reader()
-        assert reader.current_raw() == raw and reader.history_raw(Path(history).name) == raw
+        assert reader.current_raw() == raw and reader.history_raw(Path(history).name) == archived
         assert reader.file_times("current")["mtime"] == first["fileMtimes"]["current"]
         monkeypatch.setattr(store.repository, "read_object", forbid)
         assert reader.document() == doc
-        assert reader.parent(max_metadata_bytes=10000).publication["sequence"] == 0
+        parent = reader.parent(max_metadata_bytes=10000)
+        assert parent.publication["sequence"] == 0
+        assert not parent.manifest["files"]
+        with pytest.raises(FileNotFoundError):
+            parent.current_raw()
     with pytest.raises(PublicationError):
         reader.document()
     with pytest.raises(PublicationError):
@@ -137,7 +182,8 @@ def test_publication_lease_replay_and_rollback(isolated, monkeypatch):
             store.reader().document()
         assert store.reader().parent(max_metadata_bytes=10000).document() == doc
     with session("score", readonly=True) as cursor:
-        cursor.execute("SELECT count(*) FROM score.tombstone")
+        cursor.execute("""SELECT count(*) FROM da2_slim.score_snapshot
+                          WHERE source_id=%s AND payload#>>'{origin,deleted}'='true'""", (ID,))
         assert cursor.fetchone() == (2,)
         cursor.execute("SELECT count(*) FROM score.outbox WHERE aggregate_id=%s", (f"score/{run_id()}/{ID}",))
         assert cursor.fetchone() == (2,)
@@ -182,7 +228,7 @@ def test_play_count_advances_once_when_pb_unchanged(isolated):
     from taiko_store.reader import score_read_view
 
     for count in (1, 1, 2, 2):
-        doc = example()
+        doc = sparse()
         doc["songs"][0]["stage_cnt"] = count
         save_userdata(ID, doc, source="wahlap")
     with score_read_view(isolated, ID) as view:
@@ -197,7 +243,7 @@ def test_independent_pipe_writer(isolated):
     from taiko_store.reader import score_read_view
 
     commands = [
-        dict(method="put", key="current", body=json.dumps(example())),
+        dict(method="put", key="current", body=canonical(example()).decode()),
         dict(method="read-object", key="current", staged=True),
         dict(method="publish", transactionId=uuid4().hex),
         dict(method="read-object", key="current"),
@@ -339,10 +385,12 @@ def test_native_wahlap_and_merged_bind(isolated, monkeypatch):
         assert view.document()["_meta"]["merge_topology"] == [ID, other]
         assert view.history_names() and view.manifest["dependencyHash"]
     with session("score", readonly=True) as cur:
-        cur.execute("SELECT DISTINCT dependency_source FROM score.merge_input WHERE source_id=%s", (virtual,))
+        cur.execute("""SELECT jsonb_array_elements_text(extra#>'{meta,merge_topology}')
+                       FROM da2_slim.score_source WHERE id=%s AND kind='merged'""", (virtual,))
         assert sorted(row[0] for row in cur) == [ID, other]
 
 
+@pytest.mark.parametrize("isolated", ["before-slim"], indirect=True)
 def test_verified_promotion_reuses_imported_history(isolated, monkeypatch):
     from hashlib import sha256
 
@@ -356,7 +404,7 @@ def test_verified_promotion_reuses_imported_history(isolated, monkeypatch):
 
     path = isolated.parent / "fixture"
     target = run_id()
-    raw = json.dumps(example()).encode()
+    raw = canonical(example())
     key = "score/" + sha256(ID.encode()).hexdigest()
     with monkeypatch.context() as offline:
         offline.delenv("TAIKO_DA2_RUN_ID")
@@ -367,6 +415,8 @@ def test_verified_promotion_reuses_imported_history(isolated, monkeypatch):
         assert import_source(source, Snapshot(path, ID)) == "verified"
         path.rename(isolated.parent / "offline-only")
         assert promote(conn, source.run, target, key)
+        from da2.slim.migrate import migrate
+        migrate(conn, target)
         with PublicationStore(isolated, ID).exclusive() as store:
             assert store.reader().current_raw() == raw
             assert store.reader().document() == example()
@@ -586,7 +636,9 @@ def test_hiroba_writer_concurrent_admission(isolated):
         assert len(view.history_names()) == 1
 
 
-def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, monkeypatch):
+@pytest.mark.parametrize("isolated", ["before-slim"], indirect=True)
+@pytest.mark.parametrize("unresolved", [True, False])
+def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, monkeypatch, unresolved):
     from hashlib import sha256
 
     import psycopg2
@@ -604,7 +656,7 @@ def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, mon
     from taiko_store.merged_materialization import materialize
     from taiko_store.reader import read_current_json, score_read_view
 
-    body = json.dumps(example()).encode()
+    body = canonical(example())
     digest = sha256(body).hexdigest()
     target = run_id()
     root = isolated.parent / "legacy"
@@ -627,7 +679,10 @@ def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, mon
                         if sid == absent:
                             store.commit({"current": None})
                 import_source(source, Snapshot(root, sid))
-            import_deleted(source, "no-manifest", {deleted + "data.json": Material(body, digest, 1, 2)})
+            if unresolved:
+                import_deleted(source, "no-manifest", {deleted + "data.json": Material(body, digest, 1, 2)})
+            else:
+                import_deleted(source, f"{deleted}-{uuid4().hex}", {})
             source.block("score/" + sha256(drift.encode()).hexdigest(), "watermark_drift")
             delta = engine(conn, str(uuid4()))
             import_source(delta, Snapshot(root, drift))
@@ -665,6 +720,7 @@ def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, mon
     # Both a verified import without a journal and a brand-new card must
     # reach score admission. Taking the provider slot grants no write access.
     from taiko_bot.runtime.player.center.hiroba import cooldown
+    from taiko_bot.runtime.player.center.source_mutation import AuthorizedPublicationStore
 
     for sid in (legacy, "123456789012"):
         assert cooldown.acquire_hiroba_sync_slot(sid) is None
@@ -672,8 +728,13 @@ def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, mon
         assert cooldown.acquire_hiroba_sync_slot(sid)
         cooldown.release_hiroba_sync_slot(sid)
         assert cooldown.peek_hiroba_sync_cooldown(sid) is None
-        with pytest.raises(PublicationError), PublicationStore(isolated, sid).exclusive():
-            pytest.fail("unauthorized score write")
+        with pytest.raises(PublicationError), AuthorizedPublicationStore(isolated, sid).exclusive() as store:
+            store.commit({"current": body})
+        denied = PublicationStore(isolated, sid)
+        denied.repository.hiroba_actor = (PRINCIPAL, True)
+        with pytest.raises(psycopg2.errors.RaiseException, match="invalid native scope|native source not active"):
+            with denied.exclusive():
+                pytest.fail("unauthorized score write")
 
     with session("score") as cursor:
         cursor.execute("UPDATE score.source SET kind='managed' WHERE source_id=%s", (ID,))
@@ -687,22 +748,56 @@ def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, mon
         for table in ("head", "commit_record", "tombstone", "visible_document"):
             cursor.execute(f"SELECT count(*) FROM score.{table}")
             assert cursor.fetchone() == (0,)
+        refs = ScoreRepository.current_documents(cursor, target)
+        assert set(refs) == {ID, legacy, drift}
+        for ref in refs.values():
+            assert ref.kind == "current_only" and ref.digest == digest and ref.mtime_ns > 0
+            assert ScoreRepository.load_current(cursor, ref) == example()
+    # There is no journal or authority to publish from an old seal.
     for sid in (ID, legacy, drift):
         with score_read_view(isolated, sid) as view:
             assert view.publication is None and view.manifest is None
-            assert view.current_only["sha256"] == digest
-            assert view.document() == example() and view.current_raw() == body
-            assert view.file_times("current")["mtime"] > 0
-            with pytest.raises(PublicationError):
-                view.history_names()
             with pytest.raises(FileNotFoundError):
                 view.history_raw("data_20260202_101010.json")
             with pytest.raises(PublicationError):
-                with daily_archive(view.store):
-                    pass
-        with pytest.raises(PublicationError):
-            with PublicationStore(isolated, sid).exclusive():
-                pytest.fail("current-only writer accepted")
+                with daily_archive(view.store) as days:
+                    days["2026-02-03"] = {"rating": 1}
+        with pytest.raises(PublicationError), AuthorizedPublicationStore(isolated, sid).exclusive() as store:
+            store.commit({"current": body})
+    from da2.slim.migrate import migrate
+
+    with laboratory() as conn:
+        if unresolved:
+            with pytest.raises(ValueError, match="legacy deletion evidence"):
+                migrate(conn, target)
+            with conn.cursor() as cur:
+                cur.execute("SELECT count(*) FROM da2_slim.score_source")
+                assert cur.fetchone() == (0,)
+            return
+        migrate(conn, target)
+    # The cutover gives each imported score a SLIM receipt, keeping its
+    # sealed digest and no historical rows. No publisher grant is transferred.
+    with session("score", readonly=True) as cursor:
+        cursor.execute("""SELECT source_id,payload#>>'{origin,storage_kind}',payload#>>'{origin,source_digest}'
+                          FROM da2_slim.score_snapshot ORDER BY source_id""")
+        assert cursor.fetchall() == [(sid, "current_only", digest) for sid in (ID, legacy, drift)]
+        cursor.execute("SELECT id FROM da2_slim.score_source WHERE extra->>'excluded'='true' ORDER BY id")
+        assert cursor.fetchall() == [(absent,), (deleted,)]
+    publications = {}
+    for sid in (ID, legacy, drift):
+        with score_read_view(isolated, sid) as view:
+            publications[sid] = view.publication
+            assert view.manifest["files"]["current"]["sha256"] == digest
+            assert view.document() == example() and view.current_raw() == body
+            assert view.file_times("current")["mtime"] > 0
+            assert view.history_names() == []
+            with pytest.raises(FileNotFoundError):
+                view.history_raw("data_20260202_101010.json")
+            with pytest.raises(PublicationError):
+                with daily_archive(view.store, writable=False) as days:
+                    days["2026-02-03"] = {"rating": 1}
+        with pytest.raises(PublicationError), AuthorizedPublicationStore(isolated, sid).exclusive() as store:
+            store.commit({"current": body})
     with pytest.raises(PublicationError):
         materialize(isolated, PRINCIPAL, [ID, legacy], ID, "merged")
     from taiko_bot.runtime.player.center.tinfo_provider import (
@@ -718,7 +813,7 @@ def test_trusted_current_excludes_deletions_and_incomplete_history(isolated, mon
     monkeypatch.setattr(PostgresScoreRepository, "read_object", forbid)
     prepared = provider.prepare(PRINCIPAL, PRINCIPAL, summary_command=True)
     assert prepared.current["songs"][0]["high_score"] == 500
-    assert prepared.provenance.current_view == digest
+    assert prepared.provenance.current_view == sha256(canonical(publications[ID])).hexdigest()
     with pytest.raises(TinfoDenied):
         provider.prepare("onebot_v11:99999", PRINCIPAL)
     bind("remove", ID, force_last=True)
@@ -818,9 +913,13 @@ def test_bearer_preserves_unarchived_score_and_reproves_grant(isolated, monkeypa
 
     bind("upsert", ID, source="wahlap")
     store = PublicationStore(isolated, ID)
-    raw = json.dumps({**example(), "_meta": {"source": "wahlap"}}).encode()
+    doc = {**example(), "_meta": {"source": "wahlap"}}
+    raw = canonical(doc)
+    archived = snapshot_bytes(doc)
     with store.exclusive():
+        previous = store.commit({"current": canonical(example(400))})
         first = store.commit({"current": raw, "history/data_initial.json": b"{}"})
+        assert previous["sequence"] == 1 and first["sequence"] == 2
     with pytest.raises(PublicationError), store.exclusive():
         store.commit({"current": b"{"})
     with store.shared():
@@ -836,12 +935,19 @@ def test_bearer_preserves_unarchived_score_and_reproves_grant(isolated, monkeypa
         assert committed["sequence"] == 3
         assert view.history_raw("data_initial.json") == b"{}"
         parent = view.parent(max_metadata_bytes=1 << 20)
-        assert parent.current_raw() == raw
-        [name] = [key for key in parent.history_names() if "legacy-baseline" in key]
-        preserved = parent.document("history/" + name)
+        assert parent.current_raw() == archived
+        # History-only publications do not manufacture a new current.
+        assert parent.publication == {"sequence": 2, "commitId": first["commitId"]}
+        assert parent.history_names() == ["data_initial.json"]
+        [name] = [key for key in view.history_names() if "legacy-baseline" in key]
+        preserved = view.document("history/" + name)
+        store.repository.cursor.execute("""SELECT payload#>>'{origin,parent}'
+            FROM da2_slim.score_snapshot WHERE source_id=%s AND payload#>>'{origin,logical_name}'=%s""",
+            (ID, "history/" + name))
+        assert store.repository.cursor.fetchall() == [(first["commitId"],)]
         assert preserved["songs"] == example()["songs"]
         assert preserved["_meta"]["baseline_original_sha256"] == sha256(raw).hexdigest()
-        [delta] = set(view.history_names()) - set(parent.history_names())
+        [delta] = set(view.history_names()) - set(parent.history_names()) - {name}
         assert view.document("history/" + delta)["_meta"]["full"] is False
 
     # Simulate revocation after optimistic lookup and before taking the source lease.
@@ -885,7 +991,7 @@ def test_trend_retains_frozen_day_after_snapshot_retention(isolated, monkeypatch
         ) == ("ok", [(captured, {"test": 0.5}, 1)])
 
 
-def test_batch_and_single_select_the_same_current_with_alias_and_extensions(isolated):
+def test_batch_and_single_select_the_same_current_with_alias_and_extensions(isolated, monkeypatch):
     from da2.runtime import run_id, session
     from da2.score_repo import ScoreRepository as scores
     from taiko_store import PublicationStore
@@ -898,9 +1004,22 @@ def test_batch_and_single_select_the_same_current_with_alias_and_extensions(isol
         {"song_no": 10, "level": 4, "high_score": 930000, "tone_flg": [4], "ng_cnt": None},
         {"song_no": 30, "level": 5, "high_score": 900000},
     ]
-    with PublicationStore(isolated, ID).exclusive() as store:
-        old = store.commit({"current": json.dumps(example()).encode()})
-        receipt = store.commit({"current": json.dumps(doc).encode()})
+    from da2.db import laboratory
+    from da2.engine import Engine
+    from da2.runtime_score_import import promote
+    from da2.score_repo import import_source
+    from da2.snapshot import Snapshot
+
+    path = isolated.parent / "legacy"
+    with monkeypatch.context() as offline:
+        offline.delenv("TAIKO_DA2_RUN_ID")
+        with PublicationStore(path, ID).exclusive() as store:
+            old = store.commit({"current": json.dumps(example()).encode()})
+            receipt = store.commit({"current": json.dumps(doc).encode()})
+    with laboratory() as conn:
+        source = Engine(conn, "score", "fixture", str(uuid4()), "1")
+        assert import_source(source, Snapshot(path, ID)) == "verified"
+        assert promote(conn, source.run, run_id(), "score/" + sha256(ID.encode()).hexdigest())
     with session("score", readonly=True) as cur:
         run = run_id()
         refs = scores.current_documents(cur, run)
@@ -924,7 +1043,7 @@ def test_current_chart_samples_ignore_identity_multipliers_and_exclude_self(isol
     from datetime import datetime, timezone
     from types import SimpleNamespace
     from da2.runtime import run_id, session
-    from da2.score_repo import ScoreRepository
+    from da2.slim.repository import current_sources
     from taiko_store import PublicationStore
     from taiko_bot.portfolio.pg_cohort import chart_distribution, evidence
     from taiko_bot.recommendation_pilot.cohort_confidence_r19 import cohort_summary
@@ -939,10 +1058,11 @@ def test_current_chart_samples_ignore_identity_multipliers_and_exclude_self(isol
             store.commit({"current": json.dumps(payload).encode()})
         with session("score") as cur:
             run = run_id()
-            doc = ScoreRepository.current_documents(cur, run, [sid])[sid]
+            doc = current_sources(cur, [sid])[sid]
+            partition = "score/" + sha256(sid.encode()).hexdigest()
             measurement = json.dumps(dict(rating=10, bxx=dict(source=doc.digest if matched else "0" * 64)))
             cur.execute("""INSERT INTO score.daily_measurement(run_id,partition_key,source_id,namespace,day,payload)
-                VALUES(%s,%s,%s,'v1-top20',DATE '2025-01-01',%s)""", (run, doc.partition_key, sid, measurement))
+                VALUES(%s,%s,%s,'v1-top20',DATE '2025-01-01',%s)""", (run, partition, sid, measurement))
 
     def row(score, **extra):
         return dict(dict(song_no=10, level=4, stage_cnt=1, highscore_mode=0, clear_cnt=0, full_combo_cnt=0,
@@ -1067,6 +1187,13 @@ def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
     fault = "timeout"
     count = 631
     points = 0
+    from da2.slim.catalog import upsert
+
+    with laboratory() as conn, conn.cursor() as cur:
+        songs = [dict(id=i, song_name=f"QA-{i}", level_4=5, level_3=4 if i == 10 else 0)
+                 for i in range(1, count + 1)]
+        upsert(cur, songs, raw_songs=songs)
+        conn.commit()
 
     class Upstream:
         token = "synthetic"
@@ -1137,7 +1264,9 @@ def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
         with laboratory() as conn, conn.cursor() as cur:
             cur.execute("""SELECT (SELECT count(*) FROM score.commit_record),
                         (SELECT count(*) FROM score.outbox), (SELECT count(*) FROM score.hiroba_receipt),
-                        (SELECT count(*) FROM score.tombstone), (SELECT count(*) FROM growth.outbox)""")
+                        (SELECT count(*) FROM score.tombstone), (SELECT count(*) FROM growth.outbox),
+                        (SELECT count(*) FROM da2_slim.score_snapshot),
+                        (SELECT count(*) FROM da2_slim.chart_score)""")
             totals = cur.fetchone()
         with PublicationStore(isolated, card).shared() as store:
             view = store.reader()
@@ -1147,6 +1276,8 @@ def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
         hiroba.synchronize(PRINCIPAL, card, isolated, True, False, False, None, None, None)
     with laboratory() as conn, conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM score.head WHERE source_id=%s AND run_id=%s", (card, os.environ["TAIKO_DA2_RUN_ID"]))
+        assert cur.fetchone() == (0,)
+        cur.execute("SELECT count(*) FROM da2_slim.score_snapshot WHERE source_id=%s", (card,))
         assert cur.fetchone() == (0,)
     assert cooldown.peek_hiroba_sync_cooldown(card) is None
 
@@ -1179,3 +1310,124 @@ def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
     card = "100000008882"
     count = 0
     assert run() == card and snapshot()[0] == []
+
+
+def test_malformed_observations_preserve_the_last_receipt(isolated):
+    from taiko_store import PublicationError, PublicationStore
+
+    store = PublicationStore(isolated, ID)
+    with store.exclusive():
+        committed = store.commit({"current": canonical(example())})
+    for raw in (b'null', b'{"songs":[],"songs":[]}', b'{"songs":[{"level":3,"level":4}]}',
+                b'{"songs":[],"n":NaN}', b'{"songs":[],"n":1e999}', b'{"songs":[],"n":Infinity}'):
+        with pytest.raises(PublicationError, match="Invalid score JSON"), store.exclusive():
+            store.commit({"current": raw})
+        with store.shared():
+            assert store.reader().manifest == committed
+            assert store.reader().current_raw() == canonical(example())
+
+
+def test_identical_sparse_inputs_and_conflicting_rows_keep_their_lineage(isolated):
+    from da2.runtime import session
+    from taiko_bot.runtime.player.center.userdata_storage import save_userdata
+    from taiko_store.reader import score_read_view
+
+    ambiguous = sparse(700000)
+    ambiguous["songs"][0].update(stage_cnt=3, option_flg=[1, 0], update_datetime="2027-01-04 10:00:00")
+    ambiguous["songs"].append(dict(ambiguous["songs"][0], high_score=800000))
+    for _ in range(2):
+        save_userdata(ID, ambiguous, source="wahlap")
+    with score_read_view(isolated, ID) as view:
+        [row] = view.document()["songs"]
+        assert row["high_score"] == 800000 and row["_duplicate_chart"] is True
+        assert len(view.history_names()) == 1
+        first = view.publication
+    ambiguous["songs"][0]["stage_cnt"] += 1
+    save_userdata(ID, ambiguous, source="wahlap")
+    clean = {**ambiguous, "songs": [ambiguous["songs"][1]]}
+    save_userdata(ID, clean, source="wahlap")
+    with score_read_view(isolated, ID) as view:
+        parent = view.parent(max_metadata_bytes=1 << 20)
+        assert parent.document()["songs"] == ambiguous["songs"]
+        assert not parent.manifest.get("partialCurrent")
+        [name] = parent.history_names()
+        assert parent.document("history/" + name)["songs"] == ambiguous["songs"]
+        assert parent.parent(max_metadata_bytes=1 << 20).publication == first
+        assert "_duplicate_chart" not in view.document()["songs"][0]
+        assert len(view.history_names()) == 3
+    for changes in ({"option_flg": [0, 1]}, {"update_datetime": "2027-01-04 11:00:00"},
+                    {"stage_cnt": 0}, {"stage_cnt": False}):
+        clean["songs"][0].update(changes)
+        for _ in range(2):
+            save_userdata(ID, clean, source="wahlap")
+    save_userdata(ID, clean, source="hiroba")
+    with session("score", readonly=True) as cur:
+        cur.execute("""SELECT count(*) FROM da2_slim.score_snapshot WHERE source_id=%s
+                       AND payload#>>'{origin,logical_name}'='current'""", (ID,))
+        assert cur.fetchone() == (8,)
+
+
+def test_prior_delta_never_presents_as_a_full_submission(isolated):
+    from da2.runtime import session
+    from da2.slim import repository as slim
+    from taiko_store import PublicationStore
+
+    store = PublicationStore(isolated, ID)
+    original = {**example(100), "_meta": {"full": True, "source": "wahlap"}}
+    with store.exclusive():
+        first = store.commit({"current": canonical(original)})
+    delta = {"song_no": 10, "level": 3, "high_score": 101}
+    with session("score") as cur:
+        second = slim.write_delta(cur, ID, request_key="independent-key", commit_id=uuid4().hex,
+                                  sequence=2, parent=first["commitId"], expected_base=first["lastSnapshotKey"],
+                                  rows=[delta])
+    with store.exclusive():
+        assert store.reader().document()["songs"][0]["high_score"] == 101
+        assert store.repository.full_submission(second["lastSnapshotKey"]) is None
+        store.commit({"current": canonical(example(102))})
+    with store.shared():
+        parent = store.reader().parent(max_metadata_bytes=1 << 20)
+        assert parent.manifest["partialCurrent"] is True
+        assert parent.document() == {"songs": [delta], "songs_removed": [], "_meta": {"full": False}}
+        prior = parent.parent(max_metadata_bytes=1 << 20)
+        assert "partialCurrent" not in prior.manifest
+        assert prior.document() == original and prior.current_raw() == snapshot_bytes(original)
+
+
+def test_current_slim_alias_and_extension_projection(isolated):
+    from da2.db import laboratory
+    from da2.runtime import session
+    from da2.slim import repository as scores
+    from da2.slim.catalog import upsert
+    from taiko_store import PublicationStore
+
+    with laboratory() as conn, conn.cursor() as cur:
+        catalog = [dict(id=10, song_name="Test", level_3=4, level_4=7, legacy_ids=[20])]
+        upsert(cur, catalog, raw_songs=catalog, aliases={20: 10})
+        conn.commit()
+    doc = example()
+    doc["profile"]["gameCostume"] = {"title": "達人"}
+    doc["songs"] = [
+        {"song_no": "00020", "level": 3, "high_score": 710000, "option_flg": [0, 1, 2, "03"]},
+        {"song_no": 10, "level": 3, "high_score": 990000, "good_cnt": 123, "_manual_override": True},
+        {"song_no": 20, "level": 4, "high_score": 930000, "tone_flg": [4], "ng_cnt": None},
+    ]
+    with PublicationStore(isolated, ID).exclusive() as store:
+        old = store.commit({"current": canonical(example())})
+        now = store.commit({"current": canonical(doc)})
+    with session("score", readonly=True) as cur:
+        refs = scores.current_sources(cur)
+        assert refs == scores.current_sources(cur, [ID, ID, "10000002"])
+        assert set(refs) == {ID}
+        assert refs[ID].commit_id == now["commitId"] != old["commitId"]
+        assert scores.current_for_profile(cur, ID, title_only=True)["title"] == "達人"
+        row = scores.current_for_profile(cur, ID, song_no=20, aliases={20: 10})
+        assert row["songNo"] == 10
+        assert row["songs"] == [
+            {**example()["songs"][0], **doc["songs"][1], "_duplicate_chart": True},
+            {**example()["songs"][0], **doc["songs"][2], "song_no": 10},
+        ]
+        assert scores.current_for_profile(cur, "10000002") == {"found": False}
+        cur.execute("SELECT payload->'data' FROM da2_slim.score_snapshot WHERE source_id=%s AND snapshot_key=%s",
+                    (ID, now["lastSnapshotKey"]))
+        assert cur.fetchone() == (doc,)

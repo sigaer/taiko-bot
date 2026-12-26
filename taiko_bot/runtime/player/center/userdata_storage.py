@@ -122,6 +122,16 @@ def _history_filename(observed_at, existing_names):
         candidate += timedelta(microseconds=1)
 
 
+def _business_content(value):
+    """Ignore receipt timestamps, keeping counters, provenance, options and play times."""
+    meta = {k: v for k, v in (value.get("_meta") or {}).items()
+            if k not in ("ts", "synced_at", "content_sha256")}
+    songs = sorted(value["songs"], key=lambda song: (
+        str(song.get("song_no")), str(song.get("level")), str(song.get("side", "single"))))
+    # Python considers False, 0 and 0.0 equal. Their score evidence differs.
+    return json.dumps({**value, "_meta": meta, "songs": songs}, ensure_ascii=False, sort_keys=True)
+
+
 def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=None):
     ensure_legacy_history_baseline(store)
     reader = store.reader()
@@ -184,22 +194,20 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
         "achievement": count_data,
         "dojo": dojo_data,
     }
-    # Preserve play/crown counters, provenance, options and upstream timestamps.
-    # Only receipt-generation fields can differ on an otherwise identical pull.
-    def business_content(value):
-        meta = {k: v for k, v in (value.get("_meta") or {}).items()
-                if k not in ("ts", "synced_at", "content_sha256")}
-        content = {**value, "_meta": meta}
-        if isinstance(content.get("songs"), list):
-            content["songs"] = sorted(
-                content["songs"],
-                key=lambda song: (str(song.get("song_no")), str(song.get("level")),
-                                  str(song.get("side", "single"))),
-            )
-        return content
-
-    repeated = (store.repository is not None and prev_data is not None and reader.manifest is not None
-                and business_content(prev_data) == business_content(userdata))
+    # SLIM reconstructs the live rows with numeric IDs, explicit NULL fields
+    # and one winner per chart. For a new pull compare the submitted document
+    # as well, including duplicate and as-yet-unmapped rows.
+    repeated = False
+    if store.repository is not None and prev_data is not None and reader.manifest is not None:
+        submitted = store.repository.full_submission(reader.manifest.get("lastSnapshotKey"))
+        before = _business_content(userdata)
+        repeated = before == _business_content(submitted or prev_data)
+        # A locked chart is returned verbatim from the live projection.
+        if (not repeated and submitted is not None
+                and len(submitted["songs"]) == len(prev_data["songs"])):
+            repeated = before == _business_content(prev_data)
+        if submitted is not None:
+            prev_data = submitted
     if repeated:
         committed = reader.manifest
     else:
@@ -214,13 +222,13 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
         userdata["_meta"]["content_sha256"] = _content_hash(userdata)
         payload = json.dumps(userdata, ensure_ascii=False, indent=4)
 
-        def _song_key(song):
-            return (song.get("song_no"), song.get("level"))
-
         def _build_song_map(songs):
+            # History uses (song, level) keys. Preserve all observed rows for
+            # a changed key, including conflicting and side-specific rows.
             song_map = {}
-            for s in songs or []:
-                song_map[_song_key(s)] = s
+            for song in songs or []:
+                key = (song.get("song_no"), song.get("level"))
+                song_map.setdefault(key, []).append(song)
             return song_map
 
         snapshot_meta = {
@@ -247,10 +255,9 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
                 prev_map = _build_song_map(prev_songs)
                 new_map = _build_song_map(song_list)
                 changed_songs = []
-                for key, new_song in new_map.items():
-                    old_song = prev_map.get(key)
-                    if old_song != new_song:
-                        changed_songs.append(new_song)
+                for key, group in new_map.items():
+                    if prev_map.get(key) != group:
+                        changed_songs.extend(group)
                 removed = [key for key in prev_map.keys() if key not in new_map]
 
                 if prev_data.get("profile") != panel_data:

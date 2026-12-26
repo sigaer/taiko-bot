@@ -142,8 +142,12 @@ class PostgresScoreRepository:
                     from .proxy_scores import begin
                     begin(self)
                 elif self.merged_owner and not shared:
+                    from psycopg2.errors import RaiseException
                     from .merged import begin
-                    begin(self)
+                    try:
+                        begin(self)
+                    except RaiseException as exc:
+                        raise PublicationError("Merged publication admission denied") from exc
                 elif self.hiroba_actor and not shared:
                     from .hiroba import begin
                     begin(self)
@@ -196,6 +200,25 @@ class PostgresScoreRepository:
         if document is None:
             raise FileNotFoundError("No active current score")
         return document
+
+    def full_submission(self, snapshot_key):
+        """Original complete observation for comparing two pulls under Source EX.
+
+        A historical delta or migrated projection must never stand in for it.
+        The live score itself still comes only from the current chart rows.
+        """
+        self.store._require_lock(write=True)
+        self.cursor.execute(
+            """SELECT p.payload->'data' FROM da2_slim.score_source s
+               JOIN da2_slim.score_snapshot p ON (p.source_id,p.snapshot_key)=(s.id,s.last_snapshot_key)
+               WHERE s.id=%s AND s.last_snapshot_key=%s AND p.kind='full'
+                 AND s.extra->>'current_present'='true'
+                 AND p.payload#>>'{origin,source}'='runtime'
+                 AND p.payload#>>'{origin,logical_name}'='current'""",
+            (self.identity, snapshot_key),
+        )
+        row = self.cursor.fetchone()
+        return row[0] if row else None
 
     def acknowledge(self):
         if not self.bridge:
@@ -254,15 +277,7 @@ class PostgresScoreRepository:
         current = slim.manifest(self.cursor, self.identity)
         if current:
             return current
-        return {
-            "schema": 1,
-            "identity": self.identity,
-            "sequence": 0,
-            "commitId": sha256(("slim-adopt/" + self.identity).encode()).hexdigest()[:32],
-            "files": {},
-            "fileMtimes": {},
-            "fileCtimes": {},
-        }
+        return slim.empty_adoption(self.identity)
 
     def _bytes(self, reference):
         raw = self.stages.get(reference["sha256"])
@@ -273,7 +288,15 @@ class PostgresScoreRepository:
     @staticmethod
     def _json(raw):
         import json
-        return json.loads(raw)
+        from .score import _finite, _unique_object
+
+        try:
+            value = json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_finite, parse_float=_finite)
+            if not isinstance(value, dict):
+                raise ValueError("Score must be an object")
+            return value
+        except (ValueError, RecursionError) as exc:
+            raise PublicationError("Invalid score JSON") from exc
 
     @staticmethod
     def _ns(value):
@@ -291,6 +314,12 @@ class PostgresScoreRepository:
                        "score.published", 1, commit_id, payload)
 
     def append(self, manifest, previous):
+        try:
+            return self._append(manifest, previous)
+        except slim.SlimConflict as exc:
+            raise PublicationError(str(exc)) from exc
+
+    def _append(self, manifest, previous):
         previous_files = (previous or {}).get("files", {})
         next_files = manifest["files"]
         changes = {key: ref for key, ref in next_files.items() if previous_files.get(key) != ref}

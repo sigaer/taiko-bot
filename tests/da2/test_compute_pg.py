@@ -8,12 +8,15 @@ from uuid import uuid4
 
 import pytest
 
-pytestmark = pytest.mark.skipif(not os.getenv("DA2_TEST_SOCKET"), reason="dedicated cluster required")
+pytestmark = [
+    pytest.mark.usefixtures("empty_score_database"),
+    pytest.mark.skipif(not os.getenv("DA2_TEST_SOCKET"), reason="dedicated cluster required"),
+]
 
 
 def test_offline_worker_materials(monkeypatch, tmp_path):
     from da2.db import laboratory
-    from da2 import catalog, control, compute
+    from da2 import catalog, catalog_store, control, compute
     from taiko_bot.services.sync_dispatch_targets import get_sync_targets
     from taiko_bot.portfolio import inputs, policy
     from taiko_bot.portfolio.public_materials import PublicMaterials
@@ -28,10 +31,13 @@ def test_offline_worker_materials(monkeypatch, tmp_path):
     run = str(uuid4())
     hidden = tmp_path / "not-mounted"
     songs = hidden / "songs"
+    constants = ("id,title,difficulty,totalNotes,sub_constant_1,main_constant,sub_constant_2,"
+                 "stamina,handspeed,burst,complex,rhythm\n2,test,oni,456,1.1,2.2,3.3,4.4,5.5,6.6,7.7,8.8\n")
     files = dict(
         zip(
             catalog.FILES,
-            (b'[{"id":2,"legacy_ids":[1]}]', b"[]", b'{"songs":{}}', b"[]", b"id,title\n2,test\n"),
+            (b'[{"id":2,"song_name":"test","level_4":5,"legacy_ids":[1]}]',
+             b"[]", b'{"songs":{}}', b"[]", constants.encode()),
             strict=True,
         )
     )
@@ -63,6 +69,10 @@ def test_offline_worker_materials(monkeypatch, tmp_path):
     with laboratory() as c:
         control.seed(c, run, "qa", "r3-v1", 7, 32, targets)
         expected = catalog.seed(c, run, files)
+        with c, c.cursor() as cur:
+            catalog_store.write_shared_documents(cur, {
+                key: json.loads(body) for key, body in files.items() if key in catalog_store.SHARED_NAMES
+            })
         compute.seed(c, run, materials)
         compute.seed(c, run, materials)
         with pytest.raises(ValueError):
@@ -78,7 +88,7 @@ def test_offline_worker_materials(monkeypatch, tmp_path):
     assert (queue.delay, queue.limit) == (7, 32)
     assert inputs.revision(songs) == expected
     assert load_identity_map(songs / "song_data.json") == {1: 2}
-    assert inputs.read_constants(songs / "constants_id_v2.csv").splitlines() == ["id,title", "2,test"]
+    assert inputs.read_constants(songs / "constants_id_v2.csv").splitlines() == constants.splitlines()
     assert inputs.accepted_portfolio(inputs.player_inputs(hidden, player)) == {"rows": []}
     assert list(compute.sequences(hidden / "timeline.gz")) == [chart]
     with PublicMaterials().activate():
@@ -129,22 +139,15 @@ def test_running_bot_reloads_derived_lookups_after_catalog_publish(monkeypatch):
                 "grade_dojo_nijiiro_2025_simple.json": grade,
                 "city.json": [dict(city_code="x", name=name, province_code="1")],
                 "title_catalog_cache.json": titles,
+                "title_song_relations.json": dict(schema_version=2, title_bindings=[], relations=[]),
             }
             with conn, conn.cursor() as cur:
                 cur.execute("UPDATE catalog.release SET revision=%s WHERE run_id=%s", (name, run))
-                for dataset, payload in published.items():
-                    raw = json.dumps(payload).encode()
-                    cur.execute(
-                        """INSERT INTO catalog.dataset(run_id,name,digest,byte_size,row_count,original_bytes)
-                           VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(run_id,name) DO UPDATE
-                           SET digest=excluded.digest,byte_size=excluded.byte_size,original_bytes=excluded.original_bytes""",
-                        (run, dataset, sha256(raw).hexdigest(), len(raw), 2 if dataset == "song_data.json" else 1, raw),
-                    )
-                    cur.execute(
-                        """INSERT INTO catalog.item(run_id,name,ordinal,attributes) VALUES(%s,%s,0,%s)
-                           ON CONFLICT(run_id,name,ordinal) DO UPDATE SET attributes=excluded.attributes""",
-                        (run, dataset, json.dumps(song if dataset == "song_data.json" else payload)),
-                    )
+                from da2 import catalog_store
+                from da2.slim.catalog import upsert
+                current = published.pop("song_data.json")
+                upsert(cur, current, raw_songs=current)
+                catalog_store.write_shared_documents(cur, published)
             assert related_song() == name
             assert song_title_showcase._load_song_lookup()[3][100, 4] == 6 + shelf
             assert arcade_map._load_city_entries()[0].name == name

@@ -82,7 +82,7 @@ class DirectionTests(unittest.TestCase):
 
     def test_direction_version_invalidates_generation_material_not_held_goals(self):
         from taiko_bot.portfolio import policy
-        with TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as tmp, \
+        with TemporaryDirectory(dir=os.getenv('QA_RUN_TMPDIR')) as tmp, \
                 patch.object(policy, 'read', return_value={}), \
                 patch.object(policy, 'player_inputs', return_value={}):
             key = policy.material_key(Path(tmp), 'unit', Path(tmp)/'songs')
@@ -118,9 +118,12 @@ class DirectionTests(unittest.TestCase):
         self.assertEqual(selected['kind'], 'train_complex')
         self.assertEqual(selected['evidence']['details']['directionChoice']['version'], VERSION)
         self.assertEqual({a['dimension'] for a in selected['evidence']['details']['alternativeGoals']}, {'speed'})
-        (Path(os.environ['QA_EVIDENCE_DIR'])/'specialist-direction-m0.json').write_text(json.dumps(
-            dict(case='synthetic-mixed-chart', m0='speed', candidate='complex',
-                 admissionUnchanged=True, originalGoalsPreserved=True)))
+        directory = os.getenv('QA_EVIDENCE_DIR') or self.enterContext(TemporaryDirectory())
+        evidence = Path(directory) / 'specialist-direction-m0.json'
+        record = dict(case='synthetic-mixed-chart', m0='speed', candidate='complex',
+                      admissionUnchanged=True, originalGoalsPreserved=True)
+        evidence.write_text(json.dumps(record))
+        self.assertEqual(json.loads(evidence.read_text()), record)
 
     def test_fit_precedes_weakness_and_weakness_breaks_comparable_fit(self):
         groups = {('deep', 'speed'): [action('speed')], ('deep', 'complex'): [action('complex')]}

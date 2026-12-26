@@ -42,8 +42,8 @@ def _members(cur, run, docs, at, excluded, aliases, rating_center):
     # matching game profile and writer from the direct source projection.
     cur.execute("""SELECT cs.source_id,c.song_id,c.course
         FROM da2_slim.chart_score cs JOIN da2_slim.chart c ON c.id=cs.chart_id
-        WHERE cs.source_id=ANY(%s) AND cs.extra ? '_manual_override'
-          AND cs.extra->'_manual_override' IS DISTINCT FROM 'false'::jsonb""", (list(docs),))
+        WHERE cs.source_id=ANY(%s) AND (cs.extra->'_duplicate_chart'='true'::jsonb
+          OR (cs.extra ? '_manual_override' AND cs.extra->'_manual_override' IS DISTINCT FROM 'false'::jsonb))""", (list(docs),))
     edits = set(cur.fetchall())
     members = {}
     for source_id, d in docs.items():
