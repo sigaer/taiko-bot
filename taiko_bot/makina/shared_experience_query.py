@@ -200,6 +200,11 @@ def latest(conn, grant, now, limit, before, *, unseen=False, archive=False):
     """Seek by the newest source ID of each (chart, publication), not a mutable list offset."""
     groups = {(chart, publication): cursor
               for chart, publication, cursor in _anchors(conn, grant.player_id, limit, before, unseen)}
+    return publications(conn, grant, now, groups, archive=archive)
+
+
+def publications(conn, grant, now, groups, *, archive=False):
+    """Read and verify these groups, with each one's requested cursor."""
     if not groups:
         return {}
     rows = _published(conn, grant.player_id, groups)

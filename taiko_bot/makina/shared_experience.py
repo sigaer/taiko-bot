@@ -10,10 +10,10 @@ from taiko_bot.portfolio.crown import FIELDS
 from . import evidence, goal_rewards
 from .reward_weeks import SHANGHAI, WEEK, interval_week
 from .shared_experience_evidence import long_days, verify
-from .shared_experience_query import latest, long_challenges, related, new_plays
+from .shared_experience_query import latest, long_challenges, new_plays, publications, related
 
 __all__ = ['Experience', 'headline', 'long_challenges', 'long_days', 'new_play_summary', 'newest_first', 'played_at',
-           'recent']
+           'recent', 'for_receipt']
 
 
 def new_play_summary(conn, grant, after_id, now):
@@ -78,6 +78,7 @@ class Experience:
     play_at: int | None = None
     debut_at: int | None = None
     gold_week: int | None = None
+    standing_only: bool = False
 
 
 def score_keys(chart, current):
@@ -99,6 +100,8 @@ def _keys(fact):
         yield 'goal/' + str(fact.target_id)
     if fact.gold:
         yield 'gold/' + str(fact.target_id)
+    if fact.standing_only:
+        return
     module = (fact.spec.get('predicate') or {}).get('module')
     if fact.kind == 'growth-pb' or (fact.kind == 'goal' and module == 'pb'):
         yield next(scores)
@@ -111,30 +114,36 @@ def _keys(fact):
 def _repair_probes(facts):
     kinds = {f.kind for f in facts}
     for fact in facts:
-        if fact.kind == 'goal' and fact.occurred_at is None:
-            module = (fact.spec.get('predicate') or {}).get('module')
-            if module in ('pb', 'flag', 'crown') and 'growth-' + module not in kinds:
-                yield fact.chart, 'growth-' + module
-        if fact.kind.startswith('growth-') and 'goal' not in kinds:
-            action = fact.spec.get('origin_action') or {}
-            if not isinstance(action, dict) or fact.kind != 'growth-' + str(action.get('module')):
-                continue
-            try:
-                if (evidence._met({'predicate': action}, fact.previous) is False
-                        and evidence._met({'predicate': action}, fact.current) is True):
-                    yield fact.chart, 'goal'
-            except (KeyError, TypeError, ValueError, AttributeError):
-                continue  # an incomplete origin cannot link a separate target
+        if fact.kind == 'goal':
+            if 'play' not in kinds:
+                yield fact.chart, 'play'
+            if fact.standing_only:
+                for other in ('growth-pb', 'growth-crown', 'growth-flag'):
+                    if other not in kinds:
+                        yield fact.chart, other
+            elif fact.occurred_at is None:
+                module = (fact.spec.get('predicate') or {}).get('module')
+                if module in ('pb', 'flag', 'crown') and 'growth-' + module not in kinds:
+                    yield fact.chart, 'growth-' + module
+        # A new best *below* a goal can precede an edit to that score.
+        # Both orders must join on physical stage, even on a one-item page.
+        if fact.kind == 'play' or fact.kind.startswith('growth-'):
+            action = fact.spec.get('origin_action') or fact.spec.get('action') or {}
+            if ('goal' not in kinds and isinstance(action, dict)
+                    and action.get('module') in ('pb', 'flag', 'crown')):
+                yield fact.chart, 'goal'
+            if 'play' not in kinds:
+                yield fact.chart, 'play'
 
 
 def _link_repairs(conn, grant, now, batches, *, archive=False):
     probes = {pair for facts in batches.values() for pair in _repair_probes(facts)}
     if not probes:
         return
-    anchors = set(batches)
+    anchors = {(f.chart, f.current['publication']) for facts in batches.values() for f in facts}
     known = {key for facts in batches.values() for f in facts for key in _keys(f)}
     for cursor, fact in related(conn, grant, now, probes, archive=archive):
-        if cursor not in anchors and not known.isdisjoint(_keys(fact)):
+        if (fact.chart, fact.current['publication']) not in anchors and not known.isdisjoint(_keys(fact)):
             batches[cursor] = (*batches.get(cursor, ()), fact)
 
 
@@ -266,7 +275,11 @@ def _experience(cursor, keys, facts, now):
     first = next((f for f in facts if f.current['record']['stage_cnt'] == 1
                   and (evidence.known_unplayed(f.previous) or f.kind == 'play'
                        and f.spec['category'] == 'discovery')), None)
-    kind, priority, main = _highlight(goal, milestone, pb, first, play)
+    # An edited score may certify an undated standing against a delivered
+    # target. Give the actual play its own highlight, PB and clock.
+    standing_only = bool(goal and goal.standing_only)
+    primary = None if standing_only and (milestone or pb or play) else goal
+    kind, priority, main = _highlight(primary, milestone, pb, first, play)
     if not main:
         return None
     if pb and not _same_play(main, pb):
@@ -288,7 +301,7 @@ def _experience(cursor, keys, facts, now):
         labels.add('终于等到这一天')
     if milestone and milestone.crown == 'full_combo' and evidence.known_unplayed(milestone.baseline):
         labels.add('从初见到全连')
-    when, lower, upper, week = _combined_clock(main, goal, milestone, pb, first, debut)
+    when, lower, upper, week = _combined_clock(main, primary, milestone, pb, first, debut)
     if _anniversary(when, now):
         labels.add('历史上的今天')
     before = after = delta = None
@@ -309,7 +322,7 @@ def _experience(cursor, keys, facts, now):
         interval_start=lower, interval_end=upper, reward_week=week,
         target_id=goal.target_id if goal else None, level=goal_rewards.level(goal.spec) if goal else None,
         goal=bool(goal and goal.kind == 'goal'), gold=bool(goal and goal.gold),
-        goal_kind=goal_kind,
+        goal_kind=goal_kind, standing_only=standing_only,
         goal_week=(goal.ordinary_week if goal.kind == 'goal' else goal.reward_week) if goal else None,
         gold_week=goal.reward_week if goal and goal.gold else None,
         long_days=goal.days if goal else None, first_play=first is not None,
@@ -343,6 +356,23 @@ def headline(items):
     batch = [item for item in items if item.observed_at == arrived]
     last = max((item.occurred_at or item.interval_end or 0 for item in batch), default=0)
     return tuple(item for item in batch if last - played_at(item) < WEEK)
+
+
+def for_receipt(conn, grant, now, chart, publication, number):
+    """Look up one original fact even when its repaired group now sorts on a later page."""
+    from .shared_experience_history import enrich_page
+    groups = publications(conn, grant, now, {(chart, publication): number}, archive=True)
+    if not groups or not any(f.id == number for f in groups[number]):
+        return None
+    grant.verify(grant.player_id)
+    facts = groups[number]
+    batches = {max(f.id for f in facts): facts}
+    _link_repairs(conn, grant, now, batches, archive=True)
+    for cursor, keys, linked in _groups(batches):
+        if any(f.id == number for f in linked):
+            if item := _experience(cursor, keys, linked, now):
+                return enrich_page(conn, grant, now, [(item, linked)], archive=True)[0]
+    return None
 
 
 def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False, known=None, archive=False):

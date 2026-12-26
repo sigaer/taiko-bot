@@ -138,7 +138,7 @@ def _record(item, catalog, *, show_clock=False):
         parts.append('初次游玩')
     if item.crown:
         parts.append('获得' + CROWNS[item.crown] + '皇冠')
-    if item.gold or item.goal:
+    if (item.gold or item.goal) and not item.standing_only:
         label = goal_levels.LABELS[item.level] + '目标'
         parts.append(label + (' · 金合格' if item.gold else '达成'))
     if item.pb_delta:
@@ -152,7 +152,10 @@ def _record(item, catalog, *, show_clock=False):
     if item.recorded_weeks > 1:
         detail.append(f'这张谱至少 {item.recorded_weeks} 周有记录')
     attribution = ''
-    if item.goal and item.gold and item.goal_week and not item.gold_week:
+    if item.standing_only:
+        grade = '金合格' if item.gold else '达成'
+        attribution = f'另据成绩，目标{grade}，未归入特定奖励周'
+    elif item.goal and item.gold and item.goal_week and not item.gold_week:
         attribution = '普通达成已计入奖励周，金合格周还不能确定'
     elif item.target_id and item.goal_week is None:
         attribution = '目标未归入特定奖励周'

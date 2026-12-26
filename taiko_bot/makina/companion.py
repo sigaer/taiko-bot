@@ -35,11 +35,11 @@ def _milestone(item, catalog=None):
         scene, facts = 'crown', dict(combo=True)
     elif item.long_days and item.long_days >= LONG_AGO:
         scene, facts = 'long', dict(days=item.long_days, gold=item.gold)
-    elif item.gold:
+    elif item.gold and not item.standing_only:
         scene, facts = 'gold', dict(gold=True)
     elif item.pb_delta:
         scene, facts = voice.pb_scene(item.pb_before, item.pb_delta), dict(delta=f'{item.pb_delta:,}')
-    elif item.goal:
+    elif item.goal and not item.standing_only:
         scene, facts = 'goal', dict(goal=True)
     elif item.crown == 'clear':
         scene, facts = 'clear', dict(clear=True)

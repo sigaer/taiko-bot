@@ -65,16 +65,13 @@ def _song(album, chart, top, *, reset=False):
 
 
 def _verified(album, row, publication, event):
-    anchor = album.conn.execute('SELECT MAX(id) FROM practice_event WHERE player=? AND chart=? AND publication=?',
-                                (album.player, row.chart, publication)).fetchone()[0]
-    items = shared_experience.recent(album.conn, album.grant, album.now, limit=2, before=anchor + 1,
-                                    enrich=True, archive=True)
-    return next((item for item in items if event in item.event_ids), None)
+    return shared_experience.for_receipt(album.conn, album.grant, album.now, row.chart, publication, event)
 
 
 def _write(album, row, item):
     """Rebuild from a surviving receipt. Never carry over the old text or aliases."""
     from . import keepsakes
+    album.rewritten.add(row.key)
     tags = keepsakes._tags(item, keepsakes._waited(album, item))
     reunion = keepsakes._reunion(album, item)
     if reunion:
@@ -193,7 +190,7 @@ def _refuted(album, chart, target):
         detail = dict(row.detail)
         if detail.get('target') != target:
             continue
-        for name in ('goal_kind', 'target', 'aim', 'level', 'start_at', 'start_score', 'gap', 'days',
+        for name in ('goal_kind', 'target', 'aim', 'level', 'start_at', 'start_score', 'gap', 'days', 'standing_only',
                      'steps', 'gold_at', 'gold_start', 'gold_end', 'line'):
             detail.pop(name, None)
         removed = {'goal', 'gold', 'first_goal', 'first_gold', 'approach', 'long'}
@@ -227,6 +224,13 @@ def reconcile(album, after, top):
                 continue
         if row['kind'] == 'goal':
             album.load([chart])
+            if detail.get('standing_only_by') and json.loads(row['spec'])['category'] == 'crown':
+                # A provisional standing may have been the only receipt
+                # supplying a crown. A surviving real crown will be
+                # collected from the verified experience below.
+                for card in list(album.rows[chart]):
+                    if card.detail.get('target') == row['target_id'] and card.detail.get('crown'):
+                        _detach_crown(album, card, card.detail['keys'])
             _grade(album, chart, row['target_id'])
             continue
         if detail.get('corrected') == 'goal' and detail.get('refuted_target'):

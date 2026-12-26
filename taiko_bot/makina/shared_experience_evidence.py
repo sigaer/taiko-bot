@@ -53,6 +53,7 @@ class Fact:
     pass_week: int | None = None
     days: int | None = None
     ordinary_week: int | None = None
+    standing_only: bool = False
 
 
 def authorized(grant, current, *, observed=None, archive=False):
@@ -183,7 +184,7 @@ def _original_start(conn, row, previous):
 
 def crown_change(kind, spec, detail):
     """Highest newly proven crown, even when the delivered goal asked only for a lower one."""
-    if detail.get('attribution') == 'current_goal_standing':
+    if detail.get('attribution') == 'current_goal_standing' and detail.get('standing_only_by'):
         # A standing can confirm the goal. A metadata change may have
         # established this crown before the play that followed it.
         return None
@@ -259,7 +260,8 @@ def _verify(row, grant, now, initial, conn, archive):
             previous = dict(previous, record={**previous['record'], field: before})
     return Fact(row['id'], row['kind'], row['chart'], row['target_id'], row['observed_at'],
                 at, lower, upper, week, spec, previous, current, baseline, row['started_at'], gold, crown,
-                pass_week, days, row['reward_week'] if row['kind'] == 'goal' else None)
+                pass_week, days, row['reward_week'] if row['kind'] == 'goal' else None,
+                result.get('attribution') == 'current_goal_standing' and bool(detail.get('standing_only_by')))
 
 
 def verify(row, *, grant=None, now=None, initial=None, conn=None, archive=False):

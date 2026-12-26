@@ -199,6 +199,7 @@ class _Album:
         self.player = grant.player_id
         self.rows, self.added, self.news, self.copies, self.known, self.spent = {}, [], 0, None, {}, set()
         self.milestones = {}
+        self.rewritten = set()
 
     def load(self, charts):
         charts = [chart for chart in set(charts) if chart not in self.rows]
@@ -335,6 +336,8 @@ def _facts(album, item, tags):
                   goal_kind=item.goal_kind, steps=steps, gap=item.gap if steps else None)
     if target:
         detail.update(_origin(album.conn, album.player, target), target=target)
+        if item.standing_only:
+            detail['standing_only'] = True
     return detail
 
 
@@ -395,6 +398,8 @@ def _merge(album, row, item, kind, detail):
         if name in old and name in detail:
             merged[name] = choose(old[name], detail[name])
     same_target = detail.get('target') is not None and detail['target'] == old.get('target')
+    if same_target and item.goal and not item.standing_only:
+        merged.pop('standing_only', None)
     if same_target and item.gold and not item.goal and reached:
         merged.update(gold_at=clock[0], gold_start=clock[1], gold_end=clock[2])
     elif same_target and item.goal and not item.gold and not reached and 'gold' in old.get('tags', ()):
@@ -607,10 +612,7 @@ def _award(album, name, known):
         return
     card = None
     for _, _, number, chart, publication in () if rivals else [row for row in rows if row[1] == end and row[3] == lead[3]]:
-        anchor = conn.execute('SELECT MAX(id) FROM practice_event WHERE player=? AND chart=? AND publication=?',
-                              (player, chart, publication)).fetchone()[0]
-        item = next((i for i in shared_experience.recent(conn, album.grant, album.now, limit=2, before=anchor + 1,
-                                                         enrich=True, archive=True) if number in i.event_ids), None)
+        item = shared_experience.for_receipt(conn, album.grant, album.now, chart, publication, number)
         if item and (name == 'practice' or getattr(item, name)):
             target = _target(item)
             key = f'goal/{target}' if target else item.key
@@ -651,6 +653,10 @@ def _firsts(album, progress, *, revised):
             if known['card']:
                 _not_first(album, known['card'], name)
             known.update(after=0, open=[], card=None, end=None, basis='')
+        elif known['card'] in album.rewritten:
+            # The winning play survived, but the card was rebuilt because
+            # another milestone on it did not. Re-attach the verified first.
+            known.update(end=None, basis='')
         found = list(_proofs(conn, player, name, known['after']))
         if found:
             known['after'] = found[-1][0]
@@ -826,6 +832,8 @@ def title(memory):
     d, tags = memory.detail, memory.detail.get('tags', ())
     if memory.kind == 'amended':
         return '重新核对的一页'
+    if d.get('standing_only') and memory.kind in ('goal', 'gold') and not later_gold(d):
+        return '练习时的新最佳' if d.get('after') else '成绩单上的目标'
     if memory.kind == 'day':
         return f"相识 {d['together_days']} 天" if d.get('together_days') else f"相识 {d['years']} 周年"
     if memory.kind == 'song':
@@ -851,6 +859,8 @@ def _voice_facts(kind, d):
 
 
 def quote(memory):
+    if memory.detail.get('standing_only'):
+        return '目标旁边可以打个勾了。哪天达成的，先留白吧。'
     line = voice.INDEX.get(memory.detail.get('line'))
     if line:
         facts = _voice_facts(memory.kind, memory.detail)
@@ -899,7 +909,7 @@ def _story(memory):
         start = '第一次打这张谱'
     elif d.get('before'):
         start = f"此前最佳 {d['before']:,} 分"
-    if 'first_play' in tags and start != '第一次打这张谱' and _one_play(memory):
+    if 'first_play' in tags and start != '第一次打这张谱' and _one_play(memory) and not d.get('standing_only'):
         change.append('第一次打这张谱就做到了')
     if d.get('days'):
         change.append(f"从收到目标到达成，至少隔了 {d['days']} 天")
@@ -912,7 +922,7 @@ def _story(memory):
     if not later and gain:
         prefix = f"从修正后的 {d['before']:,} 分起，" if d.get('revised_base') else ''
         change.append(f'{prefix}最佳成绩多了 {gain:,} 分')
-    if 'goal' in tags or 'gold' in tags:
+    if ('goal' in tags or 'gold' in tags) and not d.get('standing_only'):
         aim = _aim(d)
         level = goal_levels.LABELS.get(d.get('level'), '')
         grade = '金合格' if 'gold' in tags and not later else '达成'
@@ -936,6 +946,10 @@ def card(memory, catalog, frame=''):
     if memory.chart and song is None:
         notes.append('这张谱面暂时不在曲库里，歌名先不显示')
     d = memory.detail
+    if d.get('standing_only'):
+        grade = '金合格' if 'gold' in d['tags'] and not later_gold(d) else '达成'
+        aim = _aim(d)
+        notes.append('另据成绩，目标' + (f'「{aim}」' if aim else '') + grade + ' · 日期未确定')
     if later_gold(d):
         notes.append('后来升为金合格 · ' + date_text(d.get('gold_at'), d.get('gold_start'), d.get('gold_end')))
         if d.get('after'):
