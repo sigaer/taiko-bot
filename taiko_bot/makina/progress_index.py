@@ -7,7 +7,8 @@ bounded-memory replay, including older rows written by a rolled-back binary.
 from collections import Counter
 import json
 
-from . import achievements, bond_catalog, continuous_history, goal_rewards, practice_revision, progress_buckets
+from . import (achievements, bond_catalog, continuous_history, first_delivery, goal_rewards, practice_revision,
+               progress_buckets)
 from .ledger import encode
 from .views import level_progress
 
@@ -316,6 +317,7 @@ def update(conn, player, rules, *, rebuild=False):
         groups.save(UPSERT)
         raw = progress_buckets.pack(player, 'account', 'progress', state)
         conn.execute(UPSERT, (player, 'account', 'progress', raw))
+    first_delivery.refresh(conn, player)
     result = _result(state, bond_catalog.effective(conn, player, rules))
     if rebuild:
         from .memory_window import reference
@@ -347,6 +349,8 @@ def audit(conn, player, rules, *, deep=False):
         return False
     if not deep:
         return True
+    if first_delivery.read(conn, player) != first_delivery.reference(conn, player):
+        return False
     cached = conn.execute('SELECT counts FROM practice_sync_cursor WHERE player=?', (player,)).fetchone()
     try:
         if cached and json.loads(cached[0]) != dict(expected[0]):

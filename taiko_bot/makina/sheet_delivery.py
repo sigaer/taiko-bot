@@ -4,7 +4,7 @@ import json
 
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.runtime.request_timing import count
-from . import candidates, evidence
+from . import candidates, evidence, first_delivery
 from .continuous_targets import active_charts, synchronize
 from .ledger import encode
 
@@ -74,6 +74,7 @@ def recover(conn, grant, now, *, changes=None):
     from .practice_changes import BaselineReview
     review = BaselineReview(conn, grant, changes)
     active = None
+    earliest = None
     for receipt in receipts:
         context = json.loads(receipt['growth'])
         ids = json.loads(receipt['actions'])
@@ -106,6 +107,10 @@ def recover(conn, grant, now, *, changes=None):
                                  delivery=receipt['id'], review=review, active=active))
         conn.execute('INSERT INTO practice_delivery_sync VALUES(?,?,?,?,?)',
                      (grant.player_id, receipt['id'], digest(context), 'synchronized', now))
+        if pool:
+            earliest = receipt['id'] if earliest is None else min(earliest, receipt['id'])
+    if earliest is not None:
+        first_delivery.refresh(conn, grant.player_id, received=earliest)
     if waiting != prior:
         if waiting:
             conn.execute('INSERT INTO makina_setting(player,name,value,updated_at) VALUES(?,?,?,?) '

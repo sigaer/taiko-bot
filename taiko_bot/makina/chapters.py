@@ -9,9 +9,9 @@ import json
 import re
 
 from taiko_bot.portfolio.acceptance import digest
-from . import chapter_windows, companion_projection, habits, voice
+from . import chapter_windows, companion_projection, first_delivery, habits, voice
 from .continuous_history import news
-from .chapter_evidence import FIRST_DELIVERY, compare, first_sheet, in_period, month_of, summarize, unpack
+from .chapter_evidence import compare, first_sheet, in_period, month_of, summarize, unpack
 from .display_catalog import load_catalog
 from .display_projection import BADGES
 from .features import Hint
@@ -83,14 +83,15 @@ class Origin:
 
 
 def origin(conn, player, now):
-    """The earliest confirmable start, from four single-row seeks."""
+    """The earliest confirmable start, from the receipt pointer and four single-row seeks."""
+    params = (player, player, *first_delivery.date_args(conn, player), player)
     rows = {row[0]: row[1] for row in conn.execute(f"""
         SELECT 'record' AS kind,created_at AS at FROM player WHERE player=?
         UNION ALL SELECT 'visit',delivered_at FROM (SELECT delivered_at FROM makina_visit
             WHERE player=? AND kind='visit' ORDER BY delivered_at,id LIMIT 1) v
-        UNION ALL SELECT 'delivery',at FROM ({FIRST_DELIVERY}) t
+        UNION ALL SELECT 'delivery',at FROM ({first_delivery.DATE}) t
         UNION ALL SELECT 'archive',week FROM (SELECT week FROM mission
-            WHERE player=? ORDER BY week,id LIMIT 1) m""", (player,) * 4)}
+            WHERE player=? ORDER BY week,id LIMIT 1) m""", params)}
     found = [(rows[kind], order, kind) for order, kind in enumerate(('delivery', 'visit', 'record'))
              if rows.get(kind) and 0 < rows[kind] <= now]
     if not found:

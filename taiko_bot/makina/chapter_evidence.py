@@ -4,13 +4,12 @@ from dataclasses import asdict, fields
 from datetime import datetime
 import json
 
-from . import chapter_windows, evidence, goal_rewards, practice_changes
+from . import chapter_windows, evidence, first_delivery, goal_rewards, practice_changes, practice_revision
 from .display_projection import DIRECTIONS
 from .reward_weeks import SHANGHAI
 from .shared_experience import Experience, _experience, _groups
 from .shared_experience_evidence import crown_change, long_days, verify
 from .shared_experience_query import _FACTS, _initial_passes
-from . import practice_revision
 
 DAY = 86400
 # How many (chart, score version) pairs are rechecked in full to find the moments of one window.
@@ -324,32 +323,14 @@ def _liked_groups(conn, player, liked, weight, top):
     return sorted({tuple(row) for row in rows if tuple(row) in weight and tuple(row) not in top})
 
 
-# Use the same confirmed receipt for the anniversary and the sheet summary.
-# A delayed ACK can give the earliest delivery a later practice_target ID.
-# Pin SQLite's join order to the delivery key. The batch reader starts
-# at watermark zero, so only positive receipt numbers can be deliveries.
-FIRST_DELIVERY = (
-    'SELECT e.delivery,e.at FROM practice_delivery_sync d CROSS JOIN practice_target_exposure e '
-    'CROSS JOIN practice_target t WHERE d.player=? AND d.delivery>0 AND e.delivery=d.delivery '
-    'AND e.at>0 AND e.at<=d.at AND length(d.digest)=64 '
-    "AND t.id=e.target AND t.player=d.player AND d.reason='synchronized' AND t.legacy_id IS NULL "
-    'ORDER BY d.delivery LIMIT 1')
-
-
 def first_sheet(conn, player, *, reached=None):
     """Use the delivery id, not the second it arrived. A letter counts only goals proved within its year."""
-    first = conn.execute(FIRST_DELIVERY, (player,)).fetchone()
-    if not first:
-        return None
-    rows = conn.execute(
-        'SELECT t.id,t.status,t.spec FROM practice_target t WHERE t.player=? AND t.id IN ('
-        'SELECT target FROM practice_target_exposure WHERE delivery=?)',
-        (player, first['delivery']))
+    rows = first_delivery.sheet(conn, player)
     goals = [row for row in rows if goal_rewards.counts(json.loads(row['spec']))]
     if not goals:
         return None
     count = sum(row['status'] == 'completed' if reached is None else row['id'] in reached for row in goals)
-    return dict(at=first['at'], goals=len(goals), reached=count)
+    return dict(at=goals[0]['at'], goals=len(goals), reached=count)
 
 
 def _first_plays(conn, grant, ids):

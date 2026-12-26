@@ -39,3 +39,11 @@ def test_a_retracted_milestone_stays_out_of_shared_archives(cases):
     from test_makina_r2c_audit import QQ, bind
     from test_r2c_cutover import revoked_moment
     revoked_moment(cases, QQ, bind)
+
+
+def test_recovery_after_old_or_incomplete_progress(world):
+    from test_r2c_cutover import recovered_pointer
+    from test_r2c_practice import Practice
+    c = Practice()
+    c.w = world('wahlap', self_selected=True)
+    recovered_pointer(c)

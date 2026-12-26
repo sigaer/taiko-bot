@@ -213,6 +213,58 @@ def revoked_moment(cases, partner, bind):
     cases.repeat(c, frozen)
 
 
+def recovered_pointer(c):
+    """No first goal, a later valid sheet and an older writer unaware of the locator."""
+    from taiko_bot.makina import chapter_evidence, first_delivery
+
+    w = begin(c, ANCHOR + 300)
+    c.ask('makina')
+    c.sync(1, high_score=851000)
+    c.ask()
+    key = "kind='account' AND name='delivery'"
+    initial = c.scalar('SELECT value FROM makina_progress WHERE ' + key)
+    w.rows[0]['stage_cnt'] = None
+    c.sync()
+    deliver(w, score(1))
+    c.ask()
+    c.assertEqual(c.scalar('SELECT delivery FROM practice_delivery_sync'), 1)
+    c.assertFalse(c.sql('SELECT * FROM practice_target_exposure'))
+    w.rows[0]['stage_cnt'] = 9
+    c.sync(seconds=DAY)
+    deliver(w, score(2))
+    sent = w.now
+    c.ask()
+    args = w.fx.player, w.engine.rules
+    facts = c.sql('SELECT * FROM practice_event ORDER BY id')
+    rewards = c.sql('SELECT * FROM reward ORDER BY id')
+    for fault in ('old', 'cursor', 'torn', 'missing', 'rebuild'):
+        with w.engine.ledger.transaction() as tx:
+            if fault in ('old', 'cursor'):
+                tx.execute('UPDATE makina_progress SET value=? WHERE ' + key, (initial,))
+                if fault == 'old':
+                    tx.execute('UPDATE practice_sync_cursor SET version=?', (json.dumps(['durable-goals/3']),))
+                else:
+                    tx.execute('DELETE FROM practice_sync_cursor')
+            elif fault == 'torn':
+                tx.execute("UPDATE makina_progress SET value='{}' WHERE " + key)
+            else:
+                tx.execute('DELETE FROM makina_progress WHERE ' + key)
+            c.assertFalse(progress_index.audit(tx, *args, deep=True))
+            if fault == 'rebuild':
+                progress_index.update(tx, *args, rebuild=True)
+            if fault in ('torn', 'missing'):
+                c.assertEqual(chapter_evidence.first_sheet(tx, w.fx.player)['at'], sent)
+        c.sync()
+        day = datetime.fromtimestamp(sent, SHANGHAI).strftime('%Y.%m.%d')
+        c.assertIn('第一份推荐 · ' + day, c.ask('makina 成长对照'))
+        with w.engine.ledger.snapshot() as tx:
+            c.assertEqual(first_delivery.read(tx, w.fx.player)['delivery'], 2)
+            c.assertTrue(progress_index.audit(tx, *args, deep=True))
+            c.assertEqual(chapter_evidence.first_sheet(tx, w.fx.player), dict(at=sent, goals=1, reached=0))
+        c.assertEqual(c.sql('SELECT * FROM practice_event ORDER BY id'), facts)
+        c.assertEqual(c.sql('SELECT * FROM reward ORDER BY id'), rewards)
+
+
 def exchange_at_boundary(c):
     """A genuine, unspent balance and a quote spanning midnight."""
     w = begin(c, ANCHOR - 60, songs=12)
@@ -267,6 +319,9 @@ class Cutover(unittest.TestCase):
 
     def test_first_and_final_theme_are_permanent(self):
         exchange_at_boundary(self.room('wahlap'))
+
+    def test_older_progress_and_unusable_first_receipt(self):
+        recovered_pointer(self.room('wahlap'))
 
     def test_retracted_milestones_never_return_on_the_other_platform(self):
         from test_r2c_equivalence import EqualEvidence

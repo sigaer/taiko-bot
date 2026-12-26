@@ -142,7 +142,12 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
     legacy_state = legacy.reconcile(conn, grant, now, new_player=new, initial=json.loads(first[0]) if first else None)
     if first:
         conn.execute('DELETE FROM practice_first_grant WHERE player=?', (player,))
-    restored = resume_after_rollback(conn, player, week) if _old_binary(current) else ()
+    older = _old_binary(current)
+    restored = resume_after_rollback(conn, player, week) if older else ()
+    if older or (current is None and not new):
+        # A writer predating the projection can confirm a first delivery
+        # without leaving it pending. Re-seek the original receipts once.
+        conn.execute("DELETE FROM makina_progress WHERE player=? AND kind='account' AND name='delivery'", (player,))
     ensure_week(conn, grant, week, now, rules, policy)
     changes = receive(conn, grant, now, changes=changes)
     pending = {r[0] for r in conn.execute('SELECT target FROM practice_pending_goal WHERE player=?', (player,))}
@@ -154,7 +159,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
     with phase("makina.achievements"):
         counts, unlocked, added = achievements.reconcile(conn, player, week, now, rules, legacy=new, incremental=True)
     with phase('makina.album'):
-        prior_counts = json.loads(current['counts']) if current and not _old_binary(current) else None
+        prior_counts = json.loads(current['counts']) if current and not older else None
         window = memory_window.Window(conn, player, prior_counts=prior_counts)
         new_memories = memories.reconcile(conn, player, counts, rules, window=window)
     grace = conn.execute('SELECT MIN(grace_end) FROM cycle WHERE player=? AND grace_end>?', (player, now)).fetchone()[0]
