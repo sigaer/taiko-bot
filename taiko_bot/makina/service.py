@@ -14,7 +14,6 @@ from .qq import Command, PAGE_SIZE, parse
 from .diagnostics import command_diagnostics
 from .presentation import copy, render
 from .display_projection import player_name, project
-from .display_catalog import load_catalog
 from .presentation.models import RenderedReply
 from .presentation.render import help_reply
 from . import button_scope, visits
@@ -68,7 +67,7 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
     if state is None:
         return None
     with phase('makina.screen_dto'):
-        screen = project(command, state, load_catalog(grant._songs, grant.catalog_revision, grant.source))
+        screen = project(command, state, grant.display_charts)
         # Several players share one chat; the picture says whose it is. The name
         # is cosmetic, so a grant without scores simply draws none.
         anonymous = command.verb in ('r2.share', 'r2.confirm', 'r2.cancel')

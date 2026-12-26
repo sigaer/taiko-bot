@@ -13,7 +13,6 @@ from taiko_bot.portfolio.acceptance import digest
 from . import (chapter_evidence, checklist, goal_rewards, goal_suggestions, keepsakes,
                practice_choices, practice_revision, story_book, visits, voice)
 from .companion import RETURN_AFTER
-from .display_catalog import load_catalog
 from .features import Hint
 from .ledger import encode
 from .presentation import correspondence as view
@@ -564,7 +563,7 @@ def act(conn, grant, command, now):
     if command.verb != 'r2.review':
         raise ValueError('未知回信操作')
     kind, player = KINDS[command.page_name], grant.player_id
-    catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+    catalog = grant.display_charts
     _catch_up(conn, grant, kind, now, catalog)
     order = _order(conn, player, kind)
     if not order:
@@ -627,7 +626,7 @@ def _open_targets(conn, grant, advice, catalog, now):
 def attach(conn, grant, state, command, now):
     outcome = state.get('collection_outcome') or ''
     if command.page_name == '自主练习':
-        catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+        catalog = grant.display_charts
         return practice_choices.choices(conn, grant, now, catalog, command.page)
     if command.page_name not in KINDS:
         result = dict(checklist.attach(conn, grant, now), outcome=outcome, bond=state['profile']['bond_level'], now=now)
@@ -671,7 +670,7 @@ def attach(conn, grant, state, command, now):
                 newer=ranks[timeline[place + 1]] if place + 1 < len(timeline) else None, previous=previous,
                 enough=ENOUGH, story=story_book.STORIES.get(payload.get('story')), nickname=_nickname(conn, player), memories=memories, now=now,
                 targets=_open_targets(conn, grant, payload['next'],
-                                      load_catalog(grant._songs, grant.catalog_revision, grant.source), now))
+                                      grant.display_charts, now))
 
 
 def prepare_share(conn, grant, kind, number, now):
@@ -685,7 +684,7 @@ def share_card(conn, grant, kind, number, now, *, writing=False):
     if kind != '回信' or not number or number > len(order):
         return None
     start = order[number - 1]
-    catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+    catalog = grant.display_charts
     body = _revise(conn, grant, 'week', start, now, catalog, writing=writing)
     if not body or not body['total']['charts']:
         return None

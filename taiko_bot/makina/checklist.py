@@ -13,7 +13,6 @@ from taiko_bot import goal_levels
 from . import button_scope, candidates, checklist_evidence, evidence, goal_rewards, goal_suggestions
 from . import memories, practice_choices, practice_progress
 from .continuous_targets import ACTIVE
-from .display_catalog import load_catalog
 from .shared_experience_query import RECEIPT_JOIN
 
 LIMIT = 8
@@ -214,7 +213,7 @@ def _remember(conn, player):
 def act(conn, grant, command, now):
     player, verb = grant.player_id, command.verb
     if verb == 'r2.list_add':
-        catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+        catalog = grant.display_charts
         if command.preference == '自主':
             chart = practice_choices.verified(conn, grant, now, (command.number,)).get(command.number)
             if not chart:
@@ -237,7 +236,7 @@ def act(conn, grant, command, now):
         conn.execute('DELETE FROM practice_checklist WHERE player=?', (player,))
         return 'cleared'
     if verb == 'r2.list_keep':
-        catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+        catalog = grant.display_charts
         kept = 0
         for row in _review(conn, grant, now, catalog, rows):
             outcome = row['outcome']
@@ -284,7 +283,7 @@ def _gap(spec, observation, passed):
 
 
 def attach(conn, grant, now, *, ideas_when_empty=True):
-    player, catalog = grant.player_id, load_catalog(grant._songs, grant.catalog_revision, grant.source)
+    player, catalog = grant.player_id, grant.display_charts
     rows = entries(conn, player)
     checked = _review(conn, grant, now, catalog, rows, detail=True)
     visible = [row['chart'] for row in checked if not row['gone']]

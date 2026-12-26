@@ -12,7 +12,6 @@ import re
 from taiko_bot import goal_levels
 from taiko_bot.portfolio.acceptance import digest
 from . import goal_rewards, keepsake_days, keepsake_repair, memories, practice_revision, shared_experience, sharing, voice
-from .display_catalog import load_catalog
 from .economy import load_rules
 from .features import Hint
 from .ledger import encode
@@ -976,7 +975,7 @@ def share_card(conn, grant, kind, number, now):
     if kind != '回忆' or number is None:
         return None
     memory = by_number(conn, grant.player_id, number)
-    return card(memory, load_catalog(grant._songs, grant.catalog_revision, grant.source), frame(conn, grant.player_id)) if memory else None
+    return card(memory, grant.display_charts, frame(conn, grant.player_id)) if memory else None
 
 
 # Pages.

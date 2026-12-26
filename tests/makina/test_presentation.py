@@ -195,9 +195,10 @@ class PresentationTests(unittest.TestCase):
             for category in ('replay', 'score_growth'):
                 data = state(category)
                 engine = SimpleNamespace(execute=lambda *args, **kwargs: data)
-                grant = SimpleNamespace(_songs=root, catalog_revision=None, source='wahlap', verify=lambda: None,
+                grant = SimpleNamespace(display_charts=load_catalog(root), source='wahlap', verify=lambda: None,
                                         actions=lambda: self.fail("practice view read a new display batch"))
                 prepared = _prepare(engine, grant, Command('任务'), 1796193055)
+                self.assertIn('中文の歌 · 鬼谱 · 9★', prepared.reply.text)
                 self.clean(prepared.reply)
                 self.assertNotIn('private-action', prepared.reply.text)
 

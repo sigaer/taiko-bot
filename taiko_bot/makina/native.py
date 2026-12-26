@@ -160,6 +160,10 @@ class NativeGrant:
     lineage: tuple
     eligible: frozenset
     titles: object = field(repr=False)
+    # Selection and projection must share the immutable regional shelf.
+    # A later catalog change is rejected by verify(), not drawn into an
+    # earlier page after its final business transaction has already closed.
+    display_charts: object = field(repr=False)
     ambiguous_charts: frozenset = field(repr=False)
     raw_chart_ids: object = field(repr=False)
     chart_proofs: dict = field(repr=False)
@@ -369,7 +373,8 @@ class NativeReader:
                 grant = NativeGrant(
                     binding.player_id, binding.source, binding.observation,
                     publication["commitId"], publication["sequence"], view.manifest.get("previousCommitId"),
-                    fingerprint, catalog_revision, lineage, catalog.eligible, catalog.titles, duplicates, raw_chart_ids, proofs,
+                    fingerprint, catalog_revision, lineage, catalog.eligible, catalog.titles, catalog.charts,
+                    duplicates, raw_chart_ids, proofs,
                     current, view, object_signature, lambda: self.provider.native_binding(actor), self.songs, self.makina_root,
                     BatchStore(self.batches, binding.player_id, makina_root=self.makina_root) if self.batches else None, _ISSUER,
                     _normalized=current is not raw, uncertain_charts=catalog.uncertain,

@@ -12,7 +12,6 @@ from taiko_bot.portfolio.acceptance import digest
 from . import chapter_windows, companion_projection, first_delivery, habits, voice
 from .continuous_history import news
 from .chapter_evidence import compare, first_sheet, in_period, month_of, summarize, unpack
-from .display_catalog import load_catalog
 from .display_projection import BADGES
 from .features import Hint
 from .story_book import SEASONS, STORIES
@@ -334,7 +333,7 @@ def attach(conn, grant, state, command, now):
         return _speak_season(state, view)
     if command.page_name == '周年':
         view = _year_view(conn, grant, command.number, now)
-        return _speak_year(state, view, load_catalog(grant._songs, grant.catalog_revision, grant.source)) if view['payload'] else view
+        return _speak_year(state, view, grant.display_charts) if view['payload'] else view
     known = habits.read(conn, player, now)
     if command.page_name == '习惯提示':
         return dict(kind='habits', habits=known, outcome=state.get('collection_outcome', ''), subject='')
@@ -347,7 +346,7 @@ def attach(conn, grant, state, command, now):
     facts = dict(charts=found['total'] if found['total'] > 1 else 0)
     if len(found['rows']) == 1:
         row, = found['rows']
-        song, gain = load_catalog(grant._songs, grant.catalog_revision, grant.source).get(row['chart']), row['after'] - row['before']
+        song, gain = grant.display_charts.get(row['chart']), row['after'] - row['before']
         facts.update(before=f"{row['before']:,}", after=f"{row['after']:,}", delta=f'{gain:,}' if gain > 0 else '',
                      flat=not gain, title=song.name if song else '')
     return _speak(state, view, 'compare', facts, command.page)
@@ -750,7 +749,7 @@ render = pages.render
 
 def share_card(conn, grant, kind, number, now):
     """The keepsake as a picture for others: no account, no memory numbers, no gaps and no controls."""
-    catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+    catalog = grant.display_charts
     if kind == '季度':
         current = season_at(now)
         view = _season_view(conn, grant, current - 1 if number is None and current else number, now, links=False)

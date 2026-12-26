@@ -96,6 +96,24 @@ class FenceTests(unittest.IsolatedAsyncioTestCase):
                     grant.verify()
                     self.fail('A changed score escaped the in-memory fence')
 
+    async def test_projection_cannot_mix_a_new_shelf_with_an_already_prepared_response(self):
+        from taiko_bot.makina.display_catalog import load_catalog
+
+        fx = self.w.fx
+        chart = 'song:10:course:4'
+        with self.assertRaises(NativeReadError) as changed, fx.reader.grant(fx.actor) as grant:
+            original = grant.display_charts[chart]
+            fx.set_offered(10, False)
+            self.assertNotIn(chart, load_catalog(fx.songs))
+            self.assertEqual(grant.display_charts[chart], original)
+            with self.assertRaises(TypeError):
+                grant.display_charts[chart] = original
+            grant.verify()
+            self.fail('a change to the live catalog must still stop delivery')
+        self.assertEqual(changed.exception.code, 'changed')
+        with fx.reader.grant(fx.actor) as grant:
+            self.assertNotIn(chart, grant.display_charts)
+
     async def test_every_gap_of_a_repeated_view_is_covered(self):
         await self.w.two_gold()
         await self.w.reply('makina')

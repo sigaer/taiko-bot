@@ -4,7 +4,6 @@ from datetime import datetime
 
 from taiko_bot import goal_levels
 from . import chapters, goal_suggestions, shared_experience, story_book, visits, voice
-from .display_catalog import load_catalog
 from .presentation.safety import safe_name
 from .release_calendar import ANCHOR, anniversary
 from .reward_weeks import SHANGHAI, WEEK
@@ -207,7 +206,7 @@ def _main(conn, player, moments, history, fresh_plays):
 def attach(conn, grant, state, page, topic, now):
     player = grant.player_id
     fresh_plays = state.pop('fresh_plays', ())
-    catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+    catalog = grant.display_charts
     options, records = (), ()
     front = page in ('主页', '结算')
     history = visits.history(conn, player, now) if front or page == '聊聊' else None

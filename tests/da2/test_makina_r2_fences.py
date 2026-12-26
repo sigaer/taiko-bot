@@ -102,3 +102,27 @@ def test_a_fence_ignores_an_older_open_snapshot(world, db):  # noqa: F811
                 assert other is not cur
             grant.verify()
             pytest.fail('verified through a stale snapshot')
+
+
+def test_display_keeps_issued_charts_after_cache_eviction(world, db, monkeypatch):  # noqa: F811
+    from taiko_bot.makina import display_catalog, qq, service
+    from taiko_bot.makina.native import NativeReadError
+
+    w = world()
+    with w.fx.reader.grant(w.fx.actor) as grant:
+        release = grant.display_charts
+        display_catalog._read.cache_clear()
+        with monkeypatch.context() as patch:
+            def no_reread(*args, **options):
+                pytest.fail('opened a second catalog snapshot to draw a page')
+
+            patch.setattr(display_catalog, 'snapshot', no_reread)
+            for name in ('makina', 'makina 清单', 'makina 回信', 'makina 适用目标', 'makina 周年'):
+                assert service._prepare(w.engine, grant, qq.parse(name), w.now).reply.text
+                assert grant.display_charts is release
+        old = _release(*db)
+        try:
+            with pytest.raises(NativeReadError, match='changed'):
+                grant.verify()
+        finally:
+            _release(*db, old)
