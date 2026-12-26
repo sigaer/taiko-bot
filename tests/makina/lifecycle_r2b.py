@@ -10,7 +10,6 @@ import argparse
 import asyncio
 from collections import Counter
 from dataclasses import dataclass, replace
-from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -24,15 +23,19 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / 'packages/taiko-application/src'), str(Path(__file__).resolve().parent)]
 
 from experience import World, iso
+from sakura_taiko_core.score.scoreline import _score_target_map
 from test_native import NativeFixture, action
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.qq import parse
+from taiko_bot.makina.release_calendar import ANCHOR as START
 from taiko_bot.makina.service import handle_text, sync_sheet_delivery
+from taiko_bot.portfolio.flag import RANK_DISPLAY, next_flag
 
 DAY, WEEK = 86400, 7*86400
-START = int(datetime.fromisoformat('2027-01-04T00:00:00+08:00').timestamp())
 SONGS = 160
-GOLD = 5
+# The fixture uses a one-million extreme line. 5 is gold, 6 is pink.
+LINES = _score_target_map(1_000_000)
+RANKS = tuple(enumerate(('goku', 'ziya', 'fenya', 'jinya', 'yincui', 'tongcui', 'baicui')))
 KINDS = ('pb', 'flag', 'crown', 'complex', 'rhythm', 'speed', 'explore')
 
 
@@ -90,8 +93,7 @@ class Life(World):
 
     @staticmethod
     def rank(score):
-        return next((n for n, need in ((8, 1000000), (7, 995000), (6, 950000), (5, 900000), (4, 800000), (3, 700000),
-                                       (2, 600000), (1, 500000)) if score >= need), 0)
+        return next((8 - index for index, key in RANKS if score >= LINES[key]), int(bool(score)))
 
     def pool(self):
         """A plausible sheet: the next threshold of played charts, badges, crowns, directions and unplayed charts."""
@@ -119,10 +121,12 @@ class Life(World):
             return target < 1000000 and dict(base, goal=f'稳定达到 {target:,} 分', target=target,
                                              lifecycle=dict(field='high_score', threshold=target))
         if kind == 'flag':
-            if row['best_score_rank'] != 5:
+            candidate = next_flag(row)
+            if not candidate:
                 return None
-            return dict(base, module='flag', kind='flag_jinya', goal='取得金雅', target=950000,
-                        lifecycle=dict(field='best_score_rank', threshold=6))
+            rank, key = candidate
+            return dict(base, module='flag', kind='flag_' + key, goal='取得' + RANK_DISPLAY[rank], target=LINES[key],
+                        lifecycle=dict(field='best_score_rank', threshold=rank))
         if kind == 'crown':
             return not row['full_combo_cnt'] and dict(base, module='crown', kind='full_combo', goal='取得全连 FC',
                                                       target=None, lifecycle=dict(field='full_combo_cnt', threshold=1))
@@ -150,10 +154,14 @@ class Life(World):
         if self.habit.name == '长期卡关':
             score = min(score, top)
         combo = self.random.random() < max(0, (score - 850000) / 900000)
-        row.update(stage_cnt=row['stage_cnt'] + 1, high_score=score, best_score_rank=self.rank(score),
+        # A rounded attempt can fall short. The lifetime best cannot move backwards.
+        best = max(best, score)
+        row.update(stage_cnt=row['stage_cnt'] + 1, high_score=best, best_score_rank=self.rank(best),
                    clear_cnt=row['clear_cnt'] + int(score > 600000), full_combo_cnt=row['full_combo_cnt'] + int(combo),
                    update_datetime=iso(self.now - 20))
         row['crown'] = 'gold' if row['full_combo_cnt'] else 'silver' if row['clear_cnt'] else 'none'
+        if row['dondaful_combo_cnt']:
+            row['crown'] = 'rainbow'
 
     def choices(self):
         """Prefer goals this habit cares about. Nobody plays only what the bot says, so one chart is free."""
