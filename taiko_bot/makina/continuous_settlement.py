@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from . import candidates, evidence, free_practice, goal_rewards, practice_changes, practice_repair
+from . import candidates, evidence, free_practice, goal_rewards, practice_changes, practice_gaps, practice_repair
 from .settlement_inputs import observations_for, read_histories, restore_observation
 from .continuous_evidence import achievement, after_start, attendance, endpoint_attendance, gold_proof
 from .continuous_targets import close_preexisting, settling, ACTIVE, TERMINAL_REASONS
@@ -210,16 +210,9 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
                 observations[chart] = (started_at, previous)
                 if previous['sequence'] + 1 < grant.sequence:
                     anchors[previous['sequence'], previous['publication']].add(chart)
-    gaps = []
-    for gap in conn.execute('SELECT * FROM practice_evidence_gap WHERE player=? ORDER BY end_sequence',
-                            (grant.player_id,)):
-        if gap['chart'] not in by_chart:
-            continue
-        previous = json.loads(gap['observation'])
-        if previous.get('binding') != grant.binding_observation:
-            continue
+    gaps = list(practice_gaps.pending(conn, grant, by_chart))
+    for gap, previous in gaps:
         anchors[previous['sequence'], previous['publication']].add(gap['chart'])
-        gaps.append((gap, previous))
     ready_histories, latest = prepared or ({}, {})
     with phase('makina.historical_evidence'):
         histories = {anchor: ready_histories[anchor][1] for anchor, charts in anchors.items()
@@ -247,8 +240,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
                                           series=series)
             _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], previous,
                      samples, confirmed, repair=gap['end_publication'], defer=corrections)
-            conn.execute('DELETE FROM practice_evidence_gap WHERE player=? AND chart=? AND end_publication=?',
-                         (grant.player_id, chart, gap['end_publication']))
+            practice_gaps.resolved(conn, grant, gap)
     interrupted = {}
     for chart, (started_at, previous) in observations.items():
         goals = by_chart[chart]
@@ -256,8 +248,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
             series = histories.get((previous['sequence'], previous['publication']))
             if series is None:
                 interrupted[chart] = (started_at, previous)
-                conn.execute('INSERT INTO practice_evidence_gap VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING',
-                             (grant.player_id, chart, grant.publication_id, grant.sequence, started_at, encode(previous)))
+                practice_gaps.hold(conn, grant, chart, started_at, previous)
                 conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                              (encode(evidence.advance(previous, latest[chart])), grant.player_id, chart))
                 continue

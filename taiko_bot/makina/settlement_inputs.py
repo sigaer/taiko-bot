@@ -3,7 +3,7 @@ from collections import defaultdict
 import json
 
 from taiko_bot.runtime.request_timing import measured
-from . import evidence
+from . import evidence, practice_gaps
 
 
 
@@ -90,9 +90,8 @@ def select_inputs(conn, grant):
                                'WHERE q.player=?', (grant.player_id,)):
         previous = json.loads(raw)
         select(previous['chart'], previous, True)
-    for chart, raw in conn.execute('SELECT chart,observation FROM practice_evidence_gap WHERE player=?',
-                                   (grant.player_id,)):
-        select(chart, json.loads(raw), True)
+    for gap, previous in practice_gaps.pending(conn, grant):
+        select(gap['chart'], previous, True)
     return anchors, adjacent
 
 
