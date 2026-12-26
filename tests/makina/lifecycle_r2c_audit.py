@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lifecycle_r2c import ANCHOR, GOODS, PLAYERS, SELF_ONLY, WEEK, isolated
-from lifecycle_r2c_assets import album_ranks, beyond_cap, ledger_at_visit
+from lifecycle_r2c_assets import album_ranks, beyond_cap, evidence_after_reentry, ledger_at_visit
 from taiko_bot.makina import chapters, collection, goal_rewards, progress_index, wardrobe_catalog, weekly_budget
 from taiko_bot.makina.economy import load_rules
 from taiko_bot.makina.reward_policy import RewardPolicy
@@ -294,7 +294,10 @@ def audit(directory, name):
         after_season = audit_inventory(db, player, data, weeks)
         titles = dict(db.execute('SELECT kind,COUNT(*) FROM personal_memory GROUP BY kind'))
         coverage = audit_reviews(db, player, data)
+        proofs = evidence_after_reentry(db, player)
+        assert sum(proofs.values()) == data['final']['tables']['practice_event']
         audit = dict(name=name, weeks=weeks, unplaced=unplaced, after_season=after_season, memories=titles,
+                     proofs=proofs,
                      ranks=album_ranks(db, player, load_rules()),
                      coverage=coverage, assets=ledger_at_visit(db, player, data), beyond=beyond_cap(db, player))
         (directory / (name + '.audit.json')).write_text(json.dumps(audit, ensure_ascii=False), encoding='utf-8')

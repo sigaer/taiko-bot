@@ -2,11 +2,41 @@
 from collections import Counter, defaultdict
 import json
 
-from taiko_bot.makina import bond_catalog, memories
+from taiko_bot.makina import bond_catalog, goal_rewards, memories, shared_experience_query
+from taiko_bot.makina.shared_experience_evidence import verify
 from taiko_bot.portfolio.acceptance import digest
 
 BOND = (0, 3, 8, 16, 28, 44, 64, 88, 115, 145)
 LEVEL = tuple(80 * i + 15 * i * (i - 1) // 2 for i in range(30))
+
+
+def evidence_after_reentry(db, player):
+    """An old play must still verify after its chart receives another recommendation."""
+    goals, failures, counts = {}, Counter(), Counter()
+    aliases, plays = set(), set()
+    for row in db.execute(shared_experience_query._FACTS + '1=1 ORDER BY e.id', (player,)):
+        kind = row['kind']
+        alias = kind == 'goal' and not goal_rewards.counts(json.loads(row['spec']))
+        if alias or kind == 'play':
+            detail = json.loads(row['detail'])
+            endpoint = digest([row['chart'], row['publication'], detail['previous_observation'],
+                               detail['current_observation']])
+            if alias:
+                # Auto-issued attendance aliases are intentionally suppressed by
+                # the album. Require the same endpoints on a verified play.
+                aliases.add(endpoint)
+                counts['alias'] += 1
+                continue
+            plays.add(endpoint)
+        fact = verify(row, initial=goals.get(row['initial_id']), conn=db)
+        if not fact:
+            failures[kind] += 1
+        elif kind == 'goal':
+            goals[row['id']] = fact
+        counts[kind] += 1
+    assert not failures, ('historical observations no longer verify', failures)
+    assert aliases <= plays
+    return counts
 
 
 def unlocks(exp, bond):
