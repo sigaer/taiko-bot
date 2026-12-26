@@ -174,8 +174,8 @@ def project_rows(cursor, document, *, legacy=None, songs=None, charts=None):
 def document_from_state(extra, rows):
     """Build the current API document from source extras and chart rows.
 
-    ``rows`` are dictionaries with chart_id, song_id, course, side, metrics and
-    extra.  This is an interface conversion, never an EAV reconstruction.
+    ``rows`` yields song_id, course, side, METRICS in order and the extra
+    object. Only the output dictionaries survive each cursor iteration.
     """
     if not isinstance(extra, dict) or not extra.get("current_present", False):
         return None
@@ -186,12 +186,12 @@ def document_from_state(extra, rows):
             document[key] = extra[source_key]
     songs = []
     for row in rows:
-        item = {"song_no": row["song_id"], "level": row["course"]}
-        for name in METRICS:
-            item[name] = row.get(name)
-        if row.get("side", "single") != "single":
-            item["side"] = row["side"]
-        item.update(row.get("extra") or {})
+        item = {"song_no": row[0], "level": row[1]}
+        item.update(zip(METRICS, row[3:-1], strict=True))
+        if row[2] != "single":
+            item["side"] = row[2]
+        if row[-1]:
+            item.update(row[-1])
         songs.append(item)
     document["songs"] = songs
     return document

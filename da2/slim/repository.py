@@ -138,9 +138,10 @@ def ensure_source(cursor, source_id, kind, region, *, extra=None, create=True):
     return {"id": source_id, "kind": kind, "region": region, "last_snapshot_key": None, "extra": extra}
 
 
-def _score_rows(cursor, source_id, song_id=None):
+def _current_projection(cursor, source_id, extra, song_id=None):
+    """Stream the joined columns directly into the public score document."""
     query = (
-        "SELECT cs.chart_id,c.song_id,c.course,c.side,"
+        "SELECT c.song_id,c.course,c.side,"
         + ",".join("cs." + name for name in METRICS)
         + ",cs.extra FROM da2_slim.chart_score cs JOIN da2_slim.chart c ON c.id=cs.chart_id "
         "WHERE cs.source_id=%s"
@@ -151,17 +152,7 @@ def _score_rows(cursor, source_id, song_id=None):
         args.append(song_id)
     query += " ORDER BY c.song_id,c.course,c.side"
     cursor.execute(query, args)
-    rows = []
-    for result in cursor:
-        row = result[:4]
-        rows.append(
-            {
-                "chart_id": row[0], "song_id": row[1], "course": row[2], "side": row[3],
-                **{name: value for name, value in zip(METRICS, result[4:15])},
-                "extra": dict(result[15] or {}),
-            }
-        )
-    return rows
+    return document_from_state(extra, cursor)
 
 
 def current_document(cursor, source_id, *, song_id=None, songs_only=False, title_only=False):
@@ -173,8 +164,7 @@ def current_document(cursor, source_id, *, song_id=None, songs_only=False, title
         costume = profile.get("gameCostume") if isinstance(profile, dict) else None
         title = costume.get("title") if isinstance(costume, dict) else ""
         return {"found": True, "title": title or ""}
-    rows = _score_rows(cursor, source_id, song_id)
-    document = document_from_state(source["extra"], rows)
+    document = _current_projection(cursor, source_id, source["extra"], song_id)
     if document is None:
         return None
     if songs_only:
@@ -352,7 +342,8 @@ def state(cursor, source_id, *, include_history=True):
     source = source_row(cursor, source_id)
     if source is None:
         return State(None)
-    document = current_document(cursor, source_id) if source["extra"].get("current_present", False) else None
+    document = (_current_projection(cursor, source_id, source["extra"])
+                if source["extra"].get("current_present", False) else None)
     # A deleted score still has a deletion receipt as its last token.
     if not source["last_snapshot_key"]:
         return State(None)

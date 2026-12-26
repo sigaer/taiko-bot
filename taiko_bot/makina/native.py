@@ -89,12 +89,18 @@ def _chart_identities(raw, aliases):
     for row in raw.get("songs") or ():
         if not isinstance(row, dict):
             continue
-        physical = canonical_song_id(row.get("song_no", row.get("song_id")), {})
-        level = str(row.get("level", "")).strip()
-        if type(physical) is not int or not level.isascii() or not level.isdecimal():
+        physical, course = row.get("song_no", row.get("song_id")), row.get("level")
+        if type(physical) is not int:
+            physical = canonical_song_id(physical, {})
+        if type(course) is not int or course < 0:
+            level = str(course).strip()
+            if not level.isascii() or not level.isdecimal():
+                continue
+            course = int(level)
+        if type(physical) is not int:
             continue
-        course = int(level)
-        chart = f"song:{aliases.get(physical, physical)}:course:{course}"
+        canonical = aliases.get(physical, physical)
+        chart = f"song:{canonical}:course:{course}"
         if 'song_id' in row and 'song_no' in row:
             other = canonical_song_id(row['song_id'], {})
             if other != physical:
@@ -103,7 +109,7 @@ def _chart_identities(raw, aliases):
                     duplicates.add(f"song:{aliases.get(other, other)}:course:{course}")
         if chart in identities or row.get('_duplicate_chart') or row.get('side', 'single') not in (None, 'single'):
             duplicates.add(chart)
-        identities[chart] = f"song:{physical}:course:{course}"
+        identities[chart] = chart if canonical == physical else f"song:{physical}:course:{course}"
     for chart in duplicates:
         identities.pop(chart, None)
     return frozenset(duplicates), MappingProxyType(identities)

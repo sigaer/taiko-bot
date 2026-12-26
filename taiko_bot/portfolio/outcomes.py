@@ -26,6 +26,12 @@ def source_time(value):
 
 
 def row_chart_id(row):
+    # The SLIM projection already has integer keys. Use the exact same
+    # positive-integer rule here, keeping booleans and legacy rows on
+    # the strict decoder below.
+    if type(row) is dict and type(row.get('song_no')) is int and type(row.get('level')) is int:
+        song, level = row['song_no'], row['level']
+        return f'song:{song}:course:{level}' if song > 0 and level > 0 else None
     if not isinstance(row, Mapping):
         return None
     song = _count(row, 'song_no') if 'song_no' in row else _count(row, 'song_id')
