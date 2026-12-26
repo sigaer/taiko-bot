@@ -40,6 +40,9 @@ async id => {
             images++;
         } else require(!$('#transcript').hidden, 'Text reply hidden');
         require(document.documentElement.scrollWidth <= innerWidth, 'Horizontal overflow');
+        if (innerWidth <= 390) {
+            require($('#next span').offsetHeight <= 21, 'Wrapped mobile navigation');
+        }
         require(!document.querySelector('a[disabled], button[disabled], #external a, #external button'), 'Dead control');
         for (const link of document.querySelectorAll('a[href]')) {
             const [other, step] = link.hash.slice(1).split('/');

@@ -73,16 +73,20 @@
     const label = page.parent ? "返回" : "上一步";
     prev.querySelector("span").textContent = label;
     prev.setAttribute("aria-label", label);
+    const destination = next.querySelector("span");
     if (page.parent) {
-      next.querySelector("span").textContent = "回到第 " + step + " 步";
+      destination.textContent = "回到第 " + step + " 步";
       next.href = address(scene, step);
     } else if (step === scene.steps) {
-      next.querySelector("span").textContent = "从头回放";
+      destination.textContent = "从头回放";
       next.href = address(scene, 1);
     } else {
-      next.querySelector("span").textContent = "下一步 · " + scene.pages[step + 1].title;
+      const prefix = document.createElement("b");
+      prefix.textContent = "下一步 · ";
+      destination.replaceChildren(prefix, scene.pages[step + 1].title);
       next.href = address(scene, step + 1);
     }
+    next.setAttribute("aria-label", destination.textContent);
   }
 
   function actions() {
