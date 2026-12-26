@@ -47,7 +47,12 @@ def capture_many(grant, chart_ids):
                 item[field] = None
         if 'sourceCrown' in item and not isinstance(item['sourceCrown'], str):
             item['sourceCrown'] = None
-        item['record'] = {field: item['record'].get(field) for field in CUMULATIVE}
+        # An explicit partial receipt rules out individual parser values
+        # (e.g. two adjacent numbers joined into 89 attempts). They cannot
+        # establish or clear a counter floor. A wholly absent receipt can
+        # still contradict a later reset, but cannot prove attendance.
+        fields = proof['required_counters'] if proof else CUMULATIVE
+        item['record'] = {k: item['record'].get(k) if k in fields else None for k in CUMULATIVE}
         if incomplete or chart in grant.ambiguous_charts or item['state'] == 'ambiguous':
             # A projection can keep just the larger conflicting value. It
             # must neither prove a play nor raise the trusted high water.
