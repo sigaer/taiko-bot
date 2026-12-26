@@ -53,7 +53,7 @@ def _watch(hidden, player, chart, sequence, stats):
 def _award(hidden, sample, stats):
     from taiko_bot.makina.ledger import Ledger, balances
     from taiko_bot.makina.reward_weeks import WEEK
-    from taiko_bot.makina.weekly_budget import ensure_week, spend, award_weeks, week_value
+    from taiko_bot.makina.weekly_budget import Opportunities, ensure_week, award_weeks, week_value
 
     ledger = Ledger(hidden/'growth.sqlite3')
     owner = sample['owner']
@@ -76,16 +76,28 @@ def _award(hidden, sample, stats):
             tx.execute('INSERT INTO practice_event VALUES(' + ','.join('?' for _ in event) + ')', event)
         ensure_week(tx, grant, week+WEEK, now, rules, policy)
 
+    expected = {event['chart']: (player, week, event['id'], slot, growth, event['publication'],
+                                 growth if slot is not None else None)
+                for event, _, growth, slot in sample['events']}
+    credited = {event['chart'] for event, _, _, slot in sample['events'] if slot is not None}
+
     def replay(tx, duplicate):
-        for event, behaviors, growth, slot in sample['events']:
-            grant.publication_id = event['publication']
-            outcome = spend(tx, grant, event, now, rules, policy, behaviors)
-            if duplicate:
-                require(outcome is None, 'duplicate_payment')
-            else:
-                require(outcome == dict(week=week, chart=event['chart'], growth=growth, credited=slot is not None),
-                        'late_claim')
-        award_weeks(tx, grant, now, rules, changed=[week])
+        # The slot tracker is transaction-local. A retry must rediscover the
+        # receipts from the ledger, including charts beyond the weekly cap.
+        claim = SimpleNamespace(**vars(grant))
+        budget = Opportunities(tx, claim, now, rules, policy, restored=())
+        for event, behaviors, *_ in sample['events']:
+            claim.publication_id = event['publication']
+            budget.spend(event, behaviors)
+        require(budget.credited == (set() if duplicate else credited),
+                'duplicate_payment' if duplicate else 'late_claim')
+        rows = tx.execute('SELECT w.chart,w.player,w.week,w.event_id,w.slot,w.growth,w.settled_publication,r.raw '
+                          'FROM weekly_reward_opportunity w LEFT JOIN reward r '
+                          'ON (w.reward_id,w.player,w.week)=(r.id,r.player,r.week)').fetchall()
+        require(len(rows) == len(expected) and {r[0]: r[1:] for r in rows} == expected, 'late_claim')
+        award_weeks(tx, claim, now, rules, changed=budget.changed)
+        profile = tx.execute('SELECT exp,sand,bond FROM profile WHERE player=?', (player,)).fetchone()
+        require(profile and dict(profile) == balances(tx, player), 'reward_profile')
 
     try:
         with ledger.transaction() as tx:
@@ -100,6 +112,7 @@ def _award(hidden, sample, stats):
     with ledger.transaction() as tx:
         replay(tx, False)
         paid = tx.execute('SELECT * FROM reward ORDER BY id').fetchall()
+        slots = tx.execute('SELECT * FROM weekly_reward_opportunity ORDER BY chart').fetchall()
         total = balances(tx, player)
         require(paid and all(row['week'] == week for row in paid), 'claim_week')
         require(week_value(tx, player, week)[1] == sample['used'] and
@@ -108,6 +121,7 @@ def _award(hidden, sample, stats):
         with ledger.transaction() as tx:
             replay(tx, True)
             require(balances(tx, player) == total and
+                    tx.execute('SELECT * FROM weekly_reward_opportunity ORDER BY chart').fetchall() == slots and
                     tx.execute('SELECT * FROM reward ORDER BY id').fetchall() == paid, 'reward_replay')
 
     with ThreadPoolExecutor(max_workers=2) as pool:
