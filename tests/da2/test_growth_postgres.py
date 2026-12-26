@@ -608,7 +608,13 @@ def test_earlier_practice_reconciles_the_same_memory_without_new_rewards(db, mon
         tx.execute('INSERT INTO player(player,created_at,first_publication,last_publication) VALUES(?,?,?,?)',
                    ('synthetic', 1, '{}', '{}'))
         moment = memories.Moment(200, 'song:10:course:4')
-        monkeypatch.setattr(memories, 'practice_memories', lambda *_: [('practice', moment)])
+
+        def practice_memories(_conn, player, _rules, needed, *, after=None):
+            # This reconciliation explicitly requests the full late-evidence path.
+            assert player == 'synthetic' and needed == ['practice'] and after is None
+            return [('practice', moment)]
+
+        monkeypatch.setattr(memories, 'practice_memories', practice_memories)
         assert memories.reconcile(tx, 'synthetic', {'practice': 1}, {}) == ['practice']
         for stamp in (100, None, None, 90, 90):
             moment = memories.Moment(stamp, 'song:10:course:4')
