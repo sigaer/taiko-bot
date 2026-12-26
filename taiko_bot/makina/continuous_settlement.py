@@ -225,7 +225,8 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
             continue
         samples = [snapshot[chart] for snapshot in series if snapshot[chart]['sequence'] <= gap['end_sequence']]
         if samples and samples[-1]['publication'] == gap['end_publication']:
-            practice_repair.locate_passes(conn, grant, now, gap, by_chart[chart], previous, samples, _event)
+            practice_repair.locate_passes(conn, grant, now, gap, by_chart[chart], previous, samples, _event,
+                                          series=series)
             _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], previous,
                      samples, confirmed, repair=gap['end_publication'])
             conn.execute('DELETE FROM practice_evidence_gap WHERE player=? AND chart=? AND end_publication=?',

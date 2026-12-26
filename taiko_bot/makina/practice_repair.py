@@ -1,8 +1,8 @@
 """Reconcile a restored parent chain with facts already proved by its endpoints."""
 import json
 
-from . import evidence, goal_rewards
-from .continuous_evidence import achievement, attendance, growth_facts
+from . import evidence, goal_rewards, practice_revision
+from .continuous_evidence import achievement, after_start, attendance, gold_proof, growth_facts
 from .release_calendar import ANCHOR
 
 
@@ -62,12 +62,13 @@ def growth(conn, player, existing, repair, spec, previous, current, start, play)
                 continue
             number, old = prior[kind]
             lower, end = old['previous_observation'], old['current_observation']
-            # The earlier value changed without a play. It was already
-            # present when the full, previously missing play edge began.
+            # The final play cannot claim a pre-existing score. If an
+            # earlier play actually set that score, its adjacent edge has
+            # already refined this same receipt and wins the unique key.
             if (old.get('evidence') == 'durable_source_endpoints'
                     and evidence._same_player(lower, previous) and evidence._same_player(end, current)
                     and lower['sequence'] < previous['sequence'] < current['sequence'] <= end['sequence']
-                    and lower['record']['stage_cnt'] == previous['record']['stage_cnt']
+                    and (lower['record'].get('stage_cnt') or 0) <= previous['record']['stage_cnt']
                     and end['record']['stage_cnt'] == current['record']['stage_cnt']
                     and previous['record'][field] == current['record'][field] == end['record'][field]):
                 yield 'correction', dict(spec, category='correction', behavior_category='correction'), dict(
@@ -84,7 +85,9 @@ def growth(conn, player, existing, repair, spec, previous, current, start, play)
                 old_start = old['previous_observation']
                 new_baseline = (field and previous['sequence'] > old_start['sequence']
                                 and previous['record'][field] != old_start['record'][field])
-                if not new_baseline and (old['occurred_at'] is not None or all(
+                first_proof = (field and old.get('evidence') == 'durable_source_endpoints'
+                               and current['record']['stage_cnt'] < end['record']['stage_cnt'])
+                if not (new_baseline or first_proof) and (old['occurred_at'] is not None or all(
                         old[k] == proof[k] for k in ('occurred_at', 'interval_start', 'interval_end'))):
                     continue
                 if old.get('evidence') == 'durable_source_endpoints':
@@ -92,7 +95,55 @@ def growth(conn, player, existing, repair, spec, previous, current, start, play)
         yield kind, actual, proof
 
 
-def locate_passes(conn, grant, now, gap, goals, previous, samples, event):
+def _upgrade(spec, since, now, previous, following, old):
+    """Find the first true upgrade after the located pass, up to the existing one."""
+    for current in following:
+        if not evidence._child(previous, current) or not evidence._same_player(previous, current):
+            break
+        if old and current['sequence'] >= old['current_observation']['sequence']:
+            break
+        play = attendance(previous, current, since, now)
+        if play and after_start(play, since) and goal_rewards.upgraded(spec, previous, current):
+            proof = gold_proof(spec, previous, current, since, play)
+            if proof:
+                return proof, previous, current
+        previous = evidence.advance(previous, current)
+    # Re-attach the same verified transition to its now more precise
+    # prerequisite. The original receipt still owns any payment.
+    if old:
+        start, end = old.pop('previous_observation'), old.pop('current_observation')
+        return old, start, end
+
+
+def _align_grade(conn, grant, now, target, previous, current, proof, following, event, old):
+    number, spec = target['id'], target['spec']
+    target['gold'] = proof.get('gold_clock') is not False and goal_rewards.gold(spec, previous, current)
+    later = conn.execute("SELECT id,detail FROM practice_event e WHERE player=? AND target_id=? "
+                         "AND kind='gold' AND " + practice_revision.current() + " ORDER BY id LIMIT 1",
+                         (grant.player_id, number)).fetchone()
+    if target['gold'] and later:
+        # The pass itself already proved gold. Preserve the later
+        # play and its old credit but retire its duplicate grade.
+        event(conn, grant, None, 'correction', dict(spec, category='correction', behavior_category='correction'),
+              dict(proof, refines=later[0], corrected='gold', attribution='earlier_gold',
+                   reward_week=None, occurred_at=None, grade='B'), now, previous, current)
+    elif not target['gold'] and (later or goal_rewards.confirmed(spec, old)):
+        # A provisional gold may have stopped the usual watch. Include
+        # verified samples after the missing segment, up to this grant.
+        found = _upgrade(spec, target['started_at'], now, evidence.advance(previous, current),
+                         following, json.loads(later[1]) if later else None)
+        if found:
+            upgrade, start, end = found
+            if later:
+                upgrade = dict(upgrade, refines=later[0])
+            event(conn, grant, number, 'gold', spec, upgrade, now, start, end)
+            target['gold'] = True
+    # Locating a pass can change a week's distinct levels, the witness
+    # for a first gold, or even remove a previously inferred grade.
+    conn.execute('DELETE FROM makina_progress WHERE player=?', (grant.player_id,))
+
+
+def locate_passes(conn, grant, now, gap, goals, previous, samples, event, *, series):
     """A standing/interval can be narrowed only by replaying the original target.
 
     Append a located proof without replacing the old receipt. Never move an
@@ -108,12 +159,12 @@ def locate_passes(conn, grant, now, gap, goals, previous, samples, event):
                         AND p.kind='goal' AND p.id>e.id)""",
                         (grant.player_id, gap['chart'], gap['end_publication'])).fetchall()
     for original, number, raw, assigned in rows:
-        target = issued.get(number)
-        if not target or json.loads(raw).get('evidence') != 'durable_source_endpoints':
+        target, old = issued.get(number), json.loads(raw)
+        if not target or old.get('evidence') != 'durable_source_endpoints':
             continue
         baseline, spec, since = json.loads(target['baseline']), target['spec'], target['started_at']
         prior = previous
-        for current in samples:
+        for index, current in enumerate(samples):
             if prior['sequence'] >= baseline['sequence']:
                 play = attendance(prior, current, since, now)
                 proof = achievement(spec, baseline, prior, current, since, play) if play else None
@@ -123,9 +174,7 @@ def locate_passes(conn, grant, now, gap, goals, previous, samples, event):
                         located = event(conn, grant, number, 'goal', spec, dict(proof, refines=original),
                                         now, prior, current, baseline)
                         if located:
-                            already = conn.execute("SELECT 1 FROM practice_event WHERE player=? AND target_id=? "
-                                                   "AND kind='gold' LIMIT 1", (grant.player_id, number)).fetchone()
-                            target['gold'] = bool(already or (proof.get('gold_clock') is not False
-                                                              and goal_rewards.gold(spec, prior, current)))
+                            following = (series[i][gap['chart']] for i in range(index + 1, len(series)))
+                            _align_grade(conn, grant, now, target, prior, current, proof, following, event, old)
                     break
             prior = evidence.advance(prior, current)

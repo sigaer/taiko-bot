@@ -158,3 +158,33 @@ python -I -B tests/makina/run_qa.py --patterns='test_r2c_evidence_audit.py,test_
 ```sh
 python -m pytest -p no:cacheprovider -q -s tests/da2/test_makina_r2c_goals.py
 ```
+
+### 历史成绩补齐后的目标奖励与金合格
+
+复测起点为 `185019d`。测试临时移走合成 Publication 的一个中间节点，先用可核实的起止观察结算，再接入下一周的新成绩，最后恢复原节点。以下金额均为 EXP 与星砂各自的数值。
+
+| 观察和支付顺序 | 补齐前的问题 | 修复与复测结果 |
+| --- | --- | --- |
+| 原先只能证明跨周全连，后周全良先领 8，恢复后发现早周第一次全连已经金合格 | 后周 8 加早周 20，共 28 | 后周 8 保留，早周只补普通档 12，共 20。全良仍入账，金合格只归早周 |
+| 分数目标先到 96 万，后来成绩回落到 91 万，后周达到 98 万并先领 4 | 恢复后早周又发 10，共 14 | 只补 6，共 10。若早周实际只有 91 万，后周仍显示真实升金 |
+| 同周先过 90 万门槛，另一次仅修正数据至 96 万，随后一次练习没有进步。原区间按金合格付过 10 | 误留 96 万的突破与金标签，后周真到 98 万再付 4 | 早周只保留可核实的 82 万到 91 万。已付 10 不追缴，后周新最佳和升金照常入册，无第二笔差额。98 万在恢复前或恢复后同步均有覆盖 |
+| 后周还完成两张谱，一张轻松、一张适当 | 旧的挑战金仍会参与后周计数，实测可多获金色三重奏 15 | 后周只有两种档位、两张金，不新发三档齐鸣 10 或三重奏 15。若两项均已支付，则保留原记录和资产 |
+| 早周已经领普通 12，恢复后确认同周金 | 需要区别先前有无 8 点差额 | 未领差额时仅补 8，后周先领过则不再补。另有一组后周的周目标奖励先达 96，差额仅付 4 到周上限 100，恢复后保持截断，不跨周转付 |
+| 同谱有独立的分数和全连目标，后周全连金 20 胜出，分数目标没有收到后周差额 | 同谱支付记录可能挡住未支付的另一目标 | 早周有独立证据的分数金仍给 10。两周各一项，累计两次合格 |
+
+[目标结算](../../taiko_bot/makina/goal_rewards.py)只对升金或补齐后的金合格按原目标编号核对被替代的凭据，再按原周次、谱面和事件号查找真实支付。同张谱面在当周仍取最高档并扣除已付金额。涉及已付差额时，补记普通档的引用保留原金合格事件号。旧事件与旧支付均保留，不新增账本。
+
+[恢复逻辑](../../taiko_bot/makina/practice_repair.py)重新确认首次达成和升金的先后关系。若先前的金合格曾让目标停止跟踪，恢复时仅在该账号原授权、原谱面、同源且父节点连续的已读取成绩中查找真实提升。更正时重建受影响账号的派生进度，按完整事实核对第一次金合格、个人卡片、共同经历、回信与章节。已发资产和有效练习记录保留。仅在恢复历史时执行这项复查。
+
+[定向合成用例](../../tests/makina/test_r2c_goal_repairs.py)与[个人卡复查](../../tests/makina/test_r2c_card_repair.py)合计 11 项通过，15.200 秒，外部访问违规 0。[PostgreSQL 恢复](../../tests/da2/test_makina_r2c_recovery.py)与[目标读取](../../tests/da2/test_makina_r2c_goals.py)合计 13 项通过，94.84 秒。新增加的六组在 Wahlap 和 Hiroba 上各覆盖三种先后顺序，每组恢复时同时执行三次，校验目标奖励明细、早周与后周归属、累计进度和全量重建一致。Hiroba 的后周差额样本使用该周内两个独立可信观察。测试只用临时 PG16 隔离库，结束时自动清理。
+
+```sh
+python -I -B tests/makina/run_qa.py --patterns='test_r2c_goal_repairs.py,test_r2c_card_repair.py'
+python -m pytest -p no:cacheprovider -q -s tests/da2/test_makina_r2c_goals.py tests/da2/test_makina_r2c_recovery.py
+```
+
+增加「已领普通 12 后补同周差额」这项对照之前，还执行了下列集成回归，331 项通过，262.809 秒，外部访问违规 0。新增用例与个人卡片的最终复测已计入上面的 11 项。两次测试存在重叠。
+
+```sh
+python -I -B tests/makina/run_qa.py --patterns='test_r2c_goal_repairs.py,test_r2c_final_parity.py,test_goal_rewards.py,test_r2c_evidence_audit.py,test_r2c_practice.py,test_r2c_progress_audit.py,test_r2c_card_repair.py,test_r2b_letters.py,test_r2b_chapters.py,test_r2b_memories.py,test_r2_experience.py,test_r2c_goals*.py,test_r2b_goals.py,test_week_continuity.py'
+```

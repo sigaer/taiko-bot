@@ -136,3 +136,49 @@ def test_refine_unknown_week_then_grade_from_the_delivered_baseline(world, monke
             expected += [(ANCHOR + WEEK, 4, 4)]
         assert tx.execute("SELECT week,exp,sand FROM reward WHERE kind='GoalReward' ORDER BY week").fetchall() == expected
         assert progress_index.audit(tx, w.fx.player, w.engine.rules, deep=True)
+
+
+@pytest.mark.parametrize('early_gold,paid_upgrade', [(True, True), (False, True), (True, False)])
+@pytest.mark.parametrize('source', ['wahlap', 'hiroba'])
+def test_gold_can_move_earlier_without_paying_twice(world, monkeypatch, early_gold, paid_upgrade, source):  # noqa: F811
+    from test_native import action
+    from taiko_bot.makina import goal_rewards, progress_index
+    from taiko_bot.makina.native import NativeGrant
+    from taiko_bot.makina.release_calendar import ANCHOR, WEEK
+
+    w = start(world, source)
+    w.fx.offer([action(1)])
+    w.deliver()
+    execute(w)
+    advance(w)
+    execute(w)
+    w.rows[0].update(best_score_rank=7 if early_gold else 5)
+    advance(w, 1, 960000 if early_gold else 910000)
+    w.rows[0].update(best_score_rank=5)
+    key = advance(w, 1, 910000, seconds=WEEK)
+    advance(w)
+    query = "SELECT week,exp,sand FROM reward WHERE kind='GoalReward' ORDER BY week"
+    with monkeypatch.context() as hidden:
+        interrupt(hidden, key)
+        hidden.setattr(NativeGrant, 'evidence_series', lambda *args, **kw: None)
+        execute(w)
+        if paid_upgrade:
+            # Hiroba requires both endpoints of this new gain in the later week.
+            if source == 'hiroba':
+                advance(w, seconds=WEEK)
+                execute(w)
+            w.rows[0].update(best_score_rank=7)
+            advance(w, 1, 980000, seconds=300 if source == 'hiroba' else WEEK)
+            execute(w)
+        with w.engine.ledger.snapshot() as tx:
+            later = [(ANCHOR + 2 * WEEK, 4, 4)] if paid_upgrade else []
+            assert tx.execute(query).fetchall() == later
+    advance(w)
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        list(workers.map(lambda _: execute(w), range(3)))
+    with w.engine.ledger.snapshot() as tx:
+        first = 6 if paid_upgrade else 10
+        assert tx.execute(query).fetchall() == [(ANCHOR, first, first), *later]
+        assert bool(goal_rewards.progress(tx, w.fx.player, ANCHOR)['gold']) == early_gold
+        assert bool(goal_rewards.progress(tx, w.fx.player, ANCHOR + 2 * WEEK)['gold']) == (paid_upgrade and not early_gold)
+        assert progress_index.audit(tx, w.fx.player, w.engine.rules, deep=True)
