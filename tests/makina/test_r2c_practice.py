@@ -2,6 +2,7 @@
 import asyncio
 from copy import deepcopy
 import json
+import os
 import tempfile
 import unittest
 
@@ -16,7 +17,7 @@ from taiko_bot.makina.shared_experience_query import _FACTS
 
 class Practice(unittest.TestCase):
     def setup_world(self, *, source='wahlap', rows=22, now=ANCHOR + 600, offer=False):
-        directory = tempfile.TemporaryDirectory()
+        directory = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
         self.addCleanup(directory.cleanup)
         self.w = w = World(directory.name, empty=not offer, source=source, delivered=offer)
         if source == 'manual':

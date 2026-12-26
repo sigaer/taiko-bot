@@ -64,6 +64,11 @@ def _decoder_aliases(userdata, songs):
     return aliases
 
 
+def _legacy_identities(view):
+    repo = getattr(view.store, 'repository', None)
+    return repo.current_identity_rows(view.manifest) if repo is not None else ()
+
+
 def _object_signature(view):
     # ScoreReadView verifies this object's bytes against the SHA-256 reference.
     # Check its inode and modification metadata around that read and through
@@ -72,7 +77,7 @@ def _object_signature(view):
     if reference is None:
         raise NativeReadError("unavailable")
     if getattr(view.store, 'repository', None) is not None:
-        return view.manifest['commitId'], reference['sha256'], reference['bytes']
+        return view.manifest['commitId'], reference['sha256'], reference['bytes'], _legacy_identities(view)
     info = (view.store.objects / reference["sha256"]).lstat()
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
@@ -83,7 +88,7 @@ def _chart_identities(raw, aliases):
         if not isinstance(row, dict):
             continue
         physical = canonical_song_id(row.get("song_no", row.get("song_id")), {})
-        level = str(row.get("level", ""))
+        level = str(row.get("level", "")).strip()
         if type(physical) is not int or not level.isascii() or not level.isdecimal():
             continue
         course = int(level)
@@ -111,6 +116,11 @@ def _scores(view, aliases):
     # Use ScoreReadView's canonical decoder contract. Preserve ambiguity from
     # raw records before that projection resolves a legacy/current collision.
     duplicates, raw_chart_ids = _chart_identities(raw, aliases)
+    if legacy := _legacy_identities(view):
+        conflicts, _ = _chart_identities({'songs': legacy}, aliases)
+        if conflicts:
+            duplicates |= conflicts
+            raw_chart_ids = MappingProxyType({k: v for k, v in raw_chart_ids.items() if k not in conflicts})
     return normalize_score_payload(raw, aliases), duplicates, raw_chart_ids
 
 
@@ -292,6 +302,10 @@ class NativeReader:
         with ExitStack() as stack:
             try:
                 store = PublicationStore(self.userdata, binding.player_id, read_only=True, lock_timeout=2)
+                if store.repository is not None:
+                    # Makina uses the current receipt and explicitly verified parents,
+                    # never the index of every history file for the account.
+                    store.repository.current_only = True
                 stack.enter_context(store.shared())
                 with phase("makina.publication"):
                     view = store.reader()

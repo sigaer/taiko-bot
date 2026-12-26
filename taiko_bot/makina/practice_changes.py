@@ -21,6 +21,7 @@ class Changes:
     cursor: str | None
     edges: tuple = ()
     gap: bool = False
+    incomplete: bool = False
 
 
 def _key(grant):
@@ -55,15 +56,14 @@ def enroll(conn, grant, now):
 
 
 def _index(snapshot):
-    meta = snapshot.current.get('_meta') or {}
-    if meta.get('full') is False or snapshot.current.get('songs_removed'):
-        raise ValueError('partial observation')
     return {key: tuple(row.get(field) for field in CUMULATIVE)
             for row in snapshot.current['songs'] if (key := row_chart_id(row))}
 
 
-def _diff(grant, old, new, left, right):
-    charts = {chart for chart in (left.keys() | right.keys()) & grant.eligible
+def _diff(old, new, left, right):
+    # Unavailable charts cannot earn anything. Their counter resets still
+    # matter if they return to the catalog with a one-play total.
+    charts = {chart for chart in left.keys() | right.keys()
               if left.get(chart) != right.get(chart)
               or chart in old.ambiguous_charts or chart in new.ambiguous_charts
               or old.raw_chart_ids.get(chart) != new.raw_chart_ids.get(chart)}
@@ -84,28 +84,39 @@ def prepare(grant, raw, now):
         return Changes(raw)
     if anchor['sequence'] >= grant.sequence or anchor['source'] != grant.source:
         return Changes(raw, gap=True)
+    # A partial delivery cannot replace a complete baseline. Leave the
+    # cursor intact until there is another authoritative document.
+    if evidence.partial(grant):
+        return Changes(raw, incomplete=True)
     grant.verify_read()
     from .native import NativeReadError
+    frames = []
+    gap = False
     try:
-        frames = []
         view, new, right = grant._view, grant, _index(grant)
         while view.manifest['sequence'] > anchor['sequence']:
             view = view.parent(max_metadata_bytes=MAX_RECEIPT_BYTES)
-            if view is None:
-                return Changes(raw, gap=True)
-            old = snapshot_for(grant, view)
+            if view is None or (view.manifest['sequence'] == anchor['sequence']
+                                and view.manifest['commitId'] != anchor['publication']):
+                gap = True
+                break
+            try:
+                old = snapshot_for(grant, view)
+            except (OSError, ValueError, KeyError, TypeError, PublicationError, NativeReadError):
+                old = None
             if old is None:
-                return Changes(raw, gap=True)
+                # A non-adjacent pair contributes only counter floors. Later
+                # adjacent, verified pairs remain usable independently.
+                gap |= view.manifest['sequence'] == anchor['sequence']
+                continue
             left = _index(old)
-            frames.append(_diff(grant, old, new, left, right))
+            frames.append(_diff(old, new, left, right))
             new, right = old, left
-        if view.manifest['commitId'] != anchor['publication']:
-            return Changes(raw, gap=True)
-        return Changes(raw, tuple(pair for frame in reversed(frames) for pair in frame))
     except (OSError, ValueError, KeyError, TypeError, PublicationError, NativeReadError):
-        return Changes(raw, gap=True)
+        gap = True
     finally:
         grant.verify_read()
+    return Changes(raw, tuple(pair for frame in reversed(frames) for pair in frame), gap=gap)
 
 
 def _previous(previous, floors):
@@ -145,17 +156,25 @@ def settle(conn, grant, now, prepared, consume):
     if state['publication'] == grant.publication_id:
         return
     changes = prepared if prepared and prepared.cursor == raw else prepare(grant, raw, now)
+    if changes.incomplete:
+        return
     floors = state.setdefault('floors', {})
     if changes.gap:
-        state.update(gap=[state['sequence'], grant.sequence], start=now, first=grant.publication_id)
+        state['gap'] = [state['sequence'], grant.sequence]
     for previous, current in changes.edges:
         previous = _previous(previous, floors)
         _track(floors, previous, current)
-        if (previous['chart'] in grant.ambiguous_charts or current['state'] != 'present'
+        if (previous['chart'] not in grant.eligible or previous['chart'] in grant.ambiguous_charts
+                or current['state'] != 'present'
                 or current.get('rawChart') != grant.raw_chart_ids.get(current['chart'])):
             continue
-        if previous.get('counterFloor') and previous['state'] == 'missing':
+        if not evidence._child(previous, current):
             continue
+        if previous['state'] == 'missing':
+            if previous.get('counterFloor'):
+                continue
+            if state.get('gap'):
+                previous = dict(previous, incompleteHistory=True)
         # The two receipts prove a Hiroba interval, even if the initial
         # scrape was just before the user first opened the page.
         start = state['start']

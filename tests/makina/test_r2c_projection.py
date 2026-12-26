@@ -1,6 +1,7 @@
 """Cross-check an independent player journey and every incremental watermark against full replay."""
 import asyncio
 import json
+import os
 import random
 import tempfile
 import unittest
@@ -16,7 +17,7 @@ DAY = 86400
 
 class Projection(unittest.TestCase):
     def setup_world(self, *, recommendations=False):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
         self.addCleanup(folder.cleanup)
         self.w = w = World(folder.name, delivered=recommendations, empty=not recommendations)
         if not recommendations:

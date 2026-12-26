@@ -43,3 +43,80 @@ def test_independent_events_from_slim_history_and_concurrent_grants(world, sourc
         assert len(recent) == 3 and all(item.self_chosen for item in recent)
     assert execute(w)['settled'] == 0
     assert not w.path.exists()
+
+
+def test_reduced_reader_never_indexes_history_and_still_fences_a_replaced_head(world, db, monkeypatch):  # noqa: F811
+    from da2.slim import repository as slim
+    from taiko_bot.makina.native import NativeReadError
+    from taiko_store.publication import PublicationError, PublicationStore
+
+    w = world()
+    conn, _ = db
+    previous = w.fx.publication['lastSnapshotKey']
+    w.publish(w.now - 10)
+    ordinary = PublicationStore(w.fx.userdata, w.fx.player)
+    with ordinary.shared():
+        complete = ordinary.reader()
+        publication, raw = complete.publication, complete.current_raw()
+
+    def no_history(*_):
+        pytest.fail('A Makina grant enumerated every history entry')
+
+    monkeypatch.setattr(slim, '_history_manifest', no_history)
+    monkeypatch.setattr(slim, 'state_token', no_history)
+    ordinary.repository.current_only = True
+    with pytest.raises(PublicationError, match='cannot publish'), ordinary.exclusive():
+        pytest.fail('An incomplete manifest could replace current state')
+    with pytest.raises(NativeReadError, match='changed'), w.fx.reader.grant(w.fx.actor) as grant:
+        assert grant._view.publication == publication
+        assert grant._view.current_raw() == raw
+        assert set(grant._view.manifest['files']) == {'current'}
+        assert grant._view.parent(max_metadata_bytes=1 << 20).current_raw()
+        grant.verify()
+        # Deliberately bypass the protocol only in the synthetic, disposable database.
+        with conn, conn.cursor() as cur:
+            cur.execute('UPDATE da2_slim.score_source SET last_snapshot_key=%s WHERE id=%s',
+                        (previous, w.fx.player))
+        grant.verify()
+        pytest.fail('The superseded head passed the live grant fence')
+
+
+def test_delta_projection_is_not_a_complete_play_or_goal_receipt(world):  # noqa: F811
+    from uuid import uuid4
+    from da2.runtime import session
+    from da2.slim import repository as slim
+    from experience import iso
+    from taiko_bot.makina import evidence, practice_changes
+    from taiko_bot.makina.release_calendar import ANCHOR
+
+    w = world()
+    w.now = ANCHOR + 1200
+    w.publish(w.now - 10)
+    assert execute(w)['settled'] == 0
+    old = w.fx.publication
+    w.now += 300
+    charts = ('song:2:course:4', 'song:3:course:4')
+    with session('score') as cur:
+        slim.write_delta(cur, w.fx.player, request_key='explicit-delta', commit_id=uuid4().hex,
+                         sequence=old['sequence'] + 1, parent=old['commitId'], expected_base=old['lastSnapshotKey'],
+                         rows=[dict(song_no=i, level=4, high_score=973000, stage_cnt=9,
+                                    extra=dict(update_datetime=iso(w.now-10))) for i in (2, 3)],
+                         source_updates=dict(meta=dict(w.fx.current['_meta'], synced_at=iso(w.now-5))))
+    with w.fx.reader.grant(w.fx.actor) as grant:
+        assert evidence.partial(grant)
+        assert all(row['state'] == 'ambiguous' for row in evidence.capture_many(grant, charts).values())
+    assert execute(w, page_name='结算')['settled'] == 0
+    with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.snapshot() as tx:
+        assert json.loads(practice_changes.cursor(tx, grant))['publication'] == old['commitId']
+        assert not tx.execute('SELECT 1 FROM practice_event').fetchone()
+        assert not tx.execute('SELECT 1 FROM weekly_reward_opportunity').fetchone()
+    w.now += 600
+    w.publish(w.now - 5)
+    assert execute(w)['settled'] == 0
+    w.now += 600
+    w.rows[2].update(stage_cnt=9, high_score=852000, update_datetime=iso(w.now - 10))
+    w.publish(w.now - 5)
+    assert execute(w)['settled'] == 1
+    with w.engine.ledger.snapshot() as tx:
+        assert list(tx.execute('SELECT chart,kind FROM practice_event ORDER BY id')) == [
+            (charts[1], 'play'), (charts[1], 'growth-pb')]

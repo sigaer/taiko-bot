@@ -14,11 +14,20 @@ def source_time(value):
     return parse_source_time(value)
 
 
+def partial(grant):
+    """A delta snapshot may project full-looking rows without certifying the entire source."""
+    manifest = getattr(getattr(grant, '_view', None), 'manifest', None) or {}
+    current = getattr(grant, 'current', None) or {}
+    return bool(manifest.get('partialCurrent') or (current.get('_meta') or {}).get('full') is False
+                or current.get('songs_removed'))
+
+
 def capture_many(grant, chart_ids):
     """Extract the minimum counters needed for a mission from an authorized lease."""
     chart_ids = frozenset(chart_ids)
     current = grant.chart_input(chart_ids) if hasattr(grant, 'chart_input') else grant.current
     observations = observe(current, chart_ids, require_unique=True)
+    incomplete = partial(grant)
     for chart, item in observations.items():
         proof = grant.chart_proofs.get(chart) if grant.source == 'hiroba' else None
         if proof:
@@ -29,7 +38,7 @@ def capture_many(grant, chart_ids):
         if 'sourceCrown' in item and not isinstance(item['sourceCrown'], str):
             item['sourceCrown'] = None
         item['record'] = {field: item['record'].get(field) for field in CUMULATIVE}
-        if chart in grant.ambiguous_charts:
+        if incomplete or chart in grant.ambiguous_charts:
             item['state'] = 'ambiguous'
         item.update(chart=chart, player=grant.player_id, binding=grant.binding_observation,
                     authority=grant.source, publication=grant.publication_id, sequence=grant.sequence,

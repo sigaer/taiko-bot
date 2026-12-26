@@ -44,6 +44,7 @@ class PostgresScoreRepository:
         self.stages = {}
         self.bridge = False
         self.stream_reads = False
+        self.current_only = False
         self._reader_connection = None
         self.wahlap_actor = None
         self.viewer_owner = None
@@ -55,6 +56,29 @@ class PostgresScoreRepository:
         self.deleted = False
         self._known = None
 
+    def _current_token(self):
+        """Only the source and its current receipt contribute to the reduced read view.
+
+        The source lock and transaction cover the score projection, as for
+        state_token. Parent reads independently validate their object digests.
+        """
+        self.cursor.execute(
+            """SELECT s.xmin::text,s.ctid::text,p.xmin::text,p.ctid::text
+               FROM da2_slim.score_source s LEFT JOIN da2_slim.score_snapshot p
+               ON p.source_id=s.id AND p.snapshot_key=s.last_snapshot_key WHERE s.id=%s""",
+            (self.identity,),
+        )
+        return self.cursor.fetchone()
+
+    def current_identity_rows(self, manifest):
+        """Supplement a pre-upgrade head whose chart table discarded conflicting rows."""
+        if not self.current_only or not self._known or not self.cursor:
+            return ()
+        state = self._known[1]
+        if not state.manifest or state.manifest['commitId'] != manifest['commitId']:
+            return ()  # Parent views already read the original document.
+        return getattr(state, 'legacy_identity_rows', ())
+
     def _state(self):
         """The current manifest and document, rebuilt only when their rows have changed.
 
@@ -62,9 +86,9 @@ class PostgresScoreRepository:
         compared inside the caller's own transaction, so a write made there or
         committed elsewhere is always seen.
         """
-        token = slim.state_token(self.cursor, self.identity)
+        token = self._current_token() if self.current_only else slim.state_token(self.cursor, self.identity)
         if self._known is None or self._known[0] != token:
-            self._known = token, slim.state(self.cursor, self.identity)
+            self._known = token, slim.state(self.cursor, self.identity, include_history=not self.current_only)
         return self._known[1]
 
     @contextmanager
@@ -111,6 +135,8 @@ class PostgresScoreRepository:
         if self.run != runtime.run_id():
             raise PublicationError("Runtime changed during a publication")
         shared = mode == "shared"
+        if self.current_only and not shared:
+            raise PublicationError("A reduced score view cannot publish")
         if shared and self.stream_reads:
             with self._read_stream():
                 yield

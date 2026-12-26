@@ -217,7 +217,7 @@ def _history(row, catalog):
         elif kind == 'gold':
             label = copy.GOLD + ' · ' + _goal(row['practice_spec'])[0]
         elif kind == 'play':
-            if row['practice_spec'].get('origin') == 'self':
+            if (row.get('practice_spec') or {}).get('origin') == 'self':
                 label = '自主练习'
                 if row['id'] == row['credited_event'] and row['slot'] is None:
                     label += ' · 名额已满，仍记下这次练习'

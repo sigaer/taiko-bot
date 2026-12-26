@@ -16,6 +16,7 @@ def first(previous, current, play):
     if evidence.known_unplayed(previous):
         return True
     return bool(previous['state'] == 'missing' and not previous.get('counterFloor')
+                and not previous.get('incompleteHistory')
                 and play.get('occurred_at') and play['occurred_at'] > proof._stamp(previous['syncedAt']))
 
 
@@ -61,7 +62,7 @@ def attendance(previous, current, started_at, now):
 
 
 def growth(play_spec, previous, current, started_at, play):
-    if play['delta'] is None:
+    if play['delta'] is None or previous.get('incompleteHistory'):
         return
     # An earlier read can predate the first visit. The latest timed play
     # still counts, but the PB of several plays can fall anywhere in the
