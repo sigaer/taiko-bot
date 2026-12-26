@@ -241,7 +241,7 @@ def _year_view(conn, grant, number, now, *, links=True):
 
 
 # Said when the voice book has no line for the scene. None of these claims a fact.
-SPARE = dict(season_open='新的一章翻开了。第一个鼓点，等你来写。', season_close='这一章收好了。想回看的时候，它一直在这里。',
+SPARE = dict(season_open='这一页先留白。你想翻的时候，我也在。', season_close='这一章收好了。想回看的时候，它一直在这里。',
              anniversary_letter='周年快乐。这封信，慢慢看就好。',
              compare='把起点和现在放在一起看，变化就清楚了。')
 
@@ -479,7 +479,7 @@ def _year_beats(payload, first, end):
         year, month = divmod(index, 12)
         count = known.get(index, 0)
         label = f'{month + 1}月'
-        text = f'{year}年{label} {count} 条' if count else ''
+        text = f'{year}年{label} {count} 条' if count or index in (low, high) else ''
         beats.append(pages.Beat(label, _size(count, (6, 15)) if count else 0, False, text, year))
     return tuple(beats)
 
@@ -550,7 +550,7 @@ def _project_season(view, catalog):
     if payload['records']:
         empty = ''
     elif running:
-        empty = '这一章刚翻开，还没有练习记录。挑一首喜欢的，就从它开始。'
+        empty = '这一章还没有留下练习记录。哪天想练，挑一首喜欢的就好。'
     else:
         empty = '这一章没有留下练习记录。前后的章节都在，随时可以翻回去。'
     status = (f'进行中 · 第 {(view["now"] - first) // WEEK + 1} 周' if running and number else
@@ -591,7 +591,7 @@ def _project_year(view, catalog):
     payload, number = view['payload'], view['number']
     first, end = year_bounds(view['origin'], number)
     moments = _keepsakes(payload, catalog, view['memories'], first, end)
-    opening, body, weeks = [], [], len(payload['weeks'])
+    opening, body, private, weeks = [], [], [], len(payload['weeks'])
     if number == 1 or payload['origin']['missing']:
         opening.append(_origin_text(payload['origin']))
     else:
@@ -608,14 +608,14 @@ def _project_year(view, catalog):
             body.append(f'其中 {undated} 条记录还不能确定月份。')
         earliest = unpack(payload['first']) if payload['first'] else None
         if earliest and earliest.occurred_at and earliest.occurred_at - first > 60 * 86400:
-            body.append(f'其中最早有日期的一条在 {_date(earliest.occurred_at)}，更前面的几页没有写下日期。')
+            private.append(f'其中最早有日期的一条在 {_date(earliest.occurred_at)}。')
         if payload['crowns']:
             body.append(f'新添的皇冠有{_crown_text(payload)}。')
         favorite = payload['favorite']
         song = catalog.get(favorite['chart']) if favorite else None
         if song and favorite['weeks'] > 1:
             body.append(f"{_title(song)}在 {favorite['weeks']} 周里都出现过，是这一年常练的谱面之一。")
-    private = [_gap_text(payload['gap'])]
+    private.append(_gap_text(payload['gap']))
     # A gold upgrade this year can belong to a target first reached last year.
     progress = (f"达成推荐目标 {payload['goals']} 项" if payload['goals'] else '',
                 f"拿到金合格 {payload['golds']} 项" if payload['golds'] else '')
@@ -695,11 +695,11 @@ def _project_habits(view, catalog):
     known, lines = view['habits'], _habit_lines(view['habits'], catalog)
     if not known.enabled:
         lead = '习惯提示已关闭'
-        body = '我不会再提起最近常练的方向和谱面。成绩、目标和回忆都照常保留。'
+        body = '最近四周的习惯提示已隐藏。成绩、目标和回忆都照常保留。'
         toggle = ('打开习惯提示', 'makina 习惯提示 开')
     else:
         lead = '习惯提示已打开'
-        body = ('这些是从最近四周的练习记录里数出来的，数得够多我才会提。' if lines else
+        body = ('我看了本周和前三周的练习记录，还有打开回忆类页面的次数。' if lines else
                 '最近四周的记录还不够多，暂时没有可以提起的习惯。')
         toggle = ('关闭习惯提示', 'makina 习惯提示 关')
     return pages.HabitPage(lead, body, lines, (toggle, COMPARE, ('练习偏好', 'makina 偏好'), HOME))
@@ -732,8 +732,8 @@ def share_card(conn, grant, kind, number, now):
     card = replace(project(view, None, catalog), controls=(), shared=True)
     if kind == '季度':
         return card
-    # The long prose is written to the player; the shared picture stays short.
-    return replace(card, closing=('下一年，也按喜欢的节奏来。',))
+    # An anniversary period belongs on a keepsake. First-page visits and delivery history stay in the letter.
+    return replace(card, opening=(), private=(), closing=('下一年，也按喜欢的节奏来。',))
 
 
 share_draw, share_panels = pages.share_draw, pages.share_panels

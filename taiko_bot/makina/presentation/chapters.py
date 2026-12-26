@@ -211,7 +211,7 @@ def _pair_panel(row):
                                                      f'现在 {row.until} · {row.after:,} 分{gain}', ' · '.join(row.changes)))
 
 
-HABIT_NOTE = '根据最近四周的练习记录。不想看到可以关闭。'
+HABIT_NOTE = '按本周和前三周的练习与回看记录整理。可以随时关闭。'
 
 
 def _card(d):
@@ -307,11 +307,10 @@ def _lane(c, x, y, width, beats, *, labels=False):
                 years.setdefault(beat.year, []).append(cx)
                 if index and beats[index - 1].year != beat.year:
                     c.rect(cx - step / 2 - 1, y + 12, 2, height - 24, '#5D9488')
-    if len(years) > 1:
+    if years:
         for year, centers in years.items():
-            if any(beat.year == year and beat.size for beat in beats):
-                c.text((centers[0] + centers[-1]) / 2, y + height + 44, str(year), 26, TEAL, 'bold',
-                       anchor='m', line=36)
+            c.text((centers[0] + centers[-1]) / 2, y + height + 44, str(year), 26, TEAL, 'bold',
+                   anchor='m', line=36)
         return y + height + 80
     return y + height + (44 if labels else 0)
 
@@ -526,7 +525,7 @@ def _letter(c, d):
         y += 44
         c.text(X, y, '每月的鼓点', 32, INK, 'bold', line=46)
         y = _lane(c, X, y + 58, ROOM, d.beats, labels=True)
-        y += c.text(X, y + 4, '一个鼓点是一个月，越大留下的记录越多', 26, MUTED, line=38)
+        y += c.text(X, y + 4, '只统计能确定月份的练习。鼓点越大，记录越多。', 26, MUTED, line=38)
     if d.moments:
         y += 44
         c.text(X, y, '附在信里的几页', 32, INK, 'bold', line=46)

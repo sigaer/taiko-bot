@@ -81,7 +81,8 @@ def read(conn, player, now):
     """A bounded read of four reward weeks. Nothing is stored, so turning it off leaves nothing behind."""
     if not enabled(conn, player):
         return Habits(False)
-    records, weeks, directions, charts, levels = _practice(conn, player, week_start(now))
+    week = week_start(now)
+    records, weeks, directions, charts, levels = _practice(conn, player, week)
     items = []
     if records >= MIN_RECORDS and weeks >= MIN_WEEKS:
         def best(found, least):
@@ -97,8 +98,8 @@ def read(conn, player, now):
         if count * 5 >= total * 3:
             items.append(Habit('level', level, count, total))
     visits = [stamp for stamp, in conn.execute(
-        "SELECT delivered_at FROM makina_visit WHERE player=? AND kind='visit' AND delivered_at>? AND delivered_at<=? "
-        'AND page IN (' + ','.join('?' for _ in REVIEWS) + ')', (player, now - WEEKS * WEEK, now, *REVIEWS))]
+        "SELECT delivered_at FROM makina_visit WHERE player=? AND kind='visit' AND delivered_at>=? AND delivered_at<=? "
+        'AND page IN (' + ','.join('?' for _ in REVIEWS) + ')', (player, week - (WEEKS - 1) * WEEK, now, *REVIEWS))]
     days = {(stamp + 8 * 3600) // 86400 for stamp in visits}
     if len(days) >= MIN_DAYS:
         items.append(Habit('review', '', len(days), len(visits)))
@@ -115,7 +116,8 @@ def describe(item, catalog):
     if item.kind == 'level':
         return (f'最近四周达成的 {item.sample} 项目标里，有 {item.count} 项是{goal_levels.LABELS[item.subject]}档',
                 f'{item.sample} 项达成的目标')
-    return f'最近四周有 {item.count} 天翻看过以前的记录', f'{item.sample} 次打开回忆类页面'
+    # A delivered album page can be empty. It proves a page opening, never what the player read.
+    return f'最近四周有 {item.count} 天打开过回忆类页面', f'{item.sample} 次页面打开记录'
 
 
 def mention(conn, player, now, catalog):

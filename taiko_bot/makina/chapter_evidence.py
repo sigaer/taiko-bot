@@ -246,12 +246,19 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
     # The number of full rechecks is constant, however much was practised.
     liked = _favourites(conn, player, start, end)
     top = [group for group, _ in sorted(weight.items(), key=lambda pair: (-pair[1], pair[0]))[:CANDIDATES]]
+    if earliest:
+        # The earliest end of two overlapping intervals cannot tell us which song was played first.
+        (high, event), _ = earliest
+        if any(span[0] < high and row['id'] != event for span, _, row in plays.values()
+               if start <= span[0] and span[1] < end):
+            earliest = None
     if earliest and earliest[1] not in top:
         top.append(earliest[1])
     if liked:
         top += _liked_groups(conn, player, liked, weight, top)
     items = _experiences(conn, grant, now, top, start, end)
-    first = min((item for item in items if earliest and item.chart == earliest[1][0]), key=_when, default=None)
+    # If this binding cannot verify the first play, a later play on that chart cannot stand in for it.
+    first = next((item for item in items if earliest and earliest[0][1] in item.event_ids), None)
     steps = _breakthroughs(scores, breakthroughs)
     favourite = max(charts.items(), key=lambda pair: (len(pair[1][1]), pair[1][0], pair[0]), default=None)
     if favourite:

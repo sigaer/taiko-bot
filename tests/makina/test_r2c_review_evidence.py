@@ -6,10 +6,12 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import test_r2c_practice
 from experience_r2c_capture import Pictures
 from experience_r2c_world import DAY, Studio
+from taiko_bot.makina.presentation.canvas import Canvas
 from taiko_bot.makina.release_calendar import ANCHOR, SEASON
 from taiko_bot.makina.reward_weeks import SHANGHAI
 
@@ -59,6 +61,86 @@ class Periods(unittest.TestCase):
         self.assertEqual([(v.year, v.label) for v in beats if v.size], [(2027, '1月'), (2028, '1月')])
         path = Path(os.environ['QA_EVIDENCE_DIR']) / 'r2c-year'
         self.assertEqual(Pictures(path)(reply, 'same-month')['width'], 1040)
+
+    def test_empty_final_month_does_not_lose_its_year_on_the_picture(self):
+        room = self.studio()
+        room.play((1, 2, 3, 4))
+        asyncio.run(room.say('makina 结算'))
+        room.day(365)
+        reply = asyncio.run(room.say('makina 周年'))
+        self.assertIn('2027年1月 4 条、2028年1月 0 条', reply.text)
+        self.assertEqual(len(reply.screen.feature.beats), 13)
+        path = Path(os.environ['QA_EVIDENCE_DIR']) / 'r2c-year-blank'
+        printed, render = [], Canvas.render
+
+        def capture(canvas, *args, **kwargs):
+            printed.extend(canvas.strings)
+            return render(canvas, *args, **kwargs)
+        with patch.object(Canvas, 'render', capture):
+            self.assertEqual(Pictures(path)(reply, 'empty-final-month')['width'], 1040)
+        self.assertIn('2027', printed)
+        self.assertIn('2028', printed)
+
+    def test_an_earlier_delivery_is_not_called_a_visit_on_the_anniversary(self):
+        directory = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
+        self.addCleanup(directory.cleanup)
+        room = Studio(directory.name, '合成鼓手')
+        room.sheet()
+        room.day(5)
+        asyncio.run(room.say('makina'))
+        room.day(365)
+        home = asyncio.run(room.say('makina')).text
+        self.assertIn('从最早的记录算起，今天满 1 周年', home)
+        self.assertNotIn('最早一次访问', home)
+        self.assertIn('第一份推荐', asyncio.run(room.say('makina 周年')).text)
+        room.day(370)
+        self.assertNotIn('1 周年', asyncio.run(room.say('makina')).text)
+
+    def test_overlapping_play_intervals_do_not_assign_a_first_song(self):
+        probe = self.self_chosen()
+        probe.sync(1, 2, stage_cnt=10, update_datetime=None)
+        probe.ask()
+        self.assertEqual(probe.count("kind='play'"), 2)
+        self.assertNotIn('合成曲', probe.ask('makina 周年'))
+        probe.w.now = ANCHOR + 365 * DAY
+        self.assertIn('留下了 2 条练习记录', probe.ask('makina 周年'))
+        self.assertIsNone(json.loads(probe.scalar("SELECT payload FROM makina_review WHERE kind='year'"))['first'])
+
+    def test_empty_album_visits_count_as_page_opens_in_four_calendar_weeks_and_can_be_hidden(self):
+        probe = self.self_chosen()
+        for index in range(5):
+            probe.w.now = ANCHOR + index * 7 * DAY + (1800 if not index else 600)
+            probe.ask('makina 共同经历')
+        self.assertEqual(probe.count(), 0)
+        known = probe.ask('makina 习惯提示')
+        self.assertIn('最近四周有 4 天打开过回忆类页面', known)
+        self.assertIn('4 次页面打开记录', known)
+        self.assertNotIn('翻看过以前的记录', known)
+        self.assertIn('打开过回忆类页面', probe.ask('makina 季度'))
+        self.assertIn('习惯提示已关闭', probe.ask('makina 习惯提示 关'))
+        for place in ('习惯提示', '季度', '成长对照'):
+            self.assertNotIn('打开过回忆类页面', probe.ask('makina ' + place))
+        self.assertIn('最近四周有 4 天打开过回忆类页面', probe.ask('makina 习惯提示 开'))
+
+    def test_visits_do_not_enter_share_previews_or_confirmed_cards(self):
+        room = self.studio()
+        room.play((1, 2, 3, 4))
+        asyncio.run(room.say('makina 结算'))
+        for day in (360, 362, 364):
+            room.day(day)
+            asyncio.run(room.say('makina 共同经历'))
+        room.day(365)
+        self.assertIn('3 天打开过回忆类页面', asyncio.run(room.say('makina 习惯提示')).text)
+        self.assertIn('第一次翻开这里', asyncio.run(room.say('makina 周年')).text)
+        draw = Pictures(Path(os.environ['QA_EVIDENCE_DIR']) / 'r2c-private-visits')
+        private = ('合成鼓手', '第一次翻开这里', '回忆类页面', '页面打开记录', '最近的节奏')
+        for kind in ('季度 1', '周年'):
+            for cmd in ('分享 ' + kind, '确认分享'):
+                reply = asyncio.run(room.say('makina ' + cmd))
+                self.assertIn('2027.01.04', reply.text)
+                for secret in private:
+                    self.assertNotIn(secret, reply.text)
+                self.assertEqual(draw(reply, kind + cmd, private)['width'], 1040)
 
     def test_first_sheet_is_one_delivery_even_at_the_same_second_and_stops_at_the_anniversary(self):
         room = self.studio()
@@ -293,6 +375,7 @@ class PublicationChanges(unittest.TestCase):
         self.assertIn('865,000', text)
         self.assertIn('+20,000', text)
         self.assertNotIn('820,000', text)
+        self.assertNotIn('合成曲 1', probe.ask('makina 周年'))
         self.assertEqual(probe.count("kind='play'"), 2)
         self.assertEqual(probe.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)
 
