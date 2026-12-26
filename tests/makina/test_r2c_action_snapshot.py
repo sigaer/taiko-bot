@@ -62,6 +62,64 @@ def prepare(w):
     return card.split()[-1], names, plays
 
 
+def while_waiting(w, key, text, intervene):
+    """Complete the other request after the first snapshot, before the writer."""
+    ledger = w.engine.ledger
+    transaction = ledger.transaction
+    later = []
+
+    @contextmanager
+    def waiting(**options):
+        if not later and not options.get('receipt'):
+            with worker(), patch.object(ledger, 'transaction', transaction):
+                later.append(intervene())
+        with transaction(**options) as tx:
+            yield tx
+
+    with patch.object(ledger, 'transaction', waiting):
+        response = submit(w, text, key)
+    assert len(later) == 1 and submit(w, text, key) is None
+    return response, later[0]
+
+
+def check_typed_shares(w):
+    prepare(w)
+    for i, action in enumerate(('确认分享', '取消分享')):
+        for j, first in enumerate((None, 1, 2)):
+            tag = f'typed-{i}-{j}'
+            if first is not None:
+                original = submit(w, f'分享 回忆 {first}', tag+'-open')
+                assert original.card
+            answer, replacement = while_waiting(
+                w, tag, action, lambda: submit(w, '分享 回忆 2', tag+'-replace'))
+            assert replacement.card
+            if first:
+                assert (original.screen.feature.card == replacement.screen.feature.card) == (first == 2)
+            assert answer and not answer.card and '没有等待确认' in answer.text
+            fresh = submit(w, '确认分享', tag+'-fresh')
+            assert fresh.card and fresh.screen.feature.card == replacement.screen.feature.card
+            assert '这次不分享' in submit(w, '取消分享', tag+'-clear').text
+
+    # Same preview, transport was still awaiting its ACK when confirmation
+    # was issued. Persist that ACK during the wait for the writer.
+    delayed = []
+    with patch.object(service, '_record', side_effect=lambda *args: delayed.append(args)):
+        preview = submit(w, '分享 回忆 1', 'no-ack-yet')
+    assert preview.card and len(delayed) == 1
+
+    def acknowledge():
+        ledger, _, *details = delayed[0]
+        with w.fx.reader.grant(w.fx.actor, delivery=True) as grant:
+            service._record(ledger, grant, *details)
+
+    denied, _ = while_waiting(w, 'too-soon', '确认分享', acknowledge)
+    assert denied and not denied.card
+    assert submit(w, '确认分享', 'after-ack').card
+    with w.engine.ledger.snapshot() as tx:
+        keys = {r[0] for r in tx.execute("SELECT request_key FROM makina_visit WHERE subject='shared'")}
+        assert keys == {'after-ack', *(f'typed-{i}-{j}-fresh' for i in range(2) for j in range(3))}
+
+
 def check_previews(w):
     """A preflight refusal sends a status only, never a card or a share receipt."""
     from taiko_bot.makina import sharing
@@ -272,6 +330,9 @@ class Snapshot(unittest.TestCase):
 
     def test_share_invalidated_before_transport_sends_only_a_status(self):
         check_previews(self.start())
+
+    def test_typed_share_cannot_follow_another_preview_during_a_lock_wait(self):
+        check_typed_shares(self.start())
 
     def test_revocation_blocks_even_the_replacement_notice(self):
         from taiko_bot.makina import sharing

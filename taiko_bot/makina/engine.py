@@ -2,7 +2,8 @@
 from contextlib import nullcontext
 
 from taiko_bot.runtime.request_timing import measured
-from . import collection, companion, delivery_retry, features, growth_sync, memories, practice_changes, visits, wardrobe
+from . import (collection, companion, delivery_retry, features, growth_sync, memories, practice_changes, sharing,
+               visits, wardrobe)
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
 from .continuous_schema import migrate_continuous
@@ -101,6 +102,8 @@ class GrowthEngine:
         plan = anchor = None
         recover = False
         with self.ledger.snapshot() as conn:
+            if command and verb in ('r2.confirm', 'r2.cancel'):
+                command = sharing.select_preview(conn, grant, command, now)
             current = growth_sync.cursor(conn, player) if conn is not None else None
             if current:
                 ready = visits.ready(conn)

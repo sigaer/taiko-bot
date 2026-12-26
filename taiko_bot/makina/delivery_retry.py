@@ -33,6 +33,12 @@ def _waiting(conn, grant):
     return json.loads(row[0]) if row else []
 
 
+def has_preview(conn, grant, preview, opened, now):
+    """A confirmed preview awaiting recovery on this exact binding."""
+    return any(item['receipt']['page'] == '分享' and item['receipt']['subject'] == 'preview/' + preview
+               and opened <= item['now'] <= now for item in _waiting(conn, grant))
+
+
 RECEIPT = 'receipt/'
 
 

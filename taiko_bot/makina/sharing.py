@@ -5,12 +5,13 @@ KeepsakeCard, or None when there is nothing to share. A provider with its own
 picture returns its own frozen DTO and also defines
   share_draw(canvas, y, card) -> bottom    share_panels(card) -> tuple[Panel, ...]
 """
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from importlib import import_module
 import json
 import re
 
 from taiko_bot.portfolio.acceptance import digest
+from . import delivery_retry
 from .ledger import encode
 from .presentation.keepsakes import KeepsakeCard, ShareScreen
 from .qq import Command
@@ -92,7 +93,30 @@ def _scope(grant, command):
 
 def _matches(pending, grant, command):
     return (pending and pending.get('scope') == _scope(grant, command)
-            and (not command.share_ref or _reference(pending['preview']) == command.share_ref))
+            and (command.share_ref == '' or _reference(pending['preview']) == command.share_ref))
+
+
+def _acknowledged(conn, grant, pending, now):
+    return conn.execute(
+        "SELECT 1 FROM makina_visit WHERE player=? AND kind IN ('visit','unidentified') AND page='分享' AND subject=? "
+        "AND delivered_at BETWEEN ? AND ? LIMIT 1",
+        (grant.player_id, 'preview/' + pending['preview'], pending['at'], now)).fetchone()
+
+
+def select_preview(conn, grant, command, now):
+    """Resolve a typed action once, before competing for the growth writer.
+
+    Two previews can have identical content and second-resolution timestamps.
+    Never fall through to a preview or its first ACK arriving during the wait.
+    The writer and transport still check the live, delivered preview.
+    """
+    pending = _pending(conn, grant.player_id) if conn is not None else None
+    if not _matches(pending, grant, command):
+        return replace(command, share_ref=None)
+    if (command.verb == 'r2.confirm' and not _acknowledged(conn, grant, pending, now)
+            and not delivery_retry.has_preview(conn, grant, pending['preview'], pending['at'], now)):
+        return replace(command, share_ref=None)
+    return replace(command, share_ref=_reference(pending['preview']))
 
 
 def _ready(conn, grant, command, now, *, writing=False):
@@ -104,10 +128,7 @@ def _ready(conn, grant, command, now, *, writing=False):
         return 'share_none', None, None
     if not pending['at'] <= now <= pending['at'] + TTL:
         return 'share_expired', pending, None
-    if command.verb == 'r2.confirm' and not conn.execute(
-            "SELECT 1 FROM makina_visit WHERE player=? AND kind IN ('visit','unidentified') AND page='分享' AND subject=? "
-            "AND delivered_at BETWEEN ? AND ? LIMIT 1",
-            (grant.player_id, 'preview/' + pending['preview'], pending['at'], now)).fetchone():
+    if command.verb == 'r2.confirm' and not _acknowledged(conn, grant, pending, now):
         return 'share_none', None, None
     card = _content(conn, grant, pending['kind'], pending['number'], now, writing=writing)
     if card is None or _stamp(grant, pending['kind'], pending['number'], card) != pending['stamp']:
@@ -130,7 +151,6 @@ def act(conn, grant, command, now):
         pending = _pending(conn, player)
         if not _matches(pending, grant, command):
             return 'share_none'
-    if command.verb == 'r2.cancel':
         return 'share_cancelled' if _drop(conn, player) else 'share_none'
     if command.verb == 'r2.confirm':
         # The preview stays valid until it expires, so a failed send can be asked for again.

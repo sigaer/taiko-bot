@@ -24,6 +24,12 @@ def test_cancelled_or_replaced_before_transport(world):
     check_previews(begin(world))
 
 
+def test_typed_share_cannot_confirm_or_cancel_a_later_preview(world):
+    from test_r2c_action_snapshot import check_typed_shares
+
+    check_typed_shares(begin(world))
+
+
 def _delayed_quote(w, ready, finish, outcomes):
     from contextlib import contextmanager
     from test_r2c_action_snapshot import submit

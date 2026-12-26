@@ -117,6 +117,21 @@ def test_replayed_message_after_changed_binding_cannot_resend_a_confirmed_store_
     assert not w.path.exists()
 
 
+def test_already_confirmed_preview_in_recovery_can_be_selected_but_only_by_its_binding(world):
+    w = _prepare(world)
+    preview = _lost_ack(lambda: _ask(w, ONE, 'makina 分享 回忆 1', 'preview'))
+    pending = _queue(w)
+    assert preview.card and pending and not sql(w, "SELECT 1 FROM makina_visit WHERE page='分享'")
+    with _worker():
+        assert not _ask(w, QQ, 'makina 确认分享', 'other').card
+        assert _queue(w) == pending
+        confirmed = _ask(w, ONE, 'makina 确认分享', 'original')
+    assert confirmed.card and confirmed.screen.feature.card == preview.screen.feature.card
+    assert not _queue(w)
+    assert sql(w, "SELECT page FROM makina_visit WHERE subject='shared'") == [('确认分享',)]
+    assert sql(w, "SELECT count(*) FROM makina_visit WHERE page='分享'") == [(1,)]
+
+
 def test_private_preview_and_first_confirmed_date_survive_later_ack_on_another_platform(world):  # noqa: F811
     w = _prepare(world)
     rewards = sql(w, 'SELECT * FROM reward ORDER BY id')
