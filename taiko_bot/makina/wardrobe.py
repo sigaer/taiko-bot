@@ -230,7 +230,7 @@ class _Shelf:
             state = 'open' if self.sand >= price else 'short'
         return view.Piece(item.number, item.id, kind, shelf.KINDS[kind], item.name, item.description,
                           price if left else item.price, state, max(0, (price or 0) - self.sand), shelf.origin(item),
-                          len(parts) - len(left), len(parts))
+                          len(parts) - len(left), len(parts), item.theme)
 
     def season(self, theme):
         phase = ('upcoming' if self.now < theme.start else 'current' if self.now < theme.end else 'archive')

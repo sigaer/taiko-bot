@@ -48,6 +48,39 @@ class MobileFeedback(unittest.TestCase):
         self.room.practice(2)
         self.assertIn('回忆卡 编号', self.picture(self.ask('makina 个人回忆')))
 
+    def test_every_locked_gift_matches_the_gift_page_and_leads_to_it(self):
+        from taiko_bot.makina import bond_catalog, wardrobe_catalog
+
+        gifts = self.ask('makina 成长礼物')
+        for entry in bond_catalog.GIFTS:
+            with self.subTest(gift=entry.item):
+                item = wardrobe_catalog.BY_ID[entry.item]
+                label = ('羁绊' if entry.track == 'bond' else '成长') + f' {entry.level} 级'
+                self.assertIn(f'「{entry.name}」 · {label}', gifts.text)
+                reply = self.ask(f'makina 商品 {item.number}')
+                self.assertEqual(reply.controls[0], ('成长礼物', 'makina 成长礼物'))
+                for copy in (reply.text, self.picture(reply)):
+                    self.assertIn(label + '礼物', copy)
+                    self.assertIn('不在商店出售', copy)
+                    self.assertNotIn('确认兑换', copy)
+                    self.assertNotIn('设为目标', copy)
+
+    def test_every_season_links_to_its_own_theme_including_future_pieces(self):
+        from taiko_bot.makina import wardrobe_catalog
+
+        for theme in wardrobe_catalog.THEMES:
+            button = ('查看主题', f'makina 主题 {theme.number}')
+            for item in (theme.bundle, *theme.parts):
+                with self.subTest(number=item.number):
+                    reply = self.ask(f'makina 商品 {item.number}')
+                    self.assertEqual(reply.controls.count(button), 1)
+                    if self.room.now < theme.start:
+                        self.assertEqual(reply.controls[0], button)
+                        self.assertNotIn('确认兑换', dict(reply.controls))
+                        if item == theme.bundle:
+                            self.assertIn(button[1], self.picture(reply))
+            self.assertIn(theme.name, self.ask(button[1]).text)
+
     def test_quote_has_an_explicit_cost_and_a_different_header_from_the_fitting(self):
         savings(self.room, 400)
         fit = self.ask('makina 试穿 301')
@@ -60,7 +93,18 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn('180 星砂，确认兑换后才会扣。', caption)
         self.assertIn(('确认兑换', 'makina 兑换 301'), quote.controls)
         self.assertIn('还剩 220 星砂', self.picture(self.ask('makina 兑换 301')))
-        self.assertIn('没有重复扣款', self.picture(self.ask('makina 兑换 301')))
+        owned = self.ask('makina 商品 301')
+        for copy in (self.picture(owned), owned.text):
+            self.assertIn('已经在收藏里', copy)
+            self.assertNotIn('当目标', copy)
+        self.assertNotIn('确认兑换', dict(owned.controls))
+        self.assertNotIn('还没扣星砂', self.picture(owned))
+        again = self.ask('makina 兑换 301')
+        for copy in (self.picture(again), again.text):
+            self.assertIn('没有重复扣款', copy)
+            self.assertIn('还剩 220 星砂', copy)
+            self.assertEqual(copy.count('扣'), 1)
+            self.assertEqual(copy.count('220'), 1)
         closet = self.ask('makina 衣橱')
         for copy in (self.picture(closet), closet.text):
             self.assertIn('makina 称号', copy)

@@ -132,3 +132,7 @@ PAGES = tuple(Page(i, track, level) for i, (track, level) in enumerate(
 
 def reached(track, level, profile):
     return profile['bond_level' if track == 'bond' else 'level'] >= level
+
+
+def requirement(track, level):
+    return f'羁绊 {level} 级' if track == 'bond' else f'成长 {level} 级'

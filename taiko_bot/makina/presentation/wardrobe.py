@@ -35,6 +35,11 @@ class Piece:
     origin: str
     held: int = 0
     total: int = 1
+    theme: int = 0
+
+    @property
+    def season_button(self):
+        return ('查看主题', f'makina 主题 {self.theme}')
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,10 +100,12 @@ def _balance(d, piece):
     # Both the price panel and the picture's status pill already show the exact shortfall.
     if piece.state == 'short' or d.outcome in ('purchased', 'worn', 'equipped'):
         return ''
+    if d.stage == 'buy' and d.outcome in ('owned', 'gift', 'upcoming'):
+        return ''  # The purchase result already explains why nothing was charged.
     if piece.state in ('worn', 'owned'):
-        return '已经在收藏里，不会再次扣星砂。'
+        return '这份礼物已经收下啦。' if piece.price is None else '已经在收藏里，不会再次扣星砂。'
     if piece.state == 'gift':
-        return f'这是{piece.origin}，不在商店出售。'
+        return '到达等级就会收到，不在商店出售。'
     if piece.state == 'upcoming':
         return '主题还没开始，可以先试穿。开始后随时能兑换。'
     return f'兑换后还剩 {d.sand - piece.price} 星砂。'
@@ -108,14 +115,16 @@ def _notice(d):
     piece = d.piece
     if d.stage == 'buy':
         return {'purchased': f'兑换成功，已经放进衣橱。还剩 {d.sand} 星砂。', 'review': '价格或已有的收藏刚刚有变化，请重新核对一次。',
-                'insufficient': '星砂不够，没有扣款。', 'owned': '已经收藏过了，没有重复扣款。',
+                'insufficient': '星砂不够，没有扣款。', 'owned': f'已经在收藏里，没有重复扣款。还剩 {d.sand} 星砂。',
                 'upcoming': '主题还没开始，没有扣款。', 'gift': '礼物不能用星砂兑换，没有扣款。'}.get(d.outcome, '')
     if d.stage == 'wear':
         if piece.kind == 'bundle' and d.outcome == 'worn' and piece.state != 'worn':
             return '只换上了这套里已有的装扮，称号可单独更换。'
         return '已经换上了。' if d.outcome in ('worn', 'equipped') else '还没有收藏，先试穿看看吧。'
-    if d.stage == 'quote' and d.outcome == 'confirm':
-        return f'用 {piece.price} 星砂兑换「{piece.name}」？确认请发送「makina 兑换 {piece.number}」。'
+    if d.stage == 'quote':
+        if d.outcome == 'confirm':
+            return f'用 {piece.price} 星砂兑换「{piece.name}」？确认请发送「makina 兑换 {piece.number}」。'
+        return ''
     return {'taken_off': f'已卸下{"全部装扮" if d.label == "全部" else d.label}，收藏还在衣橱里。', 'bare': '这里本来就是原来的样子。',
             'goal_saved': '记下这件收藏目标了。', 'goal_cleared': '已取消收藏目标。', 'owned': '这件已经收藏了，换一件当目标吧。',
             'gift': '礼物会随成长或羁绊送到，不用设为目标。', 'missing': '没找到这件收藏，目标没有改动。'}.get(d.outcome, '')
@@ -137,6 +146,10 @@ def _primary(d):
         return ('核对价格', f'makina 商品 {piece.number}')
     if piece.state == 'short' and not d.goal:
         return ('设为收藏目标', f'makina 收藏目标 {piece.number}')
+    if piece.state == 'gift':
+        return ('成长礼物', 'makina 成长礼物')
+    if piece.state == 'upcoming':
+        return piece.season_button
     return None
 
 
@@ -196,8 +209,9 @@ def _try(d):
     several = len(d.pieces) > 1
     panels = [_panel(p) for p in d.pieces]
     if not several:
-        panels[0] = replace(panels[0], body=f'{piece.description}\n{piece.origin}')
-        if d.outcome != 'purchased':
+        body = piece.description if piece.price is None else f'{piece.description}\n{piece.origin}'
+        panels[0] = replace(panels[0], body=body)
+        if not (d.stage == 'buy' and d.outcome in ('purchased', 'owned')):
             panels.append(Panel('可用星砂', str(d.sand), _balance(d, piece)))
     if any(d.estimate):
         panels.append(Panel('等待时间', d.estimate[0] or '暂不估算', d.estimate[1]))
@@ -210,13 +224,12 @@ def _try(d):
     elif piece.state == 'open':
         buttons.append(('设为收藏目标', f'makina 收藏目标 {piece.number}'))
     if not several:
-        if piece.origin.startswith('主题'):
-            buttons.append(('查看主题', f'makina 主题 {piece.number // 10 - 29}'))
-        elif piece.state == 'gift':
-            buttons.append(('查看羁绊', 'makina 羁绊') if piece.origin == '羁绊礼物' else ('成长档案', 'makina 成长'))
+        if piece.theme and step != piece.season_button:
+            buttons.append(piece.season_button)
         if piece.kind not in ('bundle', 'title'):
             buttons.append((f'更多{piece.category}', f'makina 商店 {piece.category}'))
-    title = {'quote': '核对兑换', 'buy': '兑换结果', 'wear': '换装'}.get(d.stage, '试穿')
+    title = {'quote': '核对兑换' if d.outcome == 'confirm' else '查看收藏',
+             'buy': '兑换结果', 'wear': '换装'}.get(d.stage, '试穿')
     return picture(title, '搭配预览' if several else '', panels,
                    buttons + [CLOSET, HALL, HOME], notice)
 
@@ -444,11 +457,14 @@ def _draw_try(c, screen):
     elif d.outcome == 'purchased':
         fact, line = f'收进衣橱 · {piece.name}', d.line or '收好啦。现在就换上吗？'
     elif d.stage == 'quote':
-        fact = f'核对兑换 · {piece.name}'
-        line = (f'{piece.price} 星砂，确认兑换后才会扣。' if d.outcome == 'confirm' else
-                '还没扣星砂，先看看这件吧。')
+        if d.outcome == 'confirm':
+            fact, line = f'核对兑换 · {piece.name}', f'{piece.price} 星砂，确认兑换后才会扣。'
+        else:
+            fact = f'查看收藏 · {piece.name}'
+            line = {'owned': '想换上看看吗？', 'worn': '你现在用的就是这一件。', 'gift': '先看看搭起来的效果吧。',
+                    'upcoming': '先看看这一季的样子吧。'}.get(piece.state, '喜欢的话，可以慢慢攒。')
     elif d.stage == 'buy':
-        fact, line = f'兑换结果 · {piece.name}', '这次没有扣星砂。'
+        fact, line = f'兑换结果 · {piece.name}', _notice(d) or '这次没有扣星砂。'
     elif d.stage == 'wear':
         fact, line = f'搭配预览 · {piece.name}', '这次没有换上。'
     else:
@@ -486,7 +502,7 @@ def _draw_try(c, screen):
             parts.sand(c, left + 26, y + 56, value, 42, ink)
         y += 148
     notice = _notice(d) if d.stage in ('buy', 'wear') else ''
-    if d.stage == 'wear' and (notice == line or (piece.state == 'worn' and d.line)):
+    if notice == line or (d.stage == 'wear' and piece.state == 'worn' and d.line):
         notice = ''
     for text, size, color in ((notice, 30, TEAL), (_balance(d, piece), 28, INK),
                               (d.estimate[0], 28, SAND_TEXT), (d.estimate[1], 26, MUTED)):

@@ -9,6 +9,7 @@ import re
 import unicodedata
 
 from . import bond_catalog, story_book, visits, voice
+from .bond_catalog import requirement
 from .features import Hint
 from .presentation import relationship as display
 from .presentation.copy import TRACKS
@@ -213,10 +214,6 @@ def _day(stamp):
     return f'{day.month} 月 {day.day} 日'
 
 
-def _need(track, level):
-    return f'羁绊 {level} 级' if track == 'bond' else f'成长 {level} 级'
-
-
 def _changes(level):
     """Only what this stage really unlocks."""
     found = [f'故事「{story_book.STORIES[p.id].title}」' for p in bond_catalog.PAGES
@@ -286,7 +283,7 @@ def _project_bond(data, profile):
 
 def _project_stories(data, profile):
     if data['number'] is None:
-        rows = tuple(display.StoryRow(p.number, story_book.STORIES[p.id].title, _need(p.track, p.level), p.track,
+        rows = tuple(display.StoryRow(p.number, story_book.STORIES[p.id].title, requirement(p.track, p.level), p.track,
                                       bond_catalog.reached(p.track, p.level, profile), p.id in data['read'])
                      for p in bond_catalog.PAGES if p.id in story_book.STORIES)
         return display.StoryList(rows)
@@ -294,20 +291,20 @@ def _project_stories(data, profile):
     if page is None:
         locked = data['locked']
         now = profile['bond_level' if locked and locked.track == 'bond' else 'level']
-        return display.StoryPage(data['number'], '', (), _need(locked.track, locked.level) if locked else '',
+        return display.StoryPage(data['number'], '', (), requirement(locked.track, locked.level) if locked else '',
                                  f'现在是 {now} 级' if locked else '')
     story = story_book.STORIES[page.id]
     opened = [p.number for p in _stories(profile)]
     at = opened.index(page.number)
-    return display.StoryPage(page.number, story.title, story.paragraphs, _need(page.track, page.level), '',
+    return display.StoryPage(page.number, story.title, story.paragraphs, requirement(page.track, page.level), '',
                              opened[at - 1] if at else None, opened[at + 1] if at + 1 < len(opened) else None)
 
 
 def _project_gifts(profile, inventory):
-    rows = [display.GiftRow(g.track, g.level, g.kind, g.name, _need(g.track, g.level),
+    rows = [display.GiftRow(g.track, g.level, g.kind, g.name, requirement(g.track, g.level),
                             datetime.fromtimestamp(inventory[g.item], SHANGHAI).strftime('%Y.%m.%d')
                             if g.item in inventory else '') for g in bond_catalog.GIFTS]
-    rows += [display.GiftRow('level', p.level, '故事', story_book.STORIES[p.id].title, _need('level', p.level),
+    rows += [display.GiftRow('level', p.level, '故事', story_book.STORIES[p.id].title, requirement('level', p.level),
                              '可以翻开' if profile['level'] >= p.level else '', p.number)
              for p in bond_catalog.PAGES if p.track == 'level' and p.id in story_book.STORIES]
     return display.GiftPage(tuple(sorted(rows, key=lambda row: (row.track == 'bond', row.level, row.story is not None))),

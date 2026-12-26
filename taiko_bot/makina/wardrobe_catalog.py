@@ -5,6 +5,7 @@ Titles keep numbers 1-200 in collection_catalog. Everything here starts at 201:
 """
 from dataclasses import dataclass
 
+from . import bond_catalog
 from .release_calendar import SEASON, season_start
 
 VERSION = 'wardrobe/1'
@@ -152,4 +153,7 @@ def current(now):
 def origin(item):
     if item.theme:
         return f'主题「{THEME[item.theme].name}」'
-    return '羁绊礼物' if item.id.startswith('bond_') else '成长礼物' if item.price is None else '常驻商店'
+    if item.price is None:
+        gift = next(g for g in bond_catalog.GIFTS if g.item == item.id)
+        return bond_catalog.requirement(gift.track, gift.level) + '礼物'
+    return '常驻商店'
