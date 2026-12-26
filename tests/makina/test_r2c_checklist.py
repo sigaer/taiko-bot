@@ -227,6 +227,26 @@ class PersonalList(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(own, buttons(revised))
         self.assertIn('没有找到这一项', (await w.reply(own)).text)
         self.assertFalse(self.numbers())
+        # The two kinds of pointers can share an integer, but have distinct authorities.
+        w.now += 20
+        await w.reply(official)
+        week = ANCHOR + WEEK
+        metrics = read_qa(w.fx.root, Window(week, ANCHOR, week + 4 * WEEK))
+        self.assertEqual(metrics['letter_to_list'], dict(hits=1, eligible=1, rate=1., pending=0))
+
+    async def test_a_temporarily_unavailable_goal_is_never_replaced_by_a_replayed_self_button(self):
+        w, own = await self.offer_after_playing()
+        official, = buttons(await w.reply('makina 适用目标'))
+        await w.reply(official)
+        before = self.sql('SELECT * FROM practice_checklist')
+        self.assertEqual(len(before), 1)
+        # The recommendation cannot be followed on this read, but the self proof is still valid.
+        with patch('taiko_bot.makina.goal_suggestions.by_id', return_value={}):
+            self.assertIn('暂不可用', (await w.reply('makina 清单')).text)
+            page = await w.reply(own)
+            self.assertIn('原目标', page.text)
+            self.assertEqual(self.sql('SELECT * FROM practice_checklist'), before)
+        self.assertNotIn('暂不可用', (await w.reply('makina 清单')).text)
 
     async def test_nonplay_foreign_ids_and_rebinding_do_not_authorize_a_choice(self):
         w = self.room()

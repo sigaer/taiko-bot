@@ -82,7 +82,7 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
             reply = replace(reply, controls=controls(command, reply.controls))
         if request_key is not None and command.conversation:
             reply = replace(reply, controls=button_scope.bind(grant, command, reply.controls, state.get('feature')))
-    receipt = visits.prepare(command, state, screen)
+    receipt = visits.prepare(command, state, screen, now=now)
     if request_key and (command.conversation or visits.changes_state(command)):
         receipt = replace(receipt, reserved=True)
     return PreparedReply(reply, command_diagnostics(state), receipt,

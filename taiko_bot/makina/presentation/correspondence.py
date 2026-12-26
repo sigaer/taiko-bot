@@ -321,7 +321,8 @@ def project_review(data, catalog):
     return _week(data, catalog) if data['kind'] == 'week' else _month(data, catalog)
 
 
-_GONE = {'shelf': '这首歌目前不能选，可以移出后换一首', 'goal': '这项目标现在不能继续，可以移出后换一首'}
+_GONE = {'shelf': '这首歌目前不能选，可以移出后换一首', 'goal': '这项目标现在不能继续，可以移出后换一首',
+         'proof': '原记录目前不能选，可以从「自主练习」重选'}
 
 
 def _feedback(row):
@@ -406,6 +407,8 @@ def _message(outcome, count):
     code, _, number = outcome.partition('/')
     return {'added': f'加好了，编号 {number}。', 'already': f'它已经在清单里，编号 {number}。',
             'changed': f'编号 {number} 换成了这个目标。', 'arranged': '清单排好了。',
+            'renewed': f'重新选好了，还是编号 {number}。从这次选曲开始记录。',
+            'reserved': f'编号 {number} 还留着原目标。想改成自选，先把这一项移出清单吧。',
             'full': f'清单已经有 {count} 项。先移出一项，再加新的。', 'missing': '没有找到这一项，回列表里看看编号吧。',
             'gone': '这张谱面现在不能选，换一首吧。', 'finished': '这项目标已经拿到金合格，换一项吧。',
             'none': '暂时没有适合这样练的推荐目标。也可以自己选歌。', 'absent': '这一项已经不在清单里。',

@@ -64,7 +64,8 @@ def _role(choice, role):
 
 
 def _self_choices(conn, grant, rows, now):
-    ids = {row['chart']: int(row['origin'][5:]) for row in rows if row['origin'].startswith('self/')}
+    ids = {row['chart']: int(row['origin'][5:].partition('@')[0])
+           for row in rows if row['origin'].startswith('self/')}
     verified = practice_choices.verified(conn, grant, now, ids.values())
     return {chart: play if verified.get(play) == chart else None for chart, play in ids.items()}
 
@@ -95,12 +96,21 @@ def _review(conn, grant, now, catalog, rows, *, detail=False):
         gone = _gone(row, grant, catalog, statuses if target and target not in pending else None)
         if not gone and target in pending and (not choice or choice.chart != chart):
             gone = 'goal'
-        if chart in independent and not play:
-            gone = 'shelf'
+        if not gone and chart in independent and not play:
+            gone = 'proof'
         result.append(dict(row, outcome='' if gone else outcomes[chart], gone=gone, play=play,
                            role=_role(choice, row['role']) if choice else row['role'],
                            distant=bool(choice and choice.distant), daily=not choice or choice.daily, events=events[chart]))
     return result
+
+
+def selections(conn, grant, now, charts):
+    """Recheck only overlapping self pointers. Even stale entries occupy their slot."""
+    rows = conn.execute('SELECT chart,target_id,origin FROM practice_checklist WHERE player=?',
+                        (grant.player_id,)).fetchall()
+    offered = set(charts)
+    checked = _self_choices(conn, grant, (row for row in rows if row['chart'] in offered), now)
+    return {row['chart']: row['target_id'] for row in rows}, {chart for chart, play in checked.items() if not play}
 
 
 def first_open(conn, grant, catalog, now=None):
@@ -134,16 +144,26 @@ def _origin(conn, player, source):
     return f'{source}@{cursor}'
 
 
-def _put(conn, player, now, chart, target, role, origin):
+def _put(conn, grant, now, chart, target, role, origin):
     """A result code. The chart is the identity: naming another goal on it re-points the same entry."""
+    player = grant.player_id
     rows = entries(conn, player)
     same = next((row for row in rows if row['chart'] == chart), None)
     if same:
-        if target is None or same['target_id'] == target:
+        if target is None:
+            # Never demote a recommendation on a temporary eligibility or binding change.
+            if same['target_id'] and _review(conn, grant, now, grant.display_charts, [same])[0]['gone']:
+                return f"reserved/{same['number']}"
+            linked = _self_choices(conn, grant, [same], now)
+            replace = chart in linked and not linked[chart]
+        else:
+            replace = same['target_id'] != target
+        if not replace:
             return f"already/{same['number']}"
         conn.execute('UPDATE practice_checklist SET target_id=?,role=?,origin=?,added_at=? WHERE player=? AND chart=?',
                      (target, role, _origin(conn, player, origin), now, player, chart))
-        return f"changed/{same['number']}"
+        code = 'changed' if target is not None else 'renewed'
+        return f"{code}/{same['number']}"
     if len(rows) >= LIMIT:
         return 'full'
     used = {row['number'] for row in rows}
@@ -172,7 +192,7 @@ def _add_target(conn, grant, number, now, catalog):
                 return 'finished'
         return 'gone'
     role = 'challenge' if choice.level == goal_levels.LEVELS[-1] else _role(choice, 'continue')
-    return _put(conn, player, now, choice.chart, number, role, f'goal/{number}')
+    return _put(conn, grant, now, choice.chart, number, role, f'goal/{number}')
 
 
 def _add_memory(conn, grant, number, now, catalog):
@@ -182,7 +202,7 @@ def _add_memory(conn, grant, number, now, catalog):
         return 'missing'
     if _gone(dict(chart=row['chart'], target_id=None), grant, catalog):
         return 'gone'
-    return _put(conn, grant.player_id, now, row['chart'], None, 'free', f'memory/{number}')
+    return _put(conn, grant, now, row['chart'], None, 'free', f'memory/{number}')
 
 
 def _add_ideas(conn, grant, roles, now, catalog):
@@ -195,7 +215,7 @@ def _add_ideas(conn, grant, roles, now, catalog):
     if not wanted:
         return f'already/{held[roles[0]]}' if len(roles) == 1 else 'arranged'
     found = ideas(conn, grant, now, catalog, exclude={row['chart'] for row in rows})
-    result = [_put(conn, player, now, found[role].chart, found[role].number, role, 'idea/' + role)
+    result = [_put(conn, grant, now, found[role].chart, found[role].number, role, 'idea/' + role)
               for role in wanted if role in found]
     added = [code for code in result if code.startswith('added/')]
     if len(added) == 1:
@@ -254,7 +274,7 @@ def _edit(conn, grant, command, now):
                 return 'missing'
             if chart not in catalog:
                 return 'gone'
-            return _put(conn, player, now, chart, None, 'free', f'self/{command.number}')
+            return _put(conn, grant, now, chart, None, 'free', f'self/{command.number}')
         if command.preference == '目标':
             return _add_target(conn, grant, command.number, now, catalog)
         if command.preference == '回忆':

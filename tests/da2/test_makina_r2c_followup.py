@@ -58,6 +58,7 @@ def test_followup_counts_confirmed_return_not_recency_or_exp(db):
         visit('one', 1, 'again')
         visit('one', 4, 'passive', 'held_sheet')
         visit('two', 0, 'unknown', 'unidentified')
+        visit('two', 0, '')
         visit('absent', 4, 'not-in-cohort')
         visit('one', 8, 'last-ended')
         visit('one', 9, 'ongoing')

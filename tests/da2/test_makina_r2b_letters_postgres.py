@@ -98,6 +98,12 @@ def test_letter_list_practice_feedback_and_late_revision(world):  # noqa: F811
     assert rows("SELECT subject FROM makina_visit WHERE page='清单' ORDER BY id DESC LIMIT 2") == [
         ('list',), ('add/' + '/'.join(str(n) for n, in added),)]
     assert '个人最佳' in send('makina 月报') or '月报' in send('makina 月报')
+    from scripts.makina.visit_metrics import Window
+    from scripts.makina.visit_metrics_postgres import read_lab
+    monday = week_start(w.now)
+    result = read_lab(Window(monday, monday, monday + 4 * WEEK))
+    assert result['letter_to_list']['eligible'] == 1
+    assert result['letter_to_play']['eligible'] == 1
     assert send('makina')
     assert not w.path.exists()
 

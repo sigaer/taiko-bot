@@ -48,6 +48,7 @@ class Visit:
     score_key: str = ''
     kind: str = 'visit'
     copy_id: str = ''
+    action_at: int | None = None
 
 
 @dataclass(frozen=True)
@@ -136,7 +137,7 @@ def _engagement(visits, window):
     opened, listed = {}, defaultdict(list)
     previous, last_copy = {}, {}
     # An unidentified delivery cannot be counted, but it does disprove that a later one was the first.
-    unordered, viewed = {}, set()
+    unordered, prior_memories, prior_letters = {}, set(), set()
     total = unchanged = repeat = comparable = 0
     for v in visits:
         p = v.player
@@ -145,7 +146,11 @@ def _engagement(visits, window):
             previous.pop(p, None)
             last_copy.pop(p, None)
             unordered.setdefault(p, v.at)
-            viewed.add((p, v.subject))
+            key = p, v.subject
+            if v.page in MEMORY_PAGES and key not in memories:
+                prior_memories.add(key)
+            if v.page == '回信' and key not in opened:
+                prior_letters.add(key)
             continue
         prior = previous.get(p)
         week = (week_start(v.at) - window.week) // WEEK
@@ -174,23 +179,24 @@ def _engagement(visits, window):
             memories[p, v.subject].append(v.at)
         if v.page == '回信' and v.subject:
             opened.setdefault((p, v.subject), v.at)
+        acted = v.at if v.action_at is None else v.action_at
         if v.page == '清单' and v.subject.startswith('add/'):
-            listed[p].append((v.at, frozenset(v.subject.split('/')[1:])))
+            listed[p].append((acted, frozenset(v.subject.split('/')[1:])))
         if v.page == '装备' and v.subject:
             items = v.subject.split('/')[1:] if v.subject.startswith('wear/') else (v.subject,)
             for item in items:
-                outfits[p, item].append(v.at)
+                insort(outfits[p, item], acted)
         weeks[p].add(week)
         previous[p] = v
     cohorts = dict(unchanged_engagement=Cohort(same, useful, set()))
     for n in (4, 12):
         cohorts[f'w{n}'], cohorts[f'continuous_w{n}'] = _retention(first, weeks, n, window)
-    anchors = ((p, times[0], key) for (p, key), times in memories.items() if (p, key) not in viewed)
+    anchors = ((p, times[0], key) for (p, key), times in memories.items() if (p, key) not in prior_memories)
     cohorts['memory_revisit_28d'] = _follow(anchors, memories, 28 * DAY, window, across_days=True)
     counts = dict(active_accounts=len(active), first_observed_accounts=len(first),
                   unchanged_share=_rate(unchanged, total), unconfirmed_visits=total - unchanged,
                   consecutive_copy_repeat=_rate(repeat, comparable))
-    opened = {key: at for key, at in opened.items() if key not in viewed}
+    opened = {key: at for key, at in opened.items() if key not in prior_letters}
     return cohorts, counts, active, returning, replies, outfits, opened, listed
 
 

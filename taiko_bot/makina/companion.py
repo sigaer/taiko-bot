@@ -245,7 +245,7 @@ def attach(conn, grant, state, page, topic, now):
         moment, seen = _main(conn, player, moments, history, fresh_plays)
     if front and not options and state['companion']['self_practice'] and moment.record:
         from .practice_choices import shortcut
-        state['companion']['quick_play'] = shortcut(conn, grant, moment.record)
+        state['companion']['quick_play'] = shortcut(conn, grant, moment.record, now)
     # A chosen name is offered to the lines that can use it. It never becomes part of the evidence.
     facts = dict(moment.facts, name=safe_name(state['profile'].get('nickname') or ''))
     line = voice.choose(moment.scene, facts, state['profile']['bond_level'], now, history.copies)

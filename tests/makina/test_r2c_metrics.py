@@ -110,6 +110,21 @@ class Followup(unittest.TestCase):
         data = report(sample, Window(ANCHOR, ANCHOR, ANCHOR + 3 * WEEK))
         self.assertEqual(data['metrics']['practice_return_7d']['hits'], 1)
 
+    def test_a_later_unidentified_reply_cannot_erase_an_earlier_first_open(self):
+        opened = metrics.START
+        data = metrics.cohort(
+            Visit('p', opened, 1, '回忆卡', 'memory/1'),
+            Visit('p', opened + 1, 2, '回信', 'week/9'),
+            Visit('p', opened + 5, 3, '清单', 'add/p7'),
+            Visit('p', opened + 10, 4, '回信', 'week/9', kind='unidentified'),
+            Visit('p', opened + 11, 5, '回忆卡', 'memory/1', kind='unidentified'),
+            Visit('p', opened + DAY, 6, '收藏回忆', 'memory/1'),
+            Visit('q', opened, 7, '回信', 'week/9', kind='unidentified'),
+            Visit('q', opened + 1, 8, '回信', 'week/9'),
+            letters={(p, 'week/9'): (('p7', 'song'),) for p in ('p', 'q')})
+        for metric in (data['letter_to_list'], data['metrics']['memory_revisit_28d']):
+            self.assertEqual(metric, dict(hits=1, eligible=1, rate=1.0, pending=0))
+
     def test_retired_attempt_drops_out_only_once_the_correction_is_known(self):
         c, w = parity.FinalParity.opened(self)
         w.fx.offer([score(1), score(2)])

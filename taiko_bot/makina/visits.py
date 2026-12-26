@@ -196,7 +196,7 @@ def release(ledger, player, attempt, *, sent=None):
             conn.execute("UPDATE makina_send_intent SET state='unknown' WHERE player=? AND attempt=?", (player, attempt))
 
 
-def prepare(command, state, screen):
+def prepare(command, state, screen, *, now):
     subject = ''
     if command.page_name == '回忆详情':
         memory = selected_memory(screen)
@@ -209,6 +209,9 @@ def prepare(command, state, screen):
         subject = module.subject(command, state)
     trace = state.get('visit_trace', {})
     basis = dict(trace.get('basis', {}))
+    if (command.page_name == '清单' and subject.startswith('add/')) or (command.page_name == '装备' and subject):
+        # The transaction and its confirmation can straddle another command, even across platforms.
+        basis['action_at'] = now
     if command.page_name in ('共同经历', '适用目标'):
         from .presentation.companion import page_rows
         review = command.page_name == '共同经历'

@@ -16,7 +16,7 @@ WITH parameter AS (
     SELECT 'delivered' AS metric, v.player, w.n
     FROM growth.makina_visit v JOIN windows w ON v.run_id=w.batch
       AND v.delivered_at >= w.first AND v.delivered_at < w.last
-    WHERE v.kind='visit'
+    WHERE v.kind='visit' AND v.request_key<>''
     UNION ALL
     SELECT 'practiced' AS metric, e.player, w.n
     FROM growth.practice_event e JOIN windows w ON e.run_id=w.batch AND e.reward_week=w.first

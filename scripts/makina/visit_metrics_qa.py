@@ -104,15 +104,19 @@ def _visits(conn, window):
     visits, held = [], {}
     # The ledger enforces UNIQUE(player, request_key). Only held queries
     # also need to be matched to acknowledgements in a recommendation shard.
-    for *fields, request in conn.execute("""
+    for *fields, reference, request in conn.execute("""
             SELECT player,delivered_at,id,page,subject,
                    score_key,
                    CASE WHEN request_key='' AND kind='visit' THEN 'unidentified' ELSE kind END,copy_id,
+                   CASE WHEN page IN ('装备','清单') THEN reference END,
                    CASE WHEN kind='held_sheet' THEN request_key END
             FROM makina_visit WHERE delivered_at>=? AND delivered_at<?""", (window.since, window.visit_cutoff)):
         if not _DIGEST.fullmatch(fields[5] or ''):
             fields[5] = ''
-        row = Visit(*fields)
+        acted = json.loads(reference).get('action_at') if reference else None
+        if acted is not None and (type(acted) is not int or not 0 < acted <= fields[1]):
+            fields[4], acted = '', None  # impossible action clock, preserve only the visit
+        row = Visit(*fields, action_at=acted)
         if row.kind != 'held_sheet':
             visits.append(row)
         elif request and window.includes(row.at):
@@ -171,21 +175,47 @@ def _sheets(scopes, window, held_requests):
     return tuple(valid), stats, tuple(held.values())
 
 
+def _letter_choices(conn, visit):
+    """Resolve only the pointers on the first confirmed copy, even if the letter was later revised."""
+    player = visit.player
+    reference, = conn.execute('SELECT reference FROM makina_visit WHERE player=? AND id=?',
+                              (player, visit.order)).fetchone()
+    basis = json.loads(reference)
+    if 'choices' in basis:
+        for key in basis['choices']:
+            if isinstance(key, str) and re.fullmatch('p[1-9][0-9]{0,18}', key):
+                query = "SELECT chart FROM practice_event WHERE player=? AND kind='play' AND id=?"
+                number = int(key[1:])
+            elif type(key) is int:
+                query, number = "SELECT json_extract(spec,'$.chart') FROM practice_target WHERE player=? AND id=?", key
+            else:
+                continue
+            if 0 < number < 2**63:
+                row = conn.execute(query, (player, number)).fetchone()
+                if row and row[0]:
+                    yield key, row[0]
+        return
+    # An older candidate stored only the revision. Never use a different revision's advice.
+    row = conn.execute("SELECT payload,revision FROM makina_review WHERE player=? AND kind='week' AND start_at=?",
+                       (player, int(visit.subject[5:]))).fetchone()
+    if row and row[1] == basis.get('revision', 1):
+        for item in json.loads(row[0]).get('next', ()):
+            yield (f"p{item['play']}" if item.get('play') else item['target']), item['chart']
+
+
 def _letters(conn, visits, window):
-    """Candidates that each opened weekly letter was written with. Later notes never change them."""
+    """Match the first identified delivery for each player and letter in this window."""
     if visits is None or not ready(conn, 'makina_review'):
         return None
-    opened = {(v.player, v.subject) for v in visits if v.page == '回信' and window.includes(v.at)
-              and re.fullmatch('week/[0-9]{1,18}', v.subject)}
-    result = {}
-    for player, subject in opened:
-        row = conn.execute("SELECT payload FROM makina_review WHERE player=? AND kind='week' AND start_at=?",
-                           (player, int(subject[5:]))).fetchone()
-        found = json.loads(row[0]).get('next') if row else None
-        if found:
-            result[player, subject] = tuple(
-                (f"p{item['play']}" if item.get('play') else item['target'], item['chart']) for item in found)
-    return result
+    opened = {}
+    for visit in visits:
+        if (visit.kind == 'visit' and visit.page == '回信' and window.includes(visit.at)
+                and re.fullmatch('week/[0-9]{1,18}', visit.subject)):
+            key = visit.player, visit.subject
+            first = opened.get(key)
+            if first is None or (visit.at, visit.order) < (first.at, first.order):
+                opened[key] = visit
+    return {key: tuple(_letter_choices(conn, first)) for key, first in opened.items()}
 
 
 def _purchases(conn, window):

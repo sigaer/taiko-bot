@@ -28,3 +28,7 @@
 周计划底部规则、命令帮助和周年信的文字密度最高。浏览器可放大，也能切换文字。330 像素缩图核对无法代替 QQ 压缩、长图预览和客户端字号实测。实机要先看这些页面，见[上线检查](../../docs/makina/r2-round3-runbook.md)。分享中的曲目和成绩仍有可能被熟人认出。
 
 [人物与背景](../../taiko_bot/makina/presentation/art.py)沿用现有 `assets/makina.png`，本地绘制表情、服饰和场景。正式素材按 `MANIFEST` 的名称与尺寸放在 `taiko_bot/makina/presentation/assets/wardrobe/`，背景为 1,040 × 520，透明人物为 640 × 1,040，空位名为 `base`。加入首批正式资源时须同步在 [pyproject.toml](../../pyproject.toml) 的对应包数据中登记 `assets/wardrobe/*.png`，再用[实际构建器](../../maintenance/da2/production/build_artifact.py)验包。当前没有该目录下的正式图，构建器会拒绝没有匹配文件的资源声明。
+
+## 清单订正后的反馈
+
+另用[订正与重选用例](../../tests/makina/test_r2c_list_recovery.py)的两个成绩来源生成清单暂不可用、自主练习页、重选成功画面，再加原推荐目标暂时不可用的保护提示。7 次实际渲染共 5 张不同画面，在 330 像素宽度逐张复看。失效项隐藏原成绩，有重选入口。重新选择仍为编号 1，新的清单练习从该次选择开始。国服样本有可用日期，Hiroba 区间样本只写已证明的最佳变化。保护提示说明如何主动移出原目标。各页含 5、7 或 8 个操作。

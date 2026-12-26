@@ -601,15 +601,15 @@ def _open_targets(conn, grant, advice, catalog, now):
     if not advice:
         return {}
     player = grant.player_id
-    listed = dict(conn.execute('SELECT chart,target_id FROM practice_checklist WHERE player=?', (player,)).fetchall())
     result = {}
     plays = [item['play'] for item in advice if item.get('play')]
     current = practice_choices.verified(conn, grant, now, plays)
+    listed, stale = checklist.selections(conn, grant, now, current.values())
     for item in advice:
         if play := item.get('play'):
             chart = item['chart']
             result[f'p{play}'] = ('gone' if chart not in catalog or current.get(play) != chart else
-                                  'listed' if chart in listed else 'open')
+                                  'listed' if chart in listed and chart not in stale else 'open')
     ids = [item['target'] for item in advice if item['target']]
     if not ids:
         return result
@@ -672,7 +672,12 @@ def attach(conn, grant, state, command, now):
         before = conn.execute("SELECT payload FROM makina_review WHERE player=? AND kind='month' AND end_at=?",
                               (player, start)).fetchone()
         previous = json.loads(before[0])['total']['charts'] if before else None
-    state['visit_trace'] = dict(copy_id=(payload['copies'] or [''])[0], basis=dict(revision=row['revision']))
+    basis = dict(revision=row['revision'])
+    if kind == 'week':
+        # A subsequent correction may withdraw an item from this letter.
+        # Keep the two original pointers (or the known empty list) on the ACK.
+        basis['choices'] = [f"p{item['play']}" if item.get('play') else item['target'] for item in payload['next']]
+    state['visit_trace'] = dict(copy_id=(payload['copies'] or [''])[0], basis=basis)
     return dict(kind=kind, outcome=outcome, start=start, end=row['end_at'], written=row['created_at'], body=payload,
                 number=ranks[start], older=ranks[timeline[place - 1]] if place else None,
                 newer=ranks[timeline[place + 1]] if place + 1 < len(timeline) else None, previous=previous,
