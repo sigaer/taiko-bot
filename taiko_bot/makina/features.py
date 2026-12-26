@@ -4,7 +4,7 @@ A feature module may define (all optional):
   PAGES     {command page name: screen slug}
   parse(tail) -> Command | None
   settle(conn, grant, now, state)          derived writes, after rewards, in the settlement transaction
-  act(conn, grant, command, now) -> str    a player action; verbs start with 'r2.'
+  act(conn, grant, command, now, *, receipt=None) -> str    a player action with optional receipt data
   attach(conn, grant, state, command, now) -> object     read-only page facts, one snapshot
   hints(conn, grant, state, now) -> iterable[Hint]       short next things for the home page
   project(data, state, catalog) -> frozen display DTO    the only value the renderer receives

@@ -69,7 +69,7 @@ def _goal(conn, player):
     return collection.find(int(row[0])) if row and row[0].isdecimal() else None
 
 
-def act(conn, grant, command, now):
+def act(conn, grant, command, now, *, receipt=None):
     player = grant.player_id
     if command.verb == 'r2.takeoff':
         if command.preference == '全部':

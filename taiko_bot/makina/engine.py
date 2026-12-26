@@ -151,7 +151,7 @@ class GrowthEngine:
                 set_preference(conn, player, week, verb, preference, now)
             previously_worn = memories.remember_equipped(conn, player) if verb in ('equip', 'unequip') else False
             if verb.startswith('r2.'):
-                outcome = features.owner(page_name).act(conn, grant, command, now)
+                outcome = features.owner(page_name).act(conn, grant, command, now, receipt=state)
                 # A letter just opened or a list just finished may open an album page of its own.
                 state['new_memories'].extend(memories.nodes(conn, player, state['achievement_counts'], now, self.rules,
                                                             product_only=True))

@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from experience_wardrobe import savings_more
+import test_r2b_letters as letters
 from test_r2b_goals import score
 import test_r2_metrics as metrics
 import test_r2c_final_parity as parity
@@ -129,3 +130,33 @@ class Followup(unittest.TestCase):
         c.ask()
         self.assertEqual(exact(cutoff), 1)
         self.assertEqual(exact(cutoff + 1), 0)
+
+
+class ListVisits(letters.Correspondence):
+    def subjects(self):
+        return [value for value, in self.sql("SELECT subject FROM makina_visit WHERE page='清单' ORDER BY id")]
+
+    async def test_a_second_request_in_the_same_second_is_not_another_change(self):
+        w = self.room()
+        w.practice(10, high_score=898900)
+        self.passive()
+        start = w.now
+        await w.reply('makina 加入清单 推荐', key='first')
+        added = [str(value) for value, in self.sql('SELECT target_id FROM practice_checklist ORDER BY position')]
+        self.assertGreaterEqual(len(added), 2)
+        self.assertEqual(self.subjects(), ['add/' + '/'.join(added)])
+        for i, command in enumerate(('加入清单 推荐', '清单上移 1', '延续清单', '清单上移 2',
+                                     '确认清空清单', '确认清空清单')):
+            await w.reply('makina ' + command, key=f'edit-{i}')
+        self.assertEqual(w.now, start)
+        self.assertEqual(self.subjects()[1:], ['list', 'list', 'list', 'edit', 'edit', 'list'])
+
+    async def test_an_earlier_add_is_excluded_from_a_multi_song_receipt(self):
+        w = self.room()
+        w.practice(10, high_score=898900)
+        self.passive()
+        await w.reply('makina 加入清单 热身', key='warm')
+        await w.reply('makina 加入清单 推荐', key='more')
+        targets = [str(value) for value, in self.sql('SELECT target_id FROM practice_checklist ORDER BY position')]
+        self.assertGreaterEqual(len(targets), 3)
+        self.assertEqual(self.subjects(), ['add/' + targets[0], 'add/' + '/'.join(targets[1:])])

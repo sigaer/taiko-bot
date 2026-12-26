@@ -199,7 +199,7 @@ def parse(tail):
     return None
 
 
-def act(conn, grant, command, now):
+def act(conn, grant, command, now, *, receipt=None):
     if command.verb != 'r2.habits' or command.preference not in ('开', '关'):
         raise ValueError('未知操作')
     habits.switch(conn, grant.player_id, command.preference == '开', now)

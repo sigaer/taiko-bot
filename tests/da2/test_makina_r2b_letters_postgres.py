@@ -78,6 +78,8 @@ def test_letter_list_practice_feedback_and_late_revision(world):  # noqa: F811
     send('makina 清单上移 3')
     assert rows('SELECT chart FROM practice_checklist ORDER BY position') == order
     assert '移出来了' in send('makina 移出清单 3') and '已经不在清单里' in send('makina 移出清单 3')
+    assert rows("SELECT subject FROM makina_visit WHERE page='清单' ORDER BY id") == [
+        ('edit',), ('list',), ('edit',), ('list',)]
     assert [rows(f'SELECT * FROM {table} ORDER BY id') for table in
             ('reward', 'practice_target', 'practice_event')] == frozen
     remaining = {row[0] for row in rows('SELECT chart FROM practice_checklist')}
@@ -89,6 +91,12 @@ def test_letter_list_practice_feedback_and_late_revision(world):  # noqa: F811
     assert songs[0] not in {row[0] for row in rows('SELECT chart FROM practice_checklist')}
     send('makina 确认清空清单')
     assert rows('SELECT * FROM practice_checklist') == []
+    send('makina 加入清单 推荐')
+    added = rows('SELECT target_id FROM practice_checklist ORDER BY position')
+    assert len(added) >= 2
+    send('makina 加入清单 推荐')
+    assert rows("SELECT subject FROM makina_visit WHERE page='清单' ORDER BY id DESC LIMIT 2") == [
+        ('list',), ('add/' + '/'.join(str(n) for n, in added),)]
     assert '个人最佳' in send('makina 月报') or '月报' in send('makina 月报')
     assert send('makina')
     assert not w.path.exists()

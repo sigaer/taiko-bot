@@ -712,7 +712,7 @@ def settle(conn, grant, now, state):
                                                 window=state.get('album_window'), met=start.at if start else None))
 
 
-def act(conn, grant, command, now):
+def act(conn, grant, command, now, *, receipt=None):
     player, number = grant.player_id, command.number
     if command.verb == 'r2.tidy':
         progress = _load(conn, player)

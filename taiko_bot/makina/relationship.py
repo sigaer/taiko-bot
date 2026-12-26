@@ -63,7 +63,7 @@ def address(profile, text, *, default=''):
     return f'{name}，{text}' if name else text
 
 
-def act(conn, grant, command, now):
+def act(conn, grant, command, now, *, receipt=None):
     player = grant.player_id
     if command.preference == DEFAULT_NAME:
         conn.execute("DELETE FROM makina_setting WHERE player=? AND name='nickname'", (player,))

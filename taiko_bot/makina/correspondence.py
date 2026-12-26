@@ -565,9 +565,9 @@ def _catch_up(conn, grant, kind, now, catalog):
         _write(conn, grant, kind, start, end, now, catalog, readings, latest=(start, end) == last)
 
 
-def act(conn, grant, command, now):
+def act(conn, grant, command, now, *, receipt=None):
     if command.verb.startswith('r2.list_'):
-        return checklist.act(conn, grant, command, now)
+        return checklist.act(conn, grant, command, now, receipt=receipt)
     if command.verb != 'r2.review':
         raise ValueError('未知回信操作')
     kind, player = KINDS[command.page_name], grant.player_id
@@ -705,14 +705,7 @@ def subject(command, state):
         return 'recent'
     if command.page_name in KINDS:
         return f"{data['kind']}/{data['start']}" if data.get('start') else ''
-    # The visit statistics connect a letter with the songs it put on the list.
-    code, _, number = (data.get('outcome') or '').partition('/')
-    new = [str(row['target']) if row['target'] else f"p{row['play']}" for row in data.get('rows', ())
-           if (row['target'] or row.get('play')) and row['added'] == data['now']
-           and (not number or str(row['number']) == number)]
-    if code in ('added', 'changed', 'arranged') and new:
-        return 'add/' + '/'.join(new)
-    return 'edit' if code in ('added', 'changed', 'removed', 'first', 'cleared', 'kept') else 'list'
+    return state.get('list_subject', 'list')
 
 
 def project(data, state, catalog):

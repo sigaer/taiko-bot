@@ -210,7 +210,41 @@ def _remember(conn, player):
         memories.remember(conn, player, 'checklist', moment)
 
 
-def act(conn, grant, command, now):
+def _selection(conn, player):
+    """At most eight entries, measured inside the same write transaction as the edit."""
+    return {chart: (position, target, origin, added) for chart, position, target, origin, added in conn.execute(
+        'SELECT chart,position,target_id,origin,added_at FROM practice_checklist WHERE player=? ORDER BY position',
+        (player,))}
+
+
+def _subject(verb, before, after):
+    if before == after:
+        return 'list'
+    if verb != 'r2.list_add':
+        return 'edit'
+    added = []
+    for chart, row in after.items():
+        if before.get(chart) == row:
+            continue
+        _, target, origin, _ = row
+        if target:
+            added.append(str(target))
+        elif origin.startswith('self/'):
+            added.append('p' + origin[5:].partition('@')[0])
+    return 'add/' + '/'.join(added) if added else 'edit'
+
+
+def act(conn, grant, command, now, *, receipt=None):
+    # Different requests can share the same timestamp or change the list
+    # before the read-only page snapshot. Only this edit belongs on its ACK.
+    before = _selection(conn, grant.player_id) if receipt is not None else None
+    outcome = _edit(conn, grant, command, now)
+    if receipt is not None:
+        receipt['list_subject'] = _subject(command.verb, before, _selection(conn, grant.player_id))
+    return outcome
+
+
+def _edit(conn, grant, command, now):
     player, verb = grant.player_id, command.verb
     if verb == 'r2.list_add':
         catalog = grant.display_charts
