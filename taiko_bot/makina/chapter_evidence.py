@@ -365,16 +365,21 @@ def _change(then, now):
             and then['sequence'] < now['sequence']):
         return None
     old, new = then['record'], now['record']
-    stages = evidence.crown_stage(then), evidence.crown_stage(now)
-    if (old['stage_cnt'] < 1 or old['high_score'] < 1 or None in stages or stages[1] < stages[0]
+    if (old['stage_cnt'] < 1 or old['high_score'] < 1
             or new['stage_cnt'] < old['stage_cnt'] or new['high_score'] < old['high_score']
             or new['best_score_rank'] < old['best_score_rank']):
         return None
-    gain, stage = new['high_score'] - old['high_score'], stages[1] - stages[0]
-    if not (gain or stage or new['best_score_rank'] > old['best_score_rank']):
+    # Hiroba's numeric defaults alone cannot prove a badge or crown. Keep a verified
+    # score improvement even when the scraper had no corresponding icon.
+    stages = evidence.crown_stage(then), evidence.crown_stage(now)
+    badges = tuple(evidence.goal_measurement({'factVersion': 1}, item, 'best_score_rank') for item in (then, now))
+    gain = new['high_score'] - old['high_score']
+    stage = 0 if None in stages else stages[1] - stages[0]
+    if stage < 0 or not (gain or stage or (None not in badges and badges[1] > badges[0])):
         return None
-    return dict(gain=gain, stage=stage, before=old['high_score'], after=new['high_score'], crowns=stages,
-                badges=(old['best_score_rank'], new['best_score_rank']), plays=new['stage_cnt'] - old['stage_cnt'])
+    return dict(gain=gain, stage=stage, before=old['high_score'], after=new['high_score'],
+                crowns=stages if None not in stages else None, badges=badges if None not in badges else None,
+                plays=new['stage_cnt'] - old['stage_cnt'])
 
 
 def compare(conn, grant, page, size):

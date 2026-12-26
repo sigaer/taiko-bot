@@ -684,9 +684,9 @@ def _project_compare(view, catalog):
 def _comparison(row, catalog):
     stages = ('无皇冠', '通关', '全连', '全良')
     changes = []
-    if row['crowns'][0] != row['crowns'][1]:
+    if row['crowns'] and row['crowns'][0] != row['crowns'][1]:
         changes.append(f"皇冠 {stages[row['crowns'][0]]} → {stages[row['crowns'][1]]}")
-    if row['badges'][0] != row['badges'][1]:
+    if row['badges'] and row['badges'][0] != row['badges'][1]:
         old, new = (BADGES.get(badge, '无徽章') for badge in row['badges'])
         changes.append(f'徽章 {old} → {new}')
     if row['plays']:

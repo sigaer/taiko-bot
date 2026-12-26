@@ -156,3 +156,121 @@ class Periods(unittest.TestCase):
         self.assertEqual(probe.ask('makina 月报').splitlines()[0], '2 月月报')
         self.assertEqual(probe.scalar("SELECT COUNT(*) FROM makina_review WHERE kind='month' AND end_at=?",
                                       probe.w.now), 1)
+
+
+class PublicationChanges(unittest.TestCase):
+    def opened(self, source='wahlap'):
+        probe = test_r2c_practice.Practice()
+        self.addCleanup(probe.doCleanups)
+        probe.setup_world(source=source, rows=3)
+        probe.ask('makina')
+        return probe
+
+    def test_catalog_alone_neither_creates_a_play_nor_recovers_an_ineligible_one(self):
+        probe = self.opened()
+        w = probe.w
+        w.fx.set_offered(1, False)
+        probe.ask()
+        probe.sync(1, high_score=845_000)
+        probe.ask()
+        w.fx.set_offered(1, True)
+        probe.ask()
+        self.assertEqual(probe.count(), 0)
+        probe.sync(1, high_score=859_000)
+        text = probe.ask()
+        self.assertIn('845,000 → 859,000', text)
+        self.assertEqual(probe.count("kind='play'"), 1)
+        self.assertEqual(probe.count("kind='growth-pb'"), 1)
+
+    def test_deletion_and_reset_have_the_same_high_water_even_during_delisting_or_a_skipped_visit(self):
+        for delisted, skipped in ((False, False), (False, True), (True, False), (True, True)):
+            with self.subTest(delisted=delisted, skipped=skipped):
+                probe = self.opened()
+                w = probe.w
+                if delisted:
+                    w.fx.set_offered(1, False)
+                old = w.rows.pop(0)
+                probe.sync()
+                if not skipped:
+                    probe.ask()
+                if delisted:
+                    w.fx.set_offered(1, True)
+                w.rows.insert(0, old)
+                probe.sync(1, stage_cnt=1, high_score=900_000, full_combo_cnt=1, crown='gold')
+                probe.ask()
+                self.assertEqual(probe.count(), 0)
+                self.assertEqual(probe.scalar('SELECT COUNT(*) FROM weekly_reward_opportunity'), 0)
+                probe.sync(1, stage_cnt=8)
+                probe.ask()
+                self.assertEqual(probe.count(), 0)
+                probe.sync(1, stage_cnt=9, high_score=901_000)
+                self.assertIn('900,000 → 901,000', probe.ask())
+                self.assertEqual(probe.count(), 2)
+                self.assertEqual(probe.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)
+
+    def test_incomplete_publication_preserves_old_floor_and_only_adjacent_complete_later_changes(self):
+        for skipped in (False, True):
+            with self.subTest(skipped=skipped):
+                probe = self.opened()
+                w = probe.w
+                old = w.rows.pop(0)
+                w.now += 240
+                w.fx.publish(dict(songs=w.rows, _meta=dict(source=w.fx.source, source_account=w.fx.player,
+                             merge_topology=[], synced_at=test_r2c_practice.iso(w.now - 1), full=False)))
+                if not skipped:
+                    probe.ask()
+                probe.sync()
+                if not skipped:
+                    probe.ask()
+                w.rows.insert(0, old)
+                probe.sync(1, stage_cnt=1, high_score=900_000, full_combo_cnt=1, crown='gold')
+                probe.sync(2, high_score=854_000)
+                probe.sync(2, high_score=866_000)
+                probe.ask()
+                self.assertEqual(probe.count("chart='song:1:course:4'"), 0)
+                self.assertEqual(probe.count("chart='song:2:course:4' AND kind='play'"), 2)
+                self.assertEqual(probe.count("chart='song:2:course:4' AND kind='growth-pb'"), 2)
+                self.assertEqual(probe.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)
+
+    def test_complete_skipped_history_keeps_every_step_once_and_only_one_slot(self):
+        probe = self.opened()
+        for number in range(5):
+            probe.sync(1, high_score=828_000 + number * 1_000)
+        probe.ask()
+        probe.ask()
+        self.assertEqual(probe.count("kind='play'"), 5)
+        self.assertEqual(probe.count("kind='growth-pb'"), 5)
+        self.assertEqual(probe.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)
+
+    def test_source_change_baselines_existing_scores_and_reuses_the_weekly_slot(self):
+        probe = self.opened()
+        w = probe.w
+        for number, source in ((2, 'hiroba'), (3, 'wahlap')):
+            w.fx.source = source
+            w.fx.state.records = [(number, w.fx.actor, w.fx.player, 1, 1, source, 0)]
+            before = probe.count()
+            probe.sync(2, high_score=930_000 + number * 10_000)
+            probe.ask()
+            self.assertEqual(probe.count(), before)
+            probe.sync(2, high_score=935_000 + number * 10_000)
+            probe.ask()
+            self.assertEqual(probe.count(), before + 2)
+            self.assertEqual(probe.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)
+        self.assertEqual(probe.count("kind='growth-pb'"), 2)
+        self.assertIn('960,000 → 965,000', probe.ask('makina 共同经历'))
+        self.assertNotIn('950,000 → 955,000', probe.ask('makina 共同经历'))
+
+    def test_hiroba_badge_requires_an_icon_in_the_comparison_as_well_as_the_ledger(self):
+        probe = self.opened('hiroba')
+        # The synthetic World supplies valid source icons for ranks 4 and 5 only.
+        probe.sync(1, high_score=850_000, best_score_rank=6)
+        probe.ask()
+        text = probe.ask('makina 成长对照')
+        self.assertIn('850,000', text)
+        self.assertNotIn('粉雅', text)
+        self.assertNotIn('徽章', text)
+        self.assertEqual(probe.count("kind='growth-flag'"), 0)
+        probe.sync(2, high_score=852_000, best_score_rank=5)
+        probe.ask()
+        self.assertIn('银粹 → 金雅', probe.ask('makina 成长对照'))
+        self.assertEqual(probe.count("kind='growth-flag'"), 1)
