@@ -198,6 +198,7 @@ class _Album:
         self.conn, self.grant, self.now, self.bond = conn, grant, now, bond
         self.player = grant.player_id
         self.rows, self.added, self.news, self.copies, self.known, self.spent = {}, [], 0, None, {}, set()
+        self.milestones = {}
 
     def load(self, charts):
         charts = [chart for chart in set(charts) if chart not in self.rows]
@@ -461,6 +462,14 @@ def _collect(album, items, first=None):
             accepted.add(key)
     for item in sorted(items, key=lambda i: i.cursor):
         tags, reunion = _tags(item, waited[item.cursor]), reunions[item.cursor]
+        # Card selection and merging may suppress a tag or move the card's
+        # date. Earn fixed pages from the verified experience before either.
+        if item.long_days:
+            album.milestones.setdefault('long', memories.Moment(item.occurred_at, item.chart))
+        if 'debut' in tags:
+            album.milestones.setdefault('debut', memories.Moment(item.play_at, item.chart))
+        if reunion:
+            album.milestones.setdefault('reunion', memories.Moment(item.play_at, item.chart))
         choice = _weigh(item, waited[item.cursor])
         kind = choice[0] if choice else None
         if reunion:
@@ -679,7 +688,7 @@ def settle(conn, grant, now, state):
         _save(conn, player, progress, now)
     state['new_personal'] = album.news
     state['new_memories'].extend(memories.nodes(conn, player, counts, now, load_rules(),
-                                                new_evidence=bool(state['settled']), ready=not progress['back'],
+                                                new_evidence=bool(state['settled']), milestones=album.milestones,
                                                 window=state.get('album_window')))
 
 
@@ -691,6 +700,8 @@ def act(conn, grant, command, now):
             return 'memory_tidy'
         album = _Album(conn, grant, now, _bond(conn, player))
         _older(album, progress, 3)
+        for key, moment in album.milestones.items():
+            memories.remember(conn, player, key, moment)
         _save(conn, player, progress, now)
         return 'memory_tidied' if album.added else 'memory_tidy'
     if command.verb in ('r2.favorite', 'r2.unfavorite'):

@@ -214,7 +214,6 @@ MET_NODES = {'met30': 30, 'met100': 100}
 YEAR_NODES = {'year1': 1, 'year2': 2, 'year3': 3}
 LEVEL_NODES = {'level10': 10, 'level20': 20, 'level30': 30}
 BOND_NODES = {'bond3': 3, 'bond5': 5, 'bond10': 10}
-CARD_NODES = {'long': 'long', 'reunion': 'reunion', 'debut': 'debut', 'familiar': 'song'}
 # Whole Shanghai calendar days. The offset has been fixed since 1991.
 DAY_NUMBER = '(COALESCE(occurred_at,interval_start)+28800)/86400'
 SAME_DAY = ('(occurred_at IS NOT NULL OR (interval_start IS NOT NULL AND interval_end IS NOT NULL '
@@ -344,29 +343,13 @@ def _product_nodes(conn, player, missing, now):
                            'ORDER BY favorite_at LIMIT 1', (player,)).fetchone()
         if row:
             yield 'favorite', Moment(row[0], row[1])
-    for key in missing & set(CARD_NODES):
-        row = conn.execute('SELECT chart,occurred_at FROM personal_memory WHERE player=? AND kind=? '
-                           'ORDER BY sort_at,number LIMIT 1', (player, CARD_NODES[key])).fetchone()
-        if row and key != 'familiar':
-            yield key, Moment(row[1], row[0])
-    if 'familiar' in missing:
-        for chart, detail in conn.execute("SELECT chart,detail FROM personal_memory WHERE player=? AND kind='song' "
-                                          'ORDER BY sort_at,number', (player,)):
-            if (json.loads(detail).get('weeks') or 0) >= 4:
-                yield 'familiar', Moment(chart=chart)
-                break
 
 
-def nodes(conn, player, counts, now, rules, *, new_evidence=False, ready=True, window=None, product_only=False):
-    """The later album pages. Each opens once; a replay is only paid for while one is missing or evidence is late.
-
-    ready=False holds back the pages drawn from personal cards until older history is sorted.
-    """
+def nodes(conn, player, counts, now, rules, *, new_evidence=False, milestones=None, window=None, product_only=False):
+    """Fixed pages come from verified facts, independently of which cards fit in the album."""
     from .memory_projection import ENTRIES
     stored = dict(conn.execute('SELECT kind,item_id FROM growth_memory WHERE player=?', (player,)))
     missing = set(ENTRIES) - stored.keys()
-    if not ready:
-        missing -= set(CARD_NODES)
     if product_only:
         return [key for key, moment in _product_nodes(conn, player, missing, now)
                 if remember(conn, player, key, moment)]
@@ -389,6 +372,9 @@ def nodes(conn, player, counts, now, rules, *, new_evidence=False, ready=True, w
     if window:
         for key, moment in entries:
             window.include(key, moment)
+    entries.extend((key, moment) for key, moment in (milestones or {}).items() if key in missing)
+    if 'familiar' in missing and window and window.progress['familiar']:
+        entries.append(('familiar', Moment(chart=window.progress['familiar'])))
     entries += [*_calendar_nodes(conn, player, missing, now, window),
                 *_reward_nodes(conn, player, missing, counts, now, rules, window),
                 *_product_nodes(conn, player, missing, now)]

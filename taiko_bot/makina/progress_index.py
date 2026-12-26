@@ -58,7 +58,7 @@ def _matches(before, after):
 
 def _fresh():
     return dict(practice_through=0, evidence_through=0, counts={}, watch={}, last_event=None, last_reward=None,
-                days=[], first_weeks={}, has_goal=False,
+                days=[], first_weeks={}, has_goal=False, familiar=None,
                 # Just the two cumulative inputs to the level achievements.
                 # They are never consulted for a player balance or a purchase.
                 level_inputs=dict(exp=0, bond=0))
@@ -217,6 +217,13 @@ def _events(groups, counts, state, start, end):
             counts['commission'] += 1
         if row['kind'] == 'play':
             item.setdefault('first', event)
+            # A favorite may have a separate PB card on every visit. Count
+            # the actual practice weeks, even when the weekly budget ran out.
+            # Once any chart has four, this page cannot be earned again.
+            if state['familiar'] is None and row['week'] is not None:
+                _add(item, 'play_weeks', row['week'])
+                if len(item['play_weeks']) == 4:
+                    state['familiar'] = chart
             day = _play_day(row)
             if day is not None:
                 days.add(day)
