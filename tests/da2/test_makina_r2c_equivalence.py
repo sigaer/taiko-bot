@@ -72,3 +72,8 @@ def test_perfect_after_dropped_score(cases, exact):
 
 def test_one_verified_upgrade_after_a_lower_score(cases):
     cases.precise_case(True)
+
+
+@pytest.mark.parametrize('mode', ['split', 'repeat', 'metadata', 'standing'])
+def test_crown_edges_after_an_unchanged_publication(cases, mode):
+    cases.crown_edges(mode, True)

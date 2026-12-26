@@ -1,5 +1,6 @@
 """Regressions where a delayed contradiction must change what can earn *future* benefits."""
 from contextlib import nullcontext
+import json
 import unittest
 
 from experience import iso
@@ -58,6 +59,57 @@ class EqualEvidence(unittest.TestCase):
     @staticmethod
     def trios(case):
         return case.sql("SELECT week,exp,sand FROM reward WHERE entitlement='continuous/weekly/three_golds'")
+
+    def test_a_later_unchanged_publication_does_not_own_the_first_crown(self):
+        for mode in ('split', 'repeat', 'metadata', 'standing'):
+            for restore in (False, True):
+                with self.subTest(mode=mode, restore=restore):
+                    self.crown_edges(mode, restore)
+
+    def crown_edges(self, mode, restore):
+        c = self.opened('wahlap', crown(1) if mode == 'standing' else practice.action(1))
+        w = c.w
+        metadata = mode in ('metadata', 'standing')
+        first = dict(high_score=880000, full_combo_cnt=1, crown='gold')
+        if metadata:
+            w.rows[0].update(first)
+            c.sync()
+        else:
+            c.sync(1, **first)
+        fc = w.now - 15
+        if mode == 'split':
+            c.sync(1, high_score=950000, full_combo_cnt=2, dondaful_combo_cnt=1, crown='dondaful')
+        else:
+            c.sync(1, **first)
+        last = w.now - 15
+        c.sync()  # the accessible endpoint has not itself changed
+        with self.interrupt(w) if restore else nullcontext():
+            c.ask()
+            c.ask('makina 收藏回忆 1')
+            favorite = c.scalar('SELECT favorite_at FROM personal_memory WHERE number=1')
+            self.assertIsNotNone(favorite)
+            paid = self.credited(c)
+        c.sync()
+        c.ask()
+        self.assertEqual(c.scalar('SELECT favorite_at FROM personal_memory WHERE number=1'), favorite)
+        expected = [] if metadata else [(fc, [2])]
+        if mode == 'split':
+            expected.append((last, [3]))
+        active = c.sql("SELECT occurred_at,detail FROM practice_event e WHERE kind='growth-crown' AND "
+                       + practice_revision.current() + ' ORDER BY occurred_at')
+        self.assertEqual([(at, json.loads(raw)['crowns']) for at, raw in active], expected)
+        stages = {2: 'full_combo', 3: 'dondaful_combo'}
+        claims = sorted(stages[k] for _, group in expected for k in group)
+        self.assertEqual(sorted(e.crown for e in c.experiences() if e.crown), claims)
+        cards = [json.loads(raw) for raw, in c.sql('SELECT detail FROM personal_memory')]
+        self.assertEqual(sorted(a['crown'] for a in cards if a.get('crown')), claims)
+        if metadata:
+            self.assertFalse(any(set(a.get('tags', ())) & {'combo', 'perfect', 'pb'} for a in cards))
+            self.assertFalse(any('全连' in a.get('line', '') or '全良' in a.get('line', '') for a in cards))
+            self.assertEqual(c.count("kind='growth-pb' AND " + practice_revision.current('practice_event')), 0)
+            self.assertEqual(any(e.goal for e in c.experiences()), mode == 'standing')
+        counts = self.repeat(c, paid)
+        self.assertEqual((counts.get('fc', 0), counts.get('df', 0)), (int(not metadata), int(mode == 'split')))
 
     def test_an_earlier_pass_can_support_a_later_independent_gold_after_a_reset(self):
         for source in ('wahlap', 'hiroba'):
