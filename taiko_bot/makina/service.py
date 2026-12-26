@@ -16,7 +16,7 @@ from .presentation import copy, render
 from .display_projection import player_name, project
 from .presentation.models import RenderedReply
 from .presentation.render import help_reply
-from . import button_scope, visits
+from . import button_scope, sharing, visits
 from .native import NativeReadError
 from .request_slots import admission
 from .request_identity import refuse
@@ -78,8 +78,7 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
         name = '' if anonymous else player_name(getattr(grant, 'current', None))
         reply = replace(render(screen), player=name)
         if command.verb == 'r2.share' and command.conversation:
-            from .sharing import controls
-            reply = replace(reply, controls=controls(command, reply.controls))
+            reply = replace(reply, controls=sharing.controls(command, reply.controls))
         if request_key is not None and command.conversation:
             reply = replace(reply, controls=button_scope.bind(grant, command, reply.controls, state.get('feature')))
     receipt = visits.prepare(command, state, screen, now=now)
@@ -212,6 +211,23 @@ async def _reserve(engine, grant, command, prepared, clock, request_key, attempt
     return prepared
 
 
+def _preflight(verify, prepared, grant, command, request_key):
+    """Only before the first transport attempt may we substitute a status for a stale card."""
+    try:
+        verify()
+    except sharing.PreviewChanged as changed:
+        from .presentation.keepsakes import share_notice
+
+        grant.verify()
+        reply = share_notice(changed.outcome, prepared.reply.screen.feature.back)
+        if request_key and command.conversation:
+            reply = replace(reply, controls=button_scope.bind(grant, command, reply.controls, None))
+        receipt = visits.Receipt(command.page_name, bond_level=prepared.receipt.bond_level,
+                                 reserved=prepared.receipt.reserved)
+        return PreparedReply(reply, prepared.diagnostics, receipt)
+    return prepared
+
+
 async def _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key, stack):
     reserved = False
     try:
@@ -240,7 +256,6 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
             if diagnose:
                 diagnose(prepared.diagnostics)
             reserved = prepared.receipt.reserved or bool(visits.celebrations(prepared.receipt))
-            reply = prepared.reply
             read = request_key and command.conversation and not visits.changes_state(command.verb)
 
             def verify():
@@ -251,13 +266,14 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     visits.renew_read(engine.ledger, grant.player_id, attempt, request_key, now)
                     claimed_at = now
                 grant.verify()
-                if command.verb in ('r2.share', 'r2.confirm') and reply.card:
-                    from .sharing import verify_share
+                if command.verb in ('r2.share', 'r2.confirm') and prepared.reply.card:
                     preview = command.attempt if command.verb == 'r2.share' else prepared.preview
-                    verify_share(engine.ledger, grant, command, preview, reply.screen.feature.card, int(clock()))
+                    sharing.verify_share(engine.ledger, grant, command, preview, prepared.reply.screen.feature.card,
+                                         int(clock()))
 
             try:
-                await _worker(verify)
+                prepared = await _worker(_preflight, verify, prepared, grant, command, request_key)
+                reply = prepared.reply
                 if send_rendered:
                     result = await send_rendered(reply, verify)
                 else:

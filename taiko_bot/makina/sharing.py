@@ -28,6 +28,14 @@ class Confirmation:
     preview: str
 
 
+class PreviewChanged(ValueError):
+    """A pending preview no longer authorizes the card prepared for delivery."""
+
+    def __init__(self, outcome):
+        super().__init__('分享预览已变更，请重新预览')
+        self.outcome = 'share_expired' if outcome == 'share_expired' else 'share_changed'
+
+
 def _reference(preview):
     return digest(['share', preview])[:12]
 
@@ -112,7 +120,7 @@ def verify_share(ledger, grant, command, preview, card, now):
     with ledger.snapshot() as conn:
         outcome, pending, current = _ready(conn, grant, command, now)
         if outcome != 'share_ready' or pending['preview'] != preview or current != card:
-            raise ValueError('分享预览已变更，请重新预览')
+            raise PreviewChanged(outcome)
 
 
 def act(conn, grant, command, now):

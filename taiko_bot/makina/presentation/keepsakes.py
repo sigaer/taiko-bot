@@ -166,10 +166,14 @@ def render(screen):
     return RenderedReply(text, tuple(links), card, caption, screen)
 
 
+def share_notice(outcome, back):
+    return RenderedReply(SHARE_COPY.get(outcome, SHARE_COPY['share_missing']), (('返回', back), collection.HOME))
+
+
 def _share(screen, info):
-    back = ('返回', info.back)
     if info.outcome != 'share_ready':
-        return RenderedReply(SHARE_COPY.get(info.outcome, SHARE_COPY['share_missing']), (back, collection.HOME))
+        return share_notice(info.outcome, info.back)
+    back = ('返回', info.back)
     screen = AnonymousPage(screen.page, info)
     panels = tuple(info.panels or _panels(info.card))
     if info.confirmed:

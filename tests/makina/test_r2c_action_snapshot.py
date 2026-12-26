@@ -25,7 +25,7 @@ def submit(w, text, key, room='first'):
     return sent[0] if sent else None
 
 
-def interleave(w, key, first, *following):
+def interleave(w, key, first, *following, room='second'):
     ledger = w.engine.ledger
     transaction = ledger.transaction
     later = []
@@ -37,7 +37,7 @@ def interleave(w, key, first, *following):
         if not later and not options.get('receipt'):
             with worker(), patch.object(ledger, 'transaction', transaction):
                 for i, command in enumerate(following):
-                    later.append(submit(w, command, f'{key}-other-{i}', room='second'))
+                    later.append(submit(w, command, f'{key}-other-{i}', room=room))
 
     with patch.object(ledger, 'transaction', after_commit):
         original = submit(w, first, key)
@@ -60,6 +60,62 @@ def prepare(w):
              if label in ('加入第 1 首', '加入第 2 首')]
     assert len(plays) == len(names) == 2 and names[0] != names[1]
     return card.split()[-1], names, plays
+
+
+def check_previews(w):
+    """A preflight refusal sends a status only, never a card or a share receipt."""
+    from taiko_bot.makina import sharing
+
+    number, _, _ = prepare(w)
+    preview = '分享 回忆 ' + number
+    for i, first in enumerate((preview, '确认分享')):
+        for j, later in enumerate(('取消分享', preview)):
+            key = f'early-preview-{i}-{j}'
+            if i:
+                assert submit(w, preview, key + '-open').card
+            stale, current = interleave(w, key, first, later, room='first')
+            assert stale.card is None and not stale.player and '重新预览' in stale.text
+            assert '确认分享' not in dict(stale.controls) and '取消分享' not in dict(stale.controls)
+            assert '合成曲' not in stale.text
+            assert (current.card is not None) == bool(j)
+            with w.engine.ledger.snapshot() as tx:
+                pending = sharing._pending(tx, w.fx.player)
+                if j:
+                    assert pending and tx.execute(
+                        'SELECT 1 FROM makina_visit WHERE request_key=? AND subject=?',
+                        (key + '-other-0', 'preview/' + pending['preview'])).fetchone()
+                else:
+                    assert pending is None
+                assert tx.execute('SELECT subject FROM makina_visit WHERE request_key=?', (key,)).fetchone()[0] == ''
+
+    original = service._prepare
+
+    def replace_preview(*args, **kwargs):
+        prepared = original(*args, **kwargs)
+        assert prepared.reply.card
+        with worker(), patch.object(service, '_prepare', original):
+            assert submit(w, preview, 'after-model-open').card
+        return prepared
+
+    with patch.object(service, '_prepare', replace_preview):
+        replaced = submit(w, '确认分享', 'after-model')
+    assert not replaced.card and not replaced.player and '重新预览' in replaced.text
+    assert dict(replaced.controls)['返回'].startswith('makina 个人回忆 ~')
+    assert submit(w, '确认分享', 'after-model') is None
+
+    def expire(*args, **kwargs):
+        prepared = original(*args, **kwargs)
+        w.now += sharing.TTL + 1
+        return prepared
+
+    with patch.object(service, '_prepare', expire):
+        expired = submit(w, '确认分享', 'early-expiry')
+    assert not expired.card and '超过 10 分钟' in expired.text
+    assert submit(w, '确认分享', 'early-expiry') is None
+    with w.engine.ledger.snapshot() as tx:
+        assert not tx.execute("SELECT 1 FROM makina_visit WHERE page='确认分享' AND subject<>''").fetchone()
+        assert not tx.execute("SELECT 1 FROM growth_memory WHERE kind='shared'").fetchone()
+        assert not tx.execute('SELECT 1 FROM makina_send_intent').fetchone()
 
 
 def check_actions(w):
@@ -182,7 +238,7 @@ def check_rollback(w):
 
 
 class Snapshot(unittest.TestCase):
-    def test_commit_and_confirmation_match_despite_reordered_sends(self):
+    def start(self):
         from experience_wardrobe import savings_more
         from test_r2b_bond import Case
 
@@ -194,4 +250,34 @@ class Snapshot(unittest.TestCase):
         submit(w, '', 'start')
         fixture.give(bond=8)
         savings_more(w, 5000)
-        check_actions(w)
+        return w
+
+    def test_commit_and_confirmation_match_despite_reordered_sends(self):
+        check_actions(self.start())
+
+    def test_share_invalidated_before_transport_sends_only_a_status(self):
+        check_previews(self.start())
+
+    def test_revocation_blocks_even_the_replacement_notice(self):
+        from taiko_bot.makina import sharing
+        from taiko_bot.makina.native import NativeReadError
+
+        w = self.start()
+        number, _, _ = prepare(w)
+        assert submit(w, '分享 回忆 ' + number, 'open').card
+        called = []
+
+        def revoke(*args):
+            w.fx.state.virtual = True
+            raise sharing.PreviewChanged('share_changed')
+
+        async def receive(reply, verify):
+            called.append(reply)
+
+        with patch.object(sharing, 'verify_share', revoke), self.assertRaises(NativeReadError):
+            asyncio.run(service.handle_text(
+                w.fx.actor, 'makina 确认分享', w.fx.reader, w.engine, None, send_rendered=receive,
+                request_key='no-notice', conversation='first', clock=lambda: w.now))
+        self.assertFalse(called)
+        with w.engine.ledger.snapshot() as tx:
+            self.assertFalse(tx.execute("SELECT 1 FROM makina_visit WHERE page='确认分享'").fetchone())

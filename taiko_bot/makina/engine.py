@@ -165,7 +165,10 @@ class GrowthEngine:
             page_args = (grant, now, page, page_size, page_name, state, notice, outcome, preference, command)
             # Another worker can replace a selection, quote or nickname as
             # soon as we commit. Bind the confirmation to this exact write.
-            result = self._page(conn, *page_args) if action else None
+            # A share is revocable. Its page rechecks the original preview
+            # against the current one and can read a full period's records.
+            bind_page = action and verb not in ('r2.share', 'r2.confirm')
+            result = self._page(conn, *page_args) if bind_page else None
             validate()
         # Routine browsing and settlement can release the writer before
         # assembling the page. Rendering and sending always happen later.

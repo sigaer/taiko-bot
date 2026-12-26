@@ -18,6 +18,12 @@ def test_mutation_uses_its_own_commit_for_the_reply(world):
     check_actions(w)
 
 
+def test_cancelled_or_replaced_before_transport(world):
+    from test_r2c_action_snapshot import check_previews
+
+    check_previews(begin(world))
+
+
 def _delayed_quote(w, ready, finish, outcomes):
     from contextlib import contextmanager
     from test_r2c_action_snapshot import submit
