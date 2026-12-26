@@ -44,8 +44,16 @@ umask 077
   --previous "$VERIFIED_PREVIOUS" --source "$SOURCE" --version "$VERSION" --output "$STAGE"
 # 以无写权限身份执行，RC_BOT 为刚构建的制品中的 bot 目录
 env -i PATH=/usr/bin:/bin HOME=/nonexistent /opt/taiko-da2/current/bin/python -IB \
-  "$READABLE_CHECK/r2c_artifact.py" "$RC_BOT" /opt/taiko-da2/runtime
+  "$READABLE_CHECK/r2c_artifact.py" --first-rollout "$RC_BOT" /opt/taiko-da2/runtime
 ```
+
+## 首次生效和运行恢复要分开
+
+上面的 `--first-rollout` 只用于首次启用本轮规则的审核。检查器从构建出来的 Bot 读取实际日历。在上海周一零时已到或已过时拒绝首次上线。正式生效后只运行同一命令去掉这个选项，恢复时保留原始日历。两种模式均核对实际包中的羁绊规则、五套主题和季度边界。
+
+- 在 `1ddd130` 导出的程序上复验，两个独立构建的实验摘要同为 `d6e1e373d94583c930ff9c7e10adf4e6ee792f8a71289cc8eb598e6276bc4e3d`。1,046 个文件、941 项 RECORD、13 个导入入口、10 份升级 SQL、28,307 字节 PNG 均通过。
+- 第二份临时导出单独把 `release_calendar.STARTS` 延到 2027-02-01，重新制包后羁绊、全部主题和章节的日期校验通过。两个实验包分别用 2026-12-26 当天的时钟和晚于起点的合成时间复核。前者允许首次上线，后者明确拒绝首次上线、允许原规则恢复。只改临时构建副本，候选仍是 2027-01-04。
+- 真正顺延时需在首次上线前仅修改上述常量，然后重跑日历、跨周、章节及制品核验。部署后始终冻结原日历。旧目标奖励表从 2026-12-21 生效，不随本批日历顺延。
 
 ## 正式审核窗口
 

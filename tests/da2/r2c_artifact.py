@@ -1,8 +1,10 @@
 """Read-only smoke test of an extracted R2 Bot under a non-owner interpreter.
 
 Run with -IB and a clean environment. Pass a package directory ending in /bot
-and the runtime directory providing lib/ and ops/. No Bot entry point runs.
+and the runtime directory providing lib/ and ops/. Use --first-rollout only
+before the calendar becomes immutable. No Bot entry point runs.
 """
+import argparse
 import base64
 import csv
 from hashlib import sha256
@@ -11,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 
 def _readonly(event, args):
@@ -22,7 +25,7 @@ def _readonly(event, args):
         raise RuntimeError(f"unexpected side effect during package check: {event}")
 
 
-def verify(bot, runtime):
+def verify(bot, runtime, *, first_rollout=False):
     if not sys.flags.isolated or not sys.dont_write_bytecode or os.geteuid() == 0:
         raise SystemExit("Use a non-owner interpreter with -IB")
     if not __debug__:
@@ -65,7 +68,7 @@ def verify(bot, runtime):
         assert path in files and (name.split(".")[0] in ("taiko_application", "sakura_command_routing")
                                   or path in entries), path
     from da2.ops import growth_upgrade as growth
-    from taiko_bot.makina import economy, release_calendar
+    from taiko_bot.makina import bond_catalog, chapters, economy, release_calendar, wardrobe_catalog
     from taiko_bot.makina.presentation.image import available_font, render_text_image
     from taiko_bot.makina.presentation.models import RenderedReply
     from PIL import Image
@@ -73,6 +76,13 @@ def verify(bot, runtime):
     scripts = growth.migration_scripts("growth", growth.DDL)
     assert len(scripts) == growth.GROWTH_RUNTIME_VERSION == 10
     assert economy.load_rules()["normalized_scale"] == 100
+    if first_rollout:
+        release_calendar.preflight(time.time())
+    assert bond_catalog.table(release_calendar.ANCHOR)["starts"] == release_calendar.STARTS
+    assert len(wardrobe_catalog.THEMES) == 5
+    for index, theme in enumerate(wardrobe_catalog.THEMES, 1):
+        assert (theme.start, theme.end) == chapters.season_bounds(index)
+        assert theme.start == release_calendar.season_start(index)
     font = available_font(outside)
     png = render_text_image(RenderedReply("自主练习\n你喜欢的曲子也能一起练。"), font)
     length = png.getbuffer().nbytes
@@ -81,9 +91,14 @@ def verify(bot, runtime):
         image.load()
     print(json.dumps(dict(files=len(files), record=len(entries), modules=len(modules),
                           font=font.name, png_bytes=length,
-                          growth=len(scripts), anchor=release_calendar.STARTS,
+                          growth=len(scripts), anchor=release_calendar.STARTS, first_rollout=first_rollout,
                           version=record.parent.name, uid=os.geteuid()), sort_keys=True))
 
 
 if __name__ == "__main__":
-    verify(*(Path(arg).resolve(strict=True) for arg in sys.argv[1:]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bot", type=Path)
+    parser.add_argument("runtime", type=Path)
+    parser.add_argument("--first-rollout", action="store_true", help="require an unreleased future Monday")
+    args = parser.parse_args()
+    verify(args.bot.resolve(strict=True), args.runtime.resolve(strict=True), first_rollout=args.first_rollout)
