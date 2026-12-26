@@ -56,16 +56,26 @@ def withdrawn_grade(conn, player, target, event_key):
         event_key = 'revision/' + str(row['id'])
 
 
-def current(alias='e'):
-    """Only use the latest proof in a projection. Never hide the historical ledger."""
+def matches(alias='e'):
+    """Expose the exact growth_011 index predicate to both query planners."""
+    return f"substr({alias}.event_key,1,9)='revision/'"
+
+
+def successor(alias, field):
+    """Find one correction of this event or of an original paid slot."""
     # Calculate the key outside the RLS-protected inner scan. Keep its
     # prefix explicit for the partial index even before the first ANALYZE.
+    return f"""(SELECT amended.id FROM practice_event amended WHERE amended.player={alias}.player
+        AND amended.chart={alias}.chart AND amended.id>{alias}.{field}
+        AND {matches('amended')}
+        AND amended.event_key=(SELECT 'revision/' || {alias}.{field}) LIMIT 1)"""
+
+
+def current(alias='e'):
+    """Only use the latest proof in a projection. Never hide the historical ledger."""
     return f"""{alias}.kind<>'correction' AND CASE WHEN {alias}.kind IN
-        ('play','goal','gold','growth-pb','growth-flag','growth-crown') THEN (
-        SELECT amended.id FROM practice_event amended WHERE amended.player={alias}.player
-        AND amended.chart={alias}.chart AND amended.id>{alias}.id
-        AND substr(amended.event_key,1,9)='revision/'
-        AND amended.event_key=(SELECT 'revision/' || {alias}.id) LIMIT 1) IS NULL ELSE TRUE END"""
+        ('play','goal','gold','growth-pb','growth-flag','growth-crown') THEN
+        {successor(alias, 'id')} IS NULL ELSE TRUE END"""
 
 
 def retired(conn, player, ids):
@@ -73,6 +83,6 @@ def retired(conn, player, ids):
     ids = tuple(set(ids))
     if not ids:
         return set()
-    rows = conn.execute("SELECT event_key FROM practice_event WHERE player=? AND event_key IN (" +
+    rows = conn.execute(f"SELECT event_key FROM practice_event e WHERE player=? AND {matches()} AND event_key IN (" +
                         ','.join('?' for _ in ids) + ')', (player, *(f'revision/{i}' for i in ids)))
     return {int(row[0].partition('/')[2]) for row in rows}

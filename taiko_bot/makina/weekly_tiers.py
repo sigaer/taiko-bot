@@ -26,10 +26,8 @@ def slots(conn, player, week):
     """At most the paid slots, each with one indexed probe for a withdrawal."""
     # Both schemas require positive slot numbers. The explicit range
     # lets SQLite skip the unbounded, NULL-slot overflow in this week.
-    paid = conn.execute("""
-        SELECT o.chart,o.event_id,(SELECT amended.id FROM practice_event amended
-            WHERE amended.player=o.player AND amended.chart=o.chart AND amended.id>o.event_id
-              AND amended.event_key=(SELECT 'revision/' || o.event_id) LIMIT 1)
+    paid = conn.execute(f"""
+        SELECT o.chart,o.event_id,{practice_revision.successor('o', 'event_id')}
         FROM weekly_reward_opportunity o
         WHERE o.player=? AND o.week=? AND o.slot>0""", (player, week)).fetchall()
     return paid, week >= ANCHOR and any(revision is not None for _, _, revision in paid)

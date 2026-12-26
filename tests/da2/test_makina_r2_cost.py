@@ -76,7 +76,7 @@ def _touched(node):
 def test_early_bulk_visits_seek_only_the_actual_revisions(world, db, monkeypatch):  # noqa: F811
     """The first few batches may arrive before planner statistics catch up."""
     from test_growth_postgres import execute
-    from taiko_bot.makina import practice_revision, shared_experience_query
+    from taiko_bot.makina import practice_revision, shared_experience_query, weekly_tiers
     from taiko_bot.makina.release_calendar import ANCHOR
 
     conn, run = db
@@ -94,6 +94,12 @@ def test_early_bulk_visits_seek_only_the_actual_revisions(world, db, monkeypatch
                        json_build_object('payload',repeat('a',620))::text,%s
                        FROM generate_series(1,1200) AS n""",
                     (run, player, ANCHOR, SPEC, ANCHOR))
+        cur.execute("""INSERT INTO growth.weekly_reward_opportunity
+                       (run_id,player,week,chart,event_id,slot,growth,reason,recorded_at)
+                       SELECT run_id,player,%s,chart,id,id-999,1,'qa',%s FROM growth.practice_event
+                       WHERE run_id=%s AND player=%s AND id BETWEEN 1000 AND 1011""",
+                    (ANCHOR, ANCHOR, run, player))
+        assert cur.rowcount == 12
     with w.engine.ledger.snapshot() as tx, _read_cost(monkeypatch) as plans:
         q = 'SELECT id FROM practice_event e WHERE player=? AND e.id>=? AND ' + practice_revision.current()
         assert {row[0] for row in tx.execute(q, (player, 900))} == set(range(900, 1201)) - {1000}
@@ -108,6 +114,13 @@ def test_early_bulk_visits_seek_only_the_actual_revisions(world, db, monkeypatch
         assert [row[2] for row in page] == [1100, *range(1098, 1051, -1)]
     examined = [s for plan in plans for s in _touched(plan['Plan']) if s[2] == 'practice_event']
     print('R2C_BULK_OVERLAP_PROBES', examined, flush=True)
+    assert examined and sum(s[0] for s in examined) < 4 * 1200, examined
+    with w.engine.ledger.snapshot() as tx, _read_cost(monkeypatch) as plans:
+        slots, revised = weekly_tiers.slots(tx, player, ANCHOR)
+        assert revised and len(slots) == 12
+        assert [(n, rev) for _, n, rev in slots if rev is not None] == [(1000, 1200)]
+    examined = [s for plan in plans for s in _touched(plan['Plan']) if s[2] == 'practice_event']
+    print('R2C_BULK_SLOT_PROBES', examined, flush=True)
     assert examined and sum(s[0] for s in examined) < 4 * 1200, examined
 
 

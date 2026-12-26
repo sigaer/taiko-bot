@@ -10,7 +10,7 @@ benchmark file is copied into each export, so nothing here may need a feature th
 """
 import asyncio
 from collections import Counter, defaultdict
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import functools
 import gc
 import inspect
@@ -41,9 +41,16 @@ PEERS = 4
 NOW = 1799114400  # 2027-01-05 Shanghai, inside the shared release window.
 
 
-def _command(version, tmp_path, **extra):
-    """The source export, the empty database and the process arguments of one version."""
-    import psycopg2
+@pytest.fixture
+def databases():
+    from private_runtime import scratch_database
+
+    with ExitStack() as owned:
+        yield lambda: owned.enter_context(scratch_database())
+
+
+def _command(version, tmp_path, database, **extra):
+    """A separate source export and process for each disposable lab database."""
 
     source = ROOT
     if VERSIONS[version]:
@@ -53,20 +60,9 @@ def _command(version, tmp_path, **extra):
         subprocess.run(['tar', '-x', '-C', str(source)], input=archive.stdout, check=True)
         for name in SHARED:
             shutil.copy(ROOT / name, source / name)
-    # Each tree installs its own migrations. They can never share a database.
-    name = f'da2_bench_{version}_test'
-    conn = psycopg2.connect(host=os.environ['DA2_TEST_SOCKET'], port=int(os.environ['DA2_TEST_PORT']),
-                            dbname=os.environ['DA2_TEST_DB'], user='da2_admin')
-    try:
-        conn.autocommit = True
-        with conn.cursor() as cur:
-            cur.execute(f'DROP DATABASE IF EXISTS {name}')
-            cur.execute(f'CREATE DATABASE {name}')
-    finally:
-        conn.close()
     path = [str(source), str(source / 'packages/taiko-application/src')]
     path += [p for p in os.getenv('PYTHONPATH', '').split(os.pathsep) if p and not Path(p).is_relative_to(ROOT)]
-    env = dict(os.environ, DA2_TEST_DB=name, PYTHONPATH=os.pathsep.join(path), **{CHILD: version}, **extra)
+    env = dict(os.environ, DA2_TEST_DB=database, PYTHONPATH=os.pathsep.join(path), **{CHILD: version}, **extra)
     return dict(args=[sys.executable, '-B', '-m', 'pytest', '-p', 'no:cacheprovider', '-q', '-s',
                       'tests/da2/makina_r2_benchmark.py', '-k', 'compare_home'], cwd=source, env=env, text=True)
 
@@ -79,8 +75,8 @@ def _until_turn(child):
     return False
 
 
-def _run(version, tmp_path, **extra):
-    done = subprocess.run(capture_output=True, **_command(version, tmp_path, **extra))
+def _run(version, tmp_path, databases, **extra):
+    done = subprocess.run(capture_output=True, **_command(version, tmp_path, databases(), **extra))
     print(done.stdout[-20000:])
     assert done.returncode == 0, done.stderr[-2000:]
     assert '1 passed' in done.stdout
@@ -88,19 +84,19 @@ def _run(version, tmp_path, **extra):
 
 @pytest.mark.skipif(CHILD in os.environ, reason='already inside one version')
 @pytest.mark.parametrize('version', VERSIONS)
-def test_version(version, tmp_path):
-    _run(version, tmp_path)
+def test_version(version, tmp_path, databases):
+    _run(version, tmp_path, databases)
 
 
 @pytest.mark.skipif(CHILD in os.environ, reason='already inside one version')
-def test_side_by_side(tmp_path):
+def test_side_by_side(tmp_path, databases):
     """The same measurement on a busy machine: only one version runs at any time, in short alternating turns."""
     active = {}
     try:
         for version in VERSIONS:
             # Preparation is serial as well. Each child stops at its first turn.
             active[version] = subprocess.Popen(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                               **_command(version, tmp_path, **{TURNS: '1'}))
+                                               **_command(version, tmp_path, databases(), **{TURNS: '1'}))
             assert _until_turn(active[version]), version
         while active:
             for version, child in tuple(active.items()):
@@ -117,8 +113,8 @@ def test_side_by_side(tmp_path):
 
 @pytest.mark.skipif(CHILD in os.environ, reason='already inside one version')
 @pytest.mark.parametrize('version', VERSIONS)
-def test_callers(version, tmp_path):
-    _run(version, tmp_path, MAKINA_BENCHMARK_TRACE='1')
+def test_callers(version, tmp_path, databases):
+    _run(version, tmp_path, databases, MAKINA_BENCHMARK_TRACE='1')
 
 
 def _caller():

@@ -8,7 +8,7 @@ never the observed-at clock or a copy of the supporting plays.
 import json
 from math import isfinite
 
-from . import progress_index
+from . import practice_revision, progress_index
 from .ledger import encode
 
 
@@ -32,8 +32,8 @@ class Window:
         self.prior_event = stored['through'] if valid else None
         self.lower = {}
         self.repaired = not valid and self.through is not None and bool(conn.execute(
-            "SELECT 1 FROM practice_event WHERE player=? AND event_key LIKE ? LIMIT 1",
-            (player, 'revision/%')).fetchone())
+            f"SELECT 1 FROM practice_event e WHERE player=? AND {practice_revision.matches()} LIMIT 1",
+            (player,)).fetchone())
         # The progress rebuild clears this row too. Recompute the ranks
         # once on upgrade or repair, including legacy evidence.
         if valid and self.through is not None and stored['through'] != self.through:
