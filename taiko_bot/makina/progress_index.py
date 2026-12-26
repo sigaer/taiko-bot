@@ -351,7 +351,7 @@ def audit(conn, player, rules, *, deep=False):
     from .memory_window import reference
     album = conn.execute("SELECT value FROM makina_progress WHERE player=? AND kind='account' AND name='album'",
                          (player,)).fetchone()
-    if not album or album[0] != reference(conn, player, rules, rebuilt):
+    if not album or album[0] != reference(conn, player, rules, rebuilt, check=True):
         return False
     for kind, name, raw in conn.execute(
             "SELECT kind,name,value FROM makina_progress WHERE player=? AND kind<>'account'", (player,)):

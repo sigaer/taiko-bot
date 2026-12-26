@@ -50,12 +50,15 @@ def bond_value(db, player, stamp, rules, plays, observations, opportunities):
     # a later gold on an existing pass do not open the 30-day route.
     reached = {item['event'] for item in observations if item['kind'] == 'goal'}
     credited = {kind for row in opportunities.values() if row['slot'] for kind in json.loads(row['behaviors'])}
+    originals = set(map(tuple, db.execute("""SELECT e.chart,e.publication FROM practice_event e
+        JOIN weekly_reward_opportunity o ON o.player=e.player AND o.event_id=e.id
+        WHERE e.player=? AND e.reward_week=? AND e.kind='play' AND o.slot IS NOT NULL""", (player, stamp))))
     directions, long = set(), False
     rows = db.execute("""SELECT e.id,e.chart,e.spec,e.occurred_at,e.interval_start,t.started_at,
-        CASE WHEN e.kind='goal' THEN json_extract(e.detail,'$.delta') END AS delta
+        CASE WHEN e.kind='goal' THEN json_extract(e.detail,'$.delta') END AS delta,e.publication
         FROM practice_event e LEFT JOIN practice_target t ON e.player=t.player AND e.target_id=t.id
         WHERE e.player=? AND e.reward_week=? AND e.kind<>'gold'""", (player, stamp))
-    for event, chart, raw, when, start, offered, delta in rows:
+    for event, chart, raw, when, start, offered, delta, pub in rows:
         if chart not in plays:
             continue
         spec = json.loads(raw)
@@ -63,6 +66,8 @@ def bond_value(db, player, stamp, rules, plays, observations, opportunities):
         if behavior in ('discovery', 'replay', 'score_growth', 'specialist', 'crown'):
             directions.add(behavior)
         if event in reached:
+            if (chart, pub) in originals:
+                credited.add(behavior)
             earliest = start if delta > 1 or when is None else when
             long |= earliest - offered >= 30 * 86400
     facts = weekly_budget.bond_week(db, player, stamp, rules)

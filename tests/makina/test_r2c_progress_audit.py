@@ -50,6 +50,20 @@ class ProgressAudit(unittest.TestCase):
             self.assertEqual(actual, {key: (moment.at, moment.chart) for key, moment in ranks.items()})
             return counts
 
+    def test_deep_audit_also_rejects_a_wrong_chart_with_unchanged_upper_bound(self):
+        w = self.setup_world()
+        self.ask()
+        self.sync(1, high_score=930000)
+        self.ask()
+        with w.engine.ledger.transaction() as conn:
+            args = conn, w.fx.player, w.engine.rules
+            self.assertTrue(progress_index.audit(*args, deep=True))
+            conn.execute("UPDATE growth_memory SET chart='song:3:course:4' WHERE kind='score'")
+            self.assertTrue(progress_index.audit(*args))
+            self.assertFalse(progress_index.audit(*args, deep=True))
+            conn.execute("UPDATE growth_memory SET chart='song:1:course:4' WHERE kind='score'")
+            self.assertTrue(progress_index.audit(*args, deep=True))
+
     def test_thousands_of_facts_in_one_publication_cross_real_batch_and_chart_boundaries(self):
         # Four facts per chart, one practice. No event or score row is inserted by hand.
         charts = 1027

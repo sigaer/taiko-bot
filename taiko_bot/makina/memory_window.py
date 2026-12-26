@@ -41,6 +41,18 @@ class Window:
                 query += ' AND id>?'
                 params.append(stored['through'])
             self.lower = dict(conn.execute(query + ' GROUP BY kind', params))
+            if 'goal' in self.lower:
+                # A dated attendance can have a separately bounded score.
+                # An earlier lower bound on that score can make the first
+                # gold ambiguous even if its upper bound stays identical.
+                extra = ("SELECT detail FROM practice_event WHERE player=? AND id<=?"
+                         + (" AND id>?" if stored['through'] is not None else "")
+                         + " AND kind='goal' AND detail LIKE ?")
+                for raw, in conn.execute(extra, (*params, '%"gold_clock"%')):
+                    clock = json.loads(raw).get('gold_clock')
+                    if isinstance(clock, dict):
+                        lower = clock.get('occurred_at') or clock.get('interval_start') or 0
+                        self.lower['gold'] = min(lower, self.lower.get('gold', lower))
 
     def since(self, needed):
         # Counts and album are committed in the same growth transaction.
@@ -79,7 +91,7 @@ class Window:
             self.conn.execute(progress_index.UPSERT, (self.player, 'account', 'album', raw))
 
 
-def reference(conn, player, rules, state):
+def reference(conn, player, rules, state, *, check=False):
     """Reconstruct only the accelerator. Never edit earned pages or the economic ledger."""
     from . import memories
     ranks = dict(memories.practice_memories(conn, player, rules, memories.PRACTICE_GOALS))
@@ -89,5 +101,11 @@ def reference(conn, player, rules, state):
         for key, number in targets.items():
             if len(groups[key]) >= number:
                 ranks[key] = memories.milestone(groups[key], number)
+    if check:
+        keys = memories.PRACTICE_GOALS.keys() | memories.GOAL_NODES.keys() | memories.CROWN_NODES.keys()
+        recorded = {kind: (at, chart) for kind, at, chart in conn.execute(
+            'SELECT kind,occurred_at,chart FROM growth_memory WHERE player=?', (player,)) if kind in keys}
+        if recorded != {kind: (moment.at, moment.chart) for kind, moment in ranks.items()}:
+            return None
     return encode(dict(through=state['last_event'], bounds={
         key: upper if isfinite(upper := moment.bounds()[1]) else None for key, moment in ranks.items()}))

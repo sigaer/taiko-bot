@@ -142,7 +142,7 @@ class Opportunities:
 
 @dataclass(frozen=True, slots=True)
 class BondWeek:
-    """Verified facts of one account-week. credited is what the weekly slots recorded when they were filled."""
+    """Verified facts of one account-week. credited describes the plays that filled the slots."""
     charts: int
     credited: frozenset
     directions: frozenset = frozenset()
@@ -164,24 +164,34 @@ class BondWeek:
 
 def bond_week(conn, player, week, rules, *, settle=False):
     args = (player, week)
-    credited = set()
-    for row in conn.execute('SELECT behaviors FROM weekly_reward_opportunity WHERE player=? AND week=? AND slot IS NOT NULL',
-                            args):
-        credited.update(json.loads(row[0]))
+    credited, paid = set(), set()
+    for raw, chart, pub in conn.execute(
+            "SELECT o.behaviors,o.chart,e.publication FROM weekly_reward_opportunity o LEFT JOIN practice_event e "
+            "ON e.player=o.player AND e.id=o.event_id AND e.kind='play' AND e.chart=o.chart AND e.reward_week=o.week "
+            "WHERE o.player=? AND o.week=? AND o.slot IS NOT NULL", args):
+        credited.update(json.loads(raw))
+        if pub and week >= ANCHOR and rules.get('weekly_bond'):
+            paid.add((chart, pub))
     if settle and not rules.get('weekly_bond'):
         return BondWeek(0, frozenset(credited))
     # A later PB or crown on a chart that already used its slot is still a practice direction.
     allowed = rules['categories'].keys() - {'commission'}
     charts, directions, goals = set(), set(), set()
-    for chart, kind, raw, target in conn.execute(
-            'SELECT chart,kind,spec,target_id FROM practice_event WHERE player=? AND reward_week=? '
+    for chart, kind, raw, target, pub in conn.execute(
+            'SELECT chart,kind,spec,target_id,publication FROM practice_event WHERE player=? AND reward_week=? '
             "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown')", args):
         if kind == 'play':
             charts.add(chart)
         elif kind == 'goal':
             goals.add((chart, target))
         spec = json.loads(raw)
-        directions.add((chart, spec.get('behavior_category', spec['category'])))
+        behavior = spec.get('behavior_category', spec['category'])
+        directions.add((chart, behavior))
+        # A second binding or a delayed ACK can confirm the specialist
+        # direction of the *same* play. Never reprice a slot from a later
+        # play of that chart, or rewrite the immutable opportunity itself.
+        if kind == 'goal' and (chart, pub) in paid and behavior in allowed:
+            credited.add(behavior)
     directions = frozenset(kind for chart, kind in directions if chart in charts and kind in allowed)
     facts = BondWeek(len(charts), frozenset(credited), directions)
     # Rechecking 30 days of evidence is only worth it while it can still add the point.
