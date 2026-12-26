@@ -13,11 +13,15 @@ Center 的 MY MAKINA 提供双轨成长：`makina 履历` 查看已核实的成�
 `makina 履历详情` 比较履历起点与当前记录，`makina 履历成就` 查看永久履历里程碑。
 `makina 共同成长` 进入原有练习、等级、羁绊、成就和回忆。履历称号可在背包装备，
 已有收藏不发放经验、羁绊、星砂或周成长。口径和阈值见 [R1.3 校准说明](docs/makina/r1.3-calibration.md)。
-后续的角色互动、共同回忆与成长规划见 [MY MAKINA 长期策划草案](docs/makina/long-term-design.md)。
+角色互动、共同回忆与成长规划见 [MY MAKINA 长期策划](docs/makina/long-term-design.md)。
 
-**MY MAKINA 第二轮候选**　[开发交接与试玩](docs/makina/r2-round2-handoff.md) · [Owner 验收单](reports/makina/r2-round2-owner-review.md) · [总报告](reports/makina/r2-round2.md) · [命令速查](docs/makina/r2-commands.md)
+**MY MAKINA R2 第三轮候选，待审核**　[总报告](reports/makina/r2-round3.md) · [Owner 审阅单](reports/makina/r2-round3-owner-review.md) · [离线回放](reports/makina/r2-round3-review.md) · [命令速查](docs/makina/r2-commands.md)
 
-**MY MAKINA 第一轮候选**　[开发交接与独立复现](docs/makina/r2-handoff.md) · [Owner Review 验收单](reports/makina/r2-owner-review.md) · [38 组图文](reports/makina/r2-review/README.md) · [测试及性能对照](reports/makina/r2-round1.md)
+候选支持只练自选曲。可信新练习可获得基础成长和回忆，额外目标奖励要求原始推荐送达与达成。请按[共同成长规则](docs/makina/r2-round3-contract.md)、[验收矩阵](reports/makina/r2-round3-matrix.md)与[发布手册](docs/makina/r2-round3-runbook.md)审核。数据库升级到增长域第 11 版后，需要使用核验过的保护回退程序。
+
+**MY MAKINA 第二轮存档**　[开发交接与试玩](docs/makina/r2-round2-handoff.md) · [Owner 验收单](reports/makina/r2-round2-owner-review.md) · [总报告](reports/makina/r2-round2.md)
+
+**MY MAKINA 第一轮存档**　[开发交接与独立复现](docs/makina/r2-handoff.md) · [Owner Review 验收单](reports/makina/r2-owner-review.md) · [38 组图文](reports/makina/r2-review/README.md) · [测试及性能对照](reports/makina/r2-round1.md)
 
 ## 1. 准备
 

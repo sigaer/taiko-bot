@@ -35,26 +35,26 @@
 
 ## 实际执行组
 
-测试主程序是 `626f4762d0c590229f6bc4e6351cf144542a3063`。最终整组重跑使用这个提交。共用测试在相应修复集成后运行，以独立实验库或独立进程分组。不同轮次、定向组、安装包、子测试和性能探针有交集，不相加为一个总数。
+最终两套完整回归和三组共用复查的程序为 `f164c1db1aeccce28e9b932d83be9bc2e977ff4d`。共用测试在相应修复集成后运行，以独立实验库或独立进程分组。不同轮次、定向组、安装包、子测试和性能探针有交集，不相加为一个总数。
 
 | 组别 | 结果 | 可重现的范围 |
 |---|---|---|
-| Makina 隔离套件 | **1,111 通过**，1,190.903 秒 | `tests/makina/run_qa.py` 默认发现全部 `test*.py`，结束后另重放历史报告 |
-| 增长库和 Makina PG 集成 | **322 通过**，948.20 秒 | `test_growth_postgres.py` 加 `tests/da2/test_makina_*.py` 匹配的 40 个文件，共 41 个文件 |
-| 共用成绩、目录、推荐、展示 | 187 通过，2,592 个子测试通过，109.88 秒 | [原组及逐项诊断](r2-round3-shared-tests.md)，包含原先跳过的 9 项 |
-| 原增长验收、迁移、推荐槽和速度名 | 34 通过，40.44 秒 | `tests/da2/test_{growth_postgres,growth_acceptance,makina_r2_migration,makina_r2b_delivery,portfolio_slot}.py` 及 `tests/recommendation_pilot/test_recommendation_speed_name.py` |
-| 调度、目录、发行与同步 | 47 通过，20 个子测试通过，14.38 秒 | `tests/da2/test_{wave2,catalog_integrity,catalog_outage,title_publication,groupmate,control_schedule,control_dispatch}.py` 及 `tests/server/test_publication_sync.py` |
+| Makina 隔离套件 | **1,126 通过**，1,507.309 秒 | `tests/makina/run_qa.py` 默认发现全部 `test*.py`，结束后另重放历史报告 |
+| 增长库和 Makina PG 集成 | **344 通过**，1,482.20 秒 | `test_growth_postgres.py` 加 `tests/da2/test_makina_*.py` 匹配的 41 个文件，共 42 个文件 |
+| 共用成绩、目录、推荐、展示 | 187 通过，2,592 个子测试通过，193.35 秒 | [原组及逐项诊断](r2-round3-shared-tests.md)，包含原先跳过的 9 项 |
+| 原增长验收、迁移、推荐槽和速度名 | 35 通过，72.55 秒 | `tests/da2/test_{growth_postgres,growth_acceptance,makina_r2_migration,makina_r2b_delivery,portfolio_slot}.py` 及 `tests/recommendation_pilot/test_recommendation_speed_name.py` |
+| 调度、目录、发行与同步 | 47 通过，20 个子测试通过，17.54 秒 | `tests/da2/test_{wave2,catalog_integrity,catalog_outage,title_publication,groupmate,control_schedule,control_dispatch}.py` 及 `tests/server/test_publication_sync.py` |
 | 共用回复与图片送达 | 77 通过，14 个子测试通过，4.65 秒 | `tests/lifecycle/test_hiroba_{update_reply,reply_budget}.py`、`tests/test_{qq_image_delivery,fixed_fumen_url}.py`、`tests/performance/test_qq_dispatch.py` |
 | 账号、绑定、Hiroba 来源、历史保存 | 34、21、1 分组通过 | [账号链及主线对照](r2-round3-shared-tests.md#绑定教程账号与上游来源) |
 | 地区曲库、原生绑定、推荐提示、进度和 QQ、维护、Bxx | 31、21、3、51、17、20 分组通过，另有 6 与 67 个子测试 | [共用调用链](r2-round3-shared-tests.md#最终代码的共用调用链) |
 | 同秒写、礼物来源与分享撤回 | 原核价反例在两库均复现并修复。改动后设备宽度与装扮等 49 项、传输及隐私等 74 项、PG 7 项通过。另验分享时撤权和故障恢复 | [操作测试](../../tests/makina/test_r2c_action_snapshot.py)及[交错时点](r2-round3-transport-audit.md#同秒操作核价和撤回)，含两个进程交错核价及成交 |
 | 旧清单重选与周信回执补证 | 隔离 72 通过，66.013 秒。PG 18 通过，76.17 秒 | 同谱重选、满清单、推荐原权利、重复与更正后的实际改动，已纳入整组 |
-| 正式路径预检、打包和切换 | 40 通过，1.94 秒。另有五次切换、十次预期拒绝 | `test_live_publisher.py` 及 `test_makina_r2c_{cold,transition,release_audit,package}.py`，[切换](r2-round3-cold.md) |
-| 已安装程序 | 两种日历分别 98 通过，101.081 和 99.610 秒 | [受限身份的制品验证](r2-round3-packaging.md)检查 242 个加载位置、资源及真实用户旅程 |
+| 正式路径预检、打包和切换 | 40 通过，1.76 秒。另有五次切换、十次预期拒绝 | `test_live_publisher.py` 及 `test_makina_r2c_{cold,transition,release_audit,package}.py`，[切换](r2-round3-cold.md) |
+| 已安装程序 | 两种日历分别 104 通过，92.060 和 92.296 秒 | [受限身份的制品验证](r2-round3-packaging.md)检查 242 个加载位置、资源及完整合成账号旅程 |
 | 双库正式切换与保护回退 | 两条业务对照和独立故障复查均按预期通过 | [升级入口、回退和恢复](r2-round3-database.md)，用原样主线故意触发的异常不计作通过安全回退的证据 |
 | 命令和离线体验 | 402 种命令输入，330 种内部按钮去向。回放 1,263 条回复，1,178 条可点击路径 | [命令逐条导出](r2-round3-commands.tsv)与[离线复验](r2-round3-review.md)。媒体和文字版各用 Chromium 检查三个视口，无浏览器错误或外部请求，最终重建与交付目录逐文件相同 |
 
-两套完整回归的输出分别为 `Ran 1111 tests in 1190.903s / OK` 和 `322 passed in 948.20s`，均零失败、零跳过。隔离检查的外部访问违规为 0。另逐字节核对 5 份 `r0.1.1-*` 报告、`continuous-candidate.json`、`continuous-candidate.md` 和本轮命令表，均与仓库一致。
+两套完整回归的输出分别为 `Ran 1126 tests in 1507.309s / OK` 和 `344 passed in 1482.20s`，均零失败、零跳过。隔离检查的外部访问违规为 0。另逐字节核对 5 份 `r0.1.1-*` 报告、`continuous-candidate.json`、`continuous-candidate.md` 和本轮命令表，均与仓库一致。玩家指南补充 Hiroba 采集条件与基础奖励说明后另跑 `test_r2b_guide.py`、`test_r2c_commands.py`，16 项通过。402 条命令记录重建后的 SHA-256 仍为 `e81d9833cc7efb30f77c7060b0b970eb7cf66560dacc1a94e527dea7cb5ca0f6`。
 
 共用回复组的 7 条警告是可选字符串相似度扩展未安装及 QQ 适配器旧 `dict` 接口。补测出现的相同类型已在共用报告单列。没有把跳过、导入失败、未收集的目录或真实客户端当作通过。其他与本次修改无关的项目和业务没有进行无差别全量运行。
 
