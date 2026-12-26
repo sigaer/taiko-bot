@@ -20,6 +20,8 @@ SELECT count(*) AS over_budget FROM (
 SELECT count(*) AS over_rewards FROM (
   SELECT player FROM growth.reward WHERE run_id=:'run'::uuid AND week=:'week'::bigint
   GROUP BY player HAVING sum(bond)>4
+    OR sum(exp) FILTER (WHERE kind='WeeklyExtra')>35
+    OR sum(sand) FILTER (WHERE kind='WeeklyExtra')>35
     OR sum(exp) FILTER (WHERE kind='GoalReward')>100
     OR sum(sand) FILTER (WHERE kind='GoalReward')>100
     OR sum(exp) FILTER (WHERE kind NOT IN ('WeeklyExtra','GoalReward'))>100

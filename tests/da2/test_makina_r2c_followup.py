@@ -83,3 +83,32 @@ def test_followup_counts_confirmed_return_not_recency_or_exp(db):
     assert review(conn, batch, this_week) == []
     assert review(conn, batch, week + 1) == []
     assert review(conn, batch, week, 'growth_status')[-4:] == [(1, week), (1,), (0,), (0,)]
+
+
+def test_status_checks_weekly_extras_separately_from_base_and_goals(db):
+    from taiko_bot.makina.goal_catalog import TABLES
+    from taiko_bot.makina.release_calendar import ANCHOR
+    conn, batch = db
+    extras = TABLES[0]['extras']
+    assert sum(amount for *_, amount in extras) == 35
+    with conn, conn.cursor() as cur:
+        def reward(key, kind, exp, sand):
+            cur.execute("""INSERT INTO growth.reward
+                        (player,week,kind,entitlement,exp,sand,at,reason,reference,rule_version,normalization_version,run_id)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,'fixture','{}','1','1',%s)""",
+                        (name, ANCHOR, kind, key, exp, sand, ANCHOR, batch))
+
+        for name, more_exp, more_sand in (('limit', 0, 0), ('exp', 1, 0), ('sand', 0, 1)):
+            cur.execute("INSERT INTO growth.player VALUES (%s,%s,'{}','{}',%s)", (name, ANCHOR, batch))
+            cur.execute("""INSERT INTO growth.cycle
+                        (player,week,end_at,grace_end,frozen_publication,rules,starting_crowns,original_cap,run_id)
+                        VALUES (%s,%s,%s,%s,'p','{}','{}',100,%s)""",
+                        (name, ANCHOR, ANCHOR + WEEK, ANCHOR + WEEK + 86400, batch))
+            reward('base', 'PracticeReward', 100, 80)
+            reward('goal', 'GoalReward', 100, 100)
+            for key, _, _, amount in extras:
+                reward(key, 'WeeklyExtra', amount, amount)
+            if more_exp or more_sand:
+                reward('extra', 'WeeklyExtra', more_exp, more_sand)
+    assert review(conn, batch, ANCHOR, 'growth_status')[-1] == (2,)
+    assert review(conn, batch, ANCHOR + WEEK, 'growth_status')[-1] == (0,)
