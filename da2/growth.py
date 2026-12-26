@@ -266,31 +266,45 @@ def evidence_version(player):
         return cur.fetchone()
 
 
+def _release_calculation_slot(conn):
+    # This dedicated session is used exclusively for the priority and worker
+    # keys. Even a cancelled acquisition can own just one of them. Release
+    # synchronously before returning the session, including on a direct socket
+    # where closing the client does not wait for the backend to exit.
+    with transaction(conn, 'portfolio') as cur:
+        cur.execute('SELECT pg_advisory_unlock_all()')
+
+
 @contextmanager
 def calculation_slot(interactive, retry):
-    """Foreground waiters take priority over the next queued precompute.
-
-    Session locks survive COMMIT and are released when the dedicated
-    connection closes or returns to the pool. Keep CPU work and retry
-    sleeps outside transactions.
-    """
+    """Keep priority while waiting for a worker, with no transaction during CPU work."""
     import time
 
     priority = run_id() + '/portfolio-priority'
     worker = run_id() + '/portfolio-worker'
     with dedicated('portfolio') as conn:
-        if interactive:
-            with transaction(conn, 'portfolio') as cur:
-                cur.execute('SELECT pg_advisory_lock_shared(hashtextextended(%s,0))', (priority,))
-                cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (worker,))
-        else:
-            while True:
+        try:
+            if interactive:
                 with transaction(conn, 'portfolio') as cur:
-                    cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (priority,))
-                    cur.execute('SELECT pg_try_advisory_lock(hashtextextended(%s,0))', (worker,))
-                    acquired, = cur.fetchone()
-                    cur.execute('SELECT pg_advisory_unlock(hashtextextended(%s,0))', (priority,))
-                if acquired:
-                    break
-                time.sleep(retry)
-        yield
+                    cur.execute('SELECT pg_advisory_lock_shared(hashtextextended(%s,0))', (priority,))
+                    cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (worker,))
+            else:
+                while True:
+                    with transaction(conn, 'portfolio') as cur:
+                        cur.execute('SELECT pg_advisory_lock(hashtextextended(%s,0))', (priority,))
+                        cur.execute('SELECT pg_try_advisory_lock(hashtextextended(%s,0))', (worker,))
+                        acquired, = cur.fetchone()
+                        cur.execute('SELECT pg_advisory_unlock(hashtextextended(%s,0))', (priority,))
+                    if acquired:
+                        break
+                    time.sleep(retry)
+            yield
+        except BaseException as error:
+            try:
+                _release_calculation_slot(conn)
+            except Exception as cleanup:
+                # DISCARD ALL (or socket teardown) is the final backstop.
+                error.add_note(f"Calculation lock cleanup failed: {type(cleanup).__name__}")
+            raise
+        else:
+            _release_calculation_slot(conn)
