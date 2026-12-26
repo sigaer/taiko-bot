@@ -146,6 +146,11 @@ def install(entry):
 
         async def send_rendered(reply, verify):
             nonlocal attempted
+            # An in-flight grant worker can fail while we drain it after
+            # cancellation. Preserve any refusal the service must record,
+            # but never send a late fallback for the cancelled request.
+            if asyncio.current_task().cancelling():
+                raise asyncio.CancelledError
             if attempted:
                 return
             # A timeout can coincide with revocation. An exception from

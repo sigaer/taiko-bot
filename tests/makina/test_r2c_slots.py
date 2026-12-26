@@ -156,6 +156,39 @@ class RequestSlots(unittest.TestCase):
 
 
 class BotFailure(unittest.TestCase):
+    def test_cancel_during_failed_binding_does_not_trigger_a_late_error_reply(self):
+        from tempfile import TemporaryDirectory
+        from experience import World
+        from test_r2c_transport_audit import InProcessBot, _event, _OfficialBot, _onebot, _registered
+
+        def failed(actor):
+            started.set()
+            self.assertTrue(resume.wait(4))
+            raise error
+
+        async def exercise():
+            call = asyncio.create_task(dispatch(bot, event))
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, 3))
+                call.cancel()
+                await asyncio.sleep(.02)
+            finally:
+                resume.set()
+            result, = await asyncio.gather(call, return_exceptions=True)
+            self.assertEqual(bot.sent, [])
+            self.assertIsInstance(result, asyncio.CancelledError)
+
+        with TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
+            w = World(root, empty=True)
+            with _registered(w) as dispatch, patch.object(w.fx.provider, 'native_binding', failed):
+                for bot, event, error in (
+                        (InProcessBot(), _onebot(w, 'makina'), OSError('synthetic binding error')),
+                        (_OfficialBot(), _event('group'), service.NativeReadError('changed'))):
+                    started, resume = Event(), Event()
+                    asyncio.run(exercise())
+            with w.engine.ledger.transaction() as tx:
+                self.assertEqual(tx.execute('SELECT count(*) FROM makina_refused').fetchone()[0], 1)
+
     def test_rule_read_failure_before_admission_only_sends_a_public_text_reply(self):
         from tempfile import TemporaryDirectory
         from experience import World

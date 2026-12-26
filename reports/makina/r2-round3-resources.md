@@ -15,6 +15,7 @@
 | 入场与排队 | [按登录预算排队](../../taiko_bot/makina/request_slots.py)（`7538761`）按 `BUDGET['bot']` 的 16 个连接留出一组 4 个给其他指令。每个正式 Bot 事件循环同时运行至多 3 个真希奈请求，含等候总量 16 个，排队上限为投递租期的一半，即 10 秒。同身份先排队，等候时不持成绩锁、不占发送意图。入场前构造引擎仍有一次独立规则读取。帮助、SQLite 和非 Bot 进程不使用这个队列。 |
 | 反复点击和重复投递 | [重复投递处理](../../taiko_bot/makina/service.py)（`8204166`）仅在同一提交者的同一平台消息尚在处理时合并请求，避免其在队列里超时后多发“繁忙”。退出后仍由持久化回执与发送意图裁决。两人各在两份新成绩到达后连点 6 次，4 个中间游玩都恰好计入一次。取消三次发送和一次排队后重试原键均成功，再次投递均静默。 |
 | 同一请求连续取消两次 | 原处理器可能在授权线程尚未返回时先关闭资源栈。`d230518` 对真实线程任务持续等待到完成。单测及正式池探针在第二次身份复核中暂停并两次取消，旧版提前结束，新版仍持有该连接。恢复后线程收尾、共享锁释放、没有回执，原消息可以重试。 |
+| 取消后授权线程才抛错 | 原先 OneBot 可能对已取消请求发送一次故障文字。注册入口在最终发送前保留取消信号。OneBot 与 QQ 群的模拟入口分别复测了绑定读取失败、授权变化，均未发送。后者仍持久记录该消息被拒，防止它改在另一个账号执行。 |
 | 发送前或送出后等 16.2 秒 | 旧入口两次均遇到连接已关闭，分别丢失送出机会和暂时只能在进程内保留回执。[按需打开成绩读事务](../../taiko_bot/makina/native.py)（`94f52b3`）复用 `stream_reads` 与 `read_command`。同一成绩来源的共享会话锁持续覆盖请求，读取授权、消费历史、发送复核、回执复核各在需要时打开读事务。异常退出保留原错误，避免重用已断开的连接做成功退出检查。 |
 | 三个慢请求占满名额 | 真实等待 16.2 秒前后 PID 不变，三个来源均仅持各自的共享锁，事务为空。两次预期回执都成功，第三人中途撤权后没有送出或回执。同一消息重投静默，另一人的新请求有界超时，释放后可重试。另将实验库曲库分区临时隔离、将当前成绩临时标为缺失，发送前均读到新状态并拒发。 |
 | 一个连接掉线 | 在两人等待时只终止其中一条实验库后端连接。故障请求未送出，另一人的锁和回执均保留。原键恢复后只送达一次。池归还沿用 `DISCARD ALL` 或丢弃坏连接，监测端未发现残留会话锁。 |
@@ -131,6 +132,6 @@ python -IB tests/da2/makina_r2c_resources.py --images-only
 python -IB tests/da2/makina_r2c_resources.py --extreme-only
 ```
 
-- 定向验证 `tests/makina/run_qa.py` 下的 `test_native`、`test_qq_route`、`test_r2_delivery`、`test_r2b_delivery`、`test_r2c_delivery`、`test_r2c_interruption`、`test_r2c_native_projection`、`test_r2c_redelivery`、`test_r2c_transport_audit`、`test_r2c_slots` 和 `test_r2c_render_slots` 共 113 例通过，外部访问违规为零。独立 PG16 下 `test_makina_r2c_practice`、`test_makina_r2b_delivery`、`test_makina_r2c_delivery`、`test_makina_r2c_recovery` 共 19 例通过。
+- 定向验证 `tests/makina/run_qa.py` 下的 `test_native`、`test_qq_route`、`test_r2_delivery`、`test_r2b_delivery`、`test_r2c_delivery`、`test_r2c_interruption`、`test_r2c_native_projection`、`test_r2c_redelivery`、`test_r2c_transport_audit`、`test_r2c_slots` 和 `test_r2c_render_slots` 共 114 例通过，外部访问违规为零。独立 PG16 下 `test_makina_r2c_practice`、`test_makina_r2b_delivery`、`test_makina_r2c_delivery`、`test_makina_r2c_recovery` 共 19 例通过。
 - 复用共用绘图执行器时，另运行 `python -m pytest -p no:cacheprovider -q tests/performance/test_render_executor.py tests/performance/test_progress_scheduling.py`。固定主线和候选各原有 4 失败、5 通过。旧进度夹具只有空的合并曲库，没有对应国行原始曲库，实际入口在到达第二个工作线程前已正确拒绝。`c20abd8` 给[调度测试](../../tests/performance/test_progress_scheduling.py)补齐合成六星谱面及来源，保留原断言，新增缺失原始文件和空合并曲库的拒绝测试。更新后的测试在同一主线和候选上分别为 11/11，共用进度逻辑保持不变。
 - 运行中留意 `makina.request_queue`、`render.queue`、连接池借出、空闲事务时长和发送意图到期积压。区分正常保留的空闲连接和挂着事务、会话锁的异常空闲连接。数据库重启后先确认服务健康。发生投递结果未知时，查清回执和原消息意图，避免直接重发或重记资产。参见[运行手册](../../docs/makina/r2-round3-runbook.md)。
