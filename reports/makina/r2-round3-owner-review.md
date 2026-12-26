@@ -18,7 +18,7 @@
 | 只有周末玩还有变化吗 | [低频](r2-round3-review.html#slow/1) · [用满名额](r2-round3-review.html#shop/2) | 空白周不算失败。第 13 张全连能看见回忆，周基础不会超过 12 张。 |
 | 准备花星砂时知道会发生什么吗 | [试穿与收藏目标](r2-round3-review.html#shop/14) · [核价](r2-round3-review.html#shop/18) · [装备与卸下](r2-round3-review.html#shop/20) | 试看、收藏和取消不扣款。确认购买一次，装备有变化，卸下后商品仍归玩家。 |
 | 长期账号还有值得看的内容吗 | [满级](r2-round3-review.html#max/1) · [档案商店](r2-round3-review.html#max/7) · [一年后](r2-round3-review.html#year/2) | 成长礼物、称呼、章节和周年信各有依据。旧季仍可兑换。 |
-| 分享边界是否清楚 | [周年预览和取消](r2-round3-review.html#year/3) · [确认季度卡](r2-round3-review.html#year/9) · [匿名回忆](r2-round3-review.html#year/13) | 昵称、游戏账号、自定义称呼不进分享图。选定的曲目与成绩本身仍可能被熟人认出。 |
+| 分享边界是否清楚 | [周年预览和取消](r2-round3-review.html#year/3) · [预览并确认季度卡](r2-round3-review.html#year/9) · [匿名回忆](r2-round3-review.html#year/13) | 昵称、游戏账号、自定义称呼不进分享图。选定的曲目与成绩本身仍可能被熟人认出。 |
 
 ## 需要 Owner 决定的事项
 

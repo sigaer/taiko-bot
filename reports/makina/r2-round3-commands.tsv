@@ -197,8 +197,8 @@
 按钮	makina 商品 2	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
 按钮	makina 商品 23	商品	quote	称号详情	确认兑换 → makina 兑换 23｜查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
 按钮	makina 商品 3	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
-按钮	makina 商品 300	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 300｜查看主题 → makina 主题 1｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
-按钮	makina 商品 340	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 340｜查看主题 → makina 主题 5｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 300	商品	quote	查看收藏	设为收藏目标 → makina 收藏目标 300｜查看主题 → makina 主题 1｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 340	商品	quote	查看收藏	设为收藏目标 → makina 收藏目标 340｜查看主题 → makina 主题 5｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
 按钮	makina 商品 4	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
 按钮	makina 商品 5	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
 按钮	makina 商品 6	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
@@ -293,9 +293,9 @@
 按钮	makina 分享 回忆 6	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 个人回忆
 按钮	makina 加入清单 目标 4	清单	r2.list_add	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
 按钮	makina 商品 28	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
-按钮	makina 商品 310	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 310｜查看主题 → makina 主题 2｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
-按钮	makina 商品 320	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 320｜查看主题 → makina 主题 3｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
-按钮	makina 商品 330	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 330｜查看主题 → makina 主题 4｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 310	商品	quote	查看收藏	设为收藏目标 → makina 收藏目标 310｜查看主题 → makina 主题 2｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 320	商品	quote	查看收藏	设为收藏目标 → makina 收藏目标 320｜查看主题 → makina 主题 3｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 330	商品	quote	查看收藏	设为收藏目标 → makina 收藏目标 330｜查看主题 → makina 主题 4｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
 按钮	makina 商品 8	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
 按钮	makina 商品 9	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
 按钮	makina 回忆详情 27	回忆详情	view	相识 30 天	纪念册 → makina 回忆｜返回主页 → makina

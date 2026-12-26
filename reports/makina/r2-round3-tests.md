@@ -47,9 +47,10 @@
 | 共用回复与图片送达 | 77 通过，14 个子测试通过，4.65 秒 | `tests/lifecycle/test_hiroba_{update_reply,reply_budget}.py`、`tests/test_{qq_image_delivery,fixed_fumen_url}.py`、`tests/performance/test_qq_dispatch.py` |
 | 账号、绑定、Hiroba 来源、历史保存 | 34、21、1 分组通过 | [账号链及主线对照](r2-round3-shared-tests.md#绑定教程账号与上游来源) |
 | 地区曲库、原生绑定、推荐提示、进度和 QQ、维护、Bxx | 31、21、3、51、17、20 分组通过，另有 6 与 67 个子测试 | [共用调用链](r2-round3-shared-tests.md#最终代码的共用调用链) |
+| 同秒写、礼物来源与分享撤回 | 原核价反例在两库均复现并修复。改动后设备宽度与装扮等 49 项、传输及隐私等 74 项、PG 7 项通过。另验分享时撤权和故障恢复 | [操作测试](../../tests/makina/test_r2c_action_snapshot.py)及[交错时点](r2-round3-transport-audit.md#同秒操作核价和撤回)，含两个进程交错核价及成交 |
 | 旧清单重选与周信回执补证 | 隔离 72 通过，66.013 秒。PG 18 通过，76.17 秒 | 同谱重选、满清单、推荐原权利、重复与更正后的实际改动，已纳入整组 |
-| 正式路径预检、打包和切换 | 40 通过，2.86 秒。另有五次切换、十次预期拒绝 | `test_live_publisher.py` 及 `test_makina_r2c_{cold,transition,release_audit,package}.py`，[切换](r2-round3-cold.md) |
-| 已安装程序 | 两种日历分别 86 通过，95.58 和 95.76 秒 | [受限身份的制品验证](r2-round3-packaging.md)检查 242 个加载位置、资源及真实用户旅程 |
+| 正式路径预检、打包和切换 | 40 通过，1.94 秒。另有五次切换、十次预期拒绝 | `test_live_publisher.py` 及 `test_makina_r2c_{cold,transition,release_audit,package}.py`，[切换](r2-round3-cold.md) |
+| 已安装程序 | 两种日历分别 98 通过，101.081 和 99.610 秒 | [受限身份的制品验证](r2-round3-packaging.md)检查 242 个加载位置、资源及真实用户旅程 |
 | 双库正式切换与保护回退 | 两条业务对照和独立故障复查均按预期通过 | [升级入口、回退和恢复](r2-round3-database.md)，用原样主线故意触发的异常不计作通过安全回退的证据 |
 | 命令和离线体验 | 402 种命令输入，330 种内部按钮去向。回放 1,263 条回复，1,178 条可点击路径 | [命令逐条导出](r2-round3-commands.tsv)与[离线复验](r2-round3-review.md)。媒体和文字版各用 Chromium 检查三个视口，无浏览器错误或外部请求，最终重建与交付目录逐文件相同 |
 
