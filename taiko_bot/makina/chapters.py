@@ -9,7 +9,7 @@ import json
 import re
 
 from taiko_bot.portfolio.acceptance import digest
-from . import companion_projection, habits, voice
+from . import chapter_windows, companion_projection, habits, voice
 from .continuous_history import news
 from .chapter_evidence import FIRST_DELIVERY, compare, first_sheet, in_period, month_of, summarize, unpack
 from .display_catalog import load_catalog
@@ -105,13 +105,13 @@ def origin(conn, player, now):
 
 # --- settlement -------------------------------------------------------------------------------------------------
 
-def _season(conn, grant, number, now, kept=()):
-    return dict(v=1, **summarize(conn, grant, *season_bounds(number), now, kept=kept))
+def _season(conn, grant, number, now, kept=(), *, rows=None):
+    return dict(v=1, **summarize(conn, grant, *season_bounds(number), now, kept=kept, rows=rows))
 
 
-def _year(conn, grant, start, number, now, kept=()):
+def _year(conn, grant, start, number, now, kept=(), *, rows=None):
     facts = summarize(conn, grant, *year_bounds(start.at, number), now, moments=4, breakthroughs=3, gap_days=56,
-                      introduction=number == 1, kept=kept)
+                      introduction=number == 1, kept=kept, rows=rows)
     return dict(v=1, **facts, origin=dict(at=start.at, kind=start.kind, missing=start.missing))
 
 
@@ -154,18 +154,21 @@ def settle(conn, grant, now, state):
         years = []
     # A sync also repeats plays of open goals that are already known. Only new facts reopen a finished period.
     touched = set(news(conn, player, now, before=max(end for _, _, _, end in periods)))
-    for kind, number, first, end in periods:
+    pending = []
+    for period in periods:
+        kind, _, first, end = period
+        if (kind, first) not in stored or (kind == 'year' and changed) or any(
+                low is not None and high is not None and first <= low and high < end for low, high in touched):
+            pending.append(period)
+    for (kind, number, first, end), rows in chapter_windows.together(conn, player, pending):
         kept = []
         if (kind, first) in stored:
-            if not (kind == 'year' and changed) and not any(
-                    low is not None and high is not None and first <= low and high < end for low, high in touched):
-                continue
             if old := _stored(conn, player, kind, first):
                 kept.append(old[0])
         elif kind == 'year':
             kept.extend(body for a, b, body in moved if a < end and first < b)
-        payload = (_season(conn, grant, number, now, kept) if kind == 'season'
-                   else _year(conn, grant, start, number, now, kept))
+        payload = (_season(conn, grant, number, now, kept, rows=rows) if kind == 'season'
+                   else _year(conn, grant, start, number, now, kept, rows=rows))
         if kind == 'year' and number <= len(years):
             conn.execute("UPDATE makina_review SET start_at=?,end_at=?,basis=?,payload=?,updated_at=?,revision=revision+1 "
                          "WHERE player=? AND kind='year' AND start_at=?",

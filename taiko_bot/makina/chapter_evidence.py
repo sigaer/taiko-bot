@@ -4,9 +4,9 @@ from dataclasses import asdict, fields
 from datetime import datetime
 import json
 
-from . import evidence, goal_rewards, practice_changes
+from . import chapter_windows, evidence, goal_rewards, practice_changes
 from .display_projection import DIRECTIONS
-from .reward_weeks import SHANGHAI, week_start
+from .reward_weeks import SHANGHAI
 from .shared_experience import Experience, _experience, _groups
 from .shared_experience_evidence import crown_change, long_days, verify
 from .shared_experience_query import _FACTS, _initial_passes
@@ -17,20 +17,6 @@ DAY = 86400
 CANDIDATES = 12
 _FIELDS = tuple(field.name for field in fields(Experience))
 _CROWN_WEIGHT = dict(clear=3, full_combo=6, dondaful_combo=7)
-
-_SELECT = """SELECT e.id,e.chart,e.kind,e.target_id,e.publication,e.occurred_at,e.interval_start,e.interval_end,
-    e.reward_week,e.spec,t.started_at,
-    CASE WHEN e.kind IN ('goal','gold','growth-pb','growth-crown') OR e.occurred_at IS NULL THEN e.detail END AS detail
-    FROM practice_event e LEFT JOIN practice_target t ON t.id=e.target_id AND t.player=e.player
-    WHERE e.player=? AND """ + practice_revision.current() + " AND "
-
-
-def _window(conn, player, start, end):
-    """Two index ranges: facts owned by a week of the window, and facts only known by an interval."""
-    return conn.execute(_SELECT + 'e.reward_week>=? AND e.reward_week<? UNION ALL ' + _SELECT +
-                        'e.reward_week IS NULL AND e.observed_at>=? AND e.interval_start<?',
-                        (player, week_start(start) if start else 0, end, player, start, end))
-
 
 def play_key(chart, occurred_at, detail):
     """One play, however often it was recorded.
@@ -184,7 +170,8 @@ def _archived(kept, start, end):
     return items.values()
 
 
-def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_days=28, introduction=False, kept=()):
+def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_days=28,
+              introduction=False, kept=(), rows=None):
     """Every number is a count of this player's rows inside [start, end). Straddling facts are left out."""
     player = grant.player_id
     weeks, months = defaultdict(lambda: [0, set()]), Counter()
@@ -199,9 +186,11 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
     saved = _archived(kept, start, end)
     needed = {key: item.chart for item in saved for key in item.event_ids}
     valid = set()
-    for row in sorted(_window(conn, player, start, end), key=lambda row: row[0]):
+    if rows is None:
+        rows = chapter_windows.read(conn, player, start, end)
+    for row in rows:
         try:
-            number, chart, kind, target, publication, at, lower, upper, week, raw, started, proof = row
+            number, chart, kind, target, publication, at, lower, upper, week, raw, started, proof, _ = row
             group = chart, publication
             if needed and needed.get(number) == chart:
                 prior = json.loads(proof) if proof and kind in ('goal', 'gold') else {}
