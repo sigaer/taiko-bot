@@ -27,10 +27,10 @@ FEEDBACK = {
     ReasonCode.TARGET_ALREADY_RECORDED: '这项目标已经在成长记录中记下，看看其他练习吧。',
     ReasonCode.CHART_UNAVAILABLE: '这首歌曲目前无法继续作为本周目标。',
     ReasonCode.COUNTER_UNKNOWN: '暂时无法确认这次游玩记录，更新成绩后再来看看。',
-    ReasonCode.SCORE_UNAVAILABLE: '暂时还没能读到你的成绩，更新成绩后再来找我吧。',
+    ReasonCode.SCORE_UNAVAILABLE: '暂时还没能读到你的成绩。已经同步过的话请稍后重试，第一次更新可以先看「makina 帮助」。',
     ReasonCode.ACCOUNT_CHANGED: '账号或成绩刚刚发生变化，请重新查看进度。',
-    ReasonCode.UNBOUND: '还没找到你的太鼓账号。先完成绑定，再来和我一起练习吧。',
-    ReasonCode.SINGLE_ACCOUNT_REQUIRED: '请先选择一个已绑定的太鼓账号，再来查看练习。',
+    ReasonCode.UNBOUND: '还没找到你的太鼓账号。请私聊机器人，用「绑定」加鼓众广场 ID 或 12 位 Hiroba 太鼓番完成绑定。',
+    ReasonCode.SINGLE_ACCOUNT_REQUIRED: '请先选择一个已绑定的广场或 Hiroba 账号。按绑定顺序单独发「u1」「u2」等切换，再发「makina」。',
     ReasonCode.AUTHORIZATION_CHANGED: '暂时没能确认你的当前账号，请重新查看绑定后再试。',
     ReasonCode.RECOMMENDATION_UNAVAILABLE: '这项练习暂时无法继续，先看看其他练习吧。',
     ReasonCode.GOAL_PENDING: '这项练习还在进行中，更新成绩后再来看看吧。',
@@ -80,7 +80,7 @@ HELP = f'''真希奈 · 一起练习
 
 想挑战额外目标时，发送「推荐歌曲」，送达后直接游玩，不用另外接受。
 「makina 任务」看当前推荐　「makina 适用目标」挑下一首
-加入清单只记选曲。原推荐目标标有奖励，达成后才能领。普通达成后再拿金合格，只补差额。
+加入清单只记选曲。原推荐目标标有奖励，达成后自动结算。普通达成后再拿金合格，只补差额。
 「推荐歌曲 换一批」结算并更新选曲。偏好在换批时生效，原目标和进度保留。
 「makina 偏好」练习方向　「makina 强度」练习强度
 

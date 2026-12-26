@@ -497,6 +497,11 @@ def _unavailable(title, lead, body, controls):
     return pages.Notice(title, lead, body, controls)
 
 
+def _can_share_season(view):
+    """A keepsake is available for a finished numbered chapter with a practice record."""
+    return bool(0 < view['number'] < view['current'] and view['payload'] and view['payload']['records'])
+
+
 def _project_season(view, catalog):
     number, current = view['number'], view['current']
     first, end = season_bounds(number)
@@ -536,7 +541,7 @@ def _project_season(view, catalog):
             f'{label}（{seen} 周）' if seen else label for label, seen, _ in payload['directions'][:3]) + '。')
     facts.append(_gap_text(payload['gap']))
     controls = []
-    if payload['records'] and not running and number:
+    if _can_share_season(view):
         controls.append(('分享纪念卡', f'makina 分享 季度 {number}'))
     if has_essay:
         controls.append(('读随笔', _season_command(number) + ' 随笔'))
@@ -721,7 +726,7 @@ def share_card(conn, grant, kind, number, now):
     if kind == '季度':
         current = season_at(now)
         view = _season_view(conn, grant, current - 1 if number is None and current else number, now, links=False)
-        if not view['payload'] or not view['payload']['records']:
+        if not _can_share_season(view):
             return None
         view = _speak_season(None, dict(view, payload=dict(view['payload'], gap=None), revision=1))
     elif kind == '周年':

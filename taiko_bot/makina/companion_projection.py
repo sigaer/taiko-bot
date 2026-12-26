@@ -202,7 +202,7 @@ def _primary(info, page, goals, update):
         if topic != '热身':
             return WARMUP, '也可以说「makina 聊聊 休息」或「makina 聊聊 回忆」'
     if not update:
-        return RECOMMEND, '现在绑定的成绩来源还看不到练习进度。可以先看看推荐。'
+        return ('查看帮助', 'makina 帮助'), '当前来源无法核实新练习。请切到已绑定的广场或 Hiroba 账号。'
     if not info['has_scores']:
         if own:
             return ('更新成绩', update), '先更新成绩记下起点。以后练喜欢的歌也能成长，想找目标可以发「推荐歌曲」。'
@@ -217,13 +217,13 @@ def _primary(info, page, goals, update):
     if info.get('reason') == 'rest':
         return (SELF_PRACTICE if own else RECOMMEND), '这几首可以先歇一歇。想继续时，「makina 适用目标」里还找得到。'
     if far and page == 'suggestions':
-        return (SELF_PRACTICE if own else RECOMMEND), '加入清单会保留原来的目标。想换一批可以发「推荐歌曲」。'
+        return (SELF_PRACTICE if own else RECOMMEND), '加入清单会保留原来的目标。想换歌可以发「推荐歌曲 换一批」。'
     if topic == '热身' and not goals:
         return (SELF_PRACTICE if own else RECOMMEND), '暂时没有适合热身的目标。挑首自己熟悉的歌就好。'
     if far and not goals:
         if own:
             return SELF_PRACTICE, '先练喜欢的歌就好。长期挑战放在「makina 适用目标」里，想练时再看。'
-        return SUGGESTIONS, '这些目标还远，先挑首喜欢的歌也好。想换个目标可以发「推荐歌曲」。'
+        return SUGGESTIONS, '这些目标还远，先挑首喜欢的歌也好。想换个目标可以发「推荐歌曲 换一批」。'
     if not goals:
         if own:
             if info.get('practised'):
@@ -232,10 +232,10 @@ def _primary(info, page, goals, update):
                 return ('自主练习后更新', update), '练喜欢的歌也能成长。打完更新成绩，再发「makina 结算」。想挑个目标就发「推荐歌曲」。'
             return SELF_PRACTICE, f'练喜欢的歌也能成长。玩完发「{update}」，想多一个目标再看推荐。'
         if info.get('reason') == 'basic':
-            return RECOMMEND, f'先打一首推荐里的歌，再发「{update}」更新成绩，就能看到合适的目标。'
+            return RECOMMEND, f'这批有基础练习。练完发「{update}」更新成绩，想换歌可以发「推荐歌曲 换一批」。'
         if info.get('reason') == 'new':
-            return RECOMMEND, f'先挑一首去打，打完发「{update}」更新，合适的目标就会出现。'
-        return RECOMMEND, f'暂时没有合适的目标。换一批推荐，或发「{update}」更新成绩再看看。'
+            return RECOMMEND, f'先挑一首去打，打完发「{update}」更新成绩，想找目标再看看推荐。'
+        return RECOMMEND, f'暂时没有合适的目标。发「推荐歌曲 换一批」，或发「{update}」更新成绩再看看。'
     if page == 'suggestions' or topic == '热身':
         return ('游玩后更新成绩', update), f'游玩后先发「{update}」，再发「makina 结算」。'
     if own:

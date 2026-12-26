@@ -134,7 +134,7 @@ def _list(screen, info):
     if info.pending:
         links.append(('继续整理', 'makina 整理回忆'))
     if not info.rows and info.filter == '全部':
-        links.append(('推荐歌曲', '推荐歌曲'))
+        links.extend((('自主练习', 'makina 自主练习'), ('查看推荐', '推荐歌曲')))
     links += [ALBUM, EXPERIENCES, collection.HOME]
     title = '个人回忆' + ('' if info.filter == '全部' else ' · ' + info.filter)
     subtitle = f"共 {counts[info.filter]} 张 · 第 {info.page}/{info.pages} 页"
