@@ -64,7 +64,7 @@ def practice_groups(screen):
     groups = {}
     for row in screen.practices:
         groups.setdefault(row.group or row.number, []).append(row)
-    return [sorted(rows, key=lambda row: not rewarded(row)) for rows in groups.values()]
+    return [sorted(rows, key=lambda row: (bool(row.reference_note), not rewarded(row))) for rows in groups.values()]
 
 
 def rewarded(row):
@@ -85,6 +85,7 @@ def _chart_cards(screen):
             lines.append(practice_meta(row))
             lines.append(('普通目标 · ' if rewarded(row) else '') + row.goal)
             lines += filter(None, (rewarded(row) and row.gold, row.measurement, rewarded(row) and row.reward))
+        lines.extend(dict.fromkeys(row.reference_note for row in goals if row.reference_note))
         if head.group_size > len(goals):
             lines.append(f'另有 {head.group_size-len(goals)} 个更早的目标')
         done = sum(row.progress_label in (REACHED, GOLDEN) for row in goals)

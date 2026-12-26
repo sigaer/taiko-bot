@@ -63,11 +63,16 @@ class PracticePages(unittest.TestCase):
             progress = read(grant, world.path, batch, ids, world.now)
             self.assertEqual(set(progress), set(ids))
             self.assertEqual(progress[ids[0]], dict(state='unknown', current=820000, met=False, score=820000,
-                                                    reward='open', gold=False))
+                                                    reward='open', gold=False, display_only=True))
         current = self.reply('makina 任务')
         self.assertIn('900,000', current.text)
         self.assertIn('820,000', current.text)
-        self.assertIn('继续练习', current.text)
+        self.assertIn('仅供参考', current.text)
+        self.assertIn('不结算目标奖励', current.text)
+        self.assertNotIn('继续练习', current.text)
+        self.assertNotIn('仍可计入基础成长', current.text)  # pre-rollout fixture
+        self.assertNotIn('达成 +', current.text)
+        self.assertNotIn('金合格', current.text)
         self.assertNotIn('暂时无法确认', current.text)
         self.assertFalse(any('详情' in cmd for _, cmd in current.controls))
 

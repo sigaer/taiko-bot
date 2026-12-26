@@ -10,16 +10,16 @@ from taiko_bot.runtime.request_timing import phase, trace_sqlite
 
 from . import candidates, receipt_goals, sheet_evidence
 from .continuous_targets import key
-from .practice_progress import advance_rows, projection
+from .practice_progress import advance_rows, can_follow, exposures, projection, read_baseline
 from .reward_weeks import week_start
 from .weekly_budget import week_value
 
 
 def _targets(conn, grant, receipt, ids, context, now):
     start = int(datetime.fromisoformat(receipt['at']).timestamp())
-    if start > now:
+    if start > now or conn is None:
         return []
-    result = []
+    by_key = {}
     for spec in context['pool']:
         action = spec.get('action') or {}
         if (not receipt_goals.is_sheet_goal(spec)
@@ -27,19 +27,26 @@ def _targets(conn, grant, receipt, ids, context, now):
                 or action.get('batchId') != receipt['batch']):
             continue
         baseline = context['observations'][spec['chart']]
-        result.append(dict(spec=spec, goal_key=key(spec), started_at=start, baseline=baseline,
-                           observation=baseline, facts=set(), status='offered', sheet_action=action))
-    if not result or conn is None:
-        return result
-    by_key = {row['goal_key']: row for row in result}
-    marks = ','.join('?' for _ in by_key)
-    for found in conn.execute(f'SELECT * FROM practice_target WHERE player=? AND goal_key IN ({marks})',
-                              (grant.player_id, *by_key)):
-        row = by_key[found['goal_key']]
+        by_key[key(spec), action['actionId']] = dict(
+            spec=spec, started_at=start, baseline=baseline, observation=baseline,
+            facts=set(), status='offered', sheet_action=action)
+    if not by_key:
+        return []
+    result = []
+    for found in exposures(conn, grant.player_id, receipt['id']):
+        row = by_key.get((found['goal_key'], found['exposed']))
+        if not row:
+            continue
+        original = json.loads(found['spec'])
+        baseline = read_baseline(found['baseline'])
+        if not can_follow(found, original, baseline, grant, now):
+            continue
         # Continuous goals retain their original baselines in the ledger.
         # This sheet owns its delivery baseline and must prove new attendance.
+        row['original'] = original
         if found['status'] in ('invalid', 'abandoned', 'replaced'):
             row['status'] = found['status']
+        result.append(row)
     sheet_evidence.attach(conn, grant, result, now)
     slots = dict(conn.execute('SELECT chart,slot FROM weekly_reward_opportunity WHERE player=? AND week=?',
                               (grant.player_id, week_start(now))))
@@ -86,8 +93,11 @@ def read(grant, growth_path, batch_id, ids, now):
     with phase('makina.held_score_projection'):
         advance_rows(grant, rows, now)
     with phase('makina.held_action_validity'):
-        statuses = candidates.action_statuses(grant, [row['spec']['action'] for row in rows]) if rows else {}
-    validity = [candidates.invalid_reason(r['spec'], grant, statuses) for r in rows]
+        actions = [row['spec']['action'] for row in rows]
+        actions.extend(row['original']['action'] for row in rows if row['original']['action'] != row['spec']['action'])
+        statuses = candidates.action_statuses(grant, actions) if actions else {}
+    validity = [candidates.invalid_reason(r['spec'], grant, statuses)
+                or candidates.invalid_reason(r['original'], grant, statuses) for r in rows]
     result = {row['sheet_action']['actionId']: projection(row, full=full, publication=grant.publication_id,
                                                          validity=reason, grant=grant)
               for row, reason in zip(rows, validity)}

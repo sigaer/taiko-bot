@@ -2,7 +2,8 @@
 import json
 
 from . import candidates, receipt_goals
-from .practice_progress import attach_facts, projection
+from .practice_progress import RECEIPT_FIELDS, attach_facts, can_follow, exposures, projection
+from .shared_experience_query import RECEIPT_JOIN
 
 PAGE_SIZE = 3
 LISTS = ('任务', '委托', '历史练习')
@@ -25,9 +26,7 @@ def _current(conn, player, grant, week, page, full):
     if not ids:
         return [], 0
     by_action = {}
-    for row in conn.execute('SELECT t.*,e.action AS exposed FROM practice_target_exposure e '
-                            'JOIN practice_target t ON t.id=e.target WHERE e.delivery=? AND t.player=? ORDER BY t.id',
-                            (delivery, player)):
+    for row in exposures(conn, player, delivery):
         by_action.setdefault(row['exposed'], []).append(dict(row, spec=json.loads(row['spec'])))
     missing_ids = {action for action in ids if not any(receipt_goals.is_sheet_goal(t['spec'])
                    for t in by_action.get(action, ()))}
@@ -50,7 +49,7 @@ def _current(conn, player, grant, week, page, full):
     return shown, len(charts)
 
 
-def read(conn, player, week, name, page, full, publication, grant):
+def read(conn, player, week, name, page, full, publication, grant, *, now):
     if name not in (*LISTS, None):
         return [], 0
     args = dict(player=player, offset=(page-1)*PAGE_SIZE, size=PAGE_SIZE)
@@ -76,8 +75,8 @@ def read(conn, player, week, name, page, full, publication, grant):
                  'FROM selected GROUP BY chart ORDER BY seq,chart LIMIT :size OFFSET :offset), '
                  'ranked AS (SELECT s.*,ROW_NUMBER() OVER(PARTITION BY s.chart ORDER BY s.position,s.id) AS rank,'
                  'COUNT(*) OVER(PARTITION BY s.chart) AS goals FROM selected s JOIN grouped g ON g.chart=s.chart) '
-                 'SELECT t.*,g.total,s.goals FROM grouped g JOIN ranked s ON s.chart=g.chart AND s.rank<=3 '
-                 'JOIN practice_target t ON t.id=s.id ORDER BY g.seq,g.chart,s.position,t.id')
+                 f'SELECT t.*,g.total,s.goals,{RECEIPT_FIELDS} FROM grouped g JOIN ranked s ON s.chart=g.chart AND s.rank<=3 '
+                 'JOIN practice_target t ON t.id=s.id ' + RECEIPT_JOIN + 'ORDER BY g.seq,g.chart,s.position,t.id')
     if targets is None:
         targets = [dict(row, spec=json.loads(row['spec'])) for row in conn.execute(query, args)]
         total = targets[0].get('total', len(targets)) if targets else 0
@@ -88,6 +87,8 @@ def read(conn, player, week, name, page, full, publication, grant):
         statuses = candidates.action_statuses(grant, [row['spec'].get('action') for row in actual])
     for row in actual:
         validity = candidates.invalid_reason(row['spec'], grant, statuses) if statuses is not None else None
+        if name is not None and not can_follow(row, row['spec'], row['baseline'], grant, now):
+            row['display_only'] = True
         row.update(accepted_at=row['started_at'], base_points=0, reward_opportunity=True,
                    progress=projection(row, full=full, publication=publication, validity=validity, grant=grant))
         if isinstance(row['observation'], dict):

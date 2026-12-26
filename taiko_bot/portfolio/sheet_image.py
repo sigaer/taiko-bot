@@ -372,7 +372,11 @@ def _panel(image, draw, assets, section, rows, y, heading, *, settlement=False):
         rest = len(cards) - len(done)
         notes.append(f'已达成 {len(done)}' + (f' · 尚未达成 {rest}' if rest else ''))
     elif any(card.progress for card in cards):  # a held sheet: how much of this module is done
-        notes.append(f'已达成 {len(done)}/{len(cards)}')
+        active = sum(not card.reference for card in cards)
+        if active:
+            notes.append(f'已达成 {len(done)}/{active}')
+        if active < len(cards):
+            notes.append(f'参考 {len(cards) - active} 首')
     if more:
         notes.append(f'另有 {more} 首记录' if settlement else f'另有 {more} 首达成')
     note = ' · '.join(notes) or MODULE_NOTES[module]
@@ -445,6 +449,8 @@ def render_image(sheet, *, assets=None):
         reached = any(getattr(card, 'done', False) for section in sheet.sections for card in section.cards)
         hint = ('结算已完成，接下来是新的推荐' if getattr(sheet, 'settlement', False)
                 else '发送「推荐歌曲 换一批」结算已达成目标并换歌' if reached else '换歌请发送「推荐歌曲 换一批」')
+        if any(card.reference for section in sheet.sections for card in section.cards):
+            hint = '参考项不计目标奖励 · 换歌请发送「推荐歌曲 换一批」'
         font = _font(28, True)
         half, cy = round(_width(hint, font) / 2) + 40, y + (height - y) // 2 - 6
         _round(image, (WIDTH // 2 - half, cy - 34, WIDTH // 2 + half, cy + 34), 34, TEXT_MAIN)

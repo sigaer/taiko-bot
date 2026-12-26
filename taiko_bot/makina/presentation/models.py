@@ -30,6 +30,7 @@ class PracticeDisplay:
     measurement: str = ''
     gold: str = ''
     reward: str = ''
+    reference_note: str = ''
 
 
 @dataclass(frozen=True, slots=True)

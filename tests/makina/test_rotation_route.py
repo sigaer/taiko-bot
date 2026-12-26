@@ -245,6 +245,36 @@ class RotationRoute(unittest.TestCase):
         with sqlite3.connect(world.path) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM weekly_reward_opportunity').fetchone()[0], 0)
 
+    def test_rebound_owner_gets_reference_only_but_a_score_visitor_keeps_ordinary_standing(self):
+        from test_native import action
+        world = self.native_world(pool=[action(1)])
+
+        def card(*, owner=True):
+            self.call('query', owner=owner)
+            result, = (c for s in self.rendered[-1].sections for c in s.cards)
+            return result
+
+        original = card()
+        before = self.store.held_receipt()
+        self.assertIsNone(original.progress)
+        self.assertEqual(card().progress, '待游玩')
+        world.fx.state.records = [(2, world.fx.actor, self.player, 1, 1, world.fx.source, 0)]
+        self.assertEqual(card().progress, '仅供参考')
+        world.play()
+        self.current, self.publication = world.fx.current, world.fx.publication
+        owner_card = card()
+        self.assertEqual(owner_card.progress, '当前达标 · 仅供参考')
+        self.assertFalse(owner_card.done or owner_card.golden)
+        self.assertEqual(owner_card.lines, ('970,000 → 900,000',))
+        with patch.object(self.route, '_held_progress', side_effect=AssertionError('visitor read the owner ledger')):
+            visitor = card(owner=False)
+        self.assertTrue(visitor.done and visitor.golden)
+        self.assertEqual(visitor.progress, '已达成 · 金合格')
+        self.assertEqual(self.store.held_receipt(), before)
+        with sqlite3.connect(world.path) as conn:
+            for table in ('practice_event', 'reward'):
+                self.assertEqual(conn.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0], 0)
+
     def test_every_sheet_names_its_player(self):
         self.current = dict(self.current, profile=dict(gameCostume=dict(mydon_name='鼓手 A')))
         self.seed()

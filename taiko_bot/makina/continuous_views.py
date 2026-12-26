@@ -85,7 +85,7 @@ def read_model(conn, player, week, now, notice, rules, page, page_size, *, page_
     policy, used, growth = week_value(conn, player, week)
     paid = conn.execute('SELECT COUNT(tier) FROM reward WHERE player=? AND week=?', (player, week)).fetchone()[0]
     cards, total = practice_page(conn, player, week, page_name, page, used >= policy.opportunities,
-                                 publication, grant)
+                                 publication, grant, now=now)
     result = dict(profile=profile_view(conn, player, rules), missions=cards, practice_total=total, notice=notice,
         cycle=dict(start=week, end=cycle['end_at'], grace_end=cycle['grace_end'], status='open',
                    original_cap=100, normalized_growth=growth, paid_tiers=paid, cycle_quality='full',

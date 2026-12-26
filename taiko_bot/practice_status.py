@@ -10,12 +10,15 @@ REACHED = '已达成目标'
 GOLDEN = '已达成 · 金合格'
 INVALID = '目标已失效'
 ADVANCED = '有进展'
+REFERENCE = '仅供参考'
+REFERENCE_MET = '当前达标 · 仅供参考'
 _OPEN = dict(pending='待游玩', played='已游玩 · 尚未达成')
 
 
 def reached(fact):
     """The goal stands achieved: proven by history, or satisfied by the valid current score."""
-    return fact.get('state') != 'invalid' and (fact.get('state') == 'achieved' or fact.get('met') is True)
+    return (not fact.get('display_only') and fact.get('state') != 'invalid'
+            and (fact.get('state') == 'achieved' or fact.get('met') is True))
 
 
 def golden(fact):
@@ -37,6 +40,8 @@ def label(action, fact):
     state = fact.get('state', 'unknown')
     if state == 'invalid':
         return INVALID
+    if fact.get('display_only'):
+        return REFERENCE_MET if fact.get('met') is True else REFERENCE
     if reached(fact):
         return GOLDEN if golden(fact) else REACHED
     share = closed(action, fact)

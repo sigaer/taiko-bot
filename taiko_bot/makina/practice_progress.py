@@ -5,6 +5,46 @@ from collections import defaultdict
 from . import evidence, goal_rewards
 from .continuous_evidence import achievement, after_start, attendance, change_proof
 from .continuous_targets import TERMINAL_REASONS
+from .shared_experience_evidence import delivered
+from .shared_experience_query import RECEIPT_JOIN
+
+
+RECEIPT_FIELDS = "x.action AS sent_action,x.at AS sent_at,d.reason AS sync_reason,d.at AS sync_at"
+
+
+def exposures(conn, player, delivery):
+    """Resolve this sheet to each immutable target and its issuing receipt."""
+    return conn.execute(f'SELECT t.*,e.action AS exposed,{RECEIPT_FIELDS} FROM practice_target_exposure e '
+                        'JOIN practice_target t ON t.id=e.target ' + RECEIPT_JOIN +
+                        'WHERE e.delivery=? AND t.player=? ORDER BY t.id', (delivery, player))
+
+
+def read_baseline(value):
+    """A partial historical row cannot borrow the current chart cursor as its start."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    return value if isinstance(value, dict) else None
+
+
+def _same_grant(baseline, grant):
+    return grant and (baseline.get('player'), baseline.get('binding'), baseline.get('authority')) == (
+        grant.player_id, grant.binding_observation, grant.source)
+
+
+def can_follow(row, spec, baseline, grant, now):
+    """A later exposure of the same key never transfers the original claim."""
+    if (not baseline or not _same_grant(baseline, grant) or type(row['started_at']) is not int
+            or not 0 < row['started_at'] <= now):
+        return False
+    try:
+        if goal_rewards.counts(spec):
+            return delivered(row, spec, baseline, now)
+        return not evidence.accept_reason(spec, baseline)
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def attach_facts(conn, player, week, targets):
@@ -27,32 +67,33 @@ def attach_facts(conn, player, week, targets):
             "json_extract(detail,'$.current_observation.source'),"
             "json_extract(detail,'$.current_observation.rawChart') FROM practice_event "
             f"WHERE player=? AND chart IN ({marks}) AND kind IN ('play','growth-pb','growth-flag','growth-crown') "
-            "AND COALESCE(occurred_at,interval_start)>=?", (*args, min(t['started_at'] for t in targets))):
+            "AND COALESCE(occurred_at,interval_start)>=?",
+            (*args, min((t['started_at'] for t in targets if type(t['started_at']) is int), default=None))):
         facts[chart].append((kind, stamp, binding, source, raw))
     for target in targets:
-        base, chart = target['baseline'], target['spec']['chart']
-        if isinstance(base, str):
-            base = json.loads(base)
+        base, chart = read_baseline(target['baseline']), target['spec']['chart']
         target['baseline'] = base
         target['observation'] = observations.get(chart) or base
         target['slot'] = slots.get(chart)
         target['facts'] = {kind for kind, stamp, binding, source, raw in facts[chart]
-                           if base and stamp > target['started_at'] and binding == base['binding']
-                           and source == base['source'] and raw == base.get('rawChart')}
+                           if base and type(target['started_at']) is int
+                           and stamp > target['started_at'] and binding == base.get('binding')
+                           and source == base.get('source') and raw == base.get('rawChart')}
 
 
 def projection(row, *, full=False, publication=None, validity=None, grant=None):
     spec, current, baseline = row['spec'], row['observation'], row['baseline']
     module = (spec.get('predicate') or {}).get('module')
     reward = 'counted' if row.get('slot') is not None else 'full' if full else 'open'
-    if grant and baseline and (baseline['player'], baseline['binding'], baseline['authority']) != (
-            grant.player_id, grant.binding_observation, grant.source):
-        return dict(state='unknown', current=None, met=None, score=None, start=None, reward=reward)
+    if row.get('display_only') or not baseline or (grant and not _same_grant(baseline, grant)):
+        return dict(state='unknown', current=None, met=None, score=None, start=None, reward=reward, display_only=True)
     facts = row.get('facts', set())
     state, value, met, score, start = 'unknown', None, None, None, None
     comparable = (current and baseline and evidence._same_player(current, baseline)
                   and (publication is None or current['publication'] == publication))
-    if comparable and evidence._complete_counters(current):
+    measurable = comparable and evidence._complete_counters(current)
+    training = comparable and not measurable and evidence._training_without_record(spec, current)
+    if measurable:
         field = {'pb': 'high_score', 'flag': 'best_score_rank'}.get(module)
         if field:
             value = evidence.goal_measurement(spec, current, field)
@@ -75,7 +116,7 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
                 state = 'progressed'
             if state == 'pending' and 'play' not in facts and current['record']['stage_cnt'] != baseline['record'].get('stage_cnt'):
                 state = 'unknown'
-    elif comparable and evidence._training_without_record(spec, current):
+    elif training:
         state = 'pending'
     if row['status'] == 'completed' or row.get('verified'):
         state = 'achieved'
@@ -85,7 +126,10 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
     if comparable and goal_rewards.counts(spec):
         gold = goal_rewards.standing(spec, current) if spec.get('behavior_category', spec['category']) != 'specialist' else (
             state == 'achieved' and goal_rewards.gold(spec, baseline, current))
-    return dict(state=state, current=value, met=met, score=score, start=start, reward=reward, gold=gold)
+    result = dict(state=state, current=value, met=met, score=score, start=start, reward=reward, gold=gold)
+    if validity or state == 'invalid' or not (measurable or training):
+        result['display_only'] = True
+    return result
 
 
 def advance_rows(grant, targets, now):

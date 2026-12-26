@@ -135,7 +135,10 @@ def _held_progress(actor, player, root, userdata, songs, held):
         if missing:
             from taiko_bot.makina.evidence import _complete_counters, capture_many
             observed = capture_many(grant, {a['chart_id'] for a in missing})
-            facts.update(current_values([a for a in missing if _complete_counters(observed[a['chart_id']])], observed))
+            values = current_values([a for a in missing if _complete_counters(observed[a['chart_id']])], observed)
+            for action in missing:
+                key = action['actionId']
+                facts[key] = dict(values.get(key, {}), display_only=True)
         return facts, name
 
 

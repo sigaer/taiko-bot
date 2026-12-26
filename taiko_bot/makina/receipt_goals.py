@@ -51,7 +51,7 @@ def missing(grant, batch, ids, week, conn, *, full=None):
             if module != 'specialist':
                 met = evidence._met(spec, current)
         reward = 'counted' if slots.get(chart) is not None else 'full' if full else 'open'
-        result[a['actionId']] = (spec, dict(state='unknown' if chart in grant.eligible else 'invalid',
+        result[a['actionId']] = (spec, dict(state='unknown' if chart in grant.eligible else 'invalid', display_only=True,
                                              current=value, met=met, score=score, reward=reward,
                                              gold=bool(met) and goal_rewards.standing(spec, current)))
     return result

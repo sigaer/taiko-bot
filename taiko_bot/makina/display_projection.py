@@ -15,6 +15,7 @@ from .adaptive import CONFIG
 from .goal_rewards import counts, level, table
 from .notices import Notice
 from .reason_codes import ReasonCode, reason_code
+from .release_calendar import ANCHOR
 from .presentation import copy
 from .presentation.models import (BonusDisplay, ChartDisplay, HistoryDisplay, NoticeDisplay, PracticeDisplay, ProfileDisplay,
                      RewardDisplay, ScreenDisplay, WeekDisplay)
@@ -142,18 +143,29 @@ def _practice(row, catalog, group=0, week=0):
     feedback = reason_code(row.get('reason'))
     if feedback == ReasonCode.VERIFIED and row['status'] != 'completed':
         feedback = ReasonCode.COUNTER_UNKNOWN
-    gold, reward = _goal_reward(spec, week)
     progress = row.get('progress') or {}
+    reference = ''
+    if progress.get('display_only') or progress.get('state') == 'invalid':
+        gold, reward = '', ''
+        goal = '原目标 · ' + goal
+        reference = '「仅供参考」表示无法核验原记录，不结算目标奖励。'
+        if progress.get('state') == 'invalid':
+            reference = '已失效的目标不结算目标奖励。'
+        if week >= ANCHOR:
+            reference += '\n有效的新游玩仍可计入基础成长。'
+        condition = reference
+    else:
+        gold, reward = _goal_reward(spec, week)
     # The same standing the recommendation sheet prints, from the same fact.
     progress_label = standing(spec.get('action') or {}, progress) if progress else ''
     return PracticeDisplay(row['id'], copy.TRACKS.get(spec['category'], '本周练习'),
         copy.STATUS.get(row['status'], '暂时无法继续'), chart, goal, condition,
         bool(spec.get('action')), feedback,
-        bool(known_goal and chart.name and chart.difficulty and chart.stars
+        bool(not reference and known_goal and chart.name and chart.difficulty and chart.stars
              and (spec.get('behavior_category') or spec['category']) not in ('replay', 'discovery')), copy.LEVELS[level(spec)],
         started=row.get('accepted_at') is not None,
         group=group, group_size=row.get('goals', 0), progress_label=progress_label,
-        measurement=_measurement(spec, progress), gold=gold, reward=reward)
+        measurement=_measurement(spec, progress), gold=gold, reward=reward, reference_note=reference)
 
 
 def _record_chart(row, catalog):

@@ -127,6 +127,8 @@ def _practice(c, y, goals):
             y += c.paragraph(x, y, row.measurement, 28, BODY, width=right - x, line=42)
         if rewarded(row) and row.reward:
             y += c.paragraph(x, y, row.reward, 28, SAND_INK, 'bold', right - x, 42)
+    for note in dict.fromkeys(row.reference_note for row in goals if row.reference_note):
+        y += 12 + c.paragraph(x, y + 12, note, 27, MUTED, width=right - x, line=40)
     if head.group_size > len(goals):
         y += 14 + c.text(x, y + 14, f'另有 {head.group_size - len(goals)} 个更早的目标', 26, MUTED, line=38)
     y += 32
