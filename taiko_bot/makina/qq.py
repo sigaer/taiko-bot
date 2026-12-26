@@ -30,7 +30,7 @@ def parse(text):
     if not ROUTE.fullmatch(text):
         return None
     tail = PREFIX.sub('', text, count=1).strip()
-    if tail in ('', '主页', '成长', '共同成长', '履历', '履历详情', '羁绊', '周计划', '帮助', '状态', '偏好', '方向', '强度'):
+    if tail in ('', '主页', '成长', '共同成长', '履历', '履历详情', '羁绊', '周计划', '帮助', '用法', '状态', '偏好', '方向', '强度'):
         return Command(tail or '主页')
     for label, verb, key in [('方向', 'focus', 'focus'), ('强度', 'intensity', 'intensities')]:
         head, _, choice = tail.partition(' ')
@@ -59,4 +59,6 @@ def parse(text):
         return Command('成就主题' if match[1] == '成就' else match[1], page=int(match[2] or 1))
     if RETIRED.fullmatch(tail):
         return Command('任务')
-    return Command('用法')
+    # Both paths give public help without a grant. Keep a malformed
+    # command distinguishable from an intentional request for usage.
+    return Command('用法', 'unknown')

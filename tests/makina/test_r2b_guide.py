@@ -6,7 +6,7 @@ import unittest
 from taiko_bot.makina.qq import parse
 
 GUIDE = Path(__file__).resolve().parents[2] / 'docs/makina/r2-commands.md'
-SAMPLE = {'N': '1', '[N]': '2', '[页]': '2', '[筛选]': '突破', '名字': '小林', '分类': '背景'}
+SAMPLE = {'N': '1', 'P': '2', '[N]': '2', '[页]': '2', '[筛选]': '突破', '名字': '小林', '分类': '背景'}
 
 
 class Guide(unittest.TestCase):
@@ -23,13 +23,21 @@ class Guide(unittest.TestCase):
                 full = token if token.startswith('makina') else f'{base} {token}'
                 base = ' '.join(token.split()[:2]) if token.startswith('makina') else base
                 words = [SAMPLE.get(word, word) for word in full.split()]
-                found += [' '.join(words), ' '.join(w for w, raw in zip(words, full.split()) if raw[0] != '[')]
+                found += [' '.join(words), ' '.join(w for w, raw in zip(words, full.split())
+                                                   if raw[0] != '[' and raw != 'P')]
         self.assertGreater(len(set(found)), 55)
         for text in dict.fromkeys(found):
             with self.subTest(command=text):
                 command = parse(text)
                 self.assertIsNotNone(command)
                 self.assertNotEqual(command, unknown)
+                if text.endswith(' 2'):
+                    self.assertEqual(command.page, 2)
+
+    def test_requested_usage_differs_from_a_typo_that_falls_back_to_help(self):
+        usage, typo = parse('makina 用法'), parse('makina 用汰')
+        self.assertEqual((usage.page_name, usage.verb), ('用法', 'view'))
+        self.assertEqual((typo.page_name, typo.verb), ('用法', 'unknown'))
 
 
 if __name__ == '__main__':
