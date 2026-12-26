@@ -7,7 +7,7 @@ bounded-memory replay, including older rows written by a rolled-back binary.
 from collections import Counter
 import json
 
-from . import achievements, bond_catalog, continuous_history, goal_rewards, practice_revision
+from . import achievements, bond_catalog, continuous_history, goal_rewards, practice_revision, progress_buckets
 from .ledger import encode
 from .views import level_progress
 
@@ -19,12 +19,24 @@ UPSERT = ('INSERT INTO makina_progress(player,kind,name,value) VALUES(?,?,?,?) '
           'ON CONFLICT(player,kind,name) DO UPDATE SET value=excluded.value')
 
 
-def _cursor(conn, player):
-    row = conn.execute("SELECT value FROM makina_progress WHERE player=? AND kind='account' AND name='progress'",
+def _cursor(conn, player, *, committed=False):
+    query = 'SELECT value'
+    if committed:
+        query += ',(SELECT c.counts FROM practice_sync_cursor c WHERE c.player=p.player)'
+    row = conn.execute(query + " FROM makina_progress p WHERE player=? AND kind='account' AND name='progress'",
                        (player,)).fetchone()
     try:
-        state = json.loads(row[0]) if row else None
-    except (ValueError, TypeError):
+        state = progress_buckets.unpack(player, 'account', 'progress', row[0]) if row else None
+        if committed and row and row[1] is not None:
+            # An older, valid account row with newer chart buckets can
+            # silently miss a distinct breakthrough. Compare counts from
+            # the same *previous* commit, before advancing either cursor.
+            cached = Counter(json.loads(row[1]))
+            for key in ('makina_level', 'bond_level', 'companion'):
+                del cached[key]
+            if cached != Counter(state['counts']):
+                return None
+    except (ValueError, TypeError, KeyError):
         return None
     if not isinstance(state, dict) or _fresh().keys() - state.keys():
         return None
@@ -63,37 +75,6 @@ def _fresh():
                 # Just the two cumulative inputs to the level achievements.
                 # They are never consulted for a player balance or a purchase.
                 level_inputs=dict(exp=0, bond=0))
-
-
-class _Buckets:
-    """Only touched player/chart and player/week sets are loaded and written."""
-    def __init__(self, conn, player, empty):
-        self.conn, self.player, self.empty = conn, player, empty
-        self.known, self.original = {}, {}
-
-    def load(self, kind, names):
-        remaining = sorted({str(k) for k in names if (kind, str(k)) not in self.known})
-        for name in remaining:
-            self.known[kind, name] = {}
-        if self.empty:
-            return
-        for start in range(0, len(remaining), 350):
-            batch = remaining[start:start+350]
-            for key, raw in self.conn.execute(
-                    'SELECT name,value FROM makina_progress WHERE player=? AND kind=? AND name IN ('
-                    + ','.join('?' for _ in batch) + ')', (self.player, kind, *batch)):
-                self.known[kind, key] = json.loads(raw)
-                self.original[kind, key] = raw
-
-    def __call__(self, kind, name):
-        return self.known.setdefault((kind, str(name)), {})
-
-    def save(self):
-        rows = []
-        for (kind, name), value in self.known.items():
-            if value and (raw := encode(value)) != self.original.get((kind, name)):
-                rows.append((self.player, kind, name, raw))
-        self.conn.executemany(UPSERT, rows)
 
 
 def _add(bucket, key, value):
@@ -299,7 +280,7 @@ def _result(state, rules):
 
 def _advance(conn, player, rules, mark, state=None):
     fresh = state is None
-    groups = _Buckets(conn, player, fresh)
+    groups = progress_buckets.Buckets(conn, player, state)
     state = _fresh() if fresh else state
     counts = Counter(state['counts'])
     if fresh:
@@ -313,18 +294,31 @@ def _advance(conn, player, rules, mark, state=None):
 
 def update(conn, player, rules, *, rebuild=False):
     mark = _mark(conn, player)
-    state = None if rebuild else _cursor(conn, player)
+    state = None if rebuild else _cursor(conn, player, committed=True)
     if not _matches(state, mark):
-        conn.execute('DELETE FROM makina_progress WHERE player=?', (player,))
         state = None
-    if state is None or any(state[k] != v for k, v in mark.items()):
-        state, groups = _advance(conn, player, rules, mark, state)
-        groups.save()
-        conn.execute(UPSERT, (player, 'account', 'progress', encode(state)))
+    groups = None
+    if state is not None and any(state[k] != v for k, v in mark.items()):
+        try:
+            state, groups = _advance(conn, player, rules, mark, state)
+        except progress_buckets.Incomplete:
+            state = None
+    if state is None:
+        conn.execute('DELETE FROM makina_progress WHERE player=?', (player,))
+        state, groups = _advance(conn, player, rules, mark)
+    if groups is not None:
+        groups.save(UPSERT)
+        raw = progress_buckets.pack(player, 'account', 'progress', state)
+        conn.execute(UPSERT, (player, 'account', 'progress', raw))
+    result = _result(state, bond_catalog.effective(conn, player, rules))
     if rebuild:
         from .memory_window import reference
         conn.execute(UPSERT, (player, 'account', 'album', reference(conn, player, rules, state)))
-    return _result(state, bond_catalog.effective(conn, player, rules))
+        # The normal synchronization writes these counts just after update.
+        # An explicit repair must also fix the numbers used by cached pages,
+        # without moving any delivery, publication, retry or timing cursor.
+        conn.execute('UPDATE practice_sync_cursor SET counts=? WHERE player=?', (encode(result[0]), player))
+    return result
 
 
 def _canonical(value):
@@ -347,6 +341,12 @@ def audit(conn, player, rules, *, deep=False):
         return False
     if not deep:
         return True
+    cached = conn.execute('SELECT counts FROM practice_sync_cursor WHERE player=?', (player,)).fetchone()
+    try:
+        if cached and json.loads(cached[0]) != dict(expected[0]):
+            return False
+    except (ValueError, TypeError, RecursionError):
+        return False
     rebuilt, groups = _advance(conn, player, rules, mark)
     if rebuilt != state:
         return False
@@ -359,7 +359,7 @@ def audit(conn, player, rules, *, deep=False):
             "SELECT kind,name,value FROM makina_progress WHERE player=? AND kind<>'account'", (player,)):
         saved = groups.known.pop((kind, name), None)
         try:
-            if not saved or _canonical(saved) != _canonical(json.loads(raw)):
+            if not saved or _canonical(saved) != _canonical(progress_buckets.unpack(player, kind, name, raw)):
                 return False
         except (ValueError, TypeError, AttributeError):
             return False
