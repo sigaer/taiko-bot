@@ -58,6 +58,7 @@ def _matches(before, after):
 
 def _fresh():
     return dict(practice_through=0, evidence_through=0, counts={}, watch={}, last_event=None, last_reward=None,
+                days=[], first_weeks={}, has_goal=False,
                 # Just the two cumulative inputs to the level achievements.
                 # They are never consulted for a player balance or a purchase.
                 level_inputs=dict(exp=0, bond=0))
@@ -197,6 +198,7 @@ def _events(groups, counts, state, start, end):
     groups.load('gold', {f['target'] for f in goals if f['gold']})
     keys = {(r['chart'], r['publication']) for r in records}
     seen, specialist, played = _prior_groups(groups.conn, groups.player, keys, start)
+    days = set(state['days'])
     for row in records:
         chart, behavior, event = row['chart'], row['behavior'], row['event_id']
         key = chart, row['publication']
@@ -215,7 +217,13 @@ def _events(groups, counts, state, start, end):
             counts['commission'] += 1
         if row['kind'] == 'play':
             item.setdefault('first', event)
+            day = _play_day(row)
+            if day is not None:
+                days.add(day)
+    # Only the first 100 provable Shanghai dates can affect the day pages.
+    state['days'] = sorted(days)[:100]
     for fact in goals:
+        state['has_goal'] |= fact['kind'] == 'goal'
         watch_goal(state['watch'], fact)
         if fact['gold']:
             reached = groups('gold', fact['target'])
@@ -230,18 +238,35 @@ def _events(groups, counts, state, start, end):
                 counts['three_level_week'] += 1
 
 
+def _play_day(row):
+    def day(stamp):
+        return (stamp + 28800) // 86400 if stamp is not None else None
+    if row['occurred_at'] is not None:
+        return day(row['occurred_at'])
+    lower, upper = day(row['interval_start']), day(row['interval_end'])
+    return lower if lower == upper else None
+
+
 def _rewards(groups, counts, state, through):
     after = state['last_reward']
     if after == through:
         return
-    query = 'SELECT SUM(exp),SUM(bond),week,MAX(tier) FROM reward WHERE player=? AND id<=?'
+    query = """SELECT SUM(exp),SUM(bond),week,MAX(tier),
+        MAX(CASE WHEN kind='WeeklyExtra' AND entitlement='continuous/weekly/three_levels' THEN 1 ELSE 0 END),
+        MAX(CASE WHEN kind='WeeklyExtra' AND entitlement='continuous/weekly/three_golds' THEN 1 ELSE 0 END),
+        MAX(CASE WHEN kind='WeeklyExtra' AND entitlement='continuous/weekly/two_weeks' THEN 1 ELSE 0 END)
+        FROM reward WHERE player=? AND id<=?"""
     args = [groups.player, through]
     if after is not None:
         query += ' AND id>?'
         args.append(after)
     rows = groups.conn.execute(query + ' GROUP BY week', args).fetchall()
-    groups.load('week', {week for _, _, week, tier in rows if tier in (4, 5)})
-    for exp, bond, week, tier in rows:
+    groups.load('week', {row[2] for row in rows if row[3] in (4, 5)})
+    first = state['first_weeks']
+    for exp, bond, week, tier, levels, golds, two in rows:
+        for key, reached in (('three_levels', levels), ('three_golds', golds), ('two_weeks', two), ('full_week', tier == 5)):
+            if reached:
+                first[key] = min(week, first.get(key, week))
         state['level_inputs']['exp'] += exp
         state['level_inputs']['bond'] += bond
         if tier in (4, 5) and not groups('week', week).get('high'):
@@ -287,6 +312,9 @@ def update(conn, player, rules, *, rebuild=False):
         state, groups = _advance(conn, player, rules, mark, state)
         groups.save()
         conn.execute(UPSERT, (player, 'account', 'progress', encode(state)))
+    if rebuild:
+        from .memory_window import reference
+        conn.execute(UPSERT, (player, 'account', 'album', reference(conn, player, rules, state)))
     return _result(state, bond_catalog.effective(conn, player, rules))
 
 
@@ -312,6 +340,11 @@ def audit(conn, player, rules, *, deep=False):
         return True
     rebuilt, groups = _advance(conn, player, rules, mark)
     if rebuilt != state:
+        return False
+    from .memory_window import reference
+    album = conn.execute("SELECT value FROM makina_progress WHERE player=? AND kind='account' AND name='album'",
+                         (player,)).fetchone()
+    if not album or album[0] != reference(conn, player, rules, rebuilt):
         return False
     for kind, name, raw in conn.execute(
             "SELECT kind,name,value FROM makina_progress WHERE player=? AND kind<>'account'", (player,)):

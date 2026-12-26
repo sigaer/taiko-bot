@@ -151,7 +151,8 @@ class GrowthEngine:
             if verb.startswith('r2.'):
                 outcome = features.owner(page_name).act(conn, grant, command, now)
                 # A letter just opened or a list just finished may open an album page of its own.
-                state['new_memories'].extend(memories.nodes(conn, player, state['achievement_counts'], now, self.rules))
+                state['new_memories'].extend(memories.nodes(conn, player, state['achievement_counts'], now, self.rules,
+                                                            product_only=True))
             else:
                 outcome = collection.act(conn, player, verb, mission_id, now)
             if outcome == 'purchased':

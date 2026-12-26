@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from experience import World, iso
-from taiko_bot.makina import achievements, progress_index
+from taiko_bot.makina import achievements, memories, progress_index
 from taiko_bot.makina.release_calendar import ANCHOR
 from taiko_bot.makina.reward_weeks import WEEK
 
@@ -109,6 +109,40 @@ class Projection(unittest.TestCase):
         self.assertEqual(self.snapshot('SELECT count(slot) FROM weekly_reward_opportunity'), [(6,)])
         self.assertIn('合成曲 1', self.ask('makina 回信'))
 
+    def test_new_earlier_play_repairs_first_day_and_dated_firsts_without_reunlocking(self):
+        w = self.setup_world()
+        for i in range(10):
+            self.play([1], 310, wait=(3 if not i else 1)*DAY)
+        original = self.snapshot("SELECT kind,item_id FROM growth_memory WHERE kind='days10'")
+        self.assertEqual(len(original), 1)
+        w.now += 600
+        first = ANCHOR + DAY
+        w.rows[1].update(stage_cnt=8, high_score=838000, update_datetime=iso(first))
+        w.publish(w.now - 5)
+        self.ask('makina 结算')
+        self.assertEqual(self.snapshot("SELECT chart,occurred_at FROM growth_memory WHERE kind='practice'"),
+                         [('song:2:course:4', first)])
+        self.assertEqual(self.snapshot("SELECT chart,occurred_at FROM growth_memory WHERE kind='score'"),
+                         [('song:2:course:4', first)])
+        self.assertEqual(self.snapshot("SELECT item_id FROM growth_memory WHERE kind='days10'"),
+                         [(f'day/{ANCHOR + 11*DAY}',)])
+        with w.engine.ledger.snapshot() as conn:
+            self.assertTrue(progress_index.audit(conn, w.fx.player, w.engine.rules, deep=True))
+
+    def test_late_relative_to_last_sync_but_later_than_firsts_does_not_replay_album(self):
+        w = self.setup_world()
+        self.play([1], 300)
+        self.play([3], 700, wait=WEEK)
+        w.rows[1].update(stage_cnt=8, high_score=828000, update_datetime=iso(w.now - DAY))
+        w.now += 600
+        w.publish(w.now - 5)
+        with patch.object(memories, 'practice_memories', side_effect=AssertionError('whole practice history')), \
+                patch.object(memories, '_crown_moments', side_effect=AssertionError('whole crown history')):
+            self.ask('makina 结算')
+        self.assertEqual(self.snapshot("SELECT COUNT(*) FROM practice_event WHERE kind='play'"), [(3,)])
+        with w.engine.ledger.snapshot() as conn:
+            self.assertTrue(progress_index.audit(conn, w.fx.player, w.engine.rules, deep=True))
+
     def test_random_changes_rebuild_and_corruption_detection(self):
         rng = random.Random(251426)
         w = self.setup_world(recommendations=True)
@@ -134,6 +168,10 @@ class Projection(unittest.TestCase):
             indexed = self.snapshot('SELECT * FROM makina_progress ORDER BY kind,name')
             with w.engine.ledger.transaction() as conn:
                 args = conn, player, w.engine.rules
+                self.assertTrue(progress_index.audit(*args, deep=True))
+                conn.execute("UPDATE makina_progress SET value='{}' WHERE kind='account' AND name='album'")
+                self.assertFalse(progress_index.audit(*args, deep=True))
+                self.assertEqual(progress_index.update(*args, rebuild=True), expected)
                 self.assertTrue(progress_index.audit(*args, deep=True))
                 conn.execute("UPDATE makina_progress SET value='{}' WHERE kind='chart'")
                 self.assertFalse(progress_index.audit(*args, deep=True))

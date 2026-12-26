@@ -4,7 +4,7 @@ import json
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.inputs import stamp
 from taiko_bot.runtime.request_timing import measured, phase
-from . import achievements, features, legacy, memories
+from . import achievements, features, legacy, memories, memory_window
 from .continuous_settlement import settle
 from .continuous_targets import adopt
 from .ledger import encode, observe_player, publication
@@ -146,7 +146,9 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
                      award_since=current['evaluated_at'] if current else None, prepared=prepared, changes=changes)
     with phase("makina.achievements"):
         counts, unlocked, added = achievements.reconcile(conn, player, week, now, rules, legacy=new, incremental=True)
-    new_memories = memories.reconcile(conn, player, counts, rules, new_evidence=bool(settled['confirmed']))
+    with phase('makina.album'):
+        window = memory_window.Window(conn, player)
+        new_memories = memories.reconcile(conn, player, counts, rules, window=window)
     grace = conn.execute('SELECT MIN(grace_end) FROM cycle WHERE player=? AND grace_end>?', (player, now)).fetchone()[0]
     remaining = conn.execute('SELECT 1 FROM practice_pending_goal WHERE player=? UNION ALL '
                              'SELECT 1 FROM practice_evidence_gap WHERE player=? LIMIT 1', (player, player)).fetchone()
@@ -156,8 +158,9 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
                  'next_grace=excluded.next_grace,delivery=excluded.delivery,counts=excluded.counts,retry_scope=excluded.retry_scope',
                  (player, version(grant), week, now, grace, _delivery_id(conn, player), encode(counts), retry_scope))
     state = dict(settled=settled['confirmed'], legacy=legacy_state, achievement_counts=counts, unlocked=unlocked,
-                 added=added, new_memories=new_memories)
+                 added=added, new_memories=new_memories, album_window=window)
     features.settle(conn, grant, now, state)
+    state.pop('album_window').save()
     if feedback:
         state['credits'] = _new_credits(conn, player, paid, week)
         if settled['confirmed']:

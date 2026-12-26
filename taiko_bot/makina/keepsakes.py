@@ -672,7 +672,8 @@ def settle(conn, grant, now, state):
         _save(conn, player, progress, now)
     state['new_personal'] = album.news
     state['new_memories'].extend(memories.nodes(conn, player, counts, now, load_rules(),
-                                                new_evidence=bool(state['settled']), ready=not progress['back']))
+                                                new_evidence=bool(state['settled']), ready=not progress['back'],
+                                                window=state.get('album_window')))
 
 
 def act(conn, grant, command, now):

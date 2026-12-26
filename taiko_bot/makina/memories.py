@@ -167,13 +167,13 @@ def late(conn, player):
     return any(start is None or start < prior for start, _ in news(conn, player, newest))
 
 
-def reconcile(conn, player, counts, rules, *, new_evidence=False):
-    new_evidence = new_evidence and late(conn, player)
+def reconcile(conn, player, counts, rules, *, new_evidence=False, window=None):
+    new_evidence = window is None and new_evidence and late(conn, player)
     stored = {r[0] for r in conn.execute('SELECT kind FROM growth_memory WHERE player=?', (player,))}
     needed = []
     for key, threshold in PRACTICE_GOALS.items():
         family = 'exploration' if key.startswith('explore') else 'variety_week' if key == 'week' else key
-        if (key not in stored or new_evidence) and counts.get(family, 0) >= threshold:
+        if (key not in stored or new_evidence or window and window.changed(key)) and counts.get(family, 0) >= threshold:
             needed.append(key)
     entries = list(practice_memories(conn, player, rules, needed)) if needed else []
     if 'achievement' not in stored:
@@ -190,10 +190,12 @@ def reconcile(conn, player, counts, rules, *, new_evidence=False):
             entries.append(('purchase', Moment(purchase[0], item=purchase[1])))
     added = []
     for key, moment in entries:
+        if window and key in PRACTICE_GOALS:
+            window.include(key, moment)
         if key not in stored:
             if remember(conn, player, key, moment):
                 added.append(key)
-        elif new_evidence and key in PRACTICE_GOALS:
+        elif key in PRACTICE_GOALS:
             # Late settlement can locate an earlier play or make its order ambiguous.
             conn.execute("""UPDATE growth_memory SET occurred_at=?,chart=? WHERE player=? AND kind=?
                 AND (occurred_at<>? OR (occurred_at IS NULL)<>? OR chart<>?)""",
@@ -257,7 +259,7 @@ def _crown_moments(conn, player):
                 fc10=[milestone(rows) for rows in charts[2].values()])
 
 
-def _calendar_nodes(conn, player, missing, now):
+def _calendar_nodes(conn, player, missing, now, window=None):
     today = datetime.fromtimestamp(now, SHANGHAI).date()
     met = conn.execute('SELECT created_at FROM player WHERE player=?', (player,)).fetchone()[0]
     start = datetime.fromtimestamp(met, SHANGHAI).date()
@@ -266,6 +268,12 @@ def _calendar_nodes(conn, player, missing, now):
     for key, day in due.items():
         if key in missing and day <= today:
             yield key, on_day(midnight(day))
+    if window:
+        days = window.progress['days']
+        for key, n in DAY_NODES.items():
+            if len(days) >= n:
+                yield key, on_day(days[n - 1] * 86400 - 28800)
+        return
     wanted = {key: n for key, n in DAY_NODES.items() if key in missing}
     if wanted:
         days = conn.execute(f"""SELECT {DAY_NUMBER} FROM practice_event WHERE player=? AND kind='play' AND {SAME_DAY}
@@ -275,15 +283,18 @@ def _calendar_nodes(conn, player, missing, now):
                 yield key, on_day(days[n - 1][0] * 86400 - 28800)
 
 
-def _reward_nodes(conn, player, missing, counts, now, rules):
-    if missing & set(EXTRA_NODES):
+def _reward_nodes(conn, player, missing, counts, now, rules, window=None):
+    if window:
+        for key, week in window.progress['first_weeks'].items():
+            yield key, Moment(item=f'week/{week}')
+    elif missing & set(EXTRA_NODES):
         weeks = dict(conn.execute("SELECT entitlement,MIN(week) FROM reward WHERE player=? AND kind='WeeklyExtra' "
                                   'GROUP BY entitlement', (player,)))
         for key, name in EXTRA_NODES.items():
             week = weeks.get('continuous/weekly/' + name)
             if key in missing and week is not None:
                 yield key, Moment(item=f'week/{week}')
-    if 'full_week' in missing:
+    if window is None and 'full_week' in missing:
         week = conn.execute('SELECT MIN(week) FROM reward WHERE player=? AND tier=5', (player,)).fetchone()[0]
         if week is not None:
             yield 'full_week', Moment(item=f'week/{week}')
@@ -345,35 +356,46 @@ def _product_nodes(conn, player, missing, now):
                 break
 
 
-def nodes(conn, player, counts, now, rules, *, new_evidence=False, ready=True):
+def nodes(conn, player, counts, now, rules, *, new_evidence=False, ready=True, window=None, product_only=False):
     """The later album pages. Each opens once; a replay is only paid for while one is missing or evidence is late.
 
     ready=False holds back the pages drawn from personal cards until older history is sorted.
     """
     from .memory_projection import ENTRIES
-    stored = {row[0] for row in conn.execute('SELECT kind FROM growth_memory WHERE player=?', (player,))}
-    missing = set(ENTRIES) - stored
+    stored = dict(conn.execute('SELECT kind,item_id FROM growth_memory WHERE player=?', (player,)))
+    missing = set(ENTRIES) - stored.keys()
     if not ready:
         missing -= set(CARD_NODES)
-    revisit = new_evidence and late(conn, player)
+    if product_only:
+        return [key for key, moment in _product_nodes(conn, player, missing, now)
+                if remember(conn, player, key, moment)]
+    revisit = window is None and new_evidence and late(conn, player)
     reached = {key for key, name in (('gold', 'gold_pass'), ('stretch', 'stretch_pass'), ('gold10', 'gold_pass'))
                if counts.get(name, 0) >= GOAL_NODES[key]}
-    if conn.execute("SELECT 1 FROM practice_event WHERE player=? AND kind='goal' LIMIT 1", (player,)).fetchone():
+    if (window.progress['has_goal'] if window else
+            conn.execute("SELECT 1 FROM practice_event WHERE player=? AND kind='goal' LIMIT 1", (player,)).fetchone()):
         reached.add('goal')
     reached |= {key for key, name in (('clear', 'clear'), ('fc10', 'fc')) if counts.get(name, 0) >= CROWN_NODES[key]}
     entries = []
     for targets, read in ((GOAL_NODES, _goal_moments), (CROWN_NODES, _crown_moments)):
-        keys = [key for key in targets if key in reached and (key in missing or revisit)]
+        keys = [key for key in targets if key in reached and (key in missing or revisit or window and window.changed(key))]
         if keys:
             groups = read(conn, player)
             entries += [(key, milestone(groups[key], targets[key])) for key in keys if len(groups[key]) >= targets[key]]
-    entries += [*_calendar_nodes(conn, player, missing, now), *_reward_nodes(conn, player, missing, counts, now, rules),
+    if window:
+        for key, moment in entries:
+            window.include(key, moment)
+    entries += [*_calendar_nodes(conn, player, missing, now, window),
+                *_reward_nodes(conn, player, missing, counts, now, rules, window),
                 *_product_nodes(conn, player, missing, now)]
     added = []
     for key, moment in entries:
         if key in missing:
             if remember(conn, player, key, moment):
                 added.append(key)
+        elif key in DAY_NODES or key in EXTRA_NODES or key == 'full_week':
+            if stored[key] != moment.item:
+                conn.execute('UPDATE growth_memory SET item_id=? WHERE player=? AND kind=?', (moment.item, player, key))
         else:
             conn.execute("""UPDATE growth_memory SET occurred_at=?,chart=? WHERE player=? AND kind=?
                 AND (occurred_at<>? OR (occurred_at IS NULL)<>? OR chart<>?)""",
