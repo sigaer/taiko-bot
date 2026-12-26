@@ -31,6 +31,9 @@ class Window:
         self.prior_counts = prior_counts if valid and isinstance(prior_counts, dict) else {}
         self.prior_event = stored['through'] if valid else None
         self.lower = {}
+        self.repaired = not valid and self.through is not None and bool(conn.execute(
+            "SELECT 1 FROM practice_event WHERE player=? AND event_key LIKE ? LIMIT 1",
+            (player, 'revision/%')).fetchone())
         # The progress rebuild clears this row too. Recompute the ranks
         # once on upgrade or repair, including legacy evidence.
         if valid and self.through is not None and stored['through'] != self.through:
@@ -51,7 +54,10 @@ class Window:
                 for kind, raw in conn.execute(extra, (*params, '%"gold_clock"%', '%"refines":%')):
                     detail = json.loads(raw)
                     if detail.get('refines'):
+                        self.repaired = True
                         self.lower[kind] = 0
+                        if kind == 'correction' and detail.get('corrected'):
+                            self.lower[detail['corrected']] = 0
                     clock = detail.get('gold_clock')
                     if isinstance(clock, dict):
                         lower = clock.get('occurred_at') or clock.get('interval_start') or 0

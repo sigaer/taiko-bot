@@ -268,7 +268,7 @@ class _Album:
         if (kind, clock, detail, sort_at) == (
                 row.kind, (row.occurred_at, row.interval_start, row.interval_end), row.detail, row.sort_at):
             return row
-        if kind != row.kind:
+        if kind != row.kind and kind != 'amended':
             detail.pop('line', None)
             if quote := self.quote(kind, _voice_facts(kind, detail)):
                 detail['line'] = quote
@@ -339,8 +339,9 @@ def _reunion(album, item):
                                 "AND kind='play' AND id IN (" + ','.join('?' * len(ids)) + ') ORDER BY id LIMIT 1',
                                 (album.player, *ids)).fetchone()
     last = clocks and album.conn.execute(
-        "SELECT COALESCE(occurred_at,interval_end) FROM practice_event WHERE player=? AND chart=? AND kind='play' "
-        'AND id<? ORDER BY id DESC LIMIT 1', (album.player, item.chart, clocks[0])).fetchone()
+        "SELECT COALESCE(occurred_at,interval_end) FROM practice_event e WHERE player=? AND chart=? AND kind='play' "
+        'AND id<? AND ' + practice_revision.current() + ' ORDER BY id DESC LIMIT 1',
+        (album.player, item.chart, clocks[0])).fetchone()
     if not last or not last[0] or not clocks[1] or clocks[1] - last[0] < 180 * 86400:
         return None
     plays = sorted((f for f in album.verified(item) if f.kind == 'play'), key=lambda f: f.current['sequence'])
@@ -348,7 +349,8 @@ def _reunion(album, item):
     if not here:
         return None
     earlier, play = plays[here - 1], plays[here]
-    nearest = album.conn.execute("SELECT MAX(id) FROM practice_event WHERE player=? AND chart=? AND kind='play' AND id<?",
+    nearest = album.conn.execute("SELECT MAX(id) FROM practice_event e WHERE player=? AND chart=? AND kind='play' "
+                                 "AND id<? AND " + practice_revision.current(),
                                  (album.player, item.chart, play.id)).fetchone()[0]
     if nearest != earlier.id or not _six_months_apart(earlier, play):
         return None
@@ -364,6 +366,9 @@ def _merge(album, row, item, kind, detail):
     old = row.detail
     clock, stored = _clock(item), (row.occurred_at, row.interval_start, row.interval_end)
     sort_at = _sort(clock, item.observed_at)
+    if row.kind == 'amended':
+        # A newly verified pass can reuse its original numbered slot.
+        return album.update(row, kind or 'play', clock, detail, sort_at)
     reached = 'goal' in old.get('tags', ())
     if item.goal:
         lead = True
@@ -540,7 +545,7 @@ def _proofs(conn, player, name, after):
         '(SELECT t.started_at FROM practice_target t WHERE t.player=e.player AND t.id=e.target_id) AS started'
         + (',e.spec,e.detail' if name != 'practice' else '') + ' FROM practice_event e WHERE e.player=? AND e.id>? '
         'AND e.kind IN (' + ','.join('?' for _ in kinds) + ') '
-        + ('' if name == 'practice' else 'AND ' + practice_revision.current()) + ' ORDER BY e.id LIMIT ?',
+        + 'AND ' + practice_revision.current() + ' ORDER BY e.id LIMIT ?',
         ('%"delta":1,%', '%"delta":1}%', player, after, *kinds, limit)).fetchall()
     for row in rows:
         if name != 'practice':
@@ -613,7 +618,7 @@ def _not_first(album, key, name):
     if row:
         row = _memory(row)
         album.load([row.chart])
-        tags = [tag for tag in row.detail['tags'] if tag != 'first_' + name]
+        tags = [tag for tag in row.detail.get('tags', ()) if tag != 'first_' + name]
         kind = row.kind
         if name == 'practice' and kind == 'first':
             kind = max((tag for tag in tags if tag in RANK), key=RANK.index, default='play')
@@ -621,7 +626,7 @@ def _not_first(album, key, name):
                      row.sort_at)
 
 
-def _firsts(album, progress):
+def _firsts(album, progress, *, revised):
     """The first verified practice, goal and gold by the time of play. Late facts may move or remove the title."""
     conn, player = album.conn, album.player
     for name, (_, limit) in FIRSTS.items():
@@ -630,16 +635,15 @@ def _firsts(album, progress):
             row = conn.execute('SELECT memory_key FROM personal_memory WHERE player=? AND detail LIKE ? LIMIT 1',
                                (player, f'%"first_{name}"%')).fetchone()
             known = progress['firsts'][name] = dict(after=0, open=[], card=row[0] if row else None, end=None, basis='', more=False)
+        # A retraction alone can invalidate a first, even when there is no
+        # later play, pass or gold to enter the candidate list.
+        if revised and practice_revision.retired(conn, player, (row[2] for row in known['open'])):
+            if known['card']:
+                _not_first(album, known['card'], name)
+            known.update(after=0, open=[], card=None, end=None, basis='')
         found = list(_proofs(conn, player, name, known['after']))
         if found:
             known['after'] = found[-1][0]
-            if name != 'practice' and practice_revision.retired(conn, player, (row[2] for row in known['open'])):
-                # A disproved first can expose an entirely different
-                # runner-up that was previously outside the contenders.
-                found = list(_proofs(conn, player, name, 0))
-                known['after'] = found[-1][0] if found else 0
-                known['open'] = []
-                known.update(end=None, basis='')
             known['open'] = _contenders([*known['open'], *(row for _, row in found if row)])
         # A long history is read over several visits. Until its end nothing is called the first.
         known['more'] = len(found) == limit
@@ -648,6 +652,14 @@ def _firsts(album, progress):
         elif not known['open'] and not known['more'] and known['card']:
             _not_first(album, known['card'], name)
             known['card'] = None
+
+
+def day_totals(conn, player, at):
+    charts, days = conn.execute(
+        'SELECT COUNT(DISTINCT chart),COUNT(DISTINCT CASE WHEN ' + memories.SAME_DAY + ' THEN ' + memories.DAY_NUMBER
+        + " END) FROM practice_event e WHERE player=? AND kind='play' AND COALESCE(occurred_at,interval_end)<? AND "
+        + practice_revision.current(), (player, at + 86400)).fetchone()
+    return dict(charts=charts or None, practice_days=days or None)
 
 
 def _days(album, progress):
@@ -662,12 +674,8 @@ def _days(album, progress):
             continue
         progress['days'].append(key)
         at = memories.midnight(day)
-        charts, days = conn.execute(
-            'SELECT COUNT(DISTINCT chart),COUNT(DISTINCT CASE WHEN ' + memories.SAME_DAY + ' THEN ' + memories.DAY_NUMBER
-            + " END) FROM practice_event WHERE player=? AND kind='play' AND COALESCE(occurred_at,interval_end)<?",
-            (player, at + 86400)).fetchone()
         album.insert(key, 'day', '', (at, None, None),
-                     dict(facts, tags=['day'], start_at=met, charts=charts or None, practice_days=days or None), at)
+                     dict(facts, tags=['day'], start_at=met, **day_totals(conn, player, at)), at)
 
 
 def settle(conn, grant, now, state):
@@ -683,9 +691,10 @@ def settle(conn, grant, now, state):
         progress = json.loads(encode(stored))
     counts = state['achievement_counts']
     album = _Album(conn, grant, now, max(1, min(10, counts.get('bond_level') or 1)))
+    window = state.get('album_window')
+    revised = not window or not window.raw or window.repaired
     if top > progress['through']:
-        window = state.get('album_window')
-        if stored and (not window or not window.raw or window.lower.get('growth-pb') == 0):
+        if stored and revised:
             keepsake_repair.reconcile(album, progress['through'], top)
         before = top + 1
         for _ in range(3):
@@ -698,7 +707,7 @@ def settle(conn, grant, now, state):
         progress['through'] = top
     if top and (stored is None or top > stored['through'] or any(
             isinstance(known, dict) and known['more'] for known in progress['firsts'].values())):
-        _firsts(album, progress)
+        _firsts(album, progress, revised=revised)
     _older(album, progress, 1)
     _days(album, progress)
     if progress != stored:
@@ -758,8 +767,8 @@ def date_text(occurred, start, end):
 
 
 CROWNS = dict(clear='通关皇冠', full_combo='全连皇冠', dondaful_combo='全良皇冠')
-TAGS = dict(play='练习', first='起点', long='长期目标', perfect='全良', combo='全连', reunion='重逢', gold='金合格', goal='目标达成',
-            approach='靠近中', debut='初见', pb='个人最佳', clear='通关', song='常练的歌', day='纪念日')
+TAGS = dict(amended='修订', play='练习', first='起点', long='长期目标', perfect='全良', combo='全连', reunion='重逢',
+            gold='金合格', goal='目标达成', approach='靠近中', debut='初见', pb='个人最佳', clear='通关', song='常练的歌', day='纪念日')
 # Used until the voice book has a line for the scene, or when its facts are missing.
 LINES = dict(play='平常的一次练习，也有自己的一页。', first='第一页写好啦。往后的鼓点，接着往下记。', long='这一拍等了很久，听起来格外清楚。',
              perfect='每一颗音符都落在正中间，真漂亮。', combo='一条连击线从头画到尾，我舍不得合上这页。',
@@ -767,7 +776,7 @@ LINES = dict(play='平常的一次练习，也有自己的一页。', first='第
              goal='打上勾啦。这一页我折了个角。', approach='一点一点往前挪，都看得见。',
              debut='第一次见面就敲得这么响！', pb='把旧纪录留在旁边，新的这行更好看了。',
              clear='皇冠挂好了，下次路过再来看看它。', song='这首歌的前奏，我已经能跟着哼了。',
-             day='日历翻到这里，想和你一起看一眼。')
+             day='日历翻到这里，想和你一起看一眼。', amended='你留下的这一页，我先好好收着。')
 
 
 def _gain(d):
@@ -829,6 +838,8 @@ def _titles(memory):
 
 def title(memory):
     d, tags = memory.detail, memory.detail.get('tags', ())
+    if memory.kind == 'amended':
+        return '重新核对的一页'
     if memory.kind == 'day':
         return f"相识 {d['together_days']} 天" if d.get('together_days') else f"相识 {d['years']} 周年"
     if memory.kind == 'song':
@@ -873,6 +884,8 @@ def _aim(d):
 def _story(memory):
     """(start, change, result), each empty without evidence."""
     d, kind, tags = memory.detail, memory.kind, memory.detail.get('tags', ())
+    if kind == 'amended':
+        return '', '', '游玩次数有过重置，原来的记录无法确认。'
     if kind == 'day':
         known = [f"{d['practice_days']} 个能确认日期的练习日" if d.get('practice_days') else '',
                  f"{d['charts']} 张谱面" if d.get('charts') else '']
