@@ -122,6 +122,16 @@ class Periods(unittest.TestCase):
             self.assertNotIn('打开过回忆类页面', probe.ask('makina ' + place))
         self.assertIn('最近四周有 4 天打开过回忆类页面', probe.ask('makina 习惯提示 开'))
 
+    def test_a_few_plays_in_week_five_do_not_make_it_the_first_week(self):
+        probe = self.self_chosen()
+        probe.sync(1)
+        self.assertIn('刚刚开头', probe.ask('makina 季度'))
+        probe.w.now += 28 * DAY
+        current = probe.ask('makina 季度')
+        self.assertIn('进行中 · 第 5 周', current)
+        self.assertNotIn('刚刚开头', current)
+        self.assertIn('短短几拍', current)
+
     def test_visits_do_not_enter_share_previews_or_confirmed_cards(self):
         room = self.studio()
         room.play((1, 2, 3, 4))

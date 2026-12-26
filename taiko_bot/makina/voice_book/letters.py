@@ -19,9 +19,9 @@ LINES = (
         'one_row': '留下记录的只有一张谱。我多看了它一会儿。',
     }, 'single', length=60),
     *lines('week_letter_open', {
-        'write_anyway': '上周这边没有新记录。信照写，聊点别的。',
+        'write_anyway': '上周这边没记下新练习。还是想写几句给你。',
         'blank': '这一周没看到新记录。要不要去翻翻旧页？',
-        'old_songs': '这封信里没有新成绩。那就聊聊老歌吧。',
+        'old_songs': '练习那一栏空着，这封信就写得短一点。',
     }, 'quiet', length=60),
     *lines('week_letter_open', {
         'one_row_title': '上周最想念给你听的一行，是《{title}》。',
@@ -52,7 +52,7 @@ LINES = (
         'first_place': '要是还没主意，《{next_title}》可以排第一个。',
         'one_advice': '建议只有一条，《{next_title}》。不采纳也没关系。',
     }, 'next_title', length=60),
-    *lines('week_letter_close', {'into_list': '《{next_title}》还差 {gap} 分，想练就放进下次清单。'}, 'next_title', 'gap', length=60),
+    *lines('week_letter_close', {'into_list': '写信那会儿，《{next_title}》还差 {gap} 分。下次想怎么练，你来定。'}, 'next_title', 'gap', length=60),
     *staged('week_letter_close', {
         4: {'handwriting': '写完一看，我又在署名边上画了一面小鼓。'},
         5: {'no_formula': '末尾本来该祝你「再创佳绩」，太生分了，划掉。'},
@@ -62,7 +62,7 @@ LINES = (
     }, length=60),
 
     *lines('month_open', {
-        'few_things': '一个月的事，我不逐条念了，只挑几件说。',
+        'few_things': '写月报的时候，我喜欢把这一整本从头翻一遍。',
         'shape': '离远一点看，一个月的鼓点会连成形状。',
     }, length=60),
     *lines('month_open', {'spread': '把一个月的记录摊开，有 {charts} 张不同的谱。'}, 'charts', length=60),
@@ -70,7 +70,7 @@ LINES = (
     *lines('month_open', {'crowns': '这个月添了 {crowns} 顶皇冠，先从它们说起。'}, 'crowns', length=60),
     *lines('month_open', {
         'quiet': '这个月的记录还空着。我先把表格收起来。',
-        'listen': '这月没有新成绩传来。我先合上记录，去听一会儿歌。',
+        'listen': '这月没记下新练习。我先合上本子，去听一会儿歌。',
         'white': '月报上还没写进练习。这页先留着，慢慢来。',
     }, 'quiet', length=60),
     *lines('month_open', {'sparse': '这个月的记录很短，几行就能读完。'}, 'sparse', length=60),

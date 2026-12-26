@@ -59,14 +59,14 @@ LINES = (
         8: {'unhurried': '{level} 级了。你不赶，我也不赶，刚好。'},
     }, 'level'),
 
-    # The anniversary of the first confirmed visit.
+    # A first recommendation can predate the first visit. Leap-day anniversaries can fall on March 1.
     *lines('anniversary', {'day': '日历又翻到这一页了。想不想挑一首歌来纪念它？'}, 'years', issue='r20'),
     *lines('anniversary', {
-        'same_drum': '{years} 年前的今天，有了最早的见面记录。',
+        'same_drum': '日历上，今天这一格我画了个圈。',
         'any_song': '{years} 周年快乐。今天敲哪首，都算纪念曲。',
     }, 'years'),
     *staged('anniversary', {
-        4: {'hinge': '算起来认识 {years} 年了。今天这张书签，我想挑个特别的颜色。'},
+        4: {'hinge': '第 {years} 个周年了。今天这张书签，我想挑个特别的颜色。'},
         6: {'first_page': '{years} 周年。我把第一页又翻出来看了看。'},
         9: {'still_good': '{years} 年了。约定还作数，今天也作数。'},
         10: {'seat': '第 {years} 个周年。来，老位置。'},
@@ -150,7 +150,7 @@ LINES = (
     # A date card has no song on it, so only these may speak there.
     *lines('memory_card', {'date_only': '这张卡没有曲名，只有一个日子。',
                            'both_count': '敲鼓的日子和没敲的日子，都算在里面了。'}, 'day'),
-    *lines('memory_card', {'together': '认识 {together_days} 天。天数不会涨分，我还是记下了。'}, 'day', 'together_days'),
+    *lines('memory_card', {'together': '从第一条记录算起，已经 {together_days} 天了。'}, 'day', 'together_days'),
     *lines('memory_card', {'years': '{years} 周年。日历换过，这张卡不换。'}, 'day', 'years'),
     *lines('memory_card', {
         'at_first_sight': '第一面就这么投缘，难得。',
@@ -196,7 +196,7 @@ LINES = (
     *lines('compare', {'two': '前一次 {before}，后一次 {after}。中间那段路是你的。'}, 'before', 'after'),
     *lines('compare', {'same_song': '同一首《{title}》，两次记录放在一起，才有意思。'}, 'title'),
     *lines('compare', {'apart': '前后差了 {delta} 分，两张纸并排一放就看得见。'}, 'delta'),
-    *lines('compare', {'level': '前后数值很接近。至于手感，得问你自己。'}, 'flat'),
+    *lines('compare', {'level': '分数没变。前后两行里，还有别的变化。'}, 'flat'),
     *staged('compare', {
         5: {'dont_mind': '早先那一行，别嫌弃它。没有它，就没得比。'},
         8: {'no_comment': '两行放在一起，我就不插话了。'},
@@ -237,10 +237,10 @@ LINES = (
     *lines('anniversary_letter', {'recognise': '这一年有 {charts} 张谱留下过记录，我一张一张认过去。'}, 'charts', length=60),
     *lines('anniversary_letter', {'begins_with': '最早找得到的那首歌，是《{title}》。信就从它开始。'}, 'title', length=60),
     *lines('anniversary_letter', {'missing_pages': '最早那几页记得不全，我从能读到的地方写起。'}, 'partial', length=60),
-    *lines('anniversary_letter', {'few': '这一年的记录不多。我把这封信写短一点。'}, 'sparse', length=60),
+    *lines('anniversary_letter', {'few': '这一年的练习记了几行。能把它们寄给你，我就很开心。'}, 'sparse', length=60),
     *staged('anniversary_letter', {
         7: {'shallow': '这封信我改了好几遍，怕写浅了。'},
-        9: {'stops': '鼓点有停有续，约定倒是没动过。'},
+        9: {'stops': '又到写信的日子了。每次落笔，先想到的都是你的选曲。'},
         10: {'still_partner': '写到这里，抬头那一行，我还是想写「搭档」。'},
     }, length=60),
 )

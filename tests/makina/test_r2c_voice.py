@@ -48,10 +48,23 @@ class Visible(unittest.TestCase):
                 for title in ('', '很长的曲名' * 20):
                     data = dict(own, title=title)
                     for line in voice.options(scene, data, level):
-                        self.assertNotRegex(line.render(data), r'《》|很长的曲名|金合格|推荐目标')
+                        self.assertNotRegex(line.render(data), r'《》|很长的曲名|金合格|推荐目标|清单')
         for line in voice.options('return', dict(days=28), 10):
             self.assertNotRegex(line.text, r'旧目标|上次的目标|没练|没敲|没出勤')
         self.assertTrue(any('old_target' in l.required for l in voice.options('return', dict(days=28, old_target=True), 10)))
+
+    def test_a_record_has_only_its_proven_date_and_measurements(self):
+        for scene, facts, unsupported in (
+                ('anniversary', dict(years=1, from_record=True), r'年前的今天|见面记录|认识'),
+                ('attempts', dict(before='4,000', gap='600'), r'上回差|上次差'),
+                ('habit', dict(practised='连打', weeks=2), r'练得多|练得最多|最喜欢'),
+                ('month_open', dict(quiet=True), r'没打|没敲|没有新成绩'),
+                ('week_letter_open', dict(quiet=True), r'没打|没敲|没有新成绩'),
+                ('week_letter_close', dict(next_title='风铃邮局', gap='410'), r'放进下次清单')):
+            lines = voice.options(scene, facts, 10)
+            self.assertTrue(lines)
+            for line in lines:
+                self.assertNotRegex(line.render(facts), unsupported)
 
 
 class Delivered(BondCase):

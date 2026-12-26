@@ -414,13 +414,13 @@ def _figures(payload):
     return tuple(row for row in values if row[1])
 
 
-def _theme(payload, catalog, running=False):
+def _theme(payload, catalog, opening=False):
     """The chapter's own name comes from its largest verifiable trait, with the reason beside it."""
     records, crowns = payload['records'], sum(count for _, count in payload['crowns'])
     if not records:
-        return '新的一章' if running else '留白的一章', ''
+        return '新的一章' if opening else '留白的一章', ''
     if records <= 3:
-        return '刚刚开头' if running else '短短几拍', ''
+        return '刚刚开头' if opening else '短短几拍', ''
     if payload['directions'] and payload['directions'][0][1] >= 3:
         label, weeks, _ = payload['directions'][0]
         return f'{label}之章', f'有 {weeks} 周练过{label}专项'
@@ -517,7 +517,7 @@ def _project_season(view, catalog):
         story = _essay(number)
         return pages.Essay(season_name(number), story.title, _period(first, end), story.paragraphs, (back, HOME))
     moments = _keepsakes(payload, catalog, view['memories'], first, end)
-    theme, reason = _theme(payload, catalog, running)
+    theme, reason = _theme(payload, catalog, running and view['now'] < first + WEEK)
     shown_start = max(first, _midnight(_day(view['origin']))) if number in (0, view['first']) else first
     weeks, facts = len(payload['weeks']), []
     if payload['records']:

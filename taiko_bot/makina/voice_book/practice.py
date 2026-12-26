@@ -89,11 +89,11 @@ LINES = (
     *lines('practice', {
         'own_choice': '自己选的歌，也在练习记录里。下次想接着敲吗？',
         'no_ticket': '练过啦。选曲不用先问我，想练什么都可以。',
-        'next': '这张记好了。想再敲的话，可以从「自主练习」放进清单。',
+        'next': '这张谱我记好了。下回是再来一遍，还是换首歌？',
         'familiar': '你挑歌，我记成绩。哪怕只练这一张也行。',
     }, 'play', 'self_chosen', issue='r23'),
     *lines('practice', {
-        'yours': '《{title}》我记下了。要把它放进下次清单吗？',
+        'yours': '《{title}》我记下了。下次还想敲这首吗？',
         'line': '《{title}》呀。是哪一段让你选中了它？',
     }, 'play', 'self_chosen', 'title', issue='r23'),
     *staged('practice', {
@@ -142,7 +142,7 @@ LINES = (
         'itch': '差 {gap} 分的歌，放着也不坏，想起来手会痒。',
         'dont_rush': '开头别抢，{line}在后头呢，还差 {gap} 分。',
         'handle': '这张离{line}近，差 {gap} 分。喜欢的话再挑它吧。',
-        'deep_breath': '{gap} 分的距离。深呼吸一次，再选它。',
+        'deep_breath': '还差 {gap} 分。热完手再敲，还是先听听歌？',
         'one_bar': '差 {gap} 分。我只知道分差，哪一段好改，还得听你的。',
     }, 'gap', 'line'),
     *staged('near', {
@@ -160,7 +160,7 @@ LINES = (
         'shrinking': '{before}，然后是 {gap}。这串数字，我喜欢看它变小。',
         'whetstone': '同一张谱，分差从 {before} 磨到了 {gap}。',
         'you_moved': '目标没换地方，是你走近了。{before} 分，变成 {gap} 分。',
-        'filled': '上回差 {before} 分。再看这次，剩 {gap} 分了。',
+        'filled': '起初差 {before} 分。再看这次，剩 {gap} 分了。',
         'side_by_side': '{before} 和 {gap}，两次的分差并排放，一眼就看明白了。',
         'halfway': '还没到，但已经不是原来那个 {before} 分了。现在是 {gap}。',
     }, 'before', 'gap'),
@@ -180,7 +180,7 @@ LINES = (
     *lines('habit', {
         'count': '我数了数，这周有 {charts} 张不同的谱留下记录。',
         'own_touch': '这周记下了 {charts} 张谱。哪一张最想再听？',
-        'go_back': '这周练过的 {charts} 张谱里，有想放进清单的吗？',
+        'go_back': '这周练过的 {charts} 张谱里，有想接着练的吗？',
         'mixed_plate': '翻这周的记录，数到第 {charts} 张谱才放下笔。',
     }, 'charts', minimum=3),
     *lines('habit', {
@@ -190,7 +190,7 @@ LINES = (
     }, 'direction', minimum=3),
     *lines('habit', {
         'recent_weeks': '最近四周，有 {weeks} 周练过{practised}专项。',
-        'insert': '最近{practised}练得多。偶尔插一首别的，回来会更清楚。',
+        'insert': '我翻了四周的记录，有 {weeks} 周能看到{practised}专项。',
     }, 'practised', 'weeks', minimum=3),
     *lines('habit', {
         'old_friend': '《{title}》至少在 {weeks} 周里都有记录，算老朋友了。',

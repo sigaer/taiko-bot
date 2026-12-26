@@ -42,7 +42,7 @@ LINES = (
     *lines('equipped', {'frame': '给回忆换了新相框，旧歌也显得郑重了。'}, 'frame'),
     *lines('equipped', {'rehearsed': '这个新表情我练过，对着鼓面练的。'}, 'expression'),
     *lines('equipped', {'paint': '颜色换好了，像把房间重新刷了一遍。'}, 'palette'),
-    *lines('equipped', {'put_away': '收起来了，想换回来的时候还在衣橱里。',
+    *lines('equipped', {'put_away': '收好啦。想起别的搭配，随时来试。',
                         'original': '好，换回原来的样子。这样也清爽。'}, 'removed'),
     *staged('equipped', {
         5: {'honest': '你挑的？说真的，比我自己配得好。'},
