@@ -63,7 +63,15 @@ def test_reduced_reader_never_indexes_history_and_still_fences_a_replaced_head(w
         pytest.fail('A Makina grant enumerated every history entry')
 
     monkeypatch.setattr(slim, '_history_manifest', no_history)
+    monkeypatch.setattr(slim, '_receipt_history', no_history)
     monkeypatch.setattr(slim, 'state_token', no_history)
+    stored = slim._stored
+
+    def keyed(cur, player, digest, key, column):
+        assert player == w.fx.player and key == previous
+        return stored(cur, player, digest, key, column)
+
+    monkeypatch.setattr(slim, '_stored', keyed)
     ordinary.repository.current_only = True
     with pytest.raises(PublicationError, match='cannot publish'), ordinary.exclusive():
         pytest.fail('An incomplete manifest could replace current state')
@@ -73,6 +81,8 @@ def test_reduced_reader_never_indexes_history_and_still_fences_a_replaced_head(w
         assert set(grant._view.manifest['files']) == {'current'}
         assert grant._view.parent(max_metadata_bytes=1 << 20).current_raw()
         grant.verify()
+        from taiko_bot.portfolio.acceptance import digest
+        assert grant.fingerprint == digest(grant.current)
         # Deliberately bypass the protocol only in the synthetic, disposable database.
         with conn, conn.cursor() as cur:
             cur.execute('UPDATE da2_slim.score_source SET last_snapshot_key=%s WHERE id=%s',

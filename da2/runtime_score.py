@@ -55,6 +55,7 @@ class PostgresScoreRepository:
         self.sealed = None
         self.deleted = False
         self._known = None
+        self._parent_object = None
 
     def _current_token(self):
         """Only the source and its current receipt contribute to the reduced read view.
@@ -108,6 +109,7 @@ class PostgresScoreRepository:
             finally:
                 self._reader_connection = None
                 self._known = None
+                self._parent_object = None
                 self.sealed = None
                 self.deleted = False
 
@@ -185,6 +187,7 @@ class PostgresScoreRepository:
             finally:
                 self.stages.clear()
                 self._known = None
+                self._parent_object = None
                 self.sealed = None
                 self.deleted = False
                 self.cursor = self.transaction = None
@@ -274,9 +277,11 @@ class PostgresScoreRepository:
         if cid is None:
             result = _copy(self._state().manifest)
         else:
-            result = slim.receipt(self.cursor, self.identity, cid)
+            result = slim.receipt(self.cursor, self.identity, cid, current_only=self.current_only)
         if result is not None:
             self.store._validate_manifest(result)
+            if cid and self.current_only and result.get("lastSnapshotKey") and "current" in result["files"]:
+                self._parent_object = result["files"]["current"]["sha256"], result["lastSnapshotKey"]
         return result
 
     def stage(self, data):
@@ -300,7 +305,10 @@ class PostgresScoreRepository:
         state = self._state()
         if self._is_current(state, digest):
             return state.raw
-        return slim.read_object(self.cursor, self.identity, digest, key=state.keys.get(digest))
+        key = state.keys.get(digest)
+        if self.current_only and self._parent_object and self._parent_object[0] == digest:
+            key = self._parent_object[1]
+        return slim.read_object(self.cursor, self.identity, digest, key=key)
 
     def document(self, digest):
         state = self._state()

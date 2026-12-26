@@ -410,14 +410,14 @@ def empty_adoption(source_id):
     }
 
 
-def receipt(cursor, source_id, commit_id):
+def receipt(cursor, source_id, commit_id, *, current_only=False):
     current = current_source(cursor, source_id)
     if current is not None and current.commit_id == commit_id:
-        return manifest(cursor, source_id)
+        return state(cursor, source_id, include_history=not current_only).manifest
     # Normal current snapshots have a primary key derived from the commit.
     # Avoid decoding all historical JSON payloads to find a recent parent.
     cursor.execute(
-        """SELECT payload->'origin',stored_at,kind FROM da2_slim.score_snapshot
+        """SELECT payload->'origin',stored_at,kind,snapshot_key FROM da2_slim.score_snapshot
            WHERE source_id=%s AND snapshot_key=%s
              AND payload#>>'{origin,commit_id}'=%s
              AND payload#>>'{origin,logical_name}'='current'""",
@@ -428,7 +428,7 @@ def receipt(cursor, source_id, commit_id):
     if not row:
         # Legacy observations and explicit delta writes have independent keys.
         cursor.execute(
-            """SELECT payload->'origin',stored_at,kind FROM da2_slim.score_snapshot
+            """SELECT payload->'origin',stored_at,kind,snapshot_key FROM da2_slim.score_snapshot
                WHERE source_id=%s AND payload->'origin'->>'commit_id'=%s
                  AND payload->'origin'->>'logical_name'='current'
                ORDER BY stored_at DESC LIMIT 1""",
@@ -461,8 +461,32 @@ def receipt(cursor, source_id, commit_id):
             ctime = origin.get("ctime_ns") or mtime
             mtimes["current"] = mtime / 1e9
             ctimes["current"] = ctime / 1e9
+    if not current_only:
+        _receipt_history(cursor, source_id, commit_id, keyed, files, mtimes, ctimes)
+    result = {
+        "schema": 1, "identity": source_id,
+        "sequence": origin.get("sequence", 0) or 0,
+        "commitId": commit_id,
+        "files": files, "fileMtimes": mtimes, "fileCtimes": ctimes,
+    }
+    if current_only:
+        # A parent under a read-only lease can look up its own object
+        # by this exact source-scoped key. Still check length and hash.
+        result["lastSnapshotKey"] = row[3]
+    if row[2] == "delta" or current_only and origin.get("kind") == "delta":
+        result["partialCurrent"] = True
+    if origin.get("parent"):
+        result["previousCommitId"] = origin["parent"]
+    if origin.get("request_hash"):
+        result["requestHash"] = origin["request_hash"]
+    if current_only and origin.get("dependency_hash"):
+        result["dependencyHash"] = origin["dependency_hash"]
+    return result
+
+
+def _receipt_history(cursor, source_id, commit_id, keyed, files, mtimes, ctimes):
     # Runtime history uses runtime:<commit>:history/<file>. Restrict keys
-    # first, then verify the origin. Never interpret a delta as a full parent.
+    # first, then verify the origin.
     pattern = f"runtime:{commit_id}:history/%" if keyed else "%"
     cursor.execute(
         """SELECT payload->'origin',stored_at FROM da2_slim.score_snapshot
@@ -485,19 +509,6 @@ def receipt(cursor, source_id, commit_id):
         ctime = entry.get("ctime_ns") or mtime
         mtimes[name] = mtime / 1e9
         ctimes[name] = ctime / 1e9
-    result = {
-        "schema": 1, "identity": source_id,
-        "sequence": origin.get("sequence", 0) or 0,
-        "commitId": commit_id,
-        "files": files, "fileMtimes": mtimes, "fileCtimes": ctimes,
-    }
-    if row[2] == "delta":
-        result["partialCurrent"] = True
-    if origin.get("parent"):
-        result["previousCommitId"] = origin["parent"]
-    if origin.get("request_hash"):
-        result["requestHash"] = origin["request_hash"]
-    return result
 
 
 def _current_digest(cursor, source_id):

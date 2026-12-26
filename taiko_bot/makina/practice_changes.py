@@ -7,7 +7,6 @@ a delta document or a different source cannot certify absence or a first play.
 from dataclasses import dataclass
 import json
 
-from taiko_bot.portfolio.outcomes import CUMULATIVE, row_chart_id
 from taiko_bot.runtime.request_timing import count, measured
 from taiko_store.publication import PublicationError
 from . import evidence
@@ -76,11 +75,6 @@ def enroll(conn, grant, now):
     _save(conn, grant, now, state)
 
 
-def _index(snapshot):
-    return {key: tuple(row.get(field) for field in CUMULATIVE)
-            for row in snapshot.current['songs'] if (key := row_chart_id(row))}
-
-
 def _diff(old, new, left, right):
     # Unavailable charts cannot earn anything. Their counter resets still
     # matter if they return to the catalog with a one-play total.
@@ -118,7 +112,7 @@ def _walk(grant, raw):
     frames = []
     gap = False
     try:
-        view, new, right = grant._view, grant, _index(grant)
+        view, new, right = grant._view, grant, grant.chart_rows.counters()
         while view.manifest['sequence'] > anchor['sequence']:
             view = view.parent(max_metadata_bytes=MAX_RECEIPT_BYTES)
             if view is None or (view.manifest['sequence'] == anchor['sequence']
@@ -134,7 +128,7 @@ def _walk(grant, raw):
                 # adjacent, verified pairs remain usable independently.
                 gap = True
                 continue
-            left = _index(old)
+            left = old.chart_rows.counters()
             frames.append(_diff(old, new, left, right))
             new, right = old, left
     except (OSError, ValueError, KeyError, TypeError, PublicationError, NativeReadError):

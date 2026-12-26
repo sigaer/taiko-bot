@@ -2,6 +2,7 @@
 import json
 
 from taiko_bot.portfolio.inputs import read
+from taiko_bot.runtime.request_timing import measured
 from .legacy_metrics import METRICS, summarize
 from .legacy_catalog import RULE_VERSION
 
@@ -13,7 +14,15 @@ def from_view(grant, view):
     if 'dependencyHash' in view.manifest:
         raise NativeReadError('merged')
     aliases = _decoder_aliases(view.store.root, grant._songs)
-    current, duplicates, _ = _scores(view, aliases)
+    if view is grant._view:
+        # Already verified by the live grant. Read raw bytes only when
+        # canonical chart IDs would hide a collision from Legacy.
+        current, duplicates, fingerprint = grant.current, grant.ambiguous_charts, grant.fingerprint
+        raw = json.loads(view.current_raw()) if grant._normalized else current
+    else:
+        from taiko_bot.portfolio.acceptance import digest
+        current, duplicates, _, raw = _scores(view, aliases)
+        fingerprint = digest(current)
     lineage = _lineage(current, grant)
     if lineage != grant.lineage:
         raise NativeReadError('changed')
@@ -22,7 +31,6 @@ def from_view(grant, view):
     known_songs = {int(row['id']) for row in catalog}
     # Raw rows preserve malformed identities and duplicate alias collisions
     # which the ordinary canonical projection intentionally resolves.
-    raw = json.loads(view.current_raw())
     summary = summarize(raw, known_songs, aliases=aliases, ambiguous_charts=duplicates)
     identified = lineage == (grant.source, grant.player_id, ())
     if not identified:
@@ -33,15 +41,15 @@ def from_view(grant, view):
         summary['coverage'] = dict.fromkeys(METRICS, 'unavailable')
         summary['courses'] = dict.fromkeys(map(str, range(1, 6)), 0)
         summary['issues']['unverified_identity'] = 1
-    from taiko_bot.portfolio.acceptance import digest
     publication = view.publication
     return dict(publication=publication['commitId'], sequence=publication['sequence'],
-                fingerprint=digest(current), source=grant.source, lineage=lineage,
+                fingerprint=fingerprint, source=grant.source, lineage=lineage,
                 catalog_revision=grant.catalog_revision, rule_version=RULE_VERSION,
                 observed_courses=tuple(sorted(key for key, value in summary['courses'].items() if value > 0)),
                 authoritative=identified and grant.source in ('wahlap', 'hiroba'), **summary)
 
 
+@measured('makina.legacy_snapshot')
 def snapshot(grant):
     grant.verify()
     try:

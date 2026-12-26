@@ -1,5 +1,4 @@
 """Center-only, request-local native grant. All business state stays with its owner."""
-from collections import defaultdict
 from contextlib import contextmanager, ExitStack, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -18,6 +17,7 @@ from taiko_bot.portfolio.batch import BatchStore
 from taiko_bot.portfolio.inputs import catalog_reads, read, revision, shelf, stamp
 from taiko_store.publication import PublicationError, PublicationStore
 from .native_history import EvidenceSeries
+from .native_rows import ChartRows
 
 _ISSUER = object()
 
@@ -123,7 +123,7 @@ def _scores(view, aliases):
         if conflicts:
             duplicates |= conflicts
             raw_chart_ids = MappingProxyType({k: v for k, v in raw_chart_ids.items() if k not in conflicts})
-    return normalize_score_payload(raw, aliases), duplicates, raw_chart_ids
+    return normalize_score_payload(raw, aliases), duplicates, raw_chart_ids, raw
 
 
 def _chart_proofs(root, player_id, lineage, view, current, raw_chart_ids):
@@ -166,8 +166,9 @@ class NativeGrant:
     _makina_root: Path | None = field(repr=False)
     _batch: BatchStore | None = field(repr=False)
     _issuer: object = field(repr=False)
+    _normalized: bool = field(default=False, repr=False)
     _series: EvidenceSeries = field(default_factory=EvidenceSeries, init=False, repr=False)
-    _score_rows: MappingProxyType | None = field(default=None, init=False, repr=False)
+    _score_rows: ChartRows | None = field(default=None, init=False, repr=False)
     _captured_actions: tuple | None = field(default=None, init=False, repr=False)
     _fence: dict = field(default_factory=lambda: dict(depth=0, owed=False), init=False, repr=False)
 
@@ -251,20 +252,15 @@ class NativeGrant:
             except (TypeError, ValueError, OverflowError) as error:
                 raise NativeReadError('changed') from error
 
-    def chart_input(self, chart_ids):
-        """Index one authorized score object once, retaining duplicate rows for evidence."""
+    @property
+    def chart_rows(self):
         if self._score_rows is None:
-            from taiko_bot.portfolio.outcomes import row_chart_id
             self.verify_read()
-            rows = defaultdict(list)
-            for index, row in enumerate(self.current['songs']):
-                chart = row_chart_id(row)
-                if chart:
-                    rows[chart].append(index)
-            object.__setattr__(self, '_score_rows', MappingProxyType({chart: tuple(items) for chart, items in rows.items()}))
-        return dict(_meta=self.current.get('_meta'),
-                    songs=[self.current['songs'][index] for chart in chart_ids
-                           for index in self._score_rows.get(chart, ())])
+            object.__setattr__(self, '_score_rows', ChartRows(self.current))
+        return self._score_rows
+
+    def chart_input(self, chart_ids):
+        return self.chart_rows.select(chart_ids)
 
     def actions(self):
         if self._captured_actions is None:
@@ -346,16 +342,22 @@ class NativeReader:
                         eligible = frozenset(load_catalog(self.songs, catalog_revision, binding.source))
                     catalog = self.songs / "song_data.json"
                     names = _titles(catalog, stamp(catalog))
-                current, duplicates, raw_chart_ids = _scores(view, aliases)
+                current, duplicates, raw_chart_ids, raw = _scores(view, aliases)
                 lineage = _lineage(current, binding)
                 proofs = _chart_proofs(self.makina_root, binding.player_id, lineage, view, current, raw_chart_ids)
                 titles = MappingProxyType({chart: names.get(chart.split(":")[1]) or chart for chart in eligible})
+                # SLIM builds its live projection with canonical_bytes, the
+                # exact JSON contract of digest(). current_raw already verified
+                # the bytes. A normalized projection or file has its own digest.
+                fingerprint = (view.manifest["files"]["current"]["sha256"]
+                               if store.repository is not None and current is raw else digest(current))
                 grant = NativeGrant(
                     binding.player_id, binding.source, binding.observation,
                     publication["commitId"], publication["sequence"], view.manifest.get("previousCommitId"),
-                    digest(current), catalog_revision, lineage, eligible, titles, duplicates, raw_chart_ids, proofs,
+                    fingerprint, catalog_revision, lineage, eligible, titles, duplicates, raw_chart_ids, proofs,
                     current, view, object_signature, lambda: self.provider.native_binding(actor), self.songs, self.makina_root,
                     BatchStore(self.batches, binding.player_id, makina_root=self.makina_root) if self.batches else None, _ISSUER,
+                    _normalized=current is not raw,
                 )
                 view._makina_grant = grant
                 stack.callback(delattr, view, "_makina_grant")

@@ -4,9 +4,9 @@ import re
 from time import monotonic
 from types import SimpleNamespace
 
-from taiko_bot.portfolio.acceptance import digest
 from taiko_store.publication import PublicationError
 from .evidence import capture_many
+from .native_rows import ChartRows
 
 MAX_PUBLICATIONS = 32
 MAX_CHARTS = 1024  # bounded chart projections, including long-running accounts
@@ -26,7 +26,7 @@ def snapshot_for(grant, view):
     if manifest.get('partialCurrent') or 'dependencyHash' in manifest or 'current' not in manifest['files']:
         return None
     aliases = _decoder_aliases(view.store.root, grant._songs)
-    current, duplicates, raw_chart_ids = _scores(view, aliases)
+    current, duplicates, raw_chart_ids, _ = _scores(view, aliases)
     try:
         if (_lineage(current, grant) != grant.lineage or (current.get('_meta') or {}).get('full') is False
                 or current.get('songs_removed')):
@@ -34,10 +34,12 @@ def snapshot_for(grant, view):
     except NativeReadError:
         return None
     proofs = _chart_proofs(grant._makina_root, grant.player_id, grant.lineage, view, current, raw_chart_ids)
-    return SimpleNamespace(current=current, ambiguous_charts=duplicates, raw_chart_ids=raw_chart_ids,
+    rows = ChartRows(current)
+    return SimpleNamespace(current=current, chart_rows=rows, chart_input=rows.select,
+        ambiguous_charts=duplicates, raw_chart_ids=raw_chart_ids,
         chart_proofs=proofs, score_object=manifest['files']['current']['sha256'],
         player_id=grant.player_id, source=grant.source, binding_observation=grant.binding_observation,
-        fingerprint=digest(current), catalog_revision=grant.catalog_revision, publication_id=publication['commitId'],
+        catalog_revision=grant.catalog_revision, publication_id=publication['commitId'],
         sequence=publication['sequence'], previous_publication_id=manifest.get('previousCommitId'))
 
 
