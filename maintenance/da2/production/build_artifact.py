@@ -7,9 +7,8 @@ so that a release and its rollback each load their own command handlers.
 When the center router pin changes, provide its built wheel via
 ``--routing-wheel``. Other packages in the tree are carried over byte for byte.
 
-A source file belongs to the wheel if the previous RECORD lists it, or if it
-is a new ``*.py`` inside one of the wheel's packages.  A listed file that the
-source no longer has is dropped.
+Refresh the Bot's Python files and the explicit package-data declarations
+in pyproject.toml. The previous RECORD alone cannot name new migrations.
 
     python3 -IB build_artifact.py --previous /opt/taiko-da2/bot-0.48.5-ae425320d8 \\
         --source /path/to/exported/commit --version 0.48.6 --output /opt/taiko-da2
@@ -25,6 +24,7 @@ import hashlib
 import io
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -43,6 +43,51 @@ def record_entry(root, relative):
     data = (root / relative).read_bytes()
     digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
     return [relative, "sha256=" + digest, str(len(data))]
+
+
+def package_data(source, project, packages):
+    """Expand the declared resource patterns in the exported source only."""
+    files = set()
+    for package, patterns in project["tool"]["setuptools"]["package-data"].items():
+        parts = package.split(".")
+        if parts[0] not in packages or not all(part.isidentifier() for part in parts):
+            raise ValueError(f"unknown Bot package for data: {package}")
+        base = source.joinpath(*parts)
+        for pattern in patterns:
+            relative = Path(pattern)
+            if relative.is_absolute() or ".." in relative.parts or not relative.name:
+                raise ValueError(f"invalid package data pattern: {pattern}")
+            # All current patterns use a literal directory and a filename glob.
+            directory = base / relative.parent
+            if directory.resolve() != directory:
+                raise ValueError(f"unexpected package data directory: {directory}")
+            matches = [p for p in directory.glob(relative.name) if not p.name.startswith(".")]
+            if not matches:
+                raise ValueError(f"missing package data: {package}/{pattern}")
+            for path in matches:
+                # Makina's rule files are links to config/makina in the
+                # export. Copy their contents, never an external target.
+                if not path.resolve().is_relative_to(source) or not path.is_file():
+                    raise ValueError(f"invalid package data: {path}")
+                files.add(path.relative_to(source).as_posix())
+    return files
+
+
+def _runtime_access(root):
+    """The code tree must be readable by every service, even under umask 077."""
+    # tree_digest covers contents, not permissions. Normalize only the
+    # extracted code, leaving the private build directory and inputs alone.
+    root.chmod(0o755)
+    for path in root.rglob("*"):
+        mode = path.lstat().st_mode
+        if stat.S_ISDIR(mode):
+            desired = 0o755
+        elif stat.S_ISREG(mode):
+            desired = 0o755 if mode & 0o111 else 0o644
+        else:
+            raise ValueError(f"unexpected package entry: {path}")
+        if stat.S_IMODE(mode) != desired:
+            path.chmod(desired)
 
 
 def bundle_application(source, bot):
@@ -99,16 +144,23 @@ def build(previous, source, version, output, routing_wheel=None):
     previous, source, output = (Path(item).resolve(strict=True) for item in (previous, source, output))
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("invalid version")
-    declared = re.search(r'^version = "([^"]+)"$', (source / "pyproject.toml").read_text(), re.M)
-    if declared is None or declared.group(1) != version:
+    project = tomllib.loads((source / "pyproject.toml").read_text())
+    if project["project"]["version"] != version:
         raise ValueError("source pyproject.toml does not declare this version")
     old_info, = (previous / "bot").glob("taiko_bot-*.dist-info")
     old_version = old_info.name[len("taiko_bot-"):-len(".dist-info")]
     if old_version == version:
         raise ValueError("the previous artifact already has this version")
     rows = list(csv.reader((old_info / "RECORD").read_text().splitlines()))
+    if any(len(row) != 3 or not row[0] or Path(row[0]).is_absolute() or ".." in Path(row[0]).parts
+           for row in rows):
+        raise ValueError("invalid previous Bot RECORD")
+    recorded = {row[0] for row in rows}
+    if len(recorded) != len(rows) or old_info.name + "/RECORD" not in recorded:
+        raise ValueError("invalid previous Bot RECORD")
     listed = [row[0] for row in rows if not row[0].startswith(old_info.name + "/")]
     packages = sorted({name.split("/", 1)[0] for name in listed if "/" in name})
+    assets = package_data(source, project, packages)
 
     stage = Path(tempfile.mkdtemp(prefix=".bot-build-", dir=output))
     try:
@@ -116,26 +168,30 @@ def build(previous, source, version, output, routing_wheel=None):
         shutil.copytree(previous / "bot", bot, symlinks=True)
         if any(bot.rglob("__pycache__")):
             raise ValueError("the previous artifact holds compiled files")
+        if any(path.is_symlink() for path in bot.rglob("*")):
+            raise ValueError("the previous artifact holds symbolic links")
         changed, dropped, added = [], [], []
         for name in listed:
             origin = source / name
-            if not origin.is_file():
+            if (not name.endswith(".py") and name not in assets) or not origin.is_file():
                 (bot / name).unlink()
                 dropped.append(name)
             elif origin.read_bytes() != (bot / name).read_bytes():
                 shutil.copyfile(origin, bot / name)
                 changed.append(name)
-        known = set(listed)
+        candidates = set(assets)
         for package in packages:
-            for origin in sorted((source / package).rglob("*.py")):
-                name = origin.relative_to(source).as_posix()
-                if name in known or not (origin.parent / "__init__.py").is_file():
-                    continue
-                target = bot / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(origin, target)
-                target.chmod(0o644)
-                added.append(name)
+            for origin in (source / package).rglob("*.py"):
+                if (origin.parent / "__init__.py").is_file():
+                    candidates.add(origin.relative_to(source).as_posix())
+        for name in sorted(candidates.difference(listed)):
+            target = bot / name
+            if target.exists():
+                raise ValueError(f"non-Bot file already occupies {name}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / name, target)
+            target.chmod(0o644)
+            added.append(name)
 
         info = bot / f"taiko_bot-{version}.dist-info"
         (bot / old_info.name).rename(info)
@@ -174,6 +230,7 @@ def build(previous, source, version, output, routing_wheel=None):
                 writer.writerow(record_entry(bot, name))
         (info / "RECORD").write_text(body.getvalue())
 
+        _runtime_access(bot)
         digest = tree_digest(bot)
         target = output / f"bot-{version}-{digest[:10]}"
         if target.exists():
