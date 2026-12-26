@@ -1,6 +1,6 @@
 """One QQ request owns one native grant, transaction and delivery receipt."""
 import asyncio
-from contextlib import ExitStack
+from contextlib import AsyncExitStack, ExitStack
 from dataclasses import dataclass, replace
 import logging
 from time import monotonic, perf_counter_ns, time
@@ -113,8 +113,14 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     # Queue bursts from a single QQ account before opening a score lease.
     # A second platform identity can select the same game account, hence
     # the separate, verified player lock around choosing a line and ACK.
-    async with admission(_ACTOR_LOCKS.setdefault(actor, asyncio.Lock()), wait=visits.LEASE / 2):
-        return await _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key)
+    lock = _ACTOR_LOCKS.setdefault(actor, asyncio.Lock())
+    async with admission(lock, wait=visits.LEASE / 2), AsyncExitStack() as held:
+        # Preserve the actual exception on exit. A successful grant performs
+        # one final fence, but a broken session must not retry it on close.
+        stack = ExitStack()
+        held.push_async_exit(lambda *exc: _worker(stack.__exit__, *exc))
+        return await _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered,
+                                      request_key, stack)
 
 
 def _remember(key, item):
@@ -170,7 +176,7 @@ def _release(ledger, player, attempt, sent=None):
 
 
 async def _reserve(engine, grant, command, prepared, clock, request_key, attempt):
-    """Hold the events of this reply against other processes. No transaction or lock spans the send."""
+    """Hold the events of this reply against other processes. No write transaction spans the send."""
     known, deadline = frozenset(), monotonic() + visits.LEASE
     # The live dispatcher provides a scoped platform id. Mutations
     # reserved theirs inside the same transaction as the action.
@@ -192,12 +198,11 @@ async def _reserve(engine, grant, command, prepared, clock, request_key, attempt
     return prepared
 
 
-async def _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key):
-    stack = ExitStack()
+async def _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key, stack):
     reserved = False
     try:
         with phase('makina.native_grant'):
-            grant = await _worker(stack.enter_context, reader.grant(actor))
+            grant = await _worker(stack.enter_context, reader.grant(actor, delivery=True))
         if not button_scope.matches(grant, command):
             raise button_scope.StaleButton()
         # The event loop serializes one player's celebration selection through
@@ -270,5 +275,3 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
         if request_key and not reserved:
             await _worker(refuse, engine.ledger, request_key)
         raise
-    finally:
-        await _worker(stack.close)

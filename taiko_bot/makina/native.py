@@ -17,6 +17,7 @@ from taiko_bot.portfolio.inputs import catalog_reads, revision
 from taiko_store.publication import PublicationError, PublicationStore
 from .native_history import EvidenceSeries
 from .native_rows import ChartRows
+from .request_slots import pooled_bot
 
 _ISSUER = object()
 
@@ -191,6 +192,13 @@ class NativeGrant:
                 or getattr(self._view, "_makina_grant", None) is not self):
             raise PermissionError("foreign native grant")
 
+    def _score_command(self):
+        """Keep the same source lease but no snapshot across transport waits."""
+        repo = getattr(self._view.store, "repository", None)
+        if repo is not None and repo.stream_reads and repo.cursor is None:
+            return repo.read_command()
+        return nullcontext()
+
     @contextmanager
     def fenced(self):
         """Let one closing fence cover the reads inside a block whose result is discarded if it fails.
@@ -198,13 +206,14 @@ class NativeGrant:
         Only verify_read() is deferred, never verify(). A block that ends with an
         uncovered read is verified here, before its caller receives anything.
         """
-        self._fence["depth"] += 1
-        try:
-            yield
-            if self._fence["depth"] == 1 and self._fence["owed"]:
-                self.verify()
-        finally:
-            self._fence["depth"] -= 1
+        with self._score_command():
+            self._fence["depth"] += 1
+            try:
+                yield
+                if self._fence["depth"] == 1 and self._fence["owed"]:
+                    self.verify()
+            finally:
+                self._fence["depth"] -= 1
 
     def verify_read(self, player_id=None):
         """Check a read, not a write or a send. Outside fenced() this is a complete verification."""
@@ -220,7 +229,7 @@ class NativeGrant:
     def verify(self, player_id=None):
         count("grant_verifications")
         self._issued(player_id)
-        with _committed():
+        with _committed(), self._score_command():
             self._verify(player_id)
         if player_id is None:
             self._fence["owed"] = False
@@ -318,18 +327,24 @@ class NativeReader:
         self.makina_root = Path(makina_root) if makina_root is not None else None
 
     @contextmanager
-    def grant(self, actor):
+    def grant(self, actor, *, delivery=False):
         # The adapter's authenticated actor is the only identity input.
         with phase("makina.binding"):
             binding = self.provider.native_binding(actor)
-        with ExitStack() as stack:
+        with ExitStack() as stack, ExitStack() as opening:
             try:
                 store = PublicationStore(self.userdata, binding.player_id, read_only=True, lock_timeout=2)
                 if store.repository is not None:
                     # Makina uses the current receipt and explicitly verified parents,
                     # never the index of every history file for the account.
                     store.repository.current_only = True
+                    # Only an asynchronous bot delivery can wait on rendering
+                    # or a remote transport. Keep the source's shared session
+                    # lock until the grant closes, with short read commands.
+                    store.repository.stream_reads = delivery and pooled_bot()
                 stack.enter_context(store.shared())
+                if store.repository is not None and store.repository.stream_reads:
+                    opening.enter_context(store.repository.read_command(opening=True))
                 with phase("makina.publication"):
                     view = store.reader()
                 publication = view.publication
@@ -362,6 +377,7 @@ class NativeReader:
                 view._makina_grant = grant
                 stack.callback(delattr, view, "_makina_grant")
                 grant.verify()
+                opening.close()
             except (OSError, ValueError, KeyError, TypeError, PublicationError) as error:
                 raise NativeReadError("unavailable") from error
             yield grant
