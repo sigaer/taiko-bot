@@ -112,9 +112,24 @@ def check_previews(w):
         expired = submit(w, '确认分享', 'early-expiry')
     assert not expired.card and '超过 10 分钟' in expired.text
     assert submit(w, '确认分享', 'early-expiry') is None
+    first_share = "SELECT occurred_at FROM growth_memory WHERE kind='share'"
     with w.engine.ledger.snapshot() as tx:
         assert not tx.execute("SELECT 1 FROM makina_visit WHERE page='确认分享' AND subject<>''").fetchone()
-        assert not tx.execute("SELECT 1 FROM growth_memory WHERE kind='shared'").fetchone()
+        assert not tx.execute(first_share).fetchone()
+        assert not tx.execute('SELECT 1 FROM makina_send_intent').fetchone()
+
+    # Positive control on the very same rows. The receipt's subject and
+    # the permanent album entry have different names.
+    w.now += 60
+    fresh = submit(w, preview, 'fresh-preview')
+    confirm = dict(fresh.controls)['确认分享'].removeprefix('makina ')
+    sent = submit(w, confirm, 'fresh-confirm')
+    assert sent.card and sent.screen.feature.card == fresh.screen.feature.card
+    assert submit(w, confirm, 'fresh-confirm') is None
+    with w.engine.ledger.snapshot() as tx:
+        assert [r[0] for r in tx.execute(first_share)] == [w.now]
+        assert [r[0] for r in tx.execute("SELECT request_key FROM makina_visit WHERE subject='shared'")] == [
+            'fresh-confirm']
         assert not tx.execute('SELECT 1 FROM makina_send_intent').fetchone()
 
 
