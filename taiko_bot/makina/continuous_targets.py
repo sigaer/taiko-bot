@@ -146,9 +146,6 @@ def _held(conn, grant, charts, retire_at):
     # Each completed target has its immutable goal fact. Seek by (player,chart,kind)
     # instead of decoding every completed target from every prior sheet.
     marks = ','.join('?' for _ in charts)
-    yield from conn.execute("SELECT id,spec,status FROM practice_target WHERE player=? "
-                            f"AND status IN ('offered','accepted') AND json_extract(spec,'$.chart') IN ({marks})",
-                            (player, *charts))
     numbers = {row[0] for row in conn.execute(
         f"SELECT target_id FROM practice_event WHERE player=? AND kind='goal' AND chart IN ({marks})",
         (player, *charts)) if row[0] is not None}
@@ -169,8 +166,14 @@ def _held(conn, grant, charts, retire_at):
                                 "AND id IN (SELECT value FROM json_each(?))", (player, encode(sorted(numbers))))
 
 
-def _watched(conn, grant, charts, retire_at):
-    existing = [dict(row, spec=json.loads(row['spec'])) for row in _held(conn, grant, charts, retire_at)]
+def active_charts(conn, grant):
+    """Recheck revocation on all open cards once for this delivery transaction."""
+    return _watched(conn, grant, conn.execute("SELECT id,spec,status FROM practice_target WHERE player=? "
+                                              "AND status IN ('offered','accepted')", (grant.player_id,)))
+
+
+def _watched(conn, grant, rows):
+    existing = [dict(row, spec=json.loads(row['spec'])) for row in rows]
     statuses = candidates.action_statuses(grant, (row['spec'].get('action') for row in existing))
     watched = set()
     for row in existing:
@@ -182,9 +185,8 @@ def _watched(conn, grant, charts, retire_at):
     return watched
 
 
-def synchronize(conn, grant, pool, now, *, baselines, delivery, review=None):
+def synchronize(conn, grant, pool, now, *, baselines, delivery, review, active):
     """New displayed goals may join; rotation or an empty sheet cannot expire old ones."""
-    from . import practice_changes
     from .release_calendar import ANCHOR
     goals = [(key(spec), spec) for spec in pool if spec['category'] != 'commission']
     keys = sorted({goal for goal, _ in goals})
@@ -193,11 +195,10 @@ def synchronize(conn, grant, pool, now, *, baselines, delivery, review=None):
         f'SELECT goal_key,id FROM practice_target WHERE player=? AND goal_key IN ({marks})',
         (grant.player_id, *keys))) if keys else {}
     charts = sorted({spec['chart'] for goal, spec in goals if goal not in found_targets})
-    review = review or practice_changes.BaselineReview(conn, grant)
     untrusted = review.untrusted(charts, baselines)
     # A delayed acknowledgement must not rewind a chart to an older publication.
     fresh = now >= ANCHOR and all(baselines[c]['publication'] == grant.publication_id for c in charts)
-    watched = _watched(conn, grant, charts, now if fresh else None)
+    watched = _watched(conn, grant, _held(conn, grant, charts, now if fresh else None))
     number = conn.execute('SELECT COALESCE(MAX(id),0) FROM (SELECT MAX(id) AS id FROM mission '
                           'UNION ALL SELECT MAX(id) AS id FROM practice_target) ids').fetchone()[0]
     added = set()
@@ -215,8 +216,9 @@ def synchronize(conn, grant, pool, now, *, baselines, delivery, review=None):
         conn.execute('INSERT INTO practice_target(id,player,goal_key,spec,status,started_at,baseline,created_at,reason) '
                      "VALUES(?,?,?,?,'offered',?,?,?,?)", (number, grant.player_id, goal, encode(spec),
                      now, encode(baseline), now, '已建立独立基线，等待新的成绩版本'))
-        _chart(conn, grant.player_id, spec['chart'], now, baseline, baseline, reset=spec['chart'] not in watched)
-        watched.add(spec['chart'])
+        _chart(conn, grant.player_id, spec['chart'], now, baseline, baseline,
+               reset=spec['chart'] not in active and spec['chart'] not in watched)
+        active.add(spec['chart'])
         conn.execute('INSERT INTO practice_target_exposure VALUES(?,?,?,?)',
                      (number, delivery, spec['action']['actionId'], now))
     return added

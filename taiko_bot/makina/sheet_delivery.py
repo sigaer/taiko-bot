@@ -5,7 +5,7 @@ import json
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.runtime.request_timing import count
 from . import candidates, evidence
-from .continuous_targets import synchronize
+from .continuous_targets import active_charts, synchronize
 from .ledger import encode
 
 
@@ -73,6 +73,7 @@ def recover(conn, grant, now, *, changes=None):
     grant.verify()
     from .practice_changes import BaselineReview
     review = BaselineReview(conn, grant, changes)
+    active = None
     for receipt in receipts:
         context = json.loads(receipt['growth'])
         ids = json.loads(receipt['actions'])
@@ -99,8 +100,10 @@ def recover(conn, grant, now, *, changes=None):
         # outage at ACK recovery must neither erase that contract nor pay it.
         pool = [s for s in context['pool']
                 if candidates.invalid_reason(s, grant, statuses) in (None, candidates.UNCERTAIN_SHELF)]
+        if active is None:
+            active = active_charts(conn, grant)
         added.update(synchronize(conn, grant, pool, start, baselines=context['observations'],
-                                 delivery=receipt['id'], review=review))
+                                 delivery=receipt['id'], review=review, active=active))
         conn.execute('INSERT INTO practice_delivery_sync VALUES(?,?,?,?,?)',
                      (grant.player_id, receipt['id'], digest(context), 'synchronized', now))
     if waiting != prior:
