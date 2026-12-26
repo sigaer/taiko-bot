@@ -12,7 +12,7 @@ _SELECT = """SELECT e.id,e.chart,e.kind,e.target_id,e.publication,e.occurred_at,
     CASE WHEN e.kind IN ('goal','gold','growth-pb','growth-crown') OR e.occurred_at IS NULL THEN e.detail END AS detail,
     CASE WHEN e.reward_week IS NULL THEN e.observed_at END AS observed_at
     FROM practice_event e LEFT JOIN practice_target t ON t.id=e.target_id AND t.player=e.player
-    WHERE e.player=? AND """ + practice_revision.current() + " AND "
+    WHERE e.player=? AND """
 
 
 def _floor(start):
@@ -21,9 +21,10 @@ def _floor(start):
 
 def read(conn, player, start, end):
     """Two disjoint ranges. An undated play may be observed long after the window."""
-    result = conn.execute(_SELECT + 'e.reward_week>=? AND e.reward_week<? UNION ALL ' + _SELECT +
+    select = _SELECT + practice_revision.for_player() + ' AND '
+    result = conn.execute(select + 'e.reward_week>=? AND e.reward_week<? UNION ALL ' + select +
                           'e.reward_week IS NULL AND e.observed_at>=? AND e.interval_start<?',
-                          (player, _floor(start), end, player, start, end))
+                          (player, player, _floor(start), end, player, player, start, end))
     return sorted(result, key=lambda row: row[0])
 
 

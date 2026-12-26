@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from dataclasses import asdict, fields
 from datetime import datetime
+from heapq import nsmallest
 import json
 
 from . import chapter_windows, evidence, first_delivery, goal_rewards, practice_changes, practice_revision
@@ -290,7 +291,7 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
             earliest = (span[1], number), group
     # The number of full rechecks is constant, however much was practised.
     liked = _favourites(conn, player, start, end)
-    top = [group for group, _ in sorted(weight.items(), key=lambda pair: (-pair[1], pair[0]))[:CANDIDATES]]
+    top = nsmallest(CANDIDATES, weight, key=lambda group: (-weight[group], group))
     if earliest:
         # The earliest end of two overlapping intervals cannot tell us which song was played first.
         (high, event), _ = earliest

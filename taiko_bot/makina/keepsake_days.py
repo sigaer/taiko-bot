@@ -18,7 +18,7 @@ def totals(conn, player, days):
             SELECT chart, COALESCE(occurred_at,interval_end) AS last_at,
                    CASE WHEN {memories.SAME_DAY} THEN {memories.DAY_NUMBER} END AS played_day
             FROM practice_event e WHERE player=? AND kind='play'
-            AND COALESCE(occurred_at,interval_end)<? AND {practice_revision.current()}
+            AND COALESCE(occurred_at,interval_end)<? AND {practice_revision.for_player()}
         ), firsts AS (
             SELECT MIN(last_at) AS stamp, 1 AS new_chart FROM plays GROUP BY chart
             UNION ALL
@@ -27,7 +27,7 @@ def totals(conn, player, days):
         SELECT at, SUM(new_chart), SUM(1-new_chart)
         FROM boundary LEFT JOIN firsts ON stamp<at GROUP BY at"""
     return {end - 86400: dict(charts=charts or None, practice_days=count or None)
-            for end, charts, count in conn.execute(query, (*bounds, player, bounds[-1]))}
+            for end, charts, count in conn.execute(query, (*bounds, player, bounds[-1], player))}
 
 
 def collect(album, progress, origin):

@@ -124,6 +124,18 @@ def test_early_bulk_visits_seek_only_the_actual_revisions(world, db, monkeypatch
     assert examined and sum(s[0] for s in examined) < 4 * 1200, examined
 
 
+def test_corrections_outside_a_bulk_window_still_apply(world):
+    from test_growth_postgres import execute
+    from test_r2c_windows import check_corrections
+    from taiko_bot.makina.release_calendar import ANCHOR
+
+    w = world(self_selected=True)
+    w.now = ANCHOR + 600
+    w.publish(w.now - 10)
+    assert execute(w)['settled'] == 0
+    check_corrections(w)
+
+
 def test_corrections_probe_one_key_even_on_the_same_chart(world, db, monkeypatch):  # noqa: F811
     """Both ends of a page must work, even with 30k other PBs on that very chart."""
     from test_growth_postgres import execute
@@ -149,6 +161,9 @@ def test_corrections_probe_one_key_even_on_the_same_chart(world, db, monkeypatch
         actual = {row[0] for row in tx.execute('SELECT id FROM practice_event e WHERE player=? AND '
                   'id IN (?,?,?,?,?) AND ' + practice_revision.current(), (player, *ids))}
         assert actual == ids - {-29999}
+        bulk = {row[0] for row in tx.execute('SELECT id FROM practice_event e WHERE player=? AND '
+                'id IN (?,?,?,?,?) AND ' + practice_revision.for_player(), (player, *ids, player))}
+        assert bulk == actual
     examined = [s for p in plans for s in _touched(p['Plan']) if s[2] == 'practice_event']
     print('R2C_REVISION_PROBES', examined, flush=True)
     assert examined and max(s[0] for s in examined) < 500, examined

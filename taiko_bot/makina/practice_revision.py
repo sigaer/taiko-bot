@@ -79,6 +79,18 @@ def current(alias='e'):
         {successor(alias, 'id')} IS NULL ELSE TRUE END"""
 
 
+def for_player(alias='e'):
+    """Bulk read of one player. Bind the same player as the outer query.
+
+    Check the indexed correction prefix once inside this statement's
+    snapshot. A correction anywhere in this account, even outside the
+    requested date or id range, requires the ordinary per-event check.
+    """
+    return f"""{alias}.kind<>'correction' AND CASE WHEN EXISTS(
+        SELECT 1 FROM practice_event rev WHERE rev.player=? AND {matches('rev')})
+        THEN ({current(alias)}) ELSE TRUE END"""
+
+
 def retired(conn, player, ids):
     """Small, non-contiguous input, e.g. the contenders for a first memory."""
     ids = tuple(set(ids))
