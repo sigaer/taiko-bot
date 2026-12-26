@@ -18,7 +18,8 @@ class ReadBounds(unittest.TestCase):
         self.db.executescript("""
             CREATE TABLE practice_event (
                 id INTEGER PRIMARY KEY, player TEXT, chart TEXT, publication TEXT, kind TEXT,
-                observed_at INTEGER, occurred_at INTEGER, interval_end INTEGER
+                observed_at INTEGER, occurred_at INTEGER, interval_end INTEGER,
+                event_key TEXT NOT NULL, UNIQUE(player,event_key)
             );
             CREATE INDEX history ON practice_event(player,chart,kind,id);
             CREATE TABLE makina_visit_event (player TEXT, event_key TEXT);
@@ -32,8 +33,8 @@ class ReadBounds(unittest.TestCase):
             chart, publication = f'song:{rng.randrange(3)}', f'pub:{i // 14}'
             kind = ('goal', 'play', 'growth-pb', 'play')[i % 4]
             observed, occurred, upper = i // 36, i // 19 if i % 3 else None, i // 7 if i % 5 else None
-            self.db.execute('INSERT INTO practice_event VALUES(?,?,?,?,?,?,?,?)',
-                            (i, player, chart, publication, kind, observed, occurred, upper))
+            self.db.execute('INSERT INTO practice_event VALUES(?,?,?,?,?,?,?,?,?)',
+                            (i, player, chart, publication, kind, observed, occurred, upper, f'fact/{i}'))
             if player == 'a':
                 owner[i] = chart, publication
                 clock = occurred if occurred is not None else upper if upper is not None else observed
@@ -67,11 +68,11 @@ class ReadBounds(unittest.TestCase):
                 for i in range(1, total + 1):
                     chart = f'song:{i % n}' if i <= n * 20 else 'song:0'
                     kind = 'play' if i // n % 4 else 'growth-pb'
-                    self.db.execute("INSERT INTO practice_event(id,player,chart,kind) VALUES(?,'a',?,?)",
-                                    (i, chart, kind))
+                    self.db.execute("INSERT INTO practice_event(id,player,chart,kind,event_key) VALUES(?,'a',?,?,?)",
+                                    (i, chart, kind, f'fact/{i}'))
                     if i <= charts[chart]:
                         records[chart, kind].append(i)
-                self.db.executemany('INSERT INTO practice_event(id,player,chart,kind) VALUES(?,?,?,?)',
+                self.db.executemany('INSERT INTO practice_event(id,player,chart,kind,event_key) VALUES(?1,?2,?3,?4,?1)',
                                     [(-1, 'b', 'song:0', 'play'), (-2, 'a', 'song:0', 'goal'),
                                      (-3, 'a', 'another', 'growth-pb'), (total + 1, 'a', 'song:0', 'play')])
                 expected = set()
@@ -85,3 +86,18 @@ class ReadBounds(unittest.TestCase):
                     actual = {row[0] for query, args in history._history(self.db, 'a', charts, probes, 'id')
                               for row in self.db.execute(query, args)}
                     self.assertEqual(actual, expected)
+
+    def test_retired_play_cannot_hide_the_true_latest_or_first_even_at_limit_one(self):
+        rows = [(i, 'a', 'song:1', f'p{i}', 'play', f'fact/{i}') for i in range(1, 20)]
+        rows.extend((i + 20, 'a', 'song:1', f'p{i}', 'correction', f'revision/{i}')
+                    for i in range(1, 20) if i != 2)
+        rows.append((41, 'b', 'song:1', 'p2', 'correction', 'revision/2'))
+        self.db.executemany('INSERT INTO practice_event(id,player,chart,publication,kind,event_key) '
+                            'VALUES(?,?,?,?,?,?)', rows)
+        self.assertEqual(list(history._anchors(self.db, 'a', 1, None, False)), [('song:1', 'p2', 2)])
+        for count in (1, 6):
+            charts = {f'song:{i}': 41 for i in range(1, count + 1)}
+            probes = (('play', 'DESC', 1), ('play', 'ASC', 1))
+            actual = {row[0] for query, args in history._history(self.db, 'a', charts, probes, 'id')
+                      for row in self.db.execute(query, args)}
+            self.assertEqual(actual, {2})

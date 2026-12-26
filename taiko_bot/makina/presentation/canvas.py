@@ -112,9 +112,11 @@ class Canvas:
                         cut -= 1
                     lines.append(line[:cut])
                     line = line[cut:]
-            if len(lines) > first and len(line) <= 3 and not (max_lines and len(lines) >= max_lines):
+            score_only = re.fullmatch(r'[0-9][0-9,]* ?分[。！？…]*', line)
+            if len(lines) > first and (len(line) <= 3 or score_only) and not (max_lines and len(lines) >= max_lines):
                 # A one-character tail reads poorly in a chat thumbnail. Move
-                # a whole final phrase if it fits, without breaking song names.
+                # a whole final phrase if it fits, including the label above
+                # a numeric score even when its unit was kept with the number.
                 left = lines[-1]
                 prefix = paragraph[:-len(line)] if line else paragraph
                 spaces = prefix[len(prefix.rstrip()):]
