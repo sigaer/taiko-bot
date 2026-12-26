@@ -7,7 +7,7 @@ bounded-memory replay, including older rows written by a rolled-back binary.
 from collections import Counter
 import json
 
-from . import achievements, bond_catalog, continuous_history, goal_rewards
+from . import achievements, bond_catalog, continuous_history, goal_rewards, practice_revision
 from .ledger import encode
 from .views import level_progress
 
@@ -166,7 +166,7 @@ def _prior_groups(conn, player, groups, through):
             query = ('WITH sought(chart,publication) AS (VALUES ' + ','.join('(?,?)' for _ in batch) + ') '
                      'SELECT e.chart,e.publication,e.kind,e.spec FROM sought s JOIN practice_event e ON '
                      'e.chart=s.chart AND e.publication=s.publication WHERE e.player=? AND e.id<=? '
-                     "AND e.kind<>'gold'")
+                     "AND e.kind<>'gold' AND " + practice_revision.current())
             args = [part for pair in batch for part in pair]
             for chart, pub, kind, raw in conn.execute(query, (*args, player, through)):
                 spec = json.loads(raw)

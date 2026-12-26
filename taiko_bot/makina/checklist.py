@@ -11,6 +11,7 @@ import json
 from taiko_bot import goal_levels
 from . import button_scope, candidates, evidence, goal_rewards, goal_shortlist, goal_suggestions, memories, practice_choices
 from .continuous_targets import ACTIVE
+from . import practice_revision
 from .display_catalog import load_catalog
 from .shared_experience_evidence import verify
 from .shared_experience_query import _FACTS, _initial_passes
@@ -61,8 +62,8 @@ def _events(conn, grant, rows, now=None, *, detail=False):
     probes, args = [], [player]
     for row in rows:
         since = row['added_at']
-        play = ("SELECT id FROM practice_event WHERE player=? AND chart=? AND kind='play' "
-                "AND id>? AND observed_at>?")
+        play = ("SELECT id FROM practice_event p WHERE player=? AND chart=? AND kind='play' "
+                "AND id>? AND observed_at>? AND " + practice_revision.current('p'))
         params = (player, row['chart'], row['cursor'], since)
         probes.append('SELECT id FROM (' + play + ' ORDER BY id DESC LIMIT 1) latest')
         args.extend(params)

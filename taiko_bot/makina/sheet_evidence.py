@@ -2,7 +2,7 @@
 import json
 from collections import defaultdict
 
-from . import evidence
+from . import evidence, practice_revision
 from .continuous_evidence import achievement, attendance, endpoint_attendance, change_proof
 
 
@@ -14,8 +14,8 @@ def attach(conn, grant, rows, now):
         by_chart[row['spec']['chart']].append(row)
     marks = ','.join('?' for _ in by_chart)
     events = conn.execute(
-        f"SELECT detail FROM practice_event WHERE player=? AND chart IN ({marks}) "
-        "AND kind='play' AND COALESCE(occurred_at,interval_start)>? ORDER BY id",
+        f"SELECT detail FROM practice_event e WHERE player=? AND chart IN ({marks}) "
+        "AND kind='play' AND COALESCE(occurred_at,interval_start)>? AND " + practice_revision.current() + " ORDER BY id",
         (grant.player_id, *by_chart, min(row['started_at'] for row in rows)))
     for (raw,) in events:
         detail = json.loads(raw)

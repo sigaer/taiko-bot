@@ -163,12 +163,13 @@ class BondWeek:
 
 
 def bond_week(conn, player, week, rules, *, settle=False):
+    from .practice_revision import current
     args = (player, week)
     credited, paid = set(), set()
     for raw, chart, pub in conn.execute(
             "SELECT o.behaviors,o.chart,e.publication FROM weekly_reward_opportunity o LEFT JOIN practice_event e "
             "ON e.player=o.player AND e.id=o.event_id AND e.kind='play' AND e.chart=o.chart AND e.reward_week=o.week "
-            "WHERE o.player=? AND o.week=? AND o.slot IS NOT NULL", args):
+            "WHERE o.player=? AND o.week=? AND o.slot IS NOT NULL AND (e.id IS NULL OR (" + current() + "))", args):
         credited.update(json.loads(raw))
         if pub and week >= ANCHOR and rules.get('weekly_bond'):
             paid.add((chart, pub))
@@ -177,7 +178,6 @@ def bond_week(conn, player, week, rules, *, settle=False):
     # A later PB or crown on a chart that already used its slot is still a practice direction.
     allowed = rules['categories'].keys() - {'commission'}
     charts, directions, goals = set(), set(), set()
-    from .practice_revision import current
     for chart, kind, raw, target, pub in conn.execute(
             'SELECT chart,kind,spec,target_id,publication FROM practice_event e WHERE player=? AND reward_week=? '
             "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown') AND " + current(), args):

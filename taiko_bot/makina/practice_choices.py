@@ -1,7 +1,7 @@
 """Choosing a chart from one's verified play history. No target or reward is created here."""
 from collections import Counter
 
-from . import shared_experience
+from . import practice_revision, shared_experience
 from .release_calendar import ANCHOR
 from .shared_experience_evidence import verify
 from .shared_experience_query import _FACTS
@@ -41,7 +41,8 @@ def choices(conn, grant, now, catalog, page):
               if item.play_id and item.chart in catalog]
     if not recent:
         result['has_history'] = bool(conn.execute(
-            "SELECT 1 FROM practice_event WHERE player=? AND kind='play' LIMIT 1", (grant.player_id,)).fetchone())
+            "SELECT 1 FROM practice_event e WHERE player=? AND kind='play' AND " + practice_revision.current() +
+            " LIMIT 1", (grant.player_id,)).fetchone())
         return result
     listed = {row[0] for row in conn.execute('SELECT chart FROM practice_checklist WHERE player=?',
                                              (grant.player_id,))}

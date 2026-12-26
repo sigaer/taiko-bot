@@ -10,7 +10,7 @@ import json
 
 from taiko_bot import goal_levels
 from taiko_bot.portfolio.outcomes import source_interval_delta
-from . import evidence, goal_rewards
+from . import evidence, goal_rewards, practice_revision
 from .ledger import encode
 from .shared_experience_evidence import verify
 from .shared_experience_query import _PERSONAL, _ids
@@ -45,8 +45,9 @@ def recent_stalls(conn, grant, now, observed, charts):
     """Five recent play edges can prove a pause even after an early PB."""
     if not charts:
         return set()
-    probe = ('SELECT id FROM (SELECT id FROM practice_event '
-             "WHERE player=? AND chart=? AND kind='play' ORDER BY id DESC LIMIT ?) recent")
+    probe = ('SELECT id FROM (SELECT id FROM practice_event p '
+             "WHERE player=? AND chart=? AND kind='play' AND " + practice_revision.current('p') +
+             " ORDER BY id DESC LIMIT ?) recent")
     args = [arg for chart in charts for arg in (grant.player_id, chart, REST_TRIES)]
     query = _PERSONAL + _ids(conn, ' UNION ALL '.join(probe for _ in charts))
     stalled = set()

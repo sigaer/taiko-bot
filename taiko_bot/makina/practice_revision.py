@@ -30,7 +30,7 @@ def current(alias='e'):
     # outside the RLS-protected inner scan: a concatenation in its filter
     # can force PostgreSQL to walk every later PB on the same chart.
     return f"""{alias}.kind<>'correction' AND CASE WHEN {alias}.kind IN
-        ('goal','gold','growth-pb','growth-flag','growth-crown') THEN (
+        ('play','goal','gold','growth-pb','growth-flag','growth-crown') THEN (
         SELECT amended.id FROM practice_event amended WHERE amended.player={alias}.player
         AND amended.chart={alias}.chart AND amended.id>{alias}.id
         AND amended.event_key=(SELECT 'revision/' || {alias}.id) LIMIT 1) IS NULL ELSE TRUE END"""

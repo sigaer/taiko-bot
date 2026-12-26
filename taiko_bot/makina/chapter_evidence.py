@@ -350,9 +350,10 @@ def _after_rebinding(conn, grant, charts):
     enrolled = json.loads(anchor)['enrolled']
     for offset in range(0, len(charts), 250):
         batch = charts[offset:offset+250]
-        query = ("SELECT MIN(id) FROM practice_event WHERE player=? AND kind='play' AND observed_at>=? "
+        query = ("SELECT MIN(id) FROM practice_event e WHERE player=? AND kind='play' AND observed_at>=? "
                  "AND chart IN (" + ','.join('?' for _ in batch) + ") "
-                 "AND json_extract(detail,'$.current_observation.binding')=? GROUP BY chart")
+                 "AND json_extract(detail,'$.current_observation.binding')=? AND " + practice_revision.current() +
+                 " GROUP BY chart")
         ids = [row[0] for row in conn.execute(query, (grant.player_id, enrolled, *batch, grant.binding_observation))]
         yield from _first_plays(conn, grant, ids)
 

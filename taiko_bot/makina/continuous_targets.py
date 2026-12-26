@@ -62,7 +62,7 @@ def live_rows(conn, player, watch, columns):
     yield from conn.execute(active, args)
 
 
-def settling(conn, player, *, independent):
+def settling(conn, player, *, independent, disputed=()):
     """Seek live targets and the few passes that can still change."""
     from . import goal_rewards
     watch = _watch(conn, player, independent)
@@ -72,6 +72,8 @@ def settling(conn, player, *, independent):
         gold = {fact['target'] for fact in goal_rewards.facts(conn, player) if fact['gold']}
     else:
         gold = {key for key, reached in watch.items() if reached}
+        for number in disputed:
+            watch.setdefault(number, False)
     return [dict(row, spec=json.loads(row['spec']), gold=row['id'] in gold)
             for row in sorted(live_rows(conn, player, watch, 't.*'), key=lambda r: r['id'])]
 

@@ -50,8 +50,8 @@ def _seeks(player, charts, probes, columns):
     queries, args = [], []
     for chart, cursor in charts.items():
         for kind, order, count in probes:
-            queries.append(f'SELECT {columns} FROM (SELECT {columns} FROM practice_event WHERE player=? AND chart=? '
-                           f'AND kind=? AND id<=? ORDER BY id {order} LIMIT {count}) picked')
+            queries.append(f'SELECT {columns} FROM (SELECT {columns} FROM practice_event p WHERE player=? AND chart=? '
+                           f"AND kind=? AND id<=? AND {practice_revision.current('p')} ORDER BY id {order} LIMIT {count}) picked")
             args.extend((player, chart, kind, cursor))
         if len(queries) >= 30:
             yield ' UNION ALL '.join(queries), args
@@ -71,9 +71,9 @@ def _batch_ids(conn, player, charts, probes):
         return None
     budget = 25 * len(charts)
     kinds = tuple(sorted({kind for kind, _, _ in probes}))
-    rows = conn.execute(f"""SELECT chart,kind,id FROM practice_event
+    rows = conn.execute(f"""SELECT chart,kind,id FROM practice_event p
           WHERE player=? AND chart IN ({','.join('?' for _ in charts)})
-            AND kind IN ({','.join('?' for _ in kinds)}) AND id<=? LIMIT ?""",
+            AND kind IN ({','.join('?' for _ in kinds)}) AND id<=? AND {practice_revision.current('p')} LIMIT ?""",
           (player, *charts, *kinds, max(charts.values()), budget + 1)).fetchall()
     if len(rows) > budget:
         return None
@@ -153,8 +153,8 @@ def _anchors(conn, player, limit, before, unseen):
         args.append(before)
     args.append(12 * limit)
     if before is not None:
-        overlap = """ AND NOT EXISTS (SELECT 1 FROM practice_event p WHERE p.player=r.player
-                       AND p.chart=r.chart AND p.publication=r.publication AND p.id>=?)"""
+        overlap = f""" AND NOT EXISTS (SELECT 1 FROM practice_event p WHERE p.player=r.player
+                       AND p.chart=r.chart AND p.publication=r.publication AND p.id>=? AND {practice_revision.current('p')})"""
         args.append(before)
     if unseen:
         skip = """ AND (SELECT 1 FROM makina_visit_event v WHERE v.player=r.player
@@ -169,7 +169,7 @@ def _anchors(conn, player, limit, before, unseen):
                    ROW_NUMBER() OVER (PARTITION BY w.chart,w.publication ORDER BY w.id DESC) AS ordinal
             FROM (
                 SELECT player,chart,publication,id,kind,observed_at,occurred_at,interval_end
-                FROM practice_event WHERE player=?""" + seek + """
+                FROM practice_event n WHERE player=?""" + seek + " AND " + practice_revision.current('n') + """
                 ORDER BY id DESC LIMIT ?) w
         ) r WHERE r.ordinal=1""" + overlap + skip + " ORDER BY " + priority + " r.id DESC LIMIT ?",
         (*args, limit))
@@ -217,11 +217,12 @@ def related(conn, grant, now, pairs, *, archive=False):
     if not pairs:
         return
     probes = ' UNION ALL '.join(
-        'SELECT id FROM (SELECT id FROM practice_event WHERE player=? AND chart=? AND kind=? '
-        'ORDER BY id DESC LIMIT 12) picked' for _ in pairs)
+        'SELECT id FROM (SELECT id FROM practice_event p WHERE player=? AND chart=? AND kind=? AND '
+        + practice_revision.current('p') + ' ORDER BY id DESC LIMIT 12) picked' for _ in pairs)
     args = [arg for chart, kind in pairs for arg in (grant.player_id, chart, kind)]
     query = """SELECT e.*,(SELECT MAX(a.id) FROM practice_event a
-                WHERE a.player=e.player AND a.chart=e.chart AND a.publication=e.publication) AS anchor,
+                WHERE a.player=e.player AND a.chart=e.chart AND a.publication=e.publication AND
+                """ + practice_revision.current('a') + """) AS anchor,
              """ + _DETAILS + _ids(conn, probes)
     for row in conn.execute(query, (grant.player_id, *args)):
         if fact := verify(row, conn=conn, grant=grant, now=now, archive=archive):

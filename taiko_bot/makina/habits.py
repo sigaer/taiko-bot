@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import json
 
 from taiko_bot import goal_levels
-from . import goal_rewards
+from . import goal_rewards, practice_revision
 from .chapter_evidence import play_key, specialty
 from .reward_weeks import WEEK, week_start
 
@@ -52,8 +52,8 @@ def _practice(conn, player, week):
     for kind, chart, target, when, at, raw, detail in conn.execute(
             "SELECT kind,chart,target_id,reward_week,occurred_at,spec,"
             "CASE WHEN kind='play' AND occurred_at IS NULL THEN detail END AS detail "
-            "FROM practice_event WHERE player=? AND reward_week>=? AND reward_week<=? AND kind IN ('play','goal') "
-            'ORDER BY id', (player, week - (WEEKS - 1) * WEEK, week)):
+            "FROM practice_event e WHERE player=? AND reward_week>=? AND reward_week<=? AND kind IN ('play','goal') "
+            'AND ' + practice_revision.current() + ' ORDER BY id', (player, week - (WEEKS - 1) * WEEK, week)):
         try:
             if kind == 'goal':
                 spec = json.loads(raw)

@@ -145,6 +145,9 @@ def _unsure(count, unit):
 def _notes(body, unit, catalog):
     result = []
     for note in body['notes'][-3:]:
+        if note.get('revised'):
+            result.append(f"{_day(note['at'])}修订 · 对过补齐的成绩后，我更新了这一{unit}能确认的记录。")
+            continue
         said = []
         if note['plays']:
             said.append(f"又收到这一{unit}的 {note['plays']} 条游玩记录")

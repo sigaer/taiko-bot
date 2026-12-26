@@ -81,8 +81,8 @@ def growth(conn, player, existing, repair, spec, previous, current, start, play)
         # issuance, or only an interval. Do not hide a newly provable PB,
         # but never append a second copy of the same clock or milestone.
         prior = {kind: (number, json.loads(raw)) for number, kind, raw in conn.execute(
-            "SELECT id,kind,detail FROM practice_event WHERE player=? AND chart=? AND publication=? "
-            "AND kind IN ('growth-pb','growth-flag','growth-crown') ORDER BY id",
+            "SELECT id,kind,detail FROM practice_event e WHERE player=? AND chart=? AND publication=? "
+            "AND kind IN ('growth-pb','growth-flag','growth-crown') AND " + practice_revision.current() + " ORDER BY id",
             (player, current['chart'], existing or repair))}
     if existing:
         for kind, field in (('growth-pb', 'high_score'), ('growth-flag', 'best_score_rank')):

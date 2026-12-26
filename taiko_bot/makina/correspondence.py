@@ -11,7 +11,7 @@ import re
 
 from taiko_bot.portfolio.acceptance import digest
 from . import (chapter_evidence, checklist, goal_rewards, goal_suggestions, keepsakes,
-               practice_choices, story_book, visits, voice)
+               practice_choices, practice_revision, story_book, visits, voice)
 from .companion import RETURN_AFTER
 from .display_catalog import load_catalog
 from .features import Hint
@@ -103,9 +103,8 @@ def _inside(at, lower, upper, start, end):
 
 
 def _ledger(conn, player, start, end, columns):
-    from .practice_revision import current
     # Two index ranges: facts with a reward week, and the few no week could claim.
-    query = f'SELECT {columns} FROM practice_event e WHERE e.player=? AND {current()} AND '
+    query = f'SELECT {columns} FROM practice_event e WHERE e.player=? AND {practice_revision.current()} AND '
     return conn.execute(
         query + 'reward_week>=? AND reward_week<? UNION ALL ' + query +
         'reward_week IS NULL AND interval_end>=? AND (interval_start IS NULL OR interval_start<?)',
@@ -284,7 +283,8 @@ def _away(conn, player, now):
     before = conn.execute(query.format('MAX') + '<?', (player, now - DAY)).fetchone()[0]
     back = conn.execute(query.format('MIN') + '>=?', (player, now - DAY)).fetchone()[0] or now
     return bool(before) and back - before >= RETURN_AFTER and conn.execute(
-        "SELECT 1 FROM practice_event WHERE player=? AND reward_week>=? AND kind='play' LIMIT 1",
+        "SELECT 1 FROM practice_event e WHERE player=? AND reward_week>=? AND kind='play' AND " +
+        practice_revision.current() + " LIMIT 1",
         (player, week_start(before) + WEEK)).fetchone() is None
 
 
@@ -404,9 +404,10 @@ def _revise(conn, grant, kind, start, now, catalog):
         return
     rows, unsure = _collect(conn, player, start, end)
     known = set(old['ids'])
+    withdrawn = bool(known.difference(fact['id'] for fact in rows))
     fresh = [fact for fact in rows if fact['id'] not in known]
     total = _counts(rows, unsure)
-    if not fresh and total == old['total']:
+    if not withdrawn and not fresh and total == old['total']:
         # A neighbouring month's fact moved the digest, nothing in this review did.
         conn.execute('UPDATE makina_review SET basis=? WHERE player=? AND kind=? AND start_at=?',
                      (basis, player, kind, start))
@@ -415,7 +416,20 @@ def _revise(conn, grant, kind, start, now, catalog):
     added = _moments(_verified(conn, grant, now, fresh, catalog, start, end))
     note = dict(at=now, plays=sum(fact['kind'] == 'play' for fact in fresh),
                 moment=(added or [None])[0], **{key: total[key] - old['total'][key] for key in total})
-    if not old['ids']:
+    if withdrawn:
+        # Never keep a disproved highlight, self-selected shortcut or
+        # numerical claim in an older postscript. The letter retains its
+        # number, period and the unaffected original suggestions.
+        advice = [item for item in old['next'] if item['chart'] in catalog and (
+                  not item.get('play') or item['play'] in body['ids'])]
+        turn = conn.execute('SELECT COUNT(*) FROM makina_review WHERE player=? AND kind=?', (player, kind)).fetchone()[0]
+        words = _words(conn, player, kind, _facts(kind, total, found, body, catalog), now, turn,
+                       latest=end == _span(kind, now)[0], advice=advice, catalog=catalog)
+        payload = dict(old, **body, **words, next=advice)
+        if payload['story'] in KEEPSAKE_PAGES.values() or payload['story'] in ('letter/quiet_week', 'letter/return'):
+            payload['story'] = ''
+        note.update(moment=None, revised=True)
+    elif not old['ids']:
         # An empty envelope gets its first real content, still marked as a later addition.
         turn = conn.execute('SELECT COUNT(*) FROM makina_review WHERE player=? AND kind=?', (player, kind)).fetchone()[0]
         facts = _facts(kind, total, found, body, catalog)
@@ -431,7 +445,7 @@ def _revise(conn, grant, kind, start, now, catalog):
                        moments=moments)
     else:
         payload = dict(old, ids=body['ids'])
-    payload.update(total=total, notes=[*old['notes'], note])
+    payload.update(total=total, notes=[note] if withdrawn else [*old['notes'], note])
     conn.execute('UPDATE makina_review SET basis=?,payload=?,updated_at=?,revision=revision+1 '
                  'WHERE player=? AND kind=? AND start_at=?', (basis, encode(payload), now, player, kind, start))
 
@@ -620,8 +634,9 @@ def _practised(conn, player, start, end):
     # Match the natural week index even for an empty month. LIMIT alone
     # can favour scanning the account's entire history for a first match.
     index = '' if getattr(conn, 'postgres', False) else ' INDEXED BY practice_event_week'
-    return conn.execute("SELECT 1 FROM practice_event" + index +
+    return conn.execute("SELECT 1 FROM practice_event e" + index +
                         " WHERE player=? AND reward_week>=? AND reward_week<=? AND kind='play' "
+                        "AND " + practice_revision.current() + " "
                         "ORDER BY reward_week,id LIMIT 1", (player, start, end - WEEK)).fetchone() is not None
 
 

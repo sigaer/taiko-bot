@@ -188,38 +188,41 @@ def display_facts(conn, player, week=None, *, targets=None):
         return None
 
 
-def _gold_paid_elsewhere(conn, player, week, rows):
-    """An improved clock cannot cash the same goal's gold a second time.
+def _paid_elsewhere(conn, player, week, rows):
+    """A corrected clock or a reopened goal cannot cash the same grade twice.
 
     Probe superseded receipts by target and exact entitlement. A different
     goal on the same chart, an unpaid grade or this week's own top-up must
     not suppress a legitimate difference. A payment clipped by its original
     week's cap still consumed that grade.
     """
-    targets = sorted({r['target'] for r in rows if r['gold'] and (r['kind'] == 'gold' or r['refines'])})
-    paid = {}
+    targets = sorted({r['target'] for r in rows})
+    passes, golds = {}, {}
     for start in range(0, len(targets), 250):
         group = targets[start:start + 250]
-        query = """SELECT e.target_id,e.id,(SELECT r.reference FROM reward r
+        query = """SELECT e.target_id,e.id,e.kind,(SELECT r.reference FROM reward r
             WHERE r.player=e.player AND r.week=e.reward_week AND r.kind='GoalReward'
               AND r.entitlement='continuous/goal/' || e.chart || '/' || e.id)
             FROM practice_event e WHERE e.player=? AND e.reward_week<>?
             AND e.kind IN ('goal','gold') AND e.target_id IN (""" + ','.join('?' for _ in group) + \
             ') AND NOT (' + practice_revision.current() + ')'
-        for target, event, reference in conn.execute(query, (player, week, *group)):
-            if reference and json.loads(reference)['grade'] == 'gold':
-                paid[target] = event
-    return paid
+        for target, event, kind, reference in conn.execute(query, (player, week, *group)):
+            if reference:
+                if kind == 'goal':
+                    passes[target] = event
+                if json.loads(reference)['grade'] == 'gold':
+                    golds[target] = event
+    return passes, golds
 
 
-def _best(rows, levels, paid_gold=()):
+def _best(rows, levels, paid_gold=(), paid_pass=()):
     """Each chart's most valuable result of the week. Gold after an earlier week's pass adds the difference."""
     passed = {row['target'] for row in rows if row['kind'] == 'goal'}
     best = {}
     for row in rows:
         amounts = levels[row['level']]
         value = amounts['gold' if row['gold'] and row['target'] not in paid_gold else 'pass']
-        if row['kind'] == 'gold' and row['target'] not in passed:
+        if row['target'] in paid_pass or (row['kind'] == 'gold' and row['target'] not in passed):
             value -= amounts['pass']
         if value > best.get(row['chart'], (0,))[0]:
             best[row['chart']] = (value, row)
@@ -230,8 +233,9 @@ def _played(conn, player, week):
     # Without ANALYZE SQLite otherwise chooses the new kind index for
     # an empty week and walks *every* play in a long-lived account.
     index = '' if getattr(conn, 'postgres', False) else ' INDEXED BY practice_event_week'
-    return conn.execute("SELECT 1 FROM practice_event" + index +
-                        " WHERE player=? AND reward_week=? AND kind='play' LIMIT 1",
+    return conn.execute("SELECT 1 FROM practice_event e" + index +
+                        " WHERE player=? AND reward_week=? AND kind='play' AND " +
+                        practice_revision.current() + " LIMIT 1",
                         (player, week)).fetchone() is not None
 
 
@@ -276,13 +280,15 @@ def award(conn, player, now, *, touched=None):
             chart = json.loads(reference)['chart']
             paid[chart] = paid.get(chart, 0) + amount
             total += amount
-        paid_gold = _gold_paid_elsewhere(conn, player, week, rows)
-        for chart, (value, row) in _best(rows, rules['levels'], paid_gold).items():
+        paid_pass, paid_gold = _paid_elsewhere(conn, player, week, rows)
+        for chart, (value, row) in _best(rows, rules['levels'], paid_gold, paid_pass).items():
             amount = min(value - paid.get(chart, 0), rules['cap'] - total)
             if amount <= 0:
                 continue
             grade = 'gold' if row['gold'] and row['target'] not in paid_gold else 'pass'
             reference = dict(chart=chart, event=row['event'], level=row['level'], grade=grade)
+            if row['target'] in paid_pass:
+                reference['prior_pass'] = paid_pass[row['target']]
             if row['target'] in paid_gold:
                 reference['prior_gold'] = paid_gold[row['target']]
             credit(conn, player, dict(week=week), versions, 'GoalReward',

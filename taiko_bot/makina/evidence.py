@@ -177,7 +177,8 @@ def advance(previous, current):
         # interrupts the epoch. An earlier goal baseline must not bridge
         # the deletion through endpoint recovery when a row reappears.
         removed = new['state'] == 'missing' and new.get('counterFloor', {}).get('stage_cnt', 0) > 0
-        if removed or any(type(previous['record'].get(field)) is int and type(new['record'].get(field)) is int
+        returning = (previous['record'].get('stage_cnt') or 0) < previous.get('counterFloor', {}).get('stage_cnt', 0)
+        if returning or removed or any(type(previous['record'].get(field)) is int and type(new['record'].get(field)) is int
                           and new['record'][field] < previous['record'][field] for field in CUMULATIVE):
             reset = new['sequence']
         if reset:

@@ -3,7 +3,7 @@ from collections import defaultdict
 import json
 
 from taiko_bot.runtime.request_timing import measured
-from . import evidence, practice_gaps
+from . import evidence, practice_gaps, practice_revision
 
 
 
@@ -62,8 +62,9 @@ def restore_observation(conn, grant, chart, goals):
     first = min(goals, key=lambda goal: (goal['started_at'], goal['id']))
     baseline = previous = json.loads(first['baseline'])
     fact = conn.execute(
-        "SELECT detail FROM practice_event WHERE player=? AND chart=? AND kind IN ('play','goal','gold') "
-        "AND json_extract(detail,'$.current_observation.binding')=? ORDER BY id DESC LIMIT 1",
+        "SELECT detail FROM practice_event e WHERE player=? AND chart=? AND kind IN ('play','goal','gold') "
+        "AND json_extract(detail,'$.current_observation.binding')=? AND " + practice_revision.current() +
+        " ORDER BY id DESC LIMIT 1",
         (grant.player_id, chart, grant.binding_observation)).fetchone()
     if fact:
         detail = json.loads(fact[0])

@@ -2,9 +2,55 @@
 import json
 
 from taiko_bot.portfolio.outcomes import source_interval_delta
-from . import evidence, practice_repair
+from . import evidence, goal_rewards, practice_repair, practice_revision
 from .continuous_evidence import endpoint_attendance, met_before_delivery
 from .continuous_targets import ACTIVE, close_preexisting
+
+
+def _improved(target, previous, current):
+    """After an epoch reset, another play of a restored score cannot certify a goal."""
+    if not previous or not evidence._same_player(previous, current):
+        return False
+    predicate = target['spec'].get('predicate') or {}
+    if predicate.get('module') == 'crown':
+        before, after = map(evidence.crown_stage, (previous, current))
+    else:
+        field = 'best_score_rank' if predicate.get('module') == 'flag' else 'high_score'
+        before, after = (item['record'].get(field) for item in (previous, current))
+    return before is not None and after is not None and after > before
+
+
+def record_standing(conn, grant, now, target, current, event, confirmed):
+    """Keep the earliest verified numerical standing. It never selects a reward week."""
+    spec, baseline = target['spec'], json.loads(target['baseline'])
+    if not standing(spec, baseline, current, target['started_at'], now):
+        return False
+    proof = dict(grade='B', occurred_at=None, interval_start=None,
+                 interval_end=int(evidence.source_time(current['syncedAt']).timestamp()),
+                 reward_week=None, previous=baseline['publication'], publication=current['publication'],
+                 attribution='current_goal_standing', evidence='durable_source_endpoints')
+    if not event(conn, grant, target['id'], 'goal', spec, proof, now, baseline, current, baseline):
+        return False
+    conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade='B' WHERE id=?",
+                 (now, '已确认目标达标，达成周次不作推断', target['id']))
+    target.update(status='completed', gold=goal_rewards.gold(spec, baseline, current),
+                  completed_sequence=current['sequence'])
+    confirmed.add((spec['chart'], current['publication']))
+    return True
+
+
+def intermediate(conn, grant, now, target, previous, observed, play, event, confirmed):
+    """Replay the same standing check a visit at this intermediate publication would have run."""
+    if (target['status'] not in ACTIVE or observed['sequence'] >= grant.sequence
+            or target['spec']['behavior_category'] not in ('crown', 'score_growth')
+            or observed.get('scoreConflict') and target['spec']['behavior_category'] == 'score_growth'
+            or any((observed['record'].get(k) or 0) < v for k, v in observed.get('counterFloor', {}).items())):
+        return False
+    reset = observed.get('counterResetSequence')
+    if reset and json.loads(target['baseline'])['sequence'] < reset:
+        if not play or previous['sequence'] < reset or not _improved(target, previous, observed):
+            return False
+    return record_standing(conn, grant, now, target, observed, event, confirmed)
 
 
 def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted, cursors):
@@ -22,13 +68,19 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
             # Preserve the adjacent pair's disproof even when the first
             # baseline by itself makes the conflicting score look possible.
             latest[chart] = current = dict(current, scoreConflict=True)
+        if any((observed['record'].get(k) or 0) < v for k, v in observed.get('counterFloor', {}).items()):
+            # The last pair is still below a recovered high water. A goal
+            # signed in the gap cannot overrule that adverse observation.
+            continue
         fresh = conn.execute(
-            "SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play' "
+            "SELECT detail FROM practice_event e WHERE player=? AND chart=? AND publication=? AND kind='play' "
             "AND json_extract(detail,'$.previous_observation.sequence')>=? "
-            "AND json_extract(detail,'$.current_observation.binding')=?",
+            "AND json_extract(detail,'$.current_observation.binding')=? AND " + practice_revision.current(),
             (grant.player_id,chart,current['publication'],reset,grant.binding_observation)).fetchone() if reset else None
+        prior = json.loads(fresh[0])['previous_observation'] if fresh else None
         targets = [target for target in active[chart]
-                   if json.loads(target['baseline'])['sequence'] >= reset or fresh]
+                   if not reset or json.loads(target['baseline'])['sequence'] >= reset
+                   or _improved(target, prior, current)]
         seen = None
         if chart in interrupted:
             seen = practice_repair.witnessed(conn, grant.player_id, interrupted[chart][1], current)
@@ -62,20 +114,7 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
         for target in targets:
             if target['status'] not in ACTIVE or close_preexisting(conn, target, current):
                 continue
-            baseline = json.loads(target['baseline'])
-            if not standing(target['spec'], baseline, current, target['started_at'], now):
-                continue
-            # A valid current achievement is a completion fact. When its exact
-            # time is unknown, it cannot select a reward week or spend a slot.
-            proof = dict(grade='B', occurred_at=None, interval_start=None,
-                         interval_end=int(evidence.source_time(current['syncedAt']).timestamp()),
-                         reward_week=None, previous=baseline['publication'], publication=current['publication'],
-                         attribution='current_goal_standing', evidence='durable_source_endpoints')
-            event(conn, grant, target['id'], 'goal', target['spec'], proof, now, baseline, current, baseline)
-            conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade='B' WHERE id=?",
-                         (now, '已确认目标达标，达成周次不作推断', target['id']))
-            target['status'] = 'completed'
-            confirmed.add((chart, current['publication']))
+            record_standing(conn, grant, now, target, current, event, confirmed)
         conn.executemany('DELETE FROM practice_pending_goal WHERE player=? AND target=?',
                          ((grant.player_id, t['id']) for t in targets if t['status'] == 'completed'))
 
