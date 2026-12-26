@@ -1,5 +1,6 @@
-"""One hand-written line and what has to be true before 真希奈 may say it."""
+"""One prewritten line and what has to be true before 真希奈 may say it."""
 from dataclasses import dataclass
+import re
 
 DAY = 86_400
 FALLBACK = '想从哪一首开始？我陪你挑。'
@@ -10,6 +11,17 @@ FALLBACKS |= dict.fromkeys(('week_letter_close', 'month_close', 'season_close'),
 FALLBACKS |= dict.fromkeys(('memory_card', 'recall', 'compare'), '这一页我好好收着。')
 FALLBACKS |= dict.fromkeys(('shop_browse', 'shop_bought', 'equipped', 'collection_goal'), '慢慢看，不着急。')
 FALLBACKS |= dict.fromkeys(('nickname', 'nickname_off'), '好，我记住了。')
+_COUNTS = frozenset(('charts', 'days', 'delta', 'weeks', 'gap', 'steps', 'level', 'years', 'months', 'golds',
+                    'goals', 'crowns', 'together_days', 'done'))
+_NUMBER = re.compile(r'(?:[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)')
+
+
+def _known(field, value):
+    if field in _COUNTS:
+        return type(value) is int and value > 0 or isinstance(value, str) and bool(_NUMBER.fullmatch(value))
+    if isinstance(value, str):
+        return bool(value.strip())
+    return isinstance(value, int) and value > 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +39,7 @@ class Line:
 
     def known(self, facts):
         # Zero golds is nothing to mention, and a table is not something she can say.
-        return all(facts.get(field) and isinstance(facts[field], (str, int)) for field in self.required)
+        return all(_known(field, facts.get(field)) for field in self.required)
 
     def render(self, facts):
         """The finished sentence, or '' when a fact is missing or a long name would overflow the page."""

@@ -4,16 +4,16 @@ from .line import lines, staged
 LINES = (
     *lines('shop_browse', {
         'try_free': '随便看。试穿不收星砂。',
-        'your_sand': '星砂是你敲出来的，想花想存都对。',
+        'your_sand': '有喜欢的就试，星砂留着慢慢用。',
         'mirror': '有几件挂出来之前，我自己先照过镜子。',
         'archive': '过了季的会搬去档案商店，不用赶。',
         'first_sight': '挑东西和挑歌一样，第一眼喜欢的多半没错。',
-        'useless': '别问实用不实用。除了鼓棒，这儿都不实用。',
+        'useless': '配色看不准的话，可以先看看换好后的主页。',
         'just_look': '只看不买也欢迎，橱窗就是给人看的。',
     }),
     *staged('shop_browse', {
         3: {'green': '搭档，要问我意见的话，我会偏心绿色。'},
-        5: {'not_me': '有一件我觉得不太衬我。哪件先不说，怕影响生意。'},
+        5: {'not_me': '有一套搭配我犹豫了半天。要不，换你来选？'},
         7: {'sit': '逛累了就坐，橱窗又不会跑。'},
         9: {'enough': '其实现在这样也挺好。当然，换换也好。'},
     }),
@@ -28,7 +28,7 @@ LINES = (
     *lines('shop_bought', {'difference': '已经有的没再收，只算了还差的那几件。'}, 'partial_set'),
     *staged('shop_bought', {
         4: {'guessed': '我早猜你会挑它。好吧，是刚刚才猜的。'},
-        6: {'here': '架子上少一件，我们这儿多一件。'},
+        6: {'here': '这件收好了。回衣橱就能找到。'},
         9: {'keep': '收好啦。东西会旧一点，歌不会。'},
     }),
     *lines('equipped', {
@@ -46,7 +46,7 @@ LINES = (
                         'original': '好，换回原来的样子。这样也清爽。'}, 'removed'),
     *staged('equipped', {
         5: {'honest': '你挑的？说真的，比我自己配得好。'},
-        8: {'remember': '以后翻到现在这几页，看颜色就知道是什么时候。'},
+        8: {'remember': '换好了。想看看这身配哪一张回忆卡吗？'},
     }),
     *lines('collection_goal', {
         'none': '还没有收藏目标。逛到心动的再定。',
@@ -56,13 +56,13 @@ LINES = (
         'look': '「{item}」还在架子上，去看两眼不收星砂。',
     }, 'item'),
     *lines('collection_goal', {
-        'gap': '离「{item}」还差 {gap} 星砂，照常敲歌就会靠近。',
-        'counting': '还差 {gap} 星砂。我替你数着，不替你急。',
+        'gap': '「{item}」还差 {gap} 星砂。我帮你记着。',
+        'counting': '再有 {gap} 星砂就够换了。想先逛逛别的也行。',
     }, 'item', 'gap'),
-    *lines('collection_goal', {'estimate': '照最近的收入估算，大约还要 {weeks} 周。算个参考。'}, 'item', 'gap', 'weeks'),
+    *lines('collection_goal', {'estimate': '按最近的收入估计，还要约 {weeks} 周。别赶，慢慢来。'}, 'item', 'gap', 'weeks'),
     *lines('collection_goal', {
         'ready': '星砂够了。「{item}」要不要带走，你说了算。',
         'wait_too': '够换「{item}」了。想再捂两天也行。',
     }, 'item', 'ready'),
-    *staged('collection_goal', {4: {'peek': '路过橱窗，我替你瞄了一眼「{item}」，还在。'}}, 'item'),
+    *staged('collection_goal', {4: {'peek': '「{item}」在这儿，想多试穿几次也行。'}}, 'item'),
 )

@@ -1,4 +1,4 @@
-"""Human-authored responses. One verifiable context and one short reaction per delivery.
+"""Prewritten responses. One verifiable context and one short reaction per delivery.
 
     line = voice.choose(scene, facts, bond, now, history.copies)
     text = line.say(facts)
@@ -21,12 +21,13 @@ scene also has lines without any fact.
     near              (gap, line)
     attempts          (gap) with (before) and/or (steps). One frozen goal, two verified gaps
     not_yet           (play) with gap + line, or target when the goal has no score gap
-    practice          (play)
+    practice          (play) self_chosen, title: an observed play on a chart the player chose
     habit             charts: distinct charts this week, 3 or more
                       direction: a focus the player chose
                       title + weeks or practised + weeks: from habits.read. Bond 3+
     pb, tiny_pb, big_pb  (delta). pb_scene(before, delta) picks the scene
     crown (combo)  perfect (perfect)  clear (clear)  debut (debut)  gold (gold)  goal (goal)
+    self_chosen, title may also accompany a verified PB, clear, full combo or all-good result.
     long              (days), a lower bound. gold: this result is also a gold
     trio (trio)  levels (levels)  last_gold (two_golds)  last_level (missing)  full (full)
     bond              (level)
@@ -84,8 +85,8 @@ ONCE = frozenset(('r22.memory_card.take_along',))
 def pb_scene(before, delta):
     """How big an improvement feels, measured against the points still open on the chart.
 
-    2,000 points is one to four notes going from ok to good on a usual chart: worth a smile, not a
-    fanfare. A leap closes at least a quarter of the distance to 1,000,000 and is 10,000 or more, so
+    No judgement counts are inferred from a score difference. A leap closes at least a quarter
+    of the distance to 1,000,000 and is 10,000 or more, so
     960,000 to 970,000 counts and 500,000 to 530,000 does not. Close to the top even 1,000 points can
     be a tenth of what is left and is no longer tiny.
     """
@@ -146,3 +147,13 @@ def choose(scene, facts, bond, now, shown, only=()):
         stamp, age = history.get(line.id, (0, len(shown)))
         return int(now - stamp < line.cooldown), int(_alike(line.text, previous)), -age, _draw(line, bond, base, now)
     return min(found, key=rank)
+
+
+def page_line(conn, player, state, now, scene, **facts):
+    """An optional reaction for an action. Keep its id on the normal delivery receipt, never the name."""
+    from . import visits
+    line = choose(scene, facts, state['profile']['bond_level'], now, visits.history(conn, player, now).copies)
+    if line.scene != scene:
+        return ''
+    state.setdefault('visit_trace', {})['copy_id'] = line.id
+    return line.render(facts)

@@ -3,7 +3,7 @@ from datetime import datetime
 from math import ceil
 import re
 
-from . import collection
+from . import collection, voice
 from . import wardrobe_catalog as shelf
 from .features import Hint
 from .presentation import wardrobe as view
@@ -113,8 +113,40 @@ def attach(conn, grant, state, command, now):
     if command.page_name in PRODUCT_PAGES and (command.number or 0) < shelf.FIRST_NUMBER:
         return None
     player = grant.player_id
-    return dict(now=now, worn=equipped(conn, player), goal=_goal(conn, player),
-                income=recent_income(conn, player, now), command=command)
+    page = command.page_name
+    goal = _goal(conn, player) if page in (*PRODUCT_PAGES, '试穿', '收藏目标', '取消收藏目标') else None
+    product = collection.find(command.number) if page in (*PRODUCT_PAGES, '试穿') else goal
+    facts = dict(now=now, worn=state['theme'], goal=goal, command=command)
+    rack = _Shelf(facts, state)
+    piece = rack.piece(product) if product and (product.price is not None or product.number >= shelf.FIRST_NUMBER) else None
+    income = recent_income(conn, player, now) if piece and piece.state == 'short' else None
+    line = _reaction(conn, player, state, now, command, product, piece, income)
+    return dict(facts, income=income, line=line)
+
+
+def _reaction(conn, player, state, now, command, product, piece, income):
+    """Only a successful trade or a verified current wish may sound like one."""
+    outcome = state.get('collection_outcome')
+    page = command.page_name
+    if page == '装扮商店' and not command.preference:
+        return voice.page_line(conn, player, state, now, 'shop_browse')
+    if outcome == 'purchased' and piece:
+        partial = piece.kind == 'bundle' and any(
+            state['inventory'].get(part.id, now) < now for part in shelf.parts(product))
+        return voice.page_line(conn, player, state, now, 'shop_bought', item=piece.name, partial_set=partial)
+    if outcome in ('worn', 'equipped') and piece and piece.state == 'worn':
+        return voice.page_line(conn, player, state, now, 'equipped', item=piece.name, **{piece.kind: True})
+    if outcome == 'taken_off':
+        return voice.page_line(conn, player, state, now, 'equipped', removed=True)
+    if page != '收藏目标' or outcome and outcome != 'goal_saved':
+        return ''
+    if not piece:
+        return voice.page_line(conn, player, state, now, 'collection_goal', unset=True)
+    if piece.state in ('short', 'open'):
+        weeks = _weeks(piece.short, income)
+        return voice.page_line(conn, player, state, now, 'collection_goal', item=piece.name, ready=piece.state == 'open',
+                               gap=piece.short, weeks=weeks if weeks and weeks <= 52 else None)
+    return ''
 
 
 def hints(conn, grant, state, now):
@@ -140,11 +172,15 @@ def _day(stamp):
     return datetime.fromtimestamp(stamp, SHANGHAI).strftime('%Y-%m-%d')
 
 
+def _weeks(short, income):
+    return ceil(short * income[1] / income[0]) if income and income[0] > 0 else None
+
+
 def _estimate(short, income):
-    if not income:
+    need = _weeks(short, income)
+    if need is None:
         return '', '最近的星砂收入还不足两周，先不估算时间。'
     total, weeks = income
-    need = ceil(short * weeks / total)
     basis = f'按最近 {weeks} 个完整周共得 {total} 星砂估算，练得多少会让它变化。'
     return (f'大约还要 {need} 周' if need <= 52 else '大约要一年以上'), basis
 
@@ -205,7 +241,7 @@ def project(facts, data, catalog):
     rack = _Shelf(facts, data)
     outcome = data.get('collection_outcome', '')
     page = command.page_name
-    fields = dict(look=worn, sand=rack.sand, outcome=outcome, page=command.page)
+    fields = dict(look=worn, sand=rack.sand, outcome=outcome, page=command.page, line=facts['line'])
     names = {item.id: item.name for item in shelf.ITEMS}
     if page in ('衣橱', '卸下'):
         kind = shelf.CATEGORIES.get(command.preference)

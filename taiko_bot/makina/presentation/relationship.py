@@ -107,6 +107,7 @@ class NamePage:
     suggestion: str
     level: int
     limit: int
+    line: str = ''
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +140,12 @@ def _week_title(week):
     return f'本周已攒 {week.value}/{week.cap} 点'
 
 
+def _directions(week):
+    if week.directions:
+        return '已有方向 · ' + '、'.join(week.directions)
+    return '这周还没有核实到练习。' if not week.value else '这周的练习已记下。'
+
+
 def _settles(week):
     return f'这周的点数在 {week.settles}起更新时记入。'
 
@@ -160,6 +167,12 @@ def _name_state(info):
     return '现在叫你「你」' if info.unlocked else f'羁绊 3 级后可以设置，现在是 {info.level} 级'
 
 
+def _name_reply(info):
+    if info.line:
+        return ('记住啦。' if info.result == 'name_saved' else '恢复成默认称呼了。') + info.line
+    return NAME_RESULTS.get(info.result, '')
+
+
 def _story_empty(info):
     if info.need:
         return '这一篇还没到翻开的时候', f'{info.need}后就能翻开。{info.now}，慢慢来就好。'
@@ -177,7 +190,7 @@ def _bond_card(info):
     panels = [Panel(f'羁绊 {info.level} 级', info.name, _join(info.line, f'累计 {info.points} 点', _distance(info), info.adjusted)),
               Panel('本周羁绊', _week_title(week), _join(
                   *(f"{'✓' if t.done else '○'} {t.label}  {t.progress}" for t in week.ticks), week.note,
-                  '已有方向：' + '、'.join(week.directions) if week.directions else '这周还没有核实到练习。',
+                  _directions(week),
                   week.advice, week.help, _settles(week), week.pending))]
     if info.changes:
         panels.append(Panel('下一阶段', info.next_name, '\n'.join(info.changes)))
@@ -206,10 +219,11 @@ def _story_card(info):
 
 
 def _name_card(info):
-    body = _join(NAME_RESULTS.get(info.result, ''), NAME_RULE.format(info.limit),
+    body = _join(_name_reply(info), NAME_RULE.format(info.limit),
                  '发送「makina 称呼 名字」设置，「makina 称呼 默认」恢复。')
     suggestion = info.suggestion if info.unlocked and info.suggestion != info.name else ''
-    controls = [('就叫' + suggestion, 'makina 称呼 ' + suggestion) if suggestion else None,
+    label = '就叫' + suggestion if len(suggestion) <= 10 else '使用游戏名'
+    controls = [(label, 'makina 称呼 ' + suggestion) if suggestion else None,
                 RESET if info.name else None, BOND, HOME]
     return Card('怎么称呼你', '', (Panel('', _name_state(info), body),)), controls
 
@@ -303,8 +317,7 @@ def _bond_week(c, y, week):
     y += 8
     if week.note:
         y += c.paragraph(X, y, week.note, 28, CORAL_INK, 'bold', ROOM, 42) + 8
-    y += c.paragraph(X, y, '已有方向：' + '、'.join(week.directions) if week.directions else '这周还没有核实到练习。',
-                     28, BODY, width=ROOM, line=42) + 8
+    y += c.paragraph(X, y, _directions(week), 28, BODY, width=ROOM, line=42) + 8
     if week.advice:
         y += c.paragraph(X, y, week.advice, 30, INK, 'bold', ROOM, 45) + 10
     for text in filter(None, (week.help, _settles(week), week.pending)):
@@ -413,7 +426,7 @@ def nickname(c, screen):
     info = screen.feature
     y = parts.header(c, '怎么称呼你') + 32
     if info.result:
-        y = parts.bubble(c, y, NAME_RESULTS[info.result]) + 28
+        y = parts.bubble(c, y, _name_reply(info)) + 28
     mark, top = len(c.ops), y
     y += 44
     y += c.paragraph(X, y, _name_state(info), 42 if info.unlocked else 34, CORAL_INK, 'heavy', ROOM, 58) + 16

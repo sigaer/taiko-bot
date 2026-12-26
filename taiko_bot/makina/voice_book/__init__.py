@@ -1,4 +1,4 @@
-"""真希奈's lines, written and edited by hand. The facts each scene accepts are listed in ..voice."""
+"""真希奈's local dialogue. The facts each scene accepts are listed in ..voice."""
 from . import bonds, greetings, letters, practice, progress, shop
 from .line import DAY, FALLBACK, Line
 

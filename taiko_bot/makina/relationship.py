@@ -8,7 +8,7 @@ import json
 import re
 import unicodedata
 
-from . import bond_catalog, story_book, visits
+from . import bond_catalog, story_book, visits, voice
 from .features import Hint
 from .presentation import relationship as display
 from .presentation.copy import TRACKS
@@ -52,7 +52,7 @@ def check_name(value):
     clean = ' '.join(unicodedata.normalize('NFKC', value).split())
     if len(clean) > NAME_LIMIT:
         return '', 'name_length'
-    if not _NAME.fullmatch(clean) or safe_name(clean) != clean:
+    if clean == DEFAULT_NAME or not _NAME.fullmatch(clean) or safe_name(clean) != clean:
         return '', 'name_invalid'
     return clean, ''
 
@@ -199,6 +199,12 @@ def attach(conn, grant, state, command, now):
     # Only what this reply says for the first time needs a claim before sending.
     told = visits.seen(conn, player, events)
     state['visit_trace'] = dict(events=tuple(key for key in events if key not in told), basis={})
+    if command.page_name == '称呼':
+        outcome = state.get('collection_outcome')
+        if outcome == 'name_saved' and profile['nickname']:
+            data['line'] = voice.page_line(conn, player, state, now, 'nickname', name=profile['nickname'])
+        elif outcome == 'name_reset' and not profile['nickname']:
+            data['line'] = voice.page_line(conn, player, state, now, 'nickname_off')
     return dict(data, name=command.page_name, number=command.number)
 
 
@@ -251,7 +257,7 @@ def _week(data):
                                   f"{min(len(facts.directions), rule['directions'])}/{rule['directions']}", many or facts.long))
         higher = facts.by_kinds(rules) > facts.by_charts(rule)
         note = (f'这周的方向更丰富，按 {len(facts.credited)} 种方向记 {value} 点，取较高的一种。' if higher else '')
-        help_text = '长期挑战：推荐图送到 30 天以后，才第一次达成的目标。'
+        help_text = '自己选的谱面也算练习。长期挑战指收到推荐目标至少 30 天后首次达成。'
     else:
         values = rules['bond_by_behavior_count']
         cap = values[-1]
@@ -269,7 +275,7 @@ def _project_bond(data, profile):
     thresholds = ((data['rules'].get('weekly_bond') or {}).get('thresholds') or data['rules']['bond_thresholds'])
     line = address(profile, stage.line)
     if level == bond_catalog.NICKNAME_LEVEL and profile['nickname']:
-        line = f"{profile['nickname']}，练习伙伴的下一首，选好了吗？"
+        line = f"{profile['nickname']}，下一首想自己挑，还是一起看看？"
     page = next((p.number for p in bond_catalog.PAGES if p.track == 'bond' and p.level == level
                  and p.id in story_book.STORIES), None)
     return display.BondPage(
@@ -321,4 +327,4 @@ def project(data, state, catalog):
     outcome = state.get('collection_outcome')
     return display.NamePage(profile['nickname'], profile['bond_level'] >= bond_catalog.NICKNAME_LEVEL,
                             outcome if outcome in display.NAME_RESULTS else '', data['suggestion'],
-                            profile['bond_level'], NAME_LIMIT)
+                            profile['bond_level'], NAME_LIMIT, data.get('line', ''))

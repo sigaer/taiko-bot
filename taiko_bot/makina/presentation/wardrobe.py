@@ -77,6 +77,7 @@ class WardrobeDisplay:
     seasons: tuple[Season, ...] = ()
     goal: bool = False
     estimate: tuple[str, str] = ('', '')
+    line: str = ''
 
 
 def _status(piece):
@@ -91,6 +92,8 @@ def _cost(piece):
 
 
 def _balance(d, piece):
+    if d.outcome == 'purchased':
+        return ''
     if piece.state in ('worn', 'owned'):
         return '已经在收藏里，不会再次扣星砂。'
     if piece.state == 'gift':
@@ -105,10 +108,12 @@ def _balance(d, piece):
 def _notice(d):
     piece = d.piece
     if d.stage == 'buy':
-        return {'purchased': '兑换成功，已经放进衣橱。', 'review': '价格或已有的收藏刚刚有变化，请重新核对一次。',
+        return {'purchased': f'兑换成功，已经放进衣橱。还剩 {d.sand} 星砂。', 'review': '价格或已有的收藏刚刚有变化，请重新核对一次。',
                 'insufficient': '星砂不够，没有扣款。', 'owned': '已经收藏过了，没有重复扣款。',
                 'upcoming': '主题还没开始，没有扣款。', 'gift': '礼物不能用星砂兑换，没有扣款。'}.get(d.outcome, '')
     if d.stage == 'wear':
+        if piece.kind == 'bundle' and d.outcome == 'worn' and piece.state != 'worn':
+            return '只换上了这套里已有的装扮，称号可单独更换。'
         return '已经换上了。' if d.outcome in ('worn', 'equipped') else '还没有收藏，先试穿看看吧。'
     if d.stage == 'quote' and d.outcome == 'confirm':
         return f'用 {piece.price} 星砂兑换「{piece.name}」？确认请发送「makina 兑换 {piece.number}」。'
@@ -282,7 +287,7 @@ def render(screen):
     if d.mode == 'missing':
         return RenderedReply('没找到这件收藏，回商店看看吧。', (HALL, SEASON, CLOSET, HOME))
     reply = _TEXT[d.mode](d)
-    text = '\n'.join(filter(None, (reply.text, reply.caption)))
+    text = '\n'.join(filter(None, (reply.text, reply.caption, d.line)))
     return RenderedReply(text, reply.controls, reply.card, reply.caption, screen)
 
 
@@ -435,9 +440,9 @@ def _draw_try(c, screen):
     d, piece = screen.feature, screen.feature.piece
     several = len(d.pieces) > 1
     if d.stage == 'wear' and d.outcome in ('worn', 'equipped'):
-        fact, line = f'换上了 · {piece.name}', '换好啦。下次打开主页，也是这样。'
+        fact, line = f'换上了 · {piece.name}', d.line or '已经换上收藏过的部分了。'
     elif d.outcome == 'purchased':
-        fact, line = f'收进衣橱 · {piece.name}', '收好啦。现在就换上吗？'
+        fact, line = f'收进衣橱 · {piece.name}', d.line or '收好啦。现在就换上吗？'
     else:
         fact, line = '试穿中 · ' + ('搭配' if several else piece.name), '这样搭在一起，怎么样？' if several else LINES[piece.kind]
     y, home = _hero(c, screen, fact, line)
@@ -473,7 +478,7 @@ def _draw_try(c, screen):
             parts.sand(c, left + 26, y + 56, value, 42, ink)
         y += 148
     notice = _notice(d) if d.stage in ('buy', 'wear') else ''
-    for text, size, color in ((notice, 30, TEAL), (_balance(d, piece) if d.outcome != 'purchased' else '', 28, INK),
+    for text, size, color in ((notice, 30, TEAL), (_balance(d, piece), 28, INK),
                               (d.estimate[0], 28, SAND_TEXT), (d.estimate[1], 26, MUTED)):
         if text:
             y += c.paragraph(x, y, text, size, color, 'medium' if color == MUTED else 'bold', inner, round(size * 1.5)) + 6
@@ -489,7 +494,8 @@ def _draw_closet(c, screen):
     d = screen.feature
     title = next((t.name for t in screen.collection.titles if t.equipped), '')
     worn = any(slot.wearing for slot in d.slots)
-    y, _ = _hero(c, screen, '当前搭配', _notice(d) or ('今天想换哪一件？' if worn else '先试试看，不着急决定。'))
+    y, _ = _hero(c, screen, _notice(d) if d.line else '当前搭配',
+                 d.line or _notice(d) or ('今天想换哪一件？' if worn else '先试试看，不着急决定。'))
     mark, top = len(c.ops), y - 24
     x, right = MARGIN + 36, WIDTH - MARGIN - 36
     y = top + 20
@@ -521,7 +527,7 @@ def _draw_rail(c, screen):
 
 def _draw_hall(c, screen):
     d = screen.feature
-    y = parts.header(c, '装扮商店', '先试穿，再决定', '可用星砂', str(d.sand), icon=True) + 36
+    y = parts.header(c, '装扮商店', d.line or '先试穿，再决定', '可用星砂', str(d.sand), icon=True) + 36
     for season in d.seasons:
         y = _season(c, y, season) + 24
     names = dict(zip(('配色', '背景', '边框', '表情', '服装'), ('palette', 'background', 'frame', 'expression', 'outfit')))
@@ -568,10 +574,10 @@ def _draw_goal(c, screen):
     d, piece = screen.feature, screen.feature.piece
     if piece is None:
         y = parts.header(c, '收藏目标', '选一件慢慢攒', '可用星砂', str(d.sand), icon=True) + 36
-        return parts.note(c, y, _notice(d) or '还没有选', '试穿喜欢的收藏时，可以把它设为目标。真希奈会帮你记着还差多少。') + MARGIN
+        return parts.note(c, y, _notice(d) or d.line or '还没有选', '试穿喜欢的收藏时，可以把它设为目标。真希奈会帮你记着还差多少。') + MARGIN
     done, ready = piece.state in ('owned', 'worn'), piece.state == 'open'
     line = ('已经收好啦，再挑一件？' if done else '星砂攒够啦。要现在换吗？' if ready else '不着急，我帮你记着。')
-    y, _ = _hero(c, screen, '收藏目标 · ' + piece.name, line)
+    y, _ = _hero(c, screen, '收藏目标 · ' + piece.name, d.line or _notice(d) or line)
     mark, top = len(c.ops), y - 24
     x, right = MARGIN + 36, WIDTH - MARGIN - 36
     y = top + 32

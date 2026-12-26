@@ -2,6 +2,7 @@
 
     python scripts/makina/voice_report.py            summary
     python scripts/makina/voice_report.py --book     every line, for a read-through
+    python scripts/makina/voice_report.py --visible  repetition of delivered text after substitution
 
 Deterministic and local. The visits are synthetic: they show how the selection behaves, not how players feel.
 """
@@ -16,12 +17,13 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from taiko_bot.makina import voice  # noqa: E402
+from taiko_bot.makina.release_calendar import ANCHOR  # noqa: E402
 from taiko_bot.makina.story_book import STORIES  # noqa: E402
 
 SIMILAR, SAME_FRAME = .4, .85
 # Small words carry the frame of a sentence once its nouns and verbs are gone.
 FRAME = set('的了是就也都还再先把被在到从和跟不没有会要想能可以这那哪一个下次吧呀啦吗呢我你们什么怎才又只最更很')
-START = 1_799_020_800  # Monday 2027-01-04 08:00 in Shanghai
+START = ANCHOR + 8 * 3600
 
 
 def plain(text):
@@ -107,16 +109,97 @@ def weekly(rng, days):
 PATTERNS = {'每天 4 次': often(4), '每天 1 次': often(1), '每周 1 次': weekly}
 
 
-def simulate(bond, moments, *, days=364, window=voice.WINDOW, seed=7):
+def rendered_visits(bond, moments, *, days=364, window=voice.WINDOW, seed=7):
+    rng, shown = random.Random(seed), []
+    for now, scene in visits(rng, days, bond, moments):
+        facts = _facts(rng, scene)
+        line = voice.choose(scene, facts, bond, now, tuple(shown[:window]))
+        yield now, line, line.say(facts)
+        shown.insert(0, (line.id, now))
+
+
+def simulate(bond, moments, **options):
     """[(scene, line id, visits since the same line, days since)], None for a first time."""
-    rng, shown, last, result = random.Random(seed), [], {}, []
-    for count, (now, scene) in enumerate(visits(rng, days, bond, moments)):
-        line = voice.choose(scene, _facts(rng, scene), bond, now, tuple(shown[:window]))
+    last, result = {}, []
+    for count, (now, line, _) in enumerate(rendered_visits(bond, moments, **options)):
         before = last.get(line.id)
         result.append((line.scene, line.id, before and count - before[0], before and (now - before[1]) / voice.DAY))
         last[line.id] = count, now
-        shown.insert(0, (line.id, now))
     return result
+
+
+def rendered_book(title='雨上がり'):
+    """Expose every template as an actual line; use plausible, constant facts so numbers cannot hide repetitions."""
+    for line in voice.BOOK:
+        facts = dict.fromkeys(line.required, True)
+        facts.update(title=title, name='小夏', chapter='第 4 章', charts=6, weeks=3, days=96, years=1, months=7,
+                     delta={'tiny_pb': '100', 'big_pb': '28,000'}.get(line.scene, '3,400'), line='普通目标',
+                     gap='400', before='4,500', after='7,900', together_days=100, steps=3, goals=2, golds=2,
+                     crowns=2, done=2, direction='练复合', practised='节奏', missing='挑战', item='靛蓝夜读',
+                     level=line.minimum if line.scene == 'bond' else 30, next_title=title, festival='元旦',
+                     recent='昨天', when='2027 年 1 月')
+        if line.scene == 'compare':
+            facts.update(before='893,000', after='896,400')
+        yield line, line.render(facts)
+
+
+def visible_summary(words):
+    """Compare the visible words including numbers, ignoring only spacing and punctuation."""
+    last, gaps = {}, []
+    for i, text in enumerate(words):
+        clean = re.sub(r'[\W_]+', '', text, flags=re.UNICODE)
+        if not clean:
+            raise ValueError('empty line')
+        if clean in last:
+            gaps.append(i - last[clean])
+        last[clean] = i
+    return dict(total=len(last) + len(gaps), distinct=len(last), adjacent=gaps.count(1), nearest=min(gaps, default=None))
+
+
+def visible_cases(bond):
+    """Stress one context at a time. Letter turns use the review selector; chapters follow their period number."""
+    from taiko_bot.makina import chapters, correspondence
+
+    for name, pattern in PATTERNS.items():
+        yield name, [words for _, _, words in rendered_visits(bond, pattern)]
+    # Supply a constant short title and gap even on long runs, so a changed variable can't break a tie.
+    for label, scene, facts, count, interval in (
+            ('回归', 'return', dict(days=35), 52, 35),
+            ('聊天', 'chat', {}, 100, 0),
+            ('热身', 'warm', dict(target=True), 100, 0),
+            ('休息', 'rest', {}, 100, 0),
+            ('自主练习', 'practice', dict(play=True, self_chosen=True, title='雨上がり'), 100, 0),
+            ('普通练习', 'practice', dict(play=True), 100, 0),
+            ('小幅最佳', 'tiny_pb', dict(self_chosen=True, delta='100'), 100, 1),
+            ('装扮商店', 'shop_browse', {}, 100, 0),
+            ('兑换', 'shop_bought', dict(item='靛蓝夜读'), 36, 7),
+            ('换装', 'equipped', dict(item='靛蓝夜读', palette=True), 36, 1),
+            ('周信', 'week_letter_open', dict(charts=6, goals=2, title='雨上がり'), 156, 7),
+            ('单谱周信', 'week_letter_open', dict(single=True), 156, 7),
+            ('空周', 'week_letter_open', dict(quiet=True), 52, 7),
+            ('周信结尾', 'week_letter_close', dict(next_title='雨上がり', gap='400'), 156, 7),
+            ('月报', 'month_open', dict(charts=6, title='雨上がり'), 36, 30),
+            ('空月', 'month_open', dict(quiet=True), 36, 30),
+            ('月报结尾', 'month_close', {}, 36, 30),
+            ('季度', 'season_close', dict(records=12, weeks=8), 21, 84),
+            ('周年', 'anniversary_letter', dict(records=12, charts=8), 5, 365)):
+        shown, words = [], []
+        for turn in range(1, count + 1):
+            now = START + turn * (interval * voice.DAY or 30)
+            if scene in ('season_close', 'anniversary_letter'):
+                data = dict(facts, chapter=f'第 {turn} 章', years=turn)
+                page = chapters._speak(dict(profile=dict(bond_level=bond)), {}, scene, data, turn)
+                words.append(page['voice'])
+                continue
+            if scene in correspondence.SPARE:
+                # Eight prior letters of this kind. All test letters are the newest at the time of writing.
+                key, text = correspondence._say(scene, facts, bond, now, tuple(shown[:8]), turn, lambda line: True)
+            else:
+                line = voice.choose(scene, facts, bond, now, tuple(shown[:voice.WINDOW]))
+                key, text = line.id, line.render(facts)
+            shown.insert(0, (key, now))
+            words.append(text)
+        yield label, words
 
 
 def _summary(rows):
@@ -131,6 +214,12 @@ def _summary(rows):
 
 
 def main():
+    if '--visible' in sys.argv:
+        print('book', visible_summary(text for _, text in rendered_book()))
+        for stage in (1, 3, 6, 10):
+            for name, words in visible_cases(stage):
+                print(stage, name, visible_summary(words))
+        return
     if '--book' in sys.argv:
         for line in voice.BOOK:
             print(line.scene, line.minimum, line.id.rpartition('.')[2], line.text, sep='\t')
