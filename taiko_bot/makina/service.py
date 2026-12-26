@@ -114,7 +114,9 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     # A second platform identity can select the same game account, hence
     # the separate, verified player lock around choosing a line and ACK.
     lock = _ACTOR_LOCKS.setdefault(actor, asyncio.Lock())
-    async with admission(lock, wait=visits.LEASE / 2), AsyncExitStack() as held:
+    async with admission(lock, wait=visits.LEASE / 2, request_key=request_key) as accepted, AsyncExitStack() as held:
+        if not accepted:
+            return True
         # Preserve the actual exception on exit. A successful grant performs
         # one final fence, but a broken session must not retry it on close.
         stack = ExitStack()

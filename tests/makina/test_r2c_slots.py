@@ -80,6 +80,37 @@ class RequestSlots(unittest.TestCase):
 
         asyncio.run(exercise())
 
+    def test_redelivery_during_a_slow_send_cannot_trigger_a_second_busy_reply(self):
+        async def exercise():
+            started, release = asyncio.Event(), asyncio.Event()
+            attempts = []
+
+            async def request(actor, *_):
+                attempts.append(actor)
+                started.set()
+                await release.wait()
+                return True
+
+            async def ask(actor, key):
+                return await service.handle_text(actor, 'makina', None, None, None, request_key=key)
+
+            with patch.object(service, '_authorized_text', request), patch.object(service.visits, 'LEASE', .02):
+                original = asyncio.create_task(ask(1, 'same'))
+                await started.wait()
+                try:
+                    self.assertTrue(await ask(1, 'same'))
+                    with self.assertRaises(TimeoutError):
+                        await ask(1, 'another')
+                    self.assertEqual(attempts, [1])
+                finally:
+                    release.set()
+                    await original
+                # Only the durable receipt can decide a subsequent retry.
+                self.assertTrue(await ask(1, 'same'))
+                self.assertEqual(attempts, [1, 1])
+
+        asyncio.run(exercise())
+
     def test_no_pg_queue_on_sqlite_or_worker(self):
         async def exercise():
             async with request_slots.admission(asyncio.Lock(), wait=0):
@@ -88,3 +119,30 @@ class RequestSlots(unittest.TestCase):
         for mode, role in [('', ''), ('production', 'worker')]:
             with patch.dict(os.environ, TAIKO_DA2_MODE=mode, TAIKO_DA2_SERVICE=role):
                 asyncio.run(exercise())
+
+
+class BotFailure(unittest.TestCase):
+    def test_rule_read_failure_before_admission_only_sends_a_public_text_reply(self):
+        from tempfile import TemporaryDirectory
+        from experience import World
+        from test_r2c_transport_audit import InProcessBot, _event, _OfficialBot, _onebot, _registered
+        from taiko_bot.runtime.player import makina
+
+        private = 'synthetic-database-details'
+        with TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
+            w = World(root, empty=True)
+            one, qq = InProcessBot(), _OfficialBot()
+            with _registered(w) as dispatch, patch.object(
+                    makina, 'GrowthEngine', side_effect=RuntimeError(private)), patch.object(
+                    makina.logger, 'warning') as warning:
+                asyncio.run(dispatch(one, _onebot(w, 'makina')))
+                asyncio.run(dispatch(qq, _event('group')))
+                self.assertEqual(warning.call_count, 2)
+                self.assertNotIn(private, repr(warning.call_args_list))
+
+            message = makina.copy.feedback(makina.ReasonCode.TEMPORARILY_UNAVAILABLE)
+            self.assertEqual(one.sent, [message])
+            self.assertEqual(len(qq.sent), 1)
+            self.assertIn(message, str(qq.sent[0]))
+            self.assertNotIn(private, str(qq.sent))
+            self.assertFalse(qq.uploads)

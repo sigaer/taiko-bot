@@ -26,14 +26,14 @@ class _Queue:
         # Keep one request's headroom for other commands under the same
         # login, including the rules read when creating a GrowthEngine.
         self.slots = asyncio.Semaphore(max(1, self.limit // _REQUEST_DEPTH - 1))
-        self.admitted = 0
+        self.pending = set()
 
 
 @asynccontextmanager
-async def admission(actor_lock, *, wait):
+async def admission(actor_lock, *, wait, request_key=None):
     if not pooled_bot():
         async with actor_lock:
-            yield
+            yield True
         return
 
     # Only handlers keep the queue alive. The semaphore never outlives its
@@ -42,9 +42,16 @@ async def admission(actor_lock, *, wait):
     queue = _queues.get(loop)
     if queue is None:
         _queues[loop] = queue = _Queue()
-    if queue.admitted >= queue.limit:
+    # A duplicate of a slow in-flight message must not time out in the
+    # actor queue and trigger a second (busy) reply. Once the first call
+    # exits, its receipt or intent remains the sole authority for retries.
+    ticket = (actor_lock, request_key) if request_key else object()
+    if ticket in queue.pending:
+        yield False
+        return
+    if len(queue.pending) >= queue.limit:
         raise TimeoutError('Makina request queue is full')
-    queue.admitted += 1
+    queue.pending.add(ticket)
     try:
         async with AsyncExitStack() as held:
             with phase('makina.request_queue'):
@@ -53,6 +60,6 @@ async def admission(actor_lock, *, wait):
                     # wait owns a score lease or an idempotency claim.
                     await held.enter_async_context(actor_lock)
                     await held.enter_async_context(queue.slots)
-            yield
+            yield True
     finally:
-        queue.admitted -= 1
+        queue.pending.remove(ticket)
