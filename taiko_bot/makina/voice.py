@@ -32,7 +32,7 @@ scene also has lines without any fact.
     trio (trio)  levels (levels)  last_gold (two_golds)  last_level (missing)  full (full)
     bond              (level)
     level_up          (level) milestone: a level with a story, top: the last level
-    anniversary       (years) since the first confirmed visit, on that very day
+    anniversary       (years) since the earliest confirmed record. from_record: it predates the first visit
     recall            (memory) title, when: '2026 年 10 月', only with a trusted date
   chat                chat, warm (target), rest, empty_memory
   personal cards

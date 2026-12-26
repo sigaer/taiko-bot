@@ -8,9 +8,10 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from experience import iso
 from experience_r2c_capture import Capture, Pictures, export, validate
 from experience_r2c_routes import ACTORS
-from experience_r2c_world import prepare
+from experience_r2c_world import Studio, prepare
 from PIL import Image
 
 
@@ -155,6 +156,21 @@ class Offline(unittest.TestCase):
         self.assertIn('获得全良皇冠', old['这首第一次全良']['text'])
         self.assertEqual((old['对照两次进步']['plays'], old['对照两次进步']['slots']), (2, 1))
         self.assertTrue(all(not row['targets'] for row in (*new.values(), *old.values())))
+
+    def test_a_first_open_can_already_include_a_new_play(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
+            room = Studio(root, '合成初见', known=0)
+            room.sheet()
+            room.now += 120
+            room.row(13).update(high_score=310000, best_score_rank=0, stage_cnt=1, clear_cnt=0,
+                                crown='none', update_datetime=iso(room.now - 5))
+            room.publish(room.now - 1)
+            reply = asyncio.run(room.say('makina'))
+            self.assertIn('自主练习 · 初次游玩', reply.text)
+            self.assertNotIn('获得通关皇冠', reply.text)
+            self.assertIn('你好，我是真希奈', reply.screen.companion.reaction)
+            self.assertNotRegex(reply.screen.companion.reaction, r'先挑一首|第一首|先敲')
+            self.assertEqual((room.totals()['plays'], room.totals()['slots']), (1, 1))
 
     def test_weekend_gaps_stalled_practice_and_returning_to_a_long_goal(self):
         slow = asyncio.run(_journey('slow'))

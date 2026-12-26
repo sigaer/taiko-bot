@@ -52,11 +52,11 @@ LINES = (
 
     # A verified new play without a verified breakthrough beside it.
     *lines('practice', {
-        'heard': '又记下一段练习。哪一小节最想再敲一遍？',
-        'breath': '这一段练习收好啦。接下来，听一首慢一点的也好。',
+        'heard': '这首里，哪一小节最想再敲一遍？',
+        'breath': '接下来，想不想听首慢一点的歌？',
     }, 'play', issue='r20'),
     *lines('practice', {
-        'into_hands': '添了一条练习记录。你会从头听，还是直接找副歌？',
+        'into_hands': '要是再放一遍，你会从头听，还是直接找副歌？',
         'practised': '在曲名边上，我记下了「练过」。',
         'ears': '有些歌要敲过，才听得出那些细碎的伴奏。',
         'counts': '这次练习记下啦。有没有刷新纪录都一样。',

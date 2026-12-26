@@ -40,6 +40,9 @@ class Visible(unittest.TestCase):
                 self.assertNotRegex(line.text, r'个可|个良|次不可|换.*良|一两个音|小节就能')
 
     def test_self_selected_and_returning_players_need_evidence(self):
+        # A sheet can establish a baseline before the first visible greeting.
+        for line in voice.options('hello', {}, 1):
+            self.assertNotRegex(line.text, r'先挑一首|第一首|先敲')
         for scene, facts in (('practice', dict(play=True)), ('clear', dict(clear=True)), ('crown', dict(combo=True)),
                              ('perfect', dict(perfect=True)), *((s, dict(delta=100)) for s in ('tiny_pb', 'pb', 'big_pb'))):
             for level in (1, 3, 6, 10):
