@@ -9,6 +9,7 @@ it never reads or writes the old compact/EAV or publication-chain tables.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from hashlib import sha256
 from time import time_ns
@@ -307,7 +308,8 @@ def manifest(cursor, source_id):
     return state(cursor, source_id).manifest
 
 
-def state(cursor, source_id):
+def state(cursor, source_id, *, include_history=True):
+    """Rebuild the current projection, optionally including every visible history entry."""
     source = source_row(cursor, source_id)
     if source is None:
         return State(None)
@@ -344,7 +346,8 @@ def state(cursor, source_id):
         mtimes["current"] = (current_origin.get("mtime_ns") or int((current_stored or 0).timestamp() * 1e9)) / 1e9
         ctimes["current"] = (current_origin.get("ctime_ns") or current_origin.get("mtime_ns")
                             or int((current_stored or 0).timestamp() * 1e9)) / 1e9
-    for name, (origin, stored_at, key) in _history_manifest(cursor, source_id).items():
+    history = _history_manifest(cursor, source_id) if include_history else {}
+    for name, (origin, stored_at, key) in history.items():
         ref = _history_ref(origin, stored_at)
         files[name] = {"sha256": ref["sha256"], "bytes": ref["bytes"]}
         keys[ref["sha256"]] = key
@@ -474,15 +477,31 @@ def _current_digest(cursor, source_id):
     return sha256(canonical_bytes(document)).hexdigest()
 
 
-def names_object(cursor, source_id, commit_id, digest):
-    """Whether DIGEST is a recorded name of this exact publication's score object."""
-    cursor.execute(
-        """SELECT 1 FROM (SELECT payload->'origin' AS o FROM da2_slim.score_snapshot
-                          WHERE source_id=%s OFFSET 0) entry
+_NAME = """SELECT 1 FROM (SELECT payload->'origin' AS o FROM da2_slim.score_snapshot
+                    WHERE source_id=%s {} OFFSET 0) entry
            WHERE o->>'logical_name'='current' AND (
                  o->>'commit_id'=%s AND %s IN (o->>'content_sha256',o->>'source_digest')
-              OR o->>'parent'=%s AND o->>'parent_object'=%s) LIMIT 1""",
-        (source_id, commit_id, digest, commit_id, digest))
+              OR o->>'parent'=%s AND o->>'parent_object'=%s) LIMIT 1"""
+_RECENT_NAMES = _NAME.format("""AND snapshot_key IN (%s,
+              (SELECT last_snapshot_key FROM da2_slim.score_source WHERE id=%s))""")
+_ALL_NAMES = _NAME.format("")
+
+
+def names_object(cursor, source_id, commit_id, digest):
+    """Whether DIGEST is a recorded name of this exact publication's score object."""
+    if (not isinstance(commit_id, str) or not re.fullmatch("[a-f0-9]{32}", commit_id)
+            or not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest)):
+        return False
+    # A just-superseded publication's stored and submitted names are on
+    # the publication itself; the name of its former live view is recorded
+    # on the new head. Only their keys are hints. Always verify the origin,
+    # including the commit (or parent), and restrict it to this score source.
+    names = (commit_id, digest, commit_id, digest)
+    cursor.execute(_RECENT_NAMES, (source_id, f"runtime:{commit_id}:current", source_id, *names))
+    if cursor.fetchone():
+        return True
+    # Older descendants, migrated snapshots and deltas use other keys.
+    cursor.execute(_ALL_NAMES, (source_id, *names))
     if cursor.fetchone():
         return True
     current = current_source(cursor, source_id)

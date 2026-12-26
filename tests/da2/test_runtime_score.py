@@ -1431,3 +1431,77 @@ def test_current_slim_alias_and_extension_projection(isolated):
         cur.execute("SELECT payload->'data' FROM da2_slim.score_snapshot WHERE source_id=%s AND snapshot_key=%s",
                     (ID, now["lastSnapshotKey"]))
         assert cur.fetchone() == (doc,)
+
+
+def test_hiroba_object_aliases_are_bound_to_the_named_publication_and_owner(isolated):
+    from da2.db import laboratory
+    from da2.slim.repository import names_object
+    from taiko_store import PublicationStore
+
+    # A sparse original, jsonb history and live projection have three names.
+    # Deliberately reuse the transaction ID on another account.
+    commit, other = uuid4().hex, "10000002"
+    objects = {}
+    for account, value in ((ID, 301), (other, 801)):
+        body = dict(sparse(value), _meta=dict(full=True, source="hiroba", source_account=account))
+        original = json.dumps(body, indent=2).encode()
+        with PublicationStore(isolated, account).exclusive() as store:
+            initial = store.commit({"current": original}, transaction_id=commit)
+            next_head = store.commit({"current": canonical(example(value + 1))})
+        names = (sha256(original).hexdigest(), sha256(snapshot_bytes(body)).hexdigest(),
+                 initial["files"]["current"]["sha256"])
+        assert len(set(names)) == 3 and initial["commitId"] == commit
+        objects[account] = names
+        with laboratory() as conn, conn.cursor() as cur:
+            assert all(names_object(cur, account, commit, name) for name in names)
+            assert not names_object(cur, account, commit, next_head["files"]["current"]["sha256"])
+            assert not names_object(cur, account, next_head["commitId"], names[0])
+            assert not names_object(cur, account, commit, {"sha256": names[0]})
+            assert not names_object(cur, account, commit, "0" * 64)
+
+    with laboratory() as conn, conn.cursor() as cur:
+        assert not any(names_object(cur, ID, commit, name) for name in objects[other])
+        assert not any(names_object(cur, other, commit, name) for name in objects[ID])
+        # Real keys alone cannot legitimize a mismatched origin or child.
+        for field in ("commit_id", "logical_name", "parent"):
+            cur.execute("SAVEPOINT wrong_origin")
+            cur.execute("""UPDATE da2_slim.score_snapshot
+                SET payload=jsonb_set(payload,ARRAY['origin',%s],to_jsonb('bad'::text)) WHERE source_id=%s""",
+                        (field, ID))
+            assert cur.rowcount == 2
+            hidden = (2,) if field == "parent" else (0, 1) if field == "commit_id" else (0, 1, 2)
+            assert all(not names_object(cur, ID, commit, objects[ID][n]) for n in hidden)
+            cur.execute("ROLLBACK TO SAVEPOINT wrong_origin")
+
+    # Once its own child has ceased to be the head, the earlier live name
+    # must still resolve on that exact child, through the archival path.
+    with PublicationStore(isolated, ID).exclusive() as store:
+        store.commit({"current": canonical(example(305))})
+    with laboratory() as conn, conn.cursor() as cur:
+        assert all(names_object(cur, ID, commit, name) for name in objects[ID])
+
+
+def test_current_only_manifest_preserves_the_exact_live_header_without_visiting_history(isolated, monkeypatch):
+    from da2.runtime import session
+    from da2.slim import repository as slim
+    from taiko_store import PublicationStore
+
+    store = PublicationStore(isolated, ID)
+    history = "history/data_20261214_111111_000002.json"
+    with store.exclusive():
+        store.commit({"current": canonical(example(801))})
+        store.commit({"current": canonical(example(802)), history: canonical(example(801))})
+    with session("score", readonly=True) as cur:
+        full = slim.state(cur, ID)
+        assert full.manifest["previousCommitId"] and set(full.manifest["files"]) == {"current", history}
+        assert full.keys and set(full.keys) == {full.manifest["files"][history]["sha256"]}
+        monkeypatch.setattr(slim, "_history_manifest", forbid)
+        live = slim.state(cur, ID, include_history=False)
+        expected = dict(full.manifest)
+        for field in ("files", "fileMtimes", "fileCtimes"):
+            expected[field] = {"current": expected[field]["current"]}
+        assert live.manifest == expected
+        assert live.document == full.document == example(802)
+        assert live.raw == full.raw == canonical(example(802))
+        assert not live.keys
+        assert slim.state(cur, "10000002", include_history=False).manifest is None
