@@ -49,6 +49,12 @@ def test_personal_best_uses_recovered_baseline(cases, source, exact, order):
     cases.compare(source, exact, order)
 
 
+@pytest.mark.parametrize('source,exact', [('wahlap', True), ('wahlap', False), ('hiroba', False)])
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_bond_uses_the_first_valid_play_in_the_same_week(cases, source, exact, interrupted):
+    cases.same_week(source, exact, interrupted)
+
+
 @pytest.mark.parametrize('source', ['wahlap', 'hiroba'])
 @pytest.mark.parametrize('last', [1, 13])
 def test_only_eligible_charts_can_advance_a_tier(cases, source, last):

@@ -141,7 +141,7 @@ class Opportunities:
 
 @dataclass(frozen=True, slots=True)
 class BondWeek:
-    """Verified facts of one account-week. credited describes the plays that filled the slots."""
+    """Verified facts of one week. credited describes the first verified plays on charts with a slot."""
     charts: int
     credited: frozenset
     directions: frozenset = frozenset()
@@ -161,28 +161,41 @@ class BondWeek:
         return min(rule['cap'], max(old, self.by_charts(rule))) if rule else old
 
 
-def _repaired_directions(conn, player, revisions):
-    """A correction can locate a real PB at a different publication of the very same play."""
+def _slot_directions(conn, player, first, milestones, allowed):
+    """Only the first verified play on each chart with a slot gets the earlier guarantee."""
+    result = {behavior for _, _, _, behavior in first.values() if behavior in allowed}
+    revisions = []
+    for chart, pub, behavior, revised in milestones:
+        if chart not in first:
+            continue
+        _, event, issued, _ = first[chart]
+        if pub == issued:
+            result.add(behavior)
+        elif revised:
+            revisions.append((event, behavior, revised))
+    if not revisions:
+        return result
+    # A correction can locate a real PB at a different publication of
+    # this same play. Never count a later attempt towards the first one.
     from .practice_repair import same_gap_play
     # At most twelve bound IDs. A JSON set can cause PostgreSQL under
     # RLS to scan the entire player history instead of just these rows.
     ids = sorted({event for event, _, _ in revisions})
     originals = dict(conn.execute('SELECT id,detail FROM practice_event WHERE player=? AND id IN ('
                                   + ','.join('?' for _ in ids) + ')', (player, *ids)))
-    return {behavior for event, behavior, raw in revisions
-            if same_gap_play(originals[event], json.loads(raw)['current_observation'])}
+    result.update(behavior for event, behavior, raw in revisions
+                  if same_gap_play(originals[event], json.loads(raw)['current_observation']))
+    return result
 
 
 def bond_week(conn, player, week, rules, *, settle=False):
     from .practice_revision import current
     args = (player, week)
-    credited, paid, revisions = set(), {}, []
-    for raw, chart, pub, event in conn.execute(
-            "SELECT o.behaviors,o.chart,e.publication,e.id FROM weekly_reward_opportunity o LEFT JOIN practice_event e "
-            "ON e.player=o.player AND e.id=o.event_id AND e.kind='play' AND e.chart=o.chart AND e.reward_week=o.week "
-            "WHERE o.player=? AND o.week=? AND o.slot>0 AND (e.id IS NULL OR (" + current() + "))", args):
-        if pub and week >= ANCHOR and rules.get('weekly_bond'):
-            paid[chart] = (pub, event)
+    credited, paid = set(), set()
+    for raw, chart, event in conn.execute(
+            'SELECT behaviors,chart,event_id FROM weekly_reward_opportunity WHERE player=? AND week=? AND slot>0', args):
+        if event is not None and week >= ANCHOR and rules.get('weekly_bond'):
+            paid.add(chart)
         else:
             credited.update(json.loads(raw))
     if settle and not rules.get('weekly_bond'):
@@ -190,31 +203,32 @@ def bond_week(conn, player, week, rules, *, settle=False):
     # A later PB or crown on a chart that already used its slot is still a practice direction.
     allowed = rules['categories'].keys() - {'commission'}
     charts, directions, goals = set(), set(), set()
-    for chart, kind, raw, target, pub, revised in conn.execute(
-            'SELECT chart,kind,spec,target_id,publication,CASE WHEN event_key LIKE ? THEN detail END '
+    first, milestones = {}, []
+    for chart, kind, raw, target, pub, revised, end, event in conn.execute(
+            'SELECT chart,kind,spec,target_id,publication,CASE WHEN event_key LIKE ? THEN detail END,'
+            'COALESCE(occurred_at,interval_end),id '
             'FROM practice_event e WHERE player=? AND reward_week=? '
             "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown') AND " + current(),
             ('revision/%', *args)):
         spec = json.loads(raw)
         if kind == 'goal' and goal_rewards.basic_exploration(spec):
             continue
-        if kind == 'play':
-            charts.add(chart)
-        elif kind == 'goal':
-            goals.add((chart, target))
         behavior = spec.get('behavior_category', spec['category'])
         directions.add((chart, behavior))
-        # A later ACK may prove another direction of the same play.
-        # Conversely, a PB may be disproved while its play survives.
-        # Never import a later attempt or edit paid history.
-        if chart in paid and behavior in allowed:
-            issued, event = paid[chart]
-            if pub == issued:
-                credited.add(behavior)
-            elif revised:
-                revisions.append((event, behavior, revised))
-    if revisions:
-        credited.update(_repaired_directions(conn, player, revisions))
+        if kind == 'play':
+            charts.add(chart)
+            if chart in paid and end is not None:
+                # A gap can hide an earlier play in the very same week or
+                # disprove the original one. Order by the proven time (or
+                # interval upper bound), never by when a sync arrived.
+                play = (end, event, pub, behavior)
+                first[chart] = min(first.get(chart, play), play)
+        else:
+            if kind == 'goal':
+                goals.add((chart, target))
+            if chart in paid and behavior in allowed:
+                milestones.append((chart, pub, behavior, revised))
+    credited.update(_slot_directions(conn, player, first, milestones, allowed))
     directions = frozenset(kind for chart, kind in directions if chart in charts and kind in allowed)
     facts = BondWeek(len(charts), frozenset(credited), directions)
     # Rechecking 30 days of evidence is only worth it while it can still add the point.

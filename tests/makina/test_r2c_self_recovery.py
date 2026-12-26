@@ -126,6 +126,72 @@ class SelfRecovery(unittest.TestCase):
                 with self.subTest(source=source, exact=exact, order=order):
                     self.compare(source, exact, order)
 
+    def test_first_play_for_the_slot_is_independent_of_when_this_weeks_history_arrived(self):
+        for source, exact in (('wahlap', True), ('wahlap', False), ('hiroba', False)):
+            for interrupted in (False, True):
+                with self.subTest(source=source, exact=exact, interrupted=interrupted):
+                    self.same_week(source, exact, interrupted)
+
+    def same_week(self, source, exact, interrupted):
+        c = practice.Practice()
+        self.addCleanup(c.doCleanups)
+        self.setup(c, source=source, rows=1)
+        w = c.w
+        # The second chart must start genuinely unplayed. Replacing
+        # an earlier eight-play row by a zero would be a counter reset.
+        w.rows.append(dict(w.rows[0], song_no=2, stage_cnt=0, high_score=0, clear_cnt=0, crown='none',
+                           best_score_rank=0))
+        c.sync()
+        c.ask()
+        self.play(c, 960000)
+        self.play(c, 910000)
+        with self.unavailable(w, interrupted):
+            c.ask()
+            c.sync()
+            c.ask()
+            self.play(c, 1000000, exact=exact, full_combo_cnt=1, dondaful_combo_cnt=1, crown='dondaful')
+            c.ask()
+            slot = c.sql('SELECT * FROM weekly_reward_opportunity')
+            self.assertEqual(len(slot), 1)
+        c.sync()
+        c.ask()
+        self.assertEqual(c.sql('SELECT * FROM weekly_reward_opportunity'), slot)
+        # The ninth play is the first of this week. The eleventh can
+        # add a crown to all directions, never reprice the first play.
+        with w.engine.ledger.snapshot() as db:
+            rules = json.loads(db.execute('SELECT rules FROM cycle WHERE week=?', (ANCHOR,)).fetchone()[0])
+            facts = weekly_budget.bond_week(db, w.fx.player, ANCHOR, rules)
+        primary = {'replay', 'score_growth'}
+        self.assertEqual((facts.charts, facts.credited), (1, primary))
+        self.assertEqual(facts.directions, primary | ({'crown'} if exact else set()))
+        if source == 'hiroba':
+            # This fixture has no verified zero-play capture. The first
+            # complete Hiroba observation is a baseline, not a debut.
+            c.sync(2, high_score=860000, clear_cnt=1, crown='silver', best_score_rank=4)
+            c.ask()
+            self.assertEqual(c.sql('SELECT * FROM weekly_reward_opportunity'), slot)
+            self.assertEqual(c.count("chart='song:2:course:4'"), 0)
+            c.sync(2, high_score=960000, clear_cnt=2, full_combo_cnt=1, crown='gold', best_score_rank=5)
+            weekly = eligible = primary | {'crown'}
+        elif exact:
+            c.sync(2, high_score=630000, clear_cnt=0, crown='none', best_score_rank=2)
+            eligible = primary | {'discovery'}
+            weekly = eligible | {'crown'}
+        else:
+            c.sync(2, high_score=960000, clear_cnt=1, full_combo_cnt=1, crown='gold', best_score_rank=5)
+            weekly = eligible = primary | {'discovery', 'crown'}
+        c.ask()
+        with w.engine.ledger.snapshot() as db:
+            facts = weekly_budget.bond_week(db, w.fx.player, ANCHOR, rules)
+        self.assertEqual((facts.charts, facts.directions, facts.credited), (2, weekly, eligible))
+        c.sync(seconds=WEEK + 2 * 86400)
+        c.ask()
+        self.assertFalse(c.sql('SELECT id FROM practice_target'))
+        self.assertEqual(c.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 2)
+        self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand),SUM(bond) FROM reward WHERE week=?', ANCHOR),
+                         [(5, 5, 3 if len(eligible) == 4 else 2)])
+        self.stable(c)
+
     def tiers(self, c, used, verified, growth, exp, sand):
         with c.w.engine.ledger.snapshot() as db:
             week = weekly_tiers.read(db, c.w.fx.player, THIRD)
