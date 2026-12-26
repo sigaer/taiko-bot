@@ -163,9 +163,9 @@ def recovered_cautions(grant, changes):
                 # Another binding can have paid an endpoint while this
                 # one was away. Its own full catch-up can now disprove the
                 # endpoint, even though this binding never missed a page.
-                before = previous['record'].get('stage_cnt') or 0
-                after = current['record'].get('stage_cnt') or 0
-                if before > after or chart in prior.floors:
+                before, after = previous['record'], current['record']
+                if chart in prior.floors or any((before.get(k) or 0) > (after.get(k) or 0)
+                                                for k in evidence.CUMULATIVE):
                     charts.add(chart)
             if chart in charts:
                 following.append((prior.observe(previous, current, resets=resets), current))
