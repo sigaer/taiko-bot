@@ -140,6 +140,9 @@ def recovered_origin(c, partner, *, whole_year=False):
     c.assertEqual(at, old)
     c.ask(f'makina 收藏回忆 {number}')
     c.assertIn('2029.03.05', c.ask(f'makina 分享 回忆 {number}'))
+    pointer = "kind='account' AND name='delivery'"
+    prior = c.scalar('SELECT value FROM makina_progress WHERE ' + pointer)
+    c.assertEqual(json.loads(prior)['delivery'], 2)
     frozen = c.sql('SELECT * FROM reward')
     w.now += 30
     w.fx.actor = issuer
@@ -177,6 +180,19 @@ def recovered_origin(c, partner, *, whole_year=False):
         w.fx.actor = viewer
         c.assertEqual('968,000' in c.ask('makina 周年'), whole_year)
         c.assertEqual(c.sql(archive), corrected)
+    # A stale but internally consistent locator can hide delivery 1 even
+    # though MAX(delivery) did not move. An explicit audit must catch it.
+    args = w.fx.player, w.engine.rules
+    payments = c.sql('SELECT * FROM reward ORDER BY id')
+    with w.engine.ledger.transaction() as tx:
+        c.assertTrue(progress_index.audit(tx, *args, deep=True))
+        tx.execute('UPDATE makina_progress SET value=? WHERE ' + pointer, (prior,))
+        c.assertFalse(progress_index.audit(tx, *args, deep=True))
+        progress_index.update(tx, *args, rebuild=True)
+        c.assertTrue(progress_index.audit(tx, *args, deep=True))
+    c.assertEqual(json.loads(c.scalar('SELECT value FROM makina_progress WHERE ' + pointer))['delivery'], 1)
+    c.assertEqual(c.sql('SELECT * FROM reward ORDER BY id'), payments)
+    c.assertEqual(c.sql(archive), corrected)
     stable(c)
     c.assertEqual(c.sql("SELECT start_at,end_at,created_at,revision FROM makina_review "
                         "WHERE kind='year' ORDER BY start_at"), periods)
@@ -233,17 +249,19 @@ def recovered_pointer(c):
     c.sync(seconds=DAY)
     deliver(w, score(2))
     sent = w.now
-    c.ask()
+    # The prior binary can register this receipt without touching the
+    # settlement cursor, leaving the previous signed empty pointer intact.
+    c.assertEqual(c.scalar('SELECT delivery FROM practice_sync_cursor'), 1)
     args = w.fx.player, w.engine.rules
     facts = c.sql('SELECT * FROM practice_event ORDER BY id')
     rewards = c.sql('SELECT * FROM reward ORDER BY id')
-    for fault in ('old', 'cursor', 'torn', 'missing', 'rebuild'):
+    for fault in ('delivery-only', 'old', 'cursor', 'torn', 'missing', 'rebuild'):
         with w.engine.ledger.transaction() as tx:
-            if fault in ('old', 'cursor'):
+            if fault in ('delivery-only', 'old', 'cursor'):
                 tx.execute('UPDATE makina_progress SET value=? WHERE ' + key, (initial,))
                 if fault == 'old':
                     tx.execute('UPDATE practice_sync_cursor SET version=?', (json.dumps(['durable-goals/3']),))
-                else:
+                elif fault == 'cursor':
                     tx.execute('DELETE FROM practice_sync_cursor')
             elif fault == 'torn':
                 tx.execute("UPDATE makina_progress SET value='{}' WHERE " + key)

@@ -4,7 +4,7 @@ import json
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.inputs import stamp
 from taiko_bot.runtime.request_timing import measured, phase
-from . import achievements, features, legacy, memories, memory_window, practice_changes
+from . import achievements, features, first_delivery, legacy, memories, memory_window, practice_changes
 from .continuous_settlement import settle
 from .continuous_targets import adopt
 from .ledger import encode, observe_player, publication
@@ -166,10 +166,15 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
     remaining = conn.execute('SELECT 1 FROM practice_pending_goal WHERE player=? UNION ALL '
                              'SELECT 1 FROM practice_evidence_gap WHERE player=? LIMIT 1', (player, player)).fetchone()
     retry_scope = _archive_scope(grant) if remaining or settled['retry'] else ''
+    delivery = _delivery_id(conn, player)
+    if current and current['delivery'] != delivery:
+        # A separate delivery-only transaction, including one by a prior
+        # binary, does not write the score cursor or its version.
+        first_delivery.refresh(conn, player, received=delivery)
     conn.execute('INSERT INTO practice_sync_cursor VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(player) DO UPDATE SET '
                  'version=excluded.version,week=excluded.week,evaluated_at=excluded.evaluated_at,'
                  'next_grace=excluded.next_grace,delivery=excluded.delivery,counts=excluded.counts,retry_scope=excluded.retry_scope',
-                 (player, version(grant), week, now, grace, _delivery_id(conn, player), encode(counts), retry_scope))
+                 (player, version(grant), week, now, grace, delivery, encode(counts), retry_scope))
     state = dict(settled=settled['confirmed'], legacy=legacy_state, achievement_counts=counts, unlocked=unlocked,
                  added=added, new_memories=new_memories, album_window=window)
     features.settle(conn, grant, now, state)
