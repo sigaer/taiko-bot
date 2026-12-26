@@ -76,11 +76,11 @@ EMPTY = {'全部': ('第一张，等下一次练习', '练喜欢的歌也可以�
          '收藏': ('还没有放进收藏的回忆', '打开任意一张回忆卡，点「收藏」就会出现在这里。')}
 NOTE = '以前的成绩在「makina 履历」，每一次小进步在「makina 共同经历」。'
 HIDDEN = '卡片只有上面这些内容。昵称、账号和其他记录都不会出现。'
-SHARE_COPY = {'share_none': '现在没有等待确认的分享。先打开一张回忆卡，再点「分享」。',
+SHARE_COPY = {'share_none': '这次没有等待确认的预览。请在原会话操作，或从回忆卡、回信、季度、周年重新预览。',
               'share_expired': '这次预览超过 10 分钟，已经失效。想分享的话，再预览一次就好。',
               'share_changed': '这张卡的内容刚刚有了变化，先重新预览一次吧。',
               'share_missing': '没找到可以分享的内容，回去挑一张吧。',
-              'share_cancelled': '好，这次不分享。它还好好地留在原处。'}
+              'share_cancelled': '好，这次不分享。已发出的预览和卡片仍会留在聊天里。'}
 # accent, tint, ink on the tint
 _LOOK = {'crown': (SAND, SAND_TINT, SAND_INK), 'near': (CORAL, CORAL_TINT, CORAL_INK), 'plain': (TEAL, MINT, TEAL)}
 _TONE = dict(perfect='crown', combo='crown', gold='crown', clear='crown', first='near', reunion='near', day='near',
@@ -177,7 +177,8 @@ def _share(screen, info):
         card = Card('真希奈的纪念卡', '', panels)
         return RenderedReply(card.transcript(), (('打开真希奈', 'makina'),), card, '', screen)
     card = Card('分享预览', '还没有分享。', (*panels, Panel('', '', HIDDEN)))
-    caption = '确认请发「makina 确认分享」，不想分享就发「makina 取消分享」。10 分钟内有效。'
+    caption = ('预览在当前聊天里可见。10 分钟内发「makina 确认分享」，我会把卡片发在这里。'
+               '发「makina 取消分享」可取消。文字命令只对最近一次预览有效。')
     return RenderedReply(_join(card.transcript(), caption),
                          (('确认分享', 'makina 确认分享'), ('取消分享', 'makina 取消分享'), back), card, caption, screen)
 

@@ -104,7 +104,6 @@ class NamePage:
     name: str
     unlocked: bool
     result: str
-    suggestion: str
     level: int
     limit: int
     line: str = ''
@@ -221,10 +220,8 @@ def _story_card(info):
 def _name_card(info):
     body = _join(_name_reply(info), NAME_RULE.format(info.limit),
                  '发送「makina 称呼 名字」设置，「makina 称呼 默认」恢复。')
-    suggestion = info.suggestion if info.unlocked and info.suggestion != info.name else ''
-    label = '就叫' + suggestion if len(suggestion) <= 10 else '使用游戏名'
-    controls = [(label, 'makina 称呼 ' + suggestion) if suggestion else None,
-                RESET if info.name else None, BOND, HOME]
+    # A game nickname must never become an executable command on someone else's keyboard.
+    controls = [RESET if info.name else None, BOND, HOME]
     return Card('怎么称呼你', '', (Panel('', _name_state(info), body),)), controls
 
 

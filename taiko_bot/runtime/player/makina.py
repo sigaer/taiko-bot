@@ -26,12 +26,33 @@ from taiko_bot.makina.presentation.image import available_font, render_text_imag
 from taiko_bot.makina.presentation.models import RenderedReply
 from taiko_store.publication import PublicationError
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
+from .center.messages import is_onebot_v11_event
 from .makina_keyboard import build_keyboard
 from ..request_timing import phase, player_trace
 
 
 class DeliveryFailed(RuntimeError):
     pass
+
+
+def _onebot_actions(text, controls):
+    """Carry actionable parameters in the same reply when the adapter has no keyboard."""
+    lines = []
+    for label, command in controls:
+        action = parse(command)
+        # The preview already says how to confirm in this conversation. The reference
+        # belongs to a particular QQ button and must stay out of a copyable message.
+        if not action or action.verb in ('r2.confirm', 'r2.cancel') or f'「{command}」' in text:
+            continue
+        # Plain navigation is in the menu. Numbers on screen can mean positions,
+        # not the goal, play, memory or product number that the command requires.
+        if (action.verb in ('view', 'settle', 'r2.review') and action.number is None
+                and not any(part.isdecimal() for part in command.split())):
+            continue
+        lines.append(f'{label}「{command}」')
+    result = '\n'.join(filter(None, (text, *lines)))
+    check_visible(result)
+    return result
 
 
 async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False, reply=None):
@@ -51,12 +72,15 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
             # Nothing has been sent yet, so the already-guarded text can safely take the picture's place.
             logger.warning('Makina picture unavailable, replying with text: {}', type(error).__name__)
             image = False
+    caption = reply.caption if image else text
+    if keyboard and is_onebot_v11_event(event):
+        caption = _onebot_actions(caption, controls)
     try:
         if image:
-            await helpers._finish_image_reply(matcher, event, card, prefix_text=reply.caption, quick_actions=False,
+            await helpers._finish_image_reply(matcher, event, card, prefix_text=caption, quick_actions=False,
                 markdown_image_name='makina', keyboard=keyboard)
         else:
-            await helpers._finish_text_reply(matcher, event, text, quick_actions=False, keyboard=keyboard)
+            await helpers._finish_text_reply(matcher, event, caption, quick_actions=False, keyboard=keyboard)
     except FinishedException:
         # The existing helper calls matcher.finish only after a successful send
         # (or with the primary OneBot message). Preserve its delivery semantics.

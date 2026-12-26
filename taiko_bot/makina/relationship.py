@@ -192,8 +192,6 @@ def attach(conn, grant, state, command, now):
     elif command.page_name == '成长礼物':
         events = [f'gift/{gift.source}' for gift in _gifts(state['inventory'])]
     elif command.page_name == '称呼':
-        from .display_projection import player_name
-        data = dict(suggestion=check_name(player_name(grant.current))[0])
         events = ['nickname/offer'] if profile['bond_level'] >= bond_catalog.NICKNAME_LEVEL else []
     # The receipt is written after delivery, so an undelivered page leaves its hint in place.
     # Only what this reply says for the first time needs a claim before sending.
@@ -326,5 +324,5 @@ def project(data, state, catalog):
         return _project_gifts(profile, state['inventory'])
     outcome = state.get('collection_outcome')
     return display.NamePage(profile['nickname'], profile['bond_level'] >= bond_catalog.NICKNAME_LEVEL,
-                            outcome if outcome in display.NAME_RESULTS else '', data['suggestion'],
+                            outcome if outcome in display.NAME_RESULTS else '',
                             profile['bond_level'], NAME_LIMIT, data.get('line', ''))
