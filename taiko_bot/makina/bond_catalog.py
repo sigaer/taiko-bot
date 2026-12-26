@@ -10,10 +10,9 @@ from dataclasses import dataclass
 from datetime import datetime
 import json
 
+from .release_calendar import STARTS
 from .reward_weeks import SHANGHAI
 
-# Candidate date. The release must confirm a Monday that is still ahead of the deployment.
-STARTS = '2027-01-04'
 TABLES = (
     dict(version='makina.weekly-bond/1.0.0', starts=STARTS,
          # One point at each number of different charts, and one for either of the last two.

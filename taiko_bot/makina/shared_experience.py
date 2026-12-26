@@ -72,6 +72,8 @@ class Experience:
     gap: int | None = None
     progress_count: int = 0
     support_ids: tuple[int, ...] = ()
+    self_chosen: bool = False
+    play_id: int | None = None
 
 
 def _keys(fact):
@@ -260,6 +262,7 @@ def _experience(cursor, keys, facts, now):
         goal_kind=goal_kind, goal_week=goal.reward_week if goal else None,
         long_days=goal.days if goal else None, first_play=first is not None,
         pb_before=before, pb_after=after, pb_delta=delta, crown=milestone.crown if milestone else None,
+        self_chosen=bool(play and play.spec.get('origin') == 'self'), play_id=play.id if play else None,
         labels=frozenset(labels), recorded_weeks=int(play is not None and play.reward_week is not None))
 
 

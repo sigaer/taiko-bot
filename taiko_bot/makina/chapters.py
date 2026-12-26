@@ -20,11 +20,8 @@ from .ledger import encode
 from .presentation import chapters as pages
 from .qq import Command
 from .reward_weeks import SHANGHAI, WEEK, week_start
+from .release_calendar import ANCHOR as SEASON_ANCHOR, SEASON, SEASON_WEEKS
 
-# Chapters are the same twelve weeks for everybody, so they line up with the cosmetic themes.
-SEASON_ANCHOR = int(datetime(2027, 1, 4, tzinfo=SHANGHAI).timestamp())
-SEASON_WEEKS = 12
-SEASON = SEASON_WEEKS * WEEK
 PROLOGUE = '序章'
 
 PAGES = {'季度': 'season', '周年': 'anniversary', '成长对照': 'compare', '习惯提示': 'habit_setting'}
