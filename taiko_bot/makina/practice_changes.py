@@ -19,7 +19,7 @@ from .release_calendar import ANCHOR
 class Changes:
     cursor: str | None
     live: practice_windows.Window = practice_windows.Window()
-    recovery: practice_windows.Window | None = None
+    recoveries: tuple[practice_windows.Window, ...] = ()
     incomplete: bool = False
     shelf: practice_shelf.Review = practice_shelf.Review()
 
@@ -84,9 +84,16 @@ def prepare(grant, raw, now):
     return _walk(grant, json.loads(raw), raw)
 
 
+def _pending(anchor):
+    # Earlier candidate builds rotated failed reads to the back of the queue.
+    # A later repair must not make a lower count appear valid before the
+    # earlier reset is examined in the same transaction.
+    return sorted(anchor.get('pending', ()), key=lambda item: item['sequence'])
+
+
 def _walk(grant, anchor, raw=None):
     same = anchor['publication'] == grant.publication_id
-    pending = anchor.get('pending')
+    pending = _pending(anchor)
     if same and not pending and not anchor.get('shelf'):
         return Changes(raw)
     if anchor['sequence'] > grant.sequence or anchor['source'] != grant.source:
@@ -96,46 +103,61 @@ def _walk(grant, anchor, raw=None):
     grant.verify_read()
     try:
         live = practice_windows.Window() if same else practice_windows.read(grant, anchor)
-        # Retry one interrupted range, independently of newer publications.
-        # Ordinary visits do not reach this point without a new archive signature.
-        recovery = practice_windows.read(grant, pending[0], end=pending[0]['end']) if pending else None
+        # All outstanding ranges can constrain this very publication, even
+        # when one side has since changed bindings. No two ranges overlap.
+        recoveries = tuple(practice_windows.read(grant, item, end=item['end']) for item in pending)
         # A dry walk for account change or recommendation enrollment only
         # needs negative evidence already maintained by the ordinary cursor.
         review = practice_shelf.prepare(grant, anchor) if raw else practice_shelf.Review()
-        return Changes(raw, live, recovery, shelf=review)
+        return Changes(raw, live, recoveries, shelf=review)
     finally:
         grant.verify_read()
 
 
 def recovered_cautions(grant, changes):
-    """Expose a successful retry to goal settlement before either cursor advances.
+    """Expose successful retries to goal settlement before either cursor advances.
 
     Reuse the prepared recovery and live edges. If the anchor has moved since
     the outage, read just the intervening range for affected courses, once.
     This view only constrains other receipts. It never authorizes a play.
     """
-    if not changes or not changes.cursor or not changes.recovery or changes.recovery.retry:
+    if not changes or not changes.cursor or not any(not w.retry for w in changes.recoveries):
         return None
     anchor = json.loads(changes.cursor)
-    checkpoint = anchor['pending'][0]
-    end, publication, obj = checkpoint['end']
-    prior = Cautions(checkpoint)
-    edges = tuple((prior.observe(previous, current), current)
-                  for previous, current in changes.recovery.edges)
-    charts = prior.floors.keys() | prior.conflicts.keys()
-    following = ()
-    if charts:
-        if end < anchor['sequence']:
-            start = dict(sequence=end, publication=publication, object=obj)
-            stop = [anchor[k] for k in ('sequence', 'publication', 'object')]
-            following = practice_windows.read(grant, start, end=stop, courses=charts).edges
-        following += tuple(pair for pair in changes.live.edges if pair[1]['chart'] in charts)
-        later = Cautions({})
-        later.merge(prior)
-        following = tuple((later.observe(previous, current), current) for previous, current in following)
-    return Recovered(checkpoint['sequence'], end, edges, prior,
-                     bool(checkpoint.get('negative_only')), publication,
-                     (grant.player_id, grant.source, grant.binding_observation), following)
+    prior = Cautions({})
+    bounds, edges, following, charts = [], [], [], set()
+    resets = {}
+    start = None
+
+    def follow(pairs):
+        for previous, current in pairs:
+            if current['chart'] in charts:
+                following.append((prior.observe(previous, current, resets=resets), current))
+
+    def between(end):
+        if charts and start and start['sequence'] < end['sequence']:
+            stop = [end[k] for k in ('sequence', 'publication', 'object')]
+            follow(practice_windows.read(grant, start, end=stop, courses=charts).edges)
+
+    for checkpoint, attempt in zip(_pending(anchor), changes.recoveries, strict=True):
+        between(checkpoint)
+        if attempt.retry:
+            follow(attempt.edges)
+        else:
+            prior.merge(Cautions(checkpoint))
+            edges.extend((prior.observe(previous, current, resets=resets), current)
+                         for previous, current in attempt.edges)
+            bounds.append((checkpoint, prior))
+            charts.update(prior.floors, prior.conflicts)
+            # Keep this checkpoint's own adverse evidence immutable. A
+            # later endpoint may clear it only for observations that follow.
+            prior = prior.copy()
+        sequence, publication, obj = checkpoint['end']
+        start = dict(sequence=sequence, publication=publication, object=obj)
+    between(anchor)
+    follow(changes.live.edges)
+    return Recovered(tuple(bounds), tuple(edges), tuple(following),
+                     (grant.player_id, grant.source, grant.binding_observation), resets)
 
 
 class BaselineReview:
@@ -151,7 +173,7 @@ class BaselineReview:
         self.raw = cursor(conn, grant)
         self.window = None
         if self.raw and prepared and self.raw == prepared.cursor:
-            self.window = Changes(self.raw, prepared.live, prepared.recovery, prepared.incomplete)
+            self.window = Changes(self.raw, prepared.live, prepared.recoveries, prepared.incomplete)
 
     def untrusted(self, charts, baselines):
         if not charts or not self.raw:
@@ -165,10 +187,10 @@ class BaselineReview:
             changes = self.window
         cautions, gap = _apply(self.grant, anchor, changes, None, through=through)
         for chart in charts:
-            if chart in cautions.conflicts:
+            if cautions.disputed(baselines[chart]):
                 baselines[chart] = dict(baselines[chart], scoreConflict=True)
         return {key for key in charts
-                if key in cautions.floors or (gap and baselines[key]['state'] == 'missing')}
+                if cautions.blocks(baselines[key]) or (gap and baselines[key]['state'] == 'missing')}
 
 
 @measured('makina.self_practice')
@@ -199,19 +221,22 @@ def _apply(grant, state, changes, now, *, consume=None, through=None):
         del state['shelf'][chart]
     if not state.get('shelf'):
         state.pop('shelf', None)
-    pending = state.pop('pending', [])
-    if changes.recovery:
-        attempt = changes.recovery
-        checkpoint = pending.pop(0)
-        if attempt.retry:
-            pending.append(checkpoint)
-        else:
+    pending = _pending(state)
+    state.pop('pending', None)
+    if changes.recoveries:
+        retries = zip(pending, changes.recoveries, strict=True)
+        pending = []
+        prior = Cautions({})
+        for checkpoint, attempt in retries:
+            prior.merge(Cautions(checkpoint))
+            if attempt.retry:
+                prior.save(checkpoint)
+                pending.append(checkpoint)
+                continue
             if attempt.gap:
                 state['gap'] = [checkpoint['sequence'], checkpoint['end'][0]]
-            prior = Cautions(checkpoint)
             accepted = None if checkpoint.get('negative_only') else consume
             _observe(grant, state, now, attempt, prior, accepted, through, repair=checkpoint['end'][1])
-            prior.propagate(pending, checkpoint['end'][0])
             if checkpoint['end'][0] == state['sequence']:
                 cautions = prior
             else:
