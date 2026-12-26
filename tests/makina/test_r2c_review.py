@@ -74,6 +74,15 @@ class Offline(unittest.TestCase):
         self.assertNotIn(_find('mixed').alias, pages[share['确认分享']]['text'])
         route = _route(scene)
         self.assertEqual(route['加入自主练习']['totals']['checklist'], 2)
+        own = route['练自己选的歌']['text']
+        self.assertIn('羁绊到 2 级', own)
+        self.assertIn('自主练习 · 个人最佳 832,500 → 836,000 分', own)
+        self.assertLess(own.index('逆风纸飞机'), own.index('推荐目标 · 适当'))
+        plain = route['再打一局']['text']
+        self.assertIn('青空快车', plain)
+        self.assertIn('记下一次练习', plain)
+        self.assertNotIn('410 分', plain.split('推荐目标 · 适当')[0])
+        self.assertNotIn('832,500 → 836,000', route['重复结算']['text'])
         regular, again, gold = (route[title]['totals'] for title in ('达到普通目标', '再打一局', '从普通升到金合格'))
         self.assertEqual([regular['slots'], again['slots'], gold['slots']], [2, 2, 2])
         self.assertEqual(again['rewards'], regular['rewards'])

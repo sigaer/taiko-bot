@@ -17,8 +17,8 @@ __all__ = ['Experience', 'headline', 'long_challenges', 'long_days', 'new_play_s
 
 
 def new_play_summary(conn, grant, after_id, now):
-    """Count confirmed play endpoints, not goal aliases or repeated evidence repairs."""
-    observed = set()
+    """Return one verified play ID per new endpoint. Goal aliases and evidence repairs add no plays."""
+    observed = {}
     multiple = False
     for row in new_plays(conn, grant.player_id, after_id):
         fact = verify(row, conn=conn, grant=grant, now=now)
@@ -33,9 +33,9 @@ def new_play_summary(conn, grant, after_id, now):
                     continue
             except (ValueError, KeyError, TypeError, AttributeError):
                 continue
-        observed.add(key)
+        observed.setdefault(key, fact.id)
         multiple |= (fact.current['record']['stage_cnt'] - (fact.previous['record'].get('stage_cnt') or 0)) != 1
-    return len(observed), multiple
+    return frozenset(observed.values()), multiple
 
 
 @dataclass(frozen=True, slots=True)

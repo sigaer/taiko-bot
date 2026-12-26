@@ -167,7 +167,8 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
         state['credits'] = _new_credits(conn, player, paid, week)
         if settled['confirmed']:
             from .shared_experience import new_play_summary
-            state['new_plays'], state['multiple_plays'] = new_play_summary(conn, grant, before, now)
+            state['fresh_plays'], state['multiple_plays'] = new_play_summary(conn, grant, before, now)
+            state['new_plays'] = len(state['fresh_plays'])
     return state
 
 

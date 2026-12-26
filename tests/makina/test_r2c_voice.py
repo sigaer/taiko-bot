@@ -11,6 +11,7 @@ from scripts.makina import voice_report
 from taiko_bot.makina import relationship, release_calendar, voice
 from taiko_bot.makina.presentation.canvas import Canvas
 from taiko_bot.makina.presentation.image import available_font, render_text_image
+from taiko_bot.makina.reward_weeks import week_start
 from test_r2b_bond import Case as BondCase
 
 
@@ -81,7 +82,7 @@ class Delivered(BondCase):
         (line,) = self.rows('SELECT copy_id FROM makina_visit WHERE request_key=?', key)[0]
         return voice.INDEX[line] if line else None
 
-    def both(self, reply, line):
+    def both(self, reply, line, *, picture=None):
         self.assertIn(line, reply.text)
         strings, original = [], Canvas.render
 
@@ -90,7 +91,7 @@ class Delivered(BondCase):
             return original(canvas, *args, **kwargs)
         with patch.object(Canvas, 'render', capture):
             render_text_image(reply, available_font('/unused'))
-        self.assertIn(''.join(line.split()), ''.join(''.join(strings).split()))
+        self.assertIn(''.join((picture or line).split()), ''.join(''.join(strings).split()))
 
     def test_shopping_rotates_on_delivery_and_checks_success(self):
         w = self.room()
@@ -140,6 +141,41 @@ class Delivered(BondCase):
         self.assertIn('本周已攒 1/4 点', bond.text)
         self.assertNotIn('没有核实到练习', bond.text)
         self.assertFalse(self.rows('SELECT 1 FROM practice_target'))
+
+    def test_bond_and_new_chart_are_delivered_together_even_after_a_timeout(self):
+        for command in ('makina', 'makina 结算'):
+            with self.subTest(command=command):
+                w = self.room()
+                self.week = week_start(w.now)
+                self.give(bond=3)
+                w.practice(4, high_score=840000)
+                sent = []
+
+                async def timeout(reply, verify):
+                    verify()
+                    sent.append(reply)
+                    raise TimeoutError
+                with self.assertRaises(TimeoutError):
+                    asyncio.run(w.reply(command, key='combined', receive=timeout))
+                receipts = "SELECT event_key FROM makina_visit_event WHERE request_key='combined'"
+                self.assertFalse(self.rows(receipts))
+                paid = self.rows('SELECT * FROM reward ORDER BY id')
+                w.now += 30
+                retry = self.send(command, key='combined')
+                for reply in (sent[0], retry):
+                    self.both(reply, '自主练习 · 个人最佳 820,000 → 840,000 分',
+                              picture='自主练习\n个人最佳 820,000 → 840,000 分')
+                    self.both(reply, '羁绊到 2 级')
+                    self.assertIn('合成曲 4', reply.text)
+                self.assertIn('本次入账', sent[0].text)
+                self.assertNotIn('本次入账', retry.text)
+                self.assertNotIn('还没核实', retry.text)
+                self.assertEqual(self.rows('SELECT * FROM reward ORDER BY id'), paid)
+                keys = [key for key, in self.rows(receipts)]
+                self.assertIn('bond/2', keys)
+                self.assertEqual(sum(key.startswith('pb/') for key in keys), 1)
+                self.assertIsNone(self.send(command, key='combined'))
+                self.assertIsNone(self.send(command, key='after').screen.companion.moment)
 
     def test_a_thirteenth_chart_explains_the_limit_in_text_and_picture(self):
         w = self.room()

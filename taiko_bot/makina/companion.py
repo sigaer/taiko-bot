@@ -1,5 +1,5 @@
 """Select one fact-backed moment per reply. Only the delivery path records it."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from taiko_bot import goal_levels
@@ -174,7 +174,7 @@ def _family(scene):
     return 'time' if scene.startswith('time_') else scene
 
 
-def _main(conn, player, moments, history):
+def _main(conn, player, moments, history, fresh_plays):
     # One bounded lookup for primary keys and companion facts. A replay of
     # the same material in the experiences page doesn't suppress a greeting.
     seen = visits.seen(conn, player, (k for moment in moments for k in moment.keys))
@@ -185,13 +185,28 @@ def _main(conn, player, moments, history):
         return moment.keys or moment.scene == 'ordinary' or _family(moment.scene) not in recent
     ready = [moment for moment in moments if usable(moment)]
     # A leftover from an earlier settlement, or an old play that only arrived now, waits behind the fresh ones.
-    news = shared_experience.headline([moment.record for moment in ready if moment.record and moment.scene != 'recall'])
+    records = [moment.record for moment in ready if moment.record and moment.scene != 'recall']
+    fresh = [item for item in records if item.play_id in fresh_plays]
+    news = shared_experience.headline(fresh or records)
     ready = [moment for moment in ready if not moment.record or moment.scene == 'recall' or moment.record in news]
-    return max(ready, key=lambda moment: moment.priority), seen
+    main = max(ready, key=lambda moment: moment.priority)
+    # After a failed send the reward transaction has already committed. The still unseen play
+    # remains eligible, with its own date and without a second 'new play' or payment notice.
+    pending = any(item.play_id and item.observed_at >= (history.last or 0) for item in news)
+    if (fresh or pending) and not main.record:
+        # A level-up can lead the reply while the chart and PB still belong to this settlement.
+        # Do not pair a score-gap remark about the next suggestion with the chart just played.
+        play = max((m for m in ready if m.record in news), key=lambda m: m.priority)
+        if main.scene in ('bond', 'anniversary', 'return', 'level_up', 'levels', 'trio', 'hello', 'legacy'):
+            main = replace(main, record=play.record, keys=(*main.keys, *play.keys))
+        else:
+            main = play
+    return main, seen
 
 
 def attach(conn, grant, state, page, topic, now):
     player = grant.player_id
+    fresh_plays = state.pop('fresh_plays', ())
     catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
     options, records = (), ()
     front = page in ('主页', '结算')
@@ -224,7 +239,7 @@ def attach(conn, grant, state, page, topic, now):
         moment = _chat(topic, options, records, catalog, now)
     else:
         moments = tuple(_choice_moments(state, options, history, now, records, catalog))
-        moment, seen = _main(conn, player, moments, history)
+        moment, seen = _main(conn, player, moments, history, fresh_plays)
     if front and not options and state['companion']['self_practice'] and moment.record:
         from .practice_choices import shortcut
         state['companion']['quick_play'] = shortcut(conn, grant, moment.record)
