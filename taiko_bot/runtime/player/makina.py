@@ -2,6 +2,7 @@
 import os
 import asyncio
 import json
+from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
@@ -17,7 +18,8 @@ from taiko_bot.makina.ledger import PublicationConflict
 from taiko_bot.makina.native import NativeReader, NativeReadError
 from taiko_bot.makina.qq import ROUTE, parse
 from taiko_bot.makina.service import handle_text
-from taiko_bot.makina.visits import conversation_key, platform_key
+from taiko_bot.makina.request_slots import pooled_bot
+from taiko_bot.makina.visits import LEASE, conversation_key, platform_key
 from taiko_bot.makina.diagnostics import error_diagnostics
 from taiko_bot.makina.reason_codes import ReasonCode
 from taiko_bot.makina.presentation import copy
@@ -59,7 +61,24 @@ def _plain_actions(text, controls):
     return result
 
 
-async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False, reply=None):
+async def _picture(reply, center, trace):
+    font = available_font(center)
+    if not pooled_bot():
+        return await asyncio.to_thread(render_text_image, reply, font)
+
+    from .render_executor import executor
+
+    # Keep fonts and raster buffers on the two existing drawing threads.
+    # Only the immutable screen and numeric timings cross this boundary.
+    # The send fence stays on the host, including the text fallback.
+    def draw():
+        with trace.activate() if trace else nullcontext():
+            return render_text_image(reply, font)
+
+    return await executor.run(draw, timeout=LEASE / 2)
+
+
+async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False, reply=None, trace=None):
     if not qq_reply_address_valid(event):
         raise DeliveryFailed()
     check_visible(text, controls)
@@ -71,7 +90,7 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
         reply = reply or RenderedReply(text, controls)
         try:
             with phase("render.worker_total"):
-                card = await asyncio.to_thread(render_text_image, reply, available_font(center))
+                card = await _picture(reply, center, trace)
         except UnsafeCopy:
             raise
         except Exception as error:
@@ -117,10 +136,10 @@ def install(entry):
             return
         command = parse(entry.helpers.extract_plain_text(event))
         page = command.page_name if command else 'unparsed'
-        with player_trace(entry.helpers.get_platform_kind(event=event), page):
-            await handle(matcher, event, page)
+        with player_trace(entry.helpers.get_platform_kind(event=event), page) as trace:
+            await handle(matcher, event, page, trace)
 
-    async def handle(matcher, event, page):
+    async def handle(matcher, event, page, trace):
         helpers = entry.helpers
         actor_ref = 'unresolved'
         attempted = False
@@ -135,7 +154,7 @@ def install(entry):
             attempted = True
             use_image = verify is not None and reply.card is not None
             sent_as = await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
-                                          image=use_image, reply=reply)
+                                          image=use_image, reply=reply, trace=trace)
             logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=ui2.0 visible_sha256={}',
                         actor_ref, page, len(reply.controls), sent_as,
                         sha256(reply.text.encode()).hexdigest())
