@@ -82,7 +82,7 @@ class Followup(unittest.TestCase):
                 yield tx
                 wearing = tx.execute('SELECT 1 FROM equipped_item').fetchone()
             if wearing and not topped_up:
-                # A separate request buys the rest after commit, before the equipment snapshot.
+                # Another request buys the rest after commit, before the equipment receipt.
                 with transaction() as tx:
                     for verb, expected in (('quote', 'confirm'), ('purchase', 'purchased')):
                         actual = collection.act(tx, self.w.fx.player, verb, 300, self.w.now)

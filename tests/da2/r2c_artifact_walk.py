@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlsplit
 
 CHECK = Path(__file__).with_name("r2c_artifact.py")
 MODULES = ("owner_journeys", "commands", "delivery", "redelivery", "transport_audit", "lease_boundary",
-           "final_privacy", "scene_png", "slots", "calendar")
+           "action_snapshot", "mobile", "final_privacy", "scene_png", "slots", "calendar")
 PRODUCTS = {"taiko_bot", "taiko_store", "taiko_runtime", "taiko_application", "sakura_command_routing", "da2"}
 
 

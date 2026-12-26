@@ -83,7 +83,7 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
         if request_key is not None and command.conversation:
             reply = replace(reply, controls=button_scope.bind(grant, command, reply.controls, state.get('feature')))
     receipt = visits.prepare(command, state, screen, now=now)
-    if request_key and (command.conversation or visits.changes_state(command)):
+    if request_key and (command.conversation or visits.changes_state(command.verb)):
         receipt = replace(receipt, reserved=True)
     return PreparedReply(reply, command_diagnostics(state), receipt,
                          getattr(state.get('collection_outcome'), 'preview', ''))
@@ -191,7 +191,7 @@ async def _reserve(engine, grant, command, prepared, clock, request_key, attempt
     # Actions already claimed their request inside the write transaction.
     # A competing ACK for a hint (e.g. the nickname offer) must never
     # re-run the action or discard its result. ACK still records the hint.
-    if visits.changes_state(command):
+    if visits.changes_state(command.verb):
         return prepared
     known, deadline = frozenset(), monotonic() + visits.LEASE
     request = request_key if command.conversation else None
@@ -241,7 +241,7 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                 diagnose(prepared.diagnostics)
             reserved = prepared.receipt.reserved or bool(visits.celebrations(prepared.receipt))
             reply = prepared.reply
-            read = request_key and command.conversation and not visits.changes_state(command)
+            read = request_key and command.conversation and not visits.changes_state(command.verb)
 
             def verify():
                 nonlocal claimed_at

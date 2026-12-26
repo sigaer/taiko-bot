@@ -141,7 +141,8 @@ class GrowthEngine:
                                                 prepared=prepared, changes=changes, feedback=page_name in companion.PAGES)
             else:
                 state = growth_sync.cached(conn, player, current, page_name)
-            if request_key and visits.changes_state(command) and command.attempt and not visits.claim_action(
+            action = visits.changes_state(verb)
+            if request_key and action and command and command.attempt and not visits.claim_action(
                     conn, player, request_key, command.attempt, now):
                 validate()
                 return None
@@ -161,9 +162,14 @@ class GrowthEngine:
                 state['new_memories'].extend(memories.reconcile(conn, player, state['achievement_counts'], self.rules))
             if previously_worn or (outcome == 'equipped' and memories.remember_equipped(conn, player, now)):
                 state['new_memories'].append('equip')
+            page_args = (grant, now, page, page_size, page_name, state, notice, outcome, preference, command)
+            # Another worker can replace a selection, quote or nickname as
+            # soon as we commit. Bind the confirmation to this exact write.
+            result = self._page(conn, *page_args) if action else None
             validate()
-        # Page assembly no longer holds the write reservation. Read all page
-        # fields from one committed snapshot, including concurrent equipment.
-        with self.ledger.snapshot() as conn:
-            result = self._page(conn, grant, now, page, page_size, page_name, state, notice, outcome, preference, command)
+        # Routine browsing and settlement can release the writer before
+        # assembling the page. Rendering and sending always happen later.
+        if result is None:
+            with self.ledger.snapshot() as conn:
+                result = self._page(conn, *page_args)
         return result

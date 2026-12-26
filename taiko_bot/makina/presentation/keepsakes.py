@@ -78,7 +78,7 @@ NOTE = '以前的成绩在「makina 履历」，每一次小进步在「makina �
 HIDDEN = '卡片只有上面这些内容。昵称、账号和其他记录都不会出现。'
 SHARE_COPY = {'share_none': '这次没有等待确认的预览。请在原会话操作，或从回忆卡、回信、季度、周年重新预览。',
               'share_expired': '这次预览超过 10 分钟，已经失效。想分享的话，再预览一次就好。',
-              'share_changed': '这张卡的内容刚刚有了变化，先重新预览一次吧。',
+              'share_changed': '预览或卡片内容有了变化，先重新预览一次吧。',
               'share_missing': '没找到可以分享的内容，回去挑一张吧。',
               'share_cancelled': '好，这次不分享。已发出的预览和卡片仍会留在聊天里。'}
 # accent, tint, ink on the tint

@@ -80,10 +80,10 @@ def seen(conn, player, keys):
         f"SELECT event_key FROM makina_visit_event WHERE player=? AND event_key IN ({marks})", (player, *keys)))
 
 
-def changes_state(command):
+def changes_state(verb):
     # A quote sets the next purchase and a confirmation authorizes just
     # one preview. Neither may be replayed against later interactive state.
-    return command is not None and command.verb not in ('view', 'settle', 'r2.review')
+    return verb not in ('view', 'settle', 'r2.review')
 
 
 def prior_identity(conn, player, request, now):

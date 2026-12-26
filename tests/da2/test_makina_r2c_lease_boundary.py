@@ -8,6 +8,76 @@ from test_makina_r2c_audit import ONE, begin
 pytestmark = pytest.mark.usefixtures("score_contracts", "empty_score_database")
 
 
+def test_mutation_uses_its_own_commit_for_the_reply(world):
+    from test_makina_r2b_bond import opening
+    from test_r2c_action_snapshot import check_actions
+    from taiko_bot.makina.reward_weeks import WEEK, week_start
+
+    w = begin(world)
+    opening(w, week_start(w.now) - 4 * WEEK, bond=8, sand=5000)
+    check_actions(w)
+
+
+def _delayed_quote(w, ready, finish, outcomes):
+    from contextlib import contextmanager
+    from test_r2c_action_snapshot import submit
+
+    transaction = w.engine.ledger.transaction
+
+    @contextmanager
+    def pause(**options):
+        with transaction(**options) as tx:
+            yield tx
+        if not options.get('receipt'):
+            ready.set()
+            assert finish.wait(30)
+
+    w.engine.ledger.transaction = pause
+    reply = submit(w, '商品 300', 'quote-first')
+    outcomes.put((reply.text, dict(reply.controls)['确认兑换']))
+
+
+def test_delayed_quote_after_a_purchase_in_another_process(world, db):
+    from multiprocessing import get_context
+    from test_makina_r2b_bond import opening, query
+    from test_r2c_action_snapshot import submit
+    from taiko_bot.makina.reward_weeks import WEEK, week_start
+
+    w = begin(world)
+    opening(w, week_start(w.now) - 4 * WEEK, sand=5000)
+    conn, run = db
+    ctx = get_context('fork')
+    ready, finish, outcomes = ctx.Event(), ctx.Event(), ctx.Queue()
+    quote = ctx.Process(target=_delayed_quote, args=(w, ready, finish, outcomes))
+    quote.start()
+    try:
+        assert ready.wait(25)
+        with conn, conn.cursor() as cur:
+            cur.execute('SELECT pg_try_advisory_xact_lock(hashtextextended(%s,0))', (f'{run}/growth-ledger/',))
+            assert cur.fetchone() == (True,)
+        receipt = submit(w, '兑换 300', 'buy-other', room='second')
+        assert '兑换成功' in receipt.text and '还剩 2960 星砂' in receipt.text
+        finish.set()
+        text, button = outcomes.get(timeout=25)
+    finally:
+        finish.set()
+        quote.join(10)
+        if quote.is_alive():
+            quote.kill()
+            quote.join()
+        outcomes.close()
+        outcomes.join_thread()
+    assert quote.exitcode == 0
+    assert '已有 0/6 件' in text and '可用星砂\n5000' in text
+    assert button.startswith('makina 兑换 300 ~')
+    stale = submit(w, button.removeprefix('makina '), 'old-button')
+    assert '已经在收藏里' in stale.text and '还剩 2960 星砂' in stale.text
+    assert submit(w, '商品 300', 'quote-first') is None
+    assert query(w, 'SELECT count(*), sum(price) FROM purchase') == [(6, 2040)]
+    assert not query(w, 'SELECT 1 FROM purchase_quote')
+    assert not query(w, 'SELECT 1 FROM makina_send_intent')
+
+
 def test_delayed_message_owner(world):
     from test_r2c_lease_boundary import RESULTS, slow
 
