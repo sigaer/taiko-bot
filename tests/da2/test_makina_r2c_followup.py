@@ -1,5 +1,7 @@
 """Execute the aggregate reports against disposable, run-scoped business records."""
+import os
 from pathlib import Path
+import subprocess
 from uuid import uuid4
 
 import pytest
@@ -16,6 +18,14 @@ def review(conn, batch, monday, report='growth_followup'):
     query = (OPS / f'{report}.sql').read_text()
     body = [s.strip() for s in query.split(';') if s.strip()]
     assert body[0].endswith('BEGIN READ ONLY') and body[-1] == 'COMMIT'
+    if report == 'growth_status':
+        # Check psql's single-row guard against the very same private database.
+        info = conn.info
+        result = subprocess.run(
+            [Path(os.getenv('DA2_PG_BIN', '')) / 'psql', '-XqAtw', '-h', info.host, '-p', str(info.port),
+             '-U', info.user, '-d', info.dbname, '-v', 'run=' + batch, '-v', f'week={monday}', '-f', '-'],
+            input=query, capture_output=True, text=True, timeout=20, check=True)
+        return [tuple(int(v) if v.isdigit() else v for v in row.split('|')) for row in result.stdout.splitlines()]
     with conn, conn.cursor() as cursor:
         cursor.execute('SET TRANSACTION READ ONLY')
         plain = lambda value: cursor.mogrify('%s', (str(value),)).decode()
@@ -83,6 +93,21 @@ def test_followup_counts_confirmed_return_not_recency_or_exp(db):
     assert review(conn, batch, this_week) == []
     assert review(conn, batch, week + 1) == []
     assert review(conn, batch, week, 'growth_status')[-4:] == [(1, week), (1,), (0,), (0,)]
+
+
+def test_status_requires_existing_runtime_and_shanghai_monday(db):
+    from datetime import datetime
+    from taiko_bot.makina.release_calendar import ANCHOR
+    from taiko_bot.makina.reward_weeks import SHANGHAI
+
+    conn, batch = db
+    rows = review(conn, batch, ANCHOR, 'growth_status')
+    assert rows[1] == (datetime.fromtimestamp(ANCHOR, SHANGHAI).date().isoformat(),)
+    for run, week in ((batch, ANCHOR + 1), (batch, ANCHOR + 8 * 3600),
+                      (batch, ANCHOR * 1000), (str(uuid4()), ANCHOR)):
+        with pytest.raises(subprocess.CalledProcessError) as error:
+            review(conn, run, week, 'growth_status')
+        assert error.value.returncode == 3 and not error.value.stdout.strip()
 
 
 def test_status_checks_weekly_extras_separately_from_base_and_goals(db):

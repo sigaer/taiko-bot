@@ -52,19 +52,28 @@ case "$APPROVED_BOT_PHASE" in
   *) exit 64 ;;
 esac
 TAIKO_DA2_COLD=1 scripts/deploy_taiko.sh "$APPROVED_BOT_VERSION" 0
-for unit in taiko-da2-pg.service taiko-da2@bot.service taiko-da2@worker.service \
-  taiko-da2@timer.service taiko-da2@sync.service taiko-da2-read.socket taiko-da2-compute.socket
-do
-  systemctl is-active "$unit"
-done
-pid=$(systemctl show taiko-da2@bot.service --property=MainPID --value)
-test "$pid" -gt 0
-test "/proc/$pid/root/opt/taiko-da2/runtime/bot" -ef "${INSTALLED_BOT:?}"
+check_makina_units() {
+  local unit pid
+  for unit in taiko-da2-pg.service taiko-da2-{read,compute,account}.socket
+  do
+    systemctl is-active "$unit" || return 1
+  done
+  for unit in taiko-da2@{bot,worker,timer,sync}.service taiko-da2-{read,compute,account}.service
+  do
+    systemctl is-active "$unit" || return 1
+    pid=$(systemctl show "$unit" --property=MainPID --value) || return 1
+    test "$pid" -gt 1 || return 1
+    test "/proc/$pid/root/opt/taiko-da2/runtime/bot" -ef "$INSTALLED_BOT" || return 1
+    printf '%s\n' "$unit"
+    systemctl show "$unit" --property=MainPID,ActiveEnterTimestamp,Result,NRestarts || return 1
+    test "$pid" = "$(systemctl show "$unit" --property=MainPID --value)" || return 1
+  done
+}
+check_makina_units
 systemctl list-timers taiko-da2-practice.timer taiko-da2-backup.timer taiko-da2-watch.timer
-systemctl show taiko-da2@bot.service --property=MainPID,ActiveEnterTimestamp,Result,NRestarts
 ```
 
-7. **放行**。逐个检查所有单元输出，确认新进程的启动时间和实际加载路径与本清单的版本、摘要匹配。核对消息通道、公开查询、原先在用的目录客户端和练习任务，恢复备份计时器的原状态。检查角色、连接及只读健康汇总，再执行本手册中放行当日的实机检查。日期或证据不足的场景标为待核。首个有效账号访问可能重建轻量进度，后续只处理新增事实。新绑定只建起点，重复打开不能产生第二份奖励。无需全服预热、批量补分或统一发信。
+7. **放行**。逐个检查 7 个常驻进程、3 个套接字及数据库。核对新进程启动时间、实际挂载路径、版本和摘要。在本地只读验证后再次运行 `check_makina_units`，比对 PID、启动时间与 `NRestarts`，异常重启、非成功结果或缺项时暂停放行并查明原因。核对消息通道、公开查询、原先在用的目录客户端和练习任务，恢复备份计时器的原状态。检查角色、连接及只读健康汇总，再执行本手册中放行当日的实机检查。日期或证据不足的场景标为待核。首个有效账号访问可能重建轻量进度，后续只处理新增事实。新绑定只建起点，重复打开不能产生第二份奖励。无需全服预热、批量补分或统一发信。
 
 完成后退出该审批会话。后续同代例行热更新不带上述变量，核实当前服务进程、挂载内的日历和目标程序的日历相同。读取失败、进程变化或旧应用没有日历时不得热切换。不要经热更新从旧主线上线或回退。
 
@@ -109,15 +118,28 @@ systemctl show taiko-da2@bot.service --property=MainPID,ActiveEnterTimestamp,Res
 
 ## 观察与复盘
 
-操作仅用获批的本机只读连接。沿用运维手册的会话配置，给定已验证批次 `TAIKO_DA2_RUN_ID` 和待查上海周一零时的 Unix 秒数 `WEEK_START`。禁止把凭据放进命令、截图和报告。`growth_status.sql` 按账号和周检查不同谱面、名额、成长、羁绊、基础经验和星砂、目标奖励及周加成。四种周加成合计的 EXP 和星砂分别不得超过 35。脚本有读锁与语句超时，复盘只在非高峰手动执行。
+操作仅用获批的本机只读连接。沿用运维手册的会话配置，给定已验证批次 `TAIKO_DA2_RUN_ID` 和待查上海周一零时的 Unix 秒数 `WEEK_START`。禁止把凭据放进命令、截图和报告。`growth_status.sql` 按账号和周检查不同谱面、名额、成长、羁绊、基础经验和星砂、目标奖励及周加成。四种周加成合计的 EXP 和星砂分别不得超过 35。先核对输出的 `schema_version=11`、`status=verified` 及 `shanghai_monday` 对应的上海日期。填成 UTC 零点、毫秒或找不到运行分区时，脚本在统计前报错。不可把错误、无输出或错选周解读为零异常。脚本有读锁与语句超时，复盘只在非高峰手动执行。
 
 ```bash
 set -euo pipefail
 cd "${APPROVED_RELEASE_DIR:?}"
+read -r today weekday < <(TZ=Asia/Shanghai date '+%F %u')
+monday=$(TZ=Asia/Shanghai date -d "$today $((weekday-1)) days ago" +%F)
+WEEK_START=$(TZ=Asia/Shanghai date -d "$monday 00:00:00" +%s)
+printf 'Shanghai Monday %s (%s)\n' "$monday" "$WEEK_START"
 runuser -u taiko-pg -- env -i PATH=/usr/bin:/bin /opt/taiko-pg/16.16/bin/psql -Xw \
   -h /run/taiko-da2-pg -p 55432 -U taiko_db_admin -d taiko_da2 -v ON_ERROR_STOP=1 \
   -v run="${TAIKO_DA2_RUN_ID:?}" -v week="${WEEK_START:?}" -f - < maintenance/da2/growth_status.sql
-# 下面这一条仅用于低峰复盘
+```
+
+下面的复盘只在低峰另行执行。`COHORT_MONDAY` 取连续采集后的完整上海周一日期，格式为 `YYYY-MM-DD`。基准周未结束时不要计算。
+
+```bash
+set -euo pipefail
+cd "${APPROVED_RELEASE_DIR:?}"
+WEEK_START=$(TZ=Asia/Shanghai date -d "${COHORT_MONDAY:?} 00:00:00" +%s)
+test "$(TZ=Asia/Shanghai date -d "@$WEEK_START" +%F-%u)" = "$COHORT_MONDAY-1"
+test "$((WEEK_START + 604800))" -le "$(date +%s)"
 runuser -u taiko-pg -- env -i PATH=/usr/bin:/bin /opt/taiko-pg/16.16/bin/psql -Xw \
   -h /run/taiko-da2-pg -p 55432 -U taiko_db_admin -d taiko_da2 -v ON_ERROR_STOP=1 \
   -v run="${TAIKO_DA2_RUN_ID:?}" -v week="${WEEK_START:?}" -f - < maintenance/da2/growth_followup.sql

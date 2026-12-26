@@ -1,5 +1,6 @@
 """Isolated fresh interpreter for each code version and each administrative step."""
 from contextlib import closing
+from datetime import datetime
 from hashlib import sha256
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+from zoneinfo import ZoneInfo
 
 import psycopg2
 from psycopg2 import extensions, sql
@@ -421,13 +423,19 @@ def check_report():
         input=body, capture_output=True, text=True, check=True, timeout=20)
     rows = result.stdout.splitlines()
     assert rows[0] == "11|verified" and rows[-2:] == ["0", "0"], rows
+    monday = int(os.environ['R2C_START'])
+    assert rows[1] == datetime.fromtimestamp(monday, ZoneInfo('Asia/Shanghai')).date().isoformat(), rows
+    for wrong in (monday + 8 * 3600, monday * 1000):
+        args = [f'week={wrong}' if str(item).startswith('week=') else item for item in result.args]
+        sample = subprocess.run(args, input=body, capture_output=True, text=True, timeout=20)
+        assert sample.returncode == 3 and not sample.stdout.strip(), sample
     followup = (scripts / "growth_followup.sql").read_text()
     sample = subprocess.run(result.args, input=followup, capture_output=True, text=True, check=True, timeout=20)
     for line in sample.stdout.splitlines():
         metric, total, one, four = line.split('|')
         assert metric in ('delivered', 'practiced') and int(total) > 0
         assert all(value == '' or 0 <= int(value) <= int(total) for value in (one, four))
-    print("Runbook status and both economic cap checks verified")
+    print("Runbook status and both economic cap checks verified, rejected UTC and milliseconds")
 
 
 def main():

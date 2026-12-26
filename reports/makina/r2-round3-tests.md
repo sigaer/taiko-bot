@@ -73,9 +73,10 @@ unshare -n python -I -B tests/makina/run_qa.py
 cmp "$QA_EVIDENCE_DIR/r2c-commands.tsv" reports/makina/r2-round3-commands.tsv
 ```
 
-PG 集成由独立的 PostgreSQL 16.16 实例提供。按[项目实验库配置](../../docs/da2-postgresql.md)使用普通系统用户初始化新临时目录下的 `db`，启动时禁止 TCP，套接字放入同一个私有临时目录。每组使用新的 `da2_*_test` 空库。无需导入真实账号，也无需运行同页其他业务组。`laboratory()` 会检查目录、Unix 连接、当前库名和角色。下方变量必须来自新建的可销毁实例，SLIM 另按同一实例建立临时数据库。
+PG 集成由独立的 PostgreSQL 16.16 实例提供。按[项目实验库配置](../../docs/da2-postgresql.md)使用普通系统用户初始化新临时目录下的 `db`，启动时禁止 TCP，套接字放入同一个私有临时目录。每组使用新的 `da2_*_test` 空库。无需导入真实账号，也无需运行同页其他业务组。`laboratory()` 会检查目录、Unix 连接、当前库名和角色。下方变量必须来自新建的可销毁实例，SLIM 另按同一实例建立临时数据库。初始化和运行 PG 使用非特权系统用户。调用 `unshare -n` 和 `ip link` 的独立测试进程需要相应的命名空间与网络管理权限，并须能访问该测试套接字。切换身份后只设置实验地址、端口、库名与上述 QA 路径。将 PG16 的 `psql` 所在目录加入 `PATH` 或用 `DA2_PG_BIN` 指定该目录。
 
 ```bash
+export TAIKO_ALLOW_TEST_DB_MUTATION=1
 export PYTHONPATH="$PWD:$PWD/packages/taiko-application/src:$PWD/packages/python-memory-runtime"
 export DA2_SLIM_TEST_DSN="host=${DA2_TEST_SOCKET:?} port=${DA2_TEST_PORT:?} dbname=${DA2_TEST_DB:?} user=da2_admin"
 unshare -n bash -ec 'ip link set lo up && exec "$@"' -- python -B -m pytest \

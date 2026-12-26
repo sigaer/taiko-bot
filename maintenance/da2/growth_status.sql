@@ -1,10 +1,20 @@
 -- psql -v run=... -v week=... -v ON_ERROR_STOP=1 -f growth_status.sql
+\set ON_ERROR_STOP on
 BEGIN READ ONLY;
 SET LOCAL lock_timeout = '1s';
 SET LOCAL statement_timeout = '10s';
-SELECT r.schema_version,p.status
-FROM growth.migration_run r JOIN growth.partition p USING(run_id)
-WHERE r.run_id=:'run'::uuid AND p.partition_key='runtime';
+-- Require exactly one runtime and a Shanghai Monday at midnight, in seconds.
+-- With no row, psql stops at gset before printing any misleading zero totals.
+WITH input AS (
+  SELECT to_timestamp(:'week'::bigint) AT TIME ZONE 'Asia/Shanghai' AS local_time
+)
+SELECT r.schema_version,p.status,to_char(local_time, 'YYYY-MM-DD') AS monday
+FROM growth.migration_run r JOIN growth.partition p USING(run_id) CROSS JOIN input
+WHERE r.run_id=:'run'::uuid AND p.partition_key='runtime'
+  AND :'week' ~ '^[0-9]{1,10}$' AND local_time=date_trunc('week', local_time)
+\gset checked_
+SELECT :'checked_schema_version'::integer AS schema_version, :'checked_status' AS status;
+SELECT :'checked_monday' AS shanghai_monday;
 SELECT state,count(*) FROM growth.makina_send_intent
 WHERE run_id=:'run'::uuid GROUP BY state;
 SELECT count(*) AS retry_queues, min(updated_at) AS oldest_queue_update
