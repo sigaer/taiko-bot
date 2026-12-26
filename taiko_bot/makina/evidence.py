@@ -94,8 +94,12 @@ def advance(previous, current):
         # Returning to a previous high water does not erase an observed reset.
         # Old endpoint baselines cannot bridge it; fresh adjacent facts can.
         reset = previous.get('counterResetSequence', 0)
-        if any(type(previous['record'].get(field)) is int and type(new['record'].get(field)) is int
-               and new['record'][field] < previous['record'][field] for field in CUMULATIVE):
+        # A previously played chart disappearing from a full list also
+        # interrupts the epoch. An earlier goal baseline must not bridge
+        # the deletion through endpoint recovery when a row reappears.
+        removed = new['state'] == 'missing' and new.get('counterFloor', {}).get('stage_cnt', 0) > 0
+        if removed or any(type(previous['record'].get(field)) is int and type(new['record'].get(field)) is int
+                          and new['record'][field] < previous['record'][field] for field in CUMULATIVE):
             reset = new['sequence']
         if reset:
             new['counterResetSequence'] = reset
@@ -142,7 +146,7 @@ def _complete_counters(item):
 def known_unplayed(item):
     # The legacy readers carry neither a complete played-list receipt nor
     # Hiroba difficulty coverage. Missing chart keys cannot establish zero.
-    return (_complete_counters(item) and item['source'] == 'wahlap'
+    return (_complete_counters(item) and item['source'] == 'wahlap' and not any(item.get('counterFloor', {}).values())
             and all(item['record'][key] == 0 for key in CUMULATIVE))
 
 

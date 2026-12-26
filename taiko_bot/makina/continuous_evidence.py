@@ -35,7 +35,8 @@ def endpoint_attendance(previous, current, started_at, now):
             or previous['sequence'] >= current['sequence'] or previous['publication'] == current['publication']):
         return None
     first = (previous.get('state') == 'missing' and previous.get('source') == 'wahlap'
-             and evidence._identified(previous) and current['record'].get('stage_cnt') == 1)
+             and not previous.get('counterFloor') and evidence._identified(previous)
+             and current['record'].get('stage_cnt') == 1)
     if (not evidence._complete_counters(current) or not evidence._same_player(previous, current)
             or previous['fingerprint'] == current['fingerprint']
             or not (first or evidence._complete_counters(previous))):

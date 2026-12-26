@@ -107,7 +107,7 @@ def prepare(grant, raw, now):
             if old is None:
                 # A non-adjacent pair contributes only counter floors. Later
                 # adjacent, verified pairs remain usable independently.
-                gap |= view.manifest['sequence'] == anchor['sequence']
+                gap = True
                 continue
             left = _index(old)
             frames.append(_diff(old, new, left, right))

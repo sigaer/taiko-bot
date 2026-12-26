@@ -211,6 +211,34 @@ class Practice(unittest.TestCase):
         self.ask()
         self.assertEqual(self.count("kind='play'"), 4)
 
+    def test_delivery_does_not_turn_a_deleted_score_and_a_one_play_restore_into_a_debut(self):
+        w = self.setup_world(rows=2)
+        self.ask()
+        w.fx.offer([action(1)])
+        w.deliver()
+        self.ask()
+        known = deepcopy(w.rows)
+        w.rows = []
+        self.sync()
+        self.ask()
+        w.rows = [dict(row, stage_cnt=0) for row in known]
+        self.sync(1, 2, high_score=980000, full_combo_cnt=1)
+        self.ask()
+        self.assertEqual(self.count(), 0)
+        self.assertFalse(self.sql('SELECT * FROM weekly_reward_opportunity'))
+        w.rows = known
+        self.sync()
+        self.ask()
+        self.assertEqual(self.count(), 0)
+        self.sync(1, 2, high_score=981000, full_combo_cnt=1)
+        self.ask()
+        self.assertEqual(self.count(), 0)  # even this may have just restored older maxima
+        self.sync(1, 2, high_score=982000)
+        self.ask()
+        self.assertEqual(self.count("kind='play'"), 2)
+        self.assertTrue(all(not item.first_play for item in self.experiences()))
+        self.assertEqual(self.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 2)
+
     def test_conflicting_head_neither_pays_nor_poisons_new_scores_after_clean_baseline(self):
         w = self.setup_world(rows=3)
         self.ask()
