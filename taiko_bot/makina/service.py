@@ -213,6 +213,7 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     return True
             attempt = command.attempt
             prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
+            claimed_at = int(clock())
             prepared = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
             if prepared is None:
                 return True
@@ -220,8 +221,15 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                 diagnose(prepared.diagnostics)
             reserved = prepared.receipt.reserved or bool(visits.celebrations(prepared.receipt))
             reply = prepared.reply
+            read = request_key and command.conversation and not visits.changes_state(command)
 
             def verify():
+                nonlocal claimed_at
+                # Include the time spent rendering and preparing media.
+                # Ordinary sends keep their original single reservation.
+                if read and (now := int(clock())) - claimed_at >= visits.LEASE / 2:
+                    visits.renew_read(engine.ledger, grant.player_id, attempt, request_key, now)
+                    claimed_at = now
                 grant.verify()
                 if command.verb in ('r2.share', 'r2.confirm') and reply.card:
                     from .sharing import verify_share
@@ -243,6 +251,8 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     await _worker(_record, engine.ledger, grant, prepared.receipt, request_key, int(clock()), attempt)
             elif reserved:
                 await _worker(_release, engine.ledger, grant.player_id, attempt, False)
+        return True
+    except visits.Superseded:
         return True
     except button_scope.StaleButton:
         if await _worker(refuse, engine.ledger, request_key):

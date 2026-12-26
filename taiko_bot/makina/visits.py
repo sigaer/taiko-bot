@@ -120,6 +120,31 @@ def claim_action(conn, player, request, attempt, now):
     return bool(claimed.rowcount)
 
 
+class Superseded(Exception):
+    """A different worker has taken over this exact inbound message."""
+
+
+def _message_key(request):
+    return 'request/' + sha256(request.encode()).hexdigest()
+
+
+def renew_read(ledger, player, attempt, request, now):
+    """Fence a delayed renderer before it hands a read reply to the adapter.
+
+    The new owner may already have sent, failed or saved a retry. Never
+    recreate a removed reservation or extend another worker's attempt.
+    """
+    with ledger.transaction(receipt=True) as conn:
+        if (conn is None or delivered(conn, player, request) or refused(conn, request)
+                or prior_identity(conn, player, request, now)):
+            raise Superseded()
+        updated = conn.execute("UPDATE makina_send_intent SET claimed_at=? WHERE player=? AND event_key=? "
+                               "AND attempt=? AND state='sending'",
+                               (now, player, _message_key(request), attempt))
+        if not updated.rowcount:
+            raise Superseded()
+
+
 def claim(ledger, player, events, attempt, now, *, known=frozenset(), force=False, request=None):
     """Reserve every event before the network send, in one short transaction.
 
@@ -131,7 +156,7 @@ def claim(ledger, player, events, attempt, now, *, known=frozenset(), force=Fals
         if conn is None:
             return 'claimed'
         if request:
-            message = 'request/' + sha256(request.encode()).hexdigest()
+            message = _message_key(request)
             if (refused(conn, request) or prior_identity(conn, player, request, now)
                     or delivered(conn, player, request) or conn.execute(
                     "SELECT 1 FROM makina_send_intent WHERE player=? AND event_key=? "
