@@ -8,7 +8,7 @@ from taiko_bot import goal_levels
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.crown import FIELDS
 from . import evidence, goal_rewards
-from .reward_weeks import SHANGHAI, WEEK
+from .reward_weeks import SHANGHAI, WEEK, interval_week
 from .shared_experience_evidence import long_days, verify
 from .shared_experience_query import latest, long_challenges, related, new_plays
 
@@ -76,6 +76,7 @@ class Experience:
     play_id: int | None = None
     play_week: int | None = None
     play_at: int | None = None
+    debut_at: int | None = None
 
 
 def _keys(fact):
@@ -215,6 +216,22 @@ def _highlight(goal, milestone, pb, first, play):
     return 'practice', 50, play
 
 
+def _combined_clock(main, *companions):
+    """An exact crown must not lend its day to a PB or gold with wider bounds."""
+    parts = [main, *(item for item in companions if item is not None and item is not main
+                     and item.current['publication'] == main.current['publication'])]
+    if all(item.occurred_at == main.occurred_at and (
+            main.occurred_at is not None or (item.interval_start, item.interval_end) ==
+            (main.interval_start, main.interval_end)) for item in parts):
+        return main.occurred_at, main.interval_start, main.interval_end, main.reward_week
+    starts = [item.occurred_at or item.interval_start for item in parts]
+    ends = [item.occurred_at or item.interval_end for item in parts]
+    lower = None if None in starts else min(starts)
+    upper = None if None in ends else max(ends)
+    week = interval_week(lower, upper) if all(item.reward_week is not None for item in parts) else None
+    return None, lower, upper, week
+
+
 def _experience(cursor, keys, facts, now):
     goals = [f for f in facts if f.kind in ('goal', 'gold')]
     goal = max(goals, default=None, key=lambda f: (bool(f.days), f.gold,
@@ -234,15 +251,23 @@ def _experience(cursor, keys, facts, now):
         pb = next((f for f in facts if f.kind == 'growth-pb'
                    and f.current['publication'] == main.current['publication']), None)
     labels = set()
-    badge = evidence.goal_measurement(first.spec, first.current, 'best_score_rank') if first else None
+    debut_at = None
+    debut = first and next((f for f in facts if f.kind == 'growth-flag'
+                            and f.current['publication'] == first.current['publication']), None)
+    badge = evidence.goal_measurement(debut.spec, debut.current, 'best_score_rank') if debut else None
     if badge is not None and badge >= goal_levels.CROWN_BADGES['clear']:
         labels.add('一鸣惊人')
+        if play and play.occurred_at is not None:
+            clock = evidence.source_time(first.current.get('bestAt'))
+            if not clock or int(clock.timestamp()) == play.occurred_at:
+                debut_at = play.occurred_at
         priority = 100
     if goal and goal.days:
         labels.add('终于等到这一天')
     if milestone and milestone.crown == 'full_combo' and evidence.known_unplayed(milestone.baseline):
         labels.add('从初见到全连')
-    if _anniversary(main.occurred_at, now):
+    when, lower, upper, week = _combined_clock(main, goal, milestone, pb, first, debut)
+    if _anniversary(when, now):
         labels.add('历史上的今天')
     before = after = delta = None
     if pb:
@@ -258,8 +283,8 @@ def _experience(cursor, keys, facts, now):
     return Experience(
         key=key, keys=(key, *sorted(keys - {key})), cursor=cursor, chart=main.chart,
         event_ids=tuple(sorted(f.id for f in facts)), kind=kind, priority=priority,
-        observed_at=min(f.observed_at for f in facts), occurred_at=main.occurred_at,
-        interval_start=main.interval_start, interval_end=main.interval_end, reward_week=main.reward_week,
+        observed_at=min(f.observed_at for f in facts), occurred_at=when,
+        interval_start=lower, interval_end=upper, reward_week=week,
         target_id=goal.target_id if goal else None, level=goal_rewards.level(goal.spec) if goal else None,
         goal=bool(goal and goal.kind == 'goal'), gold=bool(goal and goal.gold),
         goal_kind=goal_kind, goal_week=goal.reward_week if goal else None,
@@ -267,7 +292,7 @@ def _experience(cursor, keys, facts, now):
         pb_before=before, pb_after=after, pb_delta=delta, crown=milestone.crown if milestone else None,
         self_chosen=bool(play and play.spec.get('origin') == 'self'), play_id=play.id if play else None,
         play_week=play.reward_week if play else None, play_at=play.occurred_at if play else None,
-        labels=frozenset(labels), recorded_weeks=int(play is not None and play.reward_week is not None))
+        labels=frozenset(labels), debut_at=debut_at, recorded_weeks=int(play is not None and play.reward_week is not None))
 
 
 def played_at(item):

@@ -3,7 +3,7 @@ import re
 
 from taiko_bot.portfolio.crown import FIELDS as CROWN_FIELDS, next_crown
 from taiko_bot.portfolio.outcomes import (
-    CUMULATIVE, carry_counter_epochs, goal_state, observe, source_time as parse_source_time,
+    CUMULATIVE, carry_counter_epochs, goal_state, observe, row_chart_id, source_time as parse_source_time,
 )
 
 
@@ -28,6 +28,16 @@ def capture_many(grant, chart_ids):
     current = grant.chart_input(chart_ids) if hasattr(grant, 'chart_input') else grant.current
     observations = observe(current, chart_ids, require_unique=True)
     incomplete = partial(grant)
+    if grant.source == 'wahlap':
+        # Keep this clock local to Makina. The normal recommendation
+        # algorithm and its saved observations remain unchanged.
+        for row in current.get('songs') or ():
+            if not isinstance(row, dict) or row.get('highscore_datetime') in (None, ''):
+                continue
+            item = observations.get(row_chart_id(row))
+            if item and item['state'] == 'present':
+                value = row['highscore_datetime']
+                item['bestAt'] = value if source_time(value) is not None else None
     for chart, item in observations.items():
         proof = grant.chart_proofs.get(chart) if grant.source == 'hiroba' else None
         if proof:
@@ -42,6 +52,7 @@ def capture_many(grant, chart_ids):
             # A projection can keep just the larger conflicting value. It
             # must neither prove a play nor raise the trusted high water.
             item.update(state='ambiguous', record=dict.fromkeys(CUMULATIVE), lastPlayAt=None)
+            item.pop('bestAt', None)
         item.update(chart=chart, player=grant.player_id, binding=grant.binding_observation,
                     authority=grant.source, publication=grant.publication_id, sequence=grant.sequence,
                     parent=grant.previous_publication_id, fingerprint=getattr(grant, 'score_object', None) or grant.fingerprint,
@@ -78,6 +89,39 @@ def _child(left, right):
             and left['publication'] != right['publication'])
 
 
+def score_consistent(previous, current, *, since=None):
+    """A dated Wahlap PB may disprove a score change, never substitute for attendance.
+
+    Old rows can carry a years-old PB on every subsequent play. Only a new
+    high score has to fit this transition. A one-play delayed sync can use
+    its exact matching play clock, just as in endpoint_attendance.
+    """
+    if current.get('source') != 'wahlap':
+        return True
+    score = current['record'].get('high_score')
+    if current.get('scoreConflict') or (previous and previous.get('scoreConflict')
+            and (score or 0) <= (previous['record'].get('high_score') or 0)):
+        return False
+    if 'bestAt' not in current:
+        return True
+    if not score:
+        return True
+    best, end, last = (source_time(current.get(key)) for key in ('bestAt', 'syncedAt', 'lastPlayAt'))
+    if best is None or not end or best > end or last and best > last:
+        return False
+    if not previous or score <= (previous['record'].get('high_score') or 0):
+        return True
+    if since is not None and int(best.timestamp()) <= since:
+        return False
+    start = source_time(previous.get('syncedAt'))
+    if start and best > start:
+        return True
+    before, after = (row['record'].get('stage_cnt') for row in (previous, current))
+    prior = source_time(previous.get('lastPlayAt'))
+    return bool(best == last and prior and prior < best and type(before) is int and type(after) is int
+                and after == before + 1)
+
+
 def available_chart(grant, observation, *, archive=False):
     """Check a fact's physical chart against this grant, independently of the latest score.
 
@@ -111,6 +155,11 @@ def advance(previous, current):
     new = current.copy()
     carry_counter_epochs({new['chart']: previous}, {new['chart']: new})
     if _same_player(previous, new):
+        # An older signed baseline cannot overrule a newer observation
+        # contradicting this score clock. Carry only this negative evidence
+        # through identical publications. A verified higher PB can clear it.
+        if new.get('source') == 'wahlap' and not score_consistent(previous, new):
+            new['scoreConflict'] = True
         # Returning to a previous high water does not erase an observed reset.
         # Old endpoint baselines cannot bridge it; fresh adjacent facts can.
         reset = previous.get('counterResetSequence', 0)
@@ -171,6 +220,8 @@ def known_unplayed(item):
 
 
 def goal_measurement(spec, item, field):
+    if field in ('best_score_rank', 'high_score') and not score_consistent(None, item):
+        return None
     if spec.get('factVersion'):
         from taiko_bot.portfolio.r3_facts import conflicting
         if item.get('state') == 'ambiguous' or conflicting(item['record'], item['source']):

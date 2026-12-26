@@ -467,7 +467,7 @@ def _collect(album, items, first=None):
         if item.long_days:
             album.milestones.setdefault('long', memories.Moment(item.occurred_at, item.chart))
         if 'debut' in tags:
-            album.milestones.setdefault('debut', memories.Moment(item.play_at, item.chart))
+            album.milestones.setdefault('debut', memories.Moment(item.debut_at, item.chart))
         if reunion:
             album.milestones.setdefault('reunion', memories.Moment(item.play_at, item.chart))
         choice = _weigh(item, waited[item.cursor])
@@ -548,9 +548,11 @@ def _proofs(conn, player, name, after):
                 continue
             if name == 'gold' and row['kind'] != 'gold':
                 detail = json.loads(row['detail'])
-                if not goal_rewards.gold(spec, detail['previous_observation'], detail['current_observation']):
+                if not goal_rewards.confirmed(spec, detail):
                     yield row['id'], None
                     continue
+                if clock := detail.get('gold_clock'):
+                    row = dict(row, **clock)
         # The clock of several plays is that of the last one.
         latest = next(t for t in (row['occurred_at'], row['interval_end'], row['observed_at']) if t is not None)
         exact = row['occurred_at'] is not None and row['single']

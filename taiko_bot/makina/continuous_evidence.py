@@ -37,7 +37,8 @@ def endpoint_attendance(previous, current, started_at, now):
         return None
     first = (previous.get('state') == 'missing' and previous.get('source') == 'wahlap'
              and not previous.get('counterFloor') and evidence._identified(previous)
-             and current['record'].get('stage_cnt') == 1)
+             and current['record'].get('stage_cnt') == 1
+             and evidence.score_consistent(previous, current))
     if (not evidence._complete_counters(current) or not evidence._same_player(previous, current)
             or previous['fingerprint'] == current['fingerprint']
             or not (first or evidence._complete_counters(previous))):
@@ -70,6 +71,27 @@ def after_start(play, started_at):
 
 
 def achievement(spec, baseline, previous, current, started_at, play):
+    """Keep a pass and its grade in one fact, even when their clocks differ."""
+    result = _ordinary(spec, baseline, previous, current, started_at, play)
+    if result is None:
+        return None
+    from . import goal_rewards
+    # Attending a specialist session needs a play. Its extra grade needs
+    # a new score. Likewise a crown can be dated without dating a new badge.
+    if (_needs_score(spec, current) and spec.get('behavior_category', spec['category']) != 'score_growth'
+            and goal_rewards.gold(spec, previous, current)):
+        bonus = score_proof(previous, current, started_at, play, issued=True)
+        if bonus is None:
+            result['gold_clock'] = False
+        elif any(result[k] != bonus[k] for k in SCORE_CLOCK):
+            result['gold_clock'] = {key: bonus[key] for key in SCORE_CLOCK}
+    return result
+
+
+SCORE_CLOCK = ('grade', 'occurred_at', 'interval_start', 'interval_end', 'reward_week')
+
+
+def _ordinary(spec, baseline, previous, current, started_at, play):
     """A multi-play score/crown transition has an interval, never a last-play timestamp."""
     if play is None or not after_start(play, started_at) or not evidence._same_player(baseline, current):
         return None
@@ -85,6 +107,8 @@ def achievement(spec, baseline, previous, current, started_at, play):
     if (evidence._met(spec, baseline) is not False or evidence._met(spec, previous) is not False
             or evidence._met(spec, current) is not True):
         return None
+    if behavior == 'score_growth':
+        return score_proof(previous, current, started_at, play, issued=True)
     proof = change_proof(previous, current, started_at, play)
     if proof is None:
         return None
@@ -107,10 +131,50 @@ def change_proof(previous, current, started_at, play):
     return dict(_fact(previous, current, lower=lower, upper=upper, grade='B'), delta=play['delta'])
 
 
+def score_proof(previous, current, started_at, play, *, issued=False):
+    """Never let an adjacent play clock silently move a PB across a week.
+
+    A single play with two different valid source clocks has bounded
+    evidence. Multiple plays still use the full observation interval.
+    A target cannot claim a change already present before its issuance.
+    """
+    if not evidence.score_consistent(previous, current, since=started_at if issued else None):
+        return None
+    best = _stamp(current.get('bestAt'))
+    changed = current['record']['high_score'] > (previous['record'].get('high_score') or 0)
+    proof = change_proof(previous, current, started_at, play)
+    if (proof is None and issued and changed and current['source'] == 'wahlap'
+            and best is not None and play['occurred_at'] is not None
+            and started_at < best <= play['occurred_at']):
+        # A delivery between two observations cannot date all the plays.
+        # A dated higher PB after delivery *can* establish the new score.
+        # Retain the conservative range, including a possible week boundary.
+        return dict(_fact(previous, current, lower=started_at, upper=_stamp(current['syncedAt']),
+                          grade='B'), delta=play['delta'])
+    if (proof and play['delta'] == 1 and play['occurred_at'] is not None
+            and best is not None and changed and best < play['occurred_at']):
+        return dict(_fact(previous, current, lower=best, upper=play['occurred_at'], grade='B'), delta=1)
+    return proof
+
+
+def _needs_score(spec, current):
+    behavior = spec.get('behavior_category', spec['category'])
+    return behavior in ('score_growth', 'specialist') or (
+        behavior in ('crown', 'discovery') and not current['record'].get('dondaful_combo_cnt'))
+
+
+def gold_proof(spec, previous, current, started_at, play):
+    if _needs_score(spec, current):
+        return score_proof(previous, current, started_at, play, issued=True)
+    return change_proof(previous, current, started_at, play)
+
+
 def growth_facts(spec, previous, current, started_at, play):
     """Actual PB/rank/crown growth continues after goals complete or the budget fills."""
     if play['delta'] is None or previous.get('incompleteHistory'):
         return
+    independent = spec.get('origin') == 'self'
+    score_allowed = not independent or evidence.score_consistent(previous, current, since=started_at)
     # A verified interval may start before a visit or goal issuance.
     # Keep the original bounds for personal milestones. The independent
     # achievement and gold checks still require their own issuance time.
@@ -118,14 +182,14 @@ def growth_facts(spec, previous, current, started_at, play):
             and play['interval_start'] is not None and play['interval_start'] >= ANCHOR):
         started_at = min(started_at, play['interval_start'])
     proof = change_proof(previous, current, started_at, play)
-    if proof is None:
-        return
     before, after = previous['record'], current['record']
     # A native one-play total with a fresh timestamp can prove first
     # milestones without ever manufacturing an all-zero observation.
     debut = (current['source'] == 'wahlap' and after['stage_cnt'] == 1 and play['delta'] == 1
              and (evidence.known_unplayed(previous) or previous['state'] == 'missing'))
-    for field, kind, module in [('high_score', 'pb', 'pb'), ('best_score_rank', 'flag', 'flag')]:
+    score = score_allowed and score_proof(previous, current, started_at, play, issued=proof is None)
+    changes = [('high_score', 'pb', 'pb'), ('best_score_rank', 'flag', 'flag')]
+    for field, kind, module in (changes if score else ()):
         if kind == 'flag' and after[field] < 2:
             continue  # Both 0 and 1 mean no badge. The first score badge is rank 2.
         if kind == 'flag' and current['source'] == 'hiroba':
@@ -139,7 +203,9 @@ def growth_facts(spec, previous, current, started_at, play):
                           origin_action=spec.get('action'), action=None, before=None, after=None,
                           goal='个人最佳分数真实提升' if kind == 'pb' else '成绩等级真实提升',
                           predicate=dict(module=module, kind=kind, lifecycle=dict(field=field, threshold=after[field])))
-            yield 'growth-'+kind, actual, dict(proof)
+            yield 'growth-'+kind, actual, dict(score)
+    if proof is None:
+        return
     before_stage, after_stage = (0 if debut else evidence.crown_stage(previous)), evidence.crown_stage(current)
     # Some feeds have disjoint counters. A first DF proves all lesser
     # milestones, a later first non-FC clear cannot award them again.

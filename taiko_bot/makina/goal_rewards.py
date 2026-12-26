@@ -68,6 +68,10 @@ def gold(spec, previous, current):
     """Whether the play between two observations earns gold on a goal it has reached."""
     if not counts(spec):
         return False
+    if not evidence.score_consistent(previous, current):
+        # A verified perfect crown is sufficient without a score badge.
+        return bool((spec.get('predicate') or {}).get('module') == 'crown'
+                    and evidence._complete_counters(current) and current['record']['dondaful_combo_cnt'])
     if spec.get('behavior_category', spec['category']) != 'specialist':
         return standing(spec, current)
     if not evidence._complete_counters(current):
@@ -77,6 +81,44 @@ def gold(spec, previous, current):
         return current['record']['high_score'] > before
     badge = evidence.goal_measurement(spec, current, 'best_score_rank')
     return badge is not None and badge >= goal_levels.CROWN_BADGES['clear']
+
+
+def upgraded(spec, previous, current):
+    """A new, verified improvement may settle a previously unproved grade.
+
+    A prior numerical standing is not a receipt. Conversely a repeated
+    standing must not turn a disputed PB into gold by passage of time.
+    """
+    if not gold(spec, previous, current):
+        return False
+    # Compare the previous numbers as a floor even if they had no valid
+    # timestamp. A correction or removal of a bad clock alone is no gain.
+    prior = {key: value for key, value in previous.items() if key not in ('bestAt', 'scoreConflict')}
+    if not standing(spec, prior):
+        return True
+    before, after = previous['record'], current['record']
+    if ((spec.get('predicate') or {}).get('module') == 'crown'
+            and not before.get('dondaful_combo_cnt') and after.get('dondaful_combo_cnt')):
+        return True
+    return bool(after.get('high_score', 0) > (before.get('high_score') or 0)
+                and evidence.score_consistent(previous, current))
+
+
+def confirmed(spec, detail, *, week=None, period=None):
+    """Read the grade at its own precision, independently of the week's ordinary pass."""
+    if not gold(spec, detail['previous_observation'], detail['current_observation']):
+        return False
+    if 'gold_clock' not in detail:
+        return True
+    clock = detail['gold_clock']
+    if not clock or week is not None and clock['reward_week'] != week:
+        return False
+    if period is not None:
+        start, end = period
+        lower = clock['occurred_at'] or clock['interval_start']
+        upper = clock['occurred_at'] or clock['interval_end']
+        return lower is not None and upper is not None and start <= lower <= upper < end
+    return True
 
 
 def facts(conn, player, week=None, *, targets=None, check_display=False, after=None, through=None):
@@ -120,11 +162,12 @@ def facts(conn, player, week=None, *, targets=None, check_display=False, after=N
                     or not evidence._identified(previous) or not evidence._same_player(previous, current)
                     or detail['publication'] != current['publication'] or detail['previous'] != previous['publication']
                     or detail['reward_week'] != row['reward_week']
-                    or row['kind'] == 'gold' and not gold(spec, previous, current)):
+                    or row['kind'] == 'gold' and not upgraded(spec, previous, current)):
                 raise ValueError('incomplete display evidence')
-        golden = row['kind'] == 'gold' or gold(spec, detail['previous_observation'], detail['current_observation'])
+        golden = row['kind'] == 'gold' or confirmed(spec, detail, week=week)
         yield dict(event=row['id'], kind=row['kind'], chart=row['chart'], target=row['target_id'],
                    week=row['reward_week'], level=level(spec), gold=golden,
+                   gold_clock=detail.get('gold_clock') if golden else None,
                    training=spec.get('behavior_category', spec['category']) == 'specialist')
 
 

@@ -241,7 +241,9 @@ def _goal_moments(conn, player):
             if fact['level'] == 'stretch':
                 stretches.append(moment)
         if fact['gold']:
-            golds[fact['target']].append(moment)
+            clock = fact.get('gold_clock')
+            golds[fact['target']].append(play_moment(dict(clock, continuous=True), '', fact['chart'])
+                                         if clock else moment)
     first_golds = [milestone(rows) for rows in golds.values()]
     return dict(goal=goals, stretch=stretches, gold=first_golds, gold10=first_golds)
 

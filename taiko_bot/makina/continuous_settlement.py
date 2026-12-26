@@ -4,7 +4,7 @@ import json
 
 from . import candidates, evidence, free_practice, goal_rewards, practice_changes
 from .settlement_inputs import observations_for, read_histories, restore_observation
-from .continuous_evidence import achievement, after_start, attendance, change_proof, endpoint_attendance, growth_facts
+from .continuous_evidence import achievement, after_start, attendance, endpoint_attendance, gold_proof, growth_facts
 from .continuous_targets import settling, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
 from .reward_weeks import week_start
@@ -18,6 +18,8 @@ def _event(conn, grant, target, kind, spec, proof, now, previous, current, basel
     # Retain scoped source facts after the live cursor advances or archive objects
     # are collected. An auditor can recompute counters, causal bounds and the week.
     detail = dict(proof, previous_observation=previous, current_observation=current)
+    if current['sequence'] > previous['sequence'] + 1 and proof.get('attribution') != 'current_goal_standing':
+        detail['evidence'] = 'durable_source_endpoints'
     if baseline is not None:
         detail['goal_baseline'] = baseline
     cursor = conn.execute('INSERT INTO practice_event(player,chart,kind,target_id,event_key,publication,grade,'
@@ -61,7 +63,8 @@ def _recover_goals(conn, grant, now, recovered, targets, histories):
                 if fact:
                     conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
                                  (now, '已验证目标', proof['grade'], target['id']))
-                    target.update(status='completed', gold=goal_rewards.gold(spec, previous, current))
+                    target.update(status='completed', gold=proof.get('gold_clock') is not False
+                                  and goal_rewards.gold(spec, previous, current))
                     confirmed.add((spec['chart'], current['publication']))
                 break
             previous = evidence.advance(previous, current)
@@ -116,10 +119,9 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
                 if target['status'] not in ACTIVE:
                     # A reached goal stays open for gold, whichever later week the play falls in.
                     if (target['status'] == 'completed' and not target.get('gold') and after_start(play, target['started_at'])
-                            and goal_rewards.gold(target['spec'], previous, current)
-                            and not goal_rewards.standing(target['spec'], previous)
+                            and goal_rewards.upgraded(target['spec'], previous, current)
                             and _later_than_pass(conn, grant.player_id, target['id'], previous)):
-                        proof = change_proof(previous, current, target['started_at'], play)
+                        proof = gold_proof(target['spec'], previous, current, target['started_at'], play)
                         if proof is not None and evidence._same_player(json.loads(target['baseline']), current):
                             _event(conn, grant, target['id'], 'gold', target['spec'], proof, now, previous, current)
                             target['gold'] = True
@@ -131,7 +133,8 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
                 fact = _event(conn, grant, target['id'], 'goal', target['spec'], proof, now,
                               previous, current, json.loads(target['baseline']))
                 if fact is not None:
-                    target.update(status='completed', gold=goal_rewards.gold(target['spec'], previous, current))
+                    target.update(status='completed', gold=proof.get('gold_clock') is not False
+                                  and goal_rewards.gold(target['spec'], previous, current))
                     conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
                                  (now, '已验证目标', proof['grade'], target['id']))
                     confirmed.add((chart, current['publication']))
@@ -238,11 +241,13 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
                      samples, confirmed)
             conn.execute('DELETE FROM practice_evidence_gap WHERE player=? AND chart=? AND end_publication=?',
                          (grant.player_id, chart, gap['end_publication']))
+    interrupted = {}
     for chart, (started_at, previous) in observations.items():
         goals = by_chart[chart]
         if previous['sequence'] + 1 < grant.sequence:
             series = histories.get((previous['sequence'], previous['publication']))
             if series is None:
+                interrupted[chart] = (started_at, previous['sequence'])
                 conn.execute('INSERT INTO practice_evidence_gap VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING',
                              (grant.player_id, chart, grant.publication_id, grant.sequence, started_at, encode(previous)))
                 conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
@@ -257,6 +262,17 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
         conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                      (encode(previous), grant.player_id, chart))
     def independent(chart, since, previous, current):
+        # A partial receipt or a missing older page can interrupt the full
+        # target history. Later adjacent, complete pairs still prove a
+        # transition of the original signed goal. Never bridge the gap or
+        # substitute the current chart's first sighting for its baseline.
+        if chart in interrupted and not previous.get('incompleteHistory'):
+            start, sequence = interrupted[chart]
+            if sequence <= previous['sequence']:
+                issued = [target for target in by_chart[chart]
+                          if json.loads(target['baseline'])['sequence'] <= previous['sequence']]
+                if issued:
+                    _consume(conn, grant, now, budget, chart, issued, start, previous, (current,), confirmed)
         _consume(conn, grant, now, budget, chart, (), since, previous, (current,),
                  confirmed)
 

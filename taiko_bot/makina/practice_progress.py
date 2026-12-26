@@ -113,7 +113,9 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
     state, value, met, score, start = 'unknown', None, None, None, None
     comparable = (current and baseline and evidence._same_player(current, baseline)
                   and (publication is None or current['publication'] == publication))
-    measurable = comparable and evidence._complete_counters(current)
+    measurable = (comparable and evidence._complete_counters(current)
+                  and (module not in ('pb', 'flag') or evidence.score_consistent(
+                      baseline, current, since=row.get('started_at'))))
     training = comparable and not measurable and evidence._training_without_record(spec, current)
     if measurable:
         field = {'pb': 'high_score', 'flag': 'best_score_rank'}.get(module)
@@ -145,7 +147,9 @@ def projection(row, *, full=False, publication=None, validity=None, grant=None):
     if validity or row['status'] in ('invalid', 'abandoned', 'replaced'):
         state = 'invalid' if not validity or validity in TERMINAL_REASONS else 'unknown'
     gold = False
-    if comparable and goal_rewards.counts(spec):
+    if (measurable and goal_rewards.counts(spec)
+            and (module == 'crown' and current['record']['dondaful_combo_cnt']
+                 or evidence.score_consistent(baseline, current, since=row.get('started_at')))):
         gold = goal_rewards.standing(spec, current) if spec.get('behavior_category', spec['category']) != 'specialist' else (
             state == 'achieved' and goal_rewards.gold(spec, baseline, current))
     result = dict(state=state, current=value, met=met, score=score, start=start, reward=reward, gold=gold)
@@ -184,7 +188,8 @@ def advance_rows(grant, targets, now):
                     row['facts'].add('play')
                     if achievement(spec, row['baseline'], previous, current, start, play):
                         row['verified'] = True
-                    if change_proof(previous, current, start, play):
+                    if (evidence.score_consistent(previous, current, since=start)
+                            and change_proof(previous, current, start, play)):
                         for module, field in [('pb','high_score'), ('flag','best_score_rank')]:
                             before = previous['record'].get(field)
                             if type(before) is int and 0 < before < current['record'][field]:

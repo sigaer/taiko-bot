@@ -36,6 +36,9 @@ def attendance(previous, current, started_at, now):
             or not evidence._same_player(previous, current) or previous['fingerprint'] == current['fingerprint']
             or previous['state'] == 'missing' and previous.get('counterFloor')):
         return None
+    if (previous['state'] == 'missing' and current['record']['stage_cnt'] == 1
+            and not evidence.score_consistent(previous, current, since=started_at)):
+        return None
     play = proof.attendance(previous, current, started_at, now)
     if play is not None or current['source'] != 'wahlap':
         return play

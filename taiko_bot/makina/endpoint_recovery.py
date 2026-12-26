@@ -16,7 +16,13 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
         current = latest[chart]
         cursor = conn.execute('SELECT observation FROM practice_observation WHERE player=? AND chart=?',
                               (grant.player_id, chart)).fetchone()
-        reset = json.loads(cursor[0]).get('counterResetSequence', 0) if cursor else 0
+        observed = json.loads(cursor[0]) if cursor else {}
+        reset = observed.get('counterResetSequence', 0)
+        if (observed.get('scoreConflict') and observed['publication'] == current['publication']
+                and evidence._same_player(observed, current)):
+            # Preserve the adjacent pair's disproof even when the first
+            # baseline by itself makes the conflicting score look possible.
+            latest[chart] = current = dict(current, scoreConflict=True)
         fresh = conn.execute(
             "SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play' "
             "AND json_extract(detail,'$.previous_observation.sequence')>=? "
@@ -54,6 +60,7 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
 def standing(spec, baseline, current, start, now):
     """Certify a numerical frozen goal, never a specialist weakness or play time."""
     if (spec['behavior_category'] not in ('score_growth', 'crown')
+            or spec['behavior_category'] == 'score_growth' and not evidence.score_consistent(baseline, current, since=start)
             or not evidence._complete_counters(baseline) or not evidence._complete_counters(current)
             or not evidence._same_player(baseline, current)
             or baseline['sequence'] >= current['sequence'] or baseline['publication'] == current['publication']
