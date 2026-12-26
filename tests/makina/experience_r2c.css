@@ -70,6 +70,7 @@ main {
 #expand:focus-visible { outline-offset: -4px; }
 #image { display: block; height: auto; max-width: 100%; width: 100%; }
 #transcript, #caption { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.78; padding: clamp(20px, 2vw, 32px); }
+#transcript span, #caption span { display: inline-block; vertical-align: top; max-width: 100%; }
 #caption { font-size: 14px; padding: 13px 19px; }
 #context { grid-area: context; min-width: 0; }
 #identity { justify-content: space-between; gap: 12px; min-height: 30px; }

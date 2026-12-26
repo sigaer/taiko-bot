@@ -16,6 +16,17 @@
   actors.addEventListener("change", () => { location.hash = "#" + actors.value + "/1"; });
 
   let scene, key, page, preferText = false;
+  function message(node, text) {
+    // Keep a short command together when the phone wraps the line. Copying still gives the exact reply.
+    const parts = (text || "").split(/(「(?:makina(?: [^」\n]+)?|推荐歌曲(?: 换一批)?|taikoupdate|更新hiroba)」)/gi);
+    node.replaceChildren(...parts.map((part, i) => {
+      if (i % 2 === 0) return part;
+      const command = document.createElement("span");
+      command.textContent = part;
+      return command;
+    }));
+  }
+
   function renderReply() {
     const asText = preferText || !page.image;
     $("switcher").hidden = !page.image;
@@ -23,8 +34,8 @@
     $("expand").hidden = asText;
     $("transcript").hidden = !asText;
     $("caption").hidden = asText || !page.caption;
-    $("transcript").textContent = page.text;
-    $("caption").textContent = page.caption;
+    message($("transcript"), page.text);
+    message($("caption"), page.caption);
     const image = $("image");
     if (page.image) {
       image.width = page.width;

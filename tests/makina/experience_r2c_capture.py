@@ -83,6 +83,7 @@ def _follow(command, action):
             ('makina 兑换 ', ('makina 装备 ',)),
             ('makina 装备 ', ('makina 卸下 ',)),
             ('makina 收藏目标 ', ('makina 取消收藏目标',)),
+            (('makina 个人回忆', 'makina 成长对照', 'makina 季度', 'makina 周年'), ('makina 自主练习',)),
             ('makina 自主练习', ('makina 加入清单 自主 ',)),
             ('makina 回信', ('makina 加入清单 ', 'makina 分享 回信 ')),
     ):

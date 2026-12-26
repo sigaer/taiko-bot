@@ -35,6 +35,16 @@ async id => {
         replies++;
         require($('#command').textContent === data.command, 'Mismatched command');
         require($('#transcript').textContent === data.text, 'Mismatched fallback');
+        require($('#caption').textContent === (data.caption || ''), 'Mismatched caption');
+        if (data.command === 'makina 帮助') {
+            const commands = document.querySelectorAll('#transcript span');
+            require(commands.length > 0, 'Missing inline commands');
+            for (const command of commands) {
+                if (command.textContent.length <= 16)
+                    require(command.offsetHeight <= parseFloat(getComputedStyle(command).lineHeight) + 1,
+                            'Short inline command wrapped');
+            }
+        }
         if (data.image) {
             await $('#image').decode();
             require($('#image').naturalWidth === data.width && $('#image').naturalHeight === data.height, 'Image size');
