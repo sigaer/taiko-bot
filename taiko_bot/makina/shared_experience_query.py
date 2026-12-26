@@ -1,11 +1,14 @@
 """Read-only, account-scoped seeks into Makina's immutable practice ledger."""
 from .shared_experience_evidence import verify
 
-# Fetch the original delivery only. A goal can have hundreds of later exposures.
+# Fetch the issuing action only. Deferred deliveries can be inserted out
+# of order, including two different batches within the same second.
 # All joins include the player wherever the source table carries an owner.
 RECEIPT_JOIN = """
     LEFT JOIN practice_target_exposure x ON x.target=t.id AND x.delivery=(
-        SELECT MIN(z.delivery) FROM practice_target_exposure z WHERE z.target=t.id)
+        SELECT MIN(z.delivery) FROM practice_target_exposure z WHERE z.target=t.id
+        AND z.at=t.started_at AND z.action=json_extract(t.spec,'$.action.actionId'))
+        AND x.action=json_extract(t.spec,'$.action.actionId')
     LEFT JOIN practice_delivery_sync d ON d.player=t.player AND d.delivery=x.delivery AND length(d.digest)=64
 """
 

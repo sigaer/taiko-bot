@@ -51,7 +51,6 @@ class GrowthEngine:
             if new:
                 conn.execute('INSERT INTO practice_first_grant VALUES(?,?)',
                              (grant.player_id, encode(dict(snapshot(grant), observed_at=now))))
-            practice_changes.enroll(conn, grant, now)
             growth_sync.receive(conn, grant, now)
             grant.verify()
 

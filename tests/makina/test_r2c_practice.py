@@ -457,6 +457,105 @@ class Practice(unittest.TestCase):
             self.ask()
         self.assertEqual(self.sql('SELECT id,kind,exp,sand,bond FROM reward ORDER BY id'), rewards)
 
+    def test_delivery_during_removal_or_reset_cannot_bypass_the_account_floor(self):
+        from test_r2b_goals import specialist
+        for new_binding in (True, False):
+            for removed in (True, False):
+                with self.subTest(new_binding=new_binding, removed=removed):
+                    w = self.setup_world(rows=2)
+                    self.ask()
+                    saved = deepcopy(w.rows)
+                    if removed:
+                        w.rows = w.rows[1:]
+                    else:
+                        w.rows[0].update(stage_cnt=0, high_score=0, best_score_rank=0, clear_cnt=0)
+                    self.sync()
+                    if new_binding:
+                        w.fx.state.records = [(2, w.fx.actor, w.fx.player, 1, 1, w.fx.source, 0)]
+                    w.fx.offer([specialist(1)])
+                    w.deliver()
+                    self.ask()
+                    w.rows = saved
+                    self.sync(1, stage_cnt=1, high_score=915000, best_score_rank=5, full_combo_cnt=1)
+                    self.ask()
+                    self.assertEqual(self.count(), 0)
+                    self.assertFalse(self.sql('SELECT * FROM weekly_reward_opportunity'))
+                    self.assertFalse(self.sql('SELECT * FROM reward'))
+
+    def test_two_different_targets_on_one_chart_do_not_steal_the_other_bindings_upgrade(self):
+        from test_r2b_goals import crown
+        w = self.setup_world(rows=3)
+        a, b = w.fx.actor, 'qq_official:separate_target'
+        w.fx.state.records.append((2, b, w.fx.player, 1, 1, w.fx.source, 0))
+        self.ask()
+        w.fx.offer([action(1)])
+        w.deliver()
+        self.ask()
+        self.sync(1, high_score=910000)
+        self.ask()
+        w.fx.actor = b
+        self.ask()
+        w.fx.offer([dict(crown(1), actionId='other-fc')])
+        w.deliver()
+        self.ask()
+        self.sync(1, high_score=951000, full_combo_cnt=1, best_score_rank=5, crown='gold')
+        self.ask()
+        self.assertEqual(self.count("kind='goal' AND json_extract(spec,'$.category')='crown'"), 1)
+        self.assertEqual(self.count("kind='gold' AND json_extract(spec,'$.category')='score_growth'"), 0)
+        w.fx.actor = a
+        self.ask()
+        self.assertEqual(self.count("kind='gold' AND json_extract(spec,'$.category')='score_growth'"), 1)
+        self.assertEqual(self.count("kind='play'"), 2)
+        self.assertEqual(self.scalar('SELECT count(slot) FROM weekly_reward_opportunity'), 1)
+
+    def test_an_earlier_deferred_exposure_does_not_replace_the_issuing_receipt(self):
+        from taiko_bot.makina.chapter_evidence import first_sheet
+        for same_second in (True, False):
+            with self.subTest(same_second=same_second):
+                w = self.setup_world(rows=3)
+                a, b = w.fx.actor, 'qq_official:second_sheet'
+                w.fx.state.records.append((2, b, w.fx.player, 1, 1, w.fx.source, 0))
+                self.ask()
+                w.fx.offer([action(1)])
+                w.deliver()
+                initial = w.now
+                w.fx.actor = b
+                self.ask()
+                # A second, genuine publication before receipt recovery.
+                self.sync(seconds=0 if same_second else 300)
+                w.fx.offer([dict(action(1), actionId='newer-pb'), action(2)])
+                w.deliver()
+                self.ask()
+                self.sync(1, high_score=953000)
+                self.ask()
+                original = [item for item in self.experiences() if item.goal_kind]
+                self.assertEqual(len(original), 1)
+                w.fx.actor = a
+                self.ask()
+                w.fx.actor = b
+                self.ask()
+                self.assertEqual([item for item in self.experiences() if item.goal_kind], original)
+                self.assertEqual(self.count("kind='goal' AND json_extract(spec,'$.category')='score_growth'"), 1)
+                with w.engine.ledger.snapshot() as conn:
+                    self.assertEqual(first_sheet(conn, w.fx.player), dict(at=initial, goals=1, reached=1))
+
+    def test_training_on_first_fresh_native_play_keeps_both_facts_without_a_discovery_goal(self):
+        from test_r2b_goals import specialist
+        w = self.setup_world(rows=2)
+        row = w.rows.pop()
+        self.sync()
+        self.ask()
+        w.fx.offer([specialist(2)])
+        w.deliver()
+        self.ask()
+        w.rows.append(row)
+        self.sync(2, stage_cnt=1, high_score=922000, best_score_rank=5)
+        self.ask()
+        self.assertEqual(self.count("kind='goal' AND json_extract(spec,'$.category')='specialist'"), 1)
+        self.assertEqual(self.count("kind='goal' AND json_extract(spec,'$.category')='discovery'"), 0)
+        self.assertEqual(self.count("kind='play' AND json_extract(spec,'$.category')='discovery'"), 1)
+        self.assertTrue(self.experiences()[0].first_play)
+
     def test_rebinding_and_manual_source_cannot_reuse_old_grant(self):
         w = self.setup_world()
         self.ask()

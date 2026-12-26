@@ -296,21 +296,24 @@ def _liked_groups(conn, player, liked, weight, top):
 
 def first_sheet(conn, player, *, reached=None):
     """Use the delivery id, not the second it arrived. A letter counts only goals proved within its year."""
+    # Seek the first confirmed sheet, even if a platform replays its
+    # acknowledgement late. Pin SQLite's join order to the delivery key.
     first = conn.execute(
-        'SELECT id,started_at FROM practice_target WHERE player=? AND legacy_id IS NULL '
-        'AND started_at IS NOT NULL ORDER BY id LIMIT 1', (player,)).fetchone()
+        'SELECT e.delivery,e.at FROM practice_delivery_sync d CROSS JOIN practice_target_exposure e '
+        'CROSS JOIN practice_target t WHERE d.player=? AND e.delivery=d.delivery '
+        "AND t.id=e.target AND t.player=d.player AND d.reason='synchronized' AND t.legacy_id IS NULL "
+        'ORDER BY d.delivery LIMIT 1', (player,)).fetchone()
     if not first:
         return None
     rows = conn.execute(
         'SELECT t.id,t.status,t.spec FROM practice_target t WHERE t.player=? AND t.id IN ('
-        'SELECT target FROM practice_target_exposure WHERE delivery=('
-        'SELECT delivery FROM practice_target_exposure WHERE target=? ORDER BY at,delivery LIMIT 1))',
-        (player, first['id']))
+        'SELECT target FROM practice_target_exposure WHERE delivery=?)',
+        (player, first['delivery']))
     goals = [row for row in rows if goal_rewards.counts(json.loads(row['spec']))]
     if not goals:
         return None
     count = sum(row['status'] == 'completed' if reached is None else row['id'] in reached for row in goals)
-    return dict(at=first['started_at'], goals=len(goals), reached=count)
+    return dict(at=first['at'], goals=len(goals), reached=count)
 
 
 def _first_plays(conn, grant, ids):

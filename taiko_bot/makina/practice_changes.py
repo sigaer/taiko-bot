@@ -51,8 +51,29 @@ def _save(conn, grant, now, state):
 
 
 def enroll(conn, grant, now):
-    if _supported(grant) and cursor(conn, grant) is None:
-        _save(conn, grant, now, dict(start=max(now, ANCHOR - 1), enrolled=now, first=grant.publication_id))
+    if not _supported(grant) or cursor(conn, grant) is not None or evidence.partial(grant):
+        return
+    state = dict(start=max(now, ANCHOR - 1), enrolled=now, first=grant.publication_id)
+    # A different binding cannot inherit a play. Nor can it erase a
+    # deletion or counter reset already witnessed on the same source.
+    prior = (json.loads(row[0]) for row in conn.execute(
+        "SELECT value FROM makina_setting WHERE player=? AND name LIKE ?", (grant.player_id, 'practice.anchor.%')))
+    previous = max((p for p in prior if p['source'] == grant.source), key=lambda p: p['sequence'], default=None)
+    if previous:
+        floors = previous.get('floors', {})
+        if previous.get('gap'):
+            state['gap'] = previous['gap']
+        # The latest binding might not have opened Makina after deletion.
+        # Use that pointer for negative evidence only, never for settlement.
+        if previous['publication'] != grant.publication_id:
+            changes = _walk(grant, encode(previous))
+            if changes.gap:
+                state['gap'] = [previous['sequence'], grant.sequence]
+            for before, after in changes.edges:
+                _track(floors, _previous(before, floors), after)
+        if floors:
+            state['floors'] = floors
+    _save(conn, grant, now, state)
 
 
 def _index(snapshot):
@@ -77,8 +98,12 @@ def _diff(old, new, left, right):
 @measured('makina.practice_changes')
 def prepare(grant, raw, now):
     """Prepare outside the growth writer. The writer checks the exact starting pointer again."""
-    if not raw or now < ANCHOR:
+    if not raw:
         return Changes(raw)
+    return _walk(grant, raw)
+
+
+def _walk(grant, raw):
     anchor = json.loads(raw)
     if anchor['publication'] == grant.publication_id:
         return Changes(raw)
@@ -144,6 +169,30 @@ def _track(floors, previous, current):
         floors.pop(chart, None)
 
 
+def untrusted_baselines(conn, grant, charts, baselines):
+    """A new receipt cannot turn a known deletion into an unseen chart.
+
+    Delivery may precede settlement, including a deferred ACK. Evaluate
+    negative evidence only up to the receipt's own Publication. Do not
+    advance the independent cursor or consume any of its plays here.
+    """
+    if not charts or not (raw := cursor(conn, grant)):
+        return set()
+    anchor = json.loads(raw)
+    floors = anchor.get('floors', {})
+    gap = anchor.get('gap')
+    through = baselines[charts[0]]['sequence']
+    if anchor['sequence'] < through:
+        history = _walk(grant, raw)
+        gap = gap or history.gap
+        for previous, current in history.edges:
+            if current['sequence'] > through:
+                break
+            _track(floors, _previous(previous, floors), current)
+    return {key for key in charts
+            if key in floors or (gap and baselines[key]['state'] == 'missing')}
+
+
 @measured('makina.self_practice')
 def settle(conn, grant, now, prepared, consume):
     if not _supported(grant):
@@ -164,7 +213,7 @@ def settle(conn, grant, now, prepared, consume):
     for previous, current in changes.edges:
         previous = _previous(previous, floors)
         _track(floors, previous, current)
-        if (previous['chart'] not in grant.eligible or previous['chart'] in grant.ambiguous_charts
+        if (now < ANCHOR or previous['chart'] not in grant.eligible or previous['chart'] in grant.ambiguous_charts
                 or current['state'] != 'present'
                 or current.get('rawChart') != grant.raw_chart_ids.get(current['chart'])):
             continue

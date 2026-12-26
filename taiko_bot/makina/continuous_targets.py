@@ -165,6 +165,7 @@ def _watched(conn, grant, charts, retire_at):
 
 def synchronize(conn, grant, pool, now, *, baselines, delivery):
     """New displayed goals may join; rotation or an empty sheet cannot expire old ones."""
+    from . import practice_changes
     from .release_calendar import ANCHOR
     goals = [(key(spec), spec) for spec in pool if spec['category'] != 'commission']
     keys = sorted({goal for goal, _ in goals})
@@ -173,6 +174,7 @@ def synchronize(conn, grant, pool, now, *, baselines, delivery):
         f'SELECT goal_key,id FROM practice_target WHERE player=? AND goal_key IN ({marks})',
         (grant.player_id, *keys))) if keys else {}
     charts = sorted({spec['chart'] for goal, spec in goals if goal not in found_targets})
+    untrusted = practice_changes.untrusted_baselines(conn, grant, charts, baselines)
     # A delayed acknowledgement must not rewind a chart to an older publication.
     fresh = now >= ANCHOR and all(baselines[c]['publication'] == grant.publication_id for c in charts)
     watched = _watched(conn, grant, charts, now if fresh else None)
@@ -185,7 +187,7 @@ def synchronize(conn, grant, pool, now, *, baselines, delivery):
                          (found_targets[goal], delivery, spec['action']['actionId'], now))
             continue
         baseline = baselines[spec['chart']]
-        if evidence.accept_reason(spec, baseline):
+        if spec['chart'] in untrusted or evidence.accept_reason(spec, baseline):
             continue
         number += 1
         found_targets[goal] = number

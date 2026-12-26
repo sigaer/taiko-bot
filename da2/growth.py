@@ -89,6 +89,7 @@ def _growth_statement(query):
         "SELECT value FROM json_each(?)": "SELECT value::bigint FROM jsonb_array_elements_text(?::jsonb)",
         "json_extract(spec,'$.chart')": "(spec::jsonb->>'chart')",
         "json_extract(t.spec,'$.chart')": "(t.spec::jsonb->>'chart')",
+        "json_extract(t.spec,'$.action.actionId')": "(t.spec::jsonb #>> '{action,actionId}')",
         "json_extract(detail,'$.previous_observation.sequence')": "(detail::jsonb #>> '{previous_observation,sequence}')::bigint",
     }
     for name in ('binding', 'source', 'rawChart'):

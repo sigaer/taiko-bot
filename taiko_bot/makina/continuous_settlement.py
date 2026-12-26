@@ -3,7 +3,7 @@ from collections import defaultdict
 import json
 
 from . import candidates, evidence, free_practice, goal_rewards, practice_changes
-from .settlement_inputs import observations_for, read_histories
+from .settlement_inputs import observations_for, read_histories, restore_observation
 from .continuous_evidence import achievement, after_start, attendance, change_proof, endpoint_attendance, growth_facts
 from .continuous_targets import settling, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
@@ -30,7 +30,7 @@ def _event(conn, grant, target, kind, spec, proof, now, previous, current, basel
 
 
 def _play_spec(goals, previous, current, play):
-    first = evidence.known_unplayed(previous) and current['record']['stage_cnt'] == 1
+    first = free_practice.first(previous, current, play)
     training = next((g for g in goals if g['spec']['behavior_category'] == 'specialist' and after_start(play, g['started_at'])), None)
     selected = training or goals[0]
     behavior = 'discovery' if first else 'specialist' if training else 'replay'
@@ -116,9 +116,10 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
             for target in goals:
                 if target['status'] not in ACTIVE:
                     # A reached goal stays open for gold, whichever later week the play falls in.
-                    if (target['status'] == 'completed' and not target.get('gold')
+                    if (target['status'] == 'completed' and not target.get('gold') and after_start(play, target['started_at'])
                             and goal_rewards.gold(target['spec'], previous, current)
-                            and not goal_rewards.standing(target['spec'], previous)):
+                            and not goal_rewards.standing(target['spec'], previous)
+                            and _later_than_pass(conn, grant.player_id, target['id'], previous)):
                         proof = change_proof(previous, current, target['started_at'], play)
                         if proof is not None and evidence._same_player(json.loads(target['baseline']), current):
                             _event(conn, grant, target['id'], 'gold', target['spec'], proof, now, previous, current)
@@ -144,6 +145,18 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
                          encode(dict(event=play_event['id'], reward_week=play['reward_week'], spec=play_spec)))
         previous = evidence.advance(previous, current)
     return previous
+
+
+def _later_than_pass(conn, player, target, previous):
+    # A repaired gap can precede the ordinary pass. Gold must be a
+    # subsequent transition of this exact goal, even on a delayed ACK.
+    row = conn.execute("SELECT detail FROM practice_event "
+                       "WHERE player=? AND target_id=? AND kind='goal' ORDER BY id LIMIT 1",
+                       (player, target)).fetchone()
+    if not row:
+        return False
+    initial = json.loads(row[0])['current_observation']
+    return evidence._same_player(initial, previous) and initial['sequence'] <= previous['sequence']
 
 
 @measured("makina.fact_reward_settlement")
@@ -183,9 +196,11 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
     for observation in observations_for(conn, grant.player_id, by_chart):
         chart = observation['chart']
         if chart in by_chart:
-            previous = json.loads(observation['observation'])
+            started_at, previous = observation['started_at'], json.loads(observation['observation'])
+            if previous.get('binding') != grant.binding_observation:
+                started_at, previous = restore_observation(conn, grant, chart, by_chart[chart])
             if previous['publication'] != grant.publication_id:
-                observations[chart] = (observation['started_at'], previous)
+                observations[chart] = (started_at, previous)
                 if previous['sequence'] + 1 < grant.sequence:
                     anchors[previous['sequence'], previous['publication']].add(chart)
     gaps = []
@@ -194,6 +209,8 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
         if gap['chart'] not in by_chart:
             continue
         previous = json.loads(gap['observation'])
+        if previous.get('binding') != grant.binding_observation:
+            continue
         anchors[previous['sequence'], previous['publication']].add(gap['chart'])
         gaps.append((gap, previous))
     ready_histories, latest = prepared or ({}, {})

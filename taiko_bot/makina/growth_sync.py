@@ -4,7 +4,7 @@ import json
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.inputs import stamp
 from taiko_bot.runtime.request_timing import measured, phase
-from . import achievements, features, legacy, memories, memory_window
+from . import achievements, features, legacy, memories, memory_window, practice_changes
 from .continuous_settlement import settle
 from .continuous_targets import adopt
 from .ledger import encode, observe_player, publication
@@ -72,9 +72,11 @@ def due(conn, grant, current, now, week):
 
 
 @measured("makina.recover_deliveries")
-def receive(conn, grant, now):
+def receive(conn, grant, now, *, enrolled=False):
     # All acknowledged sheets up to this point are consumed in ID order. The
     # independent goal replay queue survives a crash before the next settlement.
+    if not enrolled:
+        practice_changes.enroll(conn, grant, now)
     adopt(conn, grant, now)
     added = recover(conn, grant, now)
     current = cursor(conn, grant.player_id)
@@ -137,7 +139,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
         conn.execute('DELETE FROM practice_first_grant WHERE player=?', (player,))
     restored = resume_after_rollback(conn, player, week) if _old_binary(current) else ()
     ensure_week(conn, grant, week, now, rules, policy)
-    receive(conn, grant, now)
+    receive(conn, grant, now, enrolled=bool(changes and changes.cursor))
     pending = {r[0] for r in conn.execute('SELECT target FROM practice_pending_goal WHERE player=?', (player,))}
     if feedback:
         before = conn.execute('SELECT COALESCE(MAX(id),0) FROM practice_event WHERE player=?', (player,)).fetchone()[0]

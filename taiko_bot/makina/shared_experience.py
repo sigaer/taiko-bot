@@ -225,7 +225,7 @@ def _experience(cursor, keys, facts, now):
     play = next((f for f in facts if f.kind == 'play'), None)
     first = next((f for f in facts if f.current['record']['stage_cnt'] == 1
                   and (evidence.known_unplayed(f.previous) or f.kind == 'play'
-                       and f.spec.get('origin') == 'self' and f.spec['category'] == 'discovery')), None)
+                       and f.spec['category'] == 'discovery')), None)
     kind, priority, main = _highlight(goal, milestone, pb, first, play)
     if not main:
         return None

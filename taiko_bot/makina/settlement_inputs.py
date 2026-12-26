@@ -38,6 +38,30 @@ def observations_for(conn, player, charts):
                                 'AND chart IN (' + ','.join('?' for _ in part) + ')', (player, *part))
 
 
+def restore_observation(conn, grant, chart, goals):
+    """Reopen a displaced goal cursor from the original binding's evidence.
+
+    Two QQ bindings can have different live goals on one chart. The
+    single physical read cursor may belong to either one. Resume only
+    from a frozen baseline or an already certified fact of this binding.
+    """
+    from .continuous_targets import _chart
+    first = min(goals, key=lambda goal: (goal['started_at'], goal['id']))
+    baseline = previous = json.loads(first['baseline'])
+    fact = conn.execute(
+        "SELECT detail FROM practice_event WHERE player=? AND chart=? AND kind IN ('play','goal','gold') "
+        "AND json_extract(detail,'$.current_observation.binding')=? ORDER BY id DESC LIMIT 1",
+        (grant.player_id, chart, grant.binding_observation)).fetchone()
+    if fact:
+        detail = json.loads(fact[0])
+        current = detail['current_observation']
+        if (evidence._identified(current) and evidence._same_player(baseline, current)
+                and baseline['sequence'] < current['sequence'] <= grant.sequence):
+            previous = evidence.advance(detail['previous_observation'], current)
+    _chart(conn, grant.player_id, chart, first['started_at'], baseline, previous)
+    return first['started_at'], previous
+
+
 def select_inputs(conn, grant):
     """Cache only observations, scoped to this native grant and these anchors.
 
