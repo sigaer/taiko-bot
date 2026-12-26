@@ -378,10 +378,17 @@ def _merge(album, row, item, kind, detail):
     for name, choose in (('steps', max), ('days', max), ('gap', min)):
         if name in old and name in detail:
             merged[name] = choose(old[name], detail[name])
-    if item.gold and not item.goal and reached:
+    same_target = detail.get('target') is not None and detail['target'] == old.get('target')
+    if same_target and item.gold and not item.goal and reached:
         merged.update(gold_at=clock[0], gold_start=clock[1], gold_end=clock[2])
-        if detail.get('after', 0) > merged.get('after', 0):
-            merged['after'] = detail['after']
+    elif same_target and item.goal and not item.gold and not reached and 'gold' in old.get('tags', ()):
+        # History is imported newest slice first. The higher grade may
+        # already have its own card by the time the ordinary pass arrives.
+        merged.update(gold_at=stored[0], gold_start=stored[1], gold_end=stored[2])
+    if same_target and later_gold(merged):
+        best = max(old.get('after', 0), detail.get('after', 0))
+        if best:
+            merged['after'] = best
     if kind and row.kind in RANK and RANK.index(kind) > RANK.index(row.kind):
         new_kind = kind
     else:
@@ -741,34 +748,51 @@ def _gain(d):
     return max(0, d['after'] - origin) if d.get('after') and origin else 0
 
 
+def later_gold(detail):
+    """An upgrade keeps the original pass date on the card."""
+    return 'gold_at' in detail or 'gold_start' in detail or 'gold_end' in detail
+
+
+def _one_play(memory):
+    """Only an isolated, dated endpoint can tie a score to a particular crown."""
+    keys = memory.detail.get('keys', ())
+    return (memory.occurred_at is not None and not later_gold(memory.detail)
+            and sum(key.startswith('practice/') for key in keys) == 1)
+
+
 def _titles(memory):
     """Ways to name this moment, each true of this very card. A missing fact leaves an empty place."""
     d, tags, kind = memory.detail, memory.detail.get('tags', ()), memory.kind
     number = lambda text, value: text.format(f'{value:,}') if value else ''
     gain, after, stretch = _gain(d), d.get('after'), d.get('level') == 'stretch'
+    later = later_gold(d)
     if kind == 'long':
         days = f"{d['days']} 天" if memory.occurred_at else f"至少 {d['days']} 天"
-        what = {'full_combo': '全连', 'dondaful_combo': '全良'}.get(d.get('crown')) or ('金合格' if 'gold' in tags else '达成')
+        crown = {'full_combo': '全连', 'dondaful_combo': '全良'}.get(d.get('crown'))
+        what = '达成' if later else crown or ('金合格' if 'gold' in tags else '达成')
         return f"隔了{'' if days.startswith('至') else ' '}{days}，{what}", '终于等到这一天', f'{days}前收下的目标', f'旧目标，{what}'
     if kind in ('gold', 'goal'):
+        if later:
+            return '从达成到金合格', '后来添上的金色印章'
         near = ('一次次靠近，终于到了', f"至少 {d['steps']} 次往前，到了") if d.get('steps', 0) >= 2 else ()
         if kind == 'gold':
             return *near, '漂亮的金合格', number('金合格，多了 {} 分', gain), '挑战档的金合格' if stretch else '', \
-                number('{} 分的金合格', after), '盖上金色的章'
+                number('{} 分的金合格', after) if _one_play(memory) else '', '盖上金色的章'
         return *near, '约好的目标，达成', number('{} 分，到了', d.get('aim')), number('打上勾，多了 {} 分', gain), \
             '敲开了挑战档' if stretch else '', '这一行，可以打勾了'
     if kind == 'pb':
         line = next((n for n in (1_000_000, 950_000, 900_000) if d.get('before') and d['before'] < n <= (after or 0)), 0)
         return '再次超越', number('多了 {} 分', gain), f'越过 {line // 10_000} 万分' if line else '', \
             number('新最佳，{} 分', after), '最佳那一行，重写'
+    score = after if _one_play(memory) else None
     return dict(
         play=('记下一次练习', '这一天的鼓点'), first=('第一次一起练习',), debut=('一鸣惊人', '第一面就这么响'),
         perfect=('每一拍都是良', '从头到尾，全是良', '彩虹色的皇冠'),
         combo=('从初见到全连',) if 'origin' in tags else (
-            '从头连到尾', number('全连，还多了 {} 分', gain), '一条没断的线', number('{} 分的全连', after)),
+            '从头连到尾', number('全连，还多了 {} 分', gain if score else None), '一条没断的线', number('{} 分的全连', score)),
         reunion=('久别重逢', f"至少 {d.get('months')} 个月后，又见面" if d.get('months') else '', '老歌，又见面了'),
         approach=('一次次靠近', number('又近一步，还差 {} 分', d.get('gap')), '往目标挪了一步'),
-        clear=('通关的这一刻', number('{} 分，通关', after), '皇冠挂上了'))[kind]
+        clear=('通关的这一刻', number('{} 分，通关', score), '皇冠挂上了'))[kind]
 
 
 def title(memory):
@@ -779,7 +803,7 @@ def title(memory):
         known = [f"至少 {d['weeks']} 周里都有它", '熟悉的旋律', '常来的老地方', f"陪了你至少 {d['weeks']} 周", '还是这首'] \
             if d.get('weeks') else ['一点一点往前', f"攒下的 {d['delta']:,} 分", '小步也在走', f"从 {d['before']:,} 分起步"]
         return known[memory.number % len(known)]
-    if memory.kind in ('gold', 'goal') and {'first_gold', 'first_goal'} & set(tags):
+    if memory.kind in ('gold', 'goal') and not later_gold(d) and {'first_gold', 'first_goal'} & set(tags):
         return '第一枚金合格' if 'first_gold' in tags else '第一个完成的目标'
     # The number never changes, so neither does the wording, and neighbours start from different places.
     known = _titles(memory)
@@ -792,7 +816,8 @@ def _voice_facts(kind, d):
     number = lambda value: f'{value:,}' if value else None
     return {**{name: True for name in RANK if name in (kind, *tags)}, kind: True,
             'delta': number(_gain(d)), 'days': d.get('days') if 'long' in (kind, *tags) else None, 'weeks': d.get('weeks'),
-            'months': d.get('months'), 'steps': d.get('steps'), 'gap': number(d.get('gap')),
+            'months': d.get('months'), 'steps': d.get('steps'),
+            'gap': None if 'goal' in tags or 'gold' in tags else number(d.get('gap')),
             'together_days': d.get('together_days'), 'years': d.get('years')}
 
 
@@ -829,6 +854,7 @@ def _story(memory):
         return (f"记录里最早的最佳 {d['before']:,} 分", '\n'.join(filter(None, (steps, weeks))),
                 f"最近记下的最佳 {d['after']:,} 分")
     start, change, result = '', [], []
+    later = later_gold(d)
     previous = date_text(d.get('previous_at'), d.get('previous_start'), d.get('previous_end'))
     if kind == 'reunion':
         start = '上一次记录 · ' + previous
@@ -842,7 +868,7 @@ def _story(memory):
         start = '第一次打这张谱'
     elif d.get('before'):
         start = f"此前最佳 {d['before']:,} 分"
-    if 'first_play' in tags and start != '第一次打这张谱':
+    if 'first_play' in tags and start != '第一次打这张谱' and _one_play(memory):
         change.append('第一次打这张谱就做到了')
     if d.get('days'):
         change.append(f"从收到目标到达成，至少隔了 {d['days']} 天")
@@ -852,15 +878,19 @@ def _story(memory):
     if d.get('months') and kind != 'reunion':
         change.append(f"离上一次记录（{previous}）至少 {d['months']} 个月")
     after, origin = d.get('after'), d.get('start_score') or d.get('before')
-    if after and origin and after > origin:
+    if not later and after and origin and after > origin:
         change.append(f'最佳成绩多了 {after - origin:,} 分')
     if 'goal' in tags or 'gold' in tags:
         aim = _aim(d)
         level = goal_levels.LABELS.get(d.get('level'), '')
-        result.append(f'{level}目标' + (f'「{aim}」' if aim else '') + ('金合格' if 'gold' in tags else '达成'))
+        grade = '金合格' if 'gold' in tags and not later else '达成'
+        result.append(f'{level}目标' + (f'「{aim}」' if aim else '') + grade)
     if d.get('crown'):
-        result.append('获得' + CROWNS[d['crown']])
-    if after:
+        if later:
+            change.append('这张谱也有了' + CROWNS[d['crown']])
+        else:
+            result.append('获得' + CROWNS[d['crown']])
+    if after and not later:
         result.append(f'个人最佳 {after:,} 分')
     if not result:
         result.append('又记下一次练习' if kind == 'reunion' else '记下一次练习')
@@ -874,8 +904,10 @@ def card(memory, catalog, frame=''):
     if memory.chart and song is None:
         notes.append('这张谱面暂时不在曲库里，歌名先不显示')
     d = memory.detail
-    if 'gold_at' in d or 'gold_end' in d:
+    if later_gold(d):
         notes.append('后来升为金合格 · ' + date_text(d.get('gold_at'), d.get('gold_start'), d.get('gold_end')))
+        if d.get('after'):
+            notes.append(f"这页记下的个人最佳 {d['after']:,} 分")
     end = memory.occurred_at or memory.interval_end
     if memory.kind != 'day' and end and memory.recorded_at - end > WEEK:
         notes.append('这一页是后来补上的记录')

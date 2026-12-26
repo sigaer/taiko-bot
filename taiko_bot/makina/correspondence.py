@@ -330,9 +330,11 @@ def _advice(conn, grant, now, catalog, rows):
 
 
 def _kept(conn, player, start, end, moments, catalog):
-    """Up to three representative memories as they read today. Other breakthroughs fill what the album lacks."""
+    """Use dated evidence in place of a card whose later upgrade would rewrite the original period."""
     kept = []
     for memory in keepsakes.representative(conn, player, start, end):
+        if keepsakes.later_gold(memory.detail):
+            continue
         if memory.chart in catalog:
             card = keepsakes.card(memory, catalog)
             lines = (*card.change.splitlines(), *card.result.splitlines())
