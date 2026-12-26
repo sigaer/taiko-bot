@@ -48,12 +48,13 @@ def _practice(conn, player, week):
     directions = defaultdict(lambda: [0, set()])
     charts = defaultdict(lambda: [0, set()])
     levels, reached = Counter(), set()
-    seen = set()
+    seen, labels = set(), {}
     for kind, chart, target, when, at, raw, detail in conn.execute(
             "SELECT kind,chart,target_id,reward_week,occurred_at,spec,"
             "CASE WHEN kind='play' AND occurred_at IS NULL THEN detail END AS detail "
             "FROM practice_event e WHERE player=? AND reward_week>=? AND reward_week<=? AND kind IN ('play','goal') "
-            'AND ' + practice_revision.current() + ' ORDER BY id', (player, week - (WEEKS - 1) * WEEK, week)):
+            'AND ' + practice_revision.for_player() + ' ORDER BY id',
+            (player, week - (WEEKS - 1) * WEEK, week, player)):
         try:
             if kind == 'goal':
                 spec = json.loads(raw)
@@ -67,7 +68,10 @@ def _practice(conn, player, week):
         if key in seen:
             continue
         seen.add(key)
-        label = specialty(raw)
+        # As in chapters, many verified plays may share the same contract.
+        if raw not in labels:
+            labels[raw] = specialty(raw)
+        label = labels[raw]
         records += 1
         weeks.add(when)
         for found, name in ((directions, label), (charts, chart)):

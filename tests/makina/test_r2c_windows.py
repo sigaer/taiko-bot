@@ -1,9 +1,10 @@
 """Every grouped SQL input must match reading each individual closed letter."""
+import json
 from unittest import TestCase
 from unittest.mock import patch
 
 import test_r2c_practice as practice
-from taiko_bot.makina import chapter_windows, chapters
+from taiko_bot.makina import chapter_evidence, chapter_windows, chapters, habits
 from taiko_bot.makina.release_calendar import ANCHOR, WEEK
 
 
@@ -32,6 +33,8 @@ def check_corrections(w):
             assert [r['event_id'] for r in continuous_history.records(tx, player, through=-1)] == ids
             assert [r[0] for r in chapter_windows.read(tx, player, ANCHOR, ANCHOR + WEEK)] == ids
             expected = 1 if ids else None
+            assert habits.read(tx, player, ANCHOR + 3 * WEEK).records == int(bool(ids))
+            assert habits.read(tx, player, ANCHOR + 4 * WEEK).records == 0
             assert keepsake_days.totals(tx, player, [ANCHOR]) == {
                 ANCHOR: dict(charts=expected, practice_days=expected)}
 
@@ -51,9 +54,36 @@ def check_corrections(w):
         assert [r[0] for r in chapter_windows.read(tx, player, ANCHOR + 10 * WEEK, ANCHOR + 11 * WEEK)] == [3]
 
 
+def unusable_counter(c):
+    w, player = c.w, c.w.fx.player
+    c.sync(1)
+    c.ask()
+    with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.transaction() as tx:
+        def totals():
+            chapter = chapter_evidence.summarize(tx, grant, ANCHOR, ANCHOR + WEEK, w.now)
+            return habits.read(tx, player, w.now), chapter['records']
+
+        expected = (habits.Habits(True, 1, 1), 1)
+        assert totals() == expected
+        for i, invalid in enumerate(([], {}, None, True, '9', -1, 0, 1.5)):
+            detail = json.dumps({'current_observation': {'record': {'stage_cnt': invalid}}})
+            tx.execute("""INSERT INTO practice_event(player,chart,kind,event_key,publication,grade,
+                interval_start,interval_end,reward_week,spec,detail,observed_at)
+                VALUES(?,'song:2:course:4','play',?,'old','B',?,?,?,'{}',?,?)""",
+                       (player, f'bad/{i}', ANCHOR + 1, ANCHOR + 60, ANCHOR, detail, w.now))
+        assert totals() == expected
+
+
 class ClosedWindows(TestCase):
     setup = practice.Practice.setup_world
     ask = practice.Practice.ask
+
+    def test_bad_interval_counters_do_not_hide_trusted_practice(self):
+        c = practice.Practice()
+        self.addCleanup(c.doCleanups)
+        c.setup_world(rows=3, source='hiroba')
+        c.ask()
+        unusable_counter(c)
 
     def test_corrections_beyond_a_page_or_chapter_still_exclude_the_original(self):
         w = self.setup(rows=1)

@@ -6,6 +6,7 @@ and returning the session. The page time is a subset of that on the new path.
 """
 from collections import defaultdict
 from contextlib import contextmanager
+import gc
 import json
 import os
 from statistics import median
@@ -36,6 +37,18 @@ def test_actions(world, db, monkeypatch):
     transaction, page, render = ledger.transaction, w.engine._page, service.render
     active = False
     sample = {}
+    collection = None
+
+    def note_collection(phase, info):
+        # Measure interpreter pauses without changing thresholds, forcing a
+        # collection, or subtracting time from the user-visible measurements.
+        nonlocal collection
+        if phase == 'start':
+            collection = perf_counter() if active else None
+        elif collection is not None and active:
+            sample['gc'] += perf_counter() - collection
+            sample['generation'] = max(sample['generation'], info['generation'])
+            collection = None
 
     @contextmanager
     def writer(**options):
@@ -44,6 +57,7 @@ def test_actions(world, db, monkeypatch):
             if options.get('receipt') or 'writer' in sample:
                 yield tx
                 return
+            sample['gc'], sample['generation'] = 0., -1
             start = perf_counter()
             active = True
             yield tx
@@ -78,9 +92,17 @@ def test_actions(world, db, monkeypatch):
             inside = {s['inside'] for s in samples}
             assert len(inside) == 1
             summary = {k: round(median(s[k] for s in samples) * 1000, 2) for k in ('writer', 'page', 'total')}
-            summary['max_writer'] = round(max(s['writer'] for s in samples) * 1000, 2)
+            ordered = sorted(samples, key=lambda s: s['writer'])
+            peak = ordered[-1]
+            p95 = ordered[(95 * len(samples) + 99) // 100 - 1]
+            summary.update(max_writer=round(peak['writer'] * 1000, 2),
+                           writer_p95=round(p95['writer'] * 1000, 2),
+                           peak_writer_gc=round(peak['gc'] * 1000, 2),
+                           peak_writer_generation=peak['generation'],
+                           max_total=round(max(s['total'] for s in samples) * 1000, 2))
             print('R2C_ACTION', rows, name, loops, int(inside.pop()), json.dumps(summary), flush=True)
 
+    gc.callbacks.append(note_collection)
     try:
         with pool.active():
             number, _, plays = prepare(w)
@@ -108,4 +130,5 @@ def test_actions(world, db, monkeypatch):
                     assert '移出来了' in submit(w, '移出清单 1', 'reset-' + str(rows)).text
                     assert '已移出收藏' in submit(w, '取消收藏 ' + number, 'reset-card-' + str(rows)).text
     finally:
+        gc.callbacks.remove(note_collection)
         pool.close()

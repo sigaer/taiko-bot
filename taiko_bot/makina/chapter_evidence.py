@@ -26,7 +26,10 @@ def play_key(chart, occurred_at, detail):
     """
     if occurred_at is not None:
         return chart, 'at', occurred_at
-    return chart, 'count', json.loads(detail)['current_observation']['record']['stage_cnt']
+    count = json.loads(detail)['current_observation']['record']['stage_cnt']
+    if type(count) is not int or count <= 0:
+        raise ValueError('missing or invalid play count')
+    return chart, 'count', count
 
 
 def _span(kind, at, low, high, detail):
