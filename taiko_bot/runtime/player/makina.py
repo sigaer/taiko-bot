@@ -8,7 +8,7 @@ import sqlite3
 from types import SimpleNamespace
 
 from nonebot import logger, on_regex
-from nonebot.adapters import Event
+from nonebot.adapters import Bot, Event
 from nonebot.exception import FinishedException
 from nonebot.matcher import Matcher
 
@@ -27,8 +27,9 @@ from taiko_bot.makina.presentation.models import RenderedReply
 from taiko_store.publication import PublicationError
 from ..qq_images import ImageNotPublished
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
-from .center.messages import get_onebot_at_targets, is_onebot_v11_event, qq_reply_address_valid
+from .center.messages import is_onebot_v11_event, qq_reply_address_valid
 from .makina_keyboard import build_keyboard
+from .makina_recipient import addressed_to_bot
 from ..request_timing import phase, player_trace
 
 
@@ -111,10 +112,8 @@ def install(entry):
     logger.info('Makina matcher registered in Center Player')
 
     @matcher.handle()
-    async def makina_handle(matcher: Matcher, event: Event):
-        # OneBot plain text omits @ segments. Check the original audience
-        # before another user's or another bot's request can open an album.
-        if any(target != str(event.self_id) for target in get_onebot_at_targets(event)):
+    async def makina_handle(bot: Bot, matcher: Matcher, event: Event):
+        if not addressed_to_bot(bot, event):
             return
         command = parse(entry.helpers.extract_plain_text(event))
         page = command.page_name if command else 'unparsed'

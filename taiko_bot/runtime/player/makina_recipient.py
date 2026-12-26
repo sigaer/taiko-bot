@@ -1,0 +1,33 @@
+"""Check the audience before extracting a command's plain text."""
+from .center.messages import get_onebot_at_targets, is_qq_official_event
+
+
+def addressed_to_bot(bot, event):
+    if not is_qq_official_event(event):
+        # OneBot extracts just the text, omitting any @ segments.
+        return all(target == str(event.self_id) for target in get_onebot_at_targets(event))
+
+    # The QQ adapter removes both forms of @everyone from ordinary text.
+    content = (getattr(event, 'content', None) or '').casefold()
+    if ('@everyone' in content or '<qqbot-at-everyone' in content
+            or getattr(event, 'mention_everyone', False)):
+        return False
+    try:
+        own = {str(bot.self_info.id)}
+    except (AttributeError, RuntimeError):
+        own = set()
+    for user in getattr(event, 'mentions', None) or ():
+        if getattr(user, 'scope', None) == 'all':
+            return False
+        identifier = str(getattr(user, 'id', '') or '')
+        # A QQ group mention carries its own identity hint. Guild
+        # mentions use the bot's authenticated guild user id instead.
+        if not identifier or not getattr(user, 'is_you', identifier in own):
+            return False
+        own.add(identifier)
+    for segment in event.get_message():
+        if segment.type in ('mention_everyone', 'mention_role'):
+            return False
+        if segment.type == 'mention_user' and str(segment.data.get('user_id')) not in own:
+            return False
+    return True
