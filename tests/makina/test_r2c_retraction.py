@@ -93,6 +93,26 @@ class Retraction(unittest.TestCase):
         self.assertEqual(latest, self.letter(c, week))
         self.assertEqual(audit.ProgressAudit.assert_history(c)['practice'], 1)
 
+    def test_return_to_a_seen_count_cannot_hide_the_true_first_ninth_play(self):
+        c, w = self.signed()
+        c.sync(1, stage_cnt=9, high_score=832000)
+        early = w.fx.publication['commitId']
+        c.sync(1, stage_cnt=12, high_score=845000)
+        high = w.fx.publication['commitId']
+        c.sync(1, stage_cnt=9, high_score=920000, seconds=WEEK)
+        with interrupted_history(w):
+            c.ask()
+            self.assertEqual(self.paid(c), [(ANCHOR + WEEK, 6, 6)])
+        c.ask()
+        c.sync()
+        c.ask()
+        self.assertEqual(self.facts(c), [])
+        for kind in ('play', 'growth-pb'):
+            actual = c.sql("SELECT publication,reward_week FROM practice_event e WHERE kind=? AND "
+                           + practice_revision.current() + ' ORDER BY id', kind)
+            self.assertEqual(actual, [(early, ANCHOR), (high, ANCHOR)])
+        self.assertEqual(audit.ProgressAudit.assert_history(c)['practice'], 2)
+
     @staticmethod
     def letter(c, week):
         return json.loads(c.scalar("SELECT payload FROM makina_review WHERE kind='week' AND start_at=?", week))

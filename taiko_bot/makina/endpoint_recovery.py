@@ -2,7 +2,7 @@
 import json
 
 from taiko_bot.portfolio.outcomes import source_interval_delta
-from . import evidence, goal_rewards, practice_repair, practice_revision
+from . import evidence, goal_rewards, practice_revision
 from .continuous_evidence import endpoint_attendance, met_before_delivery
 from .continuous_targets import ACTIVE, close_preexisting
 
@@ -20,15 +20,21 @@ def _improved(target, previous, current):
     return before is not None and after is not None and after > before
 
 
+def standing_proof(spec, baseline, current, start, now):
+    if not standing(spec, baseline, current, start, now):
+        return None
+    return dict(grade='B', occurred_at=None, interval_start=None,
+                interval_end=int(evidence.source_time(current['syncedAt']).timestamp()),
+                reward_week=None, previous=baseline['publication'], publication=current['publication'],
+                attribution='current_goal_standing', evidence='durable_source_endpoints')
+
+
 def record_standing(conn, grant, now, target, current, event, confirmed):
     """Keep the earliest verified numerical standing. It never selects a reward week."""
     spec, baseline = target['spec'], json.loads(target['baseline'])
-    if not standing(spec, baseline, current, target['started_at'], now):
+    proof = standing_proof(spec, baseline, current, target['started_at'], now)
+    if not proof:
         return False
-    proof = dict(grade='B', occurred_at=None, interval_start=None,
-                 interval_end=int(evidence.source_time(current['syncedAt']).timestamp()),
-                 reward_week=None, previous=baseline['publication'], publication=current['publication'],
-                 attribution='current_goal_standing', evidence='durable_source_endpoints')
     if not event(conn, grant, target['id'], 'goal', spec, proof, now, baseline, current, baseline):
         return False
     conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade='B' WHERE id=?",
@@ -39,10 +45,8 @@ def record_standing(conn, grant, now, target, current, event, confirmed):
     return True
 
 
-def intermediate(conn, grant, now, target, previous, observed, play, event, confirmed):
-    """Replay the same standing check a visit at this intermediate publication would have run."""
-    if (target['status'] not in ACTIVE or observed['sequence'] >= grant.sequence
-            or target['spec']['behavior_category'] not in ('crown', 'score_growth')
+def comparable(target, previous, observed, play):
+    if (target['spec']['behavior_category'] not in ('crown', 'score_growth')
             or observed.get('scoreConflict') and target['spec']['behavior_category'] == 'score_growth'
             or any((observed['record'].get(k) or 0) < v for k, v in observed.get('counterFloor', {}).items())):
         return False
@@ -50,10 +54,19 @@ def intermediate(conn, grant, now, target, previous, observed, play, event, conf
     if reset and json.loads(target['baseline'])['sequence'] < reset:
         if not play or previous['sequence'] < reset or not _improved(target, previous, observed):
             return False
+    return True
+
+
+def intermediate(conn, grant, now, target, previous, observed, play, event, confirmed):
+    """Replay the same standing check a visit at this intermediate publication would have run."""
+    if (target['status'] not in ACTIVE or observed['sequence'] >= grant.sequence
+            or not comparable(target, previous, observed, play)):
+        return False
     return record_standing(conn, grant, now, target, observed, event, confirmed)
 
 
 def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted, cursors):
+    from .practice_repair import witnessed
     active = {chart: [t for t in targets if t['status'] in ACTIVE] for chart, targets in by_chart.items()}
     charts = {chart for chart, targets in active.items() if targets}
     missing = charts - latest.keys()
@@ -83,7 +96,7 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
                    or _improved(target, prior, current)]
         seen = None
         if chart in interrupted:
-            seen = practice_repair.witnessed(conn, grant.player_id, interrupted[chart][1], current)
+            seen = witnessed(conn, grant.player_id, interrupted[chart][1], current)
             if seen:
                 # Someone already saw this physical stage. Only the
                 # issuer's own endpoints can prove the signed pass.

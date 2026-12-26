@@ -1,7 +1,7 @@
 """Reconcile a restored parent chain with facts already proved by its endpoints."""
 import json
 
-from . import evidence, goal_rewards, practice_revision
+from . import endpoint_recovery, evidence, goal_rewards, practice_revision
 from .continuous_evidence import achievement, after_start, attendance, gold_proof, growth_facts, met_before_delivery
 from .release_calendar import ANCHOR
 
@@ -21,8 +21,9 @@ def witnessed(conn, player, previous, current):
     if not current.get('rawChart') or previous['sequence'] + 1 >= current['sequence']:
         return None
     for raw, in conn.execute(
-            "SELECT detail FROM practice_event WHERE player=? AND chart=? AND kind='play' "
-            "AND json_extract(detail,'$.previous_observation.sequence')>=? ORDER BY id DESC",
+            "SELECT detail FROM practice_event e WHERE player=? AND chart=? AND kind='play' "
+            "AND json_extract(detail,'$.previous_observation.sequence')>=? AND " +
+            practice_revision.current() + " ORDER BY id DESC",
             (player, current['chart'], previous['sequence'])):
         prior = json.loads(raw)['current_observation']
         if (previous['sequence'] < prior['sequence'] < current['sequence']
@@ -33,7 +34,8 @@ def witnessed(conn, player, previous, current):
 
 
 def recorded(conn, player, chart, current, play, *, endpoints, historical, repair=False):
-    if conn.execute("SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play'",
+    if conn.execute("SELECT 1 FROM practice_event e WHERE player=? AND chart=? AND publication=? AND kind='play' AND " +
+                    practice_revision.current(),
                     (player, chart, current['publication'])).fetchone():
         return current['publication']
     if historical:
@@ -41,8 +43,9 @@ def recorded(conn, player, chart, current, play, *, endpoints, historical, repai
             # The endpoint can have a newer update clock than the actual
             # play. Match the stage *inside this exact gap*, never across
             # an unrelated counter reset, deletion or authorization.
-            row = conn.execute("SELECT detail FROM practice_event WHERE player=? AND chart=? "
-                               "AND publication=? AND kind='play'", (player, chart, repair)).fetchone()
+            row = conn.execute("SELECT detail FROM practice_event e WHERE player=? AND chart=? "
+                               "AND publication=? AND kind='play' AND " + practice_revision.current(),
+                               (player, chart, repair)).fetchone()
             if row:
                 old = json.loads(row[0])
                 if (old.get('evidence') == 'durable_source_endpoints'
@@ -51,7 +54,8 @@ def recorded(conn, player, chart, current, play, *, endpoints, historical, repai
                     return repair
         # The actual play can precede a metadata-only endpoint receipt.
         # A lower counter in between is a separate, recoverable practice.
-        sql = "SELECT detail,publication FROM practice_event WHERE player=? AND chart=? AND kind='play' "
+        sql = ("SELECT detail,publication FROM practice_event e WHERE player=? AND chart=? AND kind='play' AND "
+               + practice_revision.current() + " ")
         if play['occurred_at'] is not None:
             rows = conn.execute(sql + 'AND occurred_at=?', (player, chart, play['occurred_at']))
         else:
@@ -62,8 +66,8 @@ def recorded(conn, player, chart, current, play, *, endpoints, historical, repai
             if _same_stage(raw, current):
                 return publication
     if endpoints:
-        row = conn.execute("SELECT detail FROM practice_event WHERE player=? AND chart=? AND kind='play' "
-                           "ORDER BY id DESC LIMIT 1", (player, chart)).fetchone()
+        row = conn.execute("SELECT detail FROM practice_event e WHERE player=? AND chart=? AND kind='play' AND " +
+                           practice_revision.current() + " ORDER BY id DESC LIMIT 1", (player, chart)).fetchone()
         if row:
             last = json.loads(row[0]).get('current_observation')
             if last and evidence._same_player(last, current):
@@ -214,20 +218,30 @@ def locate_passes(conn, grant, now, gap, goals, previous, samples, event, *, ser
         baseline, spec, since = json.loads(target['baseline']), target['spec'], target['started_at']
         prior = previous
         for index, current in enumerate(samples):
+            observed = evidence.advance(prior, current)
             if prior['sequence'] >= baseline['sequence']:
                 if met_before_delivery(spec, baseline, current, since):
                     _refute_pass(conn, grant, now, target, prior, current, event)
                     break
                 play = attendance(prior, current, since, now)
                 proof = achievement(spec, baseline, prior, current, since, play) if play else None
+                # An earlier undated standing separates an ordinary pass
+                # from a later, independently timed gold. It cannot move
+                # a paid pass to an earlier week or date a single play.
+                earlier = (assigned is None and old.get('attribution') == 'current_goal_standing'
+                           and current['sequence'] < old['current_observation']['sequence'])
+                lower, upper = prior, current
+                if not proof and earlier and endpoint_recovery.comparable(target, prior, observed, play):
+                    proof = endpoint_recovery.standing_proof(spec, baseline, observed, since, now)
+                    lower, upper = baseline, observed
                 if proof is not None:
                     week = proof['reward_week']
-                    if (old.get('occurred_at') is None and week is not None and week >= ANCHOR
-                            and assigned in (None, week)):
+                    if ((earlier and week is None) or (old.get('occurred_at') is None and week is not None
+                                                       and week >= ANCHOR and assigned in (None, week))):
                         located = event(conn, grant, number, 'goal', spec, dict(proof, refines=original),
-                                        now, prior, current, baseline)
+                                        now, lower, upper, baseline)
                         if located:
                             following = (series[i][gap['chart']] for i in range(index + 1, len(series)))
-                            _align_grade(conn, grant, now, target, prior, current, proof, following, event, old)
+                            _align_grade(conn, grant, now, target, lower, upper, proof, following, event, old)
                     break
-            prior = evidence.advance(prior, current)
+            prior = observed
