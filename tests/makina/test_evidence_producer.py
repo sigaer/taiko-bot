@@ -30,6 +30,37 @@ def html():
 
 
 class AcquisitionObservation(unittest.TestCase):
+    def test_counter_units_and_unambiguous_nodes(self):
+        for explicit in (html(), html().replace('回', '').replace('点', ''), html().replace('.png', '.png?v=2'),
+                         html().replace('8回', '8</span><span>回').replace('900,000', '900</span>,<span>000'),
+                         html().replace('dondaful_combo_cnt', 'dondafull_combo_cnt')):
+            detail, observed = parse_observed_detail(explicit, '9', 4, START)
+            self.assertEqual((detail.stage_cnt, detail.score), (8, 900000))
+            self.assertEqual(set(observed['required_counters']), set(CUMULATIVE))
+        # The shared score parser still reads these numbers. A private
+        # receipt cannot sign two different counts from one text node.
+        clean = html().replace(node('clear_cnt', '5回'), '')
+        for malformed, field in (
+            (html().replace('8回', '8点'), 'stage_cnt'),
+            (html().replace('900,000点', '900,000回'), 'high_score'),
+            (html().replace('5回', '5点'), 'clear_cnt'),
+            (clean.replace('class="stage_cnt"', 'class="stage_cnt clear_cnt"'), 'stage_cnt'),
+            (clean.replace('8回', node('clear_cnt', '8回')), 'stage_cnt'),
+            (html().replace('0回', '0点'), 'full_combo_cnt'),
+            (html() + STATUS.replace('best_score_icon', 'another_icon'), 'best_score_rank'),
+            (html().replace('best_score_rank_', 'other.png?ref=best_score_rank_'), 'best_score_rank'),
+            (html().replace('best_score_rank_', 'best_score_rank_6_640-best_score_rank_'), 'best_score_rank'),
+            (html().replace('class="best_score_icon"', 'class="best_score_icon crown"'), 'best_score_rank'),
+        ):
+            with self.subTest(field=field, html=malformed):
+                detail, observed = parse_observed_detail(malformed, '9', 4, START)
+                self.assertEqual((detail.stage_cnt, detail.score), (8, 900000))
+                self.assertNotIn(field, observed['required_counters'])
+        split = html().replace('8回', '8</span><span>9回')
+        detail, observed = parse_observed_detail(split, '9', 4, START)
+        self.assertEqual(detail.stage_cnt, 89)
+        self.assertNotIn('stage_cnt', observed['required_counters'])
+
     def test_explicit_zeros_vs_scraper_defaults(self):
         for malformed in ('', node('full_combo_cnt', '--'), node('full_combo_cnt', '0回') * 2):
             altered = html().replace(node('full_combo_cnt', '0回'), malformed)
