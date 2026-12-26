@@ -1,4 +1,4 @@
-"""Dedicated QA PostgreSQL only. No production DSN, service, env credentials or implicit fallback."""
+"""Explicit migrations and isolated QA sessions. No runtime DSN or implicit fallback."""
 
 from contextlib import contextmanager
 from hashlib import sha256
@@ -60,12 +60,19 @@ def laboratory():
         conn.close()
 
 
-def install(conn, domain, ddl):
+def migration_scripts(domain, ddl):
     check_domain(domain)
-    scripts = [(SQL / "foundation.sql").read_text().replace("@", domain), Path(ddl).read_text()]
-    scripts.extend(p.read_text() for p in sorted(Path(ddl).parent.glob(domain + "_[0-9][0-9][0-9].sql")))
-    owner, loader, app = (f"da2_{domain}_{x}" for x in ("owner", "loader", "app"))
+    paths = sorted(Path(ddl).parent.glob(domain + "_[0-9][0-9][0-9].sql"))
+    if domain == "growth" and any(path.name != f"growth_{i:03}.sql" for i, path in enumerate(paths, 3)):
+        raise ValueError("missing growth migration")
+    return [(SQL / "foundation.sql").read_text().replace("@", domain), Path(ddl).read_text(),
+            *(path.read_text() for path in paths)]
+
+
+def install(conn, domain, ddl):
+    scripts = migration_scripts(domain, ddl)
     with conn, conn.cursor() as cur:
+        owner, loader, app = (f"da2_{domain}_{x}" for x in ("owner", "loader", "app"))
         cur.execute("SELECT pg_advisory_xact_lock(200214)")
         cur.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
         for role in (owner, loader, app):
@@ -81,36 +88,49 @@ def install(conn, domain, ddl):
         cur.execute(f"CREATE SCHEMA IF NOT EXISTS {domain} AUTHORIZATION {owner}")
         cur.execute(f"SET LOCAL ROLE {owner}")
         cur.execute(f"GRANT USAGE ON SCHEMA {domain} TO {loader},{app}")
-        cur.execute("SELECT to_regclass(%s)", (domain + ".schema_history",))
-        history = {}
-        if cur.fetchone()[0]:
-            cur.execute(f"SELECT version,checksum FROM {domain}.schema_history")
-            history = dict(cur.fetchall())
-            if sorted(history) != list(range(1, len(history) + 1)) or len(history) > len(scripts):
-                raise ValueError("unexpected schema history")
-        for version, script in enumerate(scripts, 1):
-            digest = sha256(script.encode()).hexdigest()
-            if version in history:
-                if history[version] != digest:
-                    raise ValueError("migration checksum changed")
-                continue
-            if domain == "contracts" and version > 1:
-                cur.execute("RESET ROLE")
-            cur.execute(script)
-            cur.execute(
-                f"INSERT INTO {domain}.schema_history(version,checksum) VALUES (%s,%s)", (version, digest)
-            )
-            if domain == 'growth' and version >= 6:
-                # These additive migrations preserve every earlier runtime fact.
-                # Advance only the verified runtime contract in the same
-                # transaction, after the FK target exists. Never relabel imports.
-                cur.execute("""UPDATE growth.migration_run r SET schema_version=%s
-                               WHERE r.schema_version=%s AND r.source_system='runtime'
-                                 AND r.source_snapshot=r.run_id::text AND r.mapping_version='business-1'
-                                 AND EXISTS (SELECT FROM growth.partition p WHERE p.run_id=r.run_id
-                                             AND p.partition_key='runtime' AND p.status='verified')
-                                 AND NOT EXISTS (SELECT FROM growth.partition p WHERE p.run_id=r.run_id
-                                                 AND p.status<>'verified')""", (version, version - 1))
+        apply_migrations(cur, domain, scripts)
+
+
+def apply_migrations(cur, domain, scripts):
+    """Apply verified versions as the owner, in the caller's locked transaction."""
+    check_domain(domain)
+    owner = f"da2_{domain}_owner"
+    cur.execute(f"SET LOCAL ROLE {owner}")
+    cur.execute("SELECT to_regclass(%s)", (domain + ".schema_history",))
+    history = {}
+    if cur.fetchone()[0]:
+        cur.execute(f"SELECT version,checksum FROM {domain}.schema_history")
+        history = dict(cur.fetchall())
+        if sorted(history) != list(range(1, len(history) + 1)) or len(history) > len(scripts):
+            raise ValueError("unexpected schema history")
+    for version, script in enumerate(scripts, 1):
+        digest = sha256(script.encode()).hexdigest()
+        if version in history:
+            if history[version] != digest:
+                raise ValueError("migration checksum changed")
+            continue
+        # Only the provisioning role may reference the pinned endpoint when
+        # creating restrictive policies. Do not grant it to a domain owner.
+        pin_growth = domain == "growth" and version == 10
+        if (domain == "contracts" and version > 1) or pin_growth:
+            cur.execute("RESET ROLE")
+        cur.execute(script)
+        if pin_growth:
+            cur.execute(f"SET LOCAL ROLE {owner}")
+        cur.execute(
+            f"INSERT INTO {domain}.schema_history(version,checksum) VALUES (%s,%s)", (version, digest)
+        )
+        if domain == 'growth' and version >= 6:
+            # These additive migrations preserve every earlier runtime fact.
+            # Advance only the verified runtime contract in the same
+            # transaction, after the FK target exists. Never relabel imports.
+            cur.execute("""UPDATE growth.migration_run r SET schema_version=%s
+                           WHERE r.schema_version=%s AND r.source_system='runtime'
+                             AND r.source_snapshot=r.run_id::text AND r.mapping_version='business-1'
+                             AND EXISTS (SELECT FROM growth.partition p WHERE p.run_id=r.run_id
+                                         AND p.partition_key='runtime' AND p.status='verified')
+                             AND NOT EXISTS (SELECT FROM growth.partition p WHERE p.run_id=r.run_id
+                                             AND p.status<>'verified')""", (version, version - 1))
 
 
 @contextmanager
