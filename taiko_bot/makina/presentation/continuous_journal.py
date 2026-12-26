@@ -7,6 +7,7 @@ from .canvas import (BODY, CORAL, INK, INNER, MARGIN, MINT, MUTED, RULE, SAND_IN
 
 
 def week(c, screen):
+    from .continuous import corrected_allowance
     week = screen.week
     y = parts.header(c, '本周成长', f'{week.start} 至 {week.end} · {week.phase}',
                      '本周成长值', str(week.growth), '/ 100') + 40
@@ -31,6 +32,8 @@ def week(c, screen):
     y += 60
     c.bar(x, y, inner, screen.opportunities_used / screen.opportunities_limit if screen.opportunities_limit else 0)
     y += 52
+    if correction := corrected_allowance(week):
+        y += c.paragraph(x, y, correction, 28, BODY, width=inner, line=42) + 24
     parts.card(c, mark, top, y, 32)
 
     if screen.bonus:

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import json
 
-from . import bond_catalog, goal_rewards
+from . import bond_catalog, goal_rewards, weekly_tiers
 from .reward_policy import RewardPolicy
 from .ledger import credit, encode, publication
 from .release_calendar import ANCHOR
@@ -69,11 +69,8 @@ def ensure_week(conn, grant, week, now, rules, policy):
 
 
 def week_value(conn, player, week):
-    row = conn.execute('SELECT * FROM weekly_reward_budget WHERE player=? AND week=?', (player, week)).fetchone()
-    policy = RewardPolicy.from_snapshot(json.loads(row['policy']))
-    used = conn.execute('SELECT COUNT(slot) FROM weekly_reward_opportunity WHERE player=? AND week=?',
-                        (player, week)).fetchone()[0]
-    return policy, used, max(row['legacy_growth'], policy.growth(used))
+    value = weekly_tiers.read(conn, player, week)
+    return value.policy, value.used, value.growth
 
 
 @dataclass(slots=True)
@@ -82,6 +79,7 @@ class _Slots:
     rules: dict
     legacy_growth: int
     taken: set
+    revised: bool
 
 
 class Opportunities:
@@ -102,9 +100,8 @@ class Opportunities:
             args = (self.grant.player_id, week)
             raw = self.conn.execute('SELECT rules FROM cycle WHERE player=? AND week=?', args).fetchone()[0]
             rules = dict(json.loads(raw), version=policy.version, normalization_version=policy.growth_version)
-            taken = {r[0] for r in self.conn.execute('SELECT chart FROM weekly_reward_opportunity '
-                                                     'WHERE player=? AND week=? AND slot IS NOT NULL', args)}
-            self.weeks[week] = _Slots(policy, rules, row['legacy_growth'], taken)
+            paid, revised = weekly_tiers.slots(self.conn, *args)
+            self.weeks[week] = _Slots(policy, rules, row['legacy_growth'], {r[0] for r in paid}, revised)
         return self.weeks[week]
 
     def spend(self, event, behaviors):
@@ -113,6 +110,8 @@ class Opportunities:
             return
         player, chart = self.grant.player_id, event['chart']
         slots = self._slots(week)
+        if slots.revised:
+            self.changed.add(week)
         if chart in slots.taken:
             return
         used = len(slots.taken)
@@ -169,7 +168,7 @@ def bond_week(conn, player, week, rules, *, settle=False):
     for raw, chart, pub in conn.execute(
             "SELECT o.behaviors,o.chart,e.publication FROM weekly_reward_opportunity o LEFT JOIN practice_event e "
             "ON e.player=o.player AND e.id=o.event_id AND e.kind='play' AND e.chart=o.chart AND e.reward_week=o.week "
-            "WHERE o.player=? AND o.week=? AND o.slot IS NOT NULL AND (e.id IS NULL OR (" + current() + "))", args):
+            "WHERE o.player=? AND o.week=? AND o.slot>0 AND (e.id IS NULL OR (" + current() + "))", args):
         credited.update(json.loads(raw))
         if pub and week >= ANCHOR and rules.get('weekly_bond'):
             paid.add((chart, pub))
@@ -255,9 +254,10 @@ def award_weeks(conn, grant, now, rules, *, changed=(), since=None, touched=None
         # Adoption and a profile query cannot revalue old payouts. A newly verified
         # opportunity is required before the candidate can award this week's tiers.
         if not conn.execute('SELECT 1 FROM weekly_reward_opportunity WHERE player=? AND week=? '
-                            'AND event_id IS NOT NULL AND slot IS NOT NULL', (player, week)).fetchone():
+                            'AND event_id IS NOT NULL AND slot>0', (player, week)).fetchone():
             continue
-        policy, used, growth = week_value(conn, player, week)
+        value = weekly_tiers.read(conn, player, week, budget)
+        policy, used, growth = value.policy, value.verified, value.growth
         cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
         frozen_rules = json.loads(cycle['rules'])
         credited = dict(frozen_rules, version=policy.version, normalization_version='fixed-weekly-opportunities/1')
@@ -289,7 +289,7 @@ def award_weeks(conn, grant, now, rules, *, changed=(), since=None, touched=None
     missed = conn.execute(
         'SELECT c.week FROM cycle c WHERE c.player=? AND c.week>=? AND c.grace_end<=? AND EXISTS('
         'SELECT 1 FROM weekly_reward_opportunity o WHERE o.player=c.player AND o.week=c.week '
-        'AND o.slot IS NOT NULL AND o.event_id IS NOT NULL AND o.reward_id IS NOT NULL) AND NOT EXISTS('
+        'AND o.slot>0 AND o.event_id IS NOT NULL AND o.reward_id IS NOT NULL) AND NOT EXISTS('
         'SELECT 1 FROM reward b WHERE b.player=c.player AND b.week=c.week AND b.normalization_version=? '
         "AND b.entitlement IN ('continuous/bond/1','continuous/bond/2','continuous/bond/3','continuous/bond/4'))",
         (player, now - REPAIR_WEEKS * WEEK, now, BOND_ENTRY)).fetchall()

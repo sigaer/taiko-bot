@@ -251,9 +251,10 @@ def _primary(info, page, goals, update):
     return SUGGESTIONS, f'练完发「{update}」更新成绩，再发「makina 结算」。'
 
 
-def _credits(new):
+def _credits(new, verified_growth=None):
+    progress = f'本周阶段进度 {verified_growth}/100' if verified_growth is not None else ''
     if not new:
-        return ''
+        return progress
     totals = [f"{name} +{new[key]}" for key, name in (('exp', '经验'), ('sand', '星砂'), ('bond', '羁绊'))
               if new[key]]
     line = '本次入账' + ('（含补记）' if new['late'] else '') + (' · ' + ' · '.join(totals) if totals else '')
@@ -267,6 +268,8 @@ def _credits(new):
         line += '（' + detail[0][0] + '）'
     elif detail:
         line += '\n' + '、'.join(f'{name}各 +{amount}' for name, amount in detail)
+    if progress:
+        return line + '\n' + progress if totals else progress
     if new.get('growth'):
         line += ('\n' if totals else ' · ') + f"基础成长 +{new['growth']}"
     return line
@@ -289,5 +292,5 @@ def project(info, page, catalog, badges, directions):
     same = bool(current and goals and moment.record.chart == info['choices'][0].chart)
     return CompanionDisplay(title, _fact(moment, info.get('reaction') or '') if moment else '', info.get('reaction', ''),
                             action, instruction, goals, records, current, info['topic'] or '', update,
-                            _credits(info.get('credits')), same,
+                            _credits(info.get('credits'), info.get('verified_growth')), same,
                             self_only=bool(info.get('self_practice') and info.get('reason') == 'new'))

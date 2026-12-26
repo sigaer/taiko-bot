@@ -54,6 +54,7 @@ class WeekDisplay:
     stage: int
     available_stages: int
     phase: str
+    verified_charts: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

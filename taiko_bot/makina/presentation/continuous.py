@@ -24,6 +24,12 @@ def budget_line(screen):
             f'剩余 {max(0, screen.opportunities_limit-screen.opportunities_used)} 次')
 
 
+def corrected_allowance(week):
+    if week.verified_charts is None:
+        return ''
+    return f'记录已更正。本周按 {week.verified_charts} 张有效谱面计算阶段进度。\n已用名额和已得奖励保留。'
+
+
 def bonus_text(bonus):
     lines = [f'目标奖励 · 本周已得 {bonus.earned}，上限 {bonus.cap}，经验和星砂同额']
     lines += [f'{level}目标 · 达成 +{reached}　{copy.GOLD} +{gold}' for level, reached, gold in bonus.levels]
@@ -129,6 +135,8 @@ def render(screen):
     elif page == 'week':
         scene = screen
         text = '真希奈 · 本周成长\n' + _week(screen.week) + '\n' + budget
+        if note := corrected_allowance(screen.week):
+            text += '\n' + note
         if screen.bonus:
             text += '\n' + bonus_text(screen.bonus)
         text += '\n\n' + copy.RULES + '\n' + '\n'.join(copy.week_rules(bool(screen.bonus)))

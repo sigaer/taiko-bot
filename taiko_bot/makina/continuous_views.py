@@ -2,11 +2,10 @@
 import json
 import re
 
-from . import goal_rewards
+from . import goal_rewards, weekly_tiers
 from .practice_pages import read as practice_page
 from .plan_state import settings
 from .views import profile_view
-from .weekly_budget import week_value
 
 
 def _weekly_events(conn, player, week, page, size):
@@ -83,17 +82,20 @@ def _activity(row):
 def read_model(conn, player, week, now, notice, rules, page, page_size, *, page_name=None,
                publication=None, grant=None):
     cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
-    policy, used, growth = week_value(conn, player, week)
+    value = weekly_tiers.read(conn, player, week)
+    policy, used, growth = value.policy, value.used, value.growth
     paid = conn.execute('SELECT COUNT(tier) FROM reward WHERE player=? AND week=?', (player, week)).fetchone()[0]
     cards, total = practice_page(conn, player, week, page_name, page, used >= policy.opportunities,
                                  publication, grant, now=now)
     result = dict(profile=profile_view(conn, player, rules), missions=cards, practice_total=total, notice=notice,
         cycle=dict(start=week, end=cycle['end_at'], grace_end=cycle['grace_end'], status='open',
                    original_cap=100, normalized_growth=growth, paid_tiers=paid, cycle_quality='full',
-                   raw_earned=growth, adjusted_cap=100),
+                   raw_earned=value.credited_growth, adjusted_cap=100),
         preferences=settings(conn, player), weekly_replacement_count=0, history=[], history_total=0,
         rewards=[], rewards_total=0, continuous=True, opportunities_used=used, opportunities_limit=policy.opportunities,
         goal_bonus=goal_rewards.summary(conn, player, week))
+    if value.revised:
+        result['verified_charts'] = value.verified
     if result['goal_bonus'] and page_name in ('主页', '适用目标', '聊聊', '周计划', '状态', '结算'):
         result['goal_bonus']['progress'] = goal_rewards.display_progress(conn, player, week)
     if page_name in (None, '奖励'):

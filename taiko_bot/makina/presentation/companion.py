@@ -55,14 +55,20 @@ def progress(screen):
 
 
 def full_notice(screen):
+    from .continuous import corrected_allowance
+    if note := corrected_allowance(screen.week):
+        return note
     if 0 < screen.opportunities_limit <= screen.opportunities_used:
         return f'本周 {screen.opportunities_limit} 张基础名额已满，进步和回忆照常记录。'
     return ''
 
 
 def allowance(screen):
-    from .continuous import budget_line
+    from .continuous import budget_line, corrected_allowance
     lines = [budget_line(screen)]
+    if note := corrected_allowance(screen.week):
+        lines.append(note)
+        return tuple(lines)
     full = 0 < screen.opportunities_limit <= screen.opportunities_used
     if screen.companion and screen.companion.self_only:
         lines.append(full_notice(screen) or '每周每张谱只占一次基础名额。')

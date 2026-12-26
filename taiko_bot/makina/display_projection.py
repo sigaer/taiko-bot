@@ -224,7 +224,7 @@ def _event(row, current_week):
             'CompensationMission': '完成了一项练习。'}.get(kind) or copy.EVENTS.get(kind, '练习记录已更新。')
 
 
-def _history(row, catalog, current_week):
+def _history(row, catalog, current_week, *, revised=False):
     if 'credited_event' in row:
         kind = row['kind']
         if kind == 'goal':
@@ -237,7 +237,7 @@ def _history(row, catalog, current_week):
                 if row['id'] == row['credited_event'] and row['slot'] is None:
                     label += ' · 名额已满，仍记下这次练习'
                 elif row['id'] == row['credited_event']:
-                    label += f" · 基础成长 +{row['growth']}"
+                    label += ' · 已使用本周名额' if revised else f" · 基础成长 +{row['growth']}"
                 elif row['slot'] is not None:
                     label += ' · 本周这张谱面已计入'
             else:
@@ -261,9 +261,11 @@ def project(command, data, catalog):
     profile = ProfileDisplay(p['level'], p['exp'], p['level_progress'], p['level_needed'], data.get('available_sand', p['sand']),
         p['bond_level'], p['bond'], p['bond_progress'], p['bond_needed'])
     available = {'full': 5, 'limited': 4}.get(c['cycle_quality'], 0)
+    verified = data.get('verified_charts')
     week = WeekDisplay(_day(c['start']), _day(c['end'] - 1), c['normalized_growth'], c['paid_tiers'], available,
         {'open': '本周进行中', 'grace': '本周已结束，仍可补记完成的练习',
-         'closed': '本周已结束，成长记录已保存'}.get(c['status'], '本周计划'))
+         'closed': '本周已结束，成长记录已保存'}.get(c['status'], '本周计划'),
+        verified if verified != data.get('opportunities_used') else None)
     notice = data['notice']
     if not isinstance(notice, Notice):
         raise TypeError('business notice must be a Notice DTO')
@@ -275,7 +277,7 @@ def project(command, data, catalog):
     return ScreenDisplay(slug, command.page, command.number,
         profile, week, tuple(_practice(row, catalog, groups.setdefault(row['spec']['chart'], row['id']), c['start']) for row in data['missions']),
         tuple(_reward(row, catalog) for row in data['rewards']),
-        tuple(_history(row, catalog, c['start']) for row in data['history']),
+        tuple(_history(row, catalog, c['start'], revised=verified is not None) for row in data['history']),
         data['rewards_total'], data['history_total'],
         NoticeDisplay(notice.code, notice.reason, notice.completed, data.get('multiple_plays', False)),
         focus if focus in CONFIG['focus'] else '均衡', copy.intensity(intensity if intensity in CONFIG['intensities'] else '均衡'),

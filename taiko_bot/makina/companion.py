@@ -76,7 +76,7 @@ def _light_moments(state, choices, now, catalog):
     day = datetime.fromtimestamp(now, SHANGHAI)
     if holiday := voice.festival(now):
         yield Moment(30, 'festival', holiday, (f'festival/{day:%Y-%m-%d}',))
-    charts = state['opportunities_used']
+    charts = state.get('verified_charts', state['opportunities_used'])
     if state['profile'].get('habits', True) and state['profile']['bond_level'] >= 3 and 3 <= charts < state['opportunities_limit']:
         yield Moment(50, 'habit', dict(charts=charts), (f"habit/{state['cycle']['start'] // WEEK // 4}",))
     yield Moment(30, voice.season_scene(now), {}, (f'season/{day:%Y-%m}',))
@@ -140,7 +140,7 @@ def _choice_moments(state, choices, history, now, rows, catalog):
     if choices and choices[0].near:
         goal = choices[0]
         yield Moment(60, 'near', dict(gap=f'{goal.gap:,}', line='金合格线' if goal.passed else '普通目标'))
-    if state['opportunities_used'] >= state['opportunities_limit']:
+    if state.get('verified_charts', state['opportunities_used']) >= state['opportunities_limit']:
         yield Moment(55, 'full', dict(full=True))
     if rows and state['memories'] and rows[0].observed_at < now - WEEK:
         yield Moment(40, 'recall', _memory_facts(rows[0], catalog, now), _milestone(rows[0]).keys, rows[0])
@@ -228,6 +228,10 @@ def attach(conn, grant, state, page, topic, now):
                               self_practice=now >= ANCHOR and grant.source in ('wahlap', 'hiroba'),
                               practised=bool(state['opportunities_used'] or records or state['profile'].get('exp')),
                               has_scores=bool(grant.current.get('songs')))
+    if 'verified_charts' in state and state.get('settled'):
+        # Nominal slot growth is immutable. This play can change actual
+        # progress by a different amount, including with no new slot.
+        state['companion']['verified_growth'] = state['cycle']['normalized_growth']
     basis = dict(week=state['cycle']['start'], publication=grant.publication_id)
     if state.get('credits'):
         basis['rewards'] = state['credits']['ids']
