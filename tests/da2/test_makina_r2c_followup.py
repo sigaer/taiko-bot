@@ -1,0 +1,84 @@
+"""Execute the aggregate reports against disposable, run-scoped business records."""
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from test_growth_postgres import db  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("score_contracts", "empty_score_database")
+WEEK = 7 * 86400
+OPS = Path(__file__).resolve().parents[2] / "maintenance/da2"
+
+
+def review(conn, batch, monday, report='growth_followup'):
+    # Same SQL, with psql literals quoted by psycopg. Use an explicitly
+    # read-only transaction. The release rehearsal also uses the psql CLI.
+    query = (OPS / f'{report}.sql').read_text()
+    body = [s.strip() for s in query.split(';') if s.strip()]
+    assert body[0].endswith('BEGIN READ ONLY') and body[-1] == 'COMMIT'
+    with conn, conn.cursor() as cursor:
+        cursor.execute('SET TRANSACTION READ ONLY')
+        plain = lambda value: cursor.mogrify('%s', (str(value),)).decode()
+        result = []
+        for line in body[1:-1]:
+            cursor.execute(line.replace(":'run'", plain(batch)).replace(":'week'", plain(monday)))
+            if cursor.description:
+                result.extend(cursor.fetchall())
+        return result
+
+
+def test_followup_counts_confirmed_return_not_recency_or_exp(db):
+    from da2.runtime import activate
+    from taiko_bot.makina.reward_weeks import week_start
+    conn, batch = db
+    other = str(uuid4())
+    activate(conn, "growth", other)
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT floor(extract(epoch FROM now()))::bigint")
+        this_week = week_start(cur.fetchone()[0])
+        week = this_week - 9 * WEEK
+        for run, name in ((batch, 'one'), (batch, 'two'), (batch, 'absent'), (other, 'other')):
+            cur.execute("INSERT INTO growth.player VALUES (%s,%s,'{}','{}',%s)", (name, week - 1, run))
+
+        def visit(name, index, key, kind='visit', run=batch):
+            cur.execute("""INSERT INTO growth.makina_visit
+                        (player,request_key,delivered_at,kind,page,run_id) VALUES (%s,%s,%s,%s,'主页',%s)""",
+                        (name, key, week + index * WEEK, kind, run))
+
+        def play(name, index, key, kind='play'):
+            when = week + index * WEEK if index is not None else None
+            cur.execute("""INSERT INTO growth.practice_event
+                        (player,chart,kind,event_key,publication,grade,reward_week,spec,detail,observed_at,run_id)
+                        VALUES (%s,'song:1:course:4',%s,%s,'p','A',%s,'{}','{}',%s,%s) RETURNING id""",
+                        (name, kind, key, when, this_week, batch))
+            return cur.fetchone()[0]
+
+        visit('one', 0, 'opening')
+        visit('one', 0, 'repeat')
+        visit('one', 1, 'again')
+        visit('one', 4, 'passive', 'held_sheet')
+        visit('two', 0, 'unknown', 'unidentified')
+        visit('absent', 4, 'not-in-cohort')
+        visit('one', 8, 'last-ended')
+        visit('one', 9, 'ongoing')
+        visit('other', 0, 'foreign', run=other)
+        play('one', 0, 'initial')
+        play('two', 0, 'initial')
+        play('two', 0, 'repeat')
+        play('two', 4, 'returned')
+        play('two', None, 'undated')
+        prior = play('one', 1, 'disproved')
+        play('one', None, f'revision/{prior}', 'correction')
+        play('absent', 1, 'different-player')
+        play('absent', None, 'no-week')
+        cur.execute("""INSERT INTO growth.makina_setting
+                    VALUES ('one','visit.retry.example','[]',%s,%s)""", (week, batch))
+        cur.execute("""INSERT INTO growth.practice_evidence_gap
+                    VALUES ('two','c','p',2,%s,'{}',%s)""", (week, batch))
+
+    assert review(conn, batch, week) == [('delivered', 1, 1, 0), ('practiced', 2, 0, 1)]
+    assert review(conn, other, week) == [('delivered', 1, 0, 0)]
+    assert review(conn, batch, this_week - WEEK) == [('delivered', 1, None, None)]
+    assert review(conn, batch, this_week) == []
+    assert review(conn, batch, week + 1) == []
+    assert review(conn, batch, week, 'growth_status')[-4:] == [(1, week), (1,), (0,), (0,)]

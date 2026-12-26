@@ -412,6 +412,12 @@ def check_report():
         input=body, capture_output=True, text=True, check=True, timeout=20)
     rows = result.stdout.splitlines()
     assert rows[0] == "10|verified" and rows[-2:] == ["0", "0"], rows
+    followup = (TREE / "maintenance/da2/growth_followup.sql").read_text()
+    sample = subprocess.run(result.args, input=followup, capture_output=True, text=True, check=True, timeout=20)
+    for line in sample.stdout.splitlines():
+        metric, total, one, four = line.split('|')
+        assert metric in ('delivered', 'practiced') and int(total) > 0
+        assert all(value == '' or 0 <= int(value) <= int(total) for value in (one, four))
     print("Runbook status and both economic cap checks verified")
 
 
