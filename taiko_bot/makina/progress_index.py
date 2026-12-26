@@ -145,12 +145,17 @@ def _prior_groups(conn, player, groups, through):
     if through is not None:
         for start in range(0, len(keys), 200):
             batch = keys[start:start+200]
+            # Compute revision status only for rows that matched a sought
+            # pair. As a WHERE filter PG can run this subquery on thousands
+            # of unrelated earlier rows before it performs the join.
             query = ('WITH sought(chart,publication) AS (VALUES ' + ','.join('(?,?)' for _ in batch) + ') '
-                     'SELECT e.chart,e.publication,e.kind,e.spec FROM sought s JOIN practice_event e ON '
-                     'e.chart=s.chart AND e.publication=s.publication WHERE e.player=? AND e.id<=? '
-                     "AND e.kind<>'gold' AND " + practice_revision.current())
+                     'SELECT e.chart,e.publication,e.kind,e.spec,(' + practice_revision.current() + ') AS active '
+                     'FROM sought s JOIN practice_event e ON e.chart=s.chart AND e.publication=s.publication '
+                     "WHERE e.player=? AND e.id<=? AND e.kind<>'gold'")
             args = [part for pair in batch for part in pair]
-            for chart, pub, kind, raw in conn.execute(query, (*args, player, through)):
+            for chart, pub, kind, raw, active in conn.execute(query, (*args, player, through)):
+                if not active:
+                    continue
                 spec = json.loads(raw)
                 behavior = spec.get('behavior_category', spec['category'])
                 key = chart, pub
@@ -179,7 +184,8 @@ def _events(groups, counts, state, start, end):
     groups.load('chart', {r['chart'] for r in records + goals})
     groups.load('week', {r['week'] for r in records + goals if r['week'] is not None})
     groups.load('gold', {f['target'] for f in goals if f['gold']})
-    keys = {(r['chart'], r['publication']) for r in records}
+    keys = {(r['chart'], r['publication']) for r in records
+            if r['kind'] == 'play' or r['behavior'] in ('specialist', 'discovery', 'replay')}
     seen, specialist, played = _prior_groups(groups.conn, groups.player, keys, start)
     days = set(state['days'])
     for row in records:

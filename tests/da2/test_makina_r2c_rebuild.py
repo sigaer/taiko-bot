@@ -61,3 +61,45 @@ def test_uncached_chart_and_week_probe_are_indexed(world, db, monkeypatch, one_c
     steps = [step for plan in plans for step in _touched(plan['Plan']) if step[2] == 'practice_event']
     print('R2C_PROGRESS_PROBES', one_chart, steps, flush=True)
     assert len(steps) >= 4 and max(step[0] for step in steps) < 500, steps
+
+
+def test_prior_groups_only_recheck_matching_edges(world, db, monkeypatch):  # noqa: F811
+    """Freshly populated tables can still have the planner statistics of an empty account."""
+    from test_growth_postgres import execute
+    from test_makina_r2_cost import _read_cost
+    from taiko_bot.makina.progress_index import _prior_groups
+    from taiko_bot.makina.release_calendar import ANCHOR
+
+    conn, run = db
+    w = world(self_selected=True)
+    w.now = ANCHOR + 600
+    w.publish(w.now - 10)
+    assert execute(w)['settled'] == 0
+    player = w.fx.player
+    # Deliberately do not run ANALYZE after the first batch.
+    with conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO growth.practice_event(run_id,id,player,chart,kind,event_key,publication,
+                       grade,reward_week,spec,detail,observed_at)
+                       SELECT %s,-n,%s,'song:'||(n %% 100)||':course:4','play','qa/'||n,'old/'||n,'A',%s,
+                       CASE WHEN n=2 THEN '{"category":"specialist"}' ELSE '{"category":"replay"}' END,'{}',%s
+                       FROM generate_series(1,1000) AS n""", (run, player, ANCHOR, ANCHOR))
+        cur.execute("""INSERT INTO growth.practice_event(run_id,id,player,chart,kind,event_key,publication,
+                       grade,spec,detail,observed_at)
+                       VALUES (%s,1,%s,'song:1:course:4','correction','revision/-1','updated','B','{}','{}',%s)""",
+                    (run, player, ANCHOR))
+
+    def loops(node):
+        if node.get('Parent Relationship') == 'SubPlan':
+            yield node['Actual Loops']
+        for child in node.get('Plans', ()):
+            yield from loops(child)
+
+    new = {(f'song:{i}:course:4', 'new') for i in range(100)}
+    with w.engine.ledger.snapshot() as tx:
+        with _read_cost(monkeypatch) as plans:
+            assert _prior_groups(tx, player, new, -1) == (set(), set(), {})
+        plan, = plans
+        assert not any(loops(plan['Plan']))
+        retired, specialist, replay = [(f'song:{i}:course:4', f'old/{i}') for i in (1, 2, 3)]
+        assert _prior_groups(tx, player, {retired, specialist, replay}, -1) == (
+            {specialist, replay}, {specialist}, {specialist: 'specialist', replay: 'replay'})
