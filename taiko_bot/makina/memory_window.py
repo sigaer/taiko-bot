@@ -73,6 +73,29 @@ class Window:
             return self.prior_event
         return None
 
+    def rank_weeks(self, ranks):
+        """Read buckets that can contribute to these ranks, including earlier delayed facts.
+
+        The fourth direction belongs to the earliest qualifying week.
+        Discovery ranks also admit facts with no attributable week.
+        The normal rank calculation still adjudicates all clocks and ties.
+        """
+        if self.repaired or self.prior_event is None:
+            return None
+        rows = self.conn.execute("SELECT name,value FROM makina_progress WHERE player=? AND kind='week'",
+                                 (self.player,))
+        groups = {int(key): json.loads(value).get('behaviors', ()) for key, value in rows}
+        explore = any(k.startswith('explore') for k in ranks)
+        weeks = {w for w, kinds in groups.items() if explore and 'discovery' in kinds}
+        if 'week' in ranks:
+            variety = [w for w, kinds in groups.items() if len(kinds) >= 4]
+            if not variety or len(variety) != self.progress['counts'].get('variety_week'):
+                return None
+            weeks.add(min(variety))
+        if len(weeks) > 350:
+            return None
+        return tuple(sorted(weeks)) + ((None,) if explore else ())
+
     def changed(self, key):
         if key not in self.bounds:
             return True

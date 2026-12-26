@@ -72,10 +72,10 @@ def _practice_reached(counts, key):
     return counts.get(family, 0) >= PRACTICE_GOALS[key]
 
 
-def practice_memories(conn, player, rules, needed, *, after=None):
+def practice_memories(conn, player, rules, needed, *, after=None, weeks=None):
     groups = defaultdict(list)
     charts = defaultdict(list)
-    weeks = defaultdict(lambda: defaultdict(list))
+    directions = defaultdict(lambda: defaultdict(list))
     crowns = defaultdict(list)
     for eid, stage in conn.execute('SELECT evidence_id,stage FROM crown_milestone WHERE player=? AND stage>=2', (player,)):
         crowns[eid].append('fc' if stage == 2 else 'df')
@@ -85,7 +85,7 @@ def practice_memories(conn, player, rules, needed, *, after=None):
         WHERE e.player=? AND e.achieved=1 AND e.grade IN ('A','B')""", (player,))
     from itertools import chain
     from .continuous_history import records
-    for row in chain((dict(row) for row in events), records(conn, player, after=after)):
+    for row in chain((dict(row) for row in events), records(conn, player, after=after, weeks=weeks)):
         spec = json.loads(row['spec'])
         category, chart = spec.get('category'), spec.get('chart')
         behavior = spec.get('behavior_category', category)
@@ -95,7 +95,7 @@ def practice_memories(conn, player, rules, needed, *, after=None):
         if not row.get('continuous') or row['kind'] == 'play':
             groups['practice'].append(moment)
         if row['week'] is not None:
-            weeks[row['week']][behavior].append(moment)
+            directions[row['week']][behavior].append(moment)
         if behavior == 'discovery':
             charts[chart].append(moment)
         elif behavior == 'score_growth':
@@ -113,8 +113,8 @@ def practice_memories(conn, player, rules, needed, *, after=None):
     discoveries = [milestone(rows) for rows in charts.values()]
     for key in ('explore10', 'explore30', 'explore100'):
         groups[key] = discoveries
-    for week in sorted(weeks):
-        kinds = weeks[week]
+    for week in sorted(directions):
+        kinds = directions[week]
         if len(kinds) >= 4:
             groups['week'] = [milestone([milestone(rows) for rows in kinds.values()], 4)]
             break
@@ -223,8 +223,20 @@ def reconcile(conn, player, counts, rules, *, new_evidence=False, window=None):
     for key in PRACTICE_GOALS:
         if (key not in stored or new_evidence or window and window.changed(key)) and _practice_reached(counts, key):
             needed.append(key)
-    after = window.since(needed) if needed and window else None
-    entries = list(practice_memories(conn, player, rules, needed, after=after)) if needed else []
+    ranked = []
+    ranks = [k for k in needed if k == 'week' or k.startswith('explore')]
+    if window and ranks:
+        weeks = window.rank_weeks(ranks)
+        if weeks is not None:
+            subset = list(practice_memories(conn, player, rules, ranks, weeks=weeks))
+            if len(subset) == len(ranks):
+                ranked = subset
+                needed = [k for k in needed if k not in ranks]
+    entries = []
+    if needed:
+        after = window.since(needed) if window else None
+        entries.extend(practice_memories(conn, player, rules, needed, after=after))
+    entries.extend(ranked)
     if 'achievement' not in stored:
         rows = conn.execute("""SELECT i.acquired_at,i.item_id,a.legacy_verified FROM inventory_entitlement i
             JOIN achievement_unlock a ON i.player=a.player AND i.source_reference='achievement/' || a.achievement_id
@@ -378,14 +390,12 @@ def _reward_nodes(conn, player, missing, counts, now, rules, window, stored):
 
 def finished_list(conn, player):
     """When the last song of the current list was first played after joining it, or None while one has no proven play."""
-    rows = conn.execute(f"""SELECT COUNT(e.id),MIN(e.occurred_at) FROM practice_checklist c
-        LEFT JOIN practice_event e ON e.player=c.player AND e.chart=c.chart AND e.kind='play'
-          AND {practice_revision.current()}
-          AND e.observed_at>c.added_at AND COALESCE(e.occurred_at,e.interval_start)>=c.added_at
-        WHERE c.player=? GROUP BY c.chart""", (player,)).fetchall()
-    if not rows or not all(plays for plays, _ in rows):
+    from .checklist_completion import bounds
+    span = bounds(conn, player)
+    if span is None:
         return None
-    return Moment() if any(at is None for _, at in rows) else on_day(max(at for _, at in rows))
+    lower, upper = (datetime.fromtimestamp(t, SHANGHAI).date() for t in span)
+    return on_day(midnight(lower)) if lower == upper else Moment()
 
 
 def withdraw_milestones(conn, player, chart, detail):

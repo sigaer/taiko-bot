@@ -29,7 +29,7 @@ def news(conn, player, observed_at, *, before=None):
         yield (at, at) if at is not None else (start, end)
 
 
-def records(conn, player, *, after=None, through=None, crowns_only=False):
+def records(conn, player, *, after=None, through=None, crowns_only=False, weeks=None):
     if not ready(conn, 'practice_event'):
         return
     plays, specs, references = {}, {}, {}
@@ -43,6 +43,15 @@ def records(conn, player, *, after=None, through=None, crowns_only=False):
     args = ['%"crowns"%', player]
     if crowns_only:
         query += " AND kind IN ('growth-crown','goal')"
+    if weeks is not None:
+        known = [week for week in weeks if week is not None]
+        filters = ['reward_week IS NULL'] if None in weeks else []
+        if known:
+            filters.append('reward_week IN (' + ','.join('?' for _ in known) + ')')
+            args.extend(known)
+        if not filters:
+            return
+        query += ' AND (' + ' OR '.join(filters) + ')'
     if after is not None:
         query += ' AND id>?'
         args.append(after)

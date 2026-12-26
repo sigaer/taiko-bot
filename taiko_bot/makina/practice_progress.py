@@ -49,31 +49,36 @@ def can_follow(row, spec, baseline, grant, now):
 
 def _practice_kinds(conn, player, scopes):
     """At most four answers per start, even for years of practice on one chart."""
-    same = 'IS NOT DISTINCT FROM' if getattr(conn, 'postgres', False) else 'IS'
-    # Usually only three songs. Bound parameters on the diagnostic all-targets read too.
+    postgres = getattr(conn, 'postgres', False)
+    same = 'IS NOT DISTINCT FROM' if postgres else 'IS'
+    # SQLite lacks column histograms in the offline build. A time-only
+    # scan there can revisit every play for a badge the chart never got.
+    index = '' if postgres else ' INDEXED BY practice_event_chart_order'
+    # A play strictly after issue must also be observed strictly later.
+    # The source clock, immutable identity and corrections still decide
+    # every match: delayed observation alone cannot move a play.
+    kinds = ('play', 'growth-pb', 'growth-flag', 'growth-crown')
+    probes = ','.join(f"""(
+        SELECT 1 FROM practice_event e{index} WHERE e.player=? AND e.chart=s.chart AND e.kind='{kind}'
+        AND e.observed_at>s.issued AND {practice_revision.current()}
+        AND COALESCE(e.occurred_at,e.interval_start)>s.issued
+        AND json_extract(detail,'$.current_observation.binding')=s.binding
+        AND json_extract(detail,'$.current_observation.source')=s.source
+        AND json_extract(detail,'$.current_observation.rawChart') {same} s.raw
+        LIMIT 1)""" for kind in kinds)
+    # One query for the whole page. Give each target its own chart and
+    # date constants. Otherwise a very old target on the same sheet can
+    # force a scan of the entire history for a newly issued one.
     keys = list(scopes)
-    for offset in range(0, len(keys), 64):
-        batch = keys[offset:offset + 64]
-        anchors = ','.join(f'({i},?,CAST(? AS BIGINT),?,?,?)' for i in range(len(batch)))
-        # A delayed claim cannot prove a play after delivery. Use the actual
-        # time or the proven lower bound and keep each original binding distinct.
-        # MAX(observed_at) can only reject starts after all known observations.
-        # The scalar LIMIT avoids PostgreSQL hashing the entire player history.
-        kinds = ('play', 'growth-pb', 'growth-flag', 'growth-crown')
-        probes = ','.join(f"""(
-                SELECT 1 FROM practice_event e WHERE e.player=? AND e.chart=s.chart AND e.kind='{kind}'
-                AND {practice_revision.current()}
-                AND COALESCE(e.occurred_at,e.interval_start)>s.issued
-                AND json_extract(detail,'$.current_observation.binding')=s.binding
-                AND json_extract(detail,'$.current_observation.source')=s.source
-                AND json_extract(detail,'$.current_observation.rawChart') {same} s.raw
-                LIMIT 1)""" for kind in kinds)
-        query = f"""WITH starts(i,chart,issued,binding,source,raw) AS (VALUES {anchors})
-            SELECT s.i,{probes} FROM starts s
-            WHERE s.issued<(SELECT MAX(observed_at) FROM practice_event WHERE player=?)"""
-        args = [field for key in batch for field in key]
-        for index, *found in conn.execute(query, (*args, *(player for _ in kinds), player)):
-            for target in scopes[batch[index]]:
+    for offset in range(0, len(keys), 32):
+        batch = keys[offset:offset + 32]
+        query = 'WITH starts AS (SELECT MAX(observed_at) AS latest FROM practice_event WHERE player=?) '
+        query += ' UNION ALL '.join(f"""SELECT {i},{probes}
+            FROM (SELECT ? AS chart,CAST(? AS BIGINT) AS issued,? AS binding,? AS source,? AS raw) s
+            WHERE s.issued<(SELECT latest FROM starts)""" for i in range(len(batch)))
+        args = [field for key in batch for field in ((player,) * len(kinds) + key)]
+        for position, *found in conn.execute(query, (player, *args)):
+            for target in scopes[batch[position]]:
                 target['facts'].update(kind for kind, match in zip(kinds, found) if match)
 
 
