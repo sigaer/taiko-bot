@@ -251,3 +251,124 @@ class FinalParity(unittest.TestCase):
                          [(ANCHOR, 2), (ANCHOR + WEEK, 1)])
         self.assertEqual(c.sql("SELECT week FROM reward WHERE entitlement='continuous/weekly/two_weeks'"),
                          [(ANCHOR + WEEK,)])
+
+
+class GapComparison(unittest.TestCase):
+    """Compare the same authoritative publication chain with and without a temporary interruption."""
+    opened = FinalParity.opened
+
+    def signed(self, source, mode, during, after, *, dual=False):
+        c, w = self.opened(source=source, dual=dual)
+        self.a = w.fx.actor
+        w.fx.offer([practice.action(1)])
+        w.deliver()
+        c.ask()
+        # A good capture after issuance gives Hiroba an eligible interval lower bound.
+        c.sync()
+        c.ask()
+        if dual:
+            w.fx.actor = self.b
+            c.ask()
+            w.fx.actor = self.a
+
+        def play(score, *, elapsed=300, stage=None):
+            kw = {'highscore_datetime': iso(w.now + elapsed - 15)} if source == 'wahlap' else {}
+            if stage is not None:
+                kw['stage_cnt'] = stage
+            c.sync(1, high_score=score, seconds=elapsed, **kw)
+
+        if mode == 'combined':
+            play(960000, stage=10)
+        elif mode in ('single', 'identical'):
+            play(960000)
+        else:
+            play(910000)
+            play(960000, elapsed=WEEK + 300 if mode == 'cross' else 300)
+        if mode == 'identical':
+            prior, seq = w.fx.current, w.fx.publication['sequence']
+            w.publish(w.now - 5)
+            self.assertEqual(w.fx.current, prior)
+            self.assertEqual(w.fx.publication['sequence'], seq + 1)
+        elif mode != 'split':
+            c.sync()  # metadata refreshed but all play counters unchanged
+
+        def visit(order):
+            for actor in order:
+                w.fx.actor = self.a if actor == 'a' else self.b
+                c.ask()
+
+        if during:
+            with interrupted_history(w):
+                visit(during)
+                audit.ProgressAudit.assert_history(c)
+                if source == 'hiroba' or mode == 'cross':
+                    # An undated standing or a cross-week score interval cannot earn a goal bonus.
+                    self.assertEqual(c.scalar("SELECT COUNT(*) FROM reward WHERE kind='GoalReward'"), 0)
+        c.sync()
+        visit(after)
+        counts = audit.ProgressAudit.assert_history(c)
+        self.assertEqual(c.scalar('SELECT COUNT(*) FROM practice_evidence_gap'), 0)
+        rewards = c.sql('SELECT week,SUM(exp),SUM(sand),SUM(bond) FROM reward GROUP BY week ORDER BY week')
+        slots = c.sql('SELECT week,COUNT(slot) FROM weekly_reward_opportunity GROUP BY week ORDER BY week')
+        before = c.sql('SELECT id,week,exp,sand,bond FROM reward ORDER BY id')
+        visit(after)
+        self.assertEqual(c.sql('SELECT id,week,exp,sand,bond FROM reward ORDER BY id'), before)
+        return dict(practice=counts['practice'], scored=counts['score'], gold=counts['gold_pass'],
+                    rewards=rewards, slots=slots)
+
+    def test_repair_keeps_the_actual_number_of_observed_changes(self):
+        for source in ('wahlap', 'hiroba'):
+            for mode in ('combined', 'single', 'identical', 'split', 'tail', 'cross'):
+                with self.subTest(source=source, mode=mode):
+                    direct = self.signed(source, mode, '', 'a')
+                    events = 1 if mode in ('combined', 'single', 'identical') else 2
+                    expected = [(ANCHOR, 15, 15, 0)]
+                    if mode == 'cross':
+                        expected = [(ANCHOR, 11, 11, 0)]
+                        if source == 'wahlap':
+                            expected.append((ANCHOR + WEEK, 14, 14, 0))
+                    self.assertEqual(direct, dict(practice=events, scored=1, gold=1, rewards=expected,
+                                                  slots=[(row[0], 1) for row in expected]))
+                    self.assertEqual(self.signed(source, mode, 'a', 'a'), direct)
+
+    def test_repair_does_not_depend_on_platform_order(self):
+        for during, after in (('ab', 'ab'), ('ab', 'ba'), ('ba', 'ab'), ('ba', 'ba'), ('a', 'ba'), ('b', 'ab')):
+            with self.subTest(during=during, after=after):
+                state = self.signed('wahlap', 'tail', during, after, dual=True)
+                self.assertEqual(state, dict(practice=2, scored=1, gold=1,
+                                             rewards=[(ANCHOR, 15, 15, 0)], slots=[(ANCHOR, 1)]))
+
+    def test_a_restored_history_distinguishes_a_new_chart_from_a_deleted_old_one(self):
+        for deleted in (True, False):
+            for interrupted in (False, True):
+                with self.subTest(deleted=deleted, interrupted=interrupted):
+                    c, w = self.opened(rows=3)
+                    old = w.rows.pop(0)
+                    zero = dict(old, stage_cnt=0, high_score=0, best_score_rank=0, clear_cnt=0, crown='played')
+                    if not deleted:
+                        w.rows.insert(0, dict(zero))
+                    c.sync()
+                    c.sync()
+                    if interrupted:
+                        with interrupted_history(w):
+                            c.ask()
+                    else:
+                        c.ask()
+                    if deleted:
+                        w.rows.insert(0, dict(zero))
+                    w.rows.append(dict(zero, song_no=4))
+                    c.sync(1, 4, high_score=850000, best_score_rank=5, clear_cnt=1, crown='silver')
+                    c.ask()
+                    self.assertEqual(c.sql("SELECT chart,json_extract(spec,'$.category') FROM practice_event "
+                                           "WHERE kind='play'"), [('song:4:course:4', 'discovery')])
+                    counts = audit.ProgressAudit.assert_history(c)
+                    self.assertEqual((counts['practice'], counts['clear'], counts['exploration']), (1, 1, 1))
+                    # Once the old counter floor is restored, a new observed increment is legitimate.
+                    c.sync(1, stage_cnt=8)
+                    c.ask()
+                    self.assertEqual(c.count("kind='play'"), 1)
+                    c.sync(1, high_score=920000)
+                    c.ask()
+                    self.assertEqual(c.count("kind='play'"), 2)
+                    self.assertEqual(c.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 2)
+                    self.assertEqual(audit.ProgressAudit.assert_history(c)['exploration'], 1)
