@@ -9,7 +9,7 @@ from .controls import PRACTICE_PAGE_SIZE, controls_for
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
-NAV = (('查看持续练习', 'makina 任务'), ('返回主页', 'makina'))
+NAV = (('自主练习', 'makina 自主练习'), ('查看持续练习', 'makina 任务'), ('返回主页', 'makina'))
 
 
 def _labels(text):
@@ -96,6 +96,8 @@ def _chart_cards(screen):
     controls = _pages(command, screen, screen.practice_total, PRACTICE_PAGE_SIZE)
     controls += [(name, 'makina '+cmd) for name, cmd in (('当前推荐','任务'),
                  ('本周练习记录','本周练习记录'), ('历史练习','历史练习')) if cmd != command]
+    if not screen.practice_total:
+        controls.insert(0, ('自主练习', 'makina 自主练习'))
     controls.append(('返回主页','makina'))
     return Card('持续练习 · '+title, f'第 {screen.page_index} 页 · 共 {screen.practice_total} 张谱面', tuple(panels)), controls
 

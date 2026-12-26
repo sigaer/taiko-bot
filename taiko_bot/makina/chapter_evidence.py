@@ -286,18 +286,56 @@ def first_sheet(conn, player):
     return dict(at=start, goals=len(goals), reached=sum(row['status'] == 'completed' for row in goals))
 
 
-def standings(conn, grant):
-    """Charts whose first and latest verified observation can be put side by side, largest change first."""
-    found = []
-    for row in conn.execute('SELECT chart,started_at,baseline,observation FROM practice_observation '
-                            'WHERE player=? AND baseline<>observation', (grant.player_id,)):
+def _starts(conn, grant):
+    """Earliest usable observation on this binding, including self-chosen charts."""
+    player = grant.player_id
+    starts = {}
+
+    def add(chart, started, then):
+        if (chart not in grant.eligible or chart in grant.ambiguous_charts
+                or then.get('binding') != grant.binding_observation or then.get('source') != grant.source
+                or not evidence._complete_counters(then) or then['record']['stage_cnt'] < 1):
+            return
+        if chart not in starts or then['sequence'] < starts[chart][1]['sequence']:
+            starts[chart] = (started, then)
+
+    for chart, started, raw in conn.execute(
+            'SELECT chart,started_at,baseline FROM practice_observation WHERE player=?', (player,)):
         try:
-            then, now = json.loads(row['baseline']), json.loads(row['observation'])
-            change = _change(then, now)
+            add(chart, started, json.loads(raw))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    pointers = [item['first'] for raw, in conn.execute(
+        "SELECT value FROM makina_progress WHERE player=? AND kind='chart'", (player,))
+                if 'first' in (item := json.loads(raw))]
+    for at in range(0, len(pointers), 250):
+        ids = pointers[at:at+250]
+        for row in conn.execute(_FACTS + "e.kind='play' AND e.id IN (" + ','.join('?' for _ in ids) + ')',
+                                (player, *ids)):
+            fact = verify(row, grant=grant)
+            if not fact:
+                continue
+            then = fact.previous
+            if not (then['record'].get('stage_cnt') and then['record'].get('high_score')):
+                # A debut establishes a real first score. Never compare to a fabricated zero.
+                then = fact.current
+            synced = int(evidence.source_time(then['syncedAt']).timestamp())
+            add(fact.chart, synced, then)
+    return starts
+
+
+def standings(conn, grant, starts=None):
+    """One pair per chart. Read current scores once, even for a full page of personal practice."""
+    starts = _starts(conn, grant) if starts is None else starts
+    live = evidence.capture_many(grant, starts) if starts else {}
+    found = []
+    for chart, (started, then) in starts.items():
+        try:
+            change = _change(then, live[chart])
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
         if change:
-            found.append((change, row['chart'], row['started_at'], then))
+            found.append((change, chart, started, then))
     found.sort(key=lambda row: (-row[0]['stage'], -row[0]['gain'], row[1]))
     return found
 
@@ -321,7 +359,8 @@ def _change(then, now):
 
 def compare(conn, grant, page, size):
     """One page of then and now. The right side is reread from the scores of this very request."""
-    found = standings(conn, grant)
+    starts = _starts(conn, grant)
+    found = standings(conn, grant, starts)
     shown = found[(page - 1) * size:page * size]
     live = evidence.capture_many(grant, [chart for _, chart, _, _ in shown]) if shown else {}
     rows = []
@@ -333,5 +372,4 @@ def compare(conn, grant, page, size):
         if change and chart in grant.eligible and chart not in grant.ambiguous_charts:
             rows.append(dict(change, chart=chart, started=started,
                              synced=int(evidence.source_time(live[chart]['syncedAt']).timestamp())))
-    tracked = conn.execute('SELECT COUNT(*) FROM practice_observation WHERE player=?', (grant.player_id,)).fetchone()[0]
-    return dict(rows=rows, total=len(found), tracked=tracked)
+    return dict(rows=rows, total=len(found), tracked=len(starts))

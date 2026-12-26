@@ -4,7 +4,7 @@ from .canvas import BODY, INK, INNER, MARGIN, RULE, TEAL
 from .models import Card, Panel, RenderedReply
 
 GROUPS = (
-    ('下一次练什么', (('清单', '排好下次想练的歌'), ('适用目标', '挑一张正合适的谱面'),
+    ('下一次练什么', (('自主练习', '从自己练过的歌里挑一首'), ('清单', '排好下次想练的歌'), ('适用目标', '挑一张正合适的谱面'),
                  ('任务', '看所有还在继续的目标'), ('偏好', '调整练习方向和强度'))),
     ('练完看变化', (('结算', '看这次的突破和收获'), ('周计划', '看本周成长和加成'),
                 ('奖励', '看每一笔入账'), ('成长对照', '和最初的自己比一比'))),
@@ -16,8 +16,8 @@ GROUPS = (
                 ('成长礼物', '看等级和羁绊的礼物'), ('成就', '看达成过的事'))),
 )
 # Home already links the everyday pages. These are the ones it has no room for.
-BUTTONS = (('适用目标', 'makina 适用目标'), ('成长对照', 'makina 成长对照'), ('季度篇章', 'makina 季度'),
-           ('周年', 'makina 周年'), ('月报', 'makina 月报'), ('故事', 'makina 故事'), ('衣橱', 'makina 衣橱'), ('成就', 'makina 成就'), ('太鼓履历', 'makina 履历'), ('返回主页', 'makina'))
+BUTTONS = (('自主练习', 'makina 自主练习'), ('适用目标', 'makina 适用目标'), ('成长对照', 'makina 成长对照'), ('季度篇章', 'makina 季度'),
+           ('周年', 'makina 周年'), ('月报', 'makina 月报'), ('故事', 'makina 故事'), ('衣橱', 'makina 衣橱'), ('成就', 'makina 成就'), ('返回主页', 'makina'))
 LEAD = '每行开头的词，前面加上「makina」发给我就能打开。'
 
 

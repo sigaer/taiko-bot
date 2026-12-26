@@ -22,6 +22,38 @@ def rows(conn, player):
     return result
 
 
+def settling(conn, player, *, independent):
+    """Only live goals need validity checks. The first post-rollback
+    settlement also sees passes reached while this projection was offline.
+    """
+    from . import goal_rewards, progress_index
+
+    state = progress_index._cursor(conn, player)
+    after = state and state.get('last_event')
+    # Until an independent attendance anchor is available, completed goals
+    # are still the only watchers for a chart, including those already gold.
+    retire = independent and after is not None and not conn.execute(
+        'SELECT 1 FROM practice_evidence_gap WHERE player=? LIMIT 1', (player,)).fetchone()
+    query = """SELECT t.* FROM practice_target t WHERE t.player=?
+        AND t.status IN ('offered','accepted','completed') AND t.baseline IS NOT NULL"""
+    if retire:
+        query += """ AND (t.status<>'completed' OR NOT EXISTS (
+            SELECT 1 FROM makina_progress p WHERE p.player=t.player AND p.kind='gold'
+            AND p.name=CAST(t.id AS TEXT)))"""
+    rows = conn.execute(query + ' ORDER BY t.id', (player,))
+    gold = {fact['target'] for fact in goal_rewards.facts(conn, player, after=after) if fact['gold']}
+    if after is not None and not retire:
+        gold.update(int(name) for name, in conn.execute(
+            "SELECT name FROM makina_progress WHERE player=? AND kind='gold'", (player,)))
+    targets = []
+    for row in rows:
+        spec = json.loads(row['spec'])
+        if retire and row['status'] == 'completed' and not goal_rewards.counts(spec):
+            continue
+        targets.append(dict(row, spec=spec, gold=row['id'] in gold))
+    return targets
+
+
 def _chart(conn, player, chart, start, baseline, observation, *, reset=False):
     previous = conn.execute('SELECT observation FROM practice_observation WHERE player=? AND chart=?',
                             (player, chart)).fetchone()

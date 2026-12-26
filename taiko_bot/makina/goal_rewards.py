@@ -27,6 +27,8 @@ def table(week):
 
 def counts(spec):
     """Goals with a level reward. A replay or a basic exploration is attendance only."""
+    if spec.get('origin') == 'self':
+        return False
     behavior = spec.get('behavior_category', spec['category'])
     return behavior in ('score_growth', 'specialist', 'crown', 'discovery') and (
         spec.get('action') or {}).get('kind') != 'explore_chart'
@@ -77,7 +79,7 @@ def gold(spec, previous, current):
     return badge is not None and badge >= goal_levels.CROWN_BADGES['clear']
 
 
-def facts(conn, player, week=None, *, targets=None, check_display=False):
+def facts(conn, player, week=None, *, targets=None, check_display=False, after=None, through=None):
     """(event, chart, target, week, level, gold) for every reached goal, oldest first.
 
     A later play that lifts a reached goal to gold is its own fact, kind 'gold'.
@@ -88,6 +90,12 @@ def facts(conn, player, week=None, *, targets=None, check_display=False):
     query = "SELECT id,kind,chart,target_id,reward_week,spec,detail,publication FROM practice_event WHERE player=? " \
             "AND kind IN ('goal','gold')"
     args = [player]
+    if after is not None:
+        query += ' AND id>?'
+        args.append(after)
+    if through is not None:
+        query += ' AND id<=?'
+        args.append(through)
     if week is not None:
         query += ' AND reward_week=?'
         args.append(week)
@@ -119,10 +127,6 @@ def facts(conn, player, week=None, *, targets=None, check_display=False):
                    week=row['reward_week'], level=level(spec), gold=golden)
 
 
-def golden_targets(conn, player):
-    return {fact['target'] for fact in facts(conn, player) if fact['gold']}
-
-
 def display_facts(conn, player, week=None, *, targets=None):
     """A partial set cannot prove that precisely one level or gold is missing.
 
@@ -150,7 +154,11 @@ def _best(rows, levels):
 
 
 def _played(conn, player, week):
-    return conn.execute("SELECT 1 FROM practice_event WHERE player=? AND reward_week=? AND kind='play' LIMIT 1",
+    # Without ANALYZE SQLite otherwise chooses the new kind index for
+    # an empty week and walks *every* play in a long-lived account.
+    index = '' if getattr(conn, 'postgres', False) else ' INDEXED BY practice_event_week'
+    return conn.execute("SELECT 1 FROM practice_event" + index +
+                        " WHERE player=? AND reward_week=? AND kind='play' LIMIT 1",
                         (player, week)).fetchone() is not None
 
 

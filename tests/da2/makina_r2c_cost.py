@@ -11,9 +11,13 @@ import os
 from statistics import median
 from time import perf_counter
 
+import pytest
+
 from makina_r2_benchmark import _Pool, _count_calls
 from test_growth_postgres import db, world  # noqa: F401
 from test_makina_r2_cost import _pad
+
+pytestmark = pytest.mark.usefixtures("score_contracts")
 
 
 def test_cost(world, db, monkeypatch):  # noqa: F811
@@ -110,8 +114,14 @@ def test_cost(world, db, monkeypatch):  # noqa: F811
                 with conn, conn.cursor() as cur:
                     cur.execute("DELETE FROM growth.practice_observation WHERE run_id=%s AND chart LIKE 'old/%%'", (run,))
                 await measure('warm-large', loops)
+                await measure('rebuild-large', song=2)
+                from taiko_bot.makina import progress_index
+                with w.engine.ledger.snapshot() as tx:
+                    assert progress_index.audit(tx, w.fx.player, w.engine.rules)
                 await measure('new-large', loops, song=2)
                 await measure('self-large', loops, song=3)
+                with w.engine.ledger.snapshot() as tx:
+                    assert progress_index.audit(tx, w.fx.player, w.engine.rules)
         calls = Counter()
         with _count_calls(monkeypatch, calls):
             await send()

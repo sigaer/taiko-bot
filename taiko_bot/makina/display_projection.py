@@ -169,9 +169,13 @@ def _reward(row, catalog):
         prefix = '补上的阶段奖励' if row['kind'] == 'CompensationTier' else '阶段奖励'
         label = prefix + ' · ' + copy.stage_name(row['tier'])
     elif row['kind'] == 'PracticeReward':
-        label = '游玩奖励'
+        origin = row.get('practice_spec') or {}
+        if isinstance(origin, str):
+            origin = json.loads(origin)
+        label = '自主练习 · 基础成长' if origin.get('origin') == 'self' else '游玩奖励'
         for _, spec in row.get('goals', ()):
-            label += '\n已达成目标 · ' + _goal(spec)[0]
+            if counts(spec):
+                label += '\n已达成目标 · ' + _goal(spec)[0]
     elif row['kind'] == 'GoalReward':
         label = f"{copy.LEVELS[row['level']]}目标 · " + (copy.GOLD if row['grade'] == 'gold' else '达成')
         spec = row.get('practice_spec')
@@ -213,7 +217,16 @@ def _history(row, catalog):
         elif kind == 'gold':
             label = copy.GOLD + ' · ' + _goal(row['practice_spec'])[0]
         elif kind == 'play':
-            label = '游玩记录'
+            if row['practice_spec'].get('origin') == 'self':
+                label = '自主练习'
+                if row['id'] == row['credited_event'] and row['slot'] is None:
+                    label += ' · 名额已满，仍记下这次练习'
+                elif row['id'] == row['credited_event']:
+                    label += f" · 基础成长 +{row['growth']}"
+                elif row['slot'] is not None:
+                    label += ' · 本周这张谱面已计入'
+            else:
+                label = '游玩记录'
         else:
             label = {'growth-pb': '个人最佳成绩提升', 'growth-flag': '成绩徽章提升',
                      'growth-crown': '皇冠提升'}.get(kind, '已记录成长')

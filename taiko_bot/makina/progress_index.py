@@ -1,0 +1,313 @@
+"""Rebuildable distinct sets and cursors for immutable growth facts.
+
+No score or reward rows live here. The calling writer owns both newly
+appended facts and this projection. Loss of the account cursor causes one
+bounded-memory replay, including older rows written by a rolled-back binary.
+"""
+from collections import Counter
+import json
+
+from . import achievements, bond_catalog, continuous_history, goal_rewards
+from .ledger import encode
+from .views import level_progress
+
+BATCH = 2048
+FAMILY = {'discovery': 'exploration', 'score_growth': 'score', 'replay': 'replay'}
+CROWN = ('clear', 'fc', 'df')
+UPSERT = ('INSERT INTO makina_progress(player,kind,name,value) VALUES(?,?,?,?) '
+          'ON CONFLICT(player,kind,name) DO UPDATE SET value=excluded.value')
+
+
+def _cursor(conn, player):
+    row = conn.execute("SELECT value FROM makina_progress WHERE player=? AND kind='account' AND name='progress'",
+                       (player,)).fetchone()
+    try:
+        state = json.loads(row[0]) if row else None
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(state, dict) or _fresh().keys() - state.keys():
+        return None
+    if not all(k in state for k in ('first_event', 'first_reward', 'legacy')):
+        return None
+    if not isinstance(state['counts'], dict) or not isinstance(state['level_inputs'], dict):
+        return None
+    return state
+
+
+def _mark(conn, player):
+    # Imported snapshots can contain older explicit ids. Detect a backfill
+    # below the cursor with an index seek, without counting the whole table.
+    return dict(conn.execute("""SELECT
+        (SELECT MIN(id) FROM practice_event WHERE player=?) AS first_event,
+        (SELECT MAX(id) FROM practice_event WHERE player=?) AS last_event,
+        (SELECT MIN(id) FROM reward WHERE player=?) AS first_reward,
+        (SELECT MAX(id) FROM reward WHERE player=?) AS last_reward,
+        (SELECT MAX(id) FROM evidence_event WHERE player=?) AS legacy""", (player,) * 5).fetchone())
+
+
+def _matches(before, after):
+    if before is None or before['legacy'] != after['legacy']:
+        return False
+    for name in ('event', 'reward'):
+        if before['first_' + name] is not None and (
+                before['first_' + name] != after['first_' + name] or
+                before['last_' + name] > after['last_' + name]):
+            return False
+    return True
+
+
+def _fresh():
+    return dict(practice_through=0, evidence_through=0, counts={}, last_event=None, last_reward=None,
+                # Just the two cumulative inputs to the level achievements.
+                # They are never consulted for a player balance or a purchase.
+                level_inputs=dict(exp=0, bond=0))
+
+
+class _Buckets:
+    """Only touched player/chart and player/week sets are loaded and written."""
+    def __init__(self, conn, player, empty):
+        self.conn, self.player, self.empty = conn, player, empty
+        self.known, self.original = {}, {}
+
+    def load(self, kind, names):
+        remaining = sorted({str(k) for k in names if (kind, str(k)) not in self.known})
+        for name in remaining:
+            self.known[kind, name] = {}
+        if self.empty:
+            return
+        for start in range(0, len(remaining), 350):
+            batch = remaining[start:start+350]
+            for key, raw in self.conn.execute(
+                    'SELECT name,value FROM makina_progress WHERE player=? AND kind=? AND name IN ('
+                    + ','.join('?' for _ in batch) + ')', (self.player, kind, *batch)):
+                self.known[kind, key] = json.loads(raw)
+                self.original[kind, key] = raw
+
+    def __call__(self, kind, name):
+        return self.known.setdefault((kind, str(name)), {})
+
+    def save(self):
+        rows = []
+        for (kind, name), value in self.known.items():
+            if value and (raw := encode(value)) != self.original.get((kind, name)):
+                rows.append((self.player, kind, name, raw))
+        self.conn.executemany(UPSERT, rows)
+
+
+def _add(bucket, key, value):
+    items = bucket.setdefault(key, [])
+    if value in items:
+        return False
+    items.append(value)
+    return True
+
+
+def _chart_and_week(groups, counts, chart, behavior, week, stages):
+    item = groups('chart', chart)
+    family = FAMILY.get(behavior)
+    if family and _add(item, 'kinds', behavior):
+        counts[family] += 1
+    for stage in stages:
+        if stage in (1, 2, 3) and _add(item, 'crowns', stage):
+            counts[CROWN[stage-1]] += 1
+    if week is not None:
+        known = groups('week', week)
+        if _add(known, 'behaviors', behavior) and len(known['behaviors']) == 4:
+            counts['variety_week'] += 1
+    return item
+
+
+def _seed_legacy(groups, counts, state, rules):
+    specialist = set()
+    for _, week, raw, proof, event in achievements.legacy_events(groups.conn, groups.player):
+        spec = json.loads(raw)
+        chart, category = spec.get('chart'), spec.get('category')
+        behavior = spec.get('behavior_category', category)
+        if (not chart or behavior == 'commission' or behavior not in rules['categories']
+                or category not in (behavior, 'commission')):
+            continue
+        state['evidence_through'] = max(state['evidence_through'], event)
+        counts['practice'] += 1
+        counts['commission'] += category == 'commission'
+        if behavior == 'specialist':
+            specialist.add(proof)
+        _chart_and_week(groups, counts, chart, behavior, week, ())
+    counts['specialist'] = len(specialist)
+    for chart, stage in groups.conn.execute("""SELECT c.chart,c.stage FROM crown_milestone c
+        JOIN evidence_event e ON e.id=c.evidence_id AND e.player=c.player
+        WHERE c.player=? AND e.achieved=1 AND e.grade IN ('A','B')""", (groups.player,)):
+        _chart_and_week(groups, counts, chart, 'crown', None, (stage,))
+
+
+def _slices(conn, player, start, end):
+    while end is not None and (start is None or start < end):
+        if start is not None and end - start <= BATCH:
+            yield start, end
+            break
+        args = [player]
+        query = 'SELECT id FROM practice_event WHERE player=?'
+        if start is not None:
+            query += ' AND id>?'
+            args.append(start)
+        row = conn.execute(query + ' ORDER BY id LIMIT 1 OFFSET ?', (*args, BATCH - 1)).fetchone()
+        last = row[0] if row else end
+        yield start, last
+        start = last
+
+
+def _prior_groups(conn, player, groups, through):
+    """A recovered goal can join a play indexed during an earlier transaction."""
+    seen, specialists, played = set(), set(), {}
+    keys = sorted(groups)
+    if through is not None:
+        for start in range(0, len(keys), 200):
+            batch = keys[start:start+200]
+            query = ('WITH sought(chart,publication) AS (VALUES ' + ','.join('(?,?)' for _ in batch) + ') '
+                     'SELECT e.chart,e.publication,e.kind,e.spec FROM sought s JOIN practice_event e ON '
+                     'e.chart=s.chart AND e.publication=s.publication WHERE e.player=? AND e.id<=? '
+                     "AND e.kind<>'gold'")
+            args = [part for pair in batch for part in pair]
+            for chart, pub, kind, raw in conn.execute(query, (*args, player, through)):
+                spec = json.loads(raw)
+                behavior = spec.get('behavior_category', spec['category'])
+                key = chart, pub
+                seen.add(key)
+                if kind == 'play':
+                    played[key] = behavior
+                if behavior == 'specialist':
+                    specialists.add(key)
+    return seen, specialists, played
+
+
+def _events(groups, counts, state, start, end):
+    records = list(continuous_history.records(groups.conn, groups.player, after=start, through=end))
+    goals = list(goal_rewards.facts(groups.conn, groups.player, after=start, through=end))
+    groups.load('chart', {r['chart'] for r in records + goals})
+    groups.load('week', {r['week'] for r in records + goals if r['week'] is not None})
+    groups.load('gold', {f['target'] for f in goals if f['gold']})
+    keys = {(r['chart'], r['publication']) for r in records}
+    seen, specialist, played = _prior_groups(groups.conn, groups.player, keys, start)
+    for row in records:
+        chart, behavior, event = row['chart'], row['behavior'], row['event_id']
+        key = chart, row['publication']
+        if row['kind'] != 'play' and behavior in ('discovery', 'replay') and played.get(key) == behavior:
+            continue
+        state['practice_through'] = max(state['practice_through'], event)
+        if key not in seen:
+            counts['practice'] += 1
+            seen.add(key)
+        if behavior == 'specialist' and key not in specialist:
+            counts['specialist'] += 1
+            specialist.add(key)
+        item = _chart_and_week(groups, counts, chart, behavior, row['week'],
+                               row['crown_stages'] if behavior == 'crown' else ())
+        if row['commission_key'] and _add(item, 'commissions', row['commission_key']):
+            counts['commission'] += 1
+        if row['kind'] == 'play':
+            item.setdefault('first', event)
+    for fact in goals:
+        if fact['gold']:
+            reached = groups('gold', fact['target'])
+            if not reached:
+                counts['gold_pass'] += 1
+                reached['event'] = fact['event']
+        if fact['level'] == 'stretch' and _add(groups('chart', fact['chart']), 'stretch', fact['target']):
+            counts['stretch_pass'] += 1
+        if fact['week'] is not None:
+            week = groups('week', fact['week'])
+            if _add(week, 'levels', fact['level']) and len(week['levels']) == 3:
+                counts['three_level_week'] += 1
+
+
+def _rewards(groups, counts, state, through):
+    after = state['last_reward']
+    if after == through:
+        return
+    query = 'SELECT SUM(exp),SUM(bond),week,MAX(tier) FROM reward WHERE player=? AND id<=?'
+    args = [groups.player, through]
+    if after is not None:
+        query += ' AND id>?'
+        args.append(after)
+    rows = groups.conn.execute(query + ' GROUP BY week', args).fetchall()
+    groups.load('week', {week for _, _, week, tier in rows if tier in (4, 5)})
+    for exp, bond, week, tier in rows:
+        state['level_inputs']['exp'] += exp
+        state['level_inputs']['bond'] += bond
+        if tier in (4, 5) and not groups('week', week).get('high'):
+            groups('week', week)['high'] = True
+            counts['high_growth_week'] += 1
+
+
+def _result(state, rules):
+    counts = Counter(state['counts'])
+    levels = level_progress(state['level_inputs'], rules)
+    counts.update(makina_level=levels['level'], bond_level=levels['bond_level'])
+    counts['companion'] = int(levels['level'] >= 10) + int(levels['bond_level'] >= 5)
+    for name in (*FAMILY.values(), *CROWN, 'variety_week', 'high_growth_week', 'gold_pass',
+                 'stretch_pass', 'three_level_week', 'specialist', 'practice', 'commission'):
+        counts.setdefault(name, 0)
+    proof = dict(evidence_through=state['evidence_through'], reward_through=state['last_reward'] or 0)
+    if state['practice_through']:
+        proof['practice_through'] = state['practice_through']
+    return counts, encode(proof)
+
+
+def _advance(conn, player, rules, mark, state=None):
+    fresh = state is None
+    groups = _Buckets(conn, player, fresh)
+    state = _fresh() if fresh else state
+    counts = Counter(state['counts'])
+    if fresh:
+        _seed_legacy(groups, counts, state, rules)
+    for start, end in _slices(conn, player, state['last_event'], mark['last_event']):
+        _events(groups, counts, state, start, end)
+    _rewards(groups, counts, state, mark['last_reward'])
+    state.update(mark, counts=counts)
+    return state, groups
+
+
+def update(conn, player, rules, *, rebuild=False):
+    mark = _mark(conn, player)
+    state = None if rebuild else _cursor(conn, player)
+    if not _matches(state, mark):
+        conn.execute('DELETE FROM makina_progress WHERE player=?', (player,))
+        state = None
+    if state is None or any(state[k] != v for k, v in mark.items()):
+        state, groups = _advance(conn, player, rules, mark, state)
+        groups.save()
+        conn.execute(UPSERT, (player, 'account', 'progress', encode(state)))
+    return _result(state, bond_catalog.effective(conn, player, rules))
+
+
+def _canonical(value):
+    # Order inside a distinct set is immaterial. In particular older mission
+    # rows have no defined order across query plans.
+    return {k: sorted(v) if isinstance(v, list) else v for k, v in value.items()}
+
+
+def audit(conn, player, rules, *, deep=False):
+    """Read-only parity check. Deep mode also rebuilds every distinct set in memory."""
+    state = _cursor(conn, player)
+    mark = _mark(conn, player)
+    if not state or any(state[k] != value for k, value in mark.items()):
+        return False
+    expected = achievements.progress(conn, player, rules)
+    try:
+        if _result(state, bond_catalog.effective(conn, player, rules)) != expected:
+            return False
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return False
+    if not deep:
+        return True
+    rebuilt, groups = _advance(conn, player, rules, mark)
+    if rebuilt != state:
+        return False
+    for kind, name, raw in conn.execute(
+            "SELECT kind,name,value FROM makina_progress WHERE player=? AND kind<>'account'", (player,)):
+        saved = groups.known.pop((kind, name), None)
+        try:
+            if not saved or _canonical(saved) != _canonical(json.loads(raw)):
+                return False
+        except (ValueError, TypeError, AttributeError):
+            return False
+    return not any(groups.known.values())

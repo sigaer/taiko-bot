@@ -6,37 +6,34 @@ from taiko_bot.portfolio.acceptance import digest
 
 
 def news(conn, player, observed_at):
-    """(earliest, latest) clock of every fact first seen in one settlement.
-
-    A sync writes the last known play of a chart again for each open goal. Those repeats are old news and
-    must not look like late evidence.
-    """
-    rows = conn.execute('SELECT id,chart,kind,target_id,occurred_at,interval_start,interval_end FROM practice_event '
-                        'WHERE player=? AND observed_at=?', (player, observed_at)).fetchall()
-    known, charts = set(), sorted({row['chart'] for row in rows if row['occurred_at'] is not None})
-    for at in range(0, len(charts), 400):
-        part = charts[at:at + 400]
-        known.update(map(tuple, conn.execute(
-            'SELECT DISTINCT chart,kind,target_id,occurred_at FROM practice_event WHERE player=? AND chart IN ('
-            + ','.join('?' * len(part)) + ') AND observed_at<? AND occurred_at IS NOT NULL',
-            (player, *part, observed_at)).fetchall()))
-    for row in rows:
-        at = row['occurred_at']
-        if at is None:
-            yield row['interval_start'], row['interval_end']
-        elif (row['chart'], row['kind'], row['target_id'], at) not in known:
-            yield at, at
+    """Clocks first seen here. Probe the matching endpoint, never a chart's whole history."""
+    rows = conn.execute("""SELECT e.occurred_at,e.interval_start,e.interval_end FROM practice_event e
+        WHERE e.player=? AND e.observed_at=? AND (e.occurred_at IS NULL OR NOT EXISTS(
+            SELECT 1 FROM practice_event p WHERE p.player=e.player AND p.chart=e.chart
+            AND p.occurred_at=e.occurred_at AND p.kind=e.kind AND p.observed_at<e.observed_at
+            AND (p.target_id=e.target_id OR (p.target_id IS NULL AND e.target_id IS NULL))))""",
+                        (player, observed_at))
+    for at, start, end in rows:
+        yield (at, at) if at is not None else (start, end)
 
 
-def records(conn, player):
+def records(conn, player, *, after=None, through=None):
     if not ready(conn, 'practice_event'):
         return
     plays, specs, references = {}, {}, {}
-    # Gold is a grade of a goal already recorded, not another practice. A settlement replays every
-    # fact, and only a new crown has something to read from the large evidence document.
-    for row in conn.execute("SELECT id,kind,chart,publication,spec,grade,occurred_at,interval_start,interval_end,reward_week,"
-                            "CASE WHEN detail LIKE ? THEN detail END AS detail "
-                            "FROM practice_event WHERE player=? AND kind<>'gold' ORDER BY id", ('%"crowns"%', player)):
+    # A gold is the grade of a previously recorded pass. Only a crown
+    # transition needs its evidence body for a permanent counter.
+    query = """SELECT id,kind,chart,publication,spec,grade,occurred_at,interval_start,interval_end,reward_week,
+        CASE WHEN kind IN ('growth-crown','goal') AND detail LIKE ? THEN detail END AS detail
+        FROM practice_event WHERE player=? AND kind<>'gold'"""
+    args = ['%"crowns"%', player]
+    if after is not None:
+        query += ' AND id>?'
+        args.append(after)
+    if through is not None:
+        query += ' AND id<=?'
+        args.append(through)
+    for row in conn.execute(query + ' ORDER BY id', args):
         # Goals keep one wording for months: read each once per replay.
         spec = specs.get(row['spec'])
         if spec is None:
@@ -56,6 +53,7 @@ def records(conn, player):
             commission_key = digest([row['chart'], behavior, (spec.get('predicate') or {}).get('lifecycle'),
                                      action.get('kind'), action.get('trainingStage')])
         yield dict(id='continuous/'+str(row['id']), event_id=row['id'], week=row['reward_week'],
+                   publication=row['publication'], kind=row['kind'],
                    spec=row['spec'], behavior=behavior, chart=row['chart'], grade=row['grade'], occurred_at=row['occurred_at'],
                    interval_start=row['interval_start'], interval_end=row['interval_end'],
                    baseline=None, observation=None, continuous=True,

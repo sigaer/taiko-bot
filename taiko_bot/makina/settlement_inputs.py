@@ -30,6 +30,14 @@ def read_histories(grant, anchors):
     return results
 
 
+def observations_for(conn, player, charts):
+    names = list(charts)
+    for offset in range(0, len(names), 300):
+        part = names[offset:offset+300]
+        yield from conn.execute('SELECT chart,started_at,observation FROM practice_observation WHERE player=? '
+                                'AND chart IN (' + ','.join('?' for _ in part) + ')', (player, *part))
+
+
 def select_inputs(conn, grant):
     """Cache only observations, scoped to this native grant and these anchors.
 
@@ -46,8 +54,14 @@ def select_inputs(conn, grant):
         else:
             adjacent.add(chart)
 
-    for chart, raw in conn.execute('SELECT chart,observation FROM practice_observation WHERE player=?',
-                                   (grant.player_id,)):
+    # The writer checks all live targets again. Do not prepare expensive
+    # histories for inactive charts, or depend on retired observation rows.
+    charts = {chart for chart, in conn.execute(
+        "SELECT json_extract(t.spec,'$.chart') FROM practice_target t WHERE t.player=? "
+        "AND t.status IN ('offered','accepted','completed') AND t.baseline IS NOT NULL AND NOT EXISTS "
+        "(SELECT 1 FROM makina_progress p WHERE p.player=t.player AND p.kind='gold' "
+        "AND p.name=CAST(t.id AS TEXT))", (grant.player_id,))}
+    for chart, _, raw in observations_for(conn, grant.player_id, charts):
         select(chart, json.loads(raw), False)
     for (raw,) in conn.execute('SELECT t.baseline FROM practice_pending_goal q JOIN practice_target t ON t.id=q.target '
                                'WHERE q.player=?', (grant.player_id,)):

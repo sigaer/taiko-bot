@@ -11,9 +11,11 @@ from .ledger import encode, observe_player, publication
 from .sheet_delivery import pending_deliveries, recover
 from .weekly_budget import ensure_week
 
+VERSION = 'durable-goals/6'
+
 
 def version(grant):
-    return encode([publication(grant), grant.binding_observation, 'durable-goals/5'])
+    return encode([publication(grant), grant.binding_observation, VERSION])
 
 
 def cursor(conn, player):
@@ -66,7 +68,18 @@ def receive(conn, grant, now):
     # independent goal replay queue survives a crash before the next settlement.
     adopt(conn, grant, now)
     added = recover(conn, grant, now)
-    if hasattr(grant, 'retain_practice'):
+    current = cursor(conn, grant.player_id)
+    # Enrolling the same physical chart writes LEAST(old, live) every
+    # time. A new goal, restored outbox, catalog or version may add keys.
+    refresh = added or current is None or current['retry_scope']
+    if not refresh:
+        try:
+            version_key = json.loads(current['version'])
+            refresh = (version_key[0]['catalog'] != grant.catalog_revision or
+                       version_key[-1] != VERSION)
+        except (KeyError, TypeError, IndexError, ValueError):
+            refresh = True
+    if refresh and hasattr(grant, 'retain_practice'):
         charts = {row[0] for row in conn.execute(
             "SELECT json_extract(spec,'$.chart') FROM practice_target WHERE player=? "
             "AND status IN ('offered','accepted','completed')", (grant.player_id,))}
@@ -122,7 +135,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
     settled = settle(conn, grant, now, rules, policy, recovered=pending,
                      award_since=current['evaluated_at'] if current else None, prepared=prepared, changes=changes)
     with phase("makina.achievements"):
-        counts, unlocked, added = achievements.reconcile(conn, player, week, now, rules, legacy=new)
+        counts, unlocked, added = achievements.reconcile(conn, player, week, now, rules, legacy=new, incremental=True)
     new_memories = memories.reconcile(conn, player, counts, rules, new_evidence=bool(settled['confirmed']))
     grace = conn.execute('SELECT MIN(grace_end) FROM cycle WHERE player=? AND grace_end>?', (player, now)).fetchone()[0]
     remaining = conn.execute('SELECT 1 FROM practice_pending_goal WHERE player=? UNION ALL '

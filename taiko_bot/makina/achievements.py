@@ -8,20 +8,24 @@ from .ledger import activity, balances, encode
 from .views import level_progress
 
 
-def progress(conn, player, rules):
-    counts = Counter()
-    charts = defaultdict(set)
-    weeks = defaultdict(set)
-    specialist_proofs = set()
-    events = conn.execute("""
+def legacy_events(conn, player):
+    return conn.execute("""
         SELECT id,week,spec,reference,event_id FROM (
           SELECT m.id,m.week,m.spec,e.reference,e.id AS event_id,
                  ROW_NUMBER() OVER (PARTITION BY m.id ORDER BY e.id) AS position
           FROM evidence_event e JOIN mission m
           ON (m.player,m.week,m.id)=(e.player,e.week,e.mission_id)
         WHERE e.player=? AND e.achieved=1 AND e.grade IN ('A','B') ) AS ranked WHERE position=1""", (player,))
+
+
+def progress(conn, player, rules):
+    """Full replay for audits and pre-continuous ledgers."""
+    counts = Counter()
+    charts = defaultdict(set)
+    weeks = defaultdict(set)
+    specialist_proofs = set()
     last_event = 0
-    for _, week, raw, proof, event in events:
+    for _, week, raw, proof, event in legacy_events(conn, player):
         spec = json.loads(raw)
         category = spec.get('category')
         behavior = spec.get('behavior_category', category)
@@ -88,8 +92,12 @@ def progress(conn, player, rules):
     return counts, reference
 
 
-def reconcile(conn, player, week, now, rules, *, legacy):
-    counts, reference = progress(conn, player, rules)
+def reconcile(conn, player, week, now, rules, *, legacy, incremental=False):
+    if incremental:
+        from .progress_index import update
+        counts, reference = update(conn, player, rules)
+    else:
+        counts, reference = progress(conn, player, rules)
     unlocked = dict(conn.execute('SELECT achievement_id,legacy_verified FROM achievement_unlock WHERE player=?',
                                  (player,)))
     added = []

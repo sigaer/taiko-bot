@@ -46,10 +46,14 @@ def _pad(conn, run, n, old_week, *, visits=True, player='10001'):
         if visits:
             cur.execute("""INSERT INTO makina_visit(id,player,request_key,delivered_at,page,copy_id)
                            SELECT -n,player,'old/'||n,%s,'主页','archive' FROM actor,numbers""", (old_week,))
+            # The first fresh run has tiny stale statistics until ANALYZE.
+            # Make foreign-key validation use the indexed visit key during setup too.
+            cur.execute("ANALYZE growth.makina_visit")
             cur.execute("""INSERT INTO makina_visit_event(player,event_key,request_key)
                            SELECT player,'anchor/'||(-n),'old/'||n FROM actor,numbers""")
         cur.execute("""INSERT INTO practice_delivery_sync(player,delivery,digest,reason,at)
                        SELECT player,-n,repeat('a',64),'qa',%s FROM actor,numbers""", (old_week,))
+        cur.execute("ANALYZE growth.practice_target")
         cur.execute("""INSERT INTO practice_target_exposure(target,delivery,action,at)
                        SELECT -n,-n,'qa',%s FROM numbers""", (old_week,))
         cur.execute("""INSERT INTO practice_observation(player,chart,started_at,baseline,observation)

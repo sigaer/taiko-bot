@@ -1,6 +1,7 @@
 """The single vocabulary for Makina text, feedback and button labels."""
 from taiko_bot.goal_levels import GOLD as GOLD, LABELS as LEVELS  # noqa: F401 - public display vocabulary
 from ..reason_codes import NoticeCode, ReasonCode
+from ..release_calendar import STARTS
 
 # The stored preference keeps its name; players see the same three words as on the goals.
 INTENSITIES = {'均衡': '适当'}
@@ -70,36 +71,35 @@ EVENTS = {
     'WeeklyBond': '本周的练习让我们的羁绊更近了一些。',
     'CompensationBond': '之前练习带来的羁绊成长也已记下。',
 }
-HELP = '''真希奈 · 一起练习
-发送「推荐歌曲」拿到一批目标，直接去游玩，不用另外接受。
-更新成绩后再发「推荐歌曲」，能看到每个目标是否已达成、完成了多少。
-发送「推荐歌曲 换一批」时结算这一批，并换上新的目标。
-发送「makina」打开主页，看看最近的变化和下一首建议。
-「makina 聊聊」和真希奈说说话，也可以加上「热身」「休息」或「回忆」。
-「makina 适用目标」看下一首怎么练　「makina 共同经历」回看最近的突破
-练完用「taikoupdate」或「更新hiroba」同步对应账号，再发「makina 结算」。
-「makina 任务」当前练习　「makina 周计划」本周成长与奖励次数
-「makina 奖励」本周收获　「makina 历史」成长记录
-「makina 成就」「makina 商店」「makina 背包」「makina 回忆」
-「makina 履历」太鼓成绩收藏与里程碑
-「makina 个人回忆」「makina 羁绊」「makina 故事」我们的记录　「makina 衣橱」换装扮
-「makina 季度」「makina 周年」「makina 成长对照」走得更远之后再看
-「makina 更多」全部玩法和说明
-「makina 回信」每周的信　「makina 月报」一个月的回顾
-「makina 清单」排好下次想练的歌　「makina 加入清单 推荐」让真希奈先排
+HELP = f'''真希奈 · 一起练习
+先发「makina」打开主页，第一次读取的旧成绩只用来记下起点。
+从 {STARTS} 起，选喜欢的谱面练也能共同成长。没刷新最佳也算练习。
+国服用「taikoupdate」，海外用「更新hiroba」同步成绩，再发「makina 结算」。
+「makina 自主练习」看看最近练过的歌，挑一首放进「makina 清单」。
+每周前 12 张能确认周次的不同谱面共享基础奖励。同谱只占一次，满额后继续记录进步、成就和回忆。
+
+想挑战额外目标时，发送「推荐歌曲」，送达后直接游玩，不用另外接受。
+「makina 任务」看当前推荐　「makina 适用目标」挑下一首
+只有达成对应的推荐目标，才有目标奖励和金合格。普通达成后升金只补差额。
+「推荐歌曲 换一批」结算并更新选曲。偏好在换批时生效，原目标和进度保留。
 「makina 偏好」练习方向　「makina 强度」练习强度
-偏好在下次发送「推荐歌曲 换一批」时生效，当前目标和进度保留。
-每张谱面每周只占一次基础奖励机会。每周一 0 点重算，持续目标保留。
-轻松、适当、挑战三档各有普通达成和金合格奖励。升金只补差额，具体数值看「makina 周计划」。'''
+
+「makina 周计划」本周成长与加成　「makina 奖励」逐笔收获
+「makina 共同经历」「makina 个人回忆」「makina 成长对照」
+「makina 回信」「makina 月报」「makina 季度」「makina 周年」
+「makina 聊聊」可以加上「热身」「休息」或「回忆」
+「makina 羁绊」「makina 故事」「makina 成就」「makina 履历」
+「makina 商店」「makina 衣橱」「makina 背包」「makina 回忆」
+「makina 历史」成长记录　「makina 更多」全部玩法和说明'''
 WEEK_PENDING = '先慢慢积累本周成长，新的练习准备好后会出现在这里。'
 HOME_HINT = '点下方按钮，看看本周练习吧。'
-CONTINUOUS_NOTE = '同一张谱面每周只占一次基础奖励机会。\n用完后仍可拿目标奖励和周加成，成绩和成就照常记录。'
-BONUS_NOTE = '同谱同周按最高一项计算，普通达成后升金只补差额。\n目标奖励每周有上限，周加成另计。'
+CONTINUOUS_NOTE = '自选和推荐共用基础名额，同一张谱面每周只占一次。\n满额后，进步、成就和回忆照常记录。'
+BONUS_NOTE = '达成推荐目标才有额外目标奖励。\n同谱同周按最高一项计算，普通达成后升金只补差额。周加成另计。'
 GOLD_NOTE = '每张谱的金合格条件看「makina 适用目标」或「makina 任务」。'
 WEEK_RULE = '每周一 0 点重新计算，没用完的次数不累积。\n迟到的成绩能核实游玩时间时，记入原来的那一周。'
 RULES = '规则说明'
 CONTINUOUS_HINT = '游玩并更新成绩后，进度会自动更新。'
-EMPTY_LISTS = {'practices': ('还没有持续练习', '发送「推荐歌曲」拿到一批目标后，会自动出现在这里。'),
+EMPTY_LISTS = {'practices': ('还没有推荐目标', '自己选歌也能成长。练完更新成绩，再看「makina 自主练习」。想试试额外目标，可以发「推荐歌曲」。'),
                'archived_practices': ('还没有历史练习', '换下来的练习会收在这里。')}
 PREFERENCE_PENDING = '下次「推荐歌曲 换一批」时使用这里的偏好，当前目标和进度保留。'
 ACHIEVEMENTS_HINT = '点下方的主题按钮，查看每项成就的阶段。'
@@ -107,7 +107,7 @@ THEME_HINT = '点下方按钮，查看每项成就的各个阶段。'
 SHOP_HINT = '点下方按钮查看称号详情，确认后再兑换。'
 INVENTORY_HINT = '点下方按钮换上喜欢的称号。'
 MEMORIES_HINT = '点下方按钮，翻开每一段回忆。'
-MEMORIES_EMPTY = '游玩本周练习并更新成绩后，查看推荐歌曲或真希奈页面，就能一起留下成长回忆。'
+MEMORIES_EMPTY = '选喜欢的谱面练一练。更新成绩后再回来看看，第一次练习就能翻开这一页。'
 PREFERENCES_NOTE = '下次换一批生效 · 当前目标和进度保留'
 PREFERENCES_HINT = '点下方按钮，换一种练习的节奏。'
 PREFERENCE_SAVED = '记下啦。下次「推荐歌曲 换一批」生效，当前目标和进度保留。'

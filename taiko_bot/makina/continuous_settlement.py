@@ -3,9 +3,9 @@ from collections import defaultdict
 import json
 
 from . import candidates, evidence, free_practice, goal_rewards, practice_changes
-from .settlement_inputs import read_histories
+from .settlement_inputs import observations_for, read_histories
 from .continuous_evidence import achievement, after_start, attendance, change_proof, endpoint_attendance, growth_facts
-from .continuous_targets import rows, ACTIVE, TERMINAL_REASONS
+from .continuous_targets import settling, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
 from .reward_weeks import week_start
 from .weekly_budget import ensure_week, spend, award_weeks
@@ -152,10 +152,9 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
 
 @measured("makina.fact_reward_settlement")
 def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, prepared=None, changes=None):
-    targets = [row for row in rows(conn, grant.player_id) if row['status'] in (*ACTIVE, 'completed') and row['baseline']]
-    golden = goal_rewards.golden_targets(conn, grant.player_id)
-    for target in targets:
-        target['gold'] = target['id'] in golden
+    anchored = (changes and changes.cursor and not changes.gap and now >= practice_changes.ANCHOR
+                and changes.cursor == practice_changes.cursor(conn, grant))
+    targets = settling(conn, grant.player_id, independent=bool(anchored))
     count('targets_checked', len(targets))
     count('distinct_charts', len({t['spec']['chart'] for t in targets}))
     with phase('makina.action_validity'):
@@ -181,7 +180,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, p
                      "(SELECT id FROM practice_target WHERE player=? AND status NOT IN ('offered','accepted'))",
                      (grant.player_id, grant.player_id))
     observations = {}
-    for observation in conn.execute('SELECT * FROM practice_observation WHERE player=?', (grant.player_id,)):
+    for observation in observations_for(conn, grant.player_id, by_chart):
         chart = observation['chart']
         if chart in by_chart:
             previous = json.loads(observation['observation'])

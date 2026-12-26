@@ -605,7 +605,7 @@ def _project_year(view, catalog):
         favorite = payload['favorite']
         song = catalog.get(favorite['chart']) if favorite else None
         if song and favorite['weeks'] > 1:
-            body.append(f"{_title(song)}在 {favorite['weeks']} 周里都出现过，是这一年最常见到的谱面。")
+            body.append(f"{_title(song)}在 {favorite['weeks']} 周里都出现过，是这一年常练的谱面之一。")
     private = [_gap_text(payload['gap'])]
     sheet = payload.get('sheet')
     if sheet and sheet['reached'] and number == 1:

@@ -1,8 +1,8 @@
-"""One comparable PostgreSQL request sequence for the original, round one and current trees. Opt-in:
+"""One comparable PostgreSQL request sequence for main and the three candidate rounds. Opt-in:
 
-    pytest -s 'tests/da2/makina_r2_benchmark.py::test_version[original]'      (then round1, then current)
+    pytest -s 'tests/da2/makina_r2_benchmark.py::test_version[original]'      (then round1, round2, current)
 
-On a shared machine ::test_side_by_side alternates between all three, so that the load is the same for each.
+On a shared machine ::test_side_by_side alternates between all four, so that the load is the same for each.
 ::test_callers[...] prints which code opens the sessions of one repeated home request, and a profile, instead.
 
 Every version runs alone, in its own source export and its own empty database on the private cluster. The same
@@ -31,8 +31,9 @@ from test_makina_r2_cost import _analyze, _pad, _read_cost, _touched
 pytestmark = pytest.mark.skipif(not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSIONS = dict(original='c4644b20632174e7443f2a5b28e2b664063a9aac',
-                round1='a45b74c1f4ebf4a3879697ee1aec7d39438849f4', current=None)
+VERSIONS = dict(original='7aa8c76a33b20995c3b304ce87889216bb20e83f',
+                round1='a45b74c1f4ebf4a3879697ee1aec7d39438849f4',
+                round2='75a11b2e8a744ae8d4747c679b8f0b3a68f9d6e7', current=None)
 SHARED = ('tests/da2/makina_r2_benchmark.py', 'tests/da2/test_makina_r2_cost.py', 'tests/makina/r2_performance.py')
 CHILD = 'MAKINA_BENCHMARK_CHILD'
 TURNS = 'MAKINA_BENCHMARK_TURN'
