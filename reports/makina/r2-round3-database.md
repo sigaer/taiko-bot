@@ -109,13 +109,13 @@ QA_PYTHON=/var/tmp/makina-r2-venv/bin/python
 | 对象 | SHA-256 |
 | --- | --- |
 | 原程序 0.51.1 整树 | `8d829835cdc1edead370f939316cb78d6857881ea3d02553e23d26b54f5d63c0` |
-| 17 个覆盖文件的 ZIP，173,957 字节 | `63adf7fdf51e69a74b8df78247217f0dff6373988b54aa0951576d8fea91f816` |
-| 元数据 JSON | `0449cc30973ee1e231a76aefe4cccf8621730ecf0ab825dd9a649033812c93f4` |
-| 完整保护程序 0.51.1 整树 | `023863c0e6784b04115ca986f7eb69f05902856cd700423e30626aa6c6f41059` |
+| 17 个覆盖文件的 ZIP，174,778 字节 | `3ad41e7d0301b4ec243c4c2e860c94d07e403116e41fa3c2ef1c61a930548fcc` |
+| 元数据 JSON | `0081ad57a3283f465366be91f38993d3166df3410bcf26caa1359105248c5fde` |
+| 完整保护程序 0.51.1 整树 | `19d2211e675f05fc54804881ffbba2d081c3968c3be7866910167761994b0986` |
 
 暂存时 `umask 077`。保护包内部程序目录为 0755，普通文件为 0644，原可执行文件为 0755。演练实测错误的目录权限 0700 或 0775、模块权限 0600、篡改脚本、损坏 zip 和不一致元数据均应拒绝。仅可将已核验的 `bot/` 交给受信安装器，禁止直接从私有暂存目录启动。
 
-现场只保留 `/var/tmp/taiko-makina-r2c-rollback-63adf7fd/overlay/makina-rollback.{zip,json}`，目录 0700，文件 0600。它们只供复核。正式回退应从 Owner 审核的源码和旧程序重新生成，核对上表，拒用来源不明的临时目录。若旧包、版本、依赖或提交改变，先重新审阅并完整复跑。以下命令只在独立暂存目录生成和验证，不更新任何发布配置。
+现场只保留 `/var/tmp/taiko-makina-r2c-rollback-3ad41e7d/overlay/makina-rollback.{zip,json}`，目录 0700，文件 0600。它们只供复核。正式回退应从 Owner 审核的源码和旧程序重新生成，核对上表，拒用来源不明的临时目录。若旧包、版本、依赖或提交改变，先重新审阅并完整复跑。以下命令只在独立暂存目录生成和验证，不更新任何发布配置。
 
 ```bash
 set -euo pipefail
@@ -136,6 +136,9 @@ DA2_PG_BIN=/opt/taiko-pg/16.16/bin "$QA_PYTHON" -IB tests/da2/test_makina_r2c_re
 前述演练已覆盖源代码和受保护的旧应用。另用[打包核验](r2-round3-packaging.md)的独立整树摘要，先在私有 `/var/tmp` 工作目录中暂存候选的 `bot`。仍使用 QA 解释器和临时库。不要传入生产安装目录。将 `EXPECTED_SHA256` 设为经审核的构建摘要，不能从即将加载的目录临时自签。
 
 ```bash
+mkdir -m 700 -- "${work:?}/candidate"
+cp -a -- "${RC_BOT:?}" "$work/candidate/bot"
+STAGED_BOT="$work/candidate/bot"
 DA2_PG_BIN=/opt/taiko-pg/16.16/bin "$QA_PYTHON" -IB tests/da2/r2c_upgrade.py \
   --artifact "${STAGED_BOT:?}" "${EXPECTED_SHA256:?}" --guarded "$work/guarded"
 ```
@@ -170,12 +173,12 @@ DA2_PG_BIN=/opt/taiko-pg/16.16/bin "$QA_PYTHON" -IB tests/da2/r2c_upgrade.py \
 3. 保留现有已验证单份全备及连续 WAL，核对最近备份时间、归档与剩余空间。记录窗口开始时刻、LSN、运行批次、队列深度、版本和资产汇总。若备份过期、WAL 中断或验证失败，先按现行手册补齐并验证。仅在授权维护时执行主动复验或轮换。无需另建长期副本或异机。下例在受控 root 会话中使用既有环境，勿回显环境内容。
 
 ```bash
-cd /
+set -euo pipefail
 . /etc/taiko-da2/instance.env
 . /etc/taiko-da2/accepted-run.env
-unshare --net runuser -u taiko-pg -- env -i PATH=/opt/taiko-pg/16.16/bin:/usr/bin:/bin \
+(cd / && unshare --net runuser -u taiko-pg -- env -i PATH=/opt/taiko-pg/16.16/bin:/usr/bin:/bin \
   /opt/taiko-da2/current/bin/python -IB -m da2.ops.local_backup --scope taiko-full \
-  --system-id "$TAIKO_DA2_SYSTEM_ID" --verify --dry-run
+  --system-id "$TAIKO_DA2_SYSTEM_ID" --verify --dry-run)
 systemctl list-timers taiko-da2-backup.timer taiko-da2-watch.timer
 journalctl -u taiko-da2-backup.service -u taiko-da2-watch.service -n 30
 ```
@@ -184,11 +187,25 @@ journalctl -u taiko-da2-backup.service -u taiko-da2-watch.service -n 30
 
 以下命令在已批准的发布工作目录中只核实制品。安装目录由审核后的清单计算。对候选与回退包分别运行，确认摘要和路径与审批一致。正式冷启动会在复制前和启动前重复校验。见[模拟校验和服务重试](r2-round3-cold.md)。
 
+审批变量按[操作手册](../../docs/makina/r2-round3-runbook.md)分程序从独立批准记录填写。每套程序在独立会话核实，首次上线用 `first`，受保护回退用 `rollback`，恢复已经启用的版本用 `resume`。安装目录外层和内层目录均为 0755，普通文件为 0644 或 0755，归授权发布身份所有。始终保留单独的私有签核文件。候选与保护程序的清单、发布目录及批准摘要不可混用。
+
 ```bash
-python3 -IB - "$PWD/maintenance/da2/production" <<'PY'
+set -euo pipefail
+cd "${APPROVED_RELEASE_DIR:?}"
+: "${APPROVED_BOT_PHASE:?}" "${APPROVED_BOT_VERSION:?}" "${APPROVED_BOT_SHA256:?}" "${INSTALLED_BOT:?}"
+export APPROVED_BOT_PHASE APPROVED_BOT_VERSION APPROVED_BOT_SHA256 INSTALLED_BOT
+case "$APPROVED_BOT_PHASE" in
+  first|resume) test -z "${APPROVED_ROLLBACK_STATEMENT+x}" ;;
+  rollback) : "${APPROVED_ROLLBACK_STATEMENT:?}"; export APPROVED_ROLLBACK_STATEMENT ;;
+  *) exit 64 ;;
+esac
+TAIKO_DA2_COLD=1 python3 -IB - "$PWD/maintenance/da2/production" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
 from publish import artifact, verify_runtime, verify_bot
+import os
+if artifact("bot")[0] != os.environ["APPROVED_BOT_VERSION"]:
+    raise SystemExit("unexpected approved version")
 verify_runtime()
 verify_bot()
 version, installed, expected = artifact("bot")
@@ -198,7 +215,7 @@ PY
 
 ### 2. 仅升级增长域
 
-将 `RC_BOT` 指向批准候选程序的绝对包根，例如发布制品目录下的 `bot`。管理解释器须能访问此目录，核实所导入管理模块来自候选包。旧管理环境的同名模块不能用于此次迁移。下例通过脚本显式限定导入根，PG 端点固定为当前架构的本机 Unix socket，不接受 DSN。
+将 `RC_BOT` 固定为上一步已核验的候选安装目录。首次迁移时直接设为候选的 `INSTALLED_BOT`。回退期间的管理检查也要指向这一份候选程序，勿用保护程序目录。管理解释器须能访问此目录，核实所导入管理模块来自候选包。旧管理环境的同名模块不能用于此次迁移。下例通过脚本显式限定导入根，PG 端点固定为当前架构的本机 Unix socket，不接受 DSN。
 
 ```bash
 check_growth_release() {
@@ -217,7 +234,7 @@ runpy.run_module("da2.ops.growth_upgrade", run_name="__main__")
 check_growth_release --dry-run
 ```
 
-预检只读，起点应为 `before=after=5,target=11`。与审核基线不同先查清原因。核对五个服务登录、批次和实际运行角色，排空增长写入，暂停 `taiko-da2-practice.timer` 及使用增长域的 Bot、worker、timer。核实没有遗留任务或未结束事务。记录 `taiko-da2-backup.timer` 原状态后暂停该计时器。等已经开始的 `taiko-da2-backup.service` 正常完成并核实成功，避免校验期间跨越两个结构摘要。不要中止备份、停用连续 WAL 归档或停掉 PG。确认无人并行启动手动备份或发布。准备好候选和保护包后才在同一受控会话按顺序执行。
+预检只读，起点应为 `before=after=5,target=11`。与审核基线不同先查清原因。核对五个服务登录、批次和实际运行角色，排空增长写入，暂停 `taiko-da2-practice.timer` 及使用增长域的 Bot、worker、timer、sync。核实没有遗留任务或未结束事务。记录 `taiko-da2-backup.timer` 原状态后暂停该计时器。等已经开始的 `taiko-da2-backup.service` 正常完成并核实成功，避免校验期间跨越两个结构摘要。不要中止备份、停用连续 WAL 归档或停掉 PG。确认无人并行启动手动备份或发布。准备好候选和保护包后才在同一受控会话按顺序执行。
 
 ```bash
 check_growth_release --apply
@@ -228,22 +245,25 @@ check_growth_release --dry-run
 
 ### 3. 启动、检查和回退
 
-- 完整升级成功后，使用已审核的候选发布工作目录和其中 `release.json` 的同一版本，按当前冷模式入口 `TAIKO_DA2_COLD=1 scripts/deploy_taiko.sh "$bot" 0` 启动。验证服务、套接字、周期 timer、增长登录、投递回执、score / portfolio 队列、PG 锁及长事务。冷模式重试即使单元文件未变化，也要重新加载 worker、timer、sync、bot、read、compute、account，并逐个检查 active。可选目录客户端只恢复在用实例。官方 QQ 和 OneBot 的实机验收由正式窗口另行安排。
-- 升级未提交时，保持写入暂停，确认旧历史完整且 dry-run 仍为 5，按旧程序正常恢复。数据库已提交且需要应用回退时保留 v11、候选升级工具和所有新记录。排空增长写入，先复核 dry-run 仍为 11。保护包通过重新生成、逐文件、整包和目录权限核验后，才允许由授权发布人将其作为独立制品安装。按重新核对的 `meta["bot"]` 中版本和完整摘要前十位生成路径，本次实测为 `/opt/taiko-da2/bot-0.51.1-023863c0e6/bot`。在单独的、已审核的临时发布工作目录中仅将清单的 bot 项换为上方 JSON 的 `bot` 值，核对版本与摘要，按相同冷模式入口指定 0.51.1。保留原主线、候选及正式清单。不得原地覆盖旧安装、不执行旧安装器或 down SQL。
-- 重新恢复候选前再次排空增长写入，用候选工具确认 11，重复 apply 不改变任何运行版本。按经审核的候选正式清单启动，核对回退期 Publication、旧奖励、购买、回忆和在途回执。玩家下一次获授权访问时补记可证明的自主练习，检查已生效周与冻结规则，重复访问资产应稳定。不可通过重置水位、通用重发消息或清空历史手工补账。
+- 完整升级成功后，按[正式操作手册](../../docs/makina/r2-round3-runbook.md)导出同一套独立审批信息，复核 `first` 阶段后才可冷启动。验证服务、套接字、周期 timer、增长登录、投递回执、score / portfolio 队列、PG 锁及长事务。冷模式重试即使单元文件未变化，也要重新加载 worker、timer、sync、bot、read、compute、account，并逐个检查 active。可选目录客户端只恢复在用实例。官方 QQ 和 OneBot 的实机验收由正式窗口另行安排。
+- 升级未提交时，保持写入暂停，确认旧历史完整且 dry-run 仍为 5，按旧程序正常恢复。数据库已提交且需要应用回退时保留 v11、候选升级工具和所有新记录。排空增长写入，先复核 dry-run 仍为 11。保护包通过重新生成、逐文件、整包和目录权限核验后，才允许由授权发布人将其作为独立制品安装。按重新核对的 `meta["bot"]` 中版本和完整摘要前十位生成路径，本次实测为 `/opt/taiko-da2/bot-0.51.1-19d2211e67/bot`。在单独的、已审核的临时发布工作目录中仅将清单的 bot 项换为上方 JSON 的 `bot` 值，核对版本与摘要，按相同冷模式入口指定 0.51.1、`rollback` 阶段、受保护整树摘要、安装路径和私有 JSON 的绝对路径。发布工具固定上表的 JSON 摘要，重新生成的任何差异都须停止并重做演练与审核。保留原主线、候选及正式清单。不得原地覆盖旧安装、不执行旧安装器或 down SQL。
+- 重新恢复候选前再次排空增长写入，用候选工具确认 11，重复 apply 不改变任何运行版本。确认已经启用后按经审核的原候选清单与 `resume` 阶段启动，核对回退期 Publication、旧奖励、购买、回忆和在途回执。玩家下一次获授权访问时补记可证明的自主练习，检查已生效周与冻结规则，重复访问资产应稳定。不可通过重置水位、通用重发消息或清空历史手工补账。
 - 权益、批次、角色或归档异常时保持相关写入关闭。正常回退只换应用。若发生数据损伤，保存现场和后续 WAL，在独立临时目录、隔离网络按现行手册用已验证全备和连续 WAL 恢复至经核实的一致点。核对迁移、批次、授权、权益、送达和备份点之后的业务增量，防止丢失已提交资产。经批准后再切换并做版本与健康复验，禁止直接覆盖运行目录或回滚整个共享库来处理单一应用故障。实验验证了单机逻辑备份还原和全链路代码恢复，未在生产创建恢复点或切库。
 
 ### 4. 观察指标
 
 日常健康检查与复盘分开。以下只读健康脚本还返回已确认送达的重试队列数、最早一次队列更新时间和待补推荐缺口数。发送意图中的 `unknown` 可以是结果未知的旧操作，不能直接等同于待发。仅观察数量与年龄趋势，不能据此重发或重复扣款。需要比较完整周的来访与练习时另用[回访脚本](../../maintenance/da2/growth_followup.sql)。两个脚本都将等待锁限制在 1 秒，每条语句限 10 秒。超时须另择低峰核对。
 
-按已批准的运行批次汇总，避免输出账号、昵称、曲目和消息内容。用现行只读运维连接传入 `psql -v run="$TAIKO_DA2_RUN_ID" -v week="$WEEK_START"`，其中 week 为待查周上海时间周一零点的 Unix 秒数。周内按需检查，避免轮询全历史。
+按已批准的运行批次汇总，避免输出账号、昵称、曲目和消息内容。使用本机管理身份运行受审只读事务，`WEEK_START` 为待查周上海时间周一零点的 Unix 秒数。周内按需检查，避免轮询全历史。
 
 使用[只读检查脚本](../../maintenance/da2/growth_status.sql)。它会在一笔只读事务内返回分区版本和状态、发送意图分组计数、名额或成长越界人数、奖励或羁绊越界人数。脚本已在恢复后的实验库按同一参数形式验证。
 
 ```bash
-psql -X -v ON_ERROR_STOP=1 -v run="$TAIKO_DA2_RUN_ID" -v week="$WEEK_START" \
-  -f maintenance/da2/growth_status.sql
+set -euo pipefail
+cd "${APPROVED_RELEASE_DIR:?}"
+runuser -u taiko-pg -- env -i PATH=/usr/bin:/bin /opt/taiko-pg/16.16/bin/psql -Xw \
+  -h /run/taiko-da2-pg -p 55432 -U taiko_db_admin -d taiko_da2 -v ON_ERROR_STOP=1 \
+  -v run="${TAIKO_DA2_RUN_ID:?}" -v week="${WEEK_START:?}" -f - < maintenance/da2/growth_status.sql
 ```
 
 运行分区应为 11 / verified，两项越界计数应为零。观察送达未知状态是否持续积压以及队列和连接是否恢复到日常范围。遇到异常先停相关写入、保存只读汇总和错误类别并检查身份、回执及账本，勿重放未知结果的外部消息。

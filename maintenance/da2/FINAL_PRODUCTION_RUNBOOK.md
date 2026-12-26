@@ -40,7 +40,9 @@ Bot 脚本安装 /opt/taiko-da2/publisher，校验解包摘要，装载隔离子
 
 ### 数据库模型迁移的冷启动
 
-数据库 schema 迁移期间旧代码不能继续写入，且正常发布入口要求原服务 active，不能直接复用。2026-12-18 的六表切换使用了 `TAIKO_DA2_COLD=1`：
+数据库 schema 迁移期间旧代码不能继续写入，且正常发布入口要求原服务 active，不能直接复用。2026-12-18 的六表切换使用了 `TAIKO_DA2_COLD=1`。
+
+以下步骤保留当时经过。R2 增长迁移只按[专用手册](../../docs/makina/r2-round3-runbook.md)操作。新版 Bot 冷切换须另带批准的阶段、完整 SHA-256、版本和安装目录，保护回退还需已核验的私有声明。旧的单行命令不能单独用于 R2。
 
 1. 停写：停止 catalog/practice/backup/https 等 timer 和全部业务套接字、Bot/worker/timer/sync/viewer、public/titles/loopback/www；保持 `taiko-da2-pg` 与旧表。保留旧函数、旧策略/约束和旧发布清单的 SQL/systemd 备份；记录 outbox 与当前 release。
 2. 以迁移账号完成 `da2.slim.install`（空 schema 首次）、`migrate`、只读 `validate*`、`install_runtime` 和空名称 `catalog.publish_daily_slim` 刷新；不得使用 `--qa-limit-sources`。
