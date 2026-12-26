@@ -8,6 +8,7 @@ from .collection_catalog import BY_NUMBER
 from .evidence import source_time
 from .ledger import encode
 from .memory_projection import ENTRIES
+from .request_identity import conversation_key as conversation_key, platform_key as platform_key
 from .presentation.collection import selected_memory
 
 
@@ -39,40 +40,6 @@ class History:
     last: int | None
     bond: int | None
     copies: tuple[tuple[str, int], ...]
-
-
-def _event_name(event):
-    # In QQ an @ mention changes the SDK event variant, not the destination.
-    kind = type(event).__name__
-    if type(event).__module__.startswith('nonebot.adapters.qq'):
-        return {'GroupMessageCreateEvent': 'GroupAtMessageCreateEvent',
-                'MessageCreateEvent': 'AtMessageCreateEvent'}.get(kind, kind)
-    return kind
-
-
-def conversation_key(event, actor):
-    """Scope an interactive command to one sender in one private, group or guild chat."""
-    group = 'group_openid' if getattr(event, 'group_openid', None) is not None else 'group_id'
-    rooms = [(field, str(value)) for field in (group, 'guild_id', 'channel_id')
-             if (value := getattr(event, field, None)) is not None]
-    return sha256(encode([type(event).__module__, _event_name(event), str(actor), rooms]).encode()).hexdigest()
-
-
-def platform_key(event, actor, command):
-    """OneBot and QQ delivery ids have different names and scopes. Never store the raw id or actor."""
-    key = getattr(event, 'message_id', None)
-    if key is None or key == '':
-        key = getattr(event, 'id', None)
-    if key is None or key == '':
-        return ''
-    # Preserve the existing key for private chats and ordinary groups.
-    room = getattr(event, 'group_openid', None)
-    if room is None:
-        room = getattr(event, 'group_id', None)
-    if any(getattr(event, k, None) is not None for k in ('guild_id', 'channel_id')):
-        room = conversation_key(event, actor)
-    identity = [_event_name(event), str(actor), str(room), str(key), command.strip().casefold()]
-    return sha256(encode(identity).encode()).hexdigest()
 
 
 def ready(conn):
@@ -145,8 +112,8 @@ def claim_action(conn, player, request, attempt, now):
     A timeout cannot undo a purchase or a checklist operation. The same
     message must not replay it after intervening edits, even across restarts.
     """
-    key = 'action/' + sha256(request.encode()).hexdigest()
     _expire(conn, player, now)
+    key = 'action/' + sha256(request.encode()).hexdigest()
     claimed = conn.execute("INSERT INTO makina_send_intent(player,event_key,attempt,claimed_at,state) "
                            "VALUES(?,?,?,?,'sending') ON CONFLICT(player,event_key) DO NOTHING",
                            (player, key, attempt, now))

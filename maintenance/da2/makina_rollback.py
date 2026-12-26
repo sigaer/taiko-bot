@@ -18,7 +18,10 @@ BASE = "7aa8c76a33b20995c3b304ce87889216bb20e83f"
 FIX = "fa513ce997fba990e2dab9fba132f9ba62b91308"
 NATIVE = "taiko_bot/makina/native.py"
 EVIDENCE = "taiko_bot/makina/evidence.py"
-CONTINUOUS = "taiko_bot/makina/continuous_evidence.py"
+SHEET = "taiko_bot/portfolio/sheet_image.py"
+ADAPTER = "taiko_bot/runtime/player/makina.py"
+IDENTITY = "taiko_bot/makina/request_identity.py"
+GUARD = Path(__file__).with_name("rollback")
 SLIM = ("da2/slim/repository.py", "da2/slim/score.py", "da2/runtime_score.py")
 ARCHIVE = "makina-rollback.zip"
 STATEMENT = "makina-rollback.json"
@@ -56,22 +59,43 @@ def native():
                                 '                    store.repository.current_only = True\n' + lock).encode()
 
 
-def continuous():
-    old = git(BASE, CONTINUOUS)
-    if digest(old) != "2d81cbd9a7b03b6121bcb1a3f1d8905ef2b56c9cacacd6c1896905f09acdf342":
-        raise ValueError("unexpected legacy attendance")
-    # Preserve the old facts and achievements. Only gate a one-play debut
-    # against an already-observed counter floor (e.g. after a deletion).
-    current = git(FIX, CONTINUOUS)
-    start, end = b"def endpoint_attendance(", b"def after_start("
-    return old[:old.index(start)] + current[current.index(start):current.index(end)] + old[old.index(end):]
+def sheet():
+    text = git(BASE, SHEET).decode()
+    for original, replacement in (
+        ("推荐歌曲 · 结算", "推荐歌曲 · 进度"),
+        ("本轮暂无完成或新进展", "维护期间暂不展示结算结果"),
+        ("结算已完成，接下来是新的推荐", "真希奈维护中，奖励恢复后核对"),
+        ("发送「推荐歌曲 换一批」结算已达成目标并换歌", "维护中 · 换歌请发送「推荐歌曲 换一批」"),
+        ("else '换歌请发送「推荐歌曲 换一批」'", "else '维护中 · 换歌请发送「推荐歌曲 换一批」'"),
+    ):
+        if text.count(original) != 1:
+            raise ValueError("unexpected recommendation footer")
+        text = text.replace(original, replacement)
+    return text.encode()
+
+
+def adapter():
+    text = git(BASE, ADAPTER).decode()
+    for original, replacement in (
+        ("from taiko_bot.makina.service import handle_text",
+         "from taiko_bot.makina.service import handle_text\nfrom taiko_bot.makina.request_identity import platform_key"),
+        ("send_rendered=send_rendered)", "send_rendered=send_rendered, request_key=platform_key(event, actor, text))"),
+    ):
+        if text.count(original) != 1:
+            raise ValueError("unexpected old message entry")
+        text = text.replace(original, replacement)
+    return text.encode()
 
 
 def patch():
     files = {name: git(FIX, name) for name in SLIM}
     files[NATIVE] = native()
     files[EVIDENCE] = git(FIX, EVIDENCE)
-    files[CONTINUOUS] = continuous()
+    files[SHEET] = sheet()
+    files[ADAPTER] = adapter()
+    files[IDENTITY] = (ROOT / IDENTITY).read_bytes()
+    for name in ("engine.py", "service.py", "held_progress.py"):
+        files["taiko_bot/makina/" + name] = (GUARD / name).read_bytes()
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w") as archive:
         for name, data in sorted(files.items()):
@@ -104,8 +128,9 @@ def tree_hash(hashes):
 
 def describe(hashes, files, blob):
     base = json.loads(git(BASE, "maintenance/da2/production/release.json"))["bot"]
-    before = {name: digest(git(BASE, name)) for name in files}
-    if not before.keys() <= hashes.keys() or tree_hash(hashes | before) != base["sha256"]:
+    before = {name: digest(git(BASE, name)) for name in files if name != IDENTITY}
+    initial = {name: value for name, value in hashes.items() if name != IDENTITY}
+    if not before.keys() <= initial.keys() or tree_hash(initial | before) != base["sha256"]:
         raise ValueError("wrong original application")
     after = {name: digest(data) for name, data in files.items()}
     return dict(base=BASE, fix=FIX, original=base, before=before, after=after, archive=digest(blob),
@@ -147,11 +172,11 @@ def build(installed, output, stage=False):
     (output / ARCHIVE).write_bytes(blob)
     (output / STATEMENT).write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n")
     if stage:
-        for name in hashes:
+        for name in hashes.keys() | files.keys():
             path = output / "bot" / name
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes(files[name] if name in files else (installed / name).read_bytes())
-            path.chmod((installed / name).stat().st_mode & 0o755)
+            path.chmod((installed / name).stat().st_mode & 0o755 if name in hashes else 0o644)
         verify(output)
     if inventory(installed) != hashes:
         raise ValueError("original package changed")

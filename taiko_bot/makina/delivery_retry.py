@@ -11,6 +11,7 @@ import logging
 import sqlite3
 
 from .ledger import encode
+from .request_identity import refused
 
 LIMIT = 8
 _LOG = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ def status(conn, grant, request):
         EXISTS(SELECT 1 FROM makina_setting WHERE player=? AND name=?),
         EXISTS(SELECT 1 FROM makina_visit WHERE player=? AND request_key=?)""",
         (*_key(grant), grant.player_id, request)).fetchone()
-    return bool(pending), bool(delivered)
+    return bool(pending), bool(delivered) or refused(conn, request)
 
 
 def defer(ledger, grant, receipt, request, now, attempt, score):

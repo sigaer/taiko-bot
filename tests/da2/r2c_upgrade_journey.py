@@ -138,12 +138,12 @@ def candidate(w, state):
     assert state["wear"] and state["title"]
 
 
-def duplicate_probe(w, state, backend):
+def duplicate_probe(w, state, backend, *, attempt=execute):
     # One high duplicate would grant both a weekly slot and the goal on v5 PG.
     w.now += 120
     w.rows.append(dict(w.rows[2], high_score=982000, stage_cnt=9, update_datetime=iso(w.now - 5)))
     w.publish(w.now - 2)
-    execute(w, "settle")
+    attempt(w, "settle")
     chart = "song:3:course:4"
     awarded = query(w, "SELECT kind FROM practice_event WHERE chart=?", chart)
     before, after = state["economy"], economy(w)
@@ -154,7 +154,7 @@ def duplicate_probe(w, state, backend):
     w.rows.pop()
     w.now += 120
     w.publish(w.now - 5)
-    execute(w, "settle")
+    attempt(w, "settle")
     assert economy(w) == before
     # A raw partial snapshot can contain a complete-looking, high-scoring row.
     # It must not raise a goal or poison the high-water mark on fallback.
@@ -181,20 +181,20 @@ def duplicate_probe(w, state, backend):
             assert slim.state(cur, w.fx.player, include_history=False).manifest["partialCurrent"]
             assert delta["previousCommitId"] == first["commitId"]
         with raises(NativeReadError, match="unavailable"):
-            execute(w, "settle")
+            attempt(w, "settle")
     else:
         w.fx.publish(partial)
-        execute(w, "settle")
+        attempt(w, "settle")
     assert not query(w, "SELECT week FROM weekly_reward_opportunity WHERE chart=?", chart)
     assert economy(w) == before
     w.now += 120
     w.publish(w.now - 5)
-    execute(w, "settle")
+    attempt(w, "settle")
     assert economy(w) == before
     print("Partial #3 produced no credits before the complete receipt")
 
 
-def reset_probe(w, state, *, deleted):
+def reset_probe(w, state, *, deleted, attempt=execute):
     chart = "song:3:course:4"
     before = state["economy"]
     baseline = w.rows[2].copy()
@@ -202,7 +202,7 @@ def reset_probe(w, state, *, deleted):
     def reobserve(label):
         w.now += 120
         w.publish(w.now - 5)
-        execute(w, "settle")
+        attempt(w, "settle")
         awarded = query(w, "SELECT kind FROM practice_event WHERE chart=?", chart)
         after = economy(w)
         print("Deletion" if deleted else "Counter reset", label, "events", awarded, "assets", after["assets"])
@@ -233,6 +233,9 @@ def legacy_reader(w, state, backend):
 
         with admin() as conn, pytest.raises(ValueError, match="unexpected schema history"):
             install(conn, "growth", SQL / "growth.sql")
+    if os.environ.get("R2C_PROBE") == "guarded":
+        from r2c_guarded_journey import maintenance
+        return maintenance(w, state, backend)
     # Deliberately run the old binary's real command paths against new goods
     # and a frozen recommendation with the optional predictionUntil field.
     key, spec = state["new_target"]
@@ -247,12 +250,10 @@ def legacy_reader(w, state, backend):
     assert execute(w, "equip", 305)["collection_outcome"] == "unowned"
     assert economy(w) == state["economy"]
     probe = os.environ.get("R2C_PROBE")
-    if probe in ("guarded", "duplicate"):
+    if probe == "duplicate":
         duplicate_probe(w, state, backend)
-    if probe in ("guarded", "deletion"):
+    if probe == "deletion":
         reset_probe(w, state, deleted=True)
-    if probe == "guarded":
-        reset_probe(w, state, deleted=False)
     play(w, {3: 910000, 9: 865000})
     execute(w, "settle")
     assert query(w, "SELECT status FROM practice_target WHERE id=?", key) == [("completed",)]
@@ -298,6 +299,10 @@ def legacy_reader(w, state, backend):
     assert all("weekly_bond" not in state["frozen"][str(week)] for week in (first, second))
     state["rec_plays"] = query(w, "SELECT id FROM practice_event WHERE reward_week=? ORDER BY id", second)
 
+    conflicting_heads(w)
+
+
+def conflicting_heads(w):
     # Old SLIM stored both raw rows but silently chose one live chart. A
     # resumed reader must not credit that apparent PB or play-count delta.
     w.now += 120
@@ -329,21 +334,26 @@ def restored(w, state):
     assert query(w, "SELECT count(*) FROM practice_event WHERE kind='play' AND chart='song:11:course:4'") == [(1,)]
     [(bond,)] = query(w, "SELECT sum(bond) FROM reward WHERE week=?", START)
     assert 2 <= bond <= 4
-    assert query(w, "SELECT reference,exp,sand FROM reward WHERE kind='GoalReward' AND week=? ORDER BY id",
-                 START) == [tuple(row) for row in state["goal_payments"]]
+    if state.get("paused"):
+        from r2c_guarded_journey import recovered
+        recovered(w, state)
+    else:
+        assert query(w, "SELECT reference,exp,sand FROM reward WHERE kind='GoalReward' AND week=? ORDER BY id",
+                     START) == [tuple(row) for row in state["goal_payments"]]
     restored_week = query(w, "SELECT chart FROM weekly_reward_opportunity WHERE week=? AND slot IS NOT NULL",
                           START + WEEK)
     assert sorted(restored_week) == [(f"song:{i}:course:4",) for i in (13, 15, 17)], restored_week
-    assert query(w, "SELECT id FROM practice_event WHERE reward_week=? ORDER BY id", START + 2 * WEEK) == [
-        tuple(row) for row in state["rec_plays"]]
-    for week, raw in query(w, "SELECT week,rules FROM cycle WHERE week<=?", START + 2 * WEEK):
-        rules = json.loads(raw)
-        if week in (START + WEEK, START + 2 * WEEK):
-            assert rules.pop("weekly_bond")["version"] == "makina.weekly-bond/1.0.0"
-            [(later,)] = query(w, "SELECT coalesce(sum(bond),0) FROM reward WHERE week=?", week)
-            print("Closed by old code", (week - START) // WEEK, "bond", later)
-            assert later == 2
-        assert rules == state["frozen"][str(week)]
+    if not state.get("paused"):
+        assert query(w, "SELECT id FROM practice_event WHERE reward_week=? ORDER BY id", START + 2 * WEEK) == [
+            tuple(row) for row in state["rec_plays"]]
+        for week, raw in query(w, "SELECT week,rules FROM cycle WHERE week<=?", START + 2 * WEEK):
+            rules = json.loads(raw)
+            if week in (START + WEEK, START + 2 * WEEK):
+                assert rules.pop("weekly_bond")["version"] == "makina.weekly-bond/1.0.0"
+                [(later,)] = query(w, "SELECT coalesce(sum(bond),0) FROM reward WHERE week=?", week)
+                print("Closed by old code", (week - START) // WEEK, "bond", later)
+                assert later == 2
+            assert rules == state["frozen"][str(week)]
     assert query(w, "SELECT count(*) FROM personal_memory WHERE chart='song:9:course:4'")[0][0] > 0
     assert query(w, "SELECT count(*) FROM makina_review WHERE kind='week'")[0][0] > 0
     frozen = economy(w)

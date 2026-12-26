@@ -95,7 +95,9 @@ def guarded(source, root, old):
     shutil.copytree(source, scratch)
     tree = scratch / "bot"
     for part in (scratch / makina_rollback.ARCHIVE, scratch / makina_rollback.STATEMENT,
-                 tree / makina_rollback.EVIDENCE, tree / "taiko_bot/makina/engine.py"):
+                 tree / makina_rollback.EVIDENCE, tree / makina_rollback.IDENTITY, tree / makina_rollback.ADAPTER,
+                 tree / "taiko_bot/makina/engine.py",
+                 tree / "taiko_bot/makina/ledger.py"):
         before = part.read_bytes()
         part.write_bytes(before + b"#tamper")
         try:

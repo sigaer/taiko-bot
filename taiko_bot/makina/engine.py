@@ -14,6 +14,7 @@ from .notices import Notice
 from .plan_state import set_preference
 from .reason_codes import NoticeCode
 from .reward_weeks import week_start
+from .request_identity import refused
 
 
 class GrowthEngine:
@@ -128,8 +129,10 @@ class GrowthEngine:
                 migrate_continuous(conn)
             if recover:
                 delivery_retry.recover(conn, grant)
-            if request_key and (visits.delivered(conn, player, request_key) or (
-                    command and command.conversation and visits.prior_identity(conn, player, request_key, now))):
+            if request_key and (visits.delivered(conn, player, request_key)
+                                or refused(conn, request_key)
+                                or command and command.conversation
+                                and visits.prior_identity(conn, player, request_key, now)):
                 validate()
                 return None
             current = growth_sync.cursor(conn, player)

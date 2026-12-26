@@ -109,6 +109,32 @@ class Redelivery(unittest.TestCase):
             self.ask('makina 习惯提示 关', key='old-user', receive=self.timeout)
         self.switch_and_retry()
 
+    def test_unbound_state_change_stays_refused_after_the_actor_is_bound(self):
+        from taiko_bot.makina.native import NativeReadError
+        self.ready()
+        previous = self.w.fx.state.records
+        self.w.fx.state.records = []
+        for attempt in range(2):
+            with self.assertRaises(NativeReadError):
+                self.ask('makina 习惯提示 关', key='message-before-binding')
+        rows = self.rows('SELECT operation_id FROM makina_refused')
+        self.assertEqual(len(rows), 1)
+        self.assertRegex(rows[0][0], r'^[0-9a-f-]{36}$')
+        self.assertEqual(self.rows('SELECT player FROM player'), [(self.w.fx.player,)])
+        self.w.fx.state.records = previous
+        self.assertIsNone(self.ask('makina 习惯提示 关', key='message-before-binding'))
+        self.assertIn('习惯提示已打开', self.ask('makina 习惯提示').text)
+        self.assertIn('习惯提示已关闭', self.ask('makina 习惯提示 关', key='after-binding').text)
+
+    def test_a_maintenance_notice_is_not_replaced_by_a_private_view_on_retry(self):
+        from taiko_bot.makina.request_identity import refuse
+        self.ready()
+        event = SimpleNamespace(group_openid='A', id='maintenance')
+        refuse(self.w.engine.ledger, visits.platform_key(event, self.w.fx.actor, 'makina'))
+        self.assertIsNone(self.ask('makina', key='maintenance'))
+        self.assertIsNotNone(self.ask('makina', key='new-request'))
+        self.assertIsNotNone(self.ask('makina', key='maintenance', room='B'))
+
     def test_cancel_during_preview_upload_is_checked_before_send(self):
         self.ready()
 

@@ -62,6 +62,9 @@ def recover(reader,engine,player,actor,head,prior):
 
 def main():
     check_identity('bot')
+    if getattr(GrowthEngine, 'settlement_paused', False):
+        print('practice deferred during protected Makina rollback')
+        return
     root=Path(os.environ['TAIKO_CENTER_ROOT'])
     # Song metadata, aliases and the catalog revision are read from PostgreSQL;
     # these paths only name the datasets and are never opened.

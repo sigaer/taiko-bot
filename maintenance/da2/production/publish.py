@@ -388,7 +388,8 @@ def renew_workers(root, services, sockets):
         if worker == 'account':
             run('systemctl','enable',socket)
         run('systemctl','start',socket)
-        run('systemctl','restart' if services[service] else 'start',service)
+        restart = services[service] or os.environ.get('TAIKO_DA2_COLD') == '1'
+        run('systemctl','restart' if restart else 'start',service)
         run('systemctl','is-active',service)
 
 
@@ -396,6 +397,7 @@ def bot_units():
     # Install the launcher, service templates and wheel mounts together. An
     # incoming connection must not see a new launcher with the old mount.
     root = Path('/etc/systemd/system')
+    cold = os.environ.get('TAIKO_DA2_COLD') == '1'
     bot = root / 'taiko-da2@bot.service.d'
     for name in ('taiko-da2-internal.target', 'taiko-da2@.service',
                  'taiko-da2-backup.service', 'taiko-da2-watch.service'):
@@ -410,7 +412,7 @@ def bot_units():
     makina = ROOT.parent / 'makina/catalog.py'
     if makina.exists():
         updated = install_unit('makina/catalog.py', makina)
-        if updated or 'taiko-da2-makina-catalog@' in changed:
+        if cold or updated or 'taiko-da2-makina-catalog@' in changed:
             # The adapter holds one connection for its entire lifetime.
             # Close that lease before reconnecting to the single-slot socket.
             service = 'taiko-da2-makina.service'
@@ -420,13 +422,17 @@ def bot_units():
                     run('systemctl', 'stop', 'taiko-da2-makina-catalog@*.service')
                 finally:
                     run('systemctl', 'start', service)
+    # During a cold upgrade all writers were stopped before the DDL.
+    # Retrying after a partial install may find all unit files unchanged
+    # even though none of those services has loaded the new package yet.
     for service in ('taiko-da2@worker', 'taiko-da2@timer', 'taiko-da2@sync'):
-        if service in changed:
+        if cold or service in changed:
             run('systemctl','restart',service)
             run('systemctl','is-active',service)
-    if assets or business:
+    if cold or assets or business:
         run('systemctl','restart','taiko-da2@bot.service')
-        if os.environ.get('TAIKO_DA2_COLD') != '1':
+        run('systemctl','is-active','taiko-da2@bot.service')
+        if not cold:
             run('systemctl','start','taiko-da2-internal.target')
 
 

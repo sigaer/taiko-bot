@@ -17,6 +17,8 @@ from .display_catalog import load_catalog
 from .presentation.models import RenderedReply
 from .presentation.render import help_reply
 from . import visits
+from .native import NativeReadError
+from .request_identity import refuse
 from .delivery_retry import transient as _transient
 
 
@@ -191,7 +193,12 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
     stack = ExitStack()
     try:
         with phase('makina.native_grant'):
-            grant = await _worker(stack.enter_context, reader.grant(actor))
+            try:
+                grant = await _worker(stack.enter_context, reader.grant(actor))
+            except NativeReadError:
+                if request_key and visits.changes_state(command):
+                    await _worker(refuse, engine.ledger, request_key)
+                raise
         # The event loop serializes one player's celebration selection through
         # ACK. Other processes are held off by the persisted intent. No
         # database write lease spans a network send.
