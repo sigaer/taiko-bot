@@ -14,8 +14,34 @@ from test_growth_postgres import db, world  # noqa: F401
 pytestmark = pytest.mark.usefixtures('score_contracts')
 
 
+@pytest.fixture(scope='module')
+def stale_statistics(_score_template):
+    """Freeze only a disposable database, shared by the two synthetic profiles."""
+    if not os.getenv('R2C_STALE_YEARS'):
+        yield None
+        return
+    from private_runtime import scratch_database
+
+    with scratch_database(template=_score_template) as name, pytest.MonkeyPatch.context() as patch:
+        patch.setenv('DA2_TEST_DB', name)
+        yield name
+
+
+def _statistics(db, database, *, freeze=False):
+    from psycopg2 import sql
+
+    conn, _ = db
+    if not database or conn.get_dsn_parameters()['dbname'] != database:
+        raise RuntimeError('only the dedicated calendar fixture may change planner statistics')
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT tablename FROM pg_tables WHERE schemaname='growth'")
+        for table, in cur.fetchall():
+            command = 'ALTER TABLE {} SET (autovacuum_enabled=false)' if freeze else 'ANALYZE {}'
+            cur.execute(sql.SQL(command).format(sql.Identifier('growth', table)))
+
+
 @pytest.mark.parametrize('profile', ['occasional', 'frequent'])
-def test_years(world, db, monkeypatch, profile):  # noqa: F811
+def test_years(world, db, monkeypatch, profile, stale_statistics):  # noqa: F811
     from experience import iso
     from taiko_bot.makina import progress_index, service
     from taiko_bot.makina.shared_experience_query import _FACTS
@@ -25,6 +51,8 @@ def test_years(world, db, monkeypatch, profile):  # noqa: F811
     from taiko_bot.runtime.request_timing import RequestTrace
 
     low = profile == 'occasional'
+    if stale_statistics:
+        _statistics(db, stale_statistics, freeze=True)
     w = world(catalog_size=50, self_selected=True)
     w.now = ANCHOR + 3600
     for song in range(len(w.rows) + 1, 51):
@@ -37,7 +65,7 @@ def test_years(world, db, monkeypatch, profile):  # noqa: F811
         w.deliver()
     pool = _Pool(monkeypatch)
     request = 0
-    checks = [1] if os.getenv('R2C_FIRST_YEAR') else [1, 3, 5]
+    checks = [1] if os.getenv('R2C_FIRST_YEAR') and not (low and stale_statistics) else [1, 3, 5]
 
     async def send(text='makina'):
         nonlocal request
@@ -126,6 +154,8 @@ def test_years(world, db, monkeypatch, profile):  # noqa: F811
                         times.append(sample)
                     start += 1
                 w.now = int(datetime.combine(date, datetime.min.time(), SHANGHAI).timestamp()) + 7200
+                if low and stale_statistics:
+                    _statistics(db, stale_statistics)
                 annual, text = await send('makina 周年')
                 assert f'{years} 周年' in text
                 reports = {}

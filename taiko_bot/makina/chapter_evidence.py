@@ -9,7 +9,7 @@ from .display_projection import DIRECTIONS
 from .reward_weeks import SHANGHAI
 from .shared_experience import Experience, _experience, _groups
 from .shared_experience_evidence import crown_change, long_days, verify
-from .shared_experience_query import _FACTS, _initial_passes
+from .shared_experience_query import _FACTS, _initial_passes, _published
 
 DAY = 86400
 # How many (chart, score version) pairs are rechecked in full to find the moments of one window.
@@ -108,10 +108,10 @@ def period_experiences(conn, grant, now, groups, start, end):
         return []
     player = grant.player_id
     grant.verify(player)
-    probes = ' UNION ALL '.join('SELECT id FROM practice_event WHERE player=? AND chart=? AND publication=?'
-                                for _ in groups)
-    rows = conn.execute(_FACTS + 'e.id IN (' + probes + ')',
-                        (player, *(arg for chart, pub in groups for arg in (player, chart, pub)))).fetchall()
+    # Resolve each publication once, before receipt joins. With stale
+    # statistics a correlated IN (UNION ALL ...) can repeat every probe
+    # for every historical fact on an account.
+    rows = _published(conn, player, groups)
     passes = _initial_passes(conn, rows, grant, now)
     found = defaultdict(dict)
     for row in rows:
