@@ -114,10 +114,10 @@ def new_plays(conn, player, after_id):
 
 
 def long_challenges(conn, player, week):
-    """Offline simulation only. Include the first dated pass, never a later gold."""
+    """Include the first dated pass, independently of the grade's own reward week."""
     rows = conn.execute(_FACTS + "e.reward_week=? AND e.kind='goal'", (player, week))
     valid = (verify(row) for row in rows)
-    return tuple(sorted({f.target_id for f in valid if f and f.reward_week == week and f.days}))
+    return tuple(sorted({f.target_id for f in valid if f and f.pass_week == week and f.days}))
 
 
 def _initial_passes(conn, rows, grant, now, *, archive=False):

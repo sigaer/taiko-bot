@@ -48,11 +48,10 @@ class Fact:
     gold: bool
     crown: str | None
 
-    @property
-    def days(self):
-        if self.kind == 'goal':
-            return long_days(self.started_at, self.occurred_at, self.interval_start, self.interval_end)
-        return None
+    # A specialist session and the score that earned its grade can have
+    # different time bounds even when both were in a single Publication.
+    pass_week: int | None = None
+    days: int | None = None
 
 
 def authorized(grant, current, *, observed=None, archive=False):
@@ -238,12 +237,17 @@ def _verify(row, grant, now, initial, conn, archive):
         week = interval_week(lower, upper)
         if lower < row['started_at']:
             lower = week = None
+    pass_week = days = None
+    if row['kind'] == 'goal':
+        pass_week = week
+        days = long_days(row['started_at'], at, lower, upper)
     gold = row['kind'] in ('goal', 'gold') and goal_rewards.confirmed(spec, detail)
     if gold and (clock := detail.get('gold_clock')):
         at, lower, upper, week = (clock[key] for key in _CLOCK[1:])
     crown = crown_change(row['kind'], spec, detail)
     return Fact(row['id'], row['kind'], row['chart'], row['target_id'], row['observed_at'],
-                at, lower, upper, week, spec, previous, current, baseline, row['started_at'], gold, crown)
+                at, lower, upper, week, spec, previous, current, baseline, row['started_at'], gold, crown,
+                pass_week, days)
 
 
 def verify(row, *, grant=None, now=None, initial=None, conn=None, archive=False):

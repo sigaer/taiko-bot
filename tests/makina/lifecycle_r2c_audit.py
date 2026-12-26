@@ -54,12 +54,12 @@ def bond_value(db, player, stamp, rules, plays, observations, opportunities):
         JOIN weekly_reward_opportunity o ON o.player=e.player AND o.event_id=e.id
         WHERE e.player=? AND e.reward_week=? AND e.kind='play' AND o.slot IS NOT NULL""", (player, stamp))))
     directions, long = set(), False
-    rows = db.execute("""SELECT e.id,e.chart,e.spec,e.occurred_at,e.interval_start,t.started_at,
+    rows = db.execute("""SELECT e.id,e.chart,e.spec,e.occurred_at,e.interval_start,e.interval_end,t.started_at,
         CASE WHEN e.kind='goal' THEN json_extract(e.detail,'$.delta') END AS delta,e.publication,e.kind,
         CASE WHEN e.kind='goal' THEN json_extract(e.detail,'$.previous_observation.record.stage_cnt') END AS prior
         FROM practice_event e LEFT JOIN practice_target t ON e.player=t.player AND e.target_id=t.id
         WHERE e.player=? AND e.reward_week=? AND e.kind<>'gold'""", (player, stamp))
-    for event, chart, raw, when, start, offered, delta, pub, kind, prior in rows:
+    for event, chart, raw, when, start, end, offered, delta, pub, kind, prior in rows:
         if chart not in plays:
             continue
         spec = json.loads(raw)
@@ -78,8 +78,11 @@ def bond_value(db, player, stamp, rules, plays, observations, opportunities):
         if event in reached:
             if (chart, pub) in originals:
                 credited.add(behavior)
-            earliest = start if delta > 1 or when is None else when
-            long |= earliest - offered >= 30 * 86400
+            # The last play can be dated even when the *first* success
+            # cannot. The entire multi-play interval must fit in this week.
+            lower, upper = (start, end) if delta > 1 or when is None else (when, when)
+            if lower is not None and upper is not None and stamp <= lower <= upper < stamp + WEEK:
+                long |= lower - offered >= 30 * 86400
     facts = weekly_budget.bond_week(db, player, stamp, rules)
     expected = len(plays), credited, directions, long
     assert (facts.charts, facts.credited, facts.directions, facts.long) == expected, (facts, expected)
