@@ -3,7 +3,7 @@ import asyncio
 from contextlib import contextmanager
 import os
 import sys
-from threading import Event
+from threading import Event, get_ident
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -189,7 +189,87 @@ class BotFailure(unittest.TestCase):
             with w.engine.ledger.transaction() as tx:
                 self.assertEqual(tx.execute('SELECT count(*) FROM makina_refused').fetchone()[0], 1)
 
-    def test_rule_read_failure_before_admission_only_sends_a_public_text_reply(self):
+    def test_public_help_does_not_need_a_provider_or_rules_on_either_adapter(self):
+        from tempfile import TemporaryDirectory
+        from experience import World
+        from test_r2c_transport_audit import InProcessBot, _event, _OfficialBot, _onebot, _registered
+        from taiko_bot.runtime.player import makina
+
+        with TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
+            w = World(root, empty=True)
+            one, qq = InProcessBot(), _OfficialBot()
+            with _registered(w) as dispatch, patch.object(makina, 'NativeReader') as reader, patch.object(
+                    makina, 'GrowthEngine', side_effect=OSError('unavailable')) as engine:
+                asyncio.run(dispatch(one, _onebot(w, 'makina 帮助')))
+                asyncio.run(dispatch(qq, _event('group', text='makina 用法')))
+                reader.assert_not_called()
+                engine.assert_not_called()
+            self.assertEqual(len(one.sent), 1)
+            self.assertEqual(len(qq.sent), 1)
+            for sent in (one.sent, qq.sent):
+                self.assertIn(makina.copy.HELP.splitlines()[0], str(sent[0]))
+            self.assertFalse(qq.uploads)
+
+    def test_registered_rule_reader_runs_in_worker_after_dedup_and_drains_on_cancel(self):
+        from tempfile import TemporaryDirectory
+        from experience import World
+        from test_r2c_transport_audit import InProcessBot, _onebot, _registered
+        from taiko_bot.runtime.player import makina
+
+        loop_thread = get_ident()
+
+        def slow_rules(path):
+            threads.append(get_ident())
+            started.set()
+            if threads[-1] != loop_thread:
+                self.assertTrue(release.wait(5))
+            return w.engine
+
+        async def exercise(cancel):
+            bot = InProcessBot()
+            event = _onebot(w, 'makina')
+            request = asyncio.create_task(dispatch(bot, event))
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, 3))
+                self.assertNotIn(loop_thread, threads)
+                await asyncio.wait_for(dispatch(bot, event), 2)
+                self.assertEqual(bot.sent, [])
+                await asyncio.wait_for(dispatch(bot, _onebot(w, 'makina 帮助', key=8)), 2)
+                self.assertEqual(len(threads), 1)
+                self.assertEqual(len(bot.sent), 1)
+                self.assertIn(makina.copy.HELP.splitlines()[0], bot.sent[0])
+                binding.assert_not_called()
+                if cancel:
+                    for _ in range(2):
+                        request.cancel()
+                        await asyncio.sleep(.02)
+                    self.assertFalse(request.done())
+            finally:
+                release.set()
+                result, = await asyncio.gather(request, return_exceptions=True)
+            if cancel:
+                self.assertIsInstance(result, asyncio.CancelledError)
+                binding.assert_not_called()
+                self.assertEqual(len(bot.sent), 1)
+            else:
+                self.assertIsNone(result)
+                self.assertTrue(binding.called)
+                self.assertEqual(len(bot.sent), 2)
+                self.assertIn('[CQ:image', bot.sent[1])
+
+        with TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
+            w = World(root, empty=True)
+            access = SimpleNamespace(BUDGET={'bot': (16, ())})
+            with _registered(w) as dispatch, patch.object(request_slots, 'pooled_bot', return_value=True), \
+                    patch.dict(sys.modules, {'da2.ops.access': access}), \
+                    patch.object(makina, 'GrowthEngine', slow_rules), \
+                    patch.object(w.fx.provider, 'native_binding', wraps=w.fx.provider.native_binding) as binding:
+                for cancel in (True, False):
+                    started, release, threads = Event(), Event(), []
+                    asyncio.run(exercise(cancel))
+                    self.assertFalse(request_slots._queues)
+
+    def test_rule_read_failure_before_a_grant_only_sends_a_public_text_reply(self):
         from tempfile import TemporaryDirectory
         from experience import World
         from test_r2c_transport_audit import InProcessBot, _event, _OfficialBot, _onebot, _registered

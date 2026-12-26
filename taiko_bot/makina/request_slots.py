@@ -23,8 +23,7 @@ class _Queue:
     def __init__(self):
         from da2.ops.access import BUDGET
         self.limit = BUDGET['bot'][0]
-        # Keep one request's headroom for other commands under the same
-        # login, including the rules read when creating a GrowthEngine.
+        # Keep one request's headroom for other commands under the same login.
         self.slots = asyncio.Semaphore(max(1, self.limit // _REQUEST_DEPTH - 1))
         self.pending = set()
 

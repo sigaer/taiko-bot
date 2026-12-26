@@ -108,8 +108,11 @@ def settle_for_sheet(reader, actor, player, engine, now):
 
 
 async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None, send_rendered=None,
-                      request_key=None, conversation=''):
-    """send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery."""
+                      request_key=None, conversation='', open_runtime=None):
+    """Use a prebuilt (reader, engine) or open both on admission via open_runtime.
+
+    send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery.
+    """
     command = parse(text)
     if command is None:
         return False
@@ -125,6 +128,13 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     async with admission(lock, wait=visits.LEASE / 2, request_key=request_key) as accepted, AsyncExitStack() as held:
         if not accepted:
             return True
+        # Reading the current rules can wait on a database connection. Do
+        # it inside the request budget and before taking any score lease.
+        if open_runtime is not None:
+            if reader is not None or engine is not None:
+                raise ValueError('supply a runtime or its factory, never both')
+            with phase('makina.open_runtime'):
+                reader, engine = await _worker(open_runtime)
         # Preserve the actual exception on exit. A successful grant performs
         # one final fence, but a broken session must not retry it on close.
         stack = ExitStack()

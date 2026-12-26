@@ -3,6 +3,7 @@ import os
 import asyncio
 import json
 from contextlib import nullcontext
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
@@ -125,6 +126,17 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
     return 'image' if image else 'text'
 
 
+def _open_runtime(entry):
+    center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
+    userdata = Path(os.getenv('TAIKO_USERDATA_DIR') or center / 'userdata')
+    state = Path(os.environ['TAIKO_MAKINA_STATE'])
+    if not state.is_absolute():
+        raise ValueError('Makina state must be an absolute directory')
+    reader = NativeReader(entry.create_provider(), userdata, center / 'songs',
+                          os.getenv('TAIKO_R21_STATE') or None, state)
+    return reader, GrowthEngine(state / 'growth.sqlite3')
+
+
 def install(entry):
     matcher = on_regex(ROUTE.pattern, flags=ROUTE.flags, rule=entry.feature_on('taiko'))
     matcher._sakura_patterns = (ROUTE,)
@@ -187,15 +199,8 @@ def install(entry):
                 return
             actor_ref = sha256(actor.encode()).hexdigest()[:16]
             logger.info('Makina received actor={} command={}', actor_ref, page)
-            center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
-            userdata = Path(os.getenv('TAIKO_USERDATA_DIR') or center / 'userdata')
-            state = Path(os.environ['TAIKO_MAKINA_STATE'])
-            if not state.is_absolute():
-                raise ValueError('Makina state must be an absolute directory')
-            reader = NativeReader(entry.create_provider(), userdata, center / 'songs',
-                                  os.getenv('TAIKO_R21_STATE') or None, state)
-            await handle_text(actor, text, reader, GrowthEngine(state / 'growth.sqlite3'), send, diagnose=diagnose,
-                              send_rendered=send_rendered, request_key=request,
+            await handle_text(actor, text, None, None, send, open_runtime=partial(_open_runtime, entry),
+                              diagnose=diagnose, send_rendered=send_rendered, request_key=request,
                               conversation=conversation_key(event, actor))
         except DeliveryFailed:
             logger.warning('Makina reply had no delivery acknowledgement')
