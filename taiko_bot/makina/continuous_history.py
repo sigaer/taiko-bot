@@ -14,19 +14,32 @@ def touched_weeks(conn, player, observed_at):
 
 
 def news(conn, player, observed_at, *, before=None):
-    """Clocks first seen here. Probe the matching endpoint, never a chart's whole history."""
-    # A fact outside all closed periods cannot amend a letter. Exclude
-    # it before checking for repairs of the same historic endpoint.
-    limit = ' AND COALESCE(e.occurred_at,e.interval_end)<?' if before is not None else ''
-    args = (player, observed_at, before) if before is not None else (player, observed_at)
-    rows = conn.execute("""SELECT e.occurred_at,e.interval_start,e.interval_end FROM practice_event e
-        WHERE e.player=? AND e.observed_at=?""" + limit + """ AND (e.occurred_at IS NULL OR NOT EXISTS(
+    """First-seen clocks plus both sides of a correction, including same-clock revisions."""
+    # Ordinary evidence after the last closed chapter cannot affect it.
+    # A revision can change a score or crown at the same time, or move
+    # a milestone to another chapter. Revisit only its two receipts.
+    limit = 'COALESCE(e.occurred_at,e.interval_end)<? AND ' if before is not None else ''
+    args = (player, observed_at, 'revision/%')
+    unseen = """(e.occurred_at IS NULL OR NOT EXISTS(
             SELECT 1 FROM practice_event p WHERE p.player=e.player AND p.chart=e.chart
             AND p.occurred_at IS NOT NULL AND p.occurred_at=e.occurred_at AND p.kind=e.kind AND p.observed_at<e.observed_at
-            AND (p.target_id=e.target_id OR (p.target_id IS NULL AND e.target_id IS NULL))))""",
-                        args)
-    for at, start, end in rows:
-        yield (at, at) if at is not None else (start, end)
+            AND (p.target_id=e.target_id OR (p.target_id IS NULL AND e.target_id IS NULL))))"""
+    rows = conn.execute("""SELECT e.occurred_at,e.interval_start,e.interval_end,e.event_key FROM practice_event e
+        WHERE e.player=? AND e.observed_at=? AND (e.event_key LIKE ? OR (""" + limit + unseen + '))',
+                        (*args, before) if before is not None else args)
+    prior = []
+    for at, start, end, key in rows:
+        if key.startswith('revision/'):
+            prior.append(int(key.partition('/')[2]))
+        if before is None or (at if at is not None else end or before) < before:
+            yield (at, at) if at is not None else (start, end)
+    for offset in range(0, len(prior), 150):
+        batch = prior[offset:offset + 150]
+        sql = ('SELECT occurred_at,interval_start,interval_end FROM practice_event WHERE player=? AND id IN ('
+               + ','.join('?' for _ in batch) + ')')
+        for at, start, end in conn.execute(sql, (player, *batch)):
+            if before is None or (at if at is not None else end or before) < before:
+                yield (at, at) if at is not None else (start, end)
 
 
 def records(conn, player, *, after=None, through=None, crowns_only=False, weeks=None):
