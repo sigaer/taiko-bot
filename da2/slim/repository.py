@@ -17,7 +17,7 @@ from typing import Any, NamedTuple
 
 from psycopg2.extras import Json, execute_values
 
-from .catalog import chart_lookup, legacy_map
+from .catalog import chart_lookup, integer, legacy_map
 from .score import METRICS, canonical_bytes, document_from_state, kind as document_kind, project_rows, source_extra
 
 UNCHANGED = object()
@@ -302,6 +302,45 @@ class State(NamedTuple):
     document: dict | None = None
     raw: bytes | None = None
     keys: dict = {}
+    legacy_identity_rows: tuple[dict, ...] = ()
+
+
+def _legacy_identities(cursor, source, origin):
+    """Recover identity conflicts that old projectors dropped from chart_score.
+
+    The full live document and its digest still come from chart_score. Look
+    only at the exact head's stored observation, even if it was a delta.
+    """
+    if origin.get("duplicates_checked") is True:
+        return ()
+    if (origin.get("logical_name") != "current" or origin.get("deleted")
+            or origin.get("source") not in ("runtime", "legacy")):
+        raise SlimConflict("invalid origin for current scores")
+    cursor.execute("""SELECT (payload->'data')::text FROM da2_slim.score_snapshot
+                      WHERE source_id=%s AND snapshot_key=%s
+                        AND payload#>>'{origin,commit_id}'=%s""",
+                   (source["id"], source["last_snapshot_key"], origin.get("commit_id")))
+    item = cursor.fetchone()
+    raw = item[0].encode("utf-8") if item and item[0] else b""
+    if (not raw or len(raw) != origin.get("content_bytes")
+            or sha256(raw).hexdigest() != origin.get("content_sha256")):
+        raise SlimConflict("invalid stored current observation")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or not isinstance(data.get("songs"), list):
+        raise SlimConflict("invalid stored song list")
+    rows = []
+    for row in data["songs"]:
+        if not isinstance(row, dict):
+            continue
+        identity = {k: row[k] for k in ("song_no", "song_id", "level", "side", "_duplicate_chart") if k in row}
+        for key in ("song_no", "song_id", "level"):
+            if key in identity and isinstance(identity[key], str):
+                try:
+                    identity[key] = integer(identity[key])
+                except ValueError:
+                    pass
+        rows.append(identity)
+    return tuple(rows)
 
 
 def manifest(cursor, source_id):
@@ -314,30 +353,18 @@ def state(cursor, source_id, *, include_history=True):
     if source is None:
         return State(None)
     document = current_document(cursor, source_id) if source["extra"].get("current_present", False) else None
-    current_origin = None
-    current_stored = None
-    if source["extra"].get("current_present", False) and source["last_snapshot_key"]:
-        cursor.execute(
-            """SELECT payload->'origin',stored_at FROM da2_slim.score_snapshot
-               WHERE source_id=%s AND snapshot_key=%s""",
-            (source_id, source["last_snapshot_key"]),
-        )
-        row = cursor.fetchone()
-        if row:
-            current_origin, current_stored = row[0] or {}, row[1]
-    if current_origin is None and not source["extra"].get("current_present", False):
-        # A deleted source still has a deletion receipt as its last token.
-        if source["last_snapshot_key"]:
-            cursor.execute(
-                """SELECT payload->'origin',stored_at FROM da2_slim.score_snapshot
-                   WHERE source_id=%s AND snapshot_key=%s""",
-                (source_id, source["last_snapshot_key"]),
-            )
-            row = cursor.fetchone()
-            if row:
-                current_origin, current_stored = row[0] or {}, row[1]
-    if current_origin is None:
+    # A deleted score still has a deletion receipt as its last token.
+    if not source["last_snapshot_key"]:
         return State(None)
+    cursor.execute(
+        """SELECT payload->'origin',stored_at,kind FROM da2_slim.score_snapshot
+           WHERE source_id=%s AND snapshot_key=%s""",
+        (source_id, source["last_snapshot_key"]),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return State(None)
+    current_origin, current_stored, kind = row[0] or {}, row[1], row[2]
     raw, keys = None, {}
     files, mtimes, ctimes = {}, {}, {}
     if document is not None:
@@ -369,7 +396,10 @@ def state(cursor, source_id, *, include_history=True):
         result["requestHash"] = current_origin["request_hash"]
     if current_origin.get("dependency_hash"):
         result["dependencyHash"] = current_origin["dependency_hash"]
-    return State(result, document, raw, keys)
+    if not include_history and (kind == "delta" or current_origin.get("kind") == "delta"):
+        result["partialCurrent"] = True
+    identities = () if include_history or document is None else _legacy_identities(cursor, source, current_origin)
+    return State(result, document, raw, keys, identities)
 
 
 def empty_adoption(source_id):
@@ -728,6 +758,9 @@ def write_publication(
                 "time_basis": "metadata" if meta.get("observed_at") else None,
                 "unmapped": unmapped[:50] if unmapped else [],
                 "anomalies": anomalies[:50] if anomalies else [],
+                # New chart projections preserve every repeated identity.
+                # Read the raw identity fields for old or partially mapped heads.
+                "duplicates_checked": not unmapped and not any("song_id" in row for row in current["songs"]),
             }
             # The live manifest names a document rebuilt from the chart rows and a
             # superseded receipt names the stored one, so one commit has several

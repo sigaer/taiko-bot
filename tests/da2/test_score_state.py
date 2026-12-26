@@ -19,7 +19,13 @@ def test_manifest_is_reused_until_a_write(isolated, monkeypatch):
 
     built = []
     original = slim.state
-    monkeypatch.setattr(slim, "state", lambda *args: built.append(1) or original(*args))
+
+    def tracked(*args, **kwargs):
+        assert kwargs.get("include_history", True)
+        built.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(slim, "state", tracked)
     name = "history/data_20261214_111111_000001.json"
     with PublicationStore(isolated, SOURCE).exclusive() as store:
         store.commit({"current": raw(500), name: raw(500)})

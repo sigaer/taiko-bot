@@ -1381,6 +1381,8 @@ def test_prior_delta_never_presents_as_a_full_submission(isolated):
         second = slim.write_delta(cur, ID, request_key="independent-key", commit_id=uuid4().hex,
                                   sequence=2, parent=first["commitId"], expected_base=first["lastSnapshotKey"],
                                   rows=[delta])
+        assert slim.state(cur, ID, include_history=False).manifest["partialCurrent"] is True
+        assert slim.state(cur, ID).manifest == second
     with store.exclusive():
         assert store.reader().document()["songs"][0]["high_score"] == 101
         assert store.repository.full_submission(second["lastSnapshotKey"]) is None
@@ -1505,3 +1507,38 @@ def test_current_only_manifest_preserves_the_exact_live_header_without_visiting_
         assert live.raw == full.raw == canonical(example(802))
         assert not live.keys
         assert slim.state(cur, "10000002", include_history=False).manifest is None
+
+
+def test_previous_projectors_conflicts_survive_a_live_current_only_view(isolated):
+    from da2.db import laboratory
+    from da2.slim import repository as slim
+    from taiko_store import PublicationStore
+
+    body = sparse(120)
+    body["songs"].append(dict(song_no=" 0010 ", level=" 03 ", high_score=990000))
+    with PublicationStore(isolated, ID).exclusive() as store:
+        head = store.commit({"current": canonical(body)})
+    with laboratory() as conn, conn.cursor() as cur:
+        now = slim.state(cur, ID, include_history=False)
+        assert not now.legacy_identity_rows
+        assert now.document["songs"][0]["_duplicate_chart"] is True
+        # Reproduce a v5 database where the raw snapshot still had both
+        # observations and the chart projection retained just one.
+        cur.execute("""UPDATE da2_slim.score_snapshot SET payload=payload #- '{origin,duplicates_checked}'
+                       WHERE source_id=%s AND snapshot_key=%s""", (ID, head["lastSnapshotKey"]))
+        assert cur.rowcount == 1
+        cur.execute("""UPDATE da2_slim.chart_score SET extra=extra-'_duplicate_chart' WHERE source_id=%s""", (ID,))
+        assert cur.rowcount == 1
+        old = slim.state(cur, ID)
+        for source in ("runtime", "legacy"):
+            cur.execute("""UPDATE da2_slim.score_snapshot
+                           SET payload=jsonb_set(payload,'{origin,source}',to_jsonb(%s::text))
+                           WHERE source_id=%s AND snapshot_key=%s""", (source, ID, head["lastSnapshotKey"]))
+            active = slim.state(cur, ID, include_history=False)
+            assert active.legacy_identity_rows == ({"song_no": 10, "level": 3},) * 2
+            assert (active.raw, active.manifest) == (old.raw, old.manifest)
+            assert "_duplicate_chart" not in active.document["songs"][0]
+        cur.execute("""UPDATE da2_slim.score_snapshot SET payload=payload #- '{data,songs,0}'
+                       WHERE source_id=%s AND snapshot_key=%s""", (ID, head["lastSnapshotKey"]))
+        with pytest.raises(slim.SlimConflict, match="invalid stored current observation"):
+            slim.state(cur, ID, include_history=False)
