@@ -25,8 +25,8 @@ from taiko_bot.portfolio.outcomes import source_interval_delta
 from . import candidates, evidence, goal_rewards, goal_shortlist, practice_progress
 from .adaptive import CONFIG
 from .plan_state import settings
-from .shared_experience_evidence import authorized, delivered, verify
-from .shared_experience_query import RECEIPT_JOIN, _FACTS
+from .shared_experience_evidence import authorized, delivered
+from .shared_experience_query import RECEIPT_JOIN
 
 NEAR = goal_shortlist.NEAR
 DAY = 86_400
@@ -197,23 +197,7 @@ def _pause_after_progress(conn, grant, now, choices, observed):
     charts = {item.chart for item in choices if item.gained and item.tries > REST_TRIES}
     if not charts:
         return choices
-    probe = ('SELECT id FROM (SELECT id FROM practice_event '
-             "WHERE player=? AND chart=? AND kind='play' ORDER BY id DESC LIMIT ?) recent")
-    args = [arg for chart in charts for arg in (grant.player_id, chart, REST_TRIES)]
-    stalled = set()
-    query = _FACTS + 'e.id IN (' + ' UNION ALL '.join(probe for _ in charts) + ')'
-    for row in conn.execute(query, (grant.player_id, *args)):
-        chart = row['chart']
-        if chart in stalled:
-            continue
-        fact = verify(row, conn=conn, grant=grant, now=now)
-        if not fact or not evidence._complete_counters(fact.previous):
-            continue
-        before, current = fact.previous, observed[chart]
-        if (evidence._same_player(before, current)
-                and (source_interval_delta(before, current, grant.player_id) or 0) >= REST_TRIES
-                and not goal_shortlist.gained(before['record'], current['record'])):
-            stalled.add(chart)
+    stalled = goal_shortlist.recent_stalls(conn, grant, now, observed, charts)
     return [replace(item, stalled=True) if item.chart in stalled and item.tries > REST_TRIES else item
             for item in choices]
 

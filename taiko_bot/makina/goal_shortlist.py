@@ -9,8 +9,11 @@ from collections import defaultdict
 import json
 
 from taiko_bot import goal_levels
+from taiko_bot.portfolio.outcomes import source_interval_delta
 from . import evidence, goal_rewards
 from .ledger import encode
+from .shared_experience_evidence import verify
+from .shared_experience_query import _PERSONAL, _ids
 
 PER_LEVEL = 8
 NEAR = 5_000
@@ -36,6 +39,30 @@ def gained(before, after):
     """Another clear is practice. Only the first crown of its kind marks a new milestone."""
     return (any(after[key] > before[key] for key in ('high_score', 'best_score_rank'))
             or any(after[key] and not before[key] for key in CROWN_COUNTS))
+
+
+def recent_stalls(conn, grant, now, observed, charts):
+    """Five recent play edges can prove a pause even after an early PB."""
+    if not charts:
+        return set()
+    probe = ('SELECT id FROM (SELECT id FROM practice_event '
+             "WHERE player=? AND chart=? AND kind='play' ORDER BY id DESC LIMIT ?) recent")
+    args = [arg for chart in charts for arg in (grant.player_id, chart, REST_TRIES)]
+    query = _PERSONAL + _ids(conn, ' UNION ALL '.join(probe for _ in charts))
+    stalled = set()
+    for row in conn.execute(query, (grant.player_id, *args)):
+        chart = row['chart']
+        if chart in stalled:
+            continue
+        fact = verify(row, conn=conn, grant=grant, now=now)
+        if not fact or not evidence._complete_counters(fact.previous):
+            continue
+        before, current = fact.previous, observed[chart]
+        if (evidence._same_player(before, current)
+                and (source_interval_delta(before, current, grant.player_id) or 0) >= REST_TRIES
+                and not gained(before['record'], current['record'])):
+            stalled.add(chart)
+    return stalled
 
 
 def fresh_prediction(spec, started, now, catalog):
@@ -110,12 +137,14 @@ def _entries(target, item, *, fresh):
         return  # Nothing can be claimed about it, so it takes no seat.
     if passed and goal_rewards.standing(spec, item):
         return
-    paused = False
+    paused = check_recent = False
     if target.get('baseline') and item['record']['stage_cnt'] >= REST_TRIES:
         baseline = json.loads(target['baseline'])
         if baseline and evidence._complete_counters(baseline):
             before, after = baseline['record'], item['record']
-            paused = after['stage_cnt'] - before['stage_cnt'] >= REST_TRIES and not gained(before, after)
+            tries = after['stage_cnt'] - before['stage_cnt']
+            paused = tries >= REST_TRIES and not gained(before, after)
+            check_recent = tries > REST_TRIES and not paused
     points = spec['action']['module'] in ('pb', 'flag') and spec['category'] != 'discovery'
     # Close gold and a close ordinary pass are different questions, so both keep their own queue.
     for name, gold in ((lane(spec, item), passed), *([('gold', True)] if points else ())):
@@ -123,10 +152,35 @@ def _entries(target, item, *, fresh):
         gap = max(0, line - item['record']['high_score']) if points and line else 0
         distance = reach(spec, item, gold=gold, fresh=fresh)
         if distance != SPENT:
-            yield name, (paused or distance >= LONG, distance, gap, -target['id'])
+            yield name, check_recent, (paused or distance >= LONG, distance, gap, -target['id'])
 
 
-def refresh(conn, player, by_chart, latest, *, now=None, catalog=None):
+def _front(queue, full, check):
+    """Only probe contenders that can displace another target.
+
+    Scan in optimistic order. A probe can demote a goal but cannot improve
+    its rank. After eight distinct daily charts nothing deeper in this lane
+    can win a place. Different starts on the same chart can pause separately.
+    """
+    if not full and len(queue) == len({chart for chart, _ in queue}):
+        return sorted(queue.values())
+    ordered = sorted((rank, chart, probe) for (chart, probe), rank in queue.items())
+    best, daily = {}, set()
+    for offset in range(0, len(ordered), PER_LEVEL):
+        group = ordered[offset:offset + PER_LEVEL]
+        stalled = check({chart for rank, chart, probe in group if probe and not rank[0]})
+        for rank, chart, probe in group:
+            if probe and chart in stalled:
+                rank = (True, *rank[1:])
+            best[chart] = min(rank, best.get(chart, rank))
+            if not rank[0]:
+                daily.add(chart)
+        if len(daily) >= PER_LEVEL:
+            break
+    return sorted(best.values())[:PER_LEVEL]
+
+
+def refresh(conn, player, by_chart, latest, *, now=None, catalog=None, grant=None):
     """Rank every open goal settlement just checked, including old ones after rotation.
 
     `latest` only holds charts settlement had to capture again. The stored observations
@@ -147,14 +201,24 @@ def refresh(conn, player, by_chart, latest, *, now=None, catalog=None):
                     or target.get('legacy_id') is not None):
                 continue
             fresh = fresh_prediction(spec, target.get('started_at'), now, catalog)
-            for name, rank in _entries(target, latest.get(chart), fresh=fresh):
+            for name, probe, rank in _entries(target, latest.get(chart), fresh=fresh):
                 queue = levels[goal_rewards.level(spec)][name]
-                queue[chart] = min(rank, queue.get(chart, rank))
+                key = chart, probe
+                queue[key] = min(rank, queue.get(key, rank))
+    checked, stalled = set(), set()
+
+    def check(charts):
+        if grant is not None and (missing := charts - checked):
+            stalled.update(recent_stalls(conn, grant, now, latest, missing))
+            checked.update(missing)
+        return stalled
+
     ids = []
     for queues in levels.values():
         # Take the best of every kind before the second of any. Distant goals only fill what is left.
+        full = len({rank[-1] for group in queues.values() for rank in group.values()}) > PER_LEVEL
         order = sorted((rank[0], turn, rank) for queue in queues.values()
-                       for turn, rank in enumerate(sorted(queue.values())))
+                       for turn, rank in enumerate(_front(queue, full, check)))
         ids.extend(tuple(dict.fromkeys(-rank[-1] for _, _, rank in order))[:PER_LEVEL])
     conn.execute('INSERT INTO makina_goal_hint(player,choices) VALUES(?,?) ON CONFLICT(player) '
                  'DO UPDATE SET choices=excluded.choices', (player, encode(ids)))
