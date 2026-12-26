@@ -72,6 +72,8 @@ def migrate_continuous(conn):
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='makina_visit'").fetchone():
         _visits(conn)
     migrate_r2(conn)
+    conn.execute('CREATE INDEX IF NOT EXISTS makina_visit_request ON makina_visit(request_key)')
+    conn.execute('CREATE INDEX IF NOT EXISTS makina_intent_event ON makina_send_intent(event_key)')
     conn.execute('CREATE INDEX IF NOT EXISTS practice_event_kind_order ON practice_event(player,kind,id)')
     conn.execute('CREATE INDEX IF NOT EXISTS practice_event_chart_time ON practice_event(player,chart,occurred_at,kind) '
                  'WHERE occurred_at IS NOT NULL')

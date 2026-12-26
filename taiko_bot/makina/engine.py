@@ -129,7 +129,8 @@ class GrowthEngine:
                 migrate_continuous(conn)
             if recover:
                 delivery_retry.recover(conn, grant)
-            if request_key and visits.delivered(conn, player, request_key):
+            if request_key and (visits.delivered(conn, player, request_key) or (
+                    command and command.conversation and visits.prior_identity(conn, player, request_key, now))):
                 validate()
                 return None
             current = growth_sync.cursor(conn, player)

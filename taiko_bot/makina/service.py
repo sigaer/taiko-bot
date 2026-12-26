@@ -34,6 +34,7 @@ class PreparedReply:
     reply: RenderedReply
     diagnostics: dict
     receipt: visits.Receipt
+    preview: str = ''
 
 
 async def _worker(function, *args):
@@ -64,10 +65,14 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
         anonymous = command.verb in ('r2.share', 'r2.confirm', 'r2.cancel')
         name = '' if anonymous else player_name(getattr(grant, 'current', None))
         reply = replace(render(screen), player=name)
+        if command.verb == 'r2.share' and command.conversation:
+            from .sharing import controls
+            reply = replace(reply, controls=controls(command, reply.controls))
     receipt = visits.prepare(command, state, screen)
     if request_key and (command.conversation or visits.changes_state(command)):
         receipt = replace(receipt, reserved=True)
-    return PreparedReply(reply, command_diagnostics(state), receipt)
+    return PreparedReply(reply, command_diagnostics(state), receipt,
+                         getattr(state.get('collection_outcome'), 'preview', ''))
 
 
 def sync_sheet_delivery(reader, actor, player, engine, now):
@@ -194,6 +199,11 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
         async with lock:
             if (str(engine.ledger.path), grant.player_id) in _UNSAVED:
                 await _worker(_recover, engine.ledger, grant)
+                pending = _UNSAVED.get((str(engine.ledger.path), grant.player_id), ())
+                if request_key and any(item[2] == request_key for item in pending):
+                    # This process already observed the successful transport.
+                    # A retry of its receipt must not repeat the send.
+                    return True
             attempt = command.attempt
             prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
             prepared = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
@@ -206,9 +216,10 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
 
             def verify():
                 grant.verify()
-                if command.verb == 'r2.confirm' and reply.card:
+                if command.verb in ('r2.share', 'r2.confirm') and reply.card:
                     from .sharing import verify_share
-                    verify_share(engine.ledger, grant, command, reply.screen.feature.card, int(clock()))
+                    preview = command.attempt if command.verb == 'r2.share' else prepared.preview
+                    verify_share(engine.ledger, grant, command, preview, reply.screen.feature.card, int(clock()))
 
             try:
                 await _worker(verify)

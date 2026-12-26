@@ -50,10 +50,17 @@ def conversation_key(event, actor):
 
 def platform_key(event, actor, command):
     """OneBot and QQ delivery ids have different names and scopes. Never store the raw id or actor."""
-    key = getattr(event, 'message_id', None) or getattr(event, 'id', None)
-    if not key:
+    key = getattr(event, 'message_id', None)
+    if key is None or key == '':
+        key = getattr(event, 'id', None)
+    if key is None or key == '':
         return ''
-    room = getattr(event, 'group_id', None) or getattr(event, 'group_openid', None)
+    # Preserve the existing key for private chats and ordinary groups.
+    room = getattr(event, 'group_id', None)
+    if room is None:
+        room = getattr(event, 'group_openid', None)
+    if any(getattr(event, k, None) is not None for k in ('guild_id', 'channel_id')):
+        room = conversation_key(event, actor)
     identity = [type(event).__name__, str(actor), str(room), str(key), command.strip().casefold()]
     return sha256(encode(identity).encode()).hexdigest()
 
@@ -97,7 +104,22 @@ def seen(conn, player, keys):
 
 
 def changes_state(command):
-    return command is not None and command.verb not in ('view', 'settle', 'quote', 'r2.review', 'r2.confirm')
+    # A quote sets the next purchase and a confirmation authorizes just
+    # one preview. Neither may be replayed against later interactive state.
+    return command is not None and command.verb not in ('view', 'settle', 'r2.review')
+
+
+def prior_identity(conn, player, request, now):
+    """A scoped platform message cannot follow its sender to another account.
+
+    Read only the existence of the actor/chat/request digest, never a prior
+    player's identity or content. Called inside the serialized growth writer.
+    """
+    key = sha256(request.encode()).hexdigest()
+    return bool(conn.execute(
+        'SELECT 1 FROM makina_visit WHERE request_key=? AND player<>? UNION ALL '
+        'SELECT 1 FROM makina_send_intent WHERE event_key IN (?,?) AND player<>? AND claimed_at>=? LIMIT 1',
+        (request, player, 'action/' + key, 'request/' + key, player, now - KEEP_INTENT)).fetchone())
 
 
 def claim_action(conn, player, request, attempt, now):
@@ -126,7 +148,7 @@ def claim(ledger, player, events, attempt, now, *, known=frozenset(), force=Fals
             return 'claimed'
         if request:
             message = 'request/' + sha256(request.encode()).hexdigest()
-            if delivered(conn, player, request) or conn.execute(
+            if prior_identity(conn, player, request, now) or delivered(conn, player, request) or conn.execute(
                     "SELECT 1 FROM makina_send_intent WHERE player=? AND event_key=? "
                     "AND state='sending' AND claimed_at>?", (player, message, now - LEASE)).fetchone():
                 return 'duplicate'

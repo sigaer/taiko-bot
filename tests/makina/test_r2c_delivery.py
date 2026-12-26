@@ -99,6 +99,33 @@ class Transport(unittest.TestCase):
         self.assertIn('这次不分享', self.ask('makina 取消分享').text)
         self.assertIsNone(self.ask('makina 确认分享').card)
 
+    def test_old_buttons_cannot_confirm_or_cancel_a_replacement_preview_even_of_the_same_card(self):
+        self.ready()
+        original = self.ask('makina 分享 回忆 1')
+        buttons = dict(original.controls)
+        self.assertTrue(build_keyboard(original.controls))
+        self.assertRegex(buttons['确认分享'], r'^makina 确认分享 #[0-9a-f]{12}$')
+        replacement = self.ask('makina 分享 回忆 1')
+        self.assertNotEqual(dict(replacement.controls)['确认分享'], buttons['确认分享'])
+        self.assertIsNone(self.ask(buttons['确认分享']).card)
+        cancel = next(value for value in buttons.values() if value.startswith('makina 取消分享'))
+        self.assertIn('没有等待确认', self.ask(cancel).text)
+        sent = self.ask(dict(replacement.controls)['确认分享'])
+        self.assertEqual(sent.screen.feature.card, replacement.screen.feature.card)
+
+    def test_replaced_preview_even_of_identical_content_cannot_pass_a_send_fence(self):
+        self.ready()
+        self.ask('makina 分享 回忆 1')
+
+        async def late(reply, verify):
+            with worker():
+                await self.deliver('makina 分享 回忆 1')
+            verify()
+
+        with self.assertRaisesRegex(ValueError, '分享预览'):
+            self.ask('makina 确认分享', receive=late)
+        self.assertFalse(self.rows("SELECT 1 FROM makina_visit WHERE page='确认分享'"))
+
     def test_cancellation_and_expiry_are_rechecked_after_render_before_send(self):
         self.ready()
         for mode in ('cancel', 'expired'):

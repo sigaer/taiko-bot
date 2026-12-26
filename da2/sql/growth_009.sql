@@ -17,3 +17,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON growth.makina_progress TO da2_growth_app
 CREATE INDEX practice_event_kind_order ON growth.practice_event(run_id,player,kind,id);
 CREATE INDEX practice_event_chart_time ON growth.practice_event(run_id,player,chart,occurred_at,kind)
     WHERE occurred_at IS NOT NULL;
+-- A platform request can be redelivered after its sender switches the selected account.
+CREATE INDEX makina_visit_request ON growth.makina_visit(run_id,request_key);
+CREATE INDEX makina_intent_event ON growth.makina_send_intent(run_id,event_key);

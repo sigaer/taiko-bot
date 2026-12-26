@@ -21,6 +21,8 @@ class Command:
     # Filled by the dispatcher. Never accepted from the command string.
     conversation: str = ''
     attempt: str = ''
+    # Opaque reference from the preview button. It never grants permission.
+    share_ref: str = ''
 
 
 def parse(text):
