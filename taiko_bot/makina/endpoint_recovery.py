@@ -2,9 +2,9 @@
 import json
 
 from taiko_bot.portfolio.outcomes import source_interval_delta
-from . import evidence
-from .continuous_evidence import endpoint_attendance
-from .continuous_targets import ACTIVE
+from . import evidence, practice_repair
+from .continuous_evidence import endpoint_attendance, met_before_delivery
+from .continuous_targets import ACTIVE, close_preexisting
 
 
 def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted):
@@ -31,6 +31,15 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
             (grant.player_id,chart,current['publication'],reset,grant.binding_observation)).fetchone() if reset else None
         targets = [target for target in active[chart]
                    if json.loads(target['baseline'])['sequence'] >= reset or fresh]
+        seen = None
+        if chart in interrupted:
+            seen = practice_repair.witnessed(conn, grant.player_id, interrupted[chart][1], current)
+            if seen:
+                # Someone already saw this physical stage. Only the
+                # issuer's own endpoints can prove the signed pass.
+                targets = [t for t in targets if not close_preexisting(conn, t, seen)]
+                if seen.get('lastPlayAt') != current.get('lastPlayAt'):
+                    continue  # A clock-only correction cannot choose another week.
         anchors = {}
         for target in targets:
             baseline = json.loads(target['baseline'])
@@ -50,9 +59,10 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
         # use the latter's week for a numerical goal reached earlier.
         if chart in interrupted:
             for (_, _, start), previous in sorted(anchors.items()):
-                consume(conn, grant, now, budget, chart, targets, start, previous, (current,), confirmed, endpoints=True)
+                consume(conn, grant, now, budget, chart, targets, start, previous, (current,), confirmed,
+                        endpoints=True, witnessed=seen and seen['publication'])
         for target in targets:
-            if target['status'] not in ACTIVE:
+            if target['status'] not in ACTIVE or close_preexisting(conn, target, current):
                 continue
             baseline = json.loads(target['baseline'])
             if not standing(target['spec'], baseline, current, target['started_at'], now):
@@ -75,6 +85,7 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
 def standing(spec, baseline, current, start, now):
     """Certify a numerical frozen goal, never a specialist weakness or play time."""
     if (spec['behavior_category'] not in ('score_growth', 'crown')
+            or met_before_delivery(spec, baseline, current, start)
             or spec['behavior_category'] == 'score_growth' and not evidence.score_consistent(baseline, current, since=start)
             or not evidence._complete_counters(baseline) or not evidence._complete_counters(current)
             or not evidence._same_player(baseline, current)

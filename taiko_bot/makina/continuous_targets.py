@@ -76,6 +76,24 @@ def settling(conn, player, *, independent):
             for row in sorted(live_rows(conn, player, watch, 't.*'), key=lambda r: r['id'])]
 
 
+def close_preexisting(conn, target, current):
+    """Do not let a later stalled replay turn a pre-delivery PB into a pass."""
+    from .continuous_evidence import met_before_delivery
+    if (target['status'] not in ACTIVE or not met_before_delivery(
+            target['spec'], json.loads(target['baseline']), current, target['started_at'])):
+        return False
+    invalidate_early(conn, target)
+    return True
+
+
+def invalidate_early(conn, target):
+    conn.execute("UPDATE practice_target SET status='invalid',completed_at=NULL,grade='',reason=? WHERE id=?",
+                 ('首次达标的时间不晚于目标送达，无法计作目标达成', target['id']))
+    conn.execute('DELETE FROM practice_pending_goal WHERE target=? AND player=?',
+                 (target['id'], target['player']))
+    target['status'] = 'invalid'
+
+
 def _chart(conn, player, chart, start, baseline, observation, *, reset=False):
     previous = conn.execute('SELECT observation FROM practice_observation WHERE player=? AND chart=?',
                             (player, chart)).fetchone()

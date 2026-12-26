@@ -75,7 +75,12 @@ def _identified(item):
 
 
 def _same_player(left, right):
-    fields = ('chart', 'player', 'binding', 'authority', 'source', 'sourceAccount', 'topology')
+    return left['binding'] == right['binding'] and same_source_chart(left, right)
+
+
+def same_source_chart(left, right):
+    """Physical identity only. This cannot authorize a different binding's goal."""
+    fields = ('chart', 'player', 'authority', 'source', 'sourceAccount', 'topology')
     if left.get('rawChart') and right.get('rawChart'):
         consistent_id = left['rawChart'] == right['rawChart']
     else:

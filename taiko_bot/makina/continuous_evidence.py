@@ -70,6 +70,30 @@ def after_start(play, started_at):
     return play['interval_start'] is not None and play['interval_start'] > started_at
 
 
+def met_before_delivery(spec, baseline, current, started_at):
+    """A later upload can contain an achievement already present at delivery.
+
+    Only use a clock as a negative bound. A PB clock cannot date a crown
+    or an unchanged score. Hiroba's capture is never an exact play time.
+    """
+    if (spec['behavior_category'] not in ('score_growth', 'crown')
+            or baseline['sequence'] >= current['sequence']
+            or not evidence.same_source_chart(baseline, current)
+            or not evidence._complete_counters(current)):
+        return False
+    clocks = [_stamp(current.get('syncedAt'))]
+    if current['source'] == 'wahlap':
+        clocks.append(_stamp(current.get('lastPlayAt')))
+        if (spec['behavior_category'] == 'score_growth'
+                and current['record']['high_score'] > (baseline['record'].get('high_score') or 0)):
+            clocks.append(_stamp(current.get('bestAt')))
+    # A metadata correction may retain the previous play clock. It is
+    # not a play that completed the goal before the card was sent.
+    return (any(t is not None and t <= started_at for t in clocks)
+            and evidence._met(spec, current) is True
+            and (source_interval_delta(baseline, current, current['player']) or 0) > 0)
+
+
 def achievement(spec, baseline, previous, current, started_at, play):
     """Keep a pass and its grade in one fact, even when their clocks differ."""
     result = _ordinary(spec, baseline, previous, current, started_at, play)

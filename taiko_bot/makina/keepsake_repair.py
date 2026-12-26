@@ -73,6 +73,26 @@ def _grade(album, chart, target):
         _change(album, row, detail, kind)
 
 
+def _refuted(album, chart, target):
+    """Keep the player's own milestones, card number and favorite."""
+    from .keepsakes import RANK
+    album.load([chart])
+    for row in list(album.rows[chart]):
+        detail = dict(row.detail)
+        if detail.get('target') != target:
+            continue
+        for name in ('goal_kind', 'target', 'aim', 'level', 'start_at', 'start_score', 'gap', 'days',
+                     'steps', 'gold_at', 'gold_start', 'gold_end', 'line'):
+            detail.pop(name, None)
+        removed = {'goal', 'gold', 'first_goal', 'first_gold', 'approach', 'long'}
+        tags = detail['tags'] = [tag for tag in detail.get('tags', ()) if tag not in removed]
+        detail['keys'] = [k for k in detail.get('keys', ()) if k not in (f'goal/{target}', f'gold/{target}')]
+        kind = row.kind
+        if kind in removed:
+            kind = max((t for t in tags if t in RANK), key=RANK.index, default='play')
+        _change(album, row, detail, kind)
+
+
 def reconcile(album, after, top):
     """An interrupted chain can later separate a real play from a score correction."""
     changed = set()
@@ -87,6 +107,8 @@ def reconcile(album, after, top):
             album.load([chart])
             _grade(album, chart, row['target_id'])
             continue
+        if detail.get('corrected') == 'goal' and detail.get('refuted_target'):
+            _refuted(album, chart, detail['refuted_target'])
         if detail.get('corrected', 'growth-pb') != 'growth-pb':
             continue
         old = album.conn.execute("SELECT detail FROM practice_event WHERE player=? AND chart=? AND id=? "

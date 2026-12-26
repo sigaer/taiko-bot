@@ -177,9 +177,15 @@ def _align_pages(conn, player, counts, stored, window):
     in this same transaction. No second unlock or payment is emitted.
     """
     restored = False
-    for key, family, floor in (('score', 'score', 1), ('gold', 'gold_pass', 1), ('gold10', 'gold_pass', 10)):
+    eligible = {'score': counts.get('score', 0) >= 1, 'gold': counts.get('gold_pass', 0) >= 1,
+                'stretch': counts.get('stretch_pass', 0) >= 1, 'gold10': counts.get('gold_pass', 0) >= 10}
+    if window:
+        eligible['goal'] = window.progress['has_goal']
+    elif 'goal-pending' in stored:
+        eligible['goal'] = any(f['kind'] == 'goal' for f in goal_rewards.facts(conn, player))
+    for key, reached in eligible.items():
         pending = key + '-pending'
-        if counts.get(family, 0) >= floor:
+        if reached:
             if pending not in stored:
                 continue
             before, after = pending, key

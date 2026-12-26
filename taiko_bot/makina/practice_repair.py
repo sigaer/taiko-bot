@@ -2,7 +2,7 @@
 import json
 
 from . import evidence, goal_rewards, practice_revision
-from .continuous_evidence import achievement, after_start, attendance, gold_proof, growth_facts
+from .continuous_evidence import achievement, after_start, attendance, gold_proof, growth_facts, met_before_delivery
 from .release_calendar import ANCHOR
 
 
@@ -16,11 +16,39 @@ def _same_stage(raw, current):
             and prior['record']['stage_cnt'] == current['record']['stage_cnt'])
 
 
-def recorded(conn, player, chart, current, play, *, endpoints, historical):
+def witnessed(conn, player, previous, current):
+    """A verified play inside a gap can preclude payment, never authorize it."""
+    if not current.get('rawChart') or previous['sequence'] + 1 >= current['sequence']:
+        return None
+    for raw, in conn.execute(
+            "SELECT detail FROM practice_event WHERE player=? AND chart=? AND kind='play' "
+            "AND json_extract(detail,'$.previous_observation.sequence')>=? ORDER BY id DESC",
+            (player, current['chart'], previous['sequence'])):
+        prior = json.loads(raw)['current_observation']
+        if (previous['sequence'] < prior['sequence'] < current['sequence']
+                and evidence.same_source_chart(prior, current)
+                and prior['record']['stage_cnt'] == current['record']['stage_cnt']):
+            return prior
+    return None
+
+
+def recorded(conn, player, chart, current, play, *, endpoints, historical, repair=False):
     if conn.execute("SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play'",
                     (player, chart, current['publication'])).fetchone():
         return current['publication']
     if historical:
+        if repair and repair != current['publication']:
+            # The endpoint can have a newer update clock than the actual
+            # play. Match the stage *inside this exact gap*, never across
+            # an unrelated counter reset, deletion or authorization.
+            row = conn.execute("SELECT detail FROM practice_event WHERE player=? AND chart=? "
+                               "AND publication=? AND kind='play'", (player, chart, repair)).fetchone()
+            if row:
+                old = json.loads(row[0])
+                if (old.get('evidence') == 'durable_source_endpoints'
+                        and old['previous_observation']['sequence'] < current['sequence']
+                        < old['current_observation']['sequence'] and _same_stage(row[0], current)):
+                    return repair
         # The actual play can precede a metadata-only endpoint receipt.
         # A lower counter in between is a separate, recoverable practice.
         sql = "SELECT detail,publication FROM practice_event WHERE player=? AND chart=? AND kind='play' "
@@ -143,6 +171,27 @@ def _align_grade(conn, grant, now, target, previous, current, proof, following, 
     conn.execute('DELETE FROM makina_progress WHERE player=?', (grant.player_id,))
 
 
+def _refute_pass(conn, grant, now, target, previous, current, event):
+    """A missing receipt disproves the entire pass, including any later grade.
+
+    Keep prior payments and original receipts. Corrections remove the goal
+    and its upgrade from all derived counts, including future bonuses.
+    """
+    from .continuous_targets import invalidate_early
+    number, spec = target['id'], target['spec']
+    rows = conn.execute("SELECT id,kind FROM practice_event e WHERE player=? AND target_id=? "
+                        "AND kind IN ('goal','gold') AND " + practice_revision.current(),
+                        (grant.player_id, number)).fetchall()
+    for receipt, kind in rows:
+        proof = dict(previous=previous['publication'], publication=current['publication'],
+                     refines=receipt, corrected=kind, refuted_target=number, attribution='met_before_delivery',
+                     grade='B', occurred_at=None, interval_start=None, interval_end=None, reward_week=None)
+        event(conn, grant, None, 'correction', dict(spec, category='correction', behavior_category='correction'),
+              proof, now, previous, current)
+    invalidate_early(conn, target)
+    conn.execute('DELETE FROM makina_progress WHERE player=?', (grant.player_id,))
+
+
 def locate_passes(conn, grant, now, gap, goals, previous, samples, event, *, series):
     """A standing/interval can be narrowed only by replaying the original target.
 
@@ -154,7 +203,7 @@ def locate_passes(conn, grant, now, gap, goals, previous, samples, event, *, ser
     if not issued:
         return
     rows = conn.execute("""SELECT id,target_id,detail,reward_week FROM practice_event e
-        WHERE player=? AND chart=? AND publication=? AND kind='goal' AND occurred_at IS NULL
+        WHERE player=? AND chart=? AND publication=? AND kind='goal'
         AND NOT EXISTS (SELECT 1 FROM practice_event p WHERE p.player=e.player AND p.target_id=e.target_id
                         AND p.kind='goal' AND p.id>e.id)""",
                         (grant.player_id, gap['chart'], gap['end_publication'])).fetchall()
@@ -166,11 +215,15 @@ def locate_passes(conn, grant, now, gap, goals, previous, samples, event, *, ser
         prior = previous
         for index, current in enumerate(samples):
             if prior['sequence'] >= baseline['sequence']:
+                if met_before_delivery(spec, baseline, current, since):
+                    _refute_pass(conn, grant, now, target, prior, current, event)
+                    break
                 play = attendance(prior, current, since, now)
                 proof = achievement(spec, baseline, prior, current, since, play) if play else None
                 if proof is not None:
                     week = proof['reward_week']
-                    if week is not None and week >= ANCHOR and assigned in (None, week):
+                    if (old.get('occurred_at') is None and week is not None and week >= ANCHOR
+                            and assigned in (None, week)):
                         located = event(conn, grant, number, 'goal', spec, dict(proof, refines=original),
                                         now, prior, current, baseline)
                         if located:

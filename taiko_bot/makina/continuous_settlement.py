@@ -5,7 +5,7 @@ import json
 from . import candidates, evidence, free_practice, goal_rewards, practice_changes, practice_repair
 from .settlement_inputs import observations_for, read_histories, restore_observation
 from .continuous_evidence import achievement, after_start, attendance, endpoint_attendance, gold_proof
-from .continuous_targets import settling, ACTIVE, TERMINAL_REASONS
+from .continuous_targets import close_preexisting, settling, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
 from .reward_weeks import week_start
 from .weekly_budget import Opportunities, award_weeks
@@ -33,11 +33,37 @@ def _event(conn, grant, target, kind, spec, proof, now, previous, current, basel
 
 def _play_spec(goals, previous, current, play):
     first = free_practice.first(previous, current, play)
-    training = next((g for g in goals if g['spec']['behavior_category'] == 'specialist' and after_start(play, g['started_at'])), None)
+    training = next((g for g in goals if g['spec']['behavior_category'] == 'specialist'), None)
     selected = training or goals[0]
     behavior = 'discovery' if first else 'specialist' if training else 'replay'
     return dict(selected['spec'], category=behavior, behavior_category=behavior,
                 kind='first' if first else 'basic' if training else 'play')
+
+
+def _record_pass(conn, grant, now, target, previous, current, play, confirmed):
+    """Apply the same transition to a live card and to its delayed delivery."""
+    baseline, spec = json.loads(target['baseline']), target['spec']
+    proof = achievement(spec, baseline, previous, current, target['started_at'], play)
+    if not proof or not _event(conn, grant, target['id'], 'goal', spec, proof, now, previous, current, baseline):
+        return None
+    conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
+                 (now, '已验证目标', proof['grade'], target['id']))
+    target.update(status='completed', gold=proof.get('gold_clock') is not False
+                  and goal_rewards.gold(spec, previous, current))
+    confirmed.add((spec['chart'], current['publication']))
+    return proof
+
+
+def _record_upgrade(conn, grant, now, target, previous, current, play):
+    """Only a later, independent transition can upgrade the original pass."""
+    if (target['status'] != 'completed' or target.get('gold')
+            or not goal_rewards.upgraded(target['spec'], previous, current)
+            or not _later_than_pass(conn, grant.player_id, target['id'], previous)):
+        return
+    proof = gold_proof(target['spec'], previous, current, target['started_at'], play)
+    if proof is not None and evidence._same_player(json.loads(target['baseline']), current):
+        _event(conn, grant, target['id'], 'gold', target['spec'], proof, now, previous, current)
+        target['gold'] = True
 
 
 def _recover_goals(conn, grant, now, recovered, targets, histories):
@@ -55,39 +81,42 @@ def _recover_goals(conn, grant, now, recovered, targets, histories):
             continue
         for snapshot in series:
             current = snapshot[spec['chart']]
+            if close_preexisting(conn, target, current):
+                break
             play = attendance(previous, current, target['started_at'], now)
-            proof = achievement(spec, json.loads(target['baseline']), previous, current, target['started_at'], play) if play else None
-            if proof:
-                fact = _event(conn, grant, target['id'], 'goal', spec, proof, now, previous, current,
-                              json.loads(target['baseline']))
-                if fact:
-                    conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
-                                 (now, '已验证目标', proof['grade'], target['id']))
-                    target.update(status='completed', gold=proof.get('gold_clock') is not False
-                                  and goal_rewards.gold(spec, previous, current))
-                    confirmed.add((spec['chart'], current['publication']))
+            if play and _record_pass(conn, grant, now, target, previous, current, play, confirmed):
                 break
             previous = evidence.advance(previous, current)
     return confirmed
 
 
-def _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples, confirmed, *, endpoints=False, repair=False):
+def _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples, confirmed, *,
+             endpoints=False, repair=False, defer=None, witnessed=None):
     for current in samples:
+        for target in goals:
+            close_preexisting(conn, target, current)
         verify = free_practice.attendance if not goals else endpoint_attendance if endpoints else attendance
         play = verify(previous, current, started_at, now)
+        # The per-chart observation can outlive the card that established
+        # it. A future card must never label the player's own earlier play.
+        # The independent cursor will verify that play against its own start.
+        applicable = [g for g in goals if g['status'] != 'invalid' and play
+                      and after_start(play, g['started_at'])]
+        if goals and not applicable:
+            play = None
         if play is not None and endpoints:
             play = dict(play, evidence='durable_source_endpoints')
         if play is not None:
             if goals:
-                play_spec = _play_spec(goals, previous, current, play)
+                play_spec = _play_spec(applicable, previous, current, play)
             else:
                 play_spec = free_practice.spec(grant, previous, current, play)
             # Retain the attendance boundary even when the chart is later
             # re-enrolled under a different binding. A goal has its own clock.
             attendance_proof = dict(play, practice_start=started_at)
             historical = current['sequence'] < grant.sequence
-            existing_play = (endpoints or not goals or historical or repair) and practice_repair.recorded(
-                conn, grant.player_id, chart, current, play, endpoints=endpoints, historical=historical)
+            existing_play = witnessed or ((endpoints or not goals or historical or repair) and practice_repair.recorded(
+                conn, grant.player_id, chart, current, play, endpoints=endpoints, historical=historical, repair=repair))
             play_event = None if existing_play else _event(conn, grant, None, 'play', play_spec, attendance_proof,
                                                            now, previous, current)
             behaviors = {play_spec['behavior_category']}
@@ -95,6 +124,11 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
                 confirmed.add((chart, current['publication']))
             for kind, spec, proof in practice_repair.growth(
                     conn, grant.player_id, existing_play, repair, play_spec, previous, current, started_at, play):
+                if kind == 'correction' and defer is not None:
+                    # The true, earlier breakthrough may precede this card
+                    # and be visible only on the independent cursor.
+                    defer.append((spec, dict(proof, practice_start=started_at), previous, current))
+                    continue
                 fact = _event(conn, grant, None, kind, spec, dict(proof, practice_start=started_at), now, previous, current)
                 if kind == 'correction':
                     if fact:
@@ -103,31 +137,14 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
                         conn.execute('DELETE FROM makina_progress WHERE player=?', (grant.player_id,))
                 elif proof['reward_week'] == play['reward_week']:
                     behaviors.add(spec['behavior_category'])
-            for target in goals:
+            for target in applicable:
                 if target['status'] not in ACTIVE:
-                    # A reached goal stays open for gold, whichever later week the play falls in.
-                    if (target['status'] == 'completed' and not target.get('gold') and after_start(play, target['started_at'])
-                            and goal_rewards.upgraded(target['spec'], previous, current)
-                            and _later_than_pass(conn, grant.player_id, target['id'], previous)):
-                        proof = gold_proof(target['spec'], previous, current, target['started_at'], play)
-                        if proof is not None and evidence._same_player(json.loads(target['baseline']), current):
-                            _event(conn, grant, target['id'], 'gold', target['spec'], proof, now, previous, current)
-                            target['gold'] = True
+                    _record_upgrade(conn, grant, now, target, previous, current, play)
                     continue
-                proof = achievement(target['spec'], json.loads(target['baseline']), previous, current,
-                                    target['started_at'], play)
-                if proof is None:
-                    continue
-                fact = _event(conn, grant, target['id'], 'goal', target['spec'], proof, now,
-                              previous, current, json.loads(target['baseline']))
-                if fact is not None:
-                    target.update(status='completed', gold=proof.get('gold_clock') is not False
-                                  and goal_rewards.gold(target['spec'], previous, current))
-                    conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
-                                 (now, '已验证目标', proof['grade'], target['id']))
-                    confirmed.add((chart, current['publication']))
-                    if proof['reward_week'] == play['reward_week'] and not goal_rewards.basic_exploration(target['spec']):
-                        behaviors.add(target['spec']['behavior_category'])
+                proof = _record_pass(conn, grant, now, target, previous, current, play, confirmed)
+                if (proof and proof['reward_week'] == play['reward_week']
+                        and not goal_rewards.basic_exploration(target['spec'])):
+                    behaviors.add(target['spec']['behavior_category'])
             if play_event is not None:
                 budget.spend(play_event, behaviors)
                 activity(conn, grant.player_id, play['reward_week'] if play['reward_week'] is not None else week_start(now),
@@ -218,6 +235,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
         if missing:
             latest.update(evidence.capture_many(grant, missing))
     budget = Opportunities(conn, grant, now, rules, policy, restored)
+    corrections = []
     for gap, previous in gaps:
         chart = gap['chart']
         series = histories.get((previous['sequence'], previous['publication']))
@@ -228,7 +246,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
             practice_repair.locate_passes(conn, grant, now, gap, by_chart[chart], previous, samples, _event,
                                           series=series)
             _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], previous,
-                     samples, confirmed, repair=gap['end_publication'])
+                     samples, confirmed, repair=gap['end_publication'], defer=corrections)
             conn.execute('DELETE FROM practice_evidence_gap WHERE player=? AND chart=? AND end_publication=?',
                          (grant.player_id, chart, gap['end_publication']))
     interrupted = {}
@@ -267,6 +285,11 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
                  confirmed, repair=repair)
 
     retry = practice_changes.settle(conn, grant, now, changes, independent)
+    for spec, proof, previous, current in corrections:
+        # A confirmed play already used this exact revision key. Only
+        # retire a change for which neither cursor found a real transition.
+        if _event(conn, grant, None, 'correction', spec, proof, now, previous, current):
+            conn.execute('DELETE FROM makina_progress WHERE player=?', (grant.player_id,))
     # Permanent target baselines remain usable after live receipt GC, cursor
     # reanchoring, delayed acknowledgements and upgrades from the old engine.
     from .endpoint_recovery import recover
