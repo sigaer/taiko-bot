@@ -293,6 +293,12 @@ def write_local_snapshot(userid: str, parsed: dict[str, Any], *, publication_sto
         view = store.reader()
         snapshot_ts = get_snapshot_timestamp()
         previous = _previous_in_view(view)
+        # SLIM fills optional fields with NULL and normalizes chart identities.
+        # A byte-independent match under this source lock still gets its own
+        # manual history checkpoint, with an empty delta and no new daily score.
+        if (previous is not None and previous != parsed and store.repository is not None
+                and store.repository.matches_checkpoint(view.manifest["lastSnapshotKey"], parsed)):
+            previous = parsed
         delta = _build_delta_from_state(previous, _has_full_in_view(view), parsed, snapshot_ts)
         sequence = (view.publication or {}).get("sequence", 0) + 1
         name = "data_" + snapshot_ts + "_" + str(sequence).zfill(20) + "_" + uuid.uuid4().hex + ".json"

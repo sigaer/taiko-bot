@@ -127,7 +127,8 @@ def test_local_publication_only(policy, tmp_path, monkeypatch):
     activate(conn, "score", run)
     hidden = tmp_path / "hidden"
     monkeypatch.setattr(server, "USERDATA_DIR", hidden)
-    payload = {"profile": {"name": "QA"}, "achievement": {}, "songs": []}
+    payload = {"profile": {"name": "QA"}, "achievement": {}, "songs": [],
+               "_meta": {"full": True}, "dojo": {"2025": 1}}
     data = server.LocalUserdata("12345", hidden, b"raw", payload, b"compressed")
     offsite = replace(target, kind="http", endpoint="https://invalid")
     with pytest.raises(server.RequestError, match="unverified_dispatch_target"):
@@ -140,3 +141,62 @@ def test_local_publication_only(policy, tmp_path, monkeypatch):
         reader = store.reader()
         assert reader.publication["sequence"] == 1
         assert reader.document() == payload
+
+    # Sparse source payloads remain byte-independent data in the raw receipt.
+    # SLIM projects both missing singletons as SQL NULL in the live view.
+    sparse = {"profile": {"name": "QA"}, "achievement": {}, "songs": []}
+    assert server.dispatch_to_target(target, replace(data, userid="12346", parsed=sparse))["ok"]
+    with PublicationStore(hidden, "12346").exclusive() as store:
+        reader = store.reader()
+        assert reader.publication["sequence"] == 1
+        key = reader.manifest["lastSnapshotKey"]
+        store.repository.cursor.execute(
+            "SELECT payload->'data' FROM da2_slim.score_snapshot WHERE source_id=%s AND snapshot_key=%s",
+            (store.identity, key))
+        assert store.repository.cursor.fetchone() == (sparse,)
+        assert store.repository.full_submission(key) is None
+        assert store.repository.matches_checkpoint(key, sparse)
+        assert not store.repository.matches_checkpoint("foreign", sparse)
+        assert not store.repository.matches_checkpoint(key, payload)
+        assert reader.document() == dict(sparse, _meta=None, dojo=None)
+
+
+@pytest.mark.parametrize("backend", ["postgres", "files"])
+def test_manual_sparse_checkpoint_preserves_raw_state_and_daily_identity(policy, tmp_path, monkeypatch, backend):
+    from da2.db import SQL, install
+    from da2.runtime import activate
+    from da2.slim.catalog import upsert
+    from taiko_bot.runtime.player.center import daily_ability
+    from taiko_bot.services import sync_dispatch_server as server
+    from taiko_store import PublicationStore
+
+    args, _, _ = policy
+    conn, run = args[:2]
+    if backend == "postgres":
+        install(conn, "score", SQL / "score.sql")
+        activate(conn, "score", run)
+        songs = [dict(id=1, song_name="Synthetic", level_4=6)]
+        with conn, conn.cursor() as cur:
+            upsert(cur, songs, raw_songs=songs)
+    else:
+        monkeypatch.delenv("TAIKO_DA2_RUN_ID")
+    root = tmp_path / backend
+    monkeypatch.setattr(server, "USERDATA_DIR", root)
+    repeated = []
+    monkeypatch.setattr(daily_ability, "capture_snapshot", lambda *a, **kw: repeated.append(kw["repeated"]))
+    player = "12347"
+    track = dict(song_no=1, level=4, high_score=890000, stage_cnt=8)
+    payload = dict(profile={"name": "QA"}, achievement={}, songs=[track])
+    explicit = dict(payload, songs=[dict(track, stage_cnt=9)])
+    for sequence, record in enumerate((payload, payload, explicit, explicit), 1):
+        server.write_local_snapshot(player, record)
+        with PublicationStore(root, player).shared() as store:
+            reader = store.reader()
+            assert reader.publication["sequence"] == sequence
+            names = sorted(reader.history_names())
+            assert len(names) == sequence
+            history = reader.document("history/" + names[-1])
+            assert history["_meta"]["full"] == (sequence == 1)
+            assert history["songs"] == (record["songs"] if sequence in (1, 3) else [])
+            assert reader.document()["songs"][0]["stage_cnt"] == record["songs"][0]["stage_cnt"]
+    assert repeated == [False, True, False, True]

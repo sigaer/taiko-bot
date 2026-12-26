@@ -148,15 +148,19 @@ def test_router_reconnect_and_duplicate_claims(commands, tmp_path):
     assert not (tmp_path/'old').exists()
 
 
+@pytest.mark.usefixtures("score_contracts")
 def test_pinned_router_startup_without_file_backend(commands, tmp_path):
     pytest.importorskip('sakura_command_routing')
     from da2.catalog import seed, FILES
+    from da2.catalog_store import write_song_alias
     conn, run, _ = commands
     songs = json.dumps([dict(id=1, song_name='Synthetic Song', shelf_status=0,
                              level_1=1, level_2=2, level_3=3, level_4=4, level_5=0)]).encode()
     data = dict(zip(FILES, (songs, songs, b'{"songs":{},"const_table":{}}', b'[]', b'id,title,level\n'), strict=True))
     data['song_alias.json'] = b'[{"id":1,"aliases":["synth"]}]'
     seed(conn, run, data)
+    with conn, conn.cursor() as cur:
+        write_song_alias(cur, json.loads(data['song_alias.json']))
     child = subprocess.run([sys.executable, '-B', '-c', '''
 import asyncio
 import inspect

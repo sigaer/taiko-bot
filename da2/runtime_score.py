@@ -246,6 +246,23 @@ class PostgresScoreRepository:
         row = self.cursor.fetchone()
         return row[0] if row else None
 
+    def matches_checkpoint(self, snapshot_key, document):
+        """Compare a manual checkpoint only. An unmarked submission cannot certify completeness."""
+        self.store._require_lock(write=True)
+        self.cursor.execute(
+            """SELECT EXISTS(
+                SELECT FROM da2_slim.score_source s
+                JOIN da2_slim.score_snapshot p ON (p.source_id,p.snapshot_key)=(s.id,s.last_snapshot_key)
+                WHERE s.id=%s AND s.last_snapshot_key=%s AND p.kind IN ('full','unknown')
+                   AND s.extra->>'current_present'='true'
+                   AND p.payload#>>'{origin,source}'='runtime'
+                   AND p.payload#>>'{origin,logical_name}'='current'
+                   AND p.payload#>>'{origin,current_present}'='true'
+                   AND p.payload->'data'=%s::jsonb)""",
+            (self.identity, snapshot_key, canonical_bytes(document).decode("utf-8")),
+        )
+        return self.cursor.fetchone()[0]
+
     def acknowledge(self):
         if not self.bridge:
             raise PublicationError("Not a pipe lease")

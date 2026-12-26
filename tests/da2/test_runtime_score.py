@@ -1386,6 +1386,9 @@ def test_prior_delta_never_presents_as_a_full_submission(isolated):
     with store.exclusive():
         assert store.reader().document()["songs"][0]["high_score"] == 101
         assert store.repository.full_submission(second["lastSnapshotKey"]) is None
+        assert not store.repository.matches_checkpoint(
+            second["lastSnapshotKey"], {"songs": [delta], "songs_removed": [], "_meta": {"full": False}})
+        assert not store.repository.matches_checkpoint(first["lastSnapshotKey"], original)
         store.commit({"current": canonical(example(102))})
     with store.shared():
         parent = store.reader().parent(max_metadata_bytes=1 << 20)

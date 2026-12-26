@@ -56,4 +56,37 @@ python -m pytest -q -rs --tb=short --show-capture=no \
   tests/recommendation_pilot/test_{specialist_direction,full_specialist,specialist_round3,nearest_equivalence,batch_r21,presentation_r21,recap_r21,r3_display_capacity,owner_display_boundary,r3_facts,p2_specialist,outcomes_r21,unified_publication_r21,r3_prediction_reuse}.py
 ```
 
-实测 184 通过，2,592 个子测试通过，0 失败，0 跳过。另撤去两个 QA 目录环境变量复跑 `test_compute_pg`、`test_owner_display_boundary` 与 `test_specialist_direction` 共 19 项全部通过。角色和升级路径的整体验收见数据库报告。
+实测 187 通过，2,592 个子测试通过，0 失败，0 跳过。另撤去两个 QA 目录环境变量复跑 `test_compute_pg`、`test_owner_display_boundary` 与 `test_specialist_direction` 共 19 项全部通过。角色和升级路径的整体验收见[数据库报告](r2-round3-database.md)。
+
+## 集成后复审
+
+- 旧事件没有 `practice_spec` 的历史页在新增自主练习标签后出现 KeyError。原 Owner 边界测试未新增该字段。渲染器恢复旧事件的通用标签后，上面的 187 项和 2,592 个子测试再跑全过。
+- Hiroba 同一源提交有原始提交、历史 jsonb、当时实时视图三种摘要。按主键先核当前和最近父对象，仍逐项检查来源、提交或父提交、逻辑对象及摘要。更早的别名走原校验。反例包含两账号复用同一提交号、错误摘要、后续提交冒充、篡改提交号、历史文件冒充当前、错误父边、两代之前的实时对象。当前页可只读实时投影，回归测试让历史扫描函数一经调用即报错，另行核对默认完整清单和各字段完全一致。
+- 旧版 SLIM 可能在原始提交保留重复行，当前却只留下一个胜出行。新提交标明已检重。读取未标明的当前头时按来源及快照主键核对字节数、SHA-256 与提交号，只取识别冲突需要的行标识，不改历史记录。新增旧头篡改、当前增量及全量快照区分用例。`test_score_state` 的调用计数包装同步转发新的命名参数，另断言默认仍读取完整历史。
+- 额外跑 `tests/da2/test_growth_postgres.py`、`test_growth_acceptance.py`、`test_makina_r2_migration.py`、`test_makina_r2b_delivery.py` 时，最初 21 通过，两项取消后检查会话锁失败。主线、第一轮及第二轮的会话锁代码相同。实验直连关闭客户端后，服务端有短暂异步退出窗口。前后台、成功和取消各 100 次立即查 `pg_locks`，本次 main 有 164/400 次尚未退出，修前候选 156/400，每次后续查询都确认释放。这是窗口抽样，不能当作线上请求失败率。正式连接池已有 `DISCARD ALL` 兜底。
+- 修复后在独占计算连接上释放该会话的 advisory locks，包含未完成的前台排队。继续保留连接回收，断连时返回原始取消异常。相同 400 次立即检查没有残留。新增前台和后台真实并发争用、断连后的原异常和再次获取，原来两项立即断言保持不变。
+
+```bash
+python -m pytest -q -rs --tb=short --show-capture=no \
+  tests/da2/test_{growth_postgres,growth_acceptance,makina_r2_migration,makina_r2b_delivery,portfolio_slot}.py \
+  tests/recommendation_pilot/test_recommendation_speed_name.py
+```
+
+以上附加组实测 34 通过，无失败或跳过。合成样例以外的当前线上成绩、QQ 会话均未参与测试。
+
+## 调度、目录和手动存档复查
+
+扩大范围后又查到两处独立的主线夹具问题和一处稀疏存档重复识别问题。
+
+- `test_control_schedule::test_local_publication_only` 在 main 和第二轮单独运行均为同组 2 过 1 败。未提供 dojo 与 _meta 的旧对象读回时，SLIM 规范视图会补两个空值。保留完整输入的严格相等断言，并额外原样提交旧稀疏对象，核对数据库中原件与输入完全相等、规范视图各字段精确一致。未标为 full 的对象依旧不能作完整原始成绩使用。
+- 同一手动检查点重复提交，对照文件后端，PG 误把未变化的稀疏行再次写入歌曲增量。现在仅允许在同源独占租约内按当前提交键核对手动检查点是否完全相等。无权取回旧提交、其他账号或 delta 作为完整成绩。两种后端提交 8、8、9、9 后均保留四个检查点，只有第 1、3 次包含变化行，日能力的重复标志依次为假、真、假、真。没有改自动成绩授权、完备性或奖励判定。
+- `test_control_dispatch::test_pinned_router_startup_without_file_backend` 需要 `sakura_command_routing`。本次以已校验的旧包副本中 0.1.6 的单一依赖模块在隔离目录运行。main 与第二轮均为同组 2 过 1 败，缺少 SLIM 歌曲表。补齐正式结构后进一步发现旧别名未进入共享目录。改为使用项目现有的初始化夹具及别名写入接口。保留真实路由子进程、全名、别名和本地数据库禁用断言。
+- 下组在独立网络命名空间仅启用本机回环，用于退役 HTTP 接口拒绝外部伪造身份的本机测试。无外部网络。使用与上文相同的临时 PG 和 QA 环境。正式路由依赖须已安装或在测试导入路径。首次遗漏依赖触发的跳过、未启用回环导致的连接失败均已复核消除。
+
+```bash
+python -m pytest -q -rs --tb=short --show-capture=no \
+  tests/da2/test_{wave2,catalog_integrity,catalog_outage,title_publication,groupmate,control_schedule,control_dispatch}.py \
+  tests/server/test_publication_sync.py
+```
+
+本组 47 项和 20 个子测试通过，零失败、零跳过。调整检查点后重新跑上面的 187 项和 2,592 个子测试，全部通过。
