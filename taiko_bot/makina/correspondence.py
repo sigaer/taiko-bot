@@ -393,7 +393,22 @@ def _write(conn, grant, kind, start, end, now, catalog, *, latest):
                  (player, kind, start, end, _basis(conn, player, start, end)[1], encode(payload), now, now))
 
 
-def _revise(conn, grant, kind, start, now, catalog):
+def _amend_month(old, body, catalog):
+    """The month's opening and table quote the same revised totals."""
+    kept = {item['chart'] for item in old['moments']}
+    moments = (old['moments'] + [item for item in body['moments'] if item['chart'] not in kept])[:3]
+    payload = dict(old, **{key: body[key] for key in ('ids', 'bars', 'frequent', 'ways', 'changes', 'crowns', 'independent')},
+                   moments=moments)
+    line = voice.INDEX.get(old['copies'][0]) if old['copies'] else None
+    if line and line.scene == 'month_open' and line.required:
+        said = line.render(_facts('month', body['counts'], (), body, catalog))
+        payload['opening'] = said or SPARE['month_open'][0]
+        if not said:
+            payload['copies'] = old['copies'][1:]
+    return payload
+
+
+def _revise(conn, grant, kind, start, now, catalog, *, writing=True):
     """Append facts that arrived after the letter was written. The same facts change nothing."""
     player = grant.player_id
     row = conn.execute('SELECT * FROM makina_review WHERE player=? AND kind=? AND start_at=?',
@@ -401,7 +416,11 @@ def _revise(conn, grant, kind, start, now, catalog):
     end, old = row['end_at'], json.loads(row['payload'])
     basis = _basis(conn, player, start, end)[1]
     if basis == row['basis']:
-        return
+        return old
+    if not writing:
+        # A late correction between preview and transport must not
+        # leave an outdated card available from this read-only view.
+        return None
     rows, unsure = _collect(conn, player, start, end)
     known = set(old['ids'])
     withdrawn = bool(known.difference(fact['id'] for fact in rows))
@@ -411,7 +430,7 @@ def _revise(conn, grant, kind, start, now, catalog):
         # A neighbouring month's fact moved the digest, nothing in this review did.
         conn.execute('UPDATE makina_review SET basis=? WHERE player=? AND kind=? AND start_at=?',
                      (basis, player, kind, start))
-        return
+        return old
     body, found = _body(conn, grant, kind, rows, unsure, start, end, now, catalog)
     added = _moments(_verified(conn, grant, now, fresh, catalog, start, end))
     note = dict(at=now, plays=sum(fact['kind'] == 'play' for fact in fresh),
@@ -439,15 +458,13 @@ def _revise(conn, grant, kind, start, now, catalog):
             payload['story'] = ''
         note['moment'] = None
     elif kind == 'month':
-        kept = {item['chart'] for item in old['moments']}
-        moments = (old['moments'] + [item for item in body['moments'] if item['chart'] not in kept])[:3]
-        payload = dict(old, **{key: body[key] for key in ('ids', 'bars', 'frequent', 'ways', 'changes', 'crowns', 'independent')},
-                       moments=moments)
+        payload = _amend_month(old, body, catalog)
     else:
         payload = dict(old, ids=body['ids'])
     payload.update(total=total, notes=[note] if withdrawn else [*old['notes'], note])
     conn.execute('UPDATE makina_review SET basis=?,payload=?,updated_at=?,revision=revision+1 '
                  'WHERE player=? AND kind=? AND start_at=?', (basis, encode(payload), now, player, kind, start))
+    return payload
 
 
 def _order(conn, player, kind):
@@ -490,7 +507,13 @@ def act(conn, grant, command, now):
     if command.number and command.number > len(order):
         return 'missing'
     start = order[command.number - 1] if command.number else max(order)
-    _revise(conn, grant, kind, start, now, catalog)
+    body = _revise(conn, grant, kind, start, now, catalog)
+    if kind == 'month' and body['total']['charts'] >= ENOUGH:
+        # The comparison quotes the previous report even if the player
+        # didn't open that page again after the last score publication.
+        previous = _month(start - 1)[0]
+        if previous in order:
+            _revise(conn, grant, kind, previous, now, catalog)
     return f'review/{start}'
 
 
@@ -586,16 +609,22 @@ def attach(conn, grant, state, command, now):
                                       load_catalog(grant._songs, grant.catalog_revision, grant.source), now))
 
 
-def share_card(conn, grant, kind, number, now):
+def prepare_share(conn, grant, kind, number, now):
+    """Check the numbered letter even if sharing is the first action after a correction."""
+    return share_card(conn, grant, kind, number, now, writing=True)
+
+
+def share_card(conn, grant, kind, number, now, *, writing=False):
     """The week's one moment and its counts. No nickname, suggestion or letter number leaves with it."""
     order = _order(conn, grant.player_id, 'week')
     if kind != '回信' or not number or number > len(order):
         return None
-    row = conn.execute("SELECT * FROM makina_review WHERE player=? AND kind='week' AND start_at=?",
-                       (grant.player_id, order[number - 1])).fetchone()
-    body = json.loads(row['payload'])
-    return view.share(row['start_at'], row['end_at'], body, load_catalog(grant._songs, grant.catalog_revision, grant.source),
-                      keepsakes.frame(conn, grant.player_id)) if body['total']['charts'] else None
+    start = order[number - 1]
+    catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+    body = _revise(conn, grant, 'week', start, now, catalog, writing=writing)
+    if not body or not body['total']['charts']:
+        return None
+    return view.share(start, start + WEEK, body, catalog, keepsakes.frame(conn, grant.player_id))
 
 
 def subject(command, state):

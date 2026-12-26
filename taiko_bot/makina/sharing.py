@@ -55,8 +55,12 @@ def _provider(kind):
     return import_module('.' + PROVIDERS[kind], __package__)
 
 
-def _content(conn, grant, kind, number, now):
-    read = getattr(_provider(kind), 'share_card', None)
+def _content(conn, grant, kind, number, now, *, writing=False):
+    provider = _provider(kind)
+    # A stored letter may need a dated amendment. Only an authorized
+    # action owns the write transaction. The transport fence never does.
+    prepare = getattr(provider, 'prepare_share', None) if writing else None
+    read = prepare or getattr(provider, 'share_card', None)
     return read(conn, grant, kind, number, now) if read else None
 
 
@@ -83,7 +87,7 @@ def _matches(pending, grant, command):
             and (not command.share_ref or _reference(pending['preview']) == command.share_ref))
 
 
-def _ready(conn, grant, command, now):
+def _ready(conn, grant, command, now, *, writing=False):
     """(outcome, pending, card): still authorized, still in time and word for word what was previewed."""
     pending = _pending(conn, grant.player_id)
     if not _matches(pending, grant, command):
@@ -97,7 +101,7 @@ def _ready(conn, grant, command, now):
             "AND delivered_at BETWEEN ? AND ? LIMIT 1",
             (grant.player_id, 'preview/' + pending['preview'], pending['at'], now)).fetchone():
         return 'share_none', None, None
-    card = _content(conn, grant, pending['kind'], pending['number'], now)
+    card = _content(conn, grant, pending['kind'], pending['number'], now, writing=writing)
     if card is None or _stamp(grant, pending['kind'], pending['number'], card) != pending['stamp']:
         return 'share_changed', pending, None
     return 'share_ready', pending, card
@@ -122,9 +126,9 @@ def act(conn, grant, command, now):
         return 'share_cancelled' if _drop(conn, player) else 'share_none'
     if command.verb == 'r2.confirm':
         # The preview stays valid until it expires, so a failed send can be asked for again.
-        outcome, pending, _ = _ready(conn, grant, command, now)
+        outcome, pending, _ = _ready(conn, grant, command, now, writing=True)
         return Confirmation(pending['preview']) if outcome == 'share_ready' else outcome
-    card = _content(conn, grant, command.preference, command.number, now)
+    card = _content(conn, grant, command.preference, command.number, now, writing=True)
     if card is None:
         if (_pending(conn, player) or {}).get('scope') == _scope(grant, command):
             _drop(conn, player)
