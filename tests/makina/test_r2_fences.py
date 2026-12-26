@@ -81,6 +81,21 @@ class FenceTests(unittest.IsolatedAsyncioTestCase):
                 return alarm, sent, error
         return alarm, sent, None
 
+    async def test_in_memory_stamp_compares_json_types_and_rechecks_canonical_key_order(self):
+        from taiko_bot.portfolio.acceptance import digest
+        fx = self.w.fx
+        for field, changed in (('high_score', 820000.0), ('clear_cnt', True),
+                               ('stage_cnt', 9), ('high_score', float('nan')), ('level', '4')):
+            with self.subTest(field=field, changed=changed):
+                with self.assertRaises(NativeReadError), fx.reader.grant(fx.actor) as grant:
+                    row = grant.current['songs'][0]
+                    self.assertEqual(grant.fingerprint, digest(grant.current))
+                    row[field] = row.pop(field)
+                    grant.verify()  # Legal change of ordering retains the signed projection.
+                    row[field] = changed
+                    grant.verify()
+                    self.fail('A changed score escaped the in-memory fence')
+
     async def test_every_gap_of_a_repeated_view_is_covered(self):
         await self.w.two_gold()
         await self.w.reply('makina')

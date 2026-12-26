@@ -227,3 +227,23 @@ class Reentry(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(set(held), expected)
             self.assertTrue(any(held.values()))
             self.assertIsNone(continuous_targets._watch(conn, w.fx.player, False))
+
+    async def test_tail_gold_while_old_program_owned_a_gap_cannot_be_awarded_again(self):
+        w = await self.begin([score(2)])
+        w.practice(2, high_score=902000, best_score_rank=6)
+        await w.reply('makina 结算')
+        with w.engine.ledger.snapshot() as conn:
+            before, = conn.execute("SELECT value FROM makina_progress WHERE kind='account' AND name='progress'").fetchone()
+        w.practice(2, high_score=955000, best_score_rank=7)
+        await w.reply('makina 结算')
+        with w.engine.ledger.transaction() as conn:
+            # Old code could append facts and leave a gap without updating the new projection.
+            conn.execute("UPDATE makina_progress SET value=? WHERE kind='account' AND name='progress'", (before,))
+            conn.execute("DELETE FROM makina_progress WHERE kind='gold'")
+            target, raw = conn.execute("SELECT target_id,detail FROM practice_event WHERE kind='gold'").fetchone()
+            item = json.loads(raw)
+            current = item['current_observation']
+            conn.execute('INSERT INTO practice_evidence_gap VALUES(?,?,?,?,?,?)', (
+                w.fx.player, current['chart'], current['publication'], current['sequence'], w.now,
+                json.dumps(item['previous_observation'])))
+            self.assertTrue(continuous_targets._watch(conn, w.fx.player, True)[target])

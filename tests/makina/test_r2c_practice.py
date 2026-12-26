@@ -211,6 +211,33 @@ class Practice(unittest.TestCase):
         self.ask()
         self.assertEqual(self.count("kind='play'"), 4)
 
+    def test_conflicting_head_neither_pays_nor_poisons_new_scores_after_clean_baseline(self):
+        w = self.setup_world(rows=3)
+        self.ask()
+        w.fx.offer([action(1)])
+        w.deliver()
+        self.ask()
+        before = deepcopy(w.rows)
+        self.sync(1, 2, high_score=982000, _duplicate_chart=True)
+        self.ask()
+        self.assertEqual(self.count(), 0)
+        raw, = self.sql("SELECT observation FROM practice_observation WHERE chart='song:1:course:4'")[0]
+        observed = json.loads(raw)
+        self.assertEqual(observed['state'], 'ambiguous')
+        self.assertTrue(all(value is None for value in observed['record'].values()))
+        self.assertEqual(observed['counterFloor']['high_score'], 820000)
+        w.rows = before
+        self.sync()
+        self.ask()
+        self.assertEqual(self.count(), 0)
+        self.sync(1, 2, high_score=910000)
+        self.ask()
+        self.assertEqual(self.count("kind='play'"), 2)
+        self.assertEqual(self.count("kind='growth-pb'"), 2)
+        self.assertEqual(self.count("kind='goal' AND json_extract(spec,'$.category')='score_growth'"), 1)
+        self.assertEqual(self.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 2)
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM reward WHERE kind='GoalReward'"), 1)
+
     def test_late_week_undated_and_cross_week_multiple(self):
         w = self.setup_world()
         self.ask()

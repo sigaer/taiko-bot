@@ -128,13 +128,29 @@ def related(conn, grant, now, pairs):
 
 def context(conn, grant, now, charts):
     """Bound history probes by chart and cursor, even on years of the same song."""
-    queries, args = [], []
-    for chart, cursor in charts.items():
-        for kind, order, count in (('play', 'DESC', 12), ('play', 'ASC', 1), ('growth-pb', 'DESC', 12)):
-            queries.append('SELECT id FROM (SELECT id FROM practice_event WHERE player=? AND chart=? '
-                           f'AND kind=? AND id<=? ORDER BY id {order} LIMIT {count}) picked')
-            args.extend((grant.player_id, chart, kind, cursor))
-    query = _FACTS + _ids(conn, ' UNION ALL '.join(queries))
+    if not charts:
+        return
+    probes = (('play', 'DESC', 12), ('play', 'ASC', 1), ('growth-pb', 'DESC', 12))
+    if getattr(conn, 'postgres', False):
+        # Three indexed probes per chart with a constant-size plan. A
+        # separate branch for every chart would multiply planning time.
+        rows = ','.join('(?,?)' for _ in charts)
+        args = [part for pair in charts.items() for part in pair]
+        seeks = ' UNION ALL '.join(
+            f"(SELECT id FROM practice_event WHERE player=? AND chart=s.chart AND kind='{kind}' "
+            f"AND id<=s.last_id ORDER BY id {order} LIMIT {count})" for kind, order, count in probes)
+        args.extend([grant.player_id] * len(probes))
+        selection = (f'WITH sought(chart,last_id) AS (VALUES {rows}) '
+                     f'SELECT p.id FROM sought s CROSS JOIN LATERAL ({seeks}) p')
+    else:
+        queries, args = [], []
+        for chart, cursor in charts.items():
+            for kind, order, count in probes:
+                queries.append('SELECT id FROM (SELECT id FROM practice_event WHERE player=? AND chart=? '
+                               f'AND kind=? AND id<=? ORDER BY id {order} LIMIT {count}) picked')
+                args.extend((grant.player_id, chart, kind, cursor))
+        selection = ' UNION ALL '.join(queries)
+    query = _FACTS + _ids(conn, selection)
     for row in conn.execute(query, (grant.player_id, *args)):
         if fact := verify(row, grant=grant, now=now):
             yield fact

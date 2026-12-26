@@ -38,8 +38,10 @@ def capture_many(grant, chart_ids):
         if 'sourceCrown' in item and not isinstance(item['sourceCrown'], str):
             item['sourceCrown'] = None
         item['record'] = {field: item['record'].get(field) for field in CUMULATIVE}
-        if incomplete or chart in grant.ambiguous_charts:
-            item['state'] = 'ambiguous'
+        if incomplete or chart in grant.ambiguous_charts or item['state'] == 'ambiguous':
+            # A projection can keep just the larger conflicting value. It
+            # must neither prove a play nor raise the trusted high water.
+            item.update(state='ambiguous', record=dict.fromkeys(CUMULATIVE), lastPlayAt=None)
         item.update(chart=chart, player=grant.player_id, binding=grant.binding_observation,
                     authority=grant.source, publication=grant.publication_id, sequence=grant.sequence,
                     parent=grant.previous_publication_id, fingerprint=getattr(grant, 'score_object', None) or grant.fingerprint,

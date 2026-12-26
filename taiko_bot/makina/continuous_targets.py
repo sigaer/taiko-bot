@@ -32,17 +32,20 @@ def _watch(conn, player, independent):
     # A rolled-back binary can append genuine goal passes but cannot
     # update this index. Include only its unprocessed tail.
     watch = state['watch']
+    tail_gold = set()
     for fact in goal_rewards.facts(conn, player, after=state['last_event']):
         progress_index.watch_goal(watch, fact)
+        if fact['gold']:
+            tail_gold.add(fact['target'])
     # A hole in one chart's history is not a reason to reopen every
     # completed goal. Its original watchers alone can repair that hole.
     targets = {int(key): reached for key, reached in watch.items()}
     for target, reached in conn.execute(
-            "SELECT DISTINCT e.target_id,p.name FROM practice_evidence_gap g JOIN practice_event e "
-            "ON e.player=g.player AND e.chart=g.chart AND e.kind='goal' "
+            "SELECT DISTINCT e.target_id,p.name FROM practice_evidence_gap g CROSS JOIN practice_event e "
             "LEFT JOIN makina_progress p ON p.player=g.player AND p.kind='gold' AND p.name=CAST(e.target_id AS TEXT) "
-            "WHERE g.player=? AND e.target_id IS NOT NULL", (player,)):
-        targets.setdefault(target, reached is not None)
+            "WHERE g.player=? AND e.player=g.player AND e.chart=g.chart AND e.kind='goal' "
+            "AND e.target_id IS NOT NULL", (player,)):
+        targets.setdefault(target, reached is not None or target in tail_gold)
     return targets
 
 

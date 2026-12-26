@@ -4,7 +4,9 @@ from contextlib import contextmanager, ExitStack, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import lru_cache
+from hashlib import sha256
 import json
+import marshal
 import os
 from pathlib import Path
 from types import MappingProxyType
@@ -132,6 +134,14 @@ def _chart_proofs(root, player_id, lineage, view, current, raw_chart_ids):
     return read_proofs(root, player_id, view.manifest, current, raw_chart_ids)
 
 
+def _projection_stamp(current):
+    # The JSON decoder produces plain builtins. Compare their exact types
+    # and values, including 0 vs False vs 0.0, without re-sorting all row
+    # keys at every fence. No binary representation is loaded or stored.
+    # This digest exists only for this issued grant in this process.
+    return sha256(marshal.dumps(current, 4)).digest()
+
+
 @dataclass(frozen=True)
 class NativeGrant:
     player_id: str
@@ -160,6 +170,9 @@ class NativeGrant:
     _score_rows: MappingProxyType | None = field(default=None, init=False, repr=False)
     _captured_actions: tuple | None = field(default=None, init=False, repr=False)
     _fence: dict = field(default_factory=lambda: dict(depth=0, owed=False), init=False, repr=False)
+
+    def __post_init__(self):
+        self._fence['seal'] = self.fingerprint, _projection_stamp(self.current)
 
     @property
     def score_object(self):
@@ -226,8 +239,17 @@ class NativeGrant:
 
         # BatchStore uses immutable identity fields only. Score consumption and
         # the final transaction/send fence also check the in-memory projection.
-        if player_id is None and digest(self.current) != self.fingerprint:
-            raise NativeReadError("changed")
+        if player_id is None:
+            try:
+                stamp = self.fingerprint, _projection_stamp(self.current)
+                if stamp != self._fence['seal']:
+                    # Aliasing or key order can change without altering the
+                    # canonical document. Keep the original JSON contract.
+                    if digest(self.current) != self.fingerprint:
+                        raise NativeReadError('changed')
+                    self._fence['seal'] = stamp
+            except (TypeError, ValueError, OverflowError) as error:
+                raise NativeReadError('changed') from error
 
     def chart_input(self, chart_ids):
         """Index one authorized score object once, retaining duplicate rows for evidence."""
