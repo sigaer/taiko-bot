@@ -3,10 +3,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from taiko_bot import goal_levels
-from . import goal_suggestions, shared_experience, story_book, visits, voice
+from . import chapters, goal_suggestions, shared_experience, story_book, visits, voice
 from .display_catalog import load_catalog
 from .presentation.safety import safe_name
-from .release_calendar import ANCHOR
+from .release_calendar import ANCHOR, anniversary
 from .reward_weeks import SHANGHAI, WEEK
 
 PAGES = ('主页', '结算', '聊聊', '适用目标', '共同经历')
@@ -96,9 +96,13 @@ def _choice_moments(state, choices, history, now, rows, catalog):
     if history.bond is not None and bond > history.bond and bond != state['profile'].get('bond_adjusted'):
         yield Moment(95, 'bond', dict(level=bond), (f'bond/{bond}',))
     if history.first:
-        start, today = (datetime.fromtimestamp(t, SHANGHAI).date() for t in (history.first, now))
-        if today.year > start.year and (today.month, today.day) == (start.month, start.day):
-            yield Moment(95, 'anniversary', dict(years=today.year - start.year), (f'anniversary/{today.year}',))
+        origin = state.get('companion', {}).get('origin')
+        start, first_visit, today = (datetime.fromtimestamp(t, SHANGHAI).date()
+                                     for t in (origin.at if origin else history.first, history.first, now))
+        years = today.year - start.year
+        if years > 0 and today == anniversary(start, years):
+            yield Moment(95, 'anniversary', dict(years=years, from_record=start < first_visit),
+                         (f'anniversary/{today.year}',))
     old = next((goal for goal in choices if history.last and goal.started <= history.last), None)
     if history.last and now - history.last >= RETURN_AFTER:
         facts = dict(days=(now - history.last) // voice.DAY)
@@ -204,6 +208,7 @@ def attach(conn, grant, state, page, topic, now):
         records = shared_experience.newest_first(row for row in shared_experience.recent(
             conn, grant, now, limit=8 if front else 48, enrich=detailed, unseen=front) if row.chart in catalog)
     state['companion'] = dict(choices=options, records=records, source=grant.source, topic=topic,
+                              origin=chapters.origin(conn, player, now) if front else None,
                               credits=state.get('credits'), reason=getattr(options, 'reason', ''),
                               self_practice=now >= ANCHOR and grant.source in ('wahlap', 'hiroba'),
                               practised=bool(state['opportunities_used'] or records or state['profile'].get('exp')),

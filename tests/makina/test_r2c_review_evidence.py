@@ -149,6 +149,8 @@ class Periods(unittest.TestCase):
         self.assertEqual(probe.scalar('SELECT next_grace FROM practice_sync_cursor'), probe.w.now + 1)
         self.assertNotIn('2 月月报', probe.ask('makina 月报').splitlines()[0])
         probe.w.now += 1
+        self.assertIn('距最早一次访问记录 1 周年', probe.ask('makina'))
+        self.assertNotIn('距最早一次访问记录', probe.ask('makina'))
         letter = probe.ask('makina 周年')
         self.assertIn('2028.02.29 至 2029.02.28', letter)
         self.assertIn('2028年2月 4 条', letter)

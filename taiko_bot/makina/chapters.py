@@ -339,7 +339,7 @@ def hints(conn, grant, state, now):
         kept = _stored(conn, player, 'season', season_bounds(number)[0])
         if kept and kept[0]['records'] and not _opened(conn, player, '季度', f'season/{number}', end):
             found.append(Hint(88, f'{season_name(number)}已经收好，可以翻开看看了。', '季度纪念卡', _season_command(number)))
-    start = origin(conn, player, now)
+    start = ((state or {}).get('companion') or {}).get('origin') or origin(conn, player, now)
     years = years_since(start.at, now) if start else 0
     if years:
         day = year_bounds(start.at, years)[1]
