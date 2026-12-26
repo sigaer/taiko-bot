@@ -16,6 +16,40 @@ def test_delayed_message_owner(world):
         assert asyncio.run(slow(w, ONE, case)) == expected
 
 
+def test_a_different_process_saw_the_hint_while_the_save_was_committing(world):
+    from multiprocessing import get_context
+    from test_makina_r2b_bond import opening, query
+    from test_makina_r2c_delivery import _worker
+    from test_r2c_lease_boundary import name_race
+    from taiko_bot.makina.reward_weeks import WEEK, week_start
+
+    w = begin(world)
+    opening(w, week_start(w.now) - 4 * WEEK, bond=8)
+    ctx = get_context('fork')
+    start, release, outcomes = ctx.Event(), ctx.Event(), ctx.Queue()
+    view = ctx.Process(target=_worker, args=(w, 'makina 称呼', 'view-name', start, release, outcomes))
+
+    def acknowledge_view():
+        assert query(w, "SELECT value FROM makina_setting WHERE name='nickname'") == [('小夏',)]
+        release.set()
+        assert outcomes.get(timeout=20)[:2] == (view.pid, 1)
+
+    view.start()
+    try:
+        assert start.wait(25)
+        assert '记住啦' in name_race(w, acknowledge_view)
+    finally:
+        release.set()
+        view.join(10)
+        if view.is_alive():
+            view.kill()
+            view.join()
+        outcomes.close()
+        outcomes.join_thread()
+    assert view.exitcode == 0
+    assert query(w, "SELECT value FROM makina_setting WHERE name='nickname'") == [('小夏',)]
+
+
 def _slow_renderer(w, ready, finish, outcomes):
     import os
     from test_makina_r2c_delivery import _ask

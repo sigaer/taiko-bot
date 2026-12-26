@@ -188,10 +188,13 @@ def _release(ledger, player, attempt, sent=None):
 
 async def _reserve(engine, grant, command, prepared, clock, request_key, attempt):
     """Hold the events of this reply against other processes. No write transaction spans the send."""
+    # Actions already claimed their request inside the write transaction.
+    # A competing ACK for a hint (e.g. the nickname offer) must never
+    # re-run the action or discard its result. ACK still records the hint.
+    if visits.changes_state(command):
+        return prepared
     known, deadline = frozenset(), monotonic() + visits.LEASE
-    # The live dispatcher provides a scoped platform id. Mutations
-    # reserved theirs inside the same transaction as the action.
-    request = request_key if command.conversation and not visits.changes_state(command) else None
+    request = request_key if command.conversation else None
     while prepared and (request or visits.celebrations(prepared.receipt)):
         events = visits.celebrations(prepared.receipt)
         result = await _worker(lambda: visits.claim(engine.ledger, grant.player_id, events, attempt, int(clock()),
