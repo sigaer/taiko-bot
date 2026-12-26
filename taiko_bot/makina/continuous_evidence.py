@@ -47,6 +47,8 @@ def endpoint_attendance(previous, current, started_at, now):
     if start is None or end is None or not start < end <= now:
         return None
     delta = 1 if first else source_interval_delta(previous, current, current['player'])
+    if delta is None and evidence.reconfirmed_score(previous, current):
+        delta = 1
     if delta is None or delta <= 0 or (not first and any(
             current['record'][key] - previous['record'][key] > delta for key in CROWN_FIELDS.values())):
         return None
@@ -140,6 +142,8 @@ def _ordinary(spec, baseline, previous, current, started_at, play):
             or evidence._met(spec, current) is not True):
         return None
     if behavior == 'score_growth':
+        if evidence.passed_score_floor(spec, previous):
+            return None
         return score_proof(previous, current, started_at, play, issued=True)
     proof = change_proof(previous, current, started_at, play)
     if proof is None:

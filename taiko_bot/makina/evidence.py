@@ -1,9 +1,11 @@
 """Chart-scoped Makina observations. All clocks refer to native source data."""
 import re
 
+from .release_calendar import ANCHOR
 from taiko_bot.portfolio.crown import FIELDS as CROWN_FIELDS, next_crown
 from taiko_bot.portfolio.outcomes import (
-    CUMULATIVE, carry_counter_epochs, goal_state, observe, row_chart_id, source_time as parse_source_time,
+    CUMULATIVE, carry_counter_epochs, goal_state, observe, row_chart_id, source_interval_delta,
+    source_time as parse_source_time,
 )
 
 
@@ -198,8 +200,12 @@ def advance(previous, current):
     if same_capture and previous.get('captureStart'):
         new.update(captureStart=previous['captureStart'], verifiedCounters=previous['verifiedCounters'])
     same_capture = same_capture and previous.get('freshChartSnapshot') and _complete_counters(new)
+    # A verified, freshly captured chart after a missing page is a
+    # lower bound for the *next* interval. It proves no play in the gap.
+    ordered = (_child(previous, new) or (new['source'] == 'hiroba'
+               and previous['sequence'] + 1 < new['sequence'] and _complete_counters(new)))
     new['freshChartSnapshot'] = bool((same_capture or _fresh_capture(previous, new))
-                                     and _identified(new) and _same_player(previous, new) and _child(previous, new))
+                                     and _identified(new) and _same_player(previous, new) and ordered)
     return new
 
 
@@ -227,6 +233,52 @@ def _complete_counters(item):
     if item['source'] == 'hiroba' and set(item.get('verifiedCounters', [])) != set(CUMULATIVE):
         return False
     return all(record[field] <= record['stage_cnt'] for field in CROWN_FIELDS.values())
+
+
+def score_floor(item, field='high_score'):
+    """Numeric lower bound for comparisons. Never replace a native receipt."""
+    value = item['record'].get(field)
+    floor = item.get('counterFloor', {}).get(field)
+    return max(value, floor) if type(value) is int and type(floor) is int else value
+
+
+def passed_score_floor(spec, previous):
+    """Do not claim the same ordinary threshold again on a recovery edge."""
+    predicate = spec.get('predicate') or {}
+    if predicate.get('module') not in ('pb', 'flag'):
+        return False
+    rule = predicate.get('lifecycle') or {}
+    field, threshold = rule.get('field'), rule.get('threshold')
+    return (field in ('high_score', 'best_score_rank') and type(threshold) is int
+            and previous.get('counterFloor', {}).get(field, -1) >= threshold)
+
+
+def reconfirmed_score(previous, current):
+    """An independently timed new best after a score-only rollback.
+
+    Require the actual next Wahlap play, a *strict* gain over every
+    regressed score field and an intact play/crown epoch. A restored
+    snapshot, an undated PB or any count reset needs a fresh baseline.
+    """
+    if (not previous.get('counterFloor') or current.get('source') != 'wahlap'
+            or not current.get('bestAt') or not _child(previous, current)
+            or not _same_player(previous, current) or not _complete_counters(previous)
+            or not _complete_counters(current) or previous['fingerprint'] == current['fingerprint']):
+        return False
+    before, after = previous['record'], current['record']
+    fields = ('high_score', 'best_score_rank')
+    dropped = {key for key in fields if before[key] < score_floor(previous, key)}
+    if not dropped or any(after[key] <= score_floor(previous, key) for key in dropped | {'high_score'}):
+        return False
+    best, last = source_time(current['bestAt']), source_time(current.get('lastPlayAt'))
+    prior = source_time(previous.get('lastPlayAt'))
+    if (best is None or best != last or int(best.timestamp()) < ANCHOR
+            or best <= source_time(previous['syncedAt'])
+            or prior and best <= prior or not score_consistent(previous, current)):
+        return False
+    counts = {k: v for k, v in previous['counterFloor'].items() if k not in fields}
+    return (source_interval_delta(dict(previous, counterFloor=counts), current, current['player']) == 1
+            and all(after[key] - before[key] <= 1 for key in CROWN_FIELDS.values()))
 
 
 def known_unplayed(item):

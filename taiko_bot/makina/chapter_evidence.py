@@ -97,7 +97,7 @@ def _breakthroughs(scores, limit):
         rows = [row for row in rows if evidence._same_player(row[1], last) and evidence._same_player(row[2], last)]
         if not rows:
             continue
-        before, after = rows[0][1]['record']['high_score'], rows[-1][2]['record']['high_score']
+        before, after = evidence.score_floor(rows[0][1]), rows[-1][2]['record']['high_score']
         if type(before) is int and type(after) is int and 0 < before < after:
             result.append(dict(chart=chart, before=before, after=after, first=list(rows[0][3]), last=list(rows[-1][3]),
                                events=sorted({rows[0][0], rows[-1][0]})))
@@ -203,7 +203,7 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
                 continue
             if kind == 'growth-pb':
                 previous, current = detail['previous_observation'], detail['current_observation']
-                before, after = previous['record']['high_score'], current['record']['high_score']
+                before, after = evidence.score_floor(previous), current['record']['high_score']
                 known = bests.get((chart, after))
                 # The narrowest pair of observations is the step itself; wider ones repeat it from the goal's start.
                 if known is None or previous['sequence'] > known[1]['sequence']:

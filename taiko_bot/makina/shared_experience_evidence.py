@@ -246,6 +246,13 @@ def _verify(row, grant, now, initial, conn, archive):
     if gold and (clock := detail.get('gold_clock')):
         at, lower, upper, week = (clock[key] for key in _CLOCK[1:])
     crown = crown_change(row['kind'], spec, detail)
+    if row['kind'] in ('growth-pb', 'growth-flag') and previous.get('counterFloor'):
+        # After verifying the native proof, report only improvement over
+        # the best already known. Never rewrite the stored observation.
+        field = 'high_score' if row['kind'] == 'growth-pb' else 'best_score_rank'
+        before = evidence.score_floor(previous, field)
+        if before != previous['record'][field]:
+            previous = dict(previous, record={**previous['record'], field: before})
     return Fact(row['id'], row['kind'], row['chart'], row['target_id'], row['observed_at'],
                 at, lower, upper, week, spec, previous, current, baseline, row['started_at'], gold, crown,
                 pass_week, days, row['reward_week'] if row['kind'] == 'goal' else None)

@@ -200,17 +200,27 @@ def _paid_elsewhere(conn, player, week, rows):
     passes, golds = {}, {}
     for start in range(0, len(targets), 250):
         group = targets[start:start + 250]
-        query = """SELECT e.target_id,e.id,e.kind,(SELECT r.reference FROM reward r
+        query = """SELECT e.target_id,e.id,e.kind,e.reward_week,(SELECT r.reference FROM reward r
             WHERE r.player=e.player AND r.week=e.reward_week AND r.kind='GoalReward'
               AND r.entitlement='continuous/goal/' || e.chart || '/' || e.id)
             FROM practice_event e WHERE e.player=? AND e.reward_week<>?
             AND e.kind IN ('goal','gold') AND e.target_id IN (""" + ','.join('?' for _ in group) + \
             ') AND NOT (' + practice_revision.current() + ')'
-        for target, event, kind, reference in conn.execute(query, (player, week, *group)):
+        for target, event, kind, original_week, reference in conn.execute(query, (player, week, *group)):
             if reference:
-                if kind == 'goal':
-                    passes[target] = event
-                if json.loads(reference)['grade'] == 'gold':
+                paid = json.loads(reference)
+                if kind == 'goal' or paid.get('pass_event'):
+                    passes[target] = paid.get('pass_event') or event
+                elif 'pass_event' not in paid:
+                    # Older combined credits name only their gold receipt.
+                    # A cap can reduce a full credit to exactly the amount of
+                    # an upgrade. Only its original pass can distinguish them.
+                    prior = conn.execute("SELECT id,reward_week FROM practice_event WHERE player=? AND target_id=? "
+                                         "AND kind='goal' AND id<? ORDER BY id DESC LIMIT 1",
+                                         (player, target, event)).fetchone()
+                    if prior and prior[1] == original_week:
+                        passes[target] = prior[0]
+                if paid['grade'] == 'gold':
                     golds[target] = event
     return passes, golds
 
@@ -281,12 +291,15 @@ def award(conn, player, now, *, touched=None):
             paid[chart] = paid.get(chart, 0) + amount
             total += amount
         paid_pass, paid_gold = _paid_elsewhere(conn, player, week, rows)
+        passes = {row['target']: row['event'] for row in rows if row['kind'] == 'goal'}
         for chart, (value, row) in _best(rows, rules['levels'], paid_gold, paid_pass).items():
             amount = min(value - paid.get(chart, 0), rules['cap'] - total)
             if amount <= 0:
                 continue
             grade = 'gold' if row['gold'] and row['target'] not in paid_gold else 'pass'
             reference = dict(chart=chart, event=row['event'], level=row['level'], grade=grade)
+            if row['kind'] == 'gold':
+                reference['pass_event'] = passes.get(row['target'])
             if row['target'] in paid_pass:
                 reference['prior_pass'] = paid_pass[row['target']]
             if row['target'] in paid_gold:

@@ -230,13 +230,18 @@ def locate_passes(conn, grant, now, gap, goals, previous, samples, event, *, ser
                 # a paid pass to an earlier week or date a single play.
                 earlier = (assigned is None and old.get('attribution') == 'current_goal_standing'
                            and current['sequence'] < old['current_observation']['sequence'])
+                # No play crossed the line. An intervening correction had
+                # already put the chart there before the endpoint's play.
+                undated = (assigned is not None and current['publication'] == gap['end_publication']
+                           and spec['behavior_category'] in ('score_growth', 'crown')
+                           and evidence._met(spec, prior) is True)
                 lower, upper = prior, current
-                if not proof and earlier and endpoint_recovery.comparable(target, prior, observed, play):
+                if not proof and (earlier or undated) and endpoint_recovery.comparable(target, prior, observed, play):
                     proof = endpoint_recovery.standing_proof(spec, baseline, observed, since, now)
                     lower, upper = baseline, observed
                 if proof is not None:
                     week = proof['reward_week']
-                    if ((earlier and week is None) or (old.get('occurred_at') is None and week is not None
+                    if (((earlier or undated) and week is None) or (old.get('occurred_at') is None and week is not None
                                                        and week >= ANCHOR and assigned in (None, week))):
                         located = event(conn, grant, number, 'goal', spec, dict(proof, refines=original),
                                         now, lower, upper, baseline)

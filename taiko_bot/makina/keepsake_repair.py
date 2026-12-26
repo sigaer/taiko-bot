@@ -19,10 +19,11 @@ def _correct(album, chart, old, new):
             continue
         kind = row.kind
         if new:
-            before, after = (new[k]['record']['high_score'] for k in ('previous_observation', 'current_observation'))
+            before = evidence.score_floor(new['previous_observation'])
+            after = new['current_observation']['record']['high_score']
             if detail.get('after') != after:
                 continue  # another grade on a later play has already superseded it
-            if before != old['previous_observation']['record']['high_score']:
+            if before != evidence.score_floor(old['previous_observation']):
                 detail.update(before=before, delta=after - before, revised_base=True)
         else:
             detail['keys'] = [k for k in keys if k != score]

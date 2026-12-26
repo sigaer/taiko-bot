@@ -4,6 +4,8 @@ The original event id remains the reference on all past payouts. A precise
 receipt has a single predecessor, so the existing player/event_key index
 also lets an older period find it without searching the rest of history.
 """
+import json
+
 from taiko_bot.portfolio.acceptance import digest
 
 
@@ -22,6 +24,36 @@ def valid(row, detail):
     check = dict(detail)
     return (key(row['chart'], row['kind'], row['target_id'], check) == row['event_key']
             and check == detail)
+
+
+def withdrawn_grade(conn, player, target, event_key):
+    """Find the last withdrawal of this exact grade, only after a key collision.
+
+    A reset can disprove an ordinary pass, temporarily orphaning a later
+    genuine upgrade. The new proof has to follow a newly verified pass.
+    Link it to the withdrawal and keep the payment on the original event.
+    """
+    previous = None
+    last = None
+    while True:
+        row = conn.execute("SELECT id,kind,detail FROM practice_event WHERE player=? AND event_key=?",
+                           (player, event_key)).fetchone()
+        if row is None:
+            return previous
+        if last is not None and row['id'] <= last:
+            return None
+        last = row['id']
+        if row['kind'] == 'correction':
+            proof = json.loads(row['detail'])
+            if (proof.get('attribution') != 'counter_reset' or proof.get('corrected') != 'gold'
+                    or proof.get('refuted_target') != target):
+                return None
+            previous = row['id']
+        elif row['kind'] == 'gold':
+            previous = None
+        else:
+            return None
+        event_key = 'revision/' + str(row['id'])
 
 
 def current(alias='e'):

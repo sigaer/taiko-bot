@@ -30,6 +30,11 @@ def _event(conn, grant, target, kind, spec, proof, now, previous, current, basel
         proof['reward_week'], encode(spec), encode(detail), now))
     if cursor.rowcount:
         return dict(id=cursor.lastrowid, chart=spec['chart'], reward_week=proof['reward_week'])
+    if kind == 'gold' and 'refines' not in proof:
+        withdrawn = practice_revision.withdrawn_grade(conn, grant.player_id, target, key)
+        if withdrawn:
+            return _event(conn, grant, target, kind, spec, dict(proof, refines=withdrawn),
+                          now, previous, current, baseline)
 
 
 def _play_spec(goals, previous, current, play):
@@ -284,6 +289,13 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
                                           series=series)
             fixed = _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], previous,
                              samples, confirmed, repair=gap['end_publication'], defer=corrections)
+            if adverse and chart in cursors and cursors[chart]['sequence'] > fixed['sequence']:
+                # Recheck the suffix under the recovered floor and any
+                # earlier pass. The regular loop starts after this cursor.
+                following = [step[chart] for step in series[len(samples):]
+                             if step[chart]['sequence'] <= cursors[chart]['sequence']]
+                _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], fixed,
+                         following, confirmed, independent=bool(anchored))
             repaired[chart] = (fixed, series)
             practice_gaps.resolved(conn, grant, gap)
     interrupted, unchanged = {}, set()
