@@ -55,10 +55,10 @@ def world(db, monkeypatch, tmp_path):
     import test_native
     from experience import World
 
-    def start(source='wahlap'):
+    def start(source='wahlap', *, catalog_size=30):
         conn, run = db
         catalog = json.dumps([dict(id=i, song_name=f'合成曲 {i}', shelf_status=0, level_1=0, level_2=0, level_3=0, level_4=6, level_5=0)
-                              for i in range(1, 31)]).encode()
+                              for i in range(1, catalog_size + 1)]).encode()
         seed(conn, run, dict(zip(FILES, (catalog, catalog, b'{"songs":{},"const_table":{}}',
                                          b'[]', b'id,title,level\n'), strict=True)))
         monkeypatch.setenv('TAIKO_DA2_RUN_ID', run)

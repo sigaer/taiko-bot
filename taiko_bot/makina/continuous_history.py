@@ -5,6 +5,14 @@ from taiko_bot.portfolio.store_queries import ready
 from taiko_bot.portfolio.acceptance import digest
 
 
+def touched_weeks(conn, player, observed_at):
+    # DISTINCT would encourage SQLite to walk the entire week index
+    # rather than seeking just the handful of new observations.
+    return {row[0] for row in conn.execute(
+        'SELECT reward_week FROM practice_event WHERE player=? AND observed_at=? AND reward_week IS NOT NULL',
+        (player, observed_at))}
+
+
 def news(conn, player, observed_at):
     """Clocks first seen here. Probe the matching endpoint, never a chart's whole history."""
     rows = conn.execute("""SELECT e.occurred_at,e.interval_start,e.interval_end FROM practice_event e

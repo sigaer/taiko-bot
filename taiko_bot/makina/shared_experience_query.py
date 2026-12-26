@@ -51,6 +51,15 @@ def _initial_passes(conn, rows, grant, now):
     return {f.id: f for f in initial if f and f.kind == 'goal'}
 
 
+def _ids(conn, selection):
+    # Flattening dozens of seeks into the outer receipt joins can trigger
+    # a huge PG join plan and JIT compile for a single 40-song page.
+    # Compute the small, indexed set of IDs first, in the same snapshot.
+    if getattr(conn, 'postgres', False):
+        return 'e.id=ANY(ARRAY(' + selection + '))'
+    return 'e.id IN (' + selection + ')'
+
+
 def latest(conn, grant, now, limit, before, *, unseen=False):
     """Seek by the newest source ID of each (chart, publication), not a mutable list offset."""
     args = [grant.player_id]
@@ -85,12 +94,13 @@ def latest(conn, grant, now, limit, before, *, unseen=False):
     groups = {(chart, publication): cursor for chart, publication, cursor in anchors}
     if not groups:
         return {}
-    # Use bounded index probes on both databases. The (player, chart, publication, id)
-    # index is not optional here: a row-value IN list may still scan every player row in SQLite.
-    selectors = ' UNION ALL '.join('SELECT id FROM practice_event WHERE player=? AND chart=? AND publication=?'
-                                   for _ in groups)
-    args = [arg for chart, pub in groups for arg in (grant.player_id, chart, pub)]
-    rows = conn.execute(_FACTS + 'e.id IN (' + selectors + ')', (grant.player_id, *args)).fetchall()
+    # CROSS JOIN also pins SQLite to probe the publication index once per
+    # requested pair instead of scanning the player's whole chart history.
+    selectors = ('WITH sought(chart,pub) AS (VALUES ' + ','.join('(?,?)' for _ in groups) + ') '
+                 'SELECT p.id FROM sought s CROSS JOIN practice_event p '
+                 'WHERE p.player=? AND p.chart=s.chart AND p.publication=s.pub')
+    args = [arg for chart, pub in groups for arg in (chart, pub)]
+    rows = conn.execute(_FACTS + _ids(conn, selectors), (grant.player_id, *args, grant.player_id)).fetchall()
     passes = _initial_passes(conn, rows, grant, now)
     found = {cursor: {} for cursor in groups.values()}
     for row in rows:
@@ -110,7 +120,7 @@ def related(conn, grant, now, pairs):
     args = [arg for chart, kind in pairs for arg in (grant.player_id, chart, kind)]
     query = """SELECT e.*,(SELECT MAX(a.id) FROM practice_event a
                 WHERE a.player=e.player AND a.chart=e.chart AND a.publication=e.publication) AS anchor,
-             """ + _DETAILS + 'e.id IN (' + probes + ')'
+             """ + _DETAILS + _ids(conn, probes)
     for row in conn.execute(query, (grant.player_id, *args)):
         if fact := verify(row, grant=grant, now=now):
             yield row['anchor'], fact
@@ -124,7 +134,7 @@ def context(conn, grant, now, charts):
             queries.append('SELECT id FROM (SELECT id FROM practice_event WHERE player=? AND chart=? '
                            f'AND kind=? AND id<=? ORDER BY id {order} LIMIT {count}) picked')
             args.extend((grant.player_id, chart, kind, cursor))
-    query = _FACTS + 'e.id IN (' + ' UNION ALL '.join(queries) + ')'
+    query = _FACTS + _ids(conn, ' UNION ALL '.join(queries))
     for row in conn.execute(query, (grant.player_id, *args)):
         if fact := verify(row, grant=grant, now=now):
             yield fact

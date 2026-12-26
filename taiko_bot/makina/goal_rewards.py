@@ -185,11 +185,11 @@ def display_progress(conn, player, week):
     return dict(progress(conn, player, week, rows or ()), incomplete=rows is None)
 
 
-def award(conn, player, now):
+def award(conn, player, now, *, touched=None):
     """Credit the current week and every week this settlement touched."""
-    touched = {row[0] for row in conn.execute(
-        'SELECT DISTINCT reward_week FROM practice_event WHERE player=? AND observed_at=? '
-        'AND reward_week IS NOT NULL', (player, now))}
+    if touched is None:
+        from .continuous_history import touched_weeks
+        touched = touched_weeks(conn, player, now)
     # A late play can also complete the following week's pair of weeks.
     for week in sorted(touched | {week + WEEK for week in touched} | {week_start(now)}):
         rules = table(week)

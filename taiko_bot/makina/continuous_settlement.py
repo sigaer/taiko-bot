@@ -250,8 +250,10 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
     from .endpoint_recovery import recover
     recover(conn, grant, now, rules, policy, by_chart, latest, _consume, _event,
             confirmed, credited, changed_weeks)
-    award_weeks(conn, grant, now, rules, changed=changed_weeks, since=award_since)
-    goal_rewards.award(conn, grant.player_id, now)
+    from .continuous_history import touched_weeks
+    touched = touched_weeks(conn, grant.player_id, now)
+    award_weeks(conn, grant, now, rules, changed=changed_weeks, since=award_since, touched=touched)
+    goal_rewards.award(conn, grant.player_id, now, touched=touched)
     from .goal_shortlist import refresh
     refresh(conn, grant.player_id, by_chart, latest, now=now, catalog=grant.catalog_revision)
     return dict(confirmed=len(confirmed), credited=credited)
