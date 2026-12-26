@@ -161,25 +161,40 @@ class BondWeek:
         return min(rule['cap'], max(old, self.by_charts(rule))) if rule else old
 
 
+def _repaired_directions(conn, player, revisions):
+    """A correction can locate a real PB at a different publication of the very same play."""
+    from .practice_repair import same_gap_play
+    # At most twelve bound IDs. A JSON set can cause PostgreSQL under
+    # RLS to scan the entire player history instead of just these rows.
+    ids = sorted({event for event, _, _ in revisions})
+    originals = dict(conn.execute('SELECT id,detail FROM practice_event WHERE player=? AND id IN ('
+                                  + ','.join('?' for _ in ids) + ')', (player, *ids)))
+    return {behavior for event, behavior, raw in revisions
+            if same_gap_play(originals[event], json.loads(raw)['current_observation'])}
+
+
 def bond_week(conn, player, week, rules, *, settle=False):
     from .practice_revision import current
     args = (player, week)
-    credited, paid = set(), set()
-    for raw, chart, pub in conn.execute(
-            "SELECT o.behaviors,o.chart,e.publication FROM weekly_reward_opportunity o LEFT JOIN practice_event e "
+    credited, paid, revisions = set(), {}, []
+    for raw, chart, pub, event in conn.execute(
+            "SELECT o.behaviors,o.chart,e.publication,e.id FROM weekly_reward_opportunity o LEFT JOIN practice_event e "
             "ON e.player=o.player AND e.id=o.event_id AND e.kind='play' AND e.chart=o.chart AND e.reward_week=o.week "
             "WHERE o.player=? AND o.week=? AND o.slot>0 AND (e.id IS NULL OR (" + current() + "))", args):
-        credited.update(json.loads(raw))
         if pub and week >= ANCHOR and rules.get('weekly_bond'):
-            paid.add((chart, pub))
+            paid[chart] = (pub, event)
+        else:
+            credited.update(json.loads(raw))
     if settle and not rules.get('weekly_bond'):
         return BondWeek(0, frozenset(credited))
     # A later PB or crown on a chart that already used its slot is still a practice direction.
     allowed = rules['categories'].keys() - {'commission'}
     charts, directions, goals = set(), set(), set()
-    for chart, kind, raw, target, pub in conn.execute(
-            'SELECT chart,kind,spec,target_id,publication FROM practice_event e WHERE player=? AND reward_week=? '
-            "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown') AND " + current(), args):
+    for chart, kind, raw, target, pub, revised in conn.execute(
+            'SELECT chart,kind,spec,target_id,publication,CASE WHEN event_key LIKE ? THEN detail END '
+            'FROM practice_event e WHERE player=? AND reward_week=? '
+            "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown') AND " + current(),
+            ('revision/%', *args)):
         spec = json.loads(raw)
         if kind == 'goal' and goal_rewards.basic_exploration(spec):
             continue
@@ -189,11 +204,17 @@ def bond_week(conn, player, week, rules, *, settle=False):
             goals.add((chart, target))
         behavior = spec.get('behavior_category', spec['category'])
         directions.add((chart, behavior))
-        # A second binding or a delayed ACK can confirm the specialist
-        # direction of the *same* play. Never reprice a slot from a later
-        # play of that chart, or rewrite the immutable opportunity itself.
-        if kind == 'goal' and (chart, pub) in paid and behavior in allowed:
-            credited.add(behavior)
+        # A later ACK may prove another direction of the same play.
+        # Conversely, a PB may be disproved while its play survives.
+        # Never import a later attempt or edit paid history.
+        if chart in paid and behavior in allowed:
+            issued, event = paid[chart]
+            if pub == issued:
+                credited.add(behavior)
+            elif revised:
+                revisions.append((event, behavior, revised))
+    if revisions:
+        credited.update(_repaired_directions(conn, player, revisions))
     directions = frozenset(kind for chart, kind in directions if chart in charts and kind in allowed)
     facts = BondWeek(len(charts), frozenset(credited), directions)
     # Rechecking 30 days of evidence is only worth it while it can still add the point.

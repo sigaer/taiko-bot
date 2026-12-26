@@ -1,20 +1,24 @@
-"""Self-selected practice only. Test later disproof independently of any target receipt."""
+"""Self-selected practice and its shared rules when one chart also has an issued goal."""
 import asyncio
 from contextlib import ExitStack
 import json
 import unittest
+from unittest.mock import patch
 
 from experience import iso
 from experience_r2 import Room
+from test_r2b_goals import specialist
 from test_r2c_final_parity import interrupted_history
 import test_r2c_practice as practice
 import test_r2c_progress_audit as audit
-from taiko_bot.makina import chapter_evidence, practice_revision, weekly_tiers
+from taiko_bot.makina import chapter_evidence, practice_revision, weekly_budget, weekly_tiers
+from taiko_bot.makina.native import NativeGrant
 from taiko_bot.makina.release_calendar import ANCHOR, WEEK
 
 
 CHART = 'song:1:course:4'
 THIRD = ANCHOR + 2 * WEEK
+REFINED = [(False, 'fc'), (True, 'fc'), (True, 'existing'), (True, 'perfect'), (True, 'two_fc')]
 
 
 class SelfRecovery(unittest.TestCase):
@@ -190,3 +194,127 @@ class SelfRecovery(unittest.TestCase):
         self.tiers(c, 12, 12, 100, 100, 80)
         self.assertEqual(c.sql('SELECT * FROM reward WHERE tier IS NOT NULL ORDER BY id'), old)
         self.stable(c)
+
+    def test_an_undone_pb_on_a_real_fc_cannot_add_an_extra_bond_direction(self):
+        for mode in ('continuous', 'recovered', 'paid', 'replayed'):
+            with self.subTest(mode=mode):
+                self.directions(mode)
+
+    def corrected(self, *, training=False, crown='fc', score=880000):
+        c = self.opened('wahlap', 2)
+        w = c.w
+        # An earlier offer lets both endpoints witness attendance while
+        # the intermediate source receipt is unavailable.
+        w.fx.offer([(specialist if training else practice.action)(1)])
+        w.deliver()
+        c.ask()
+        w.rows[0]['high_score'] = 880000
+        if crown != 'fc':
+            w.rows[0].update(full_combo_cnt=1, crown='gold')
+        c.sync()  # corrected metadata, no play
+        if crown in ('perfect', 'two_fc'):
+            c.sync(1, high_score=score, clear_cnt=2, full_combo_cnt=2 if crown == 'two_fc' else 1,
+                   dondaful_combo_cnt=1, crown='dondaful')
+        else:
+            c.sync(1, high_score=score, full_combo_cnt=1, crown='gold')
+        c.sync()
+        return c
+
+    def unavailable(self, w, interrupted):
+        missing = ExitStack()
+        if interrupted:
+            missing.enter_context(self.hide(w))
+            missing.enter_context(patch.object(NativeGrant, 'evidence_series', return_value=None))
+        return missing
+
+    def directions(self, mode):
+        c = self.corrected()
+        w = c.w
+        interrupted = mode != 'continuous'
+        with self.unavailable(w, interrupted):
+            c.ask()
+            slot = c.sql('SELECT * FROM weekly_reward_opportunity')
+            initial = json.loads(c.scalar('SELECT behaviors FROM weekly_reward_opportunity'))
+            self.assertEqual('score_growth' in initial, interrupted)
+            if mode == 'paid':
+                c.sync(seconds=WEEK + 2 * 86400)
+                c.ask()
+                self.assertEqual(c.scalar('SELECT SUM(bond) FROM reward'), 2)
+                paid = c.sql('SELECT * FROM reward WHERE bond>0')
+        c.sync()
+        c.ask()
+        self.assertEqual(c.sql('SELECT * FROM weekly_reward_opportunity'), slot)
+        self.assertFalse(c.sql("SELECT id FROM reward WHERE kind='GoalReward'"))
+        self.assertEqual(c.count("kind='growth-pb' AND " + practice_revision.current('practice_event')), 0)
+        if mode == 'replayed':
+            c.sync(1, high_score=892000)
+            c.ask()
+        with w.engine.ledger.snapshot() as db:
+            rules = json.loads(db.execute('SELECT rules FROM cycle WHERE week=?', (ANCHOR,)).fetchone()[0])
+            facts = weekly_budget.bond_week(db, w.fx.player, ANCHOR, rules)
+        self.assertEqual(facts.credited, {'replay', 'crown'})
+        self.assertEqual(facts.directions, facts.credited | ({'score_growth'} if mode == 'replayed' else set()))
+        c.sync(seconds=WEEK + 2 * 86400)
+        c.ask()
+        expected = 2 if mode in ('paid', 'replayed') else 1
+        self.assertEqual(c.scalar('SELECT SUM(bond) FROM reward WHERE week=?', ANCHOR), expected)
+        if mode == 'paid':
+            self.assertEqual(c.sql('SELECT * FROM reward WHERE bond>0'), paid)
+        self.stable(c)
+
+    def test_a_refined_pb_or_crown_on_the_same_play_still_counts_once(self):
+        for training, crown in REFINED:
+            for interrupted in (False, True):
+                with self.subTest(training=training, crown=crown, interrupted=interrupted):
+                    self.refined(training, crown, interrupted)
+
+    def refined(self, training, crown, interrupted):
+        c = self.corrected(training=training, crown=crown, score=950000)
+        w = c.w
+        with self.unavailable(w, interrupted):
+            c.ask()
+            slot = c.sql('SELECT * FROM weekly_reward_opportunity')
+            if interrupted and crown == 'two_fc':
+                # No intermediate page. Two FCs in a one-play interval
+                # cannot prove attendance until the page is restored.
+                self.assertEqual(slot, [])
+                self.assertEqual(c.sql('SELECT * FROM reward'), [])
+        c.sync()
+        c.ask()
+        if interrupted and crown == 'two_fc':
+            self.assertEqual(c.sql('SELECT chart,slot,growth FROM weekly_reward_opportunity'), [(CHART, 1, 8)])
+        else:
+            self.assertEqual(len(slot), 1)
+            self.assertEqual(c.sql('SELECT * FROM weekly_reward_opportunity'), slot)
+        present = practice_revision.current('practice_event')
+        for kind, count in (('play', 1), ('growth-pb', 1), ('growth-crown', int(crown != 'existing'))):
+            self.assertEqual(c.count(f"kind='{kind}' AND " + present), count, kind)
+        pb = json.loads(c.scalar("SELECT detail FROM practice_event WHERE kind='growth-pb' AND " + present))
+        self.assertEqual([pb[key]['record']['high_score'] for key in ('previous_observation', 'current_observation')],
+                         [880000, 950000])
+        with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.snapshot() as db:
+            rules = json.loads(db.execute('SELECT rules FROM cycle WHERE week=?', (ANCHOR,)).fetchone()[0])
+            facts = weekly_budget.bond_week(db, w.fx.player, ANCHOR, rules)
+            week = chapter_evidence.summarize(db, grant, ANCHOR, ANCHOR + WEEK, w.now, breakthroughs=3)
+        earned = {'replay', 'score_growth'} | ({'specialist'} if training else set())
+        if crown != 'existing':
+            earned.add('crown')
+        self.assertEqual((facts.charts, facts.credited, facts.directions), (1, earned, earned))
+        self.assertEqual(tuple(week[k] for k in ('charts', 'records', 'bests', 'goals', 'golds')), (1, 1, 1, 1, 1))
+        expected = {'fc': 'full_combo', 'existing': None}.get(crown, 'dondaful_combo')
+        self.assertEqual(week['crowns'], [[expected, 1]] if expected else [])
+        record, = week['breakthroughs']
+        self.assertEqual((record['before'], record['after'], len(record['events'])), (880000, 950000, 1))
+        c.sync(seconds=WEEK + 2 * 86400)
+        c.ask()
+        letter = c.ask('makina 回信')
+        self.assertIn('达成了 1 个目标', letter)
+        self.assertIn('70,000', letter)
+        self.assertNotIn('130,000', letter)
+        payload = json.loads(c.scalar("SELECT payload FROM makina_review WHERE kind='week' AND start_at=?", ANCHOR))
+        self.assertEqual(payload['total'], dict(charts=1, goals=1, golds=1, unsure=0))
+        moment, = payload['moments']
+        self.assertEqual((moment['pb'], moment['crown']), ([880000, 950000], expected))
+        self.assertEqual(c.scalar('SELECT SUM(bond) FROM reward WHERE week=?', ANCHOR), 3 if len(earned) == 4 else 2)
+        self.stable(c)
+        return c
