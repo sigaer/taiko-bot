@@ -160,6 +160,22 @@ systemctl list-timers taiko-da2-backup.timer taiko-da2-watch.timer
 journalctl -u taiko-da2-backup.service -u taiko-da2-watch.service -n 30
 ```
 
+这里的 `--verify --dry-run` 只检查环境、归档和已有备份元数据，不会校验全量文件、重放 WAL 或证明已有可用全备。还要核对 `/var/lib/taiko-da2-backup/current.json` 有完整且未过期的 `verified` 记录、最近成功的验证日志和连续归档。若需主动重放，按上述备份手册在维护窗口内使用 `--verify --apply`。该操作生成归档还原点并在临时目录重放，预留空间，禁止并行执行 DDL。
+
+以下命令在已批准的发布工作目录中只核实制品。安装目录由审核后的清单计算。对候选与回退包分别运行，确认摘要和路径与审批一致。正式冷启动会在复制前和启动前重复校验。见[模拟校验和服务重试](r2-round3-cold.md)。
+
+```bash
+python3 -IB - "$PWD/maintenance/da2/production" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from publish import artifact, verify_runtime, verify_bot
+verify_runtime()
+verify_bot()
+version, installed, expected = artifact("bot")
+print(version, installed / "bot", expected)
+PY
+```
+
 ### 2. 仅升级增长域
 
 将 `RC_BOT` 指向批准候选程序的绝对包根，例如发布制品目录下的 `bot`。管理解释器须能访问此目录，核实所导入管理模块来自候选包。旧管理环境的同名模块不能用于此次迁移。下例通过脚本显式限定导入根，PG 端点固定为当前架构的本机 Unix socket，不接受 DSN。
@@ -181,19 +197,19 @@ runpy.run_module("da2.ops.growth_upgrade", run_name="__main__")
 check_growth_release --dry-run
 ```
 
-预检只读，起点应为 `before=after=5,target=10`。与审核基线不同先查清原因。核对五个服务登录、批次和实际运行角色，排空增长写入，暂停 `taiko-da2-practice.timer` 及使用增长域的 Bot、worker、timer。核实没有遗留任务或未结束事务。无需为这一步停掉 PG 或改授权。准备好候选和保护包后才在同一受控会话按顺序执行。
+预检只读，起点应为 `before=after=5,target=10`。与审核基线不同先查清原因。核对五个服务登录、批次和实际运行角色，排空增长写入，暂停 `taiko-da2-practice.timer` 及使用增长域的 Bot、worker、timer。核实没有遗留任务或未结束事务。记录 `taiko-da2-backup.timer` 原状态后暂停该计时器。等已经开始的 `taiko-da2-backup.service` 正常完成并核实成功，避免校验期间跨越两个结构摘要。不要中止备份、停用连续 WAL 归档或停掉 PG。确认无人并行启动手动备份或发布。准备好候选和保护包后才在同一受控会话按顺序执行。
 
 ```bash
 check_growth_release --apply
 check_growth_release --dry-run
 ```
 
-程序以 `taiko-pg` 本机管理身份确认 PG16、数据目录、系统标识、主库状态、角色和授权批次，持有现有迁移 advisory 事务锁及 `growth.migration_run` 排他锁。三秒获取锁失败即退出。迁移后同事务复核授权、RLS、约束、索引和全部批次版本，任一差异都会回滚。预期 `after=10,target=10`，实际推进数量应等于本机核实的完整运行批次数，不能套用实验的两个批次。任何超时或失联先用 dry-run 确认提交结果。
+程序以 `taiko-pg` 本机管理身份确认 PG16、数据目录、系统标识、主库状态、角色和授权批次，持有现有迁移 advisory 事务锁及 `growth.migration_run` 排他锁。三秒获取锁失败即退出。迁移后同事务复核授权、RLS、约束、索引和全部批次版本，任一差异都会回滚。预期 `after=10,target=10`，实际推进数量应等于本机核实的完整运行批次数，不能套用实验的两个批次。任何超时或失联先用 dry-run 确认提交结果。DDL 结束并确认结构和归档正常后，按变更前记录恢复原来启用的备份计时器，确认下一次执行计划与最近一次备份验证。失败回退也要核对这些状态。
 
 ### 3. 启动、检查和回退
 
 - 完整升级成功后，使用已审核的候选发布工作目录和其中 `release.json` 的同一版本，按当前冷模式入口 `TAIKO_DA2_COLD=1 scripts/deploy_taiko.sh "$bot" 0` 启动。验证服务、套接字、周期 timer、增长登录、投递回执、score / portfolio 队列、PG 锁及长事务。冷模式重试即使单元文件未变化，也要重新加载 worker、timer、sync、bot、read、compute、account，并逐个检查 active。可选目录客户端只恢复在用实例。官方 QQ 和 OneBot 的实机验收由正式窗口另行安排。
-- 升级未提交时，保持写入暂停，确认旧历史完整且 dry-run 仍为 5，按旧程序正常恢复。数据库已提交且需要应用回退时保留 v10、候选升级工具和所有新记录。排空增长写入，先复核 dry-run 仍为 10。保护包通过重新生成、逐文件、整包和目录权限核验后，才允许由授权发布人将其作为独立制品 `/opt/taiko-da2/bot-0.51.1-1cda16dcd2/bot`。在单独的、已审核的临时发布工作目录中仅将清单的 bot 项换为上方 JSON 的 `bot` 值，核对版本与摘要，按相同冷模式入口指定 0.51.1。保留原主线、候选及正式清单。不得原地覆盖旧安装、不执行旧安装器或 down SQL。
+- 升级未提交时，保持写入暂停，确认旧历史完整且 dry-run 仍为 5，按旧程序正常恢复。数据库已提交且需要应用回退时保留 v10、候选升级工具和所有新记录。排空增长写入，先复核 dry-run 仍为 10。保护包通过重新生成、逐文件、整包和目录权限核验后，才允许由授权发布人将其作为独立制品安装。按重新核对的 `meta["bot"]` 中版本和完整摘要前十位生成路径，本次实测为 `/opt/taiko-da2/bot-0.51.1-46a0f5a9d5/bot`。在单独的、已审核的临时发布工作目录中仅将清单的 bot 项换为上方 JSON 的 `bot` 值，核对版本与摘要，按相同冷模式入口指定 0.51.1。保留原主线、候选及正式清单。不得原地覆盖旧安装、不执行旧安装器或 down SQL。
 - 重新恢复候选前再次排空增长写入，用候选工具确认 10，重复 apply 不改变任何运行版本。按经审核的候选正式清单启动，核对回退期 Publication、旧奖励、购买、回忆和在途回执。玩家下一次获授权访问时补记可证明的自主练习，检查已生效周与冻结规则，重复访问资产应稳定。不可通过重置水位、通用重发消息或清空历史手工补账。
 - 权益、批次、角色或归档异常时保持相关写入关闭。正常回退只换应用。若发生数据损伤，保存现场和后续 WAL，在独立临时目录、隔离网络按现行手册用已验证全备和连续 WAL 恢复至经核实的一致点。核对迁移、批次、授权、权益、送达和备份点之后的业务增量，防止丢失已提交资产。经批准后再切换并做版本与健康复验，禁止直接覆盖运行目录或回滚整个共享库来处理单一应用故障。实验验证了单机逻辑备份还原和全链路代码恢复，未在生产创建恢复点或切库。
 

@@ -8,6 +8,31 @@ from . import evidence
 _WHERE = ' WHERE player=? AND chart=? AND end_publication=?'
 
 
+def rotate(prior, incoming, *, through=None):
+    """A binding switch cannot erase a disputed goal's read checkpoint.
+
+    Retain only displaced observations with known adverse evidence. Ordinary
+    watches still resume from their own signed baseline or last confirmed
+    fact. No grant may use another binding's checkpoint to claim a play.
+    """
+    if not evidence.same_source_chart(prior, incoming):
+        return incoming
+    held = prior.pop('disputedCursors', {})
+    if prior.get('counterResetSequence') or prior.get('scoreConflict'):
+        held[prior['binding']] = prior
+    original = held.pop(incoming['binding'], None)
+    if original and evidence._same_player(incoming, original):
+        # The caller checked the binding and chose an authorized lower
+        # bound. Only a checkpoint within this same lease may supersede it.
+        if (through is not None and incoming['sequence'] <= original['sequence'] <= through
+                and (incoming['sequence'] < original['sequence']
+                     or incoming['publication'] == original['publication'])):
+            incoming = original
+        elif incoming['publication'] == original['publication']:
+            incoming = constrain(incoming, (original, ()))
+    return dict(incoming, disputedCursors=held) if held else incoming
+
+
 def _anchors(row):
     # Keep the primary observation in the original format. A second active
     # binding is rare, but it has its own authorized lower bound and clock.

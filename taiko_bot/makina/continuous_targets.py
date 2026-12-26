@@ -2,7 +2,7 @@
 import json
 from datetime import datetime
 
-from . import candidates, evidence
+from . import candidates, evidence, practice_gaps
 from .adaptive import goal_key
 from .ledger import encode
 from taiko_bot.portfolio.acceptance import digest
@@ -96,21 +96,28 @@ def invalidate_early(conn, target):
     target['status'] = 'invalid'
 
 
-def _chart(conn, player, chart, start, baseline, observation, *, reset=False):
+def _chart(conn, player, chart, start, baseline, observation, *, reset=False, through=None):
     previous = conn.execute('SELECT observation FROM practice_observation WHERE player=? AND chart=?',
                             (player, chart)).fetchone()
     if previous is None:
         conn.execute('INSERT INTO practice_observation VALUES(?,?,?,?,?)',
                      (player, chart, start, encode(baseline), encode(observation)))
-    elif not evidence._same_player(json.loads(previous[0]), observation):
+        return observation
+    prior = json.loads(previous[0])
+    switch = not evidence._same_player(prior, observation)
+    if not switch and not reset:
+        return prior
+    observation = practice_gaps.rotate(prior, observation, through=through)
+    if switch:
         conn.execute('UPDATE practice_observation SET started_at=?,baseline=?,observation=? WHERE player=? AND chart=?',
                      (start, encode(baseline), encode(observation), player, chart))
-    elif reset:
+    else:
         # A new card starts at its own immutable practice_target.baseline.
         # Only move the chart's read cursor. Earlier verified practice and
         # the growth comparison still need the original chart observation.
         conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                      (encode(observation), player, chart))
+    return observation
 
 
 def adopt(conn, grant, now):

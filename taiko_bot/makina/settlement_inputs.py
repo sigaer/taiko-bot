@@ -72,7 +72,8 @@ def restore_observation(conn, grant, chart, goals):
         if (evidence._identified(current) and evidence._same_player(baseline, current)
                 and baseline['sequence'] < current['sequence'] <= grant.sequence):
             previous = evidence.advance(detail['previous_observation'], current)
-    _chart(conn, grant.player_id, chart, first['started_at'], baseline, previous)
+    previous = _chart(conn, grant.player_id, chart, first['started_at'], baseline, previous,
+                      through=grant.sequence)
     return first['started_at'], previous
 
 

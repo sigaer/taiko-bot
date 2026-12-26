@@ -229,12 +229,15 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
         practice_retraction.retract(conn, grant, now, by_chart, disputes, _event)
     observations = {}
     cursors = {}
+    displaced = {}
     for observation in observations_for(conn, grant.player_id, by_chart):
         chart = observation['chart']
         if chart in by_chart:
             started_at, previous = observation['started_at'], json.loads(observation['observation'])
             if previous.get('binding') != grant.binding_observation:
                 started_at, previous = restore_observation(conn, grant, chart, by_chart[chart])
+            if held := previous.pop('disputedCursors', None):
+                displaced[chart] = held
             cursors[chart] = previous
             if previous['publication'] != grant.publication_id:
                 observations[chart] = started_at
@@ -300,7 +303,10 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
             samples = [series[-1][chart] if series and chart in series[-1] else latest[chart]]
         updates[chart] = _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples,
                                   confirmed, independent=bool(anchored))
-    save_observations(conn, grant.player_id, updates)
+    # Do not copy another binding's adverse checkpoint into any receipt.
+    save_observations(conn, grant.player_id,
+                      {key: dict(item, disputedCursors=displaced[key]) if key in displaced else item
+                       for key, item in updates.items()})
     cursors.update(updates)
     def independent(chart, since, previous, current, *, repair):
         # A partial receipt or a missing older page can interrupt the full
@@ -331,5 +337,5 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
     award_weeks(conn, grant, now, rules, changed=budget.changed, since=award_since, touched=touched)
     goal_rewards.award(conn, grant.player_id, now, touched=touched)
     from .goal_shortlist import refresh
-    refresh(conn, grant.player_id, by_chart, latest, now=now, catalog=grant.catalog_revision, grant=grant)
+    refresh(conn, grant.player_id, by_chart, cursors, now=now, catalog=grant.catalog_revision, grant=grant)
     return dict(confirmed=len(confirmed), credited=budget.credited, retry=retry)
