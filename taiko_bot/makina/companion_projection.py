@@ -169,6 +169,10 @@ def _record(item, catalog, *, show_clock=False):
     # A score comparison already says "new best". Don't restate that badge
     # identically on every row of a busy player's timeline.
     labels = item.labels - {'再次超越'} if item.pb_delta else item.labels
+    # A six-month span is not an absence. The separate reunion keepsake
+    # requires consecutive observations and performs a stricter check.
+    if '久别重逢' in labels:
+        labels = (labels - {'久别重逢'}) | {'至少半年前也练过'}
     result = ' · '.join(parts) or '记下一次练习'
     if not show_clock and attribution:
         result += '\n' + attribution

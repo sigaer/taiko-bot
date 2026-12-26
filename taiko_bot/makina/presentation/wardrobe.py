@@ -162,7 +162,7 @@ def _closet(d):
     buttons = [(slot.name, f'makina 衣橱 {slot.name}') for slot in d.slots] + [HALL, SEASON, GOAL]
     if any(slot.wearing for slot in d.slots):
         buttons.append(('全部卸下', 'makina 卸下 全部'))
-    return picture('我的衣橱', '当前搭配 · 每一类都能单独更换', panels, buttons + [HOME], _notice(d))
+    return picture('我的衣橱', '装扮含礼物及各季主题 · 称号请发「makina 称号」', panels, buttons + [HOME], _notice(d))
 
 
 def _rail(d):
@@ -179,7 +179,7 @@ def _rail(d):
 
 def _hall(d):
     panels = [_season_panel(season) for season in d.seasons]
-    panels += [Panel(slot.name, f'{slot.low}～{slot.high} 星砂', f'已收藏 {slot.owned}/{slot.total} 件') for slot in d.slots]
+    panels += [Panel(slot.name, f'{slot.low}～{slot.high} 星砂', f'在售款已收藏 {slot.owned}/{slot.total} 件') for slot in d.slots]
     buttons = [(slot.name, f'makina 商店 {slot.name}') for slot in d.slots]
     return picture('装扮商店', f'可用星砂 {d.sand} · 先试穿，再决定', panels,
                    buttons + [SEASON, ARCHIVE, GOAL, CLOSET, HOME])
@@ -443,6 +443,14 @@ def _draw_try(c, screen):
         fact, line = f'当前搭配 · {piece.category}', d.line or _notice(d)
     elif d.outcome == 'purchased':
         fact, line = f'收进衣橱 · {piece.name}', d.line or '收好啦。现在就换上吗？'
+    elif d.stage == 'quote':
+        fact = f'核对兑换 · {piece.name}'
+        line = (f'{piece.price} 星砂，确认兑换后才会扣。' if d.outcome == 'confirm' else
+                '还没扣星砂，先看看这件吧。')
+    elif d.stage == 'buy':
+        fact, line = f'兑换结果 · {piece.name}', '这次没有扣星砂。'
+    elif d.stage == 'wear':
+        fact, line = f'搭配预览 · {piece.name}', '这次没有换上。'
     else:
         fact, line = '试穿中 · ' + ('搭配' if several else piece.name), '这样搭在一起，怎么样？' if several else LINES[piece.kind]
     y, home = _hero(c, screen, fact, line)
@@ -513,7 +521,8 @@ def _draw_closet(c, screen):
     y += 16
     parts.card(c, mark, top, y, 30)
     y += 28
-    for line in ('换一件：发「makina 衣橱 配色」，其他类别也一样。', '一起试：发「makina 试穿 221 231」，最多五件。'):
+    for line in ('衣橱含成长礼物和各季主题。商店只统计在售款。', '换配色发「makina 衣橱 配色」，换称号发「makina 称号」。',
+                 '一起试穿发「makina 试穿 221 231」，最多五件。'):
         y += c.paragraph(MARGIN, y, line, 26, TEAL, 'bold', INNER, 42)
     return y + MARGIN
 
@@ -539,7 +548,7 @@ def _draw_hall(c, screen):
         left, right = MARGIN + 268, WIDTH - MARGIN - 32
         c.text(left, y + 28, slot.name, 36, INK, 'bold', line=48)
         c.text(left, y + 82, f'{slot.low}～{slot.high} 星砂', 26, SAND_TEXT, 'bold', line=38)
-        c.text(right, y + 28, f'已收藏 {slot.owned}/{slot.total}', 26, MUTED, anchor='r', line=48)
+        c.text(right, y + 28, f'在售款已收藏 {slot.owned}/{slot.total}', 26, MUTED, anchor='r', line=48)
         c.text(right, y + 82, f'发「makina 商店 {slot.name}」', 26, TEAL, anchor='r', line=38)
         y += 164
     return y - 16 + MARGIN

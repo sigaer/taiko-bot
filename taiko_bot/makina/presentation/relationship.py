@@ -157,6 +157,7 @@ def _story_state(row):
 
 GROUPS = (('bond', '羁绊故事'), ('level', '成长篇章'))
 GIFT_GROUPS = (('level', '成长等级礼物'), ('bond', '羁绊礼物'))
+GIFT_NOTE = '含故事和装扮，到达等级后永久保留'
 NAME_RULE = '用汉字、假名、字母或数字，最多 {} 个字。称呼会显示在你的页面和图片里。'
 
 
@@ -235,7 +236,7 @@ def _gifts_card(info):
     panels = [Panel(label, '', '\n'.join(f'{r.kind}「{r.name}」 · {_gift_state(r)}' for r in info.rows if r.track == track))
               for track, label in GIFT_GROUPS]
     got = sum(bool(r.acquired) for r in info.rows)
-    return (Card('成长礼物', f'已收到 {got}/{len(info.rows)} 份 · 到达等级后自动送达，永久保留', tuple(panels)),
+    return (Card('成长礼物', f'已收到 {got}/{len(info.rows)} 份 · {GIFT_NOTE}', tuple(panels)),
             [WARDROBE if got else None, STORIES, BOND, ('成长档案', 'makina 成长'), HOME])
 
 
@@ -441,7 +442,7 @@ def nickname(c, screen):
 def gifts(c, screen):
     info = screen.feature
     got = sum(bool(r.acquired) for r in info.rows)
-    y = parts.header(c, '成长礼物', '到达等级后自动送达，永久保留', '已收到', str(got), f'/ {len(info.rows)}') + 32
+    y = parts.header(c, '成长礼物', GIFT_NOTE, '已收到', str(got), f'/ {len(info.rows)}') + 32
     for track, label in GIFT_GROUPS:
         tint, ink = (CORAL_TINT, CORAL_INK) if track == 'bond' else (MINT, TEAL)
         y = parts.section(c, y, label, f"现在 {info.bond if track == 'bond' else info.level} 级") + 18

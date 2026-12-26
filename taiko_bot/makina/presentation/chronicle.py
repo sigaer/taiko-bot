@@ -101,7 +101,7 @@ def _journey(c, y, screen):
     mark, top = len(c.ops), y
     y = top + 36
     y += c.text(x, y, '与真希奈的共同成长', 26, MUTED, line=36) + 8
-    y += c.paragraph(x, y, f'等级 {p.level} · 羁绊等级 {p.bond_level}', 36, INK, 'bold', right - x, line=50) + 4
+    y += c.paragraph(x, y, f'成长等级 {p.level} · 羁绊等级 {p.bond_level}', 36, INK, 'bold', right - x, line=50) + 4
     count = sum(s.unlocked for f in screen.collection.families for s in f.stages)
     y += c.paragraph(x, y, f'共同成长成就 {count} 项 · 成长回忆 {len(screen.collection.memories)} 段', 28, BODY,
                      width=right - x, line=42) + 36

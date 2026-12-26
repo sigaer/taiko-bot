@@ -140,7 +140,7 @@ def hints(conn, grant, state, now):
         yield Hint(72, f"羁绊阶段的门槛调低了，现在是「{profile['bond_name']}」", '看看羁绊', 'makina 羁绊')
     fresh = [gift for gift in gifts if f'gift/{gift.source}' not in seen]
     if fresh:
-        text = f'收到成长礼物「{fresh[0].name}」' if len(fresh) == 1 else f'收到 {len(fresh)} 份成长礼物'
+        text = f'收到成长礼物「{fresh[0].name}」' if len(fresh) == 1 else f'新收到 {len(fresh)} 件装扮'
         yield Hint(68, text, '看看礼物', 'makina 成长礼物')
     unread = [page for page in stories if f'story/{page.id}' not in seen]
     if len(unread) == 1:

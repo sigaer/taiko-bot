@@ -133,7 +133,7 @@ def _goal_reward(spec, week):
     rules = table(week)
     amounts = rules['levels'][level(spec)] if rules else None
     return (f'{copy.GOLD} · {condition}' if condition else '',
-            f"达成 +{amounts['pass']}，{copy.GOLD} +{amounts['gold']}" if amounts else '')
+            f"累计奖励 · 达成 +{amounts['pass']}，{copy.GOLD} +{amounts['gold']}" if amounts else '')
 
 
 def _practice(row, catalog, group=0, week=0):

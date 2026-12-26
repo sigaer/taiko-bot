@@ -345,10 +345,18 @@ def memories(c, screen):
         y = parts.note(c, y, *EMPTY.get(info.filter, (f'「{info.filter}」里还没有回忆', '换个分类看看吧。'))) + 18
     if info.pending:
         y = parts.note(c, y, '更早的共同记录还在整理', '发「makina 整理回忆」可以继续，也会在以后慢慢补上。') + 18
-    c.text(WIDTH / 2, y + 10, f'第 {info.page}/{info.pages} 页 · 发「makina 回忆卡 编号」翻开一张', 28, BODY, 'bold', 'm', 40)
-    c.text(WIDTH / 2, y + 54, '「makina 个人回忆 皇冠」可以只看一类', 26, MUTED, anchor='m', line=38)
-    c.text(WIDTH / 2, y + 92, NOTE, 26, MUTED, anchor='m', line=38)
-    return y + 130 + MARGIN
+    if info.rows or info.today:
+        prompt = f'第 {info.page}/{info.pages} 页 · 发「makina 回忆卡 编号」翻开一张'
+    elif info.filter == '全部':
+        prompt = '发「makina 自主练习」看看最近的记录'
+    else:
+        prompt = '发「makina 个人回忆」返回全部分类'
+    c.text(WIDTH / 2, y + 10, prompt, 28, BODY, 'bold', 'm', 40)
+    if dict(info.counts).get('皇冠') and info.filter != '皇冠':
+        c.text(WIDTH / 2, y + 54, '「makina 个人回忆 皇冠」可以只看一类', 26, MUTED, anchor='m', line=38)
+        y += 38
+    c.text(WIDTH / 2, y + 54, NOTE, 26, MUTED, anchor='m', line=38)
+    return y + 92 + MARGIN
 
 
 def memory(c, screen):

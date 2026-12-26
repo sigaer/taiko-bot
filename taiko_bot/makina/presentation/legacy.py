@@ -16,7 +16,7 @@ JOURNEY_LINE = '已经记录的共同成长，会继续陪着你。'
 
 def _journey(screen):
     count = sum(s.unlocked for f in screen.collection.families for s in f.stages)
-    return Panel('与真希奈的共同成长', f'等级 {screen.profile.level}　·　羁绊等级 {screen.profile.bond_level}',
+    return Panel('与真希奈的共同成长', f'成长等级 {screen.profile.level}　·　羁绊等级 {screen.profile.bond_level}',
                  f'共同成长成就 {count} 项　·　成长回忆 {len(screen.collection.memories)} 段')
 
 

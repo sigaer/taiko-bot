@@ -374,8 +374,12 @@ def project_self(data, catalog):
                                  'done' if row['listed'] else 'open'))
         if not row['listed']:
             links.append((f'加入第 {number} 首', f"makina 加入清单 自主 {row['play']}"))
-    line = '从最近的记录里挑一首还想练的，放进下次清单吧。' if items else (
-        f'想练的歌都可以选。下次玩完发「{update}」，再来看看新记录吧。')
+    if links:
+        line = '从最近的记录里挑一首还想练的，放进下次清单吧。'
+    elif items:
+        line = '这页的歌都在清单里了。发「makina 清单」就能看到。'
+    else:
+        line = f'想练的歌都可以选。下次玩完发「{update}」，再来看看新记录吧。'
     history = copy.BINDING_SCOPE if data.get('has_history') else '以前的成绩只作起点。'
     help_lines = ('加入清单只记选曲，原来的目标和奖励不变。' if items else history,
                   '每周前 12 张有效谱面有基础名额。满了也会继续记录新进步。',
@@ -413,7 +417,10 @@ def project_list(data, catalog):
                 items.append(ItemDisplay('', ROLES[role], _line(choice.chart, catalog), goal, '', 'open'))
         links = ((('按这个排好', 'makina 加入清单 推荐'), *(add for add, role in zip(adds, ROLES) if role in data['preview']))
                  if items else ())
-        help_lines = (('这几首是候选，还没有加入清单。', '只选一首也很好。') if items else
+        if items:
+            preview = '这几首是候选' if len(items) > 1 else '这首是候选'
+            message = '\n'.join(filter(None, (message, preview + '，还没有加入清单。')))
+        help_lines = (('只选一首也很好。',) if items else
                       ('暂时没有合适的推荐目标。', '从「自主练习」里选一首练过的歌，也可以放进清单。' if own else '想找目标可以再看一批推荐。'))
         return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines,
                            (*links, *own, ('适用目标', 'makina 适用目标'), RECOMMEND, LETTERS, collection.HOME))

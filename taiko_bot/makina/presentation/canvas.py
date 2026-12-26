@@ -26,7 +26,7 @@ SAND, SAND_TINT, SAND_INK, SAND_TEXT = '#E8A21A', '#FCEFD2', '#5E3F00', '#7A5200
 CORAL, CORAL_TINT, CORAL_INK = '#D9573A', '#FBE6DF', '#9A3520'
 HERO_TEXT, HERO_MUTED = '#E4F2EB', '#A9D3C6'
 
-_TOKEN = re.compile(r'[\x21-\x7e]+(?:★[）】」』，。、？！…]*)?|.', re.S)
+_TOKEN = re.compile(r'[\x21-\x7e]+(?:(?:★|(?<=\d) 分)[）】」』，。、？！…]*)?|.', re.S)
 _CLOSING = '，。！？、；：」』）》…'
 _SPARKLE = ((0, -10), (2.5, -2.5), (10, 0), (2.5, 2.5), (0, 10), (-2.5, 2.5), (-10, 0), (-2.5, -2.5))
 _CHECK = ((-7, 0), (-2, 5), (7, -5))
