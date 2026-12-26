@@ -17,7 +17,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "7aa8c76a33b20995c3b304ce87889216bb20e83f"
 FIX = "fa513ce997fba990e2dab9fba132f9ba62b91308"
-STORAGE_FIX = "1b85610af0013060b7ad5424b2dbb214daea9d30"
+STORAGE_FIX = "643470c1e1b001611dde5016fd576c2d5b8d95ff"
 NATIVE = "taiko_bot/makina/native.py"
 EVIDENCE = "taiko_bot/makina/evidence.py"
 SHEET = "taiko_bot/portfolio/sheet_image.py"
@@ -27,6 +27,7 @@ GUARD = Path(__file__).with_name("rollback")
 DELTA = "taiko_store/score_delta.py"
 ADDITIONS = frozenset({IDENTITY, DELTA})
 SLIM = ("da2/slim/repository.py", "da2/slim/score.py", "da2/runtime_score.py", DELTA,
+        "taiko_bot/runtime/player/center/hiroba/observation.py",
         "taiko_bot/runtime/player/center/userdata_storage.py", "taiko_bot/services/sync_dispatch_server.py")
 ARCHIVE = "makina-rollback.zip"
 STATEMENT = "makina-rollback.json"

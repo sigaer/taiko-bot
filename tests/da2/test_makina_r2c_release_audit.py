@@ -401,6 +401,23 @@ def _after_maintenance(w, state, paid, backend):
     print(backend, "new explicit purchase paid once", flush=True)
 
 
+def _maintenance_observation(tree):
+    # Publishing scores remains available while the old engine is held.
+    # A malformed counter must not become a valid receipt on resumption.
+    from taiko_bot.runtime.player.center.hiroba import observation
+    from taiko_bot.portfolio.outcomes import CUMULATIVE
+    assert Path(observation.__file__).resolve().is_relative_to(tree)
+    status = ('<div class="scoreDetailStatus"><img class="crown" src="crown_large_1_640.png">'
+              '<img class="best_score_icon" src="best_score_rank_5_640.png"></div>')
+    score = status + ''.join(f'<div class="{k}">{v}</div>' for k, v in (
+        ('stage_cnt', '9回'), ('high_score', '900,000点'), ('clear_cnt', '5回'),
+        ('full_combo_cnt', '0回'), ('dondaful_combo_cnt', '0回')))
+    for html, certified in ((score, True), (score.replace('9回', '9点'), False)):
+        detail, receipt = observation.parse_observed_detail(html, '9', 4, '2027-01-11T10:00:00+08:00')
+        assert detail.stage_cnt == 9
+        assert (set(receipt['required_counters']) == set(CUMULATIVE)) is certified
+
+
 def _session(phase, backend, guarded):
     import r2c_upgrade_stage as stage
 
@@ -435,6 +452,7 @@ def _session(phase, backend, guarded):
         response = _receive(w, PURCHASE, 100)
         if guarded:
             assert response == [(NOTICE, ())]
+            _maintenance_observation(stage.TREE)
             _maintenance(w, state, backend == "postgres")
         else:
             # Fixed negative control. This run MUST reproduce the previous
