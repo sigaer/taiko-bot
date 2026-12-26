@@ -101,13 +101,20 @@ def _step(c, y, info, *, after_play=False):
     if not info.primary:
         return y + c.paragraph(X, y, '想回来时，发「makina」就好。', 28, TEAL, width=ROOM)
     label, command = info.primary
-    c.rect(X, y, ROOM, 84, TEAL, 20)
-    c.text(X + 28, y, '下一步 · ' + label, 30, CARD, 'bold', line=84)
-    c.text(RIGHT - 28, y, '发送「' + command + '」', 28, CARD, anchor='r', line=84)
-    y += 84
+    title, action = '下一步 · ' + label, '发送「' + command + '」'
+    if c.measure(title, 31, 'bold') + c.measure(action, 29) > ROOM - 84:
+        c.rect(X, y, ROOM, 126, TEAL, 20)
+        c.text(X + 28, y + 14, title, 31, CARD, 'bold', line=46)
+        c.text(X + 28, y + 62, action, 29, CARD, line=46)
+        y += 126
+    else:
+        c.rect(X, y, ROOM, 84, TEAL, 20)
+        c.text(X + 28, y, title, 31, CARD, 'bold', line=84)
+        c.text(RIGHT - 28, y, action, 29, CARD, anchor='r', line=84)
+        y += 84
     instruction = '更新完成后发「makina 结算」看结果。' if after_play else info.instruction
     if instruction:
-        y += 17 + c.paragraph(X, y + 17, instruction, 26, MUTED, width=ROOM, line=39)
+        y += 17 + c.paragraph(X, y + 17, instruction, 29, BODY, width=ROOM, line=43)
     return y
 
 
@@ -165,16 +172,17 @@ def _weekly(c, y, screen, *, home, common=''):
         if home:
             c.rect(X, y + 16, ROOM, 2, RULE)
             y += 34
-        for extra in screen.bonus.extras:
-            if extra.name not in ('三档齐鸣', '金色三重奏'):
-                continue
-            color = TEAL if extra.done else SAND_TEXT
+        for extra in companion.featured_extras(screen):
+            color = TEAL if extra.done else BODY if screen.companion.self_only else SAND_TEXT
             c.text(X, y, extra.name, 28, INK, 'bold', line=56)
             c.text(X + 166, y, extra.progress, 31, color, 'heavy', line=56)
             hint = companion.extra_hint(extra)
-            c.text(RIGHT, y, hint, 26, color, anchor='r', line=56)
+            c.text(RIGHT, y, hint, 27, color, anchor='r', line=56)
             y += 56
-        y += 4 + c.text(X, y + 4, '周加成 · 经验和星砂同额', 26, MUTED, line=36)
+        note = '周加成 · 经验和星砂同额'
+        if screen.companion.self_only:
+            note += ' · 推荐目标奖励另计'
+        y += 8 + c.text(X, y + 8, note, 28, MUTED, line=40)
         if common:
             y += 10 + c.paragraph(X, y + 10, common, 27, SAND_TEXT, 'bold', ROOM, 40)
     y += 28
@@ -199,9 +207,10 @@ def _profile(c, y, screen):
     if equipped:
         items.append(f'当前称号 · {equipped}')
     items.append(f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}')
-    items.append(copy.PREFERENCES_NOTE)
+    if not screen.companion.self_only:
+        items.append(copy.PREFERENCES_NOTE)
     for value in items:
-        y += c.paragraph(MARGIN, y, value, 26, BODY, width=INNER, line=40)
+        y += c.paragraph(MARGIN, y, value, 28, BODY, width=INNER, line=42)
     y += 12
     return y + c.text(MARGIN, y, companion.MORE, 27, TEAL, 'bold', line=42)
 

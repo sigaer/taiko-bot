@@ -17,7 +17,7 @@ CHAT_CHOICES = (('选首热身', 'makina 聊聊 热身'), ('聊聊回忆', 'maki
 HOME_LINKS = (('下次清单', 'makina 清单'), CHAT, ('回信', 'makina 回信'), ('个人回忆', 'makina 个人回忆'),
               ('羁绊', 'makina 羁绊'), ('商店', 'makina 商店'), ('练习偏好', 'makina 偏好'), WEEK, ('更多', 'makina 更多'))
 # These step aside first when something new needs its own button. 更多 still lists them.
-YIELD = ('makina 周计划', 'makina 商店', 'makina 个人回忆')
+YIELD = ('makina 周计划', 'makina 商店', 'makina 个人回忆', 'makina 偏好')
 MORE = '发「makina 更多」看全部玩法'
 
 
@@ -44,17 +44,24 @@ def bonus_line(extra):
     return f'{extra.name} {extra.progress} · {extra_hint(extra)}'
 
 
-def progress(screen):
-    bonus = screen.bonus
-    if not bonus:
+def featured_extras(screen):
+    if not screen.bonus:
         return ()
-    return tuple(bonus_line(e) for e in bonus.extras if e.name in ('三档齐鸣', '金色三重奏'))
+    names = ('开场鼓点', '连周同行') if screen.companion.self_only else ('三档齐鸣', '金色三重奏')
+    return tuple(e for e in screen.bonus.extras if e.name in names)
+
+
+def progress(screen):
+    return tuple(bonus_line(e) for e in featured_extras(screen))
 
 
 def allowance(screen):
     from .continuous import budget_line
     lines = [budget_line(screen)]
     full = screen.opportunities_used >= screen.opportunities_limit
+    if screen.companion and screen.companion.self_only:
+        lines.append('基础名额已满，进步和回忆照常记录。' if full else '每周每张谱只占一次基础名额。')
+        return tuple(lines)
     if screen.bonus:
         remaining = screen.bonus.cap - screen.bonus.earned
         targets = f'目标奖励还可得 {remaining}（上限）' if remaining else '目标奖励已满'
@@ -147,13 +154,15 @@ def _navigation(screen):
     if screen.page == 'settle':
         return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, CURRENT, OWN, CHAT, collection.HOME)
     # QQ fits five rows of two. Everything else is one step away on the directory page.
-    first = tuple(dict((link[1], link) for link in (
-        info.primary, *((label, command) for _, label, command in screen.hints)) if link).values())
-    links = [link for link in HOME_LINKS if link not in first and link[1] not in {command for _, command in first}]
+    first = {}
+    for link in (info.primary, OWN if info.self_only else None, *((label, command) for _, label, command in screen.hints)):
+        if link:
+            first.setdefault(link[1], link)  # the button label must match the primary step in the picture
+    links = [link for link in HOME_LINKS if link[1] not in first]
     for command in YIELD:
         if len(first) + len(links) > 10:
             links = [link for link in links if link[1] != command]
-    return (*first, *links)
+    return (*first.values(), *links)
 
 
 def started(screen):
@@ -178,6 +187,8 @@ def _front(screen):
     else:
         if screen.bonus and (not home or started(screen)):
             lines += [*progress(screen), '周加成 · 经验和星砂同额']
+            if info.self_only:
+                lines.append('推荐目标奖励另计，详见「makina 周计划」。')
         if home:
             p = screen.profile
             if started(screen):

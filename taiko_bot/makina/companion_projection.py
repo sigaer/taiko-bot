@@ -117,8 +117,10 @@ def _date(stamp):
     return datetime.fromtimestamp(stamp, SHANGHAI).strftime('%Y.%m.%d')
 
 
-def _when(item):
+def _when(item, show_clock=False):
     if item.occurred_at:
+        if show_clock:
+            return datetime.fromtimestamp(item.occurred_at, SHANGHAI).strftime('%Y.%m.%d %H:%M')
         return _date(item.occurred_at)
     if item.interval_start and item.interval_end:
         dates = tuple(dict.fromkeys(map(_date, (item.interval_start, item.interval_end))))
@@ -126,7 +128,7 @@ def _when(item):
     return '已核实达标 · 日期未确定' if item.target_id else '已核实练习 · 日期未确定'
 
 
-def _record(item, catalog):
+def _record(item, catalog, *, show_clock=False):
     parts = []
     if item.self_chosen:
         parts.append('自主练习')
@@ -147,20 +149,26 @@ def _record(item, catalog):
         detail.append(f'同一普通目标的分差从 {item.previous_gap:,} 缩到 {item.gap:,} 分')
     if item.recorded_weeks > 1:
         detail.append(f'这张谱至少 {item.recorded_weeks} 周有记录')
+    attribution = ''
     if item.target_id and item.goal_week is None:
-        detail.append('目标未归入特定奖励周')
+        attribution = '目标未归入特定奖励周'
     elif item.play_week and item.reward_week is None:
-        detail.append('能确认最后一次游玩在哪周，突破发生在哪周还不确定')
+        attribution = '能确认最后一次游玩在哪周，突破发生在哪周还不确定'
     elif item.self_chosen and item.play_week is None:
-        detail.append('练习周无法确定，这次只留下成长记录')
-    when = _when(item)
+        attribution = '练习周无法确定，这次只留下成长记录'
+    if attribution:
+        detail.append(attribution)
+    when = _when(item, show_clock)
     assigned = item.goal_week if item.target_id else item.play_week
     if assigned and assigned < week_start(item.observed_at):
         when += ' · 后来补上的记录'
     # A score comparison already says "new best". Don't restate that badge
     # identically on every row of a busy player's timeline.
     labels = item.labels - {'再次超越'} if item.pb_delta else item.labels
-    return MomentDisplay(catalog[item.chart], when, ' · '.join(parts) or '记下一次练习',
+    result = ' · '.join(parts) or '记下一次练习'
+    if not show_clock and attribution:
+        result += '\n' + attribution
+    return MomentDisplay(catalog[item.chart], when, result,
                          '。'.join(detail), ' · '.join(sorted(labels)))
 
 
@@ -171,6 +179,8 @@ def _fact(moment, reaction):
     if moment.scene == 'return' and moment.facts.get('old_target'):
         return f"距上次打开 {moment.facts['days']} 天"
     if moment.scene == 'anniversary':
+        if moment.facts.get('from_record'):
+            return f"从最早的记录算起，今天满 {moment.facts['years']} 周年"
         return f"距最早一次访问记录 {moment.facts['years']} 周年"
     if moment.record and moment.record.long_days and f'{moment.record.long_days} 天' not in reaction:
         return f'从收到目标到达成，至少隔了 {moment.record.long_days} 天'
@@ -197,6 +207,12 @@ def _primary(info, page, goals, update):
         if own:
             return ('更新成绩', update), '先更新成绩记下起点。以后练喜欢的歌也能成长，想找目标可以发「推荐歌曲」。'
         return ('更新成绩', update), '先更新成绩，再发「推荐歌曲」挑第一首。'
+    if own and page in ('home', 'settle') and (quick := info.get('quick_play')):
+        if quick == 'listed':
+            return ('查看下次清单', 'makina 清单'), '这张谱已经在清单里，可以看看加入后有什么变化。'
+        if quick == 'full':
+            return ('整理下次清单', 'makina 清单'), '清单已经满了。想留这张谱的话，先移出一项吧。'
+        return ('放进下次清单', f'makina 加入清单 自主 {quick}'), '清单只记下想练的谱。达成推荐目标才有额外的目标奖励。'
     far = info.get('reason') == 'far'
     if info.get('reason') == 'rest':
         return (SELF_PRACTICE if own else RECOMMEND), '这几首可以先歇一歇。想继续时，「makina 适用目标」里还找得到。'
@@ -212,6 +228,8 @@ def _primary(info, page, goals, update):
         if own:
             if info.get('practised'):
                 return SELF_PRACTICE, f'练喜欢的歌也能成长。玩完发「{update}」就好。'
+            if page in ('home', 'settle') and info.get('reason') == 'new':
+                return ('自主练习后更新', update), '练喜欢的歌也能成长。打完更新成绩，再发「makina 结算」。想挑个目标就发「推荐歌曲」。'
             return SELF_PRACTICE, f'练喜欢的歌也能成长。玩完发「{update}」，想多一个目标再看推荐。'
         if info.get('reason') == 'basic':
             return RECOMMEND, f'先打一首推荐里的歌，再发「{update}」更新成绩，就能看到合适的目标。'
@@ -254,7 +272,7 @@ def project(info, page, catalog, badges, directions):
     goals = tuple(_goal(item, catalog, badges, directions, group) for item in info['choices'])
     if page != 'suggestions':
         goals = goals[:1]
-    records = tuple(_record(item, catalog) for item in info['records']) if page == 'experiences' else ()
+    records = tuple(_record(item, catalog, show_clock=True) for item in info['records']) if page == 'experiences' else ()
     current = _record(moment.record, catalog) if moment and moment.record else None
     update = {'hiroba': '更新hiroba', 'wahlap': 'taikoupdate'}.get(info['source'], '')
     action, instruction = _primary(info, page, goals, update)
@@ -263,4 +281,5 @@ def project(info, page, catalog, badges, directions):
     same = bool(current and goals and moment.record.chart == info['choices'][0].chart)
     return CompanionDisplay(title, _fact(moment, info.get('reaction') or '') if moment else '', info.get('reaction', ''),
                             action, instruction, goals, records, current, info['topic'] or '', update,
-                            _credits(info.get('credits')), same)
+                            _credits(info.get('credits')), same,
+                            self_only=bool(info.get('self_practice') and info.get('reason') == 'new'))

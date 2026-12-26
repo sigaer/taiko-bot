@@ -254,6 +254,18 @@ class Controls(unittest.TestCase):
             self.assertTrue(any('10★）。' in line for line in lines), lines)
             self.assertTrue(all(canvas.measure(line, 32) <= width + .01 for line in lines))
 
+    def test_short_final_line_moves_at_a_sentence_boundary_when_the_phrase_fits(self):
+        canvas = Canvas(Fonts(available_font('/unused')))
+        first, last = '可以单件换，也可以一次收齐，价格一样。', '换季后转入档案商店，原价不变。'
+        for cut in (1, 2, 3):
+            width = canvas.measure((first + last)[:-cut], 26)
+            self.assertEqual(canvas.wrap(first + last, 26, 'medium', width), [first, last])
+        self.assertEqual(canvas.wrap(first + '\n好。', 26, 'medium', width), [first, '好。'])
+        for space in ('', ' '):
+            last = '当前最佳 898,900' + space + '分。'
+            width = canvas.measure((first + last)[:-2], 26)
+            self.assertEqual(canvas.wrap(first + last, 26, 'medium', width), [first, last])
+
     def test_user_supplied_profile_text_drops_mentions_links_and_opaque_ids(self):
         from taiko_bot.makina.presentation.safety import safe_name
         for attack in ('[CQ:at,qq=132019]', '<@!132019>', '<qqbot-at-user id="132019" />',

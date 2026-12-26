@@ -25,6 +25,9 @@ def week(c, screen):
     mark, top = len(c.ops), y
     y += 36
     c.text(x, y, f'每周 {screen.opportunities_limit} 次', 30, INK, 'bold', line=44)
+    full = screen.opportunities_used >= screen.opportunities_limit
+    note = '名额已满，进步和回忆照常记录' if full else '同一张谱面一周只占一次'
+    c.text(x + inner, y, note, 28, TEAL, 'bold', anchor='r', line=44)
     y += 60
     c.bar(x, y, inner, screen.opportunities_used / screen.opportunities_limit if screen.opportunities_limit else 0)
     y += 52
@@ -42,7 +45,7 @@ def week(c, screen):
 
     y = parts.section(c, y + 40, copy.RULES) + 20
     for text in copy.week_rules(bool(screen.bonus)):
-        y += c.paragraph(MARGIN, y, text, 26, MUTED, width=INNER, line=40) + 16
+        y += c.paragraph(MARGIN, y, text, 28, BODY, width=INNER, line=42) + 16
     return y - 16 + MARGIN
 
 

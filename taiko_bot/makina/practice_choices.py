@@ -17,6 +17,20 @@ def verified(conn, grant, now, ids):
             if verify(row, grant=grant, now=now)}
 
 
+def shortcut(conn, grant, item):
+    """Only a displayed, verified self-selected play can supply the one-click action."""
+    from .checklist import LIMIT
+    if not item or not item.self_chosen or not item.play_id or item.play_id <= 0:
+        return None
+    if item.chart not in grant.eligible or item.chart in grant.ambiguous_charts:
+        return None
+    charts = {row[0] for row in conn.execute(
+        'SELECT chart FROM practice_checklist WHERE player=? LIMIT ?', (grant.player_id, LIMIT))}
+    if item.chart in charts:
+        return 'listed'
+    return 'full' if len(charts) >= LIMIT else item.play_id
+
+
 def choices(conn, grant, now, catalog, page):
     """Recent observations, not a ranking by play date. One pointer per distinct chart."""
     update = {'wahlap': 'taikoupdate', 'hiroba': '更新hiroba'}.get(grant.source)
@@ -38,5 +52,6 @@ def choices(conn, grant, now, catalog, page):
     for item in latest.values():
         result['rows'].append(dict(chart=item.chart, play=item.play_id, repeated=multiple[item.chart] > 1,
                                    pb=item.pb_delta, first=item.first_play, crown=item.crown,
+                                   at=item.occurred_at,
                                    listed=item.chart in listed, independent=item.self_chosen))
     return result

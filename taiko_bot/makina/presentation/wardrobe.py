@@ -440,7 +440,7 @@ def _draw_try(c, screen):
     d, piece = screen.feature, screen.feature.piece
     several = len(d.pieces) > 1
     if d.stage == 'wear' and d.outcome in ('worn', 'equipped'):
-        fact, line = f'换上了 · {piece.name}', d.line or '已经换上收藏过的部分了。'
+        fact, line = f'当前搭配 · {piece.category}', d.line or _notice(d)
     elif d.outcome == 'purchased':
         fact, line = f'收进衣橱 · {piece.name}', d.line or '收好啦。现在就换上吗？'
     else:
@@ -478,6 +478,8 @@ def _draw_try(c, screen):
             parts.sand(c, left + 26, y + 56, value, 42, ink)
         y += 148
     notice = _notice(d) if d.stage in ('buy', 'wear') else ''
+    if d.stage == 'wear' and (notice == line or (piece.state == 'worn' and d.line)):
+        notice = ''
     for text, size, color in ((notice, 30, TEAL), (_balance(d, piece), 28, INK),
                               (d.estimate[0], 28, SAND_TEXT), (d.estimate[1], 26, MUTED)):
         if text:

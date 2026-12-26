@@ -103,6 +103,44 @@ class PersonalList(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(self.sql(f'SELECT * FROM {table}'))
         self.assertFalse(self.sql("SELECT * FROM reward WHERE kind='GoalReward'"))
 
+    async def test_home_invites_the_displayed_chart_only_and_never_issues_a_goal(self):
+        w = self.room()
+        first = await w.reply('makina')
+        self.assertIn(('自主练习后更新', 'taikoupdate'), first.controls)
+        w.practice(2)
+        home = await w.reply('makina')
+        self.assertIn('合成曲 2', home.text)
+        self.assertIn('开场鼓点', home.text)
+        self.assertNotIn('金色三重奏', home.text)
+        self.assertLessEqual(len(home.controls), 10)
+        add, = buttons(home)
+        self.assertEqual(dict(home.controls)['放进下次清单'], add)
+        before = self.frozen()
+        await w.reply(add)
+        self.assertEqual(self.numbers(), [(1, chart(2))])
+        self.assertEqual(before, self.frozen())
+        w.practice(2)
+        next_home = await w.reply('makina')
+        self.assertIn(('查看下次清单', 'makina 清单'), next_home.controls)
+        self.assertFalse(buttons(next_home))
+        self.assertFalse(self.sql('SELECT * FROM practice_target'))
+        self.assertFalse(self.sql('SELECT * FROM practice_target_exposure'))
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM weekly_reward_opportunity'), [(1,)])
+
+    async def test_no_time_across_monday_shows_a_record_without_a_week_in_both_first_replies(self):
+        for command in ('makina', 'makina 结算'):
+            with self.subTest(command=command):
+                w = self.room(now=ANCHOR + WEEK - 3600)
+                await w.reply('makina')
+                w.now += 18000
+                w.row(2).update(stage_cnt=10, high_score=940000, update_datetime=None)
+                w.publish(w.now - 10)
+                reply = await w.reply(command)
+                self.assertIn('练习周无法确定', reply.text)
+                self.assertIn('练习周无法确定', reply.screen.companion.moment.result)
+                self.assertFalse(self.sql('SELECT * FROM weekly_reward_opportunity'))
+                self.assertFalse(self.sql('SELECT * FROM practice_target'))
+
     async def test_no_pb_and_stable_identifiers_when_the_pages_change(self):
         w = self.room()
         await w.reply('makina')

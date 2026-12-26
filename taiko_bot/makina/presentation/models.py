@@ -220,6 +220,7 @@ class CompanionDisplay:
     update: str = ''
     credits: str = ''
     continue_chart: bool = False
+    self_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)

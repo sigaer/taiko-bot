@@ -96,6 +96,7 @@ class Canvas:
             if self.measure(paragraph, size, weight) <= width:
                 lines.append(paragraph)
                 continue
+            first = len(lines)
             line = ''
             for token in _TOKEN.findall(paragraph):
                 if line and self.measure(line + token, size, weight) > width:
@@ -111,6 +112,20 @@ class Canvas:
                         cut -= 1
                     lines.append(line[:cut])
                     line = line[cut:]
+            if len(lines) > first and len(line) <= 3 and not (max_lines and len(lines) >= max_lines):
+                # A one-character tail reads poorly in a chat thumbnail. Move
+                # a whole final phrase if it fits, without breaking song names.
+                left = lines[-1]
+                prefix = paragraph[:-len(line)] if line else paragraph
+                spaces = prefix[len(prefix.rstrip()):]
+                cuts = [i + 1 for i, char in enumerate(left[:-2]) if char in '。！？']
+                if not cuts:
+                    cuts = [i + 1 for i, char in enumerate(left[:-2]) if char in '，、']
+                for cut in sorted(cuts, key=lambda i: abs(len(left) + len(line) - 2 * i)):
+                    rest = left[cut:] + spaces + line
+                    if cut >= 4 and rest[0] not in _CLOSING and self.measure(rest, size, weight) <= width:
+                        lines[-1], line = left[:cut], rest
+                        break
             lines.append(line)
         if max_lines and len(lines) > max_lines:
             last = lines[max_lines - 1]
