@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from . import candidates, evidence, goal_rewards
+from . import candidates, evidence, free_practice, goal_rewards, practice_changes
 from .settlement_inputs import read_histories
 from .continuous_evidence import achievement, after_start, attendance, change_proof, endpoint_attendance, growth_facts
 from .continuous_targets import rows, ACTIVE, TERMINAL_REASONS
@@ -67,17 +67,40 @@ def _recover_goals(conn, grant, now, recovered, targets, histories):
     return confirmed
 
 
+def _already_recorded(conn, player, chart, current, *, endpoints):
+    if conn.execute("SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play'",
+                    (player, chart, current['publication'])).fetchone():
+        return True
+    if not endpoints:
+        return False
+    # An open goal can observe the *same* endpoint in every later
+    # publication. Never turn an unrelated sync into another play or PB.
+    row = conn.execute("SELECT detail FROM practice_event WHERE player=? AND chart=? AND kind='play' "
+                       "ORDER BY id DESC LIMIT 1", (player, chart)).fetchone()
+    if row:
+        last = json.loads(row[0]).get('current_observation')
+        if last and evidence._same_player(last, current):
+            return last['record']['stage_cnt'] >= current['record']['stage_cnt']
+    return False
+
+
 def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous, samples,
              confirmed, credited, changed_weeks, *, endpoints=False):
     for current in samples:
-        play = (endpoint_attendance if endpoints else attendance)(previous, current, started_at, now)
+        verify = free_practice.attendance if not goals else endpoint_attendance if endpoints else attendance
+        play = verify(previous, current, started_at, now)
         if play is not None and endpoints:
             play = dict(play, evidence='durable_source_endpoints')
         if play is not None:
-            play_spec = _play_spec(goals, previous, current, play)
-            existing_play = endpoints and conn.execute(
-                "SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play'",
-                (grant.player_id, chart, current['publication'])).fetchone()
+            if goals:
+                play_spec = _play_spec(goals, previous, current, play)
+            else:
+                play_spec = free_practice.spec(grant, previous, current, play)
+                play = dict(play, practice_start=started_at)
+            # A repaired *adjacent* receipt may narrow an old endpoint
+            # proof. Keep it with its own event key for chronological rechecking.
+            existing_play = (endpoints or not goals) and _already_recorded(
+                conn, grant.player_id, chart, current, endpoints=endpoints)
             play_event = None if existing_play else _event(conn, grant, None, 'play', play_spec, play, now, previous, current)
             behaviors = {play_spec['behavior_category']}
             if play_event is not None:
@@ -87,7 +110,10 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
                 activity(conn, grant.player_id, play['reward_week'] if play['reward_week'] is not None else week_start(now),
                          'PracticeVerified', now, '已核验真实练习，奖励以独立周账本为准',
                          encode(dict(event=play_event['id'], reward_week=play['reward_week'], spec=play_spec)))
-            for kind, spec, proof in (() if existing_play else growth_facts(play_spec, previous, current, started_at, play)):
+            growth = growth_facts if goals else free_practice.growth
+            for kind, spec, proof in (() if existing_play else growth(play_spec, previous, current, started_at, play)):
+                if not goals:
+                    proof = dict(proof, practice_start=started_at)
                 _event(conn, grant, None, kind, spec, proof, now, previous, current)
                 if proof['reward_week'] == play['reward_week']:
                     behaviors.add(spec['behavior_category'])
@@ -125,7 +151,7 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
 
 
 @measured("makina.fact_reward_settlement")
-def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, prepared=None):
+def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, prepared=None, changes=None):
     targets = [row for row in rows(conn, grant.player_id) if row['status'] in (*ACTIVE, 'completed') and row['baseline']]
     golden = goal_rewards.golden_targets(conn, grant.player_id)
     for target in targets:
@@ -215,6 +241,11 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, p
                             confirmed, credited, changed_weeks)
         conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                      (encode(previous), grant.player_id, chart))
+    def independent(chart, since, previous, current):
+        _consume(conn, grant, now, rules, policy, chart, (), since, previous, (current,),
+                 confirmed, credited, changed_weeks)
+
+    practice_changes.settle(conn, grant, now, changes, independent)
     # Permanent target baselines remain usable after live receipt GC, cursor
     # reanchoring, delayed acknowledgements and upgrades from the old engine.
     from .endpoint_recovery import recover
@@ -223,5 +254,5 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, p
     award_weeks(conn, grant, now, rules, changed=changed_weeks, since=award_since)
     goal_rewards.award(conn, grant.player_id, now)
     from .goal_shortlist import refresh
-    refresh(conn, grant.player_id, by_chart, latest)
+    refresh(conn, grant.player_id, by_chart, latest, now=now, catalog=grant.catalog_revision)
     return dict(confirmed=len(confirmed), credited=credited)

@@ -94,6 +94,8 @@ def achievement(spec, baseline, previous, current, started_at, play):
 
 def change_proof(previous, current, started_at, play):
     """Date a true cumulative transition only as precisely as its causal evidence."""
+    if play.get('attribution') == 'observed_change_only':
+        return dict(play)
     if current['source'] == 'wahlap' and play['delta'] == 1:
         return dict(play)
     lower = play['interval_start'] if current['source'] == 'hiroba' else _stamp(previous['syncedAt'])
@@ -109,17 +111,28 @@ def growth_facts(spec, previous, current, started_at, play):
     if proof is None:
         return
     before, after = previous['record'], current['record']
+    # A native one-play total with a fresh timestamp can prove first
+    # milestones without ever manufacturing an all-zero observation.
+    debut = (current['source'] == 'wahlap' and after['stage_cnt'] == 1 and play['delta'] == 1
+             and (evidence.known_unplayed(previous) or previous['state'] == 'missing'))
     for field, kind, module in [('high_score', 'pb', 'pb'), ('best_score_rank', 'flag', 'flag')]:
-        if type(before.get(field)) is int and before[field] > 0 and after[field] > before[field]:
+        if kind == 'flag' and current['source'] == 'hiroba':
+            from sakura_taiko_core.parser.hiroba import BADGE_NAME_TO_RANK
+            if any(BADGE_NAME_TO_RANK.get(item.get('sourceBadge')) != item['record'][field]
+                   for item in (previous, current)):
+                continue
+        if ((type(before.get(field)) is int and before[field] > 0 and after[field] > before[field])
+                or (kind == 'flag' and after[field] > 0 and (debut or before.get(field) == 0))):
             actual = dict(spec, category='score_growth', behavior_category='score_growth', kind=kind,
                           origin_action=spec.get('action'), action=None, before=None, after=None,
                           goal='个人最佳分数真实提升' if kind == 'pb' else '成绩等级真实提升',
                           predicate=dict(module=module, kind=kind, lifecycle=dict(field=field, threshold=after[field])))
             yield 'growth-'+kind, actual, dict(proof)
-    crowns = [stage for stage, field in enumerate(CROWN_FIELDS.values(), 1)
-              if before.get(field) == 0 and after[field] > 0]
-    before_stage, after_stage = evidence.crown_stage(previous), evidence.crown_stage(current)
-    if crowns and before_stage is not None and after_stage is not None:
+    before_stage, after_stage = (0 if debut else evidence.crown_stage(previous)), evidence.crown_stage(current)
+    # Some feeds have disjoint counters. A first DF proves all lesser
+    # milestones, a later first non-FC clear cannot award them again.
+    if before_stage is not None and after_stage is not None and after_stage > before_stage:
+        crowns = list(range(before_stage + 1, after_stage + 1))
         kind, field = list(CROWN_FIELDS.items())[max(crowns)-1]
         actual = dict(spec, category='crown', behavior_category='crown', kind='milestone',
                       origin_action=spec.get('action'), action=None, before=before_stage, after=after_stage, goal='皇冠真实成长',

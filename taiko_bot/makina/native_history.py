@@ -15,6 +15,32 @@ MAX_RECEIPT_BYTES = 8 * 1024**2
 MAX_SECONDS = 5
 
 
+def snapshot_for(grant, view):
+    """One verified full source document under the current native lease."""
+    from .native import NativeReadError, _chart_proofs, _decoder_aliases, _lineage, _scores
+
+    publication = view.publication
+    if publication['commitId'] == grant.publication_id:
+        return grant
+    manifest = view.manifest
+    if manifest.get('partialCurrent') or 'dependencyHash' in manifest or 'current' not in manifest['files']:
+        return None
+    aliases = _decoder_aliases(view.store.root, grant._songs)
+    current, duplicates, raw_chart_ids = _scores(view, aliases)
+    try:
+        if (_lineage(current, grant) != grant.lineage or (current.get('_meta') or {}).get('full') is False
+                or current.get('songs_removed')):
+            return None
+    except NativeReadError:
+        return None
+    proofs = _chart_proofs(grant._makina_root, grant.player_id, grant.lineage, view, current, raw_chart_ids)
+    return SimpleNamespace(current=current, ambiguous_charts=duplicates, raw_chart_ids=raw_chart_ids,
+        chart_proofs=proofs, score_object=manifest['files']['current']['sha256'],
+        player_id=grant.player_id, source=grant.source, binding_observation=grant.binding_observation,
+        fingerprint=digest(current), catalog_revision=grant.catalog_revision, publication_id=publication['commitId'],
+        sequence=publication['sequence'], previous_publication_id=manifest.get('previousCommitId'))
+
+
 class EvidenceSeries:
     def __init__(self):
         self.captures = {}
@@ -22,37 +48,19 @@ class EvidenceSeries:
         self.deadline = None
 
     def _capture(self, grant, view, charts, *, durable=False):
-        from .native import NativeReadError, _chart_proofs, _decoder_aliases, _lineage, _scores
-
         publication = view.publication
         cached = self.captures.setdefault(publication["commitId"], {})
         missing = charts - cached.keys()
         if missing:
             if not durable and len(cached) + len(missing) > MAX_CHARTS:
                 return None
-            if publication["commitId"] == grant.publication_id:
-                snapshot = grant
-            else:
-                manifest = view.manifest
-                if "dependencyHash" in manifest or "current" not in manifest["files"]:
-                    return None
-                self.score_bytes += manifest["files"]["current"]["bytes"]
+            if publication["commitId"] != grant.publication_id:
+                self.score_bytes += view.manifest["files"]["current"]["bytes"]
                 if not durable and self.score_bytes > MAX_SCORE_BYTES:
                     return None
-                aliases = _decoder_aliases(view.store.root, grant._songs)
-                current, duplicates, raw_chart_ids = _scores(view, aliases)
-                try:
-                    if _lineage(current, grant) != grant.lineage:
-                        return None
-                except NativeReadError:
-                    return None
-                proofs = _chart_proofs(grant._makina_root, grant.player_id, grant.lineage, view, current, raw_chart_ids)
-                snapshot = SimpleNamespace(current=current, ambiguous_charts=duplicates, raw_chart_ids=raw_chart_ids,
-                    chart_proofs=proofs, score_object=manifest["files"]["current"]["sha256"],
-                    player_id=grant.player_id,
-                    source=grant.source, binding_observation=grant.binding_observation, fingerprint=digest(current),
-                    catalog_revision=grant.catalog_revision, publication_id=publication["commitId"],
-                    sequence=publication["sequence"], previous_publication_id=manifest.get("previousCommitId"))
+            snapshot = snapshot_for(grant, view)
+            if snapshot is None:
+                return None
             cached.update(capture_many(snapshot, missing))
         return {chart: deepcopy(cached[chart]) for chart in charts}
 

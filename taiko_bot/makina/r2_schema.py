@@ -42,9 +42,6 @@ PROGRESS_DDL = (
         player TEXT NOT NULL REFERENCES player,
         kind TEXT NOT NULL CHECK(kind IN ('account','chart','week','gold')),
         name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(player,kind,name))""",
-    'CREATE INDEX IF NOT EXISTS practice_event_kind_order ON practice_event(player,kind,id)',
-    'CREATE INDEX IF NOT EXISTS practice_event_chart_time ON practice_event(player,chart,occurred_at,kind) '
-    'WHERE occurred_at IS NOT NULL',
 )
 
 

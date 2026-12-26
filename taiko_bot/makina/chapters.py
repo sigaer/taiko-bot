@@ -106,7 +106,9 @@ def origin(conn, player, now):
     at = min(found)[0]
     # Several of them usually fall on one day. Name the most telling.
     kind = next(kind for stamp, _, kind in sorted(found, key=lambda row: row[1]) if _day(stamp) == _day(at))
-    return Origin(at, kind, 'archive' in rows or not rows.get('delivery'))
+    # Before enrollment existed an unnamed start can be incomplete.
+    # Choosing one's own song from the first visit is a complete start.
+    return Origin(at, kind, 'archive' in rows or (at < SEASON_ANCHOR and not rows.get('delivery')))
 
 
 # --- settlement -------------------------------------------------------------------------------------------------
@@ -303,7 +305,7 @@ def attach(conn, grant, state, command, now):
         return _speak_season(state, view)
     if command.page_name == '周年':
         view = _year_view(conn, grant, command.number, now)
-        return _speak_year(state, view, load_catalog(grant._songs, grant.catalog_revision)) if view['payload'] else view
+        return _speak_year(state, view, load_catalog(grant._songs, grant.catalog_revision, grant.source)) if view['payload'] else view
     known = habits.read(conn, player, now)
     if command.page_name == '习惯提示':
         return dict(kind='habits', habits=known, outcome=state.get('collection_outcome', ''), subject='')
@@ -315,7 +317,7 @@ def attach(conn, grant, state, command, now):
     facts = dict(charts=found['total'] if found['total'] > 1 else 0)
     if len(found['rows']) == 1:
         row, = found['rows']
-        song, gain = load_catalog(grant._songs, grant.catalog_revision).get(row['chart']), row['after'] - row['before']
+        song, gain = load_catalog(grant._songs, grant.catalog_revision, grant.source).get(row['chart']), row['after'] - row['before']
         facts.update(before=f"{row['before']:,}", after=f"{row['after']:,}", delta=f'{gain:,}' if gain > 0 else '',
                      flat=not gain, title=song.name if song else '')
     return _speak(state, view, 'compare', facts, command.page)
@@ -650,7 +652,7 @@ def _project_compare(view, catalog):
     elif view['tracked']:
         heading, empty = '', ('起点已经记好了', f"{view['tracked']} 张谱面留有开始时的成绩。更新成绩后有了变化，就能放在这里对照。")
     else:
-        heading, empty = '', ('还没有可以对照的谱面', '从推荐里选一首练过之后，这里会留下它的起点。')
+        heading, empty = '', ('还没有可以对照的谱面', '选喜欢的谱面练一练。更新成绩后，能核实的进步会记在这里。')
     toggle = ('关闭习惯提示', 'makina 习惯提示 关') if known.enabled else ('打开习惯提示', 'makina 习惯提示 开')
     controls = (*links, *(() if rows else (RECOMMEND,)), ('季度章节', 'makina 季度'), ('周年', 'makina 周年'),
                 toggle, HOME)
@@ -696,7 +698,7 @@ render = pages.render
 
 def share_card(conn, grant, kind, number, now):
     """The keepsake as a picture for others: no account, no memory numbers, no gaps and no controls."""
-    catalog = load_catalog(grant._songs, grant.catalog_revision)
+    catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
     if kind == '季度':
         current = season_at(now)
         view = _season_view(conn, grant, current - 1 if number is None and current else number, now, links=False)

@@ -311,7 +311,7 @@ def finished_list(conn, player):
     """When the last song of the current list was first played after joining it, or None while one has no proven play."""
     rows = conn.execute("""SELECT COUNT(e.id),MIN(e.occurred_at) FROM practice_checklist c
         LEFT JOIN practice_event e ON e.player=c.player AND e.chart=c.chart AND e.kind='play'
-          AND COALESCE(e.occurred_at,e.interval_start)>=c.added_at
+          AND e.observed_at>c.added_at AND COALESCE(e.occurred_at,e.interval_start)>=c.added_at
         WHERE c.player=? GROUP BY c.chart""", (player,)).fetchall()
     if not rows or not all(plays for plays, _ in rows):
         return None

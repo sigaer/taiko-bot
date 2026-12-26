@@ -2,7 +2,7 @@
 from contextlib import nullcontext
 
 from taiko_bot.runtime.request_timing import measured
-from . import collection, companion, features, growth_sync, memories, visits, wardrobe
+from . import collection, companion, features, growth_sync, memories, practice_changes, visits, wardrobe
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
 from .continuous_schema import migrate_continuous
@@ -51,6 +51,7 @@ class GrowthEngine:
             if new:
                 conn.execute('INSERT INTO practice_first_grant VALUES(?,?)',
                              (grant.player_id, encode(dict(snapshot(grant), observed_at=now))))
+            practice_changes.enroll(conn, grant, now)
             growth_sync.receive(conn, grant, now)
             grant.verify()
 
@@ -97,7 +98,7 @@ class GrowthEngine:
         # Static collection views can browse committed state while new score
         # evidence is pending. The first visit in a new week creates its budget.
         browse = page_name in ('商店','背包','称号','成就','成就主题','成就详情','试戴','准备卸下','回忆','回忆详情')
-        plan = None
+        plan = anchor = None
         with self.ledger.snapshot() as conn:
             current = growth_sync.cursor(conn, player) if conn is not None else None
             if current:
@@ -113,9 +114,12 @@ class GrowthEngine:
                     return result
                 if current['version'] != growth_sync.version(grant) or current['retry_scope']:
                     plan = select_inputs(conn, grant)
+            if conn is not None:
+                anchor = practice_changes.cursor(conn, grant)
         # Nothing was changed or shown so far. Do not start to write for a grant that is already stale.
         validate()
         prepared = prepare_evidence(grant, plan) if plan else None
+        changes = practice_changes.prepare(grant, anchor, now)
 
         with self.ledger.transaction() as conn:
             if not getattr(conn, "postgres", False):
@@ -123,7 +127,7 @@ class GrowthEngine:
             current = growth_sync.cursor(conn, player)
             if growth_sync.due(conn, grant, current, now, week):
                 state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy,
-                                                prepared=prepared, feedback=page_name in companion.PAGES)
+                                                prepared=prepared, changes=changes, feedback=page_name in companion.PAGES)
             else:
                 state = growth_sync.cached(conn, player, current, page_name)
             plays = state.get('new_plays', state['settled'])

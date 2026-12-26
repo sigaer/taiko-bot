@@ -42,6 +42,16 @@ class RegionalCatalog:
         return "海外街机" if self.region == "overseas" else "国行"
 
 
+def overseas_levels(song):
+    """All five courses, before any query-specific filter. None means no supported snapshot."""
+    proof = (song.get("arcade_availability") or {}).get("overseas") or {}
+    if (proof.get("source") == "https://taiko.wiki/api/song"
+            and proof.get("snapshot_sha256") and proof.get("freshness") in ("live", "cache")
+            and isinstance(proof.get("levels"), dict)):
+        return proof["levels"] if proof.get("status") == "available_candidate" else {}
+    return None
+
+
 def project_catalog(songs, raw, region):
     if region not in ("cn", "overseas"):
         raise ValueError("Unknown progress region")
@@ -63,13 +73,9 @@ def project_catalog(songs, raw, region):
                 national = raw_by_id.get(sid, {})
                 levels = {str(i): national.get(f"level_{i}") for i in range(1, 6)} if str(national.get("shelf_status")) == "0" else {}
         else:
-            overseas = proof.get("overseas") or {}
-            supported = (overseas.get("source") == "https://taiko.wiki/api/song"
-                         and bool(overseas.get("snapshot_sha256"))
-                         and overseas.get("freshness") in ("live", "cache")
-                         and "levels" in overseas)
-            has_overseas_evidence |= supported
-            levels = overseas.get("levels", {}) if supported and overseas.get("status") == "available_candidate" else {}
+            levels = overseas_levels(song)
+            has_overseas_evidence |= levels is not None
+            levels = levels or {}
         levels = {str(i): star for i in range(1, 6)
                   if (star := valid_star(levels.get(str(i)))) is not None}
         offered = {(sid, i) for i in (4, 5) if str(i) in levels}

@@ -94,7 +94,7 @@ def _chart_identities(raw, aliases):
                 duplicates.add(chart)
                 if type(other) is int:
                     duplicates.add(f"song:{aliases.get(other, other)}:course:{course}")
-        if chart in identities:
+        if chart in identities or row.get('_duplicate_chart') or row.get('side', 'single') not in (None, 'single'):
             duplicates.add(chart)
         identities[chart] = f"song:{physical}:course:{course}"
     for chart in duplicates:
@@ -305,6 +305,9 @@ class NativeReader:
                     catalog_revision = revision(self.songs)
                     aliases = _decoder_aliases(self.userdata, self.songs)
                     eligible = shelf(self.songs)
+                    if binding.source == 'hiroba':
+                        from .display_catalog import load_catalog
+                        eligible = frozenset(load_catalog(self.songs, catalog_revision, binding.source))
                     catalog = self.songs / "song_data.json"
                     names = _titles(catalog, stamp(catalog))
                 current, duplicates, raw_chart_ids = _scores(view, aliases)

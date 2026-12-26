@@ -72,6 +72,9 @@ def migrate_continuous(conn):
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='makina_visit'").fetchone():
         _visits(conn)
     migrate_r2(conn)
+    conn.execute('CREATE INDEX IF NOT EXISTS practice_event_kind_order ON practice_event(player,kind,id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS practice_event_chart_time ON practice_event(player,chart,occurred_at,kind) '
+                 'WHERE occurred_at IS NOT NULL')
     for table in ('practice_event', 'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action',
                   'practice_delivery_sync', 'practice_target_exposure', 'makina_visit', 'makina_visit_event'):
         for operation in ('UPDATE', 'DELETE'):

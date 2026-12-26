@@ -5,7 +5,7 @@ import json
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.crown import FIELDS
 from . import continuous_evidence as proof
-from . import continuous_targets, endpoint_recovery, evidence, goal_rewards
+from . import continuous_targets, endpoint_recovery, evidence, free_practice, goal_rewards
 from .reward_weeks import interval_week
 
 DAY = 86400
@@ -128,7 +128,16 @@ def _replay(row, spec, detail, previous, current, baseline, initial):
 
     # A gap is never an invented parent edge. Multi-play B facts retain the
     # conservative interval even when the source proof came from two endpoints.
-    if evidence._child(previous, current):
+    independent = spec.get('origin') == 'self'
+    if independent:
+        if spec.get('action') or spec.get('origin_action') or row['target_id'] is not None:
+            return None
+        play = free_practice.attendance(previous, current, start, now)
+        if kind == 'play' and play:
+            behavior = 'discovery' if free_practice.first(previous, current, play) else 'replay'
+            if spec['category'] != behavior or spec['behavior_category'] != behavior:
+                return None
+    elif evidence._child(previous, current):
         play = proof.attendance(previous, current, start, now)
     elif current['sequence'] > previous['sequence'] + 1 and (
             detail.get('evidence') == 'durable_source_endpoints' or row['grade'] == 'B'):
@@ -143,7 +152,8 @@ def _replay(row, spec, detail, previous, current, baseline, initial):
         return proof.achievement(spec, baseline, previous, current, start, play)
     if kind == 'gold':
         return proof.change_proof(previous, current, start, play)
-    for name, actual, result in proof.growth_facts(spec, previous, current, start, play):
+    growth = free_practice.growth if independent else proof.growth_facts
+    for name, actual, result in growth(spec, previous, current, start, play):
         if name == kind and spec['predicate'] == actual['predicate']:
             return result
     return None
@@ -157,8 +167,14 @@ def _verify(row, grant, now, initial):
     if row['kind'] in ('goal', 'gold') and not goal_rewards.counts(spec):
         return None  # an auto-generated attendance alias is already represented by the play
     detail = json.loads(row['detail'])
-    baseline = json.loads(row['baseline'])
     previous, current = detail['previous_observation'], detail['current_observation']
+    if spec.get('origin') == 'self':
+        # An unrelated future delivery must never replace the evidence of
+        # a personal play, even on exactly the same chart.
+        row = dict(row, started_at=detail['practice_start'])
+        baseline = previous
+    else:
+        baseline = json.loads(row['baseline'])
     if (type(row['started_at']) is not int or type(row['observed_at']) is not int
             or not 0 < row['started_at'] <= row['observed_at']
             or (now is not None and row['observed_at'] > now)
@@ -190,6 +206,9 @@ def _verify(row, grant, now, initial):
     crown = None
     if row['kind'] == 'growth-crown' or (row['kind'] == 'goal' and spec['category'] == 'crown'):
         before, after = evidence.crown_stage(previous), evidence.crown_stage(current)
+        if (before is None and row['kind'] == 'growth-crown' and current['source'] == 'wahlap'
+                and previous['state'] == 'missing' and current['record']['stage_cnt'] == 1):
+            before = 0
         if before is not None and after is not None and before < after:
             crown = tuple(FIELDS)[after - 1]
     return Fact(row['id'], row['kind'], row['chart'], row['target_id'], row['observed_at'],

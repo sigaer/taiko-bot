@@ -13,7 +13,7 @@ from .weekly_budget import ensure_week
 
 
 def version(grant):
-    return encode([publication(grant), grant.binding_observation, 'durable-goals/4'])
+    return encode([publication(grant), grant.binding_observation, 'durable-goals/5'])
 
 
 def cursor(conn, player):
@@ -79,17 +79,19 @@ def receive(conn, grant, now):
 def _new_credits(conn, player, after_id, week):
     """Count only newly inserted rewards inside this settlement's writer transaction."""
     start = end = None
-    exp = sand = bond = goal = extra = tier_exp = tier_sand = 0
+    growth = exp = sand = bond = goal = extra = tier_exp = tier_sand = 0
     other_week = False
     for row in conn.execute(
-            'SELECT id,week,kind,exp,sand,bond FROM reward WHERE player=? AND id>? '
-            'AND (exp<>0 OR sand<>0 OR bond<>0) ORDER BY id', (player, after_id)):
+            'SELECT id,week,kind,exp,sand,bond,raw FROM reward WHERE player=? AND id>? '
+            'AND (raw<>0 OR exp<>0 OR sand<>0 OR bond<>0) ORDER BY id', (player, after_id)):
         start, end = start or row['id'], row['id']
         other_week |= row['week'] != week
         exp += row['exp']
         sand += row['sand']
         bond += row['bond']
-        if row['kind'] == 'GoalReward':
+        if row['kind'] == 'PracticeReward':
+            growth += row['raw']
+        elif row['kind'] == 'GoalReward':
             goal += row['exp']
         elif row['kind'] == 'WeeklyExtra':
             extra += row['exp']
@@ -97,12 +99,12 @@ def _new_credits(conn, player, after_id, week):
             tier_exp += row['exp']
             tier_sand += row['sand']
     if start is not None:
-        return dict(ids=(start, end), exp=exp, sand=sand, bond=bond, goal=goal, extra=extra, late=other_week,
+        return dict(ids=(start, end), growth=growth, exp=exp, sand=sand, bond=bond, goal=goal, extra=extra, late=other_week,
                     tier_exp=tier_exp, tier_sand=tier_sand)
 
 
 @measured("makina.growth_sync")
-def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *, feedback=False):
+def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *, changes=None, feedback=False):
     player = grant.player_id
     new = not conn.execute('SELECT 1 FROM player WHERE player=?', (player,)).fetchone()
     observe_player(conn, grant, now)
@@ -118,7 +120,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
         before = conn.execute('SELECT COALESCE(MAX(id),0) FROM practice_event WHERE player=?', (player,)).fetchone()[0]
         paid = conn.execute('SELECT COALESCE(MAX(id),0) FROM reward WHERE player=?', (player,)).fetchone()[0]
     settled = settle(conn, grant, now, rules, policy, recovered=pending,
-                     award_since=current['evaluated_at'] if current else None, prepared=prepared)
+                     award_since=current['evaluated_at'] if current else None, prepared=prepared, changes=changes)
     with phase("makina.achievements"):
         counts, unlocked, added = achievements.reconcile(conn, player, week, now, rules, legacy=new)
     new_memories = memories.reconcile(conn, player, counts, rules, new_evidence=bool(settled['confirmed']))
