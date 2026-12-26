@@ -204,6 +204,24 @@ def earlier_candidate(conn, migration, destination, pin):
 
     old = WORK / "older-candidate"
     old.mkdir()
+    from da2.db import apply_migrations, migration_scripts
+    from da2.ops.growth_permissions import verify_access
+    from da2.ops.growth_structure import verify_definitions
+
+    scripts = migration_scripts("growth", SQL / "growth.sql")
+    # Verify every intermediate schema on an actual restored v5 snapshot.
+    # Discard this experiment before rehearsing the v8 upgrade independently.
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL search_path=pg_catalog")
+            for version in range(5, 11):
+                apply_migrations(cur, "growth", scripts[:version])
+                cur.execute("RESET ROLE")
+                verify_definitions(cur, version)
+                verify_access(cur, version)
+    finally:
+        conn.rollback()
+    print("Verified all growth definitions and privileges v5 through v10 on the restored database")
     for file in SQL.glob("growth*.sql"):
         if file.name <= "growth_008.sql":
             (old / file.name).write_bytes(file.read_bytes())
@@ -311,6 +329,11 @@ def test_failure(conn, migration, pin):
     for statement, args, message in (
         ("DROP POLICY pinned_run ON growth.player", (), "missing production growth pin"),
         ("GRANT da2_growth_app TO taiko_viewer", (), "unexpected service privileges"),
+        ("ALTER TABLE growth.reward ALTER COLUMN exp DROP NOT NULL", (), "unexpected growth definitions"),
+        ("ALTER SEQUENCE growth.reward_id_seq INCREMENT BY 2", (), "unexpected growth definitions"),
+        ("ALTER TABLE growth.practice_event DISABLE TRIGGER ALL", (), "unexpected growth definitions"),
+        ("ALTER FUNCTION da2_endpoint.authorized_run() VOLATILE", (), "growth endpoint privileges"),
+        ("GRANT SELECT ON da2_endpoint.business_grant TO taiko_timer", (), "growth endpoint ACL"),
         ("UPDATE growth.partition SET status='quarantined' WHERE run_id=%s", (RUN,), "not fully verified"),
     ):
         with conn.cursor() as cur:
