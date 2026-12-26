@@ -18,6 +18,7 @@ from .presentation.models import RenderedReply
 from .presentation.render import help_reply
 from . import button_scope, visits
 from .native import NativeReadError
+from .request_slots import admission
 from .request_identity import refuse
 from .delivery_retry import transient as _transient
 
@@ -112,7 +113,7 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     # Queue bursts from a single QQ account before opening a score lease.
     # A second platform identity can select the same game account, hence
     # the separate, verified player lock around choosing a line and ACK.
-    async with _ACTOR_LOCKS.setdefault(actor, asyncio.Lock()):
+    async with admission(_ACTOR_LOCKS.setdefault(actor, asyncio.Lock()), wait=visits.LEASE / 2):
         return await _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key)
 
 
