@@ -102,7 +102,24 @@ def in_period(fact, start, end):
             and start <= fact.interval_start <= fact.interval_end < end)
 
 
-def period_experiences(conn, grant, now, groups, start, end):
+def _highlight_sources(rows, stages):
+    """Leave an isolated repeat out of a letter's search for breakthroughs.
+
+    The caller has already counted every play. A repeat with no sibling
+    contributes only a practice key, which can join another group only at
+    the same chart and stage count. Keep both axes of any possible join.
+    """
+    if stages is None or any(type(stages.get(r['id'])) is not int for r in rows):
+        # A clipped sibling, a late correction, or a counterless source.
+        return rows
+    publications = Counter((r['chart'], r['publication']) for r in rows)
+    counts = Counter((r['chart'], stages[r['id']]) for r in rows)
+    return [r for r in rows if r['kind'] != 'play' or stages[r['id']] <= 1
+            or publications[r['chart'], r['publication']] > 1
+            or counts[r['chart'], stages[r['id']]] > 1]
+
+
+def period_experiences(conn, grant, now, groups, start, end, *, highlight_stages=None):
     """Verify the selected (chart, publication) groups and clip each fact before combining it."""
     if not groups:
         return []
@@ -112,6 +129,8 @@ def period_experiences(conn, grant, now, groups, start, end):
     # statistics a correlated IN (UNION ALL ...) can repeat every probe
     # for every historical fact on an account.
     rows = _published(conn, player, groups)
+    if highlight_stages is not None:
+        rows = _highlight_sources(rows, highlight_stages)
     passes = _initial_passes(conn, rows, grant, now)
     found = defaultdict(dict)
     for row in rows:

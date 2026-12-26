@@ -128,7 +128,8 @@ def _collect(conn, player, start, end):
         if goal and not goal_rewards.counts(spec):
             continue
         # Evidence repairs may prove one play again in a later publication.
-        endpoint = (row['kind'], row['chart'], row['target_id'], detail['current_observation']['record'].get('stage_cnt'))
+        stage_cnt = detail['current_observation']['record'].get('stage_cnt')
+        endpoint = (row['kind'], row['chart'], row['target_id'], stage_cnt)
         if endpoint in seen:
             continue
         at = row['occurred_at'] if row['kind'] == 'play' or detail.get('delta') == 1 else None
@@ -138,6 +139,7 @@ def _collect(conn, player, start, end):
             gold = place and goal and (row['kind'] == 'gold'
                                       or goal_rewards.confirmed(spec, detail, period=(start, end)))
             inside.append(dict(id=row['id'], kind=row['kind'], chart=row['chart'], target=row['target_id'], at=at,
+                               stage_cnt=stage_cnt,
                                lower=row['interval_start'], upper=row['interval_end'], gold=bool(gold),
                                publication=row['publication'], crown=crown_change(row['kind'], spec, detail),
                                independent=row['kind'] == 'play' and spec.get('origin') == 'self',
@@ -166,8 +168,14 @@ def _verified(conn, grant, now, rows, catalog, start, end, cards=()):
             groups[row['chart'], row['publication']] = None
     groups = list(groups)[:8 * 48]
     ids = {row['id'] for row in rows}
+    # Preserve the original page boundaries. A kept card can itself quote
+    # a plain practice key, so it always gets the complete verification.
+    stages = None
+    if not cards and rows and 'stage_cnt' in rows[0].keys():
+        stages = {row['id']: row['stage_cnt'] for row in rows}
     for offset in range(0, len(groups), 48):
-        page = chapter_evidence.period_experiences(conn, grant, now, groups[offset:offset + 48], start, end)
+        page = chapter_evidence.period_experiences(conn, grant, now, groups[offset:offset + 48], start, end,
+                                                  highlight_stages=stages)
         for item in page:
             if ids.intersection(item.event_ids):
                 yield item

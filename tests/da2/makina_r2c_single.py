@@ -120,6 +120,35 @@ def _seed(w, conn, run, count):
     return plays
 
 
+def _compare_archives(w):
+    """Compare every body and every ranked moment on the same snapshot."""
+    from unittest.mock import patch
+    from taiko_bot.makina import chapter_evidence, correspondence, ledger
+
+    def full(rows, stages):
+        return rows
+
+    with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.snapshot() as tx:
+        periods = tx.execute("SELECT kind,start_at,end_at FROM makina_review WHERE player=? "
+                             "AND kind IN ('week','month') ORDER BY start_at", (grant.player_id,)).fetchall()
+        assert len(periods) == 2 * 6 * correspondence.CATCH_UP
+        measured = defaultdict(list)
+        for index, (kind, start, end) in enumerate(periods):
+            rows, unsure = correspondence._collect(tx, grant.player_id, start, end)
+            results = []
+            paths = [('all', full), ('selected', chapter_evidence._highlight_sources)]
+            for label, fn in paths if index % 2 else reversed(paths):
+                with patch.object(chapter_evidence, '_highlight_sources', fn):
+                    before = perf_counter()
+                    result = correspondence._body(tx, grant, kind, rows, unsure, start, end, w.now,
+                                                  grant.display_charts)
+                    measured[kind, label].append((perf_counter() - before) * 1000)
+                    results.append(ledger.encode(result))
+            assert results[0] == results[1], (kind, start)
+        for key, values in sorted(measured.items()):
+            print('SINGLE_DIFFERENTIAL', *key, len(values), round(median(values), 2), flush=True)
+
+
 async def _archive_pages(w, command):
     """Measure real archival commands, including successive catch-up batches."""
     from taiko_bot.makina import correspondence, features, progress_index
@@ -147,6 +176,7 @@ async def _archive_pages(w, command):
             assert len(items) == len({row[0] for row in items}) == 6 * correspondence.CATCH_UP
             print('SINGLE_ARCHIVE', kind, len(items), flush=True)
         assert progress_index.audit(tx, player, w.engine.rules, deep=True)
+    _compare_archives(w)
 
 
 def test_single_chart(world, db, monkeypatch):  # noqa: F811
