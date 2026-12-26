@@ -29,13 +29,37 @@ _DETAILS = """
 _FACTS = 'SELECT e.*, ' + _DETAILS
 
 
+def _seeks(player, charts, probes, columns):
+    """Use actual chart constants in bounded requests, even on a very skewed account.
+
+    With a correlated chart parameter PostgreSQL can assume every song
+    holds most of the account's history. ORDER BY id LIMIT then repeatedly
+    scans the primary key. Concrete predicates expose each chart's own
+    selectivity. Limit the number of branches and the size of the plan.
+    """
+    queries, args = [], []
+    for chart, cursor in charts.items():
+        for kind, order, count in probes:
+            queries.append(f'SELECT {columns} FROM (SELECT {columns} FROM practice_event WHERE player=? AND chart=? '
+                           f'AND kind=? AND id<=? ORDER BY id {order} LIMIT {count}) picked')
+            args.extend((player, chart, kind, cursor))
+        if len(queries) >= 30:
+            yield ' UNION ALL '.join(queries), args
+            queries, args = [], []
+    if queries:
+        yield ' UNION ALL '.join(queries), args
+
+
 def new_plays(conn, player, after_id):
-    """Only new play facts from this settlement and one preceding chart endpoint each."""
-    return conn.execute("""SELECT e.*, (
-        SELECT prior.detail FROM practice_event prior
-        WHERE prior.player=e.player AND prior.chart=e.chart AND prior.kind='play' AND prior.id<e.id
-        ORDER BY prior.id DESC LIMIT 1) AS prior_detail, """ + _DETAILS +
-        "e.id>? AND e.kind='play'", (player, after_id))
+    """New facts, in append order. Seek each chart's preceding endpoint just once."""
+    rows = conn.execute(_FACTS + "e.id>? AND e.kind='play' ORDER BY e.id", (player, after_id)).fetchall()
+    prior = {}
+    charts = {row['chart']: after_id for row in rows}
+    for query, args in _seeks(player, charts, (('play', 'DESC', 1),), 'chart,detail'):
+        prior.update(conn.execute(query, args))
+    for row in rows:
+        yield dict(row, prior_detail=prior.get(row['chart']))
+        prior[row['chart']] = row['detail']
 
 
 def long_challenges(conn, player, week):
@@ -134,29 +158,11 @@ def context(conn, grant, now, charts):
     if not charts:
         return
     probes = (('play', 'DESC', 12), ('play', 'ASC', 1), ('growth-pb', 'DESC', 12))
-    if getattr(conn, 'postgres', False):
-        # Three indexed probes per chart with a constant-size plan. A
-        # separate branch for every chart would multiply planning time.
-        rows = ','.join('(?,?)' for _ in charts)
-        args = [part for pair in charts.items() for part in pair]
-        seeks = ' UNION ALL '.join(
-            f"(SELECT id FROM practice_event WHERE player=? AND chart=s.chart AND kind='{kind}' "
-            f"AND id<=s.last_id ORDER BY id {order} LIMIT {count})" for kind, order, count in probes)
-        args.extend([grant.player_id] * len(probes))
-        selection = (f'WITH sought(chart,last_id) AS (VALUES {rows}) '
-                     f'SELECT p.id FROM sought s CROSS JOIN LATERAL ({seeks}) p')
-    else:
-        queries, args = [], []
-        for chart, cursor in charts.items():
-            for kind, order, count in probes:
-                queries.append('SELECT id FROM (SELECT id FROM practice_event WHERE player=? AND chart=? '
-                               f'AND kind=? AND id<=? ORDER BY id {order} LIMIT {count}) picked')
-                args.extend((grant.player_id, chart, kind, cursor))
-        selection = ' UNION ALL '.join(queries)
-    query = _FACTS + _ids(conn, selection)
-    for row in conn.execute(query, (grant.player_id, *args)):
-        if fact := verify(row, conn=conn, grant=grant, now=now):
-            yield fact
+    for selection, args in _seeks(grant.player_id, charts, probes, 'id'):
+        query = _FACTS + _ids(conn, selection)
+        for row in conn.execute(query, (grant.player_id, *args)):
+            if fact := verify(row, conn=conn, grant=grant, now=now):
+                yield fact
 
 
 def score_targets(conn, player, keys):

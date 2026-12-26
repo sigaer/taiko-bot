@@ -141,7 +141,7 @@ def settle(conn, grant, now, state):
     stored = {(row[0], row[1]) for row in conn.execute(
         "SELECT kind,start_at FROM makina_review WHERE player=? AND kind IN ('season','year')", (player,))}
     # A sync also repeats plays of open goals that are already known. Only new facts reopen a finished period.
-    touched = set(news(conn, player, now))
+    touched = set(news(conn, player, now, before=max(end for _, _, _, end in periods)))
     for kind, number, first, end in periods:
         if (kind, first) in stored and not any(low is not None and high is not None and first <= low and high < end
                                                for low, high in touched):
@@ -490,7 +490,7 @@ def _revised(view):
 
 HOME = ('返回主页', 'makina')
 COMPARE = ('成长对照', 'makina 成长对照')
-RECOMMEND = ('挑一首歌', '推荐歌曲')
+PRACTICE_CHOICES = (('自主练习', 'makina 自主练习'), ('查看推荐', '推荐歌曲'))
 
 
 def _unavailable(title, lead, body, controls):
@@ -546,7 +546,8 @@ def _project_season(view, catalog):
         controls.append(('下一章', _season_command(number + 1)))
     if moments:
         controls.append(('个人回忆', 'makina 个人回忆'))
-    controls += [RECOMMEND if not payload['records'] else COMPARE, ('周年', 'makina 周年'), HOME]
+    controls.extend((COMPARE,) if payload['records'] else PRACTICE_CHOICES)
+    controls += [('周年', 'makina 周年'), HOME]
     if payload['records']:
         empty = ''
     elif running:
@@ -580,14 +581,15 @@ def _project_year(view, catalog):
             return _unavailable(f"第 {view['number']} 年的信", '这封信还没到写的时候',
                                 f'日期会是 {_date(day)}。' if day else '', (('周年', 'makina 周年'), HOME))
         if 'early' not in view:
-            return _unavailable('周年信', '还没有可以确认的第一天', '有了第一条记录，就从那天算起。', (RECOMMEND, HOME))
+            return _unavailable('周年信', '还没有可以确认的第一天', '有了第一条记录，就从那天算起。', (*PRACTICE_CHOICES, HOME))
         day = year_bounds(view['origin'], 1)[1]
         start = view['start']
         first = _keepsake(view['early']['first'], catalog)
         days = f"到今天是第 {view['days'] + 1} 天。" if view['days'] else '就是今天。'
         return pages.Beginning('最初的一页', _origin_text(dict(at=start.at, kind=start.kind, missing=start.missing)) + days,
                                first, f'第一封周年信会写在 {_date(day)}。',
-                               (('这一章', 'makina 季度'), COMPARE, ('共同经历', 'makina 共同经历'), HOME))
+                               (('这一章', 'makina 季度'), COMPARE, ('共同经历', 'makina 共同经历'),
+                                *(() if first else PRACTICE_CHOICES), HOME))
     payload, number = view['payload'], view['number']
     first, end = year_bounds(view['origin'], number)
     moments = _keepsakes(payload, catalog, view['memories'], first, end)
@@ -631,7 +633,7 @@ def _project_year(view, catalog):
     if number < view['years']:
         controls.append(('下一封', f'makina 周年 {number + 1}'))
     controls += [('个人回忆', 'makina 个人回忆')] if moments else []
-    controls += [COMPARE, ('季度章节', 'makina 季度'), HOME] if payload['records'] else [RECOMMEND, HOME]
+    controls += [COMPARE, ('季度章节', 'makina 季度'), HOME] if payload['records'] else [*PRACTICE_CHOICES, HOME]
     if payload['records']:
         closing = _long_text('letter/anniversary', number - 1) or ('谢谢你留下的每一拍。下一年，也按你喜欢的节奏来。',)
     else:
@@ -671,7 +673,7 @@ def _project_compare(view, catalog):
     else:
         heading, empty = '', ('还没有可以对照的谱面', '选喜欢的谱面练一练。更新成绩后，能核实的进步会记在这里。')
     toggle = ('关闭习惯提示', 'makina 习惯提示 关') if known.enabled else ('打开习惯提示', 'makina 习惯提示 开')
-    controls = (*links, *(() if rows else (RECOMMEND,)), ('季度章节', 'makina 季度'), ('周年', 'makina 周年'),
+    controls = (*links, *(() if rows else PRACTICE_CHOICES), ('季度章节', 'makina 季度'), ('周年', 'makina 周年'),
                 toggle, HOME)
     return pages.Comparison(heading, origin_line, rows, _habit_lines(known, catalog) if view['page'] == 1 else (),
                             view.get('voice', ''), empty, controls)
