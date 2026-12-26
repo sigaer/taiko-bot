@@ -34,7 +34,7 @@ INDEXES = (
     "visit_player_time", "visit_copy_time", "practice_event_publication", "practice_event_target",
     "practice_event_chart_order", "practice_event_observed", "practice_target_recent", "memory_order",
     "memory_kind", "checklist_order", "practice_event_kind_order", "practice_event_chart_time",
-    "makina_visit_request", "makina_intent_event",
+    "makina_visit_request", "makina_intent_event", "practice_event_revision",
 )
 
 

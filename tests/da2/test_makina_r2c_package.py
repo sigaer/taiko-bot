@@ -15,7 +15,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ADDITIONS = {f"da2/sql/growth_{i:03}.sql" for i in range(6, 11)}
+ADDITIONS = {f"da2/sql/growth_{i:03}.sql" for i in range(6, 12)}
 VERSION = "99.0.1"  # Only in the temporary export.
 
 
@@ -127,13 +127,13 @@ sys.path.insert(0, str(root))
 from da2.ops import growth_upgrade
 assert pathlib.Path(growth_upgrade.__file__).is_relative_to(root)
 scripts = growth_upgrade.migration_scripts("growth", growth_upgrade.DDL)
-assert len(scripts) == growth_upgrade.GROWTH_RUNTIME_VERSION == 10
+assert len(scripts) == growth_upgrade.GROWTH_RUNTIME_VERSION == 11
 print(json.dumps([hashlib.sha256(sql.encode()).hexdigest() for sql in scripts]))
 """
     actual = subprocess.check_output([sys.executable, "-IB", "-c", check, str(installed)], cwd=output)
     sql = ROOT / "da2/sql"
     expected = [(sql / "foundation.sql").read_text().replace("@", "growth"), (sql / "growth.sql").read_text()]
-    expected.extend((sql / f"growth_{i:03}.sql").read_text() for i in range(3, 11))
+    expected.extend((sql / f"growth_{i:03}.sql").read_text() for i in range(3, 12))
     assert json.loads(actual) == [sha256(body.encode()).hexdigest() for body in expected]
 
 
@@ -179,7 +179,7 @@ def test_unknown_paths_and_incomplete_artifacts_fail_before_publication(staged, 
         with (previous / "bot/taiko_bot-99.0.0.dist-info/RECORD").open("a") as stream:
             stream.write("da2/db.py,,\n")
     elif fault == "linked_stage":
-        (previous / "bot/da2/sql/growth_010.sql").symlink_to(outside)
+        (previous / "bot/da2/sql/growth_011.sql").symlink_to(outside)
     with pytest.raises(ValueError, match="package data|RECORD|symbolic links"):
         builder.build(previous, source, VERSION, output)
     assert not list(output.iterdir())

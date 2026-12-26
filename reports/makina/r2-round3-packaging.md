@@ -4,7 +4,7 @@
 
 ## 发现与修复
 
-[生产构建器](../../maintenance/da2/production/build_artifact.py)会用旧包的 `RECORD` 定位要刷新的文件。原版只额外寻找新增 Python 模块。主线安装时尚无 `growth_006.sql` 到 `growth_010.sql`，所以旧构建器打出的候选包中只装了前五版。直接从该包导入升级工具会在连接数据库前报 `incomplete or unreviewed growth release`。仅从开发仓库运行升级测试无法发现这个问题。
+[生产构建器](../../maintenance/da2/production/build_artifact.py)会用旧包的 `RECORD` 定位要刷新的文件。原版只额外寻找新增 Python 模块。主线安装时尚无 `growth_006.sql` 到 `growth_011.sql`，所以旧构建器打出的候选包中只装了前五版。直接从该包导入升级工具会在连接数据库前报 `incomplete or unreviewed growth release`。仅从开发仓库运行升级测试无法发现这个问题。
 
 现在构建器还会按 [pyproject.toml](../../pyproject.toml) 的 `tool.setuptools.package-data` 收集声明文件，并更新 `RECORD` 的路径、长度与 SHA-256。规则文件在 Git 中指向导出树内的 `config/makina`，打包时复制实际内容。构建输入需包含链接目标。旧包存在符号链接、重复清单项、资源模式无匹配、资源越出来源目录或新资源与其他包冲突时停止构建。未声明的临时配置、隐藏草稿与管理脚本不随资源加入。
 
@@ -24,7 +24,7 @@
 
 声明资源共 68 项，包括 58 个 SQL 文件、5 个真希奈规则文件、3 个离线数据文件、1 张公共图和 1 张角色图。另逐一确认导出树中各已收录包内的 Python 模块都进入了清单。以上计数仅供复现实验，后续批准版本可增减合法文件。
 
-[自动化回归](../../tests/da2/test_makina_r2c_package.py)使用更小的临时旧包和真实项目的资源声明。测试将应用轮子固定在现有版本，单独检查 Bot 资源选择、派生清单、权限、越界与缺失输入。另起隔离 Python 进程，从制品中的升级模块读取 10 版迁移并与源文件摘要逐一比较。7 项构建测试与 2 项[冷启动重试检查](../../tests/da2/test_makina_r2c_release_audit.py)共 9 项通过，用时 0.67 秒。需要 Python 3.11、pytest、psycopg2 和 GNU 文件工具。
+[自动化回归](../../tests/da2/test_makina_r2c_package.py)使用更小的临时旧包和真实项目的资源声明。测试将应用轮子固定在现有版本，单独检查 Bot 资源选择、派生清单、权限、越界与缺失输入。另起隔离 Python 进程，从制品中的升级模块读取 11 版迁移并与源文件摘要逐一比较。7 项构建测试与 2 项[冷启动重试检查](../../tests/da2/test_makina_r2c_release_audit.py)共 9 项通过，用时 0.67 秒。需要 Python 3.11、pytest、psycopg2 和 GNU 文件工具。
 
 ```sh
 python -IB -m pytest -p no:cacheprovider -q tests/da2/test_makina_r2c_package.py tests/da2/test_makina_r2c_release_audit.py
@@ -58,7 +58,7 @@ env -i PATH=/usr/bin:/bin HOME=/nonexistent /opt/taiko-da2/current/bin/python -I
 ## 正式审核窗口
 
 1. 从已审核的 Git 提交导出完整源文件。用既有发布流程选择版本，核对 `pyproject.toml` 的版本与命令参数一致，且不同于上个制品。保留独立的本地 Git 历史供受保护回退生成器读取固定提交。不要将实验版本或摘要填入正式清单。
-2. 使用 [build_artifact.py](../../maintenance/da2/production/build_artifact.py) 在独立暂存目录构建。核对新增、更新、删除文件及整树摘要，尤其确认增长脚本 6～10 进入了 Bot 的 `RECORD`。构建与审核完成后再准备切换清单。
-3. 将 `RC_BOT` 指向生成物内的 `bot` 目录。以管理解释器从制品本身复核脚本，按[数据库手册](r2-round3-database.md)做 dry-run、停写、事务升级与复核。运行版本必须是 10。升级后如需回退应用，只使用已验证的保护包，禁止运行旧安装器。
+2. 使用 [build_artifact.py](../../maintenance/da2/production/build_artifact.py) 在独立暂存目录构建。核对新增、更新、删除文件及整树摘要，尤其确认增长脚本 6～11 进入了 Bot 的 `RECORD`。构建与审核完成后再准备切换清单。
+3. 将 `RC_BOT` 指向生成物内的 `bot` 目录。以管理解释器从制品本身复核脚本，按[数据库手册](r2-round3-database.md)做 dry-run、停写、事务升级与复核。运行版本必须是 11。升级后如需回退应用，只使用已验证的保护包，禁止运行旧安装器。
 4. 发布与回退均核实服务身份可逐层进入安装目录、读取模块与资源。实际运行目录的代码只允许受信发布账号写入。对单独制作的保护包，私有外层及元数据继续限制为创建者可读，安装时只为需要共享的静态代码目录和文件配置服务访问权。不要直接将私有演练目录作为运行路径。
 5. 冷切换前记录可选目录客户端原有的启停状态。若发布在停客户端与恢复之间被中断，重试前核对这一记录，避免把中断后的临时停用误认为日常状态。正式切换仍需核验实际加载的程序、服务健康、首次授权操作与消息回执，详见[独立发布复查](r2-round3-release-audit.md)。

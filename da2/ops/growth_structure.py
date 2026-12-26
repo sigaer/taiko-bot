@@ -12,6 +12,7 @@ _EXPECTED = {
     7: (631, '2bda961e4990afce66c869e9985a924c995d04f8de6146b370531fffa3349db8'),
     8: (641, '76f20d08531c2461b045f8ef4ba2a8402e1adb897476717a47c419aafd851464'),
     9: (654, '22bab2615390d05725e73a0ecaa4562737dc419c2a447d73dae5dbb01ee2ca85'),
+    11: (655, 'e231913bec373bcd46289fcb0ec5ecbf5ea67c693af07f7377e759015da0a8a0'),
 }
 # v10 changes policies only. Verify those separately in growth_permissions.
 _EXPECTED[10] = _EXPECTED[9]

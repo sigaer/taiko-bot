@@ -72,6 +72,45 @@ def _touched(node):
         yield from _touched(child)
 
 
+@pytest.mark.usefixtures('empty_score_database')
+def test_early_bulk_visits_seek_only_the_actual_revisions(world, db, monkeypatch):  # noqa: F811
+    """The first few batches may arrive before planner statistics catch up."""
+    from test_growth_postgres import execute
+    from taiko_bot.makina import practice_revision, shared_experience_query
+    from taiko_bot.makina.release_calendar import ANCHOR
+
+    conn, run = db
+    w = world(self_selected=True)
+    w.now = ANCHOR + 600
+    w.publish(w.now - 10)
+    assert execute(w)['settled'] == 0
+    player = w.fx.player
+    with conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO growth.practice_event(run_id,id,player,chart,kind,event_key,publication,
+                       grade,occurred_at,spec,detail,observed_at)
+                       SELECT %s,n,%s,'song:' || mod(n,100) || ':course:4','growth-pb',
+                       CASE WHEN n=1200 THEN 'revision/1000' ELSE lpad(n::text,64,'0') END,
+                       'old/'||(CASE WHEN n=1199 THEN 1099 ELSE n END),'A',%s,%s,
+                       json_build_object('payload',repeat('a',620))::text,%s
+                       FROM generate_series(1,1200) AS n""",
+                    (run, player, ANCHOR, SPEC, ANCHOR))
+    with w.engine.ledger.snapshot() as tx, _read_cost(monkeypatch) as plans:
+        q = 'SELECT id FROM practice_event e WHERE player=? AND e.id>=? AND ' + practice_revision.current()
+        assert {row[0] for row in tx.execute(q, (player, 900))} == set(range(900, 1201)) - {1000}
+    examined = [s for plan in plans for s in _touched(plan['Plan']) if s[2] == 'practice_event']
+    print('R2C_BULK_REVISION_PROBES', examined, flush=True)
+    # Even a scan of the entire fresh table once is cheap. Re-reading it
+    # for each of the 301 candidates examined 361,200 rows.
+    assert examined and sum(s[0] for s in examined) < 4 * 1200, examined
+    with w.engine.ledger.snapshot() as tx, _read_cost(monkeypatch) as plans:
+        page = shared_experience_query._anchors(tx, player, 48, 1101, False)
+        # The same publication also appears above the cursor, as id 1199.
+        assert [row[2] for row in page] == [1100, *range(1098, 1051, -1)]
+    examined = [s for plan in plans for s in _touched(plan['Plan']) if s[2] == 'practice_event']
+    print('R2C_BULK_OVERLAP_PROBES', examined, flush=True)
+    assert examined and sum(s[0] for s in examined) < 4 * 1200, examined
+
+
 def test_corrections_probe_one_key_even_on_the_same_chart(world, db, monkeypatch):  # noqa: F811
     """Both ends of a page must work, even with 30k other PBs on that very chart."""
     from test_growth_postgres import execute

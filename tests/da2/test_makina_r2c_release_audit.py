@@ -319,7 +319,7 @@ def _faults(version):
         ("CONNECT ON DATABASE da2_r2c_test", "taiko_bot", "unexpected service privileges"),
     ):
         yield f"REVOKE {privilege} FROM {role}", f"GRANT {privilege} TO {role}", reason
-    if version == 10:
+    if version >= 10:
         yield ("CREATE POLICY deferred_pause ON growth.makina_visit AS RESTRICTIVE TO da2_growth_app USING(false)",
                "DROP POLICY deferred_pause ON growth.makina_visit", "missing growth RLS or unexpected policy on makina_visit")
 
@@ -329,13 +329,19 @@ def _permissions(stage, pin, version):
     from pytest import raises
     from da2.ops import growth_upgrade as migration
 
-    assert stage.TREE == ROOT and version in (5, 10)
+    assert stage.TREE == ROOT and version in (5, 10, 11)
     previous = _load("da2.ops.legacy_growth_upgrade", stage.WORK / "legacy_growth_upgrade.py")
+    previous.DDL = stage.WORK / "v10" / "growth.sql"
     previous.DATA = str(stage.SOCKET / "db")
     migration.DATA = str(stage.SOCKET / "db")
     good = stage.cli(migration, pin, "--dry-run")
     assert good["before"] == good["after"] == version
-    assert stage.cli(previous, pin, "--dry-run") == good
+    prior = dict(good, target=10)
+    if version <= 10:
+        assert stage.cli(previous, pin, "--dry-run") == prior
+    else:
+        with raises(ValueError, match="unexpected growth schema history"):
+            stage.cli(previous, pin, "--dry-run")
     for service in ("bot", "worker", "timer"):
         assert _read_as(stage, service) == 21
     for service in ("viewer", "sync"):
@@ -359,13 +365,16 @@ def _permissions(stage, pin, version):
                 if fault.startswith("ALTER ROLE"):
                     with raises(ValueError, match="unexpected growth role attributes"):
                         stage.cli(previous, pin, "--dry-run")
+                elif version == 11:
+                    with raises(ValueError, match="unexpected growth schema history"):
+                        stage.cli(previous, pin, "--dry-run")
                 elif version == 10 and fault.startswith("GRANT da2_growth_app TO"):
                     # The old postflight also observed inherited access to
                     # the new tables. None of those tables existed on v5.
                     with raises(ValueError, match="unrelated roles have growth grants"):
                         stage.cli(previous, pin, "--dry-run")
                 else:
-                    assert stage.cli(previous, pin, "--dry-run") == good, fault
+                    assert stage.cli(previous, pin, "--dry-run") == prior, fault
                 with raises(ValueError, match=reason):
                     stage.cli(migration, pin, "--dry-run")
             finally:
@@ -374,6 +383,9 @@ def _permissions(stage, pin, version):
             assert stage.cli(migration, pin, "--dry-run") == good
     assert _read_as(stage, "bot") == 21
     print("growth", version, "five logins, rejected and repaired", number, "permission faults", flush=True)
+    if version < 11:
+        tool, end = (previous, 10) if version == 5 else (migration, 11)
+        assert stage.cli(tool, pin, "--apply") == dict(before=version, after=end, target=end, advanced=2, applied=True)
 
 
 def _after_maintenance(w, state, paid, backend):
@@ -487,6 +499,12 @@ def _fallback(lab, work, old, guarded, package):
 
     if guarded:
         (work / "legacy_growth_upgrade.py").write_bytes(rollback.git(PRIOR, "da2/ops/growth_upgrade.py"))
+        (work / "v10").mkdir()
+        for name in ["growth.sql", *(f"growth_{i:03}.sql" for i in range(3, 11))]:
+            original = rollback.git(PRIOR, "da2/sql/" + name)
+            assert original == (ROOT / "da2/sql" / name).read_bytes()
+            (work / "v10" / name).write_bytes(original)
+        assert rollback.git(PRIOR, "da2/sql/foundation.sql") == (ROOT / "da2/sql/foundation.sql").read_bytes()
         if package:
             return lab.guarded(package, work, old)
         builder = rollback
@@ -521,10 +539,12 @@ def _scenario(lab, guarded, package):
         for backend in ("postgres", "sqlite"):
             lab.run(sys.executable, "-IB", lab.STAGE, "journey", "baseline", backend, env=env, cwd=old)
         if guarded:
-            lab.run(sys.executable, "-IB", __file__, "permissions", "5", "1", env=env, cwd=ROOT)
-        lab.run(sys.executable, "-IB", lab.STAGE, "upgrade", "candidate", env=env, cwd=ROOT)
-        if guarded:
-            lab.run(sys.executable, "-IB", __file__, "permissions", "10", "1", env=env, cwd=ROOT)
+            # An actual upgrade with each tool, then the current postflight.
+            for version in ("5", "10", "11"):
+                lab.run(sys.executable, "-IB", __file__, "permissions", version, "1", env=env, cwd=ROOT)
+            lab.run(sys.executable, "-IB", lab.STAGE, "upgrade", "restored", env=env, cwd=ROOT)
+        else:
+            lab.run(sys.executable, "-IB", lab.STAGE, "upgrade", "candidate", env=env, cwd=ROOT)
         for phase, tree in (("candidate", ROOT), ("rollback", fallback), ("restored", ROOT)):
             for backend in ("postgres", "sqlite"):
                 lab.run(sys.executable, "-IB", __file__, phase, backend, str(int(guarded)), env=env, cwd=tree)

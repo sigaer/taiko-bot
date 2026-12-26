@@ -60,7 +60,8 @@ def meter(monkeypatch, totals):
                     totals['slow.' + label] += elapsed
                     if (os.getenv('R2C_PLANS') and totals['queries'] and
                             call.f_code.co_name in ('news', 'context', 'new_plays', 'award_weeks', '_prior_groups',
-                                                    'latest', 'records') and totals.get('padded')):
+                                                    'latest', 'records', '_anchors', '_batch_ids', '_published',
+                                                    'related', 'for_receipt') and totals.get('padded')):
                         explain(self.connection, self.query, label)
 
     connect = psycopg2.connect
@@ -104,6 +105,7 @@ def test_scale(world, db, monkeypatch, size):  # noqa: F811
     w.now = ANCHOR + 500
     iterations = int(os.getenv('R2C_LOOPS', '5'))
     padding = int(os.getenv('R2C_PAD', '0'))
+    plan_at = 100 if os.getenv('R2C_PLANS') == '100' else 10
     source = w.rows[0]
     w.rows.extend(dict(source, song_no=i, update_datetime=iso(w.now-200)) for i in range(len(w.rows)+1, size+1))
     w.publish(w.now-5)
@@ -194,7 +196,7 @@ def test_scale(world, db, monkeypatch, size):  # noqa: F811
                 for _ in range(iterations):
                     publish_ms = publish(n)
                     totals.clear()
-                    if os.getenv('R2C_PLANS') and n >= 10:
+                    if os.getenv('R2C_PLANS') and n >= plan_at:
                         totals['padded'] = 1
                     row = await invoke()
                     row['publish_ms'] = publish_ms
@@ -205,7 +207,7 @@ def test_scale(world, db, monkeypatch, size):  # noqa: F811
                 with w.engine.ledger.snapshot() as tx:
                     assert tx.execute("SELECT count(*) FROM practice_event WHERE kind='play'").fetchone()[0] == plays + padding
                     assert progress_index.audit(tx, w.fx.player, w.engine.rules, deep=True)
-                if os.getenv('R2C_PLANS') and n >= 10:
+                if os.getenv('R2C_PLANS') and n >= plan_at:
                     return
             for key, n in (('warm', 11), ('image', 5)):
                 samples = []

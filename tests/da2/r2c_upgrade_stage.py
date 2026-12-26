@@ -222,14 +222,14 @@ def earlier_candidate(conn, migration, destination, pin):
     try:
         with conn.cursor() as cur:
             cur.execute("SET LOCAL search_path=pg_catalog")
-            for version in range(5, 11):
+            for version in range(5, 12):
                 apply_migrations(cur, "growth", scripts[:version])
                 cur.execute("RESET ROLE")
                 verify_definitions(cur, version)
                 verify_access(cur, version)
     finally:
         conn.rollback()
-    print("Verified all growth definitions and privileges v5 through v10 on the restored database")
+    print("Verified all growth definitions and privileges v5 through v11 on the restored database")
     for file in SQL.glob("growth*.sql"):
         if file.name <= "growth_008.sql":
             (old / file.name).write_bytes(file.read_bytes())
@@ -242,8 +242,8 @@ def earlier_candidate(conn, migration, destination, pin):
         assert cur.fetchone() is None
     with patch.object(migration, "DATABASE", destination):
         result = migration.upgrade(conn, pin, RUN, apply=True)
-        assert result["before"] == 8 and result["after"] == 10 and result["advanced"] == 2
-    print("Restored copy also verified the intermediate 5 -> 8 -> 10 path")
+        assert result["before"] == 8 and result["after"] == 11 and result["advanced"] == 2
+    print("Restored copy also verified the intermediate 5 -> 8 -> 11 path")
 
 
 def reject_intermediate(conn, destination, pin):
@@ -252,7 +252,7 @@ def reject_intermediate(conn, destination, pin):
     from r2c_upgrade_policies import reject_old
     scripts = migration_scripts("growth", SQL / "growth.sql")
     with patch.object(production, "DATABASE", destination):
-        for version in range(5, 10):
+        for version in range(5, 11):
             with conn, conn.cursor() as cur:
                 apply_migrations(cur, "growth", scripts[:version])
             reject_old(production, pin, RUN, version)
@@ -288,12 +288,12 @@ def upgrade(pin, phase):
             test_failure(conn, migration, pin)
         result = cli(migration, pin, "--dry-run")
         assert not result["applied"]
-        assert result["before"] == result["after"] == (5 if phase == "candidate" else 10)
+        assert result["before"] == result["after"] == (5 if phase == "candidate" else 11)
         before = snapshots(conn)
         result = cli(migration, pin, "--apply")
         assert result["applied"]
         assert result["advanced"] == (2 if phase == "candidate" else 0)
-        assert result["after"] == 10
+        assert result["after"] == 11
         after = snapshots(conn)
         for key in before:
             if key not in ("growth.migration_run", "growth.schema_history"):
@@ -301,11 +301,11 @@ def upgrade(pin, phase):
         if phase == "candidate":
             test_postflight(conn, migration, pin)
         assert cli(migration, pin, "--apply")["advanced"] == 0
-        assert cli(migration, pin, "--dry-run")["after"] == 10
+        assert cli(migration, pin, "--dry-run")["after"] == 11
         assert snapshots(conn) == after
         with conn, conn.cursor() as cur:
             cur.execute("SELECT run_id::text,schema_version FROM growth.migration_run")
-            assert dict(cur) == {RUN: 10, OTHER: 10, PARTIAL: 5, ARCHIVE: 5}
+            assert dict(cur) == {RUN: 11, OTHER: 11, PARTIAL: 5, ARCHIVE: 5}
         print(result, "preserved", len(before), "relations")
 
 
@@ -323,6 +323,8 @@ def test_postflight(conn, migration, pin):
         ("GRANT USAGE ON SEQUENCE growth.makina_visit_id_seq TO da2_score_app", "unexpected growth ACL"),
         ("GRANT SELECT(value) ON growth.makina_setting TO da2_score_app", "unexpected growth ACL"),
         ("GRANT UPDATE ON growth.makina_setting TO da2_growth_app WITH GRANT OPTION", "unexpected growth ACL"),
+        ("DROP INDEX growth.practice_event_revision; CREATE INDEX practice_event_revision"
+         " ON growth.practice_event(run_id,player,event_key)", "unexpected growth definitions"),
         ("DROP INDEX growth.makina_visit_request; CREATE INDEX makina_visit_request"
          " ON growth.makina_visit(run_id)", "unexpected growth definitions"),
         ("ALTER TABLE growth.makina_review DROP CONSTRAINT makina_review_revision_check,"
@@ -375,7 +377,7 @@ def test_failure(conn, migration, pin):
     with pytest.raises(ValueError, match="checksum"):
         install(conn, "growth", ddl)
     ddl.write_bytes((SQL / ddl.name).read_bytes())
-    for version in range(6, 11):
+    for version in range(6, 12):
         file = probe / f"growth_{version:03}.sql"
         with file.open("a") as out:
             out.write("\nSELECT 1/0;\n")
@@ -399,7 +401,7 @@ def test_failure(conn, migration, pin):
             migration.upgrade(conn, pin, RUN, apply=True)
     assert snapshots(conn) == before
     print("Rejected bad cluster / run / pin / role / partition / numbering / checksum,"
-          " five interrupted DDLs, failed postflight and live lock")
+          " six interrupted DDLs, failed postflight and live lock")
 
 
 def check_report():
@@ -411,7 +413,7 @@ def check_report():
          "-v", "week=" + os.environ["R2C_START"], DB],
         input=body, capture_output=True, text=True, check=True, timeout=20)
     rows = result.stdout.splitlines()
-    assert rows[0] == "10|verified" and rows[-2:] == ["0", "0"], rows
+    assert rows[0] == "11|verified" and rows[-2:] == ["0", "0"], rows
     followup = (TREE / "maintenance/da2/growth_followup.sql").read_text()
     sample = subprocess.run(result.args, input=followup, capture_output=True, text=True, check=True, timeout=20)
     for line in sample.stdout.splitlines():

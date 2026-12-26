@@ -402,6 +402,10 @@ def audit_projection(w, backend):
             assert set(TABLES).issubset(tables)
             indexes = {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='index'")}
             assert set(INDEXES).issubset(indexes), sorted(set(INDEXES) - indexes)
+            assert [r[2] for r in connection.execute("PRAGMA index_info(practice_event_revision)")] == [
+                "player", "event_key"]
+            assert any(r[1] == "practice_event_revision" and r[4] for r in
+                       connection.execute("PRAGMA index_list(practice_event)"))
         assert audit(connection, player, w.engine.rules, deep=True)
         connection.execute("DELETE FROM makina_progress WHERE player=?", (player,))
         assert not audit(connection, player, w.engine.rules)

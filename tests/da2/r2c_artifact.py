@@ -74,7 +74,7 @@ def verify(bot, runtime, *, first_rollout=False):
     from PIL import Image
 
     scripts = growth.migration_scripts("growth", growth.DDL)
-    assert len(scripts) == growth.GROWTH_RUNTIME_VERSION == 10
+    assert len(scripts) == growth.GROWTH_RUNTIME_VERSION == 11
     assert economy.load_rules()["normalized_scale"] == 100
     if first_rollout:
         release_calendar.preflight(time.time())

@@ -77,6 +77,8 @@ def migrate_continuous(conn):
     conn.execute('CREATE INDEX IF NOT EXISTS practice_event_kind_order ON practice_event(player,kind,id)')
     conn.execute('CREATE INDEX IF NOT EXISTS practice_event_chart_time ON practice_event(player,chart,occurred_at,kind) '
                  'WHERE occurred_at IS NOT NULL')
+    conn.execute('CREATE INDEX IF NOT EXISTS practice_event_revision ON practice_event(player,event_key) '
+                 "WHERE substr(event_key,1,9)='revision/'")
     for table in ('practice_event', 'weekly_reward_budget', 'weekly_reward_opportunity', 'continuous_target_action',
                   'practice_delivery_sync', 'practice_target_exposure', 'makina_visit', 'makina_visit_event'):
         for operation in ('UPDATE', 'DELETE'):

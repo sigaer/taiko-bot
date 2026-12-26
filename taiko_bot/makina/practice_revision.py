@@ -58,13 +58,13 @@ def withdrawn_grade(conn, player, target, event_key):
 
 def current(alias='e'):
     """Only use the latest proof in a projection. Never hide the historical ledger."""
-    # The scalar probe avoids hashing a whole history. Compute the key
-    # outside the RLS-protected inner scan: a concatenation in its filter
-    # can force PostgreSQL to walk every later PB on the same chart.
+    # Calculate the key outside the RLS-protected inner scan. Keep its
+    # prefix explicit for the partial index even before the first ANALYZE.
     return f"""{alias}.kind<>'correction' AND CASE WHEN {alias}.kind IN
         ('play','goal','gold','growth-pb','growth-flag','growth-crown') THEN (
         SELECT amended.id FROM practice_event amended WHERE amended.player={alias}.player
         AND amended.chart={alias}.chart AND amended.id>{alias}.id
+        AND substr(amended.event_key,1,9)='revision/'
         AND amended.event_key=(SELECT 'revision/' || {alias}.id) LIMIT 1) IS NULL ELSE TRUE END"""
 
 

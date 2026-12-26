@@ -125,12 +125,12 @@ def invalid_identity(admin, conn, production, run, other):
 
     with transaction(conn, "growth") as cur:
         production.validate(cur, "growth")
-    version(10, 5)
+    version(11, 5)
     try:
         with pytest.raises(ValueError, match="inactive or partial run"), transaction(conn, "growth") as cur:
             production.validate(cur, "growth", write=True)
     finally:
-        version(5, 10)
+        version(5, 11)
     print("Rejected wrong system, foreign business grant and stale runtime")
 
 

@@ -14,7 +14,7 @@ DATABASE = "taiko_da2"
 CLUSTER = "taiko-da2"
 # Both the installer and the live lease must require this reviewed schema.
 # Agreement between an old runtime and an old history is insufficient.
-GROWTH_RUNTIME_VERSION = 10
+GROWTH_RUNTIME_VERSION = 11
 _lock = Lock()
 _pool = None
 _identity = None

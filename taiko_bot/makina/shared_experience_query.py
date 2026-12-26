@@ -153,9 +153,13 @@ def _anchors(conn, player, limit, before, unseen):
         args.append(before)
     args.append(12 * limit)
     if before is not None:
-        overlap = f""" AND NOT EXISTS (SELECT 1 FROM practice_event p WHERE p.player=r.player
-                       AND p.chart=r.chart AND p.publication=r.publication AND p.id>=? AND {practice_revision.current('p')})"""
-        args.append(before)
+        # Seek one later sibling by (player, chart, publication, id). An
+        # unordered anti-join may rescan the whole player per group before
+        # PG has statistics on the first few publications.
+        overlap = f""" AND (SELECT 1 FROM practice_event p WHERE p.player=?
+                       AND p.chart=r.chart AND p.publication=r.publication AND p.id>=?
+                       AND {practice_revision.current('p')} ORDER BY p.id LIMIT 1) IS NULL"""
+        args.extend((player, before))
     if unseen:
         skip = """ AND (SELECT 1 FROM makina_visit_event v WHERE v.player=r.player
                     AND v.event_key=r.anchor_key LIMIT 1) IS NULL"""
