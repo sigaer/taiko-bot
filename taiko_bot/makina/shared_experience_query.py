@@ -34,7 +34,7 @@ _FACTS = 'SELECT e.*, ' + _DETAILS
 
 # The play and PB paths do not accept a target id. Old observations can
 # still supply their original baseline, but they never need goal receipts.
-_PERSONAL = '''SELECT e.*, o.started_at, o.baseline FROM practice_event e
+_PERSONAL = '''SELECT e.*, o.started_at, o.baseline, NULL AS initial_id FROM practice_event e
     LEFT JOIN practice_observation o ON o.player=e.player AND o.chart=e.chart
     WHERE e.player=? AND e.target_id IS NULL AND ''' + practice_revision.current() + ' AND '
 
@@ -175,19 +175,34 @@ def _anchors(conn, player, limit, before, unseen):
         (*args, limit))
 
 
+def _published(conn, player, groups):
+    # CROSS JOIN also pins SQLite to probe the publication index once per
+    # requested pair instead of scanning the player's whole chart history.
+    sought = 'WITH sought(chart,pub) AS (VALUES ' + ','.join('(?,?)' for _ in groups) + ') '
+    join = ' FROM sought s CROSS JOIN practice_event p WHERE p.player=? AND p.chart=s.chart AND p.publication=s.pub'
+    args = [arg for chart, pub in groups for arg in (chart, pub)] + [player]
+    if not getattr(conn, 'postgres', False):
+        return conn.execute(_FACTS + _ids(conn, sought + 'SELECT p.id' + join), (player, *args)).fetchall()
+    # Under PG's RLS plans, a personal page still paid for exposure, goal
+    # and receipt joins. Check *every* sibling in the same snapshot. A play
+    # or an amendment can be the latest row of a signed achievement.
+    items = conn.execute(sought + 'SELECT p.id,p.target_id,p.kind' + join + ' LIMIT 1025', args).fetchall()
+    if not items:
+        return []
+    if len(items) > 1024:  # atypical aliases or repairs, keep the original server-side array
+        return conn.execute(_FACTS + _ids(conn, sought + 'SELECT p.id' + join), (player, *args)).fetchall()
+    personal = all(target is None and kind not in ('goal', 'gold') for _, target, kind in items)
+    query = (_PERSONAL if personal else _FACTS) + 'e.id IN (' + ','.join('?' for _ in items) + ')'
+    return conn.execute(query, (player, *(row[0] for row in items))).fetchall()
+
+
 def latest(conn, grant, now, limit, before, *, unseen=False, archive=False):
     """Seek by the newest source ID of each (chart, publication), not a mutable list offset."""
     groups = {(chart, publication): cursor
               for chart, publication, cursor in _anchors(conn, grant.player_id, limit, before, unseen)}
     if not groups:
         return {}
-    # CROSS JOIN also pins SQLite to probe the publication index once per
-    # requested pair instead of scanning the player's whole chart history.
-    selectors = ('WITH sought(chart,pub) AS (VALUES ' + ','.join('(?,?)' for _ in groups) + ') '
-                 'SELECT p.id FROM sought s CROSS JOIN practice_event p '
-                 'WHERE p.player=? AND p.chart=s.chart AND p.publication=s.pub')
-    args = [arg for chart, pub in groups for arg in (chart, pub)]
-    rows = conn.execute(_FACTS + _ids(conn, selectors), (grant.player_id, *args, grant.player_id)).fetchall()
+    rows = _published(conn, grant.player_id, groups)
     passes = _initial_passes(conn, rows, grant, now, archive=archive)
     found = {cursor: {} for cursor in groups.values()}
     for row in rows:
