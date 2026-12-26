@@ -3,7 +3,7 @@ from collections import defaultdict
 import json
 
 from . import candidates, evidence, free_practice, goal_rewards, practice_changes, practice_gaps, practice_repair
-from .settlement_inputs import observations_for, read_histories, restore_observation
+from .settlement_inputs import observations_for, read_histories, restore_observation, save_observations
 from .continuous_evidence import achievement, after_start, attendance, endpoint_attendance, gold_proof
 from .continuous_targets import close_preexisting, settling, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
@@ -200,14 +200,16 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
                      "(SELECT id FROM practice_target WHERE player=? AND status NOT IN ('offered','accepted'))",
                      (grant.player_id, grant.player_id))
     observations = {}
+    cursors = {}
     for observation in observations_for(conn, grant.player_id, by_chart):
         chart = observation['chart']
         if chart in by_chart:
             started_at, previous = observation['started_at'], json.loads(observation['observation'])
             if previous.get('binding') != grant.binding_observation:
                 started_at, previous = restore_observation(conn, grant, chart, by_chart[chart])
+            cursors[chart] = previous
             if previous['publication'] != grant.publication_id:
-                observations[chart] = (started_at, previous)
+                observations[chart] = started_at
                 if previous['sequence'] + 1 < grant.sequence:
                     anchors[previous['sequence'], previous['publication']].add(chart)
     gaps = list(practice_gaps.pending(conn, grant, by_chart))
@@ -220,7 +222,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
         histories.update(read_histories(grant, {anchor: charts for anchor, charts in anchors.items()
                                                 if anchor not in histories}))
     confirmed = _recover_goals(conn, grant, now, recovered, replay, histories)
-    current_charts = {chart for chart, (_, prev) in observations.items()
+    current_charts = {chart for chart in observations for prev in (cursors[chart],)
                       if not histories.get((prev['sequence'], prev['publication']))
                       or chart not in histories[prev['sequence'], prev['publication']][-1]}
     with phase('makina.score_projection'):
@@ -229,6 +231,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
             latest.update(evidence.capture_many(grant, missing))
     budget = Opportunities(conn, grant, now, rules, policy, restored)
     corrections = []
+    repaired = {}
     for gap, previous in gaps:
         chart = gap['chart']
         series = histories.get((previous['sequence'], previous['publication']))
@@ -236,30 +239,34 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
             continue
         samples = [snapshot[chart] for snapshot in series if snapshot[chart]['sequence'] <= gap['end_sequence']]
         if samples and samples[-1]['publication'] == gap['end_publication']:
+            previous = practice_gaps.constrain(previous, repaired.get(chart))
             practice_repair.locate_passes(conn, grant, now, gap, by_chart[chart], previous, samples, _event,
                                           series=series)
-            _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], previous,
-                     samples, confirmed, repair=gap['end_publication'], defer=corrections)
+            fixed = _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], previous,
+                             samples, confirmed, repair=gap['end_publication'], defer=corrections)
+            repaired[chart] = (fixed, series)
             practice_gaps.resolved(conn, grant, gap)
     interrupted = {}
-    for chart, (started_at, previous) in observations.items():
+    updates = {key: practice_gaps.constrain(cursors[key], item)
+               for key, item in repaired.items() if key in cursors}
+    for chart, started_at in observations.items():
+        previous = updates.get(chart, cursors[chart])
         goals = by_chart[chart]
         if previous['sequence'] + 1 < grant.sequence:
             series = histories.get((previous['sequence'], previous['publication']))
             if series is None:
                 interrupted[chart] = (started_at, previous)
                 practice_gaps.hold(conn, grant, chart, started_at, previous)
-                conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
-                             (encode(evidence.advance(previous, latest[chart])), grant.player_id, chart))
+                updates[chart] = evidence.advance(previous, latest[chart])
                 continue
             samples = [snapshot[chart] for snapshot in series]
         else:
             series = histories.get((previous['sequence'], previous['publication']))
             samples = [series[-1][chart] if series and chart in series[-1] else latest[chart]]
-        previous = _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples,
-                            confirmed)
-        conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
-                     (encode(previous), grant.player_id, chart))
+        updates[chart] = _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples,
+                                  confirmed)
+    save_observations(conn, grant.player_id, updates)
+    cursors.update(updates)
     def independent(chart, since, previous, current, *, repair):
         # A partial receipt or a missing older page can interrupt the full
         # target history. Later adjacent, complete pairs still prove a
@@ -284,7 +291,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
     # Permanent target baselines remain usable after live receipt GC, cursor
     # reanchoring, delayed acknowledgements and upgrades from the old engine.
     from .endpoint_recovery import recover
-    recover(conn, grant, now, budget, by_chart, latest, _consume, _event, confirmed, interrupted)
+    recover(conn, grant, now, budget, by_chart, latest, _consume, _event, confirmed, interrupted, cursors)
     from .continuous_history import touched_weeks
     touched = touched_weeks(conn, grant.player_id, now)
     award_weeks(conn, grant, now, rules, changed=budget.changed, since=award_since, touched=touched)

@@ -7,7 +7,7 @@ from .continuous_evidence import endpoint_attendance, met_before_delivery
 from .continuous_targets import ACTIVE, close_preexisting
 
 
-def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted):
+def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted, cursors):
     active = {chart: [t for t in targets if t['status'] in ACTIVE] for chart, targets in by_chart.items()}
     charts = {chart for chart, targets in active.items() if targets}
     missing = charts - latest.keys()
@@ -15,9 +15,7 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
         latest.update(evidence.capture_many(grant, missing))
     for chart in sorted(charts):
         current = latest[chart]
-        cursor = conn.execute('SELECT observation FROM practice_observation WHERE player=? AND chart=?',
-                              (grant.player_id, chart)).fetchone()
-        observed = json.loads(cursor[0]) if cursor else {}
+        observed = cursors.get(chart, {})
         reset = observed.get('counterResetSequence', 0)
         if (observed.get('scoreConflict') and observed['publication'] == current['publication']
                 and evidence._same_player(observed, current)):

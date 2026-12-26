@@ -2,6 +2,7 @@
 import json
 
 from .ledger import encode
+from . import evidence
 
 
 _WHERE = ' WHERE player=? AND chart=? AND end_publication=?'
@@ -56,3 +57,37 @@ def resolved(conn, grant, gap):
     row = conn.execute('SELECT * FROM practice_evidence_gap' + _WHERE, key).fetchone()
     _save(conn, key, [(start, item) for start, item in _anchors(row)
                       if item.get('binding') != grant.binding_observation])
+
+
+def constrain(cursor, repair):
+    """Carry a recovered reset up to a later checkpoint without replaying payment.
+
+    The next gap, or the current read cursor, may have advanced while an
+    earlier page was missing. Preserve both sets of negative observations.
+    """
+    if not repair:
+        return cursor
+    prior, series = repair
+    through = cursor['sequence']
+    if through < prior['sequence'] or not evidence._same_player(prior, cursor):
+        return cursor
+    if through > prior['sequence']:
+        first = series[0][cursor['chart']]['sequence']
+        for index in range(prior['sequence'] + 1 - first, through + 1 - first):
+            item = series[index][cursor['chart']]
+            if not evidence._child(prior, item) or not evidence._same_player(prior, item):
+                return cursor
+            prior = evidence.advance(prior, item)
+    if prior['publication'] != cursor['publication']:
+        return cursor
+    merged = cursor.copy()
+    floor = dict(cursor.get('counterFloor', {}))
+    for key, value in prior.get('counterFloor', {}).items():
+        floor[key] = max(value, floor.get(key, 0))
+    if floor:
+        merged['counterFloor'] = floor
+    if prior.get('scoreConflict'):
+        merged['scoreConflict'] = True
+    if prior.get('counterResetSequence', 0) > cursor.get('counterResetSequence', 0):
+        merged['counterResetSequence'] = prior['counterResetSequence']
+    return merged

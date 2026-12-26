@@ -38,6 +38,19 @@ def observations_for(conn, player, charts):
                                 'AND chart IN (' + ','.join('?' for _ in part) + ')', (player, *part))
 
 
+def save_observations(conn, player, updates):
+    """Install the final cursor for each chart once, within the existing writer."""
+    from .ledger import encode
+    names = list(updates)
+    for offset in range(0, len(names), 200):
+        part = names[offset:offset+200]
+        values = ','.join('(?,?)' for _ in part)
+        args = [v for chart in part for v in (chart, encode(updates[chart]))]
+        conn.execute(f'WITH moved(name,body) AS (VALUES {values}) '
+                     'UPDATE practice_observation AS o SET observation=moved.body FROM moved '
+                     'WHERE o.player=? AND o.chart=moved.name', (*args, player))
+
+
 def restore_observation(conn, grant, chart, goals):
     """Reopen a displaced goal cursor from the original binding's evidence.
 
