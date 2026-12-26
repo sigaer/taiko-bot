@@ -5,7 +5,7 @@ from pathlib import Path
 from threading import get_ident
 import time
 from taiko_application.commands import CommandResult
-from taiko_bot.regional_progress import progress_scope, ProgressCatalogUnavailable
+from taiko_bot.regional_progress import progress_scope, ProgressCatalogUnavailable, ProgressQueries
 from types import SimpleNamespace
 
 import pytest
@@ -21,7 +21,8 @@ def test_progress_runs_blocking_stages_off_loop_and_never_sends_after_revocation
         from taiko_bot import public_data
         monkeypatch.setattr(public_data, "ensure_asset_resource_available", lambda *a, **kw:(True, ""))
     catalog_path = tmp_path / "song_data.json"
-    catalog_path.write_text("[]")
+    catalog_path.write_text('[{"id":1,"song_name":"Synthetic"}]')
+    catalog_path.with_name("song_data_raw.json").write_text('[{"id":1,"shelf_status":0,"level_4":6}]')
     async def scenario():
         main = get_ident()
         threads, delivered, replies = [], [], []
@@ -41,6 +42,7 @@ def test_progress_runs_blocking_stages_off_loop_and_never_sends_after_revocation
                     raise TinfoDenied()
         provider = Provider()
         def execute(*a):
+            assert ProgressQueries(lambda: catalog_path).state().charts == {(1, 4)}
             threads.append(get_ident())
             time.sleep(.03)
             state["allowed"] = not revoked
@@ -91,6 +93,14 @@ def test_progress_runs_blocking_stages_off_loop_and_never_sends_after_revocation
             await renders.shutdown()
         assert not inputs._active and not renders._active
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("merged,reason", [("[]", "曲库为空"), ('[{"id":1}]', "song_data_raw")])
+def test_progress_rejects_incomplete_catalog_before_rendering(tmp_path, merged, reason):
+    path = tmp_path / "song_data.json"
+    path.write_text(merged)
+    with pytest.raises(ProgressCatalogUnavailable, match=reason), progress_scope(path, "wahlap"):
+        pytest.fail("Cannot render progress without a valid regional catalog")
 
 
 def test_real_native_provider_owns_connections_and_leases_inside_input_worker(tmp_path):
