@@ -105,3 +105,20 @@ python -m pytest -q -rs --tb=short tests/offline/test_version_summary.py::test_u
 ```
 
 三组分别通过 34、21、1 项，无跳过。第一组提示可选的字符串相似度扩展未安装，使用既有 Python 实现。
+
+## 最终代码的共用调用链
+
+在 `626f476` 上按各目录自身的保护分别运行。表中子测试是同项内的不同输入，不计入用例合计。
+
+| 入口 | 通过 | 说明 |
+|---|---:|---|
+| `tests/offline/test_{catalog_identity,regional_progress}.py` | 31 | 曲目别名、国服和海外谱面可用性 |
+| `tests/server/test_native_binding_metadata.py` | 21 | 绑定信息作用域、实际命令与冻结数据对象对照 |
+| `tests/legacy_host/test_taikorec_hints.py` | 3 | 推荐前置提示，未接触真实数据 |
+| `tests/performance/test_{progress_scheduling,qq_delivery_probe,render_executor}.py` | 51，子测试 6 | 进度调度、已安装 QQ 适配器的模拟响应和绘图执行器 |
+| `tests/da2/test_{maintenance,maintenance_edge,local_recovery}.py` | 17，子测试 67 | 维护、私有 Unix 套接字上的临时 Nginx、本机读取与恢复 |
+| `tests/performance/test_bxx_summary.py` | 20 | 旧指标及合并成绩读取、历史不可用、同日复测、实际绘图、读取端和独立写入端 |
+
+第一次只把候选源码加入模块路径，QQ 的 `test_inventory_uses_installed_api_signatures` 拿不到 `taiko-bot` 的安装版本，50 项通过、1 项失败。按[制品复核](r2-round3-packaging.md)把安装包的 `bot` 目录和原有依赖一起放进模块路径，读取真实实验版本 `99.0.2` 后重跑本组全部 51 项通过。未模拟包版本。旧提示有一次可选相似度加速告警，适配器有 8 次 Pydantic `dict` 弃用告警。
+
+Bxx 使用[原生成器](../../scripts/performance/fixtures.py)在临时目录生成 14 个合成账号。仅选用公开曲库字段与绘制需要的七类静态素材，通过私有挂载只读复用素材，屏蔽生产根目录并禁用外网。`prepare`、`finalize` 后 `verify` 核对 14 个账号与 6,976 个资源文件，工作目录及 `TAIKO_{RUNTIME,BOT,CENTER,OFFLINE}_ROOT` 均指向该临时目录。上述六组最终均无失败或跳过，不把不同批次重跑的相同检查相加。
