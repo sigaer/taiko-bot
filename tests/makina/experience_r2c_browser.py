@@ -1,0 +1,143 @@
+"""Exercise the exported file in an offline Chromium context. Requires Playwright, outside the bot environment."""
+import argparse
+from pathlib import Path
+import shutil
+
+from playwright.sync_api import sync_playwright
+
+
+# The test invokes the rendered controls, not an alternate implementation of the navigation.
+WALK = r"""
+async id => {
+    const $ = selector => document.querySelector(selector);
+    const scene = JSON.parse($('#data').textContent).find(s => s.id === id);
+    let replies = 0, clicks = 0, images = 0, online = 0;
+    function require(value, message) {
+        if (!value) throw new Error(document.body.dataset.page + ': ' + message);
+    }
+    async function move(key, node) {
+        const target = id + '/' + key;
+        if (document.body.dataset.page === target && !node) return;
+        await new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('Navigation stalled: ' + target)), 3500);
+            window.addEventListener('hashchange', () => {
+                clearTimeout(timeout);
+                resolve();
+            }, {once:true});
+            if (node) node.click();
+            else location.hash = '#' + target;
+        });
+        require(document.body.dataset.page === target, 'Unexpected destination ' + target);
+    }
+    for (const [key, data] of Object.entries(scene.pages)) {
+        await move(key);
+        replies++;
+        require($('#command').textContent === data.command, 'Mismatched command');
+        require($('#transcript').textContent === data.text, 'Mismatched fallback');
+        if (data.image) {
+            await $('#image').decode();
+            require($('#image').naturalWidth === data.width && $('#image').naturalHeight === data.height, 'Image size');
+            images++;
+        } else require(!$('#transcript').hidden, 'Text reply hidden');
+        require(document.documentElement.scrollWidth <= innerWidth, 'Horizontal overflow');
+        require(!document.querySelector('a[disabled], button[disabled], #external a, #external button'), 'Dead control');
+        for (const link of document.querySelectorAll('a[href]')) {
+            const [other, step] = link.hash.slice(1).split('/');
+            require(link.hash && link.hash !== '#' + id + '/' + key, 'No destination');
+            require(other !== id || Object.hasOwn(scene.pages, step), 'Broken link');
+        }
+        require(document.querySelectorAll('#buttons a').length === data.buttons.length, 'Missing action');
+        online += data.external.length;
+        for (const [i, button] of data.buttons.entries()) {
+            const link = document.querySelectorAll('#buttons a')[i];
+            require(link.textContent === button.label && link.title === button.command, 'Action label');
+            require(link.getBoundingClientRect().height >= 40, 'Action too small');
+            await move(button.to, link);
+            require($('#command').textContent === button.command, 'Command was not executed');
+            clicks++;
+            await move(key);
+        }
+    }
+    return {replies, clicks, images, online};
+}
+"""
+
+
+def _gestures(page, actors, width):
+    first, last = actors[0], actors[-1]
+    page.goto(page.url.split('#')[0] + '#' + first + '/1')
+    page.wait_for_function('id => document.body.dataset.page === id', arg=first + '/1')
+    page.locator('#text').click()
+    assert page.locator('#transcript').is_visible()
+    page.locator('#text').click()
+    assert page.locator('#image').is_visible()
+    page.locator('#zoom-in').click()
+    assert page.locator('#viewer').is_visible()
+    if page.locator('#native-size').is_visible():
+        page.locator('#native-size').click()
+        assert page.locator('#full').evaluate("image => image.clientWidth === image.naturalWidth")
+    page.keyboard.press('Escape')
+    page.locator('#next').click()
+    page.wait_for_function('id => document.body.dataset.page === id', arg=first + '/2')
+    page.locator('#previous').click()
+    page.wait_for_function('id => document.body.dataset.page === id', arg=first + '/1')
+    page.locator('#choose-step').click()
+    page.locator('#steps a').first.click()
+    page.wait_for_function('id => document.body.dataset.page === id', arg=first + '/2')
+    if width <= 900:
+        if len(actors) > 1:
+            page.locator('#mobile-actors').select_option(last)
+    else:
+        page.locator(f'#actors a[href="#{last}/1"]').click()
+    if len(actors) > 1:
+        page.wait_for_function('id => document.body.dataset.page === id', arg=last + '/1')
+
+
+def check(browser, url, width, height):
+    failures = []
+
+    def open_page():
+        page = browser.new_page(offline=True, viewport=dict(width=width, height=height),
+                                reduced_motion='reduce', has_touch=width <= 690)
+        page.set_default_timeout(8000)
+        page.on('pageerror', lambda error: failures.append(str(error)))
+        page.on('request', lambda req: failures.append(req.url[:60]) if not req.url.startswith(('file:', 'data:')) else None)
+        page.goto(url)
+        return page
+
+    page = open_page()
+    actors = page.evaluate("JSON.parse(document.getElementById('data').textContent).map(s => s.id)")
+    _gestures(page, actors, width)
+    page.close()
+    totals = dict(replies=0, clicks=0, images=0, online=0)
+    for actor in actors:
+        page = open_page()  # bound decoded image and navigation history to one scenario at a time
+        result = page.evaluate(WALK, actor)
+        page.close()
+        for key, count in result.items():
+            totals[key] += count
+    if failures:
+        raise AssertionError(failures)
+    print(f'{width}×{height}', totals, 'browser errors and external requests: 0', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('index', type=Path)
+    parser.add_argument('--width', type=int, choices=(320, 390, 1280), help='only this viewport')
+    args = parser.parse_args()
+    url = args.index.resolve(strict=True).as_uri()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, executable_path=shutil.which('chromium'),
+                                    args=['--disable-background-networking'])
+        try:
+            print('Chromium', browser.version, flush=True)
+            for width, height in ((1280, 900), (390, 844), (320, 640)):
+                if not args.width or args.width == width:
+                    check(browser, url, width, height)
+        finally:
+            browser.close()
+
+
+if __name__ == '__main__':
+    main()

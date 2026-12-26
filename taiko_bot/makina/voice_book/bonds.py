@@ -92,8 +92,8 @@ LINES = (
         'dated': '这一页写着{when}，《{title}》。',
     }, 'memory', 'title', 'when'),
     *lines('recall', {
-        'lately': '{recent}刚敲过《{title}》，还热着呢。',
-        'fresh_page': '{recent}的《{title}》，这一页墨还没干。',
+        'lately': '{recent}敲过《{title}》。还想听这首吗？',
+        'fresh_page': '翻开练习册就看到了。《{title}》，{recent}练过的。',
     }, 'memory', 'title', 'recent'),
     *staged('recall', {
         3: {'quiz': '搭档，考考你，这一页是哪首歌？答案就在旁边。'},

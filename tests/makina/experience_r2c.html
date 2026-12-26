@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file: data:; base-uri 'none'; form-action 'none'">
+  <title>练习回放 · MY MAKINA</title>
+  <style>/*css*/</style>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="right" viewBox="0 0 24 24"><path d="M4 12H20 M14 6L20 12L14 18"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="M20 12H4 M10 6L4 12L10 18"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M9 5H21M9 12H21M9 19H21M3 5H4M3 12H4M3 19H4"/></symbol>
+    <symbol id="zoom" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M8 10H12M10 8V12M15 15L21 21"/></symbol>
+  </svg>
+  <header>
+    <div class="top">
+      <svg class="drum" viewBox="0 0 66 51" aria-hidden="true">
+        <g transform="rotate(-15 30 27)" fill="white" stroke="currentColor" stroke-width="2.5">
+          <path d="M5 21V33A21 12 0 0 0 47 33V21" fill="var(--beat)"/>
+          <path d="M13 30L13 42M39 30V42M26 33V45M7 32L45 32" stroke-width="2"/>
+          <ellipse cx="26" cy="21" rx="21" ry="12"/>
+          <ellipse cx="26" cy="21" rx="15" ry="7" stroke-dasharray="1 4" stroke-linecap="round"/>
+        </g>
+        <g stroke="currentColor" stroke-linecap="round" stroke-width="4">
+          <path d="M27 16L47 3M40 21L60 14"/>
+        </g>
+      </svg>
+      <div class="brand"><strong>MY MAKINA</strong><span>练习回放</span></div>
+      <p class="offline">离线体验 · 合成账号 · 确认分享不会发出消息</p>
+      <label class="switch">切换账号<select id="mobile-actors" aria-label="切换合成账号"></select></label>
+    </div>
+  </header>
+  <main>
+    <nav class="cast" aria-labelledby="cast-label">
+      <h2 id="cast-label">选择合成账号</h2>
+      <div id="actors"></div>
+      <p>每次切换都从该账号的第一步开始。</p>
+    </nav>
+    <article id="stage">
+      <div class="meta">
+        <code id="command"></code>
+        <div id="switcher" aria-label="查看回复">
+          <button type="button" id="text">看文字</button>
+          <button type="button" id="zoom-in"><svg class="icon"><use href="#zoom"/></svg>放大</button>
+        </div>
+      </div>
+      <div id="reply">
+        <button type="button" id="expand" aria-label="放大查看回复图片">
+          <img id="image" alt="">
+        </button>
+        <p id="caption" hidden></p>
+        <p id="transcript" hidden></p>
+      </div>
+    </article>
+    <aside id="context">
+      <div id="identity">
+        <span id="role"></span>
+        <time id="date"></time>
+      </div>
+      <h1 id="headline" aria-live="polite"></h1>
+      <p id="note"></p>
+      <div class="timeline">
+        <button id="choose-step" type="button" aria-label="查看全部步骤">
+          <svg class="icon"><use href="#menu"/></svg><span id="step"></span>
+        </button>
+        <div id="beats" aria-hidden="true"></div>
+      </div>
+      <p id="simulation" hidden></p>
+      <div id="navigation">
+        <a id="previous"><svg class="icon"><use href="#left"/></svg><span>上一步</span></a>
+        <a id="next"><span></span><svg class="icon"><use href="#right"/></svg></a>
+      </div>
+    </aside>
+    <section id="player">
+      <div id="totals"></div>
+      <div id="actions">
+        <h2 id="commands-title">回复中的按钮</h2>
+        <div id="buttons"></div>
+        <p id="edge"></p>
+        <ul id="external"></ul>
+      </div>
+    </section>
+  </main>
+  <footer>MY MAKINA R2 · 全部成绩与账号均为合成数据。离线回放不会修改实际档案或发送消息。</footer>
+  <dialog id="directory" aria-labelledby="dir-title">
+    <div class="bar">
+      <h2 id="dir-title"></h2>
+      <button type="button" aria-label="关闭目录" autofocus><svg class="icon"><use href="#close"/></svg></button>
+    </div>
+    <nav id="steps" aria-labelledby="dir-title"></nav>
+  </dialog>
+  <dialog id="viewer" aria-label="放大查看回复图片">
+    <div class="bar">
+      <button type="button" id="native-size">按原尺寸查看</button>
+      <button type="button" aria-label="关闭大图" autofocus><svg class="icon"><use href="#close"/></svg></button>
+    </div>
+    <div id="scroll"><img id="full" alt=""></div>
+  </dialog>
+  <noscript>请在启用 JavaScript 的浏览器里打开本地文件，所有内容都能离线查看。</noscript>
+  <script type="application/json" id="data"><!--REPLIES--></script>
+  <script>/*js*/</script>
+</body>
+</html>

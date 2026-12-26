@@ -146,7 +146,7 @@ LINES = (
         'in_tune': '头一回敲就有金雅以上。你和这张谱挺合拍。',
         'chin': '第一次练这张就有金雅以上。我记下了！',
     }, 'debut'),
-    *staged('debut', {4: {'overheard': '头一回就到金雅以上。我挑歌的眼光可比不上你了。'}}, 'debut'),
+    *staged('debut', {4: {'overheard': '头一回就到金雅以上。搭档，这一页开得漂亮。'}}, 'debut'),
 
     *lines('gold', {
         'bright': '金合格！我在这项目标边上添了一颗星。',

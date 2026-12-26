@@ -234,7 +234,8 @@ def memories(c, screen):
         parts.card(c, mark, top, y, left=left)
         nodes.append(top + 47)
         y += 20
-    c.rect(rail - 2, nodes[0], 4, nodes[-1] - nodes[0], RULE, 2)
+    if len(nodes) > 1:  # A single memory needs a dot only. A zero-height connector is invalid in Pillow.
+        c.rect(rail - 2, nodes[0], 4, nodes[-1] - nodes[0], RULE, 2)
     for center in nodes:
         c.circle(rail, center, 12, TEAL, GROUND, 3)
     return parts.footer(c, y - 20, copy.MEMORIES_HINT)

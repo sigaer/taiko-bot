@@ -7,10 +7,10 @@ LINES = (
         'short_read': '上周的信写好了，不长，一首歌的工夫就能读完。',
     }, length=60),
     *lines('week_letter_open', {
-        'drawer': '打开上周的抽屉，里面有 {charts} 张谱。',
-        'best_first': '上周有 {charts} 张谱面留下了记录。先从最想讲的那件说起。',
-        'on_desk': '这封信里，我想先说说练过的 {charts} 张谱。',
-        'in_order': '展信好。上周的 {charts} 张谱，我按顺序读了一遍。',
+        'drawer': '把上周练过的歌放在一起看，你会先想起哪首？',
+        'best_first': '上周有几张谱都值得一提。先说我最想讲的那件。',
+        'on_desk': '我把曲名排了一排。有一首让我多看了两眼。',
+        'in_order': '展信好。上周的成绩，我按顺序读了一遍。',
     }, 'charts', length=60),
     *lines('week_letter_open', {
         'one_is_enough': '练习记在同一张谱上。一张也够写封信。',
@@ -27,8 +27,8 @@ LINES = (
         'one_row_title': '上周最想念给你听的一行，是《{title}》。',
         'keep_one': '如果上周只能留一首歌，我会留《{title}》。',
     }, 'title', length=60),
-    *lines('week_letter_open', {'heavy': '这一页有 {golds} 枚金合格，我把它们写进信里了。'}, 'golds', length=60),
-    *lines('week_letter_open', {'proud': '有 {goals} 项推荐目标打上了勾。先说说它们吧。'}, 'goals', length=60),
+    *lines('week_letter_open', {'heavy': '金合格！这几个字放在开头，正合适。'}, 'golds', length=60),
+    *lines('week_letter_open', {'proud': '这回有推荐目标可以打上勾了。先告诉你这个好消息。'}, 'goals', length=60),
     *lines('week_letter_open', {'combo': '翻这页时看到了全连。写信时我特意留意了它。'}, 'combo', length=60),
     *lines('week_letter_open', {'late': '有记录晚些才到，我把信又理了一遍。'}, 'revised', length=60),
     *staged('week_letter_open', {
