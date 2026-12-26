@@ -10,10 +10,10 @@ import json
 
 from taiko_bot import goal_levels
 from taiko_bot.portfolio.outcomes import source_interval_delta
-from . import evidence, goal_rewards, practice_progress, practice_revision
+from . import evidence, goal_rewards, practice_progress
 from .ledger import encode
 from .shared_experience_evidence import verify
-from .shared_experience_query import _PERSONAL, _ids
+from .shared_experience_query import _PERSONAL, _history, _ids
 
 PER_LEVEL = 8
 NEAR = 5_000
@@ -42,27 +42,32 @@ def gained(before, after):
 
 
 def recent_stalls(conn, grant, now, observed, charts):
-    """Five recent play edges can prove a pause even after an early PB."""
+    """Require a verified breakthrough within the last five attempts.
+
+    The caller already proved five attempts against the signed baseline.
+    A later metadata edit may change the totals but cannot prove a gain.
+    Use indexed, grouped seeks for the three actual types of improvement;
+    no need to read the intervening unchanged plays. Older evidence
+    restored out of order keeps its original stage and counter epoch.
+    """
+    stalled = set(charts)
     if not charts:
-        return set()
-    probe = ('SELECT id FROM (SELECT id FROM practice_event p '
-             "WHERE player=? AND chart=? AND kind='play' AND " + practice_revision.current('p') +
-             " ORDER BY id DESC LIMIT ?) recent")
-    args = [arg for chart in charts for arg in (grant.player_id, chart, REST_TRIES)]
-    query = _PERSONAL + _ids(conn, ' UNION ALL '.join(probe for _ in charts))
-    stalled = set()
-    for row in conn.execute(query, (grant.player_id, *args)):
-        chart = row['chart']
-        if chart in stalled:
-            continue
-        fact = verify(row, conn=conn, grant=grant, now=now)
-        if not fact or not evidence._complete_counters(fact.previous):
-            continue
-        before, current = fact.previous, observed[chart]
-        if (evidence._same_player(before, current)
-                and (source_interval_delta(before, current, grant.player_id) or 0) >= REST_TRIES
-                and not gained(before['record'], current['record'])):
-            stalled.add(chart)
+        return stalled
+    player = grant.player_id
+    probes = tuple((kind, 'DESC', REST_TRIES) for kind in ('growth-pb', 'growth-flag', 'growth-crown'))
+    cursors = dict.fromkeys(charts, 2**63 - 1)
+    for selection, args in _history(conn, player, cursors, probes, 'id'):
+        query = _PERSONAL + _ids(conn, selection) + ' ORDER BY e.id DESC'
+        for row in conn.execute(query, (player, *args)):
+            chart = row['chart']
+            if chart not in stalled:
+                continue
+            fact = verify(row, conn=conn, grant=grant, now=now)
+            current = observed[chart]
+            if (fact and evidence._same_player(fact.current, current)
+                    and current.get('counterResetSequence', 0) < fact.current['sequence'] <= current['sequence']
+                    and 0 <= current['record']['stage_cnt'] - fact.current['record']['stage_cnt'] < REST_TRIES):
+                stalled.remove(chart)
     return stalled
 
 
@@ -185,7 +190,7 @@ def _entries(target, item, *, fresh, grant, now):
         before, after = baseline['record'], item['record']
         tries = after['stage_cnt'] - before['stage_cnt']
         paused = tries >= REST_TRIES and not gained(before, after)
-        check_recent = tries > REST_TRIES and not paused
+        check_recent = tries >= REST_TRIES and not paused
     points = spec['action']['module'] in ('pb', 'flag') and spec['category'] != 'discovery'
     # Close gold and a close ordinary pass are different questions, so both keep their own queue.
     for name, gold in ((lane(spec, item), passed), *([('gold', True)] if points else ())):

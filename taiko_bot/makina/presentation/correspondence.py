@@ -327,8 +327,9 @@ _GONE = {'shelf': '这首歌目前不能选，可以移出后换一首', 'goal':
 def _feedback(row):
     outcome, gap = row['outcome'], row['gap']
     left = f'，离{gap[0]}还差 {gap[1]:,} 分' if gap else ''
-    before, after = row['scores'] or (None, None)
-    better = f'最佳多了 {after - before:,} 分' if before and after and after > before else ''
+    gain = row.get('gain')
+    prefix = '最佳至少多了' if row.get('limited') else '最佳多了'
+    better = f'{prefix} {gain:,} 分' if gain else ''
     if outcome == 'gold':
         return '拿到金合格' + (f'，{better}' if better else ''), 'done'
     if outcome == 'reached':
@@ -341,16 +342,15 @@ def _feedback(row):
     if outcome == 'unsure':
         return '有新成绩，说不准是加入前还是加入后打的', 'open'
     if outcome:
-        text = better or (f'记下了成绩 {after:,} 分' if after and not before else
-                          f'有新的游玩记录，最佳还是 {after:,} 分' if after else '有新的游玩记录')
+        same = row.get('unchanged')
+        text = better or (f'有新的游玩记录，最佳还是 {same:,} 分' if same and same == row['best'] else '有新的游玩记录')
         return text + left, 'done' if outcome == 'done' else 'new'
     return '加入清单后还没有新成绩', 'open'
 
 
 def _goal(row):
     from ..display_projection import _goal as goal_text
-    before, after = row.get('scores') or (None, None)
-    said = bool(row['outcome'] and after and not (before and after > before))  # the feedback already names this score
+    said = row['outcome'] in ('done', 'played') and row.get('unchanged') == row['best']
     best = f"当前最佳 {row['best']:,} 分" if row['best'] and not said else ''
     if not row['spec']:
         return ' · '.join(filter(None, ('自主练习' if row.get('play') else '自由练习', best)))
@@ -418,6 +418,10 @@ def project_list(data, catalog):
     own = (SELF,) if data.get('now', 0) >= ANCHOR else ()
     for row in rows:
         feedback, tone = _feedback(row)
+        if row['gone']:
+            title = '原推荐目标' if row['target'] else '自选曲目'
+            items.append(ItemDisplay(str(row['number']), '暂不可用', title, '', feedback, tone))
+            continue
         role = '长期挑战' if row.get('distant') else ROLES[row['role']]
         items.append(ItemDisplay(str(row['number']), role, _line(row['chart'], catalog), _goal(row), feedback, tone))
     message = _message(data['outcome'], len(rows))
@@ -448,8 +452,9 @@ def project_list(data, catalog):
     held = {row['role'] for row, item in zip(rows, items) if item.tone in ('open', 'new')}
     if len(rows) < 8:
         links += [add for add, role in zip(adds, ROLES) if role not in held]
-    if len(items) > 1:
-        links.append((f'先练编号 {items[-1].number}', f'makina 清单上移 {items[-1].number}'))
+    movable = next((item for item in reversed(items[1:]) if item.tone in ('open', 'new')), None)
+    if movable:
+        links.append((f'先练编号 {movable.number}', f'makina 清单上移 {movable.number}'))
     links += [('查看练习进度', 'makina 结算'), ('清空清单', 'makina 清空清单'), SELF if own else RECOMMEND, collection.HOME]
     help_lines = ('从上往下练就好，编号只用来移出或提前，不会变。', '「makina 移出清单 编号」拿掉一首',
                   '「makina 清单上移 编号」放到最前面', '练完更新成绩，再打开清单看结果。')

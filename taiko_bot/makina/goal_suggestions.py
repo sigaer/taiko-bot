@@ -14,7 +14,7 @@ session(conn, grant, now, bonus, *, catalog=None, exclude=()) -> Session(warmup,
 
 select(warmup=True) is the warm-up of that same session, so the chat, the list and the letter agree.
 
-Both probe only the shortlist, and at most five recent play edges per chart for a possible pause.
+Both check the shortlist and at most five recent receipts per type of improvement for a possible pause.
 """
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -170,12 +170,12 @@ def _suggest(row, grant, now, facts, bonus, observed):
 
 
 def _pause_after_progress(conn, grant, now, choices, observed):
-    """One early PB need not pin a goal on the front forever. Probe at most five recent play edges."""
-    charts = {item.chart for item in choices if item.gained and item.tries > REST_TRIES}
+    """A raw score difference needs a recent, verified milestone to lift the pause."""
+    charts = {item.chart for item in choices if item.gained and item.tries >= REST_TRIES}
     if not charts:
         return choices
     stalled = goal_shortlist.recent_stalls(conn, grant, now, observed, charts)
-    return [replace(item, stalled=True) if item.chart in stalled and item.tries > REST_TRIES else item
+    return [replace(item, stalled=True) if item.chart in stalled and item.tries >= REST_TRIES else item
             for item in choices]
 
 
