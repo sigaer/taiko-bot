@@ -90,3 +90,18 @@ python -m pytest -q -rs --tb=short --show-capture=no \
 ```
 
 本组 47 项和 20 个子测试通过，零失败、零跳过。调整检查点后重新跑上面的 187 项和 2,592 个子测试，全部通过。
+
+## 绑定教程、账号与上游来源
+
+追加检查 QQ 绑定教程及 Hiroba 登录和同步入口。与年度统计的离线测试分三个进程运行，各自保留原来的访问保护。混在同一个 pytest 进程时，离线套件的全局保护会阻止服务端导入时调用 `ldconfig -p` 寻找本机 zstd。分开后所有进程都在无网络命名空间内运行，仍禁止外部访问。
+
+主线 `7aa8c76` 的 [test_bind_input_rules](../../tests/lifecycle/test_bind_input_rules.py) 与本轮补查前相同。没有挂载教程图时，预填 ID 的空输入测试报找不到文件。用临时生成的 16×8 PNG 放进导出的主线目录，还是同组 33 过 1 败。主线从 `7d52d49` 起会读取文件并向发送器传递字节，旧夹具比较的是文件路径。现在先校验相对路径与正式挂载位置完全一致，再用临时 PNG 核对发送字节、原始事件、命令入口、提示语及全部键盘参数。未改绑定处理、发送代码和实际图片。
+
+```bash
+export PYTHONPATH="$PWD:$PWD/tests/lifecycle:$PWD/tests/server:$PWD/packages/taiko-application/src:$PWD/packages/python-memory-runtime"
+python -m pytest -q -rs --tb=short tests/lifecycle/test_{bind_input_rules,hiroba_update_mode,binding_guard_deadline,native_hiroba_binding}.py
+python -m pytest -q -rs --tb=short tests/server/test_{account_service,hiroba_parser_crowns,hiroba_source,hiroba_service_sync}.py
+python -m pytest -q -rs --tb=short tests/offline/test_version_summary.py::test_userdata_storage_writes_source_and_content_metadata
+```
+
+三组分别通过 34、21、1 项，无跳过。第一组提示可选的字符串相似度扩展未安装，使用既有 Python 实现。

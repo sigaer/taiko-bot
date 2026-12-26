@@ -4,6 +4,7 @@ import asyncio
 import importlib
 
 import nonebot
+from PIL import Image
 
 
 class _FakeQQOfficialEvent:
@@ -63,8 +64,20 @@ def test_detect_prefilled_bind_tutorial_request_only_without_id():
     assert taiko._is_wahlap_bind_tutorial_request("绑定 你的鼓众广场id 123456") is False
 
 
-def test_prefilled_bind_tutorial_keeps_markdown_keyboard(monkeypatch):
+def test_prefilled_bind_tutorial_keeps_markdown_keyboard(monkeypatch, tmp_path):
+    from taiko_bot.runtime.paths import root
+
     taiko = _load_taiko_module()
+    # Production mounts the tutorial separately. Verify both its location and the
+    # exact bytes passed to the image sender without reading that mount in QA.
+    configured = taiko.WAHLAP_BIND_TUTORIAL_IMAGE_PATH
+    relative = configured.relative_to(root())
+    assert relative.parts == ("docs", "鼓众广场绑定教程.png")
+    tutorial = tmp_path / relative
+    tutorial.parent.mkdir()
+    Image.new("RGB", (16, 8), (34, 56, 78)).save(tutorial)
+    expected = tutorial.read_bytes()
+    monkeypatch.setattr(taiko, "WAHLAP_BIND_TUTORIAL_IMAGE_PATH", tutorial)
     calls = []
 
     async def fake_finish_image_reply(*args, **kwargs):
@@ -72,11 +85,16 @@ def test_prefilled_bind_tutorial_keeps_markdown_keyboard(monkeypatch):
 
     monkeypatch.setattr(taiko, "_finish_image_reply", fake_finish_image_reply)
 
-    asyncio.run(taiko.bind_handle(_FakeQQOfficialEvent(), _FakeMatch()))
+    event = _FakeQQOfficialEvent()
+    asyncio.run(taiko.bind_handle(event, _FakeMatch()))
 
     assert len(calls) == 1
     args, kwargs = calls[0]
-    assert args[2] == taiko.WAHLAP_BIND_TUTORIAL_IMAGE_PATH
+    assert args[0] is taiko.bind
+    assert args[1] is event
+    assert isinstance(args[2], bytes)
+    assert args[2] == expected
+    assert kwargs["prefix_text"] == "请按照下图教程查看并填写你的鼓众广场ID。"
     assert kwargs["quick_actions"] is True
     assert kwargs["prefer_markdown_image"] is True
     assert kwargs["markdown_image_name"] == "wahlap-bind-tutorial"
