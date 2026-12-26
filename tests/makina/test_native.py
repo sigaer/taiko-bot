@@ -55,6 +55,16 @@ def action(index):
                 evidence={"b4": None, "details": {"private": "owner-only"}})
 
 
+def overseas(levels, *, freshness='cache', status='available_candidate'):
+    return dict(source='https://taiko.wiki/api/song', snapshot_sha256='a' * 64, freshness=freshness,
+                status=status, levels=levels)
+
+
+def merged_song(row):
+    levels = {str(i): row[f'level_{i}'] for i in range(1, 6) if row.get(f'level_{i}')}
+    return dict(row, arcade_availability={'overseas': overseas(levels)})
+
+
 class NativeFixture:
     def __init__(self, root, player="10001", source="wahlap"):
         self.root, self.player, self.source = Path(root), player, source
@@ -65,7 +75,8 @@ class NativeFixture:
         self.songs.mkdir()
         catalog = [dict(id=i, song_name=f"合成曲 {i}", shelf_status=0, level_4=6) for i in range(1, 31)]
         for index, name in enumerate(PUBLIC_FILES):
-            (self.songs / name).write_text(json.dumps(catalog if index < 2 else {}), encoding="utf-8")
+            content = [merged_song(row) for row in catalog] if index == 0 else catalog if index == 1 else {}
+            (self.songs / name).write_text(json.dumps(content), encoding="utf-8")
         self.state = SimpleNamespace(virtual=False, records=[(1, self.actor, player, 1, 1, source, 0)])
         self.provider = SimpleNamespace(native_binding=lambda actor: native_binding(lambda: _Connection(self.state), actor))
         self.reader = NativeReader(self.provider, self.userdata, self.songs, self.batches, self.root / "makina")

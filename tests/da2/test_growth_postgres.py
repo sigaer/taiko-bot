@@ -55,11 +55,12 @@ def world(db, monkeypatch, tmp_path):
     import test_native
     from experience import World
 
-    def start(source='wahlap', *, catalog_size=30, self_selected=False):
+    def start(source='wahlap', *, catalog_size=30, self_selected=False, levels=None):
         conn, run = db
-        catalog = json.dumps([dict(id=i, song_name=f'合成曲 {i}', shelf_status=0, level_1=0, level_2=0, level_3=0, level_4=6, level_5=0)
-                              for i in range(1, catalog_size + 1)]).encode()
-        seed(conn, run, dict(zip(FILES, (catalog, catalog, b'{"songs":{},"const_table":{}}',
+        stars = {f'level_{i}': (levels or {4: 6}).get(i, 0) for i in range(1, 6)}
+        raw = [dict(id=i, song_name=f'合成曲 {i}', shelf_status=0, **stars) for i in range(1, catalog_size + 1)]
+        catalog = json.dumps([test_native.merged_song(row) for row in raw]).encode()
+        seed(conn, run, dict(zip(FILES, (catalog, json.dumps(raw).encode(), b'{"songs":{},"const_table":{}}',
                                          b'[]', b'id,title,level\n'), strict=True)))
         monkeypatch.setenv('TAIKO_DA2_RUN_ID', run)
         monkeypatch.setattr(sqlite3, 'connect', _reject_legacy)

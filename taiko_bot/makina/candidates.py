@@ -134,6 +134,8 @@ def list_candidates(grant, *, cards=None, observations=None, fact_version=None):
 
 def invalid_reason(candidate, grant, statuses=None):
     if candidate['chart'] not in grant.eligible:
+        if candidate['chart'] in getattr(grant, 'uncertain_charts', ()):
+            return '曲库可用性暂时无法确认'
         return '谱面已下架'
     raw_chart = grant.raw_chart_ids.get(candidate['chart'])
     if raw_chart and candidate.get('raw_chart') and raw_chart != candidate['raw_chart']:

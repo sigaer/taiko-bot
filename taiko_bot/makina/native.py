@@ -2,7 +2,6 @@
 from contextlib import contextmanager, ExitStack, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field
-from functools import lru_cache
 from hashlib import sha256
 import json
 import marshal
@@ -14,7 +13,7 @@ from taiko_bot.runtime.request_timing import count, measured, phase
 from taiko_bot.catalog_identity import canonical_song_id, load_identity_map, normalize_score_payload
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.portfolio.batch import BatchStore
-from taiko_bot.portfolio.inputs import catalog_reads, read, revision, shelf, stamp
+from taiko_bot.portfolio.inputs import catalog_reads, revision
 from taiko_store.publication import PublicationError, PublicationStore
 from .native_history import EvidenceSeries
 from .native_rows import ChartRows
@@ -34,11 +33,6 @@ class NativeReadError(Exception):
     def __init__(self, code):
         self.code = code
         super().__init__(code)
-
-
-@lru_cache(maxsize=2)
-def _titles(path, file_stamp):
-    return MappingProxyType({str(row["id"]): row.get("song_name") for row in read(path)})
 
 
 def _lineage(current, binding):
@@ -173,6 +167,7 @@ class NativeGrant:
     _batch: BatchStore | None = field(repr=False)
     _issuer: object = field(repr=False)
     _normalized: bool = field(default=False, repr=False)
+    uncertain_charts: frozenset = field(default=frozenset(), repr=False)
     _series: EvidenceSeries = field(default_factory=EvidenceSeries, init=False, repr=False)
     _score_rows: ChartRows | None = field(default=None, init=False, repr=False)
     _captured_actions: tuple | None = field(default=None, init=False, repr=False)
@@ -342,16 +337,11 @@ class NativeReader:
                 with phase("makina.catalog"), catalog_reads():
                     catalog_revision = revision(self.songs)
                     aliases = _decoder_aliases(self.userdata, self.songs)
-                    eligible = shelf(self.songs)
-                    if binding.source == 'hiroba':
-                        from .display_catalog import load_catalog
-                        eligible = frozenset(load_catalog(self.songs, catalog_revision, binding.source))
-                    catalog = self.songs / "song_data.json"
-                    names = _titles(catalog, stamp(catalog))
+                    from .display_catalog import snapshot
+                    catalog = snapshot(self.songs, catalog_revision, binding.source)
                 current, duplicates, raw_chart_ids, raw = _scores(view, aliases)
                 lineage = _lineage(current, binding)
                 proofs = _chart_proofs(self.makina_root, binding.player_id, lineage, view, current, raw_chart_ids)
-                titles = MappingProxyType({chart: names.get(chart.split(":")[1]) or chart for chart in eligible})
                 # SLIM builds its live projection with canonical_bytes, the
                 # exact JSON contract of digest(). current_raw already verified
                 # the bytes. A normalized projection or file has its own digest.
@@ -360,10 +350,10 @@ class NativeReader:
                 grant = NativeGrant(
                     binding.player_id, binding.source, binding.observation,
                     publication["commitId"], publication["sequence"], view.manifest.get("previousCommitId"),
-                    fingerprint, catalog_revision, lineage, eligible, titles, duplicates, raw_chart_ids, proofs,
+                    fingerprint, catalog_revision, lineage, catalog.eligible, catalog.titles, duplicates, raw_chart_ids, proofs,
                     current, view, object_signature, lambda: self.provider.native_binding(actor), self.songs, self.makina_root,
                     BatchStore(self.batches, binding.player_id, makina_root=self.makina_root) if self.batches else None, _ISSUER,
-                    _normalized=current is not raw,
+                    _normalized=current is not raw, uncertain_charts=catalog.uncertain,
                 )
                 view._makina_grant = grant
                 stack.callback(delattr, view, "_makina_grant")

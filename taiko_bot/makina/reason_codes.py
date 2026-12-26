@@ -45,6 +45,7 @@ REASONS = {
     '首次游玩时间无法单独核验': ReasonCode.SOURCE_INTERVAL_INVALID,
     '缺少连续的原生 Publication 历史，仅重新建立观察起点': ReasonCode.SOURCE_INTERVAL_INVALID,
     '谱面已下架': ReasonCode.CHART_UNAVAILABLE,
+    '曲库可用性暂时无法确认': ReasonCode.CHART_UNAVAILABLE,
     '曲目已下架': ReasonCode.CHART_UNAVAILABLE,
     '证据来源已变更': ReasonCode.ACCOUNT_CHANGED,
     '原推荐动作已撤销': ReasonCode.CHART_UNAVAILABLE,

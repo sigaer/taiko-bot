@@ -50,6 +50,37 @@ def publish(w, *ids, score=None, count=None):
     w.publish(w.now - 5)
 
 
+@pytest.mark.parametrize("source", ["wahlap", "hiroba"])
+def test_self_practice_all_five_courses_use_one_publication_and_five_slots(world, source):
+    from experience import iso
+    from taiko_bot.makina.release_calendar import ANCHOR
+    levels = {i: i * 2 for i in range(1, 6)}
+    w = world(source, self_selected=True, levels=levels)
+    w.now = ANCHOR + 1000
+    w.rows = [dict(song_no=1, level=level, stage_cnt=8, high_score=820000, best_score_rank=4,
+                   clear_cnt=1, full_combo_cnt=0, dondaful_combo_cnt=0, crown='silver',
+                   update_datetime=iso(w.now - 800)) for level in levels]
+    w.publish(w.now - 20)
+    assert settle(w)['settled'] == 0
+    for row in w.rows:
+        row.update(full_combo_cnt=1, best_score_rank=5, crown='gold')
+    publish(w, *levels, score=960000)
+    assert settle(w)['settled'] == 5
+    assert settle(w)['settled'] == 0
+    assert not sql(w, "SELECT id FROM practice_target")
+    assert not sql(w, "SELECT id FROM reward WHERE kind='GoalReward'")
+    assert sql(w, "SELECT COUNT(slot),SUM(growth) FROM weekly_reward_opportunity") == [(5, 41)]
+    for kind in ('play', 'growth-pb', 'growth-crown', 'growth-flag'):
+        assert sql(w, "SELECT chart,target_id,reward_week,occurred_at FROM practice_event "
+                      "WHERE kind=? ORDER BY chart", kind) == [
+            (f'song:1:course:{level}', None, ANCHOR, w.now - 12 if source == 'wahlap' else None)
+            for level in levels]
+    publish(w, *levels)
+    assert settle(w)['settled'] == 5
+    assert sql(w, "SELECT COUNT(slot),SUM(growth) FROM weekly_reward_opportunity") == [(5, 41)]
+    assert sql(w, "SELECT COUNT(*) FROM practice_event WHERE kind='play'") == [(10,)]
+
+
 @pytest.mark.parametrize("actor", [ONE, QQ])
 @pytest.mark.parametrize("observed,removed", [(True, True), (False, True), (True, False), (False, False)])
 def test_a_new_binding_must_not_reset_known_account_chart_floors(world, actor, observed, removed):
