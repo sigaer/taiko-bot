@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from experience_r2 import Room
+from experience_r2 import Room, iso
 from r2_performance import cost, fill_history
 from test_native import action
 from taiko_bot.makina import goal_shortlist, goal_suggestions
@@ -161,6 +161,10 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
             w.row(song)['high_score'] = value
         w.now += 60
         w.publish(w.now - 5)
+        # Production predictions carry a deadline. Old cards without one are covered by test_r2c_goals.
+        for card in cards:
+            if card['evidence'].get('b4'):
+                card['evidence']['details'].setdefault('b4ValidUntil', iso(w.now + WEEK))
         w.fx.offer(cards)
         w.deliver()
         return w

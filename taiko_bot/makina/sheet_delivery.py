@@ -15,8 +15,16 @@ def prepare(grant, batch, action_ids):
     if {c['actionId'] for c in cards} != ids:
         raise ValueError('推荐送达清单与当前授权不一致')
     observations = evidence.capture_many(grant, {c['chartId'] for c in cards})
-    fact_version = grant._batch.practice_fact_version(batch) if getattr(grant, '_batch', None) else None
+    predicted = [card['actionId'] for card in cards if card.get('readiness') in ('ready_now', 'reasonable_stretch')]
+    fact_version, deadlines = (grant._batch.practice_context(batch, predicted)
+                               if getattr(grant, '_batch', None) else (None, {}))
     pool = candidates.list_candidates(grant, cards=cards, observations=observations, fact_version=fact_version)
+    # Keep the immutable display card, original goal key and settlement predicate byte-for-byte compatible.
+    # A repeated delivery does not extend the validity of an earlier prediction.
+    for spec in pool:
+        action = spec['action']['actionId']
+        if action in deadlines:
+            spec['predictionUntil'] = deadlines[action]
     if hasattr(grant, 'retain_practice'):
         grant.retain_practice(observations)
     grant.verify()

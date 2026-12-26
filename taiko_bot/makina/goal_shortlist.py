@@ -14,8 +14,12 @@ from .ledger import encode
 
 PER_LEVEL = 8
 NEAR = 5_000
+MAX_STEP = 40_000  # Even on a low score, do not offer a jump larger than a typical gold step.
+FRESH = 30 * 86_400
+REST_TRIES = 5
 # LONG is backed by a prediction but a large step away. FAR is neither. SPENT has nothing left to earn.
 CLOSE, READY, STRETCH, OPEN, LONG, FAR, SPENT = range(7)
+VERDICTS = {'ready_now': READY, 'reasonable_stretch': STRETCH}
 CROWNS = ('clear', 'full_combo', 'dondaful_combo')
 CROWN_COUNTS = tuple(kind + '_cnt' for kind in CROWNS)
 
@@ -28,26 +32,40 @@ def lane(spec, item):
     return action['kind'] if action['module'] == 'crown' else 'score' if action['module'] in ('pb', 'flag') else 'specialist'
 
 
+def gained(before, after):
+    """Another clear is practice. Only the first crown of its kind marks a new milestone."""
+    return (any(after[key] > before[key] for key in ('high_score', 'best_score_rank'))
+            or any(after[key] and not before[key] for key in CROWN_COUNTS))
+
+
+def fresh_prediction(spec, started, now, catalog):
+    """An old goal remains available. A late delivery or re-exposure never renews its prediction."""
+    until = spec.get('predictionUntil')
+    return (type(until) is int and type(started) is int and type(now) is int
+            and started <= now <= min(until, started + FRESH)
+            and bool(catalog) and catalog == spec['action'].get('catalogRevision'))
+
+
 def _line(action, score, line, fresh):
     gap = line - score
     if gap <= 0:
         return SPENT
-    ready = action.get('readiness') if fresh else None
-    backed = (READY if ready == 'ready_now' else STRETCH) if ready and line <= action['target'] else (
-        STRETCH if ready and line <= (action.get('challenge') or 0) else None)
+    ready = VERDICTS.get(action.get('readiness')) if fresh else None
+    backed = ready if ready is not None and line <= action['target'] else (
+        STRETCH if ready is not None and line <= (action.get('challenge') or 0) else None)
     left = max(line, goal_levels.FULL_SCORE) - score
-    # Points get dearer near the ceiling: a short gap must also be a small part of what is left.
-    if gap <= NEAR and (backed is not None or 4 * gap <= left):
+    # A fresh prediction can support a small step up to half the remaining points.
+    # No verdict makes e.g. the last thousand to a million an effortless next song.
+    if gap <= NEAR and (2 if backed is not None else 4) * gap <= left:
         return CLOSE
-    # An ordinary pass leaves two fifths of the remaining points to gold (rounded up to
-    # a hundred). A longer step than that is not a next goal, only a distant one.
-    if 5 * gap > 2 * left + 500:
+    # Two fifths of the remaining points is the nominal size of a gold step.
+    # Use that as a hard ceiling, even if the actual gold line is rounded up.
+    if gap > MAX_STEP or 5 * gap > 2 * left:
         return FAR if backed is None else LONG
     return OPEN if backed is None else backed
 
 
-def reach(spec, item, *, gold, fresh=True):
-    """How realistic the ordinary pass, or gold, is from this verified observation."""
+def _reach(spec, item, gold, fresh):
     action, record = spec['action'], item['record']
     module, score = action['module'], record.get('high_score')
     if spec['category'] == 'discovery':
@@ -63,37 +81,64 @@ def reach(spec, item, *, gold, fresh=True):
         stage, wanted = evidence.crown_stage(item), CROWNS.index(action['kind']) + 1
         if stage is None:
             return SPENT
-        ready = {'ready_now': READY, 'reasonable_stretch': STRETCH}.get(action.get('readiness')) if fresh else None
-        result = ready if ready is not None else FAR if wanted - stage > 1 else OPEN
+        ready = VERDICTS.get(action.get('readiness')) if fresh else None
+        if wanted - stage > 1:
+            return LONG if ready is not None else FAR
+        result = ready if ready is not None else OPEN
         badge = goal_levels.CROWN_BADGES.get(action['kind'], 0)
         return max(result, OPEN) if gold and (record.get('best_score_rank') or 0) < badge else result
     # A specialist stage describes the load of the chart, not a predicted result.
     return FAR if gold and type(score) is int and score >= goal_levels.FULL_SCORE else OPEN
 
 
-def _entries(target, item):
+def reach(spec, item, *, gold, fresh=True):
+    """How realistic the ordinary pass, or gold, is from this verified observation."""
+    result = _reach(spec, item, gold, fresh)
+    record, action = item['record'], spec['action']
+    # Some sources count crowns independently. Even their sum is small here.
+    # Only hold back performance goals, never an invitation just to play a chart.
+    if (result < LONG and (gold or spec['category'] != 'discovery' and action['module'] != 'specialist')
+            and (action.get('stars') or 0) >= 9 and (record.get('stage_cnt') or 0) >= 12
+            and 5 * sum(record.get(field) or 0 for field in CROWN_COUNTS) < record['stage_cnt']):
+        return LONG if fresh and action.get('readiness') in VERDICTS else FAR
+    return result
+
+
+def _entries(target, item, *, fresh):
     spec, passed = target['spec'], target['status'] == 'completed'
     if not item or not evidence._complete_counters(item):
         return  # Nothing can be claimed about it, so it takes no seat.
     if passed and goal_rewards.standing(spec, item):
-        yield lane(spec, item), (SPENT, 0, -target['id'])
         return
+    paused = False
+    if target.get('baseline') and item['record']['stage_cnt'] >= REST_TRIES:
+        baseline = json.loads(target['baseline'])
+        if baseline and evidence._complete_counters(baseline):
+            before, after = baseline['record'], item['record']
+            paused = after['stage_cnt'] - before['stage_cnt'] >= REST_TRIES and not gained(before, after)
     points = spec['action']['module'] in ('pb', 'flag') and spec['category'] != 'discovery'
     # Close gold and a close ordinary pass are different questions, so both keep their own queue.
     for name, gold in ((lane(spec, item), passed), *([('gold', True)] if points else ())):
         line = goal_levels.gold_score(spec['action']) if gold else spec['action'].get('target')
         gap = max(0, line - item['record']['high_score']) if points and line else 0
-        yield name, (reach(spec, item, gold=gold), gap, -target['id'])
+        distance = reach(spec, item, gold=gold, fresh=fresh)
+        if distance != SPENT:
+            yield name, (paused or distance >= LONG, distance, gap, -target['id'])
 
 
-def refresh(conn, player, by_chart, latest):
+def refresh(conn, player, by_chart, latest, *, now=None, catalog=None):
     """Rank every open goal settlement just checked, including old ones after rotation.
 
     `latest` only holds charts settlement had to capture again. The stored observations
     cover all of them and were brought up to date a moment ago, so rank from those.
     """
-    latest = dict(latest, **{chart: json.loads(raw) for chart, raw in conn.execute(
-        'SELECT chart,observation FROM practice_observation WHERE player=?', (player,)) if chart in by_chart})
+    latest = dict(latest)
+    needed = [chart for chart in by_chart if chart not in latest]
+    for offset in range(0, len(needed), 256):
+        part = needed[offset:offset + 256]
+        rows = conn.execute('SELECT chart,observation FROM practice_observation WHERE player=? AND chart IN ('
+                            + ','.join('?' for _ in part) + ')', (player, *part))
+        latest.update((chart, json.loads(raw)) for chart, raw in rows)
     levels = {level: defaultdict(dict) for level in goal_levels.LEVELS}
     for chart, targets in by_chart.items():
         for target in targets:
@@ -101,15 +146,16 @@ def refresh(conn, player, by_chart, latest):
             if (target.get('gold') or not spec.get('action') or not goal_rewards.counts(spec)
                     or target.get('legacy_id') is not None):
                 continue
-            for name, rank in _entries(target, latest.get(chart)):
+            fresh = fresh_prediction(spec, target.get('started_at'), now, catalog)
+            for name, rank in _entries(target, latest.get(chart), fresh=fresh):
                 queue = levels[goal_rewards.level(spec)][name]
                 queue[chart] = min(rank, queue.get(chart, rank))
     ids = []
     for queues in levels.values():
         # Take the best of every kind before the second of any. Distant goals only fill what is left.
-        order = sorted((rank[0] >= FAR, turn, rank) for queue in queues.values()
+        order = sorted((rank[0], turn, rank) for queue in queues.values()
                        for turn, rank in enumerate(sorted(queue.values())))
-        ids.extend(tuple(dict.fromkeys(-rank[2] for _, _, rank in order))[:PER_LEVEL])
+        ids.extend(tuple(dict.fromkeys(-rank[-1] for _, _, rank in order))[:PER_LEVEL])
     conn.execute('INSERT INTO makina_goal_hint(player,choices) VALUES(?,?) ON CONFLICT(player) '
                  'DO UPDATE SET choices=excluded.choices', (player, encode(ids)))
 

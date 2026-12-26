@@ -34,6 +34,20 @@ def evidence_revision(material):
     return dict(format=1, catalogRevision=material['catalogRevision'], cohortRevision=material['cohortRevision'])
 
 
+def _prediction_expiry(candidate):
+    """Project only the existing owner's deadline. Missing or ambiguous evidence gives no boost."""
+    try:
+        details = candidate['evidence']['details']
+        ends = [datetime.fromisoformat(details['b4ValidUntil'])]
+        if details.get('evidenceValidUntil'):
+            ends.append(datetime.fromisoformat(details['evidenceValidUntil']))
+        if all(end.utcoffset() is not None for end in ends):
+            return int(min(ends).timestamp())
+    except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
+        pass
+    return None
+
+
 class BatchStore:
     def __init__(self, root, player_id, *, makina_root=_ENV_MAKINA):
         self.player_id = str(player_id)
@@ -419,14 +433,21 @@ class BatchStore:
         grant.verify(self.player_id)
         return actions
 
-    def practice_fact_version(self, batch_id):
+    def practice_context(self, batch_id, predicted):
         # Read only while preparing an acknowledged-growth context, after the
         # native grant has validated the exact batch and all its assignments.
         with self._transaction(read=True) as db:
             field = ("material #>> '{modelVersions,facts}'" if getattr(db, 'postgres', False)
                      else "json_extract(material,'$.modelVersions.facts')")
             row = db.execute(f"SELECT {field} FROM batches WHERE id=?", (batch_id,)).fetchone()
-        return row[0] if row else None
+            deadlines = {}
+            if predicted:
+                for value, in store_queries.choices(db, batch_id, predicted):
+                    candidate = json.loads(value)
+                    until = _prediction_expiry(candidate)
+                    if until is not None:
+                        deadlines[candidate['actionId']] = until
+        return (row[0] if row else None), deadlines
 
     def makina_action_status(self, grant, action):
         """Check original assignment even when the owner has since rotated or changed batches."""
