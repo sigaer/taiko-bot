@@ -11,7 +11,7 @@ import re
 from taiko_bot.portfolio.acceptance import digest
 from . import companion_projection, habits, voice
 from .continuous_history import news
-from .chapter_evidence import compare, first_sheet, month_of, summarize, unpack
+from .chapter_evidence import compare, first_sheet, in_period, month_of, summarize, unpack
 from .display_catalog import load_catalog
 from .display_projection import BADGES
 from .features import Hint
@@ -118,9 +118,9 @@ def _season(conn, grant, number, now):
 
 
 def _year(conn, grant, start, number, now):
-    facts = summarize(conn, grant, *year_bounds(start.at, number), now, moments=4, breakthroughs=3, gap_days=56)
-    return dict(v=1, **facts, sheet=first_sheet(conn, grant.player_id),
-                origin=dict(at=start.at, kind=start.kind, missing=start.missing))
+    facts = summarize(conn, grant, *year_bounds(start.at, number), now, moments=4, breakthroughs=3, gap_days=56,
+                      introduction=number == 1)
+    return dict(v=1, **facts, origin=dict(at=start.at, kind=start.kind, missing=start.missing))
 
 
 def _ended(start, now):
@@ -134,7 +134,15 @@ def _ended(start, now):
 def settle(conn, grant, now, state):
     player = grant.player_id
     start = origin(conn, player, now)
-    periods = list(_ended(start, now)) if start else []
+    if not start:
+        return
+    # Weekly rollover already settles chapters. An anniversary can arrive midweek even with the
+    # exact same Publication. Schedule it once on the existing cursor, preserving any earlier grace.
+    anniversary_at = year_bounds(start.at, years_since(start.at, now) + 1)[1]
+    if now < anniversary_at < week_start(now) + WEEK:
+        conn.execute('UPDATE practice_sync_cursor SET next_grace=? WHERE player=? '
+                     'AND (next_grace IS NULL OR next_grace>?)', (anniversary_at, player, anniversary_at))
+    periods = list(_ended(start, now))
     if not periods:
         return
     stored = {(row[0], row[1]) for row in conn.execute(
@@ -364,9 +372,9 @@ def _title(song):
     return f'《{song.name}》'
 
 
-def _keepsake(row, catalog, memories=()):
+def _keepsake(row, catalog, memories=(), *, period=None):
     item = unpack(row) if row else None
-    if item is None or item.chart not in catalog:
+    if item is None or item.chart not in catalog or (period and not in_period(item, *period)):
         return None
     shown = companion_projection._record(item, catalog)
     number = next((memories[key] for key in item.keys if key in memories), None)
@@ -375,10 +383,10 @@ def _keepsake(row, catalog, memories=()):
     return pages.Keepsake(shown.chart, shown.date, shown.result, shown.detail, labels, number)
 
 
-def _keepsakes(payload, catalog, memories):
+def _keepsakes(payload, catalog, memories, first, end):
     cards, said = [], set()
     for row in payload['moments']:
-        card = _keepsake(row, catalog, memories)
+        card = _keepsake(row, catalog, memories, period=(first, end))
         if card:
             # The same tag under every page of one letter reads like a stamp.
             cards.append(replace(card, labels='') if card.labels in said else card)
@@ -469,10 +477,17 @@ def _season_beats(payload, number, first, end, now, origin_at):
 
 def _year_beats(payload, first, end):
     known = dict(payload['months'])
+    if not known:
+        return ()
     low, high = month_of(first), month_of(end - 1)
-    return tuple(pages.Beat(f'{month % 12 + 1}月', _size(known[month], (6, 15)) if month in known else 0, False,
-                            f'{month % 12 + 1}月 {known[month]} 条' if month in known else '')
-                 for month in range(low, high + 1))
+    beats = []
+    for index in range(low, high + 1):
+        year, month = divmod(index, 12)
+        count = known.get(index, 0)
+        label = f'{month + 1}月'
+        text = f'{year}年{label} {count} 条' if count else ''
+        beats.append(pages.Beat(label, _size(count, (6, 15)) if count else 0, False, text, year))
+    return tuple(beats)
 
 
 def _revised(view):
@@ -507,7 +522,7 @@ def _project_season(view, catalog):
             return _unavailable(season_name(number), '这一章没有随笔', '有练习记录的一章收好以后，才会附上一篇。', (back, HOME))
         story = _essay(number)
         return pages.Essay(season_name(number), story.title, _period(first, end), story.paragraphs, (back, HOME))
-    moments = _keepsakes(payload, catalog, view['memories'])
+    moments = _keepsakes(payload, catalog, view['memories'], first, end)
     theme, reason = _theme(payload, catalog, running)
     shown_start = max(first, _midnight(_day(view['origin']))) if number in (0, view['first']) else first
     weeks, facts = len(payload['weeks']), []
@@ -581,7 +596,7 @@ def _project_year(view, catalog):
                                (('这一章', 'makina 季度'), COMPARE, ('共同经历', 'makina 共同经历'), HOME))
     payload, number = view['payload'], view['number']
     first, end = year_bounds(view['origin'], number)
-    moments = _keepsakes(payload, catalog, view['memories'])
+    moments = _keepsakes(payload, catalog, view['memories'], first, end)
     opening, body, weeks = [], [], len(payload['weeks'])
     if number == 1 or payload['origin']['missing']:
         opening.append(_origin_text(payload['origin']))
@@ -590,16 +605,16 @@ def _project_year(view, catalog):
     if not payload['records']:
         body.append('这一年没有找到练习记录，这封信就写得短一些。')
     elif payload['records'] <= 3:
-        body.append(f"这一年留下了 {payload['records']} 条练习记录，我把能看清的都附在信里了。")
+        body.append(f"这一年留下了 {payload['records']} 条练习记录。")
     else:
-        when = f'这一年有 {weeks} 周留下了练习记录，' if weeks else '这一年'
+        when = f'这一年有 {weeks} 周留下了练习记录，' if weeks else '这一年的练习记录'
         body.append(f"{when}一共 {payload['records']} 条，走过 {payload['charts']} 张谱面。")
+        undated = payload['records'] - sum(count for _, count in payload['months'])
+        if undated:
+            body.append(f'其中 {undated} 条记录还不能确定月份。')
         earliest = unpack(payload['first']) if payload['first'] else None
         if earliest and earliest.occurred_at and earliest.occurred_at - first > 60 * 86400:
             body.append(f'其中最早有日期的一条在 {_date(earliest.occurred_at)}，更前面的几页没有写下日期。')
-        if payload['goals']:
-            gold = f"，其中 {payload['golds']} 项拿到了金合格" if payload['golds'] else ''
-            body.append(f"我们一起选过的目标，有 {payload['goals']} 项达成{gold}。")
         if payload['crowns']:
             body.append(f'新添的皇冠有{_crown_text(payload)}。')
         favorite = payload['favorite']
@@ -607,9 +622,15 @@ def _project_year(view, catalog):
         if song and favorite['weeks'] > 1:
             body.append(f"{_title(song)}在 {favorite['weeks']} 周里都出现过，是这一年常练的谱面之一。")
     private = [_gap_text(payload['gap'])]
+    # A gold upgrade this year can belong to a target first reached last year.
+    progress = (f"达成推荐目标 {payload['goals']} 项" if payload['goals'] else '',
+                f"拿到金合格 {payload['golds']} 项" if payload['golds'] else '')
+    if any(progress):
+        body.append('，'.join(filter(None, progress)) + '。')
     sheet = payload.get('sheet')
-    if sheet and sheet['reached'] and number == 1:
-        body.append(f"第一份推荐里有 {sheet['goals']} 项目标，写信时已经达成 {sheet['reached']} 项。")
+    if (sheet and number == 1 and first <= sheet['at'] < end
+            and 0 < sheet['reached'] <= payload['goals']):
+        body.append(f"第一份推荐里有 {sheet['goals']} 项目标，这一年达成了其中 {sheet['reached']} 项。")
     controls = [('分享周年卡', 'makina 分享 周年')] if payload['records'] and number == view['years'] else []
     if number > 1:
         controls.append(('上一封', f'makina 周年 {number - 1}'))

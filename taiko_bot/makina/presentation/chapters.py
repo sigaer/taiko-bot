@@ -19,6 +19,7 @@ class Beat:
     size: int
     ahead: bool
     text: str
+    year: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,6 +290,7 @@ def _lane(c, x, y, width, beats, *, labels=False):
     middle = y + height / 2
     c.rect(x + 20, middle - 1, width - 40, 2, '#2F6A60')
     step = (width - 40) / len(beats)
+    years = {}
     for index, beat in enumerate(beats):
         cx = x + 20 + step * (index + .5)
         if beat.size:
@@ -301,6 +303,16 @@ def _lane(c, x, y, width, beats, *, labels=False):
             c.circle(cx, middle, 6, '#5D9488')
         if labels:
             c.text(cx, y + height + 8, beat.label.removesuffix('月'), 26, MUTED, anchor='m', line=36)
+            if beat.year:
+                years.setdefault(beat.year, []).append(cx)
+                if index and beats[index - 1].year != beat.year:
+                    c.rect(cx - step / 2 - 1, y + 12, 2, height - 24, '#5D9488')
+    if len(years) > 1:
+        for year, centers in years.items():
+            if any(beat.year == year and beat.size for beat in beats):
+                c.text((centers[0] + centers[-1]) / 2, y + height + 44, str(year), 26, TEAL, 'bold',
+                       anchor='m', line=36)
+        return y + height + 80
     return y + height + (44 if labels else 0)
 
 
@@ -568,7 +580,7 @@ def anniversary(c, screen):
         y = parts.header(c, d.title) + 28
         y = parts.bubble(c, y, d.text) + 32
         if d.first:
-            y = _moments(c, _section(c, y, '第一条有日期的练习'), (d.first,)) + 28
+            y = _moments(c, _section(c, y, '最早的练习记录'), (d.first,)) + 28
         return _write(c, MARGIN, y, d.note, 29, BODY, width=INNER) + MARGIN
     return _notice(c, d)
 

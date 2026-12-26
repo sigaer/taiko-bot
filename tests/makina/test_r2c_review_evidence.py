@@ -1,0 +1,158 @@
+"""Period boundaries with the actual publication, reward and correspondence paths."""
+import asyncio
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+import test_r2c_practice
+from experience_r2c_capture import Pictures
+from experience_r2c_world import DAY, Studio
+from taiko_bot.makina.release_calendar import ANCHOR, SEASON
+from taiko_bot.makina.reward_weeks import SHANGHAI
+
+
+def _stamp(iso):
+    return int(datetime.fromisoformat(iso).replace(tzinfo=SHANGHAI).timestamp())
+
+
+class Periods(unittest.TestCase):
+    def self_chosen(self, start=ANCHOR + 600):
+        probe = test_r2c_practice.Practice()
+        self.addCleanup(probe.doCleanups)
+        probe.setup_world(now=start)
+        probe.ask('makina')
+        return probe
+
+    def studio(self):
+        directory = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
+        self.addCleanup(directory.cleanup)
+        room = Studio(directory.name, '合成鼓手')
+        asyncio.run(room.say('makina'))
+        return room
+
+    def test_one_keepsake_for_three_confirmed_records_makes_no_claim_of_three_attachments(self):
+        probe = self.self_chosen()
+        for delay in (300, DAY, DAY):
+            probe.sync(1, seconds=delay)
+            probe.ask()
+        probe.w.now = ANCHOR + 365 * DAY
+        text = probe.ask('makina 周年')
+        self.assertIn('这一年留下了 3 条练习记录。', text)
+        self.assertNotIn('都附在信里', text)
+        self.assertEqual(text.count('自主练习'), 1)
+
+    def test_partial_months_at_each_end_have_distinct_years_in_the_picture_and_text(self):
+        room = self.studio()
+        for day in (0, 364):
+            if day:
+                room.day(day)
+            room.play((1, 2))
+            asyncio.run(room.say('makina 结算'))
+        room.day(365)
+        reply = asyncio.run(room.say('makina 周年'))
+        self.assertIn('2027年1月 2 条、2028年1月 2 条', reply.text)
+        beats = reply.screen.feature.beats
+        self.assertEqual(len(beats), 13)
+        self.assertEqual([(v.year, v.label) for v in beats if v.size], [(2027, '1月'), (2028, '1月')])
+        path = Path(os.environ['QA_EVIDENCE_DIR']) / 'r2c-year'
+        self.assertEqual(Pictures(path)(reply, 'same-month')['width'], 1040)
+
+    def test_first_sheet_is_one_delivery_even_at_the_same_second_and_stops_at_the_anniversary(self):
+        room = self.studio()
+        pool = room.pool
+        room.pool = lambda: pool()[:2]
+        room.sheet()
+        room.pool = lambda: pool()[2:]
+        room.publish(room.now - 5)
+        room.now -= 30  # Studio.sheet advances by 30 s before sending.
+        room.sheet()
+        with room.engine.ledger.snapshot() as conn:
+            self.assertEqual(tuple(conn.execute('SELECT COUNT(DISTINCT at),COUNT(DISTINCT delivery) '
+                                                'FROM practice_target_exposure').fetchone()), (1, 2))
+        self.assertIn('送达，2 项目标', asyncio.run(room.say('makina 成长对照')).text)
+        room.play((2,), 900_000)
+        self.assertIn('目标达成', asyncio.run(room.say('makina 结算')).text)
+        room.day(366)
+        room.play((10,), 900_000)
+        self.assertIn('目标达成', asyncio.run(room.say('makina 结算')).text)
+        text = asyncio.run(room.say('makina 周年')).text
+        self.assertIn('第一份推荐里有 2 项目标，这一年达成了其中 1 项。', text)
+        self.assertNotIn('2028.01.05', text)
+        self.assertNotIn('之间没有新的练习记录', text)
+
+    def test_quarter_counts_dated_play_without_claiming_cross_boundary_pb_or_crown(self):
+        probe = self.self_chosen(ANCHOR + SEASON - 3600)
+        probe.sync(1, seconds=5 * 3600, stage_cnt=10, high_score=940_000, best_score_rank=5, full_combo_cnt=2)
+        self.assertIn('获得全连皇冠', probe.ask())
+        self.assertEqual(probe.sql('SELECT kind,reward_week FROM practice_event ORDER BY kind'),
+                         [('growth-crown', None), ('growth-flag', None), ('growth-pb', None), ('play', ANCHOR + SEASON)])
+        for offset, cmd in ((0, 'makina 季度'), (SEASON, 'makina 季度 2'), (0, 'makina 分享 季度 2')):
+            probe.w.now += offset
+            text = probe.ask(cmd)
+            self.assertIn('练习记录 1 条', text)
+            self.assertNotIn('全连', text)
+            self.assertNotIn('940,000', text)
+            self.assertNotIn('未计入周奖励', text)
+        saved = json.loads(probe.scalar("SELECT payload FROM makina_review WHERE kind='season' AND start_at=?",
+                                        ANCHOR + SEASON))
+        self.assertEqual(saved['moments'][0]['event_ids'], [probe.scalar("SELECT id FROM practice_event WHERE kind='play'")])
+        self.assertIn('获得全连皇冠', probe.ask('makina 共同经历'))
+
+    def test_gold_upgrade_is_not_a_second_goal_in_the_later_year(self):
+        room = self.studio()
+        room.sheet()
+        room.play((2,), 900_000)
+        asyncio.run(room.say('makina 结算'))
+        room.day(366)
+        room.play((2,), 945_000)
+        asyncio.run(room.say('makina 结算'))
+        room.day(732)
+        second = asyncio.run(room.say('makina 周年')).text
+        first = asyncio.run(room.say('makina 周年 1')).text
+        self.assertIn('拿到金合格 1 项', second)
+        self.assertNotIn('达成推荐目标', second)
+        self.assertIn('达成推荐目标 1 项', first)
+        self.assertNotIn('拿到金合格', first)
+
+    def test_same_evidence_cannot_become_a_weekly_or_monthly_breakthrough(self):
+        probe = self.self_chosen(_stamp('2027-02-28 23:00'))
+        probe.sync(1, seconds=5 * 3600, stage_cnt=10, high_score=940_000, best_score_rank=5, full_combo_cnt=2)
+        probe.ask()
+        february = probe.ask('makina 月报')
+        self.assertIn('没有算进来', february)
+        for day, cmd in (('2027-03-08', 'makina 回信'), ('2027-04-01', 'makina 月报')):
+            probe.w.now = _stamp(day)
+            text = probe.ask(cmd)
+            self.assertIn('自主练习', text)
+            self.assertNotIn('全连', text)
+            self.assertNotIn('940,000', text)
+
+    def test_known_year_and_unprovable_month_without_a_last_play_clock(self):
+        probe = self.self_chosen(_stamp('2027-02-28 23:00'))
+        probe.sync(1, 2, 3, 4, seconds=5 * 3600, stage_cnt=10, update_datetime=None)
+        probe.ask()
+        self.assertEqual(probe.count("kind='play' AND reward_week IS NULL"), 4)
+        probe.w.now = _stamp('2028-02-28')
+        text = probe.ask('makina 周年')
+        self.assertIn('4 条记录还不能确定月份', text)
+        self.assertNotIn('每月的鼓点', text)
+
+    def test_leap_day_start_waits_until_shanghai_march_first(self):
+        probe = self.self_chosen(_stamp('2028-02-29 19:30'))
+        probe.sync(1, 2, 3, 4)
+        probe.ask()
+        probe.w.now = _stamp('2029-02-28 23:59:59')
+        self.assertIn('第一封周年信会写在 2029.03.01', probe.ask('makina 周年'))
+        self.assertEqual(probe.scalar('SELECT next_grace FROM practice_sync_cursor'), probe.w.now + 1)
+        self.assertNotIn('2 月月报', probe.ask('makina 月报').splitlines()[0])
+        probe.w.now += 1
+        letter = probe.ask('makina 周年')
+        self.assertIn('2028.02.29 至 2029.02.28', letter)
+        self.assertIn('2028年2月 4 条', letter)
+        self.assertEqual(probe.scalar("SELECT COUNT(*) FROM makina_review WHERE kind='year'"), 1)
+        self.assertEqual(probe.ask('makina 月报').splitlines()[0], '2 月月报')
+        self.assertEqual(probe.scalar("SELECT COUNT(*) FROM makina_review WHERE kind='month' AND end_at=?",
+                                      probe.w.now), 1)

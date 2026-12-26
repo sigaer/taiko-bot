@@ -68,11 +68,13 @@ def month_of(stamp):
     return day.year * 12 + day.month - 1
 
 
-def _gap(spans, days):
+def _gap(spans, days, start, end):
     """The longest stretch between two records that no known interval reaches into."""
     best, reach = None, None
     for low, high in sorted(spans):
-        if reach is not None and low - reach >= days * DAY and (best is None or low - reach > best[1] - best[0]):
+        # A week overlapping the letter can also include plays from the adjacent year.
+        if (reach is not None and start <= reach and low < end and low - reach >= days * DAY
+                and (best is None or low - reach > best[1] - best[0])):
             best = reach, low
         reach = high if reach is None else max(reach, high)
     return list(best) if best else None
@@ -101,7 +103,15 @@ def _favourites(conn, player, start, end):
         'AND favorite_at IS NOT NULL ORDER BY sort_at DESC,number DESC LIMIT 24', (player, start, end))}
 
 
-def _experiences(conn, grant, now, groups):
+def in_period(fact, start, end):
+    """A dated play does not date a PB or crown from a multi-play publication."""
+    if fact.occurred_at is not None:
+        return start <= fact.occurred_at < end
+    return (fact.interval_start is not None and fact.interval_end is not None
+            and start <= fact.interval_start <= fact.interval_end < end)
+
+
+def _experiences(conn, grant, now, groups, start, end):
     if not groups:
         return []
     player = grant.player_id
@@ -113,7 +123,8 @@ def _experiences(conn, grant, now, groups):
     found = defaultdict(dict)
     for row in rows:
         fact = verify(row, grant=grant, now=now, initial=passes.get(row['initial_id']))
-        if fact:
+        # Clip before grouping so an in-period headline cannot carry an undated secondary fact.
+        if fact and in_period(fact, start, end):
             found[row['chart'], row['publication']][fact.id] = fact
     batches = {max(facts): tuple(facts.values()) for facts in found.values()}
     items = (_experience(cursor, keys, facts, now) for cursor, keys, facts in _groups(batches))
@@ -154,7 +165,7 @@ def _moments(items, liked, limit, few):
     return sorted(chosen, key=lambda item: (_when(item), item.key))
 
 
-def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_days=28):
+def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_days=28, introduction=False):
     """Every number is a count of this player's rows inside [start, end). Straddling facts are left out."""
     player = grant.player_id
     weeks, months = defaultdict(lambda: [0, set()]), Counter()
@@ -239,7 +250,7 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
         top.append(earliest[1])
     if liked:
         top += _liked_groups(conn, player, liked, weight, top)
-    items = _experiences(conn, grant, now, top)
+    items = _experiences(conn, grant, now, top, start, end)
     first = min((item for item in items if earliest and item.chart == earliest[1][0]), key=_when, default=None)
     steps = _breakthroughs(scores, breakthroughs)
     favourite = max(charts.items(), key=lambda pair: (len(pair[1][1]), pair[1][0], pair[0]), default=None)
@@ -247,7 +258,7 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
         chart, (count, known_weeks, span) = favourite
         favourite = dict(chart=chart, records=count, weeks=len(known_weeks), first=list(span)) if (
             len(known_weeks) > 1 or count > 2) else None
-    return dict(
+    summary = dict(
         records=records, charts=len(charts), loose=loose,
         weeks=[[week, count, len(seen)] for week, (count, seen) in sorted(weeks.items())],
         months=[[month, count] for month, count in sorted(months.items())],
@@ -258,7 +269,11 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
         directions=[[label, len(seen), count] for label, (count, seen) in
                     sorted(directions.items(), key=lambda pair: (-len(pair[1][1]), -pair[1][0], pair[0]))],
         first=pack(first) if first else None, moments=[pack(item) for item in _moments(items, liked, moments, records <= moments)],
-        gap=_gap(spans, gap_days))
+        gap=_gap(spans, gap_days, start, end))
+    if introduction:
+        sheet = first_sheet(conn, player, reached=goals)
+        summary['sheet'] = sheet if sheet and start <= sheet['at'] < end else None
+    return summary
 
 
 def _liked_groups(conn, player, liked, weight, top):
@@ -272,18 +287,23 @@ def _liked_groups(conn, player, liked, weight, top):
     return sorted({tuple(row) for row in rows if tuple(row) in weight and tuple(row) not in top})
 
 
-def first_sheet(conn, player):
-    """The goals of the earliest acknowledged recommendation, and how many of them were reached since."""
-    rows = [row for row in conn.execute(
-        'SELECT id,started_at,status,spec FROM practice_target WHERE player=? AND legacy_id IS NULL '
-        'ORDER BY id LIMIT 48', (player,)) if row['started_at'] is not None]
-    if not rows:
+def first_sheet(conn, player, *, reached=None):
+    """Use the delivery id, not the second it arrived. A letter counts only goals proved within its year."""
+    first = conn.execute(
+        'SELECT id,started_at FROM practice_target WHERE player=? AND legacy_id IS NULL '
+        'AND started_at IS NOT NULL ORDER BY id LIMIT 1', (player,)).fetchone()
+    if not first:
         return None
-    start = min(row['started_at'] for row in rows)
-    goals = [row for row in rows if row['started_at'] == start and goal_rewards.counts(json.loads(row['spec']))]
+    rows = conn.execute(
+        'SELECT t.id,t.status,t.spec FROM practice_target t WHERE t.player=? AND t.id IN ('
+        'SELECT target FROM practice_target_exposure WHERE delivery=('
+        'SELECT delivery FROM practice_target_exposure WHERE target=? ORDER BY at,delivery LIMIT 1))',
+        (player, first['id']))
+    goals = [row for row in rows if goal_rewards.counts(json.loads(row['spec']))]
     if not goals:
         return None
-    return dict(at=start, goals=len(goals), reached=sum(row['status'] == 'completed' for row in goals))
+    count = sum(row['status'] == 'completed' if reached is None else row['id'] in reached for row in goals)
+    return dict(at=first['started_at'], goals=len(goals), reached=count)
 
 
 def _starts(conn, grant):
