@@ -21,7 +21,7 @@ def resume_after_rollback(conn, player, through):
     if through < ANCHOR:
         return set()
     anchors = [json.loads(row[0]) for row in conn.execute(
-        "SELECT value FROM makina_setting WHERE player=? AND name LIKE 'practice.anchor.%'", (player,))]
+        "SELECT value FROM makina_setting WHERE player=? AND name LIKE ?", (player, 'practice.anchor.%'))]
     if not anchors:
         return set()
     enrolled = min(a.get('enrolled', a['start']) for a in anchors)
