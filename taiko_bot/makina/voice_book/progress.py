@@ -41,7 +41,7 @@ LINES = (
         'one_note': '哪里多出来的 {delta} 分？有时我也想知道。',
         'not_even': '差一点就和从前打平，偏偏多了 {delta} 分。',
         'magnifier': '我把最后几位也读过了。多了 {delta} 分！',
-        'one_bar': '刷新了 {delta} 分，够我高兴一小节。',
+        'one_bar': '翻到上次那一页才看出来，这次多了 {delta} 分。',
         'roll_hits': '多出来 {delta} 分。哪个地方有变化，你自己有感觉吗？',
         'no_rounding': '{delta} 分也归档，零头一分不抹。',
         'twitch': '纪录动了动，{delta} 分。',

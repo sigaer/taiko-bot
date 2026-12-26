@@ -69,6 +69,8 @@ def _focus(choice, choices):
         return hint
     if choice.passed:
         return '金合格还有一段距离' if choice.gold_gap else '普通目标已经完成，可再试试金合格'
+    if choice.gold_reach in (goal_shortlist.LONG, goal_shortlist.FAR):
+        return '可以先看普通目标 · 金合格还远'
     return ''
 
 

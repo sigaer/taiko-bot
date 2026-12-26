@@ -133,6 +133,13 @@ class GoalFlows(unittest.IsolatedAsyncioTestCase):
             checked += 1
         self.assertEqual(checked, 768)
 
+    async def test_moderate_ordinary_gap_cannot_hide_a_remote_gold_line(self):
+        w = self.room([score(3)], {3: 890600})
+        result = await w.reply('makina 适用目标')
+        first = result.screen.companion.options[0]
+        self.assertIn('还差 9,400 分', first.ordinary)
+        self.assertIn('金合格还远', first.focus)
+
     async def test_preferences_guide_comparable_options_only(self):
         w = self.room([specialist(3), crown(5)], {})
         for focus, song in (('专项', 3), ('皇冠', 5)):

@@ -3,6 +3,7 @@ import asyncio
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 from experience_r2 import Room
@@ -10,6 +11,7 @@ from experience_wardrobe import savings
 from scripts.makina import voice_report
 from taiko_bot.makina import relationship, release_calendar, voice
 from taiko_bot.makina.presentation.canvas import Canvas
+from taiko_bot.makina.presentation.companion import allowance
 from taiko_bot.makina.presentation.image import available_font, render_text_image
 from taiko_bot.makina.reward_weeks import week_start
 from test_r2b_bond import Case as BondCase
@@ -190,6 +192,9 @@ class Delivered(BondCase):
         full = self.send('makina 结算', key='twelve')
         message = '本周 12 张基础名额已满，进步和回忆照常记录。'
         self.both(full, message)
+        plain = replace(full.screen, bonus=None, companion=None)
+        self.assertIn('基础奖励已满，新的练习和回忆照常记。', allowance(plain))
+        self.assertNotIn('已满', ''.join(allowance(replace(plain, opportunities_limit=0))))
         before = self.rows('SELECT COUNT(*) FROM reward')
         w.practice(13, high_score=924500, full_combo_cnt=1, crown='gold')
         extra = self.send('makina 结算', key='thirteen')

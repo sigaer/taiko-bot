@@ -163,7 +163,7 @@ LINES = (
     *lines('memory_card', {
         'between': '旧最佳和新最佳之间，是 {delta} 分的路。',
         'past_self': '这张卡记的，是超过自己的那 {delta} 分。',
-        'ruler': '拿尺子比了比，新旧两行之间，正好放得下 {delta} 分。',
+        'ruler': '我把两次的最佳并排写了下来。多了 {delta} 分呢。',
     }, 'delta'),
     *lines('memory_card', {
         'unbroken': '一条没断过的线，就留在这张卡上。',

@@ -64,7 +64,7 @@ def full_notice(screen):
 def allowance(screen):
     from .continuous import budget_line
     lines = [budget_line(screen)]
-    full = screen.opportunities_used >= screen.opportunities_limit
+    full = 0 < screen.opportunities_limit <= screen.opportunities_used
     if screen.companion and screen.companion.self_only:
         lines.append(full_notice(screen) or '每周每张谱只占一次基础名额。')
         return tuple(lines)
@@ -78,7 +78,7 @@ def allowance(screen):
             lines.append(f'目标奖励 {screen.bonus.earned}/{screen.bonus.cap} · {targets}' if not remaining
                          else f'目标奖励 {screen.bonus.earned}/{screen.bonus.cap} · {extras}')
     elif full:
-        lines.append('基础奖励已满，目标仍可继续')
+        lines.append('基础奖励已满，新的练习和回忆照常记。')
     return tuple(lines)
 
 
