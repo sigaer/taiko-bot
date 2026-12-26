@@ -11,6 +11,7 @@ from taiko_bot.runtime.request_timing import count, measured
 from taiko_store.publication import PublicationError
 from . import evidence
 from .ledger import encode
+from .practice_cautions import Cautions
 from .native_history import MAX_RECEIPT_BYTES, snapshot_for
 from .release_calendar import ANCHOR
 
@@ -59,7 +60,7 @@ def enroll(conn, grant, now):
         "SELECT value FROM makina_setting WHERE player=? AND name LIKE ?", (grant.player_id, 'practice.anchor.%')))
     previous = max((p for p in prior if p['source'] == grant.source), key=lambda p: p['sequence'], default=None)
     if previous:
-        floors = previous.get('floors', {})
+        cautions = Cautions(previous)
         if previous.get('gap'):
             state['gap'] = previous['gap']
         # The latest binding might not have opened Makina after deletion.
@@ -69,9 +70,8 @@ def enroll(conn, grant, now):
             if changes.gap:
                 state['gap'] = [previous['sequence'], grant.sequence]
             for before, after in changes.edges:
-                _track(floors, _previous(before, floors), after)
-        if floors:
-            state['floors'] = floors
+                cautions.observe(before, after)
+        cautions.save(state)
     _save(conn, grant, now, state)
 
 
@@ -138,31 +138,6 @@ def _walk(grant, raw):
     return Changes(raw, tuple(pair for frame in reversed(frames) for pair in frame), gap=gap)
 
 
-def _previous(previous, floors):
-    """An actual reset/deletion is exceptional. Carry only its outstanding high water."""
-    if floor := floors.get(previous['chart']):
-        previous = dict(previous, counterFloor=floor)
-    if previous['source'] == 'hiroba' and evidence._complete_counters(previous):
-        start, captured, end = (evidence.source_time(previous.get(key))
-                                for key in ('captureStart', 'lastPlayAt', 'syncedAt'))
-        if start and captured and end and start <= captured <= end:
-            previous = dict(previous, freshChartSnapshot=True)
-    return previous
-
-
-def _track(floors, previous, current):
-    chart = previous['chart']
-    advanced = evidence.advance(previous, current)
-    floor = advanced.get('counterFloor', {})
-    if previous.get('state') == 'ambiguous' or current.get('state') == 'ambiguous':
-        # Never infer a debut across an ambiguous or removed record.
-        floor = dict(floor, stage_cnt=max(1, floor.get('stage_cnt', 0)))
-    if any(current['record'].get(k) is None or current['record'][k] < v for k, v in floor.items()):
-        floors[chart] = floor
-    else:
-        floors.pop(chart, None)
-
-
 def untrusted_baselines(conn, grant, charts, baselines):
     """A new receipt cannot turn a known deletion into an unseen chart.
 
@@ -173,7 +148,7 @@ def untrusted_baselines(conn, grant, charts, baselines):
     if not charts or not (raw := cursor(conn, grant)):
         return set()
     anchor = json.loads(raw)
-    floors = anchor.get('floors', {})
+    cautions = Cautions(anchor)
     gap = anchor.get('gap')
     through = baselines[charts[0]]['sequence']
     if anchor['sequence'] < through:
@@ -182,9 +157,12 @@ def untrusted_baselines(conn, grant, charts, baselines):
         for previous, current in history.edges:
             if current['sequence'] > through:
                 break
-            _track(floors, _previous(previous, floors), current)
+            cautions.observe(previous, current)
+    for chart in charts:
+        if chart in cautions.conflicts:
+            baselines[chart] = dict(baselines[chart], scoreConflict=True)
     return {key for key in charts
-            if key in floors or (gap and baselines[key]['state'] == 'missing')}
+            if key in cautions.floors or (gap and baselines[key]['state'] == 'missing')}
 
 
 @measured('makina.self_practice')
@@ -201,12 +179,11 @@ def settle(conn, grant, now, prepared, consume):
     changes = prepared if prepared and prepared.cursor == raw else prepare(grant, raw, now)
     if changes.incomplete:
         return
-    floors = state.setdefault('floors', {})
+    cautions = Cautions(state)
     if changes.gap:
         state['gap'] = [state['sequence'], grant.sequence]
     for previous, current in changes.edges:
-        previous = _previous(previous, floors)
-        _track(floors, previous, current)
+        previous = cautions.observe(previous, current)
         if (now < ANCHOR or current['state'] != 'present' or not current.get('rawChart')
                 or not evidence.available_chart(grant, current, archive=True)):
             continue
@@ -225,4 +202,5 @@ def settle(conn, grant, now, prepared, consume):
             if lower:
                 start = max(ANCHOR - 1, min(start, int(lower.timestamp()) - 1))
         consume(previous['chart'], start, previous, current)
+    cautions.save(state)
     _save(conn, grant, now, state)

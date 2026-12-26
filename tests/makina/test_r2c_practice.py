@@ -457,6 +457,33 @@ class Practice(unittest.TestCase):
             self.ask()
         self.assertEqual(self.sql('SELECT id,kind,exp,sand,bond FROM reward ORDER BY id'), rewards)
 
+    def test_rebinding_and_receipt_preserve_a_disputed_pb_until_a_verified_improvement(self):
+        from test_r2b_goals import specialist
+        for before in (True, False):
+            with self.subTest(settled_before_rebinding=before):
+                w = self.setup_world(rows=3)
+                self.ask()
+                self.sync(1, 2, high_score=866000, highscore_datetime=iso(w.now - 60))
+                if before:
+                    self.ask()
+                w.fx.state.records = [(2, w.fx.actor, w.fx.player, 1, 1, w.fx.source, 0)]
+                w.fx.offer([specialist(1)])
+                w.deliver()
+                self.ask()
+                self.assertTrue(json.loads(self.scalar(
+                    "SELECT baseline FROM practice_target WHERE json_extract(spec,'$.category')='specialist'"
+                ))['scoreConflict'])
+                self.sync(1, 2, best_score_rank=5)
+                self.ask()
+                self.assertEqual(self.count("kind LIKE 'growth-%'"), 0)
+                self.sync(1, 2, high_score=950000, best_score_rank=7, highscore_datetime=iso(w.now + 285))
+                self.ask()
+                self.assertEqual(self.count("kind='growth-pb'"), 2)
+                self.assertEqual(self.count("kind='growth-flag'"), 2)
+                state = self.scalar("SELECT value FROM makina_setting WHERE name LIKE 'practice.anchor.%' "
+                                    "ORDER BY updated_at DESC LIMIT 1")
+                self.assertNotIn('conflicts', json.loads(state))
+
     def test_delivery_during_removal_or_reset_cannot_bypass_the_account_floor(self):
         from test_r2b_goals import specialist
         for new_binding in (True, False):

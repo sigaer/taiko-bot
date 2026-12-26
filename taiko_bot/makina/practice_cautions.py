@@ -1,0 +1,43 @@
+"""Sparse negative evidence for autonomous practice, shared by settlement and delivery."""
+from . import evidence
+
+
+class Cautions:
+    """Only outstanding resets and disputed scores survive an observation."""
+
+    def __init__(self, state):
+        self.floors = dict(state.get('floors', {}))
+        self.conflicts = dict(state.get('conflicts', {}))
+
+    def save(self, state):
+        for key, value in (('floors', self.floors), ('conflicts', self.conflicts)):
+            if value:
+                state[key] = value
+            else:
+                state.pop(key, None)
+
+    def observe(self, previous, current):
+        chart = previous['chart']
+        if floor := self.floors.get(chart):
+            previous = dict(previous, counterFloor=floor)
+        if chart in self.conflicts:
+            previous = dict(previous, scoreConflict=True)
+        if previous['source'] == 'hiroba' and evidence._complete_counters(previous):
+            start, captured, end = (evidence.source_time(previous.get(key))
+                                    for key in ('captureStart', 'lastPlayAt', 'syncedAt'))
+            if start and captured and end and start <= captured <= end:
+                previous = dict(previous, freshChartSnapshot=True)
+        advanced = evidence.advance(previous, current)
+        floor = advanced.get('counterFloor', {})
+        if previous.get('state') == 'ambiguous' or current.get('state') == 'ambiguous':
+            floor = dict(floor, stage_cnt=max(1, floor.get('stage_cnt', 0)))
+        if any(current['record'].get(k) is None or current['record'][k] < v for k, v in floor.items()):
+            self.floors[chart] = floor
+        else:
+            self.floors.pop(chart, None)
+        score = current['record'].get('high_score') or 0
+        if advanced.get('scoreConflict') and score:
+            self.conflicts[chart] = max(score, self.conflicts.get(chart, 0))
+        elif score > self.conflicts.get(chart, 0):
+            self.conflicts.pop(chart, None)
+        return previous
