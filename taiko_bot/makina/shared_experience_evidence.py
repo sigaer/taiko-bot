@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import json
 
-from taiko_bot.portfolio.acceptance import digest
+from . import practice_revision
 from taiko_bot.portfolio.crown import FIELDS
 from . import continuous_evidence as proof
 from . import continuous_targets, endpoint_recovery, evidence, free_practice, goal_rewards
@@ -223,8 +223,7 @@ def _verify(row, grant, now, initial, conn, archive):
             or (grant is not None and not authorized(grant, current, archive=archive))
             or current['publication'] != row['publication'] or detail['publication'] != row['publication']
             or previous['publication'] != detail['previous']
-            or row['event_key'] != digest([row['chart'], row['kind'], row['target_id'],
-                                           previous['publication'], current['publication']])):
+            or not practice_revision.valid(row, detail)):
         return None
     result = _replay(row, spec, detail, previous, current, baseline, initial)
     if (not result or any(result[k] != detail[k] or result[k] != row[k] for k in _CLOCK)

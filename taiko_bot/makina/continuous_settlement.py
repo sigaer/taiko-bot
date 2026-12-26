@@ -2,19 +2,19 @@
 from collections import defaultdict
 import json
 
-from . import candidates, evidence, free_practice, goal_rewards, practice_changes
+from . import candidates, evidence, free_practice, goal_rewards, practice_changes, practice_repair
 from .settlement_inputs import observations_for, read_histories, restore_observation
-from .continuous_evidence import achievement, after_start, attendance, endpoint_attendance, gold_proof, growth_facts
+from .continuous_evidence import achievement, after_start, attendance, endpoint_attendance, gold_proof
 from .continuous_targets import settling, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
 from .reward_weeks import week_start
 from .weekly_budget import Opportunities, award_weeks
-from taiko_bot.portfolio.acceptance import digest
+from . import practice_revision
 from taiko_bot.runtime.request_timing import count, measured, phase
 
 
 def _event(conn, grant, target, kind, spec, proof, now, previous, current, baseline=None):
-    key = digest([spec['chart'], kind, target, proof['previous'], proof['publication']])
+    key = practice_revision.key(spec['chart'], kind, target, proof)
     # Retain scoped source facts after the live cursor advances or archive objects
     # are collected. An auditor can recompute counters, causal bounds and the week.
     detail = dict(proof, previous_observation=previous, current_observation=current)
@@ -71,24 +71,7 @@ def _recover_goals(conn, grant, now, recovered, targets, histories):
     return confirmed
 
 
-def _already_recorded(conn, player, chart, current, *, endpoints):
-    if conn.execute("SELECT 1 FROM practice_event WHERE player=? AND chart=? AND publication=? AND kind='play'",
-                    (player, chart, current['publication'])).fetchone():
-        return True
-    if not endpoints:
-        return False
-    # An open goal can observe the *same* endpoint in every later
-    # publication. Never turn an unrelated sync into another play or PB.
-    row = conn.execute("SELECT detail FROM practice_event WHERE player=? AND chart=? AND kind='play' "
-                       "ORDER BY id DESC LIMIT 1", (player, chart)).fetchone()
-    if row:
-        last = json.loads(row[0]).get('current_observation')
-        if last and evidence._same_player(last, current):
-            return last['record']['stage_cnt'] >= current['record']['stage_cnt']
-    return False
-
-
-def _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples, confirmed, *, endpoints=False):
+def _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples, confirmed, *, endpoints=False, repair=False):
     for current in samples:
         verify = free_practice.attendance if not goals else endpoint_attendance if endpoints else attendance
         play = verify(previous, current, started_at, now)
@@ -102,18 +85,23 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
             # Retain the attendance boundary even when the chart is later
             # re-enrolled under a different binding. A goal has its own clock.
             attendance_proof = dict(play, practice_start=started_at)
-            # A repaired *adjacent* receipt may narrow an old endpoint
-            # proof. Keep it with its own event key for chronological rechecking.
-            existing_play = (endpoints or not goals) and _already_recorded(
-                conn, grant.player_id, chart, current, endpoints=endpoints)
+            historical = current['sequence'] < grant.sequence
+            existing_play = (endpoints or not goals or historical or repair) and practice_repair.recorded(
+                conn, grant.player_id, chart, current, play, endpoints=endpoints, historical=historical)
             play_event = None if existing_play else _event(conn, grant, None, 'play', play_spec, attendance_proof,
                                                            now, previous, current)
             behaviors = {play_spec['behavior_category']}
             if play_event is not None:
                 confirmed.add((chart, current['publication']))
-            for kind, spec, proof in (() if existing_play else growth_facts(play_spec, previous, current, started_at, play)):
-                _event(conn, grant, None, kind, spec, dict(proof, practice_start=started_at), now, previous, current)
-                if proof['reward_week'] == play['reward_week']:
+            for kind, spec, proof in practice_repair.growth(
+                    conn, grant.player_id, existing_play, repair, play_spec, previous, current, started_at, play):
+                fact = _event(conn, grant, None, kind, spec, dict(proof, practice_start=started_at), now, previous, current)
+                if kind == 'correction':
+                    if fact:
+                        # A disproved score can reduce a distinct count. Only
+                        # this exceptional repair needs an index rebuild.
+                        conn.execute('DELETE FROM makina_progress WHERE player=?', (grant.player_id,))
+                elif proof['reward_week'] == play['reward_week']:
                     behaviors.add(spec['behavior_category'])
             for target in goals:
                 if target['status'] not in ACTIVE:
@@ -153,7 +141,7 @@ def _later_than_pass(conn, player, target, previous):
     # A repaired gap can precede the ordinary pass. Gold must be a
     # subsequent transition of this exact goal, even on a delayed ACK.
     row = conn.execute("SELECT detail FROM practice_event "
-                       "WHERE player=? AND target_id=? AND kind='goal' ORDER BY id LIMIT 1",
+                       "WHERE player=? AND target_id=? AND kind='goal' ORDER BY id DESC LIMIT 1",
                        (player, target)).fetchone()
     if not row:
         return False
@@ -237,8 +225,9 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
             continue
         samples = [snapshot[chart] for snapshot in series if snapshot[chart]['sequence'] <= gap['end_sequence']]
         if samples and samples[-1]['publication'] == gap['end_publication']:
+            practice_repair.locate_passes(conn, grant, now, gap, by_chart[chart], previous, samples, _event)
             _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], previous,
-                     samples, confirmed)
+                     samples, confirmed, repair=gap['end_publication'])
             conn.execute('DELETE FROM practice_evidence_gap WHERE player=? AND chart=? AND end_publication=?',
                          (grant.player_id, chart, gap['end_publication']))
     interrupted = {}
@@ -247,7 +236,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
         if previous['sequence'] + 1 < grant.sequence:
             series = histories.get((previous['sequence'], previous['publication']))
             if series is None:
-                interrupted[chart] = (started_at, previous['sequence'])
+                interrupted[chart] = (started_at, previous)
                 conn.execute('INSERT INTO practice_evidence_gap VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING',
                              (grant.player_id, chart, grant.publication_id, grant.sequence, started_at, encode(previous)))
                 conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
@@ -261,30 +250,30 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
                             confirmed)
         conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                      (encode(previous), grant.player_id, chart))
-    def independent(chart, since, previous, current):
+    def independent(chart, since, previous, current, *, repair):
         # A partial receipt or a missing older page can interrupt the full
         # target history. Later adjacent, complete pairs still prove a
         # transition of the original signed goal. Never bridge the gap or
         # substitute the current chart's first sighting for its baseline.
-        if chart in interrupted and not previous.get('incompleteHistory'):
-            start, sequence = interrupted[chart]
-            if sequence <= previous['sequence']:
+        if not repair and chart in interrupted and not previous.get('incompleteHistory'):
+            start, lower = interrupted[chart]
+            if lower['sequence'] <= previous['sequence']:
                 issued = [target for target in by_chart[chart]
                           if json.loads(target['baseline'])['sequence'] <= previous['sequence']]
                 if issued:
                     _consume(conn, grant, now, budget, chart, issued, start, previous, (current,), confirmed)
         _consume(conn, grant, now, budget, chart, (), since, previous, (current,),
-                 confirmed)
+                 confirmed, repair=repair)
 
-    practice_changes.settle(conn, grant, now, changes, independent)
+    retry = practice_changes.settle(conn, grant, now, changes, independent)
     # Permanent target baselines remain usable after live receipt GC, cursor
     # reanchoring, delayed acknowledgements and upgrades from the old engine.
     from .endpoint_recovery import recover
-    recover(conn, grant, now, budget, by_chart, latest, _consume, _event, confirmed)
+    recover(conn, grant, now, budget, by_chart, latest, _consume, _event, confirmed, interrupted)
     from .continuous_history import touched_weeks
     touched = touched_weeks(conn, grant.player_id, now)
     award_weeks(conn, grant, now, rules, changed=budget.changed, since=award_since, touched=touched)
     goal_rewards.award(conn, grant.player_id, now, touched=touched)
     from .goal_shortlist import refresh
     refresh(conn, grant.player_id, by_chart, latest, now=now, catalog=grant.catalog_revision)
-    return dict(confirmed=len(confirmed), credited=budget.credited)
+    return dict(confirmed=len(confirmed), credited=budget.credited, retry=retry)

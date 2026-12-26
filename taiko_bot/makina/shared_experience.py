@@ -79,19 +79,28 @@ class Experience:
     debut_at: int | None = None
 
 
+def score_keys(chart, current):
+    """Stable aliases for a play and a best, including when the receipt is refined."""
+    location = [current['source'], current.get('rawChart'), chart]
+    record = current['record']
+    yield 'practice/' + digest([*location, record['stage_cnt']])
+    yield 'pb/' + digest([*location, record['high_score']])
+
+
 def _keys(fact):
     # A repaired history may locate a previously verified endpoint in another
     # publication. Keep both provenance and milestone aliases for ACK checks.
     location = [fact.current['source'], fact.current.get('rawChart'), fact.chart]
     record = fact.current['record']
-    yield 'practice/' + digest([*location, record['stage_cnt']])
+    scores = score_keys(fact.chart, fact.current)
+    yield next(scores)
     if fact.kind == 'goal':
         yield 'goal/' + str(fact.target_id)
     if fact.gold:
         yield 'gold/' + str(fact.target_id)
     module = (fact.spec.get('predicate') or {}).get('module')
     if fact.kind == 'growth-pb' or (fact.kind == 'goal' and module == 'pb'):
-        yield 'pb/' + digest([*location, record['high_score']])
+        yield next(scores)
     if fact.kind == 'growth-flag' or (fact.kind == 'goal' and module == 'flag'):
         yield 'flag/' + digest([*location, record['best_score_rank']])
     if fact.crown:
@@ -216,10 +225,22 @@ def _highlight(goal, milestone, pb, first, play):
     return 'practice', 50, play
 
 
+def _same_play(main, other):
+    if main.current['publication'] == other.current['publication']:
+        return True
+    # A later receipt without a play can be the original endpoint of a
+    # repaired chain. Only an identical physical stage and native clock
+    # may join its more precise PB to a goal from that receipt.
+    return (main.current.get('source') == 'wahlap' and evidence._same_player(main.current, other.current)
+            and main.current['record']['stage_cnt'] == other.current['record']['stage_cnt']
+            and main.current.get('lastPlayAt') is not None
+            and main.current['lastPlayAt'] == other.current['lastPlayAt'])
+
+
 def _combined_clock(main, *companions):
     """An exact crown must not lend its day to a PB or gold with wider bounds."""
     parts = [main, *(item for item in companions if item is not None and item is not main
-                     and item.current['publication'] == main.current['publication'])]
+                     and _same_play(main, item))]
     if all(item.occurred_at == main.occurred_at and (
             main.occurred_at is not None or (item.interval_start, item.interval_end) ==
             (main.interval_start, main.interval_end)) for item in parts):
@@ -247,9 +268,9 @@ def _experience(cursor, keys, facts, now):
     kind, priority, main = _highlight(goal, milestone, pb, first, play)
     if not main:
         return None
-    if pb and main.current['publication'] != pb.current['publication']:
+    if pb and not _same_play(main, pb):
         pb = next((f for f in facts if f.kind == 'growth-pb'
-                   and f.current['publication'] == main.current['publication']), None)
+                   and _same_play(main, f)), None)
     labels = set()
     debut_at = None
     debut = first and next((f for f in facts if f.kind == 'growth-flag'

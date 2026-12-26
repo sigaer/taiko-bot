@@ -177,9 +177,10 @@ def bond_week(conn, player, week, rules, *, settle=False):
     # A later PB or crown on a chart that already used its slot is still a practice direction.
     allowed = rules['categories'].keys() - {'commission'}
     charts, directions, goals = set(), set(), set()
+    from .practice_revision import current
     for chart, kind, raw, target, pub in conn.execute(
-            'SELECT chart,kind,spec,target_id,publication FROM practice_event WHERE player=? AND reward_week=? '
-            "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown')", args):
+            'SELECT chart,kind,spec,target_id,publication FROM practice_event e WHERE player=? AND reward_week=? '
+            "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown') AND " + current(), args):
         if kind == 'play':
             charts.add(chart)
         elif kind == 'goal':

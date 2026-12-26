@@ -172,8 +172,8 @@ def _prior_groups(conn, player, groups, through):
                 spec = json.loads(raw)
                 behavior = spec.get('behavior_category', spec['category'])
                 key = chart, pub
-                seen.add(key)
                 if kind == 'play':
+                    seen.add(key)
                     played[key] = behavior
                 if behavior == 'specialist':
                     specialists.add(key)
@@ -205,7 +205,7 @@ def _events(groups, counts, state, start, end):
         if row['kind'] != 'play' and behavior in ('discovery', 'replay') and played.get(key) == behavior:
             continue
         state['practice_through'] = max(state['practice_through'], event)
-        if key not in seen:
+        if row['kind'] == 'play' and key not in seen:
             counts['practice'] += 1
             seen.add(key)
         if behavior == 'specialist' and key not in specialist:

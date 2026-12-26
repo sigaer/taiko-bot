@@ -103,8 +103,9 @@ def _inside(at, lower, upper, start, end):
 
 
 def _ledger(conn, player, start, end, columns):
+    from .practice_revision import current
     # Two index ranges: facts with a reward week, and the few no week could claim.
-    query = f'SELECT {columns} FROM practice_event WHERE player=? AND '
+    query = f'SELECT {columns} FROM practice_event e WHERE e.player=? AND {current()} AND '
     return conn.execute(
         query + 'reward_week>=? AND reward_week<? UNION ALL ' + query +
         'reward_week IS NULL AND interval_end>=? AND (interval_start IS NULL OR interval_start<?)',
@@ -616,8 +617,12 @@ def _opened(conn, player, page, since, topic=None):
 
 def _practised(conn, player, start, end):
     # Whole weeks inside the period: never promise a letter about a border week.
-    return conn.execute("SELECT 1 FROM practice_event WHERE player=? AND reward_week>=? AND reward_week<=? "
-                        "AND kind='play' LIMIT 1", (player, start, end - WEEK)).fetchone() is not None
+    # Match the natural week index even for an empty month. LIMIT alone
+    # can favour scanning the account's entire history for a first match.
+    index = '' if getattr(conn, 'postgres', False) else ' INDEXED BY practice_event_week'
+    return conn.execute("SELECT 1 FROM practice_event" + index +
+                        " WHERE player=? AND reward_week>=? AND reward_week<=? AND kind='play' "
+                        "ORDER BY reward_week,id LIMIT 1", (player, start, end - WEEK)).fetchone() is not None
 
 
 def hints(conn, grant, state, now):

@@ -10,7 +10,8 @@ from .weekly_budget import week_value
 
 
 def _weekly_events(conn, player, week, page, size):
-    where = 'WHERE e.player=? AND e.reward_week=?'
+    from .practice_revision import current
+    where = 'WHERE e.player=? AND e.reward_week=? AND ' + current()
     args = (player, week)
     total = conn.execute('SELECT COUNT(*) FROM practice_event e '+where, args).fetchone()[0]
     rows = conn.execute("SELECT e.id,e.kind,e.target_id,e.spec,e.occurred_at,e.interval_start,e.interval_end,w.slot,w.growth,"

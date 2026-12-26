@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import stat
 import json
+import re
 from contextlib import contextmanager
 
 from .publication import PublicationError, PublicationStore, _directory, _history_name
@@ -39,6 +40,31 @@ class ScoreReadView:
         if parent["commitId"] != parent_id or parent["sequence"] + 1 != self.manifest["sequence"]:
             raise PublicationError("Invalid parent publication")
         return ScoreReadView(self.store, parent, self.token)
+
+    def checkpoint(self, sequence, commit_id, current_sha, *, max_metadata_bytes):
+        """Reopen a previously observed complete receipt on this leased account.
+
+        Callers must supply all three values from the same trusted observation.
+        This is a pinned endpoint for replay, never evidence of adjacency.
+        """
+        self._check()
+        if (not self.manifest or type(sequence) is not int or not 0 <= sequence <= self.manifest['sequence']
+                or not isinstance(commit_id, str) or not re.fullmatch('[a-f0-9]{32}', commit_id)
+                or not isinstance(current_sha, str) or not re.fullmatch('[a-f0-9]{64}', current_sha)
+                or sequence == self.manifest['sequence'] and commit_id != self.manifest['commitId']):
+            raise PublicationError("Invalid publication checkpoint")
+        receipt = self.store._read_json(self.store.commits / (commit_id + ".json"), limit=max_metadata_bytes)
+        self.store._validate_manifest(receipt)
+        stored = receipt['files'].get('current', {}).get('sha256')
+        if receipt['sequence'] != sequence or receipt['commitId'] != commit_id or not stored:
+            raise PublicationError("Publication checkpoint mismatch")
+        # SLIM names the live projection and the archived raw object
+        # differently. Both names must belong to this source and commit.
+        repository = self.store.repository
+        if stored != current_sha and not (repository and repository.names_current(commit_id, current_sha)
+                                          and repository.names_current(commit_id, stored)):
+            raise PublicationError("Publication checkpoint mismatch")
+        return ScoreReadView(self.store, receipt, self.token)
 
     def _legacy_bytes(self, key):
         path = self.store._projection_path(key)

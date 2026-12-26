@@ -10,6 +10,7 @@ from .reward_weeks import SHANGHAI, week_start
 from .shared_experience import Experience, _experience, _groups
 from .shared_experience_evidence import crown_change, long_days, verify
 from .shared_experience_query import _FACTS, _initial_passes
+from . import practice_revision
 
 DAY = 86400
 # How many (chart, score version) pairs are rechecked in full to find the moments of one window.
@@ -21,7 +22,7 @@ _SELECT = """SELECT e.id,e.chart,e.kind,e.target_id,e.publication,e.occurred_at,
     e.reward_week,e.spec,t.started_at,
     CASE WHEN e.kind IN ('goal','gold','growth-pb','growth-crown') OR e.occurred_at IS NULL THEN e.detail END AS detail
     FROM practice_event e LEFT JOIN practice_target t ON t.id=e.target_id AND t.player=e.player
-    WHERE e.player=? AND """
+    WHERE e.player=? AND """ + practice_revision.current() + " AND "
 
 
 def _window(conn, player, start, end):

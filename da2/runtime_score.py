@@ -284,6 +284,10 @@ class PostgresScoreRepository:
                 self._parent_object = result["files"]["current"]["sha256"], result["lastSnapshotKey"]
         return result
 
+    def names_current(self, cid, digest):
+        """Check a superseded live object's recorded name under the same score lease."""
+        return slim.names_object(self.cursor, self.identity, cid, digest)
+
     def stage(self, data):
         digest = sha256(data).hexdigest()
         self.stages.setdefault(digest, data)

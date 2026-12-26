@@ -3,10 +3,11 @@ import json
 
 from taiko_bot.portfolio.outcomes import source_interval_delta
 from . import evidence
+from .continuous_evidence import endpoint_attendance
 from .continuous_targets import ACTIVE
 
 
-def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed):
+def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted):
     active = {chart: [t for t in targets if t['status'] in ACTIVE] for chart, targets in by_chart.items()}
     charts = {chart for chart, targets in active.items() if targets}
     missing = charts - latest.keys()
@@ -33,9 +34,23 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
         anchors = {}
         for target in targets:
             baseline = json.loads(target['baseline'])
+            # The signed goal keeps its original baseline, but a newer
+            # observed standing can already disprove a later transition.
+            earlier = interrupted.get(chart)
+            if (earlier and baseline['sequence'] < earlier[1]['sequence']
+                    and evidence._same_player(baseline, earlier[1])):
+                # A later observation may constrain a receipt, never
+                # grant eligibility that the original endpoints lacked.
+                if not endpoint_attendance(baseline, current, target['started_at'], now):
+                    continue
+                baseline = earlier[1]
             anchors.setdefault((baseline['sequence'], baseline['publication'], target['started_at']), baseline)
-        for (_, _, start), previous in sorted(anchors.items()):
-            consume(conn, grant, now, budget, chart, targets, start, previous, (current,), confirmed, endpoints=True)
+        # A complete chain already considered each actual transition. An
+        # older baseline must not join a correction with a later play and
+        # use the latter's week for a numerical goal reached earlier.
+        if chart in interrupted:
+            for (_, _, start), previous in sorted(anchors.items()):
+                consume(conn, grant, now, budget, chart, targets, start, previous, (current,), confirmed, endpoints=True)
         for target in targets:
             if target['status'] not in ACTIVE:
                 continue

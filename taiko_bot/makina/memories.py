@@ -87,7 +87,8 @@ def practice_memories(conn, player, rules, needed, *, after=None):
         if not chart or behavior not in rules['categories'] or behavior == 'commission' or category not in (behavior, 'commission'):
             continue
         moment = play_moment(row, behavior, chart)
-        groups['practice'].append(moment)
+        if not row.get('continuous') or row['kind'] == 'play':
+            groups['practice'].append(moment)
         if row['week'] is not None:
             weeks[row['week']][behavior].append(moment)
         if behavior == 'discovery':
@@ -172,6 +173,18 @@ def late(conn, player):
 def reconcile(conn, player, counts, rules, *, new_evidence=False, window=None):
     new_evidence = window is None and new_evidence and late(conn, player)
     stored = {r[0] for r in conn.execute('SELECT kind FROM growth_memory WHERE player=?', (player,))}
+    if (window and window.raw is None and 'score' in stored and not counts.get('score')
+            and conn.execute("SELECT 1 FROM practice_event WHERE player=? AND kind='correction' LIMIT 1",
+                             (player,)).fetchone()):
+        # This derived first has no remaining witness. The corrected
+        # outing, its card, unlocked items and all payments remain intact.
+        conn.execute("UPDATE growth_memory SET kind='score-pending' WHERE player=? AND kind='score'", (player,))
+    if 'score-pending' in stored and counts.get('score'):
+        # Give this permanent page its next real witness in the same
+        # transaction. Do not unlock the page or its gift a second time.
+        conn.execute("UPDATE growth_memory SET kind='score' WHERE player=? AND kind='score-pending'", (player,))
+        stored.add('score')
+        new_evidence = True
     needed = []
     for key, threshold in PRACTICE_GOALS.items():
         family = 'exploration' if key.startswith('explore') else 'variety_week' if key == 'week' else key
@@ -233,19 +246,27 @@ def _goal_moments(conn, player):
     clocks = {row['id']: play_moment(dict(row, continuous=True), '', row['chart']) for row in conn.execute(
         "SELECT id,chart,occurred_at,interval_start,interval_end FROM practice_event "
         "WHERE player=? AND kind IN ('goal','gold')", (player,))}
-    goals, stretches, golds = [], [], defaultdict(list)
+    goals, stretches, golds = {}, {}, defaultdict(dict)
+    replaced = set()
     for fact in goal_rewards.facts(conn, player):
-        moment = clocks[fact['event']]
+        number = fact['event']
+        moment = clocks[number]
+        if prior := fact.get('refines'):
+            replaced.add(prior)
         if fact['kind'] == 'goal':
-            goals.append(moment)
+            goals[number] = moment
             if fact['level'] == 'stretch':
-                stretches.append(moment)
+                stretches[number] = moment
         if fact['gold']:
             clock = fact.get('gold_clock')
-            golds[fact['target']].append(play_moment(dict(clock, continuous=True), '', fact['chart'])
-                                         if clock else moment)
-    first_golds = [milestone(rows) for rows in golds.values()]
-    return dict(goal=goals, stretch=stretches, gold=first_golds, gold10=first_golds)
+            golds[fact['target']][number] = play_moment(dict(clock, continuous=True), '', fact['chart']) if clock else moment
+
+    def latest(rows):
+        return [moment for event, moment in rows.items() if event not in replaced]
+
+    # Locating the ordinary pass need not have located the grade yet.
+    first_golds = [milestone(latest(rows) or list(rows.values())) for rows in golds.values()]
+    return dict(goal=latest(goals), stretch=latest(stretches), gold=first_golds, gold10=first_golds)
 
 
 def _crown_moments(conn, player):

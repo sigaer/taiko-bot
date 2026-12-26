@@ -155,7 +155,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
     grace = conn.execute('SELECT MIN(grace_end) FROM cycle WHERE player=? AND grace_end>?', (player, now)).fetchone()[0]
     remaining = conn.execute('SELECT 1 FROM practice_pending_goal WHERE player=? UNION ALL '
                              'SELECT 1 FROM practice_evidence_gap WHERE player=? LIMIT 1', (player, player)).fetchone()
-    retry_scope = _archive_scope(grant) if remaining else ''
+    retry_scope = _archive_scope(grant) if remaining or settled['retry'] else ''
     conn.execute('INSERT INTO practice_sync_cursor VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(player) DO UPDATE SET '
                  'version=excluded.version,week=excluded.week,evaluated_at=excluded.evaluated_at,'
                  'next_grace=excluded.next_grace,delivery=excluded.delivery,counts=excluded.counts,retry_scope=excluded.retry_scope',

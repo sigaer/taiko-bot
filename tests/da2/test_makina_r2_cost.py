@@ -83,6 +83,13 @@ def _read_cost(monkeypatch):
         with cur.connection.cursor() as inspector:
             inspector.execute(b'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + cur.query)
             plans.append(inspector.fetchone()[0][0])
+            if os.getenv('R2C_TRACE_COST'):
+                import traceback
+                from pathlib import Path
+                touched = [value for value in _touched(plans[-1]['Plan']) if value[0] >= 500]
+                if touched:
+                    print('R2C_SCAN', touched[:5], [(Path(f.filename).name, f.name, f.lineno)
+                                                   for f in traceback.extract_stack()[-7:-2]], flush=True)
 
     def trace(tx, query, params=()):
         result = execute(tx, query, params)
@@ -155,7 +162,7 @@ def test_indexed_home_with_run_level_security(world, db, monkeypatch):  # noqa: 
         # The planner can repeatedly scan a one-page table shared with
         # other small QA runs. Bound every probe and, for a long history,
         # also the total over all loops, including discarded rows.
-        assert per_loop < 500
+        assert per_loop < 500, sorted(scans, key=lambda scan: scan[1], reverse=True)[:5]
         if label != 'small':
             assert max_touched < 500, path
         return len(plans)

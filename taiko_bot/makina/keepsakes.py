@@ -11,7 +11,7 @@ import re
 
 from taiko_bot import goal_levels
 from taiko_bot.portfolio.acceptance import digest
-from . import goal_rewards, memories, shared_experience, sharing, voice
+from . import goal_rewards, keepsake_repair, memories, practice_revision, shared_experience, sharing, voice
 from .display_catalog import load_catalog
 from .economy import load_rules
 from .features import Hint
@@ -407,9 +407,10 @@ def _song(album, item):
     row = next((r for r in album.rows[item.chart] if r.key == key), None)
     weeks = item.recorded_weeks // 4 * 4
     steps = ()
-    if item.pb_delta and (row or album.conn.execute(
-            "SELECT COUNT(*) FROM (SELECT id FROM practice_event WHERE player=? AND chart=? AND kind='growth-pb' "
-            'AND id<=? LIMIT 3) few', (album.player, item.chart, item.cursor)).fetchone()[0] >= 3):
+    if item.pb_delta and (row or item.cursor in album.known or album.conn.execute(
+            "SELECT COUNT(*) FROM (SELECT id FROM practice_event e WHERE player=? AND chart=? AND kind='growth-pb' "
+            'AND id<=? AND ' + practice_revision.current() + ' LIMIT 3) few',
+            (album.player, item.chart, item.cursor)).fetchone()[0] >= 3):
         steps = {(f.previous['record']['high_score'], f.current['record']['high_score'])
                  for f in album.verified(item) if f.kind == 'growth-pb'}
     if not (weeks or len(steps) >= 3 or row and steps):
@@ -538,7 +539,8 @@ def _proofs(conn, player, name, after):
         'CASE WHEN e.detail LIKE ? OR e.detail LIKE ? THEN 1 ELSE 0 END AS single,'
         '(SELECT t.started_at FROM practice_target t WHERE t.player=e.player AND t.id=e.target_id) AS started'
         + (',e.spec,e.detail' if name != 'practice' else '') + ' FROM practice_event e WHERE e.player=? AND e.id>? '
-        'AND e.kind IN (' + ','.join('?' for _ in kinds) + ') ORDER BY e.id LIMIT ?',
+        'AND e.kind IN (' + ','.join('?' for _ in kinds) + ') '
+        + ('' if name == 'practice' else 'AND ' + practice_revision.current()) + ' ORDER BY e.id LIMIT ?',
         ('%"delta":1,%', '%"delta":1}%', player, after, *kinds, limit)).fetchall()
     for row in rows:
         if name != 'practice':
@@ -631,6 +633,10 @@ def _firsts(album, progress):
         found = list(_proofs(conn, player, name, known['after']))
         if found:
             known['after'] = found[-1][0]
+            if name != 'practice' and (retired := practice_revision.retired(
+                    conn, player, (row[2] for row in known['open']))):
+                known['open'] = [row for row in known['open'] if row[2] not in retired]
+                known.update(end=None, basis='')
             known['open'] = _contenders([*known['open'], *(row for _, row in found if row)])
         # A long history is read over several visits. Until its end nothing is called the first.
         known['more'] = len(found) == limit
@@ -672,6 +678,9 @@ def settle(conn, grant, now, state):
     counts = state['achievement_counts']
     album = _Album(conn, grant, now, max(1, min(10, counts.get('bond_level') or 1)))
     if top > progress['through']:
+        window = state.get('album_window')
+        if stored and (not window or not window.raw or window.lower.get('growth-pb') == 0):
+            keepsake_repair.reconcile(album, progress['through'], top)
         before = top + 1
         for _ in range(3):
             before = _read(album, before, progress['through'])
@@ -757,7 +766,7 @@ LINES = dict(play='平常的一次练习，也有自己的一页。', first='第
 
 def _gain(d):
     """What the card itself says the best score grew by."""
-    origin = d.get('start_score') or d.get('before')
+    origin = d.get('before') if d.get('revised_base') else d.get('start_score') or d.get('before')
     return max(0, d['after'] - origin) if d.get('after') and origin else 0
 
 
@@ -890,9 +899,10 @@ def _story(memory):
         change.append(f"同一目标至少 {d['steps']} 次往前{gap}")
     if d.get('months') and kind != 'reunion':
         change.append(f"离上一次记录（{previous}）至少 {d['months']} 个月")
-    after, origin = d.get('after'), d.get('start_score') or d.get('before')
-    if not later and after and origin and after > origin:
-        change.append(f'最佳成绩多了 {after - origin:,} 分')
+    after, gain = d.get('after'), _gain(d)
+    if not later and gain:
+        prefix = f"从修正后的 {d['before']:,} 分起，" if d.get('revised_base') else ''
+        change.append(f'{prefix}最佳成绩多了 {gain:,} 分')
     if 'goal' in tags or 'gold' in tags:
         aim = _aim(d)
         level = goal_levels.LABELS.get(d.get('level'), '')

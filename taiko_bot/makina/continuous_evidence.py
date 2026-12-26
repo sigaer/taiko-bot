@@ -100,6 +100,14 @@ def _ordinary(spec, baseline, previous, current, started_at, play):
         if not evidence.known_unplayed(baseline) or current['record']['stage_cnt'] != 1:
             return None
         return dict(play)
+    if (behavior == 'specialist' and not evidence._child(previous, current)
+            and play['delta'] > 1 and (play['occurred_at'] or 0) >= ANCHOR):
+        # A durable endpoint proves attendance at the last play. A
+        # missing intervening Publication may already have completed
+        # this one-time target. Keep the full possible attainment range.
+        lower = max(started_at, play['interval_start'])
+        return dict(_fact(previous, current, lower=lower, upper=play['occurred_at'], grade='B'),
+                    delta=play['delta'])
     if behavior in ('replay', 'specialist'):
         return dict(play)
     if behavior not in ('score_growth', 'crown') or play['delta'] < 1:

@@ -41,15 +41,18 @@ class Window:
                 query += ' AND id>?'
                 params.append(stored['through'])
             self.lower = dict(conn.execute(query + ' GROUP BY kind', params))
-            if 'goal' in self.lower:
+            if self.lower.keys() - {'play', 'gold'}:
                 # A dated attendance can have a separately bounded score.
                 # An earlier lower bound on that score can make the first
                 # gold ambiguous even if its upper bound stays identical.
-                extra = ("SELECT detail FROM practice_event WHERE player=? AND id<=?"
+                extra = ("SELECT kind,detail FROM practice_event WHERE player=? AND id<=?"
                          + (" AND id>?" if stored['through'] is not None else "")
-                         + " AND kind='goal' AND detail LIKE ?")
-                for raw, in conn.execute(extra, (*params, '%"gold_clock"%')):
-                    clock = json.loads(raw).get('gold_clock')
+                         + " AND ((kind='goal' AND detail LIKE ?) OR detail LIKE ?)")
+                for kind, raw in conn.execute(extra, (*params, '%"gold_clock"%', '%"refines":%')):
+                    detail = json.loads(raw)
+                    if detail.get('refines'):
+                        self.lower[kind] = 0
+                    clock = detail.get('gold_clock')
                     if isinstance(clock, dict):
                         lower = clock.get('occurred_at') or clock.get('interval_start') or 0
                         self.lower['gold'] = min(lower, self.lower.get('gold', lower))

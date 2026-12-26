@@ -35,9 +35,10 @@ def records(conn, player, *, after=None, through=None, crowns_only=False):
     plays, specs, references = {}, {}, {}
     # A gold is the grade of a previously recorded pass. Only a crown
     # transition needs its evidence body for a permanent counter.
+    from .practice_revision import current
     query = """SELECT id,kind,chart,publication,spec,grade,occurred_at,interval_start,interval_end,reward_week,
         CASE WHEN kind IN ('growth-crown','goal') AND detail LIKE ? THEN detail END AS detail
-        FROM practice_event WHERE player=? AND kind<>'gold'"""
+        FROM practice_event e WHERE player=? AND kind<>'gold' AND """ + current()
     args = ['%"crowns"%', player]
     if crowns_only:
         query += " AND kind IN ('growth-crown','goal')"

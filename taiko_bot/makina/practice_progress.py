@@ -2,7 +2,7 @@
 import json
 from collections import defaultdict
 
-from . import evidence, goal_rewards
+from . import evidence, goal_rewards, practice_revision
 from .continuous_evidence import achievement, after_start, attendance, change_proof
 from .continuous_targets import TERMINAL_REASONS
 from .shared_experience_evidence import delivered
@@ -62,6 +62,7 @@ def _practice_kinds(conn, player, scopes):
         kinds = ('play', 'growth-pb', 'growth-flag', 'growth-crown')
         probes = ','.join(f"""(
                 SELECT 1 FROM practice_event e WHERE e.player=? AND e.chart=s.chart AND e.kind='{kind}'
+                AND {practice_revision.current()}
                 AND COALESCE(e.occurred_at,e.interval_start)>s.issued
                 AND json_extract(detail,'$.current_observation.binding')=s.binding
                 AND json_extract(detail,'$.current_observation.source')=s.source

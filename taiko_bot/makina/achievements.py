@@ -46,7 +46,10 @@ def progress(conn, player, rules):
     practice_through = 0
     for row in records(conn, player):
         behavior, chart = row['behavior'], row['chart']
-        continuous_refs.add(row['reference'])
+        # A standing can certify a signed goal without proving a new
+        # practice. Only attendance receipts contribute to this count.
+        if row['kind'] == 'play':
+            continuous_refs.add(row['reference'])
         if row['commission_key'] is not None:
             commissions.add(row['commission_key'])
         practice_through = max(practice_through, row['event_id'])

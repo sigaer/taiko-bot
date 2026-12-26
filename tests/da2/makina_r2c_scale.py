@@ -153,15 +153,17 @@ def test_scale(world, db, monkeypatch, size):  # noqa: F811
         from makina_r2_benchmark import _inline
         with monkeypatch.context() as patch:
             patch.setattr(asyncio, 'to_thread', _inline)
+            change_count = int(os.getenv('R2C_PROFILE_CHANGES', '1'))
+            assert 1 <= change_count <= size - 22
             for changed in (False, True):
                 instrument = cProfile.Profile()
                 for _ in range(4):
                     if changed:
-                        publish(1)
+                        publish(change_count)
                     instrument.enable()
                     await invoke()
                     instrument.disable()
-                print('R2C_PROFILE', size, 'one' if changed else 'warm')
+                print('R2C_PROFILE', size, f'change-{change_count}' if changed else 'warm')
                 for order in ('tottime', 'cumtime'):
                     pstats.Stats(instrument).strip_dirs().sort_stats(order).print_stats(44)
 

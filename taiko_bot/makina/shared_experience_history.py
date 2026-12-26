@@ -79,7 +79,8 @@ def enrich_page(conn, grant, now, entries, known=None, *, archive=False):
     for item, _ in entries:
         charts.setdefault(item.chart, item.cursor)
     history = defaultdict(list)
-    for fact in context(conn, grant, now, charts, archive=archive):
+    verified = {f.id: f for _, facts in entries for f in facts if f.kind in ('play', 'growth-pb')}
+    for fact in context(conn, grant, now, charts, archive=archive, verified=verified):
         history[fact.chart].append(fact)
     if known is not None:
         known.update((cursor, tuple(history[chart])) for chart, cursor in charts.items())

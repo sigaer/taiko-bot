@@ -9,10 +9,21 @@ class Cautions:
         self.floors = dict(state.get('floors', {}))
         self.conflicts = dict(state.get('conflicts', {}))
 
+    def merge(self, earlier):
+        # Recovered intervals may precede the live cursor by weeks. Only
+        # raise the minimum, never erase a more recent negative observation.
+        for chart, floor in earlier.floors.items():
+            combined = dict(self.floors.get(chart, {}))
+            for field, value in floor.items():
+                combined[field] = max(value, combined.get(field, 0))
+            self.floors[chart] = combined
+        for chart, score in earlier.conflicts.items():
+            self.conflicts[chart] = max(score, self.conflicts.get(chart, 0))
+
     def save(self, state):
         for key, value in (('floors', self.floors), ('conflicts', self.conflicts)):
             if value:
-                state[key] = value
+                state[key] = dict(value)
             else:
                 state.pop(key, None)
 

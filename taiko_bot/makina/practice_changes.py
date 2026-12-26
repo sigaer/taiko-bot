@@ -7,21 +7,24 @@ a delta document or a different source cannot certify absence or a first play.
 from dataclasses import dataclass
 import json
 
-from taiko_bot.runtime.request_timing import count, measured
-from taiko_store.publication import PublicationError
+from taiko_bot.runtime.request_timing import measured
 from . import evidence
 from .ledger import encode
 from .practice_cautions import Cautions
-from .native_history import MAX_RECEIPT_BYTES, snapshot_for
+from . import practice_windows
 from .release_calendar import ANCHOR
 
 
 @dataclass(frozen=True)
 class Changes:
     cursor: str | None
-    edges: tuple = ()
-    gap: bool = False
+    live: practice_windows.Window = practice_windows.Window()
+    recovery: practice_windows.Window | None = None
     incomplete: bool = False
+
+    @property
+    def gap(self):
+        return self.live.gap
 
 
 def _key(grant):
@@ -44,7 +47,7 @@ def _supported(grant):
 
 def _save(conn, grant, now, state):
     state.update(sequence=grant.sequence, publication=grant.publication_id, source=grant.source,
-                 catalog=grant.catalog_revision)
+                 catalog=grant.catalog_revision, object=grant.score_object)
     conn.execute('INSERT INTO makina_setting(player,name,value,updated_at) VALUES(?,?,?,?) '
                  'ON CONFLICT(player,name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
                  (*_key(grant), encode(state), now))
@@ -60,33 +63,13 @@ def enroll(conn, grant, now):
         "SELECT value FROM makina_setting WHERE player=? AND name LIKE ?", (grant.player_id, 'practice.anchor.%')))
     previous = max((p for p in prior if p['source'] == grant.source), key=lambda p: p['sequence'], default=None)
     if previous:
-        cautions = Cautions(previous)
-        if previous.get('gap'):
-            state['gap'] = previous['gap']
-        # The latest binding might not have opened Makina after deletion.
-        # Use that pointer for negative evidence only, never for settlement.
-        if previous['publication'] != grant.publication_id:
-            changes = _walk(grant, encode(previous))
-            if changes.gap:
-                state['gap'] = [previous['sequence'], grant.sequence]
-            for before, after in changes.edges:
-                cautions.observe(before, after)
+        # A new binding can inherit only negative evidence, never a
+        # pending interval or a practice start from the previous binding.
+        cautions, gap = _apply(grant, previous, _walk(grant, previous), now)
         cautions.save(state)
+        if gap:
+            state['gap'] = [previous['sequence'], grant.sequence]
     _save(conn, grant, now, state)
-
-
-def _diff(old, new, left, right):
-    # Unavailable charts cannot earn anything. Their counter resets still
-    # matter if they return to the catalog with a one-play total.
-    charts = {chart for chart in left.keys() | right.keys()
-              if left.get(chart) != right.get(chart)
-              or chart in old.ambiguous_charts or chart in new.ambiguous_charts
-              or old.raw_chart_ids.get(chart) != new.raw_chart_ids.get(chart)}
-    if not charts:
-        return ()
-    previous, current = (evidence.capture_many(snapshot, charts) for snapshot in (old, new))
-    count('practice_changed_charts', len(charts))
-    return tuple((previous[key], current[key]) for key in sorted(charts))
 
 
 @measured('makina.practice_changes')
@@ -94,48 +77,27 @@ def prepare(grant, raw, now):
     """Prepare outside the growth writer. The writer checks the exact starting pointer again."""
     if not raw:
         return Changes(raw)
-    return _walk(grant, raw)
+    return _walk(grant, json.loads(raw), raw)
 
 
-def _walk(grant, raw):
-    anchor = json.loads(raw)
-    if anchor['publication'] == grant.publication_id:
+def _walk(grant, anchor, raw=None):
+    same = anchor['publication'] == grant.publication_id
+    pending = anchor.get('pending')
+    if same and not pending:
         return Changes(raw)
-    if anchor['sequence'] >= grant.sequence or anchor['source'] != grant.source:
-        return Changes(raw, gap=True)
-    # A partial delivery cannot replace a complete baseline. Leave the
-    # cursor intact until there is another authoritative document.
+    if anchor['sequence'] > grant.sequence or anchor['source'] != grant.source:
+        return Changes(raw, practice_windows.Window(gap=True))
     if evidence.partial(grant):
         return Changes(raw, incomplete=True)
     grant.verify_read()
-    from .native import NativeReadError
-    frames = []
-    gap = False
     try:
-        view, new, right = grant._view, grant, grant.chart_rows.counters()
-        while view.manifest['sequence'] > anchor['sequence']:
-            view = view.parent(max_metadata_bytes=MAX_RECEIPT_BYTES)
-            if view is None or (view.manifest['sequence'] == anchor['sequence']
-                                and view.manifest['commitId'] != anchor['publication']):
-                gap = True
-                break
-            try:
-                old = snapshot_for(grant, view)
-            except (OSError, ValueError, KeyError, TypeError, PublicationError, NativeReadError):
-                old = None
-            if old is None:
-                # A non-adjacent pair contributes only counter floors. Later
-                # adjacent, verified pairs remain usable independently.
-                gap = True
-                continue
-            left = old.chart_rows.counters()
-            frames.append(_diff(old, new, left, right))
-            new, right = old, left
-    except (OSError, ValueError, KeyError, TypeError, PublicationError, NativeReadError):
-        gap = True
+        live = practice_windows.Window() if same else practice_windows.read(grant, anchor)
+        # Retry one interrupted range, independently of newer publications.
+        # Ordinary visits do not reach this point without a new archive signature.
+        recovery = practice_windows.read(grant, pending[0], end=pending[0]['end']) if pending else None
+        return Changes(raw, live, recovery)
     finally:
         grant.verify_read()
-    return Changes(raw, tuple(pair for frame in reversed(frames) for pair in frame), gap=gap)
 
 
 def untrusted_baselines(conn, grant, charts, baselines):
@@ -148,16 +110,9 @@ def untrusted_baselines(conn, grant, charts, baselines):
     if not charts or not (raw := cursor(conn, grant)):
         return set()
     anchor = json.loads(raw)
-    cautions = Cautions(anchor)
-    gap = anchor.get('gap')
     through = baselines[charts[0]]['sequence']
-    if anchor['sequence'] < through:
-        history = _walk(grant, raw)
-        gap = gap or history.gap
-        for previous, current in history.edges:
-            if current['sequence'] > through:
-                break
-            cautions.observe(previous, current)
+    changes = _walk(grant, anchor) if anchor['sequence'] < through or anchor.get('pending') else Changes(raw)
+    cautions, gap = _apply(grant, anchor, changes, None, through=through)
     for chart in charts:
         if chart in cautions.conflicts:
             baselines[chart] = dict(baselines[chart], scoreConflict=True)
@@ -174,17 +129,53 @@ def settle(conn, grant, now, prepared, consume):
         enroll(conn, grant, now)
         return
     state = json.loads(raw)
-    if state['publication'] == grant.publication_id:
-        return
+    if state['publication'] == grant.publication_id and not state.get('pending'):
+        return False
     changes = prepared if prepared and prepared.cursor == raw else prepare(grant, raw, now)
     if changes.incomplete:
-        return
+        return bool(state.get('pending'))
+    cautions, _ = _apply(grant, state, changes, now, consume=consume)
+    cautions.save(state)
+    _save(conn, grant, now, state)
+    return bool(state.get('pending'))
+
+
+def _apply(grant, state, changes, now, *, consume=None, through=None):
     cautions = Cautions(state)
-    if changes.gap:
+    pending = state.pop('pending', [])
+    if changes.recovery:
+        attempt = changes.recovery
+        checkpoint = pending.pop(0)
+        if attempt.retry:
+            pending.append(checkpoint)
+        else:
+            if attempt.gap:
+                state['gap'] = [checkpoint['sequence'], checkpoint['end'][0]]
+            prior = Cautions(checkpoint)
+            _observe(grant, state, now, attempt, prior, consume, through, repair=checkpoint['end'][1])
+            if checkpoint['end'][0] == state['sequence']:
+                cautions = prior
+            else:
+                cautions.merge(prior)
+    if changes.live.retry:
+        checkpoint = {k: state[k] for k in ('sequence', 'publication', 'object') if k in state}
+        checkpoint['end'] = [grant.sequence, grant.publication_id, grant.score_object]
+        cautions.save(checkpoint)
+        pending.append(checkpoint)
+    elif changes.gap:
         state['gap'] = [state['sequence'], grant.sequence]
-    for previous, current in changes.edges:
+    if pending:
+        state['pending'] = pending
+    _observe(grant, state, now, changes.live, cautions, consume, through, repair=False)
+    return cautions, bool(state.get('gap') or pending)
+
+
+def _observe(grant, state, now, window, cautions, consume, through, *, repair):
+    for previous, current in window.edges:
+        if through is not None and current['sequence'] > through:
+            break
         previous = cautions.observe(previous, current)
-        if (now < ANCHOR or current['state'] != 'present' or not current.get('rawChart')
+        if (consume is None or now < ANCHOR or current['state'] != 'present' or not current.get('rawChart')
                 or not evidence.available_chart(grant, current, archive=True)):
             continue
         if not evidence._child(previous, current):
@@ -192,7 +183,7 @@ def settle(conn, grant, now, prepared, consume):
         if previous['state'] == 'missing':
             if previous.get('counterFloor'):
                 continue
-            if state.get('gap'):
+            if state.get('gap') or state.get('pending'):
                 previous = dict(previous, incompleteHistory=True)
         # The two receipts prove a Hiroba interval, even if the initial
         # scrape was just before the user first opened the page.
@@ -201,6 +192,4 @@ def settle(conn, grant, now, prepared, consume):
             lower = evidence.source_time(previous.get('captureStart'))
             if lower:
                 start = max(ANCHOR - 1, min(start, int(lower.timestamp()) - 1))
-        consume(previous['chart'], start, previous, current)
-    cautions.save(state)
-    _save(conn, grant, now, state)
+        consume(previous['chart'], start, previous, current, repair=repair)

@@ -166,6 +166,7 @@ def facts(conn, player, week=None, *, targets=None, check_display=False, after=N
                 raise ValueError('incomplete display evidence')
         golden = row['kind'] == 'gold' or confirmed(spec, detail, week=week)
         yield dict(event=row['id'], kind=row['kind'], chart=row['chart'], target=row['target_id'],
+                   refines=detail.get('refines'),
                    week=row['reward_week'], level=level(spec), gold=golden,
                    gold_clock=detail.get('gold_clock') if golden else None,
                    training=spec.get('behavior_category', spec['category']) == 'specialist')

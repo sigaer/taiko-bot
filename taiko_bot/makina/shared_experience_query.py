@@ -1,5 +1,8 @@
 """Read-only, account-scoped seeks into Makina's immutable practice ledger."""
+from collections import defaultdict
+
 from .shared_experience_evidence import verify
+from . import practice_revision
 
 # Fetch the issuing action only. Deferred deliveries can be inserted out
 # of order, including two different batches within the same second.
@@ -20,13 +23,20 @@ _DETAILS = """
            CASE WHEN e.target_id IS NOT NULL THEN (
                SELECT g.id FROM practice_event g
                WHERE g.player=e.player AND g.target_id=e.target_id AND g.kind='goal'
-               ORDER BY g.id LIMIT 1) END AS initial_id
+                 AND (e.kind<>'gold' OR g.id<e.id)
+               ORDER BY g.id DESC LIMIT 1) END AS initial_id
     FROM practice_event e
     LEFT JOIN practice_observation o ON e.target_id IS NULL AND o.player=e.player AND o.chart=e.chart
     LEFT JOIN practice_target t ON t.id=e.target_id AND t.player=e.player
     """ + RECEIPT_JOIN + """
-    WHERE e.player=? AND """
+    WHERE e.player=? AND """ + practice_revision.current() + " AND "
 _FACTS = 'SELECT e.*, ' + _DETAILS
+
+# The play and PB paths do not accept a target id. Old observations can
+# still supply their original baseline, but they never need goal receipts.
+_PERSONAL = '''SELECT e.*, o.started_at, o.baseline FROM practice_event e
+    LEFT JOIN practice_observation o ON o.player=e.player AND o.chart=e.chart
+    WHERE e.player=? AND e.target_id IS NULL AND ''' + practice_revision.current() + ' AND '
 
 
 def _seeks(player, charts, probes, columns):
@@ -50,12 +60,53 @@ def _seeks(player, charts, probes, columns):
         yield ' UNION ALL '.join(queries), args
 
 
+def _batch_ids(conn, player, charts, probes):
+    """Use a short index-only read for a wide batch with few plays per chart.
+
+    The unordered probe has a sentinel row. If it is hit we discard the
+    whole probe and seek the exact endpoints instead, including on a
+    single very active chart. No ranking or sorting of unbounded history.
+    """
+    if not 6 <= len(charts) <= 128:
+        return None
+    budget = 25 * len(charts)
+    kinds = tuple(sorted({kind for kind, _, _ in probes}))
+    rows = conn.execute(f"""SELECT chart,kind,id FROM practice_event
+          WHERE player=? AND chart IN ({','.join('?' for _ in charts)})
+            AND kind IN ({','.join('?' for _ in kinds)}) AND id<=? LIMIT ?""",
+          (player, *charts, *kinds, max(charts.values()), budget + 1)).fetchall()
+    if len(rows) > budget:
+        return None
+    history = defaultdict(list)
+    for chart, kind, number in rows:
+        if number <= charts[chart]:
+            history[chart, kind].append(number)
+    result = set()
+    for chart in charts:
+        for kind, order, count in probes:
+            ids = sorted(history.get((chart, kind), ()), reverse=order == 'DESC')
+            result.update(ids[:count])
+    return result
+
+
+def _history(conn, player, charts, probes, columns):
+    ids = _batch_ids(conn, player, charts, probes)
+    if ids is None:
+        yield from _seeks(player, charts, probes, columns)
+        return
+    ids = sorted(ids)
+    for start in range(0, len(ids), 400):
+        group = ids[start:start + 400]
+        yield (f"SELECT {columns} FROM practice_event WHERE player=? AND id IN (" +
+               ','.join('?' for _ in group) + ')'), (player, *group)
+
+
 def new_plays(conn, player, after_id):
     """New facts, in append order. Seek each chart's preceding endpoint just once."""
-    rows = conn.execute(_FACTS + "e.id>? AND e.kind='play' ORDER BY e.id", (player, after_id)).fetchall()
+    rows = conn.execute(_PERSONAL + "e.id>? AND e.kind='play' ORDER BY e.id", (player, after_id)).fetchall()
     prior = {}
     charts = {row['chart']: after_id for row in rows}
-    for query, args in _seeks(player, charts, (('play', 'DESC', 1),), 'chart,detail'):
+    for query, args in _history(conn, player, charts, (('play', 'DESC', 1),), 'chart,detail'):
         prior.update(conn.execute(query, args))
     for row in rows:
         yield dict(row, prior_detail=prior.get(row['chart']))
@@ -87,38 +138,47 @@ def _ids(conn, selection):
     return 'e.id IN (' + selection + ')'
 
 
-def latest(conn, grant, now, limit, before, *, unseen=False, archive=False):
-    """Seek by the newest source ID of each (chart, publication), not a mutable list offset."""
-    args = [grant.player_id]
-    seek = ''
+def _anchors(conn, player, limit, before, unseen):
+    """Take one head per publication in the bounded scan, before filtering seen heads.
+
+    Without a cursor the newest row of every group is necessarily in the
+    window. For older pages also exclude groups straddling that cursor.
+    Repeating a maximum-id query for every row can devolve into a full
+    scan per row on a newly active account with stale PG statistics.
+    """
+    seek, overlap, skip = '', '', ''
+    args = [player]
     if before is not None:
         seek = ' AND id<?'
         args.append(before)
-    # The inner bound limits the work even if a batch has an unusual number
-    # of goals on one chart. Never rank or group an entire player's history.
-    # Already acknowledged anchors need no evidence replay on a repeat
-    # home open. Review pages always recheck everything in their window.
-    skip = (""" AND NOT EXISTS (SELECT 1 FROM makina_visit_event v WHERE v.player=r.player
-               AND v.event_key=r.anchor_key)""" if unseen else '')
-    # The home batch starts with the latest settlement. A score sync can also
-    # re-observe many old attendance endpoints: don't let those rows push out the
-    # only actual PB, nor a late record push out what was played last.
+    args.append(12 * limit)
+    if before is not None:
+        overlap = """ AND NOT EXISTS (SELECT 1 FROM practice_event p WHERE p.player=r.player
+                       AND p.chart=r.chart AND p.publication=r.publication AND p.id>=?)"""
+        args.append(before)
+    if unseen:
+        skip = """ AND (SELECT 1 FROM makina_visit_event v WHERE v.player=r.player
+                    AND v.event_key=r.anchor_key LIMIT 1) IS NULL"""
+    # In the latest batch, a dated milestone takes priority over its
+    # attendance. Never let already seen anchors occupy the final limit.
     priority = ("r.observed_at DESC,CASE WHEN r.kind='play' THEN 1 ELSE 0 END,"
                 'COALESCE(r.occurred_at,r.interval_end,r.observed_at) DESC,' if unseen else '')
-    # Omit seen anchors before taking the final eight, so one large sync
-    # doesn't hide the rest. Project anchor_key within the *inner* bound.
-    # With RLS, a concatenation in the anti-join can scan prior receipts.
-    anchors = conn.execute("""
+    return conn.execute("""
         SELECT r.chart,r.publication,r.id FROM (
-            SELECT player,chart,publication,id,kind,observed_at,occurred_at,interval_end,'anchor/' || id AS anchor_key
-            FROM practice_event WHERE player=?""" + seek + """
-            ORDER BY id DESC LIMIT ?) r
-        WHERE r.id=(
-            SELECT newer.id FROM practice_event newer WHERE newer.player=r.player
-              AND newer.chart=r.chart AND newer.publication=r.publication ORDER BY newer.id DESC LIMIT 1)"""
-        + skip + " ORDER BY " + priority + " r.id DESC LIMIT ?",
-        (*args, 12 * limit, limit))
-    groups = {(chart, publication): cursor for chart, publication, cursor in anchors}
+            SELECT w.*, 'anchor/' || w.id AS anchor_key,
+                   ROW_NUMBER() OVER (PARTITION BY w.chart,w.publication ORDER BY w.id DESC) AS ordinal
+            FROM (
+                SELECT player,chart,publication,id,kind,observed_at,occurred_at,interval_end
+                FROM practice_event WHERE player=?""" + seek + """
+                ORDER BY id DESC LIMIT ?) w
+        ) r WHERE r.ordinal=1""" + overlap + skip + " ORDER BY " + priority + " r.id DESC LIMIT ?",
+        (*args, limit))
+
+
+def latest(conn, grant, now, limit, before, *, unseen=False, archive=False):
+    """Seek by the newest source ID of each (chart, publication), not a mutable list offset."""
+    groups = {(chart, publication): cursor
+              for chart, publication, cursor in _anchors(conn, grant.player_id, limit, before, unseen)}
     if not groups:
         return {}
     # CROSS JOIN also pins SQLite to probe the publication index once per
@@ -153,15 +213,19 @@ def related(conn, grant, now, pairs, *, archive=False):
             yield row['anchor'], fact
 
 
-def context(conn, grant, now, charts, *, archive=False):
+def context(conn, grant, now, charts, *, archive=False, verified=None):
     """Bound history probes by chart and cursor, even on years of the same song."""
     if not charts:
         return
     probes = (('play', 'DESC', 12), ('play', 'ASC', 1), ('growth-pb', 'DESC', 12))
-    for selection, args in _seeks(grant.player_id, charts, probes, 'id'):
-        query = _FACTS + _ids(conn, selection)
+    for selection, args in _history(conn, grant.player_id, charts, probes, 'id'):
+        query = _PERSONAL + _ids(conn, selection)
         for row in conn.execute(query, (grant.player_id, *args)):
-            if fact := verify(row, conn=conn, grant=grant, now=now, archive=archive):
+            # Only exact immutable ids just verified under this grant, in
+            # this page's snapshot. No observation is reused across requests.
+            if verified and row['id'] in verified:
+                yield verified[row['id']]
+            elif fact := verify(row, conn=conn, grant=grant, now=now, archive=archive):
                 yield fact
 
 
