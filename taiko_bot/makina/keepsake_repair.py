@@ -1,7 +1,7 @@
 """Correct evidence on existing cards without removing a player's memento."""
 import json
 
-from . import evidence, goal_rewards, memories, practice_revision, shared_experience
+from . import evidence, goal_rewards, keepsake_days, memories, practice_revision, shared_experience
 from .shared_experience_query import context
 
 
@@ -250,9 +250,8 @@ def reconcile(album, after, top):
     for chart in changed | resets:
         _song(album, chart, top, reset=chart in resets)
     if resets:
-        from .keepsakes import day_totals
         album.load([''])
-        for row in album.rows['']:
-            if row.kind == 'day':
-                counts = day_totals(album.conn, album.player, row.occurred_at)
-                _change(album, row, dict(row.detail, **counts), 'day')
+        rows = [row for row in album.rows[''] if row.kind == 'day']
+        counts = keepsake_days.totals(album.conn, album.player, (r.occurred_at for r in rows))
+        for row in rows:
+            _change(album, row, dict(row.detail, **counts[row.occurred_at]), 'day')

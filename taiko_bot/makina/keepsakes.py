@@ -5,13 +5,13 @@ good; later evidence refines it. Scores from before Makina never enter here.
 """
 from calendar import monthrange
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 import json
 import re
 
 from taiko_bot import goal_levels
 from taiko_bot.portfolio.acceptance import digest
-from . import goal_rewards, keepsake_repair, memories, practice_revision, shared_experience, sharing, voice
+from . import goal_rewards, keepsake_days, keepsake_repair, memories, practice_revision, shared_experience, sharing, voice
 from .display_catalog import load_catalog
 from .economy import load_rules
 from .features import Hint
@@ -664,30 +664,6 @@ def _firsts(album, progress, *, revised):
             known['card'] = None
 
 
-def day_totals(conn, player, at):
-    charts, days = conn.execute(
-        'SELECT COUNT(DISTINCT chart),COUNT(DISTINCT CASE WHEN ' + memories.SAME_DAY + ' THEN ' + memories.DAY_NUMBER
-        + " END) FROM practice_event e WHERE player=? AND kind='play' AND COALESCE(occurred_at,interval_end)<? AND "
-        + practice_revision.current(), (player, at + 86400)).fetchone()
-    return dict(charts=charts or None, practice_days=days or None)
-
-
-def _days(album, progress):
-    """30 days, 100 days and each year since Makina's first record of this player."""
-    conn, player = album.conn, album.player
-    met = conn.execute('SELECT created_at FROM player WHERE player=?', (player,)).fetchone()[0]
-    start, today = (datetime.fromtimestamp(t, SHANGHAI).date() for t in (met, album.now))
-    marks = [(f'met/{n}', start + timedelta(days=n), dict(together_days=n)) for n in (30, 100)]
-    marks += [(f'year/{n}', memories.anniversary(start, n), dict(years=n)) for n in range(1, today.year - start.year + 1)]
-    for key, day, facts in marks:
-        if day > today or key in progress['days']:
-            continue
-        progress['days'].append(key)
-        at = memories.midnight(day)
-        album.insert(key, 'day', '', (at, None, None),
-                     dict(facts, tags=['day'], start_at=met, **day_totals(conn, player, at)), at)
-
-
 def settle(conn, grant, now, state):
     player = grant.player_id
     top = conn.execute('SELECT COALESCE(MAX(id),0) FROM practice_event WHERE player=?', (player,)).fetchone()[0]
@@ -719,7 +695,7 @@ def settle(conn, grant, now, state):
             isinstance(known, dict) and known['more'] for known in progress['firsts'].values())):
         _firsts(album, progress, revised=revised)
     _older(album, progress, 1)
-    _days(album, progress)
+    keepsake_days.collect(album, progress)
     if progress != stored:
         _save(conn, player, progress, now)
     state['new_personal'] = album.news
