@@ -212,9 +212,12 @@ async def _profile(monkeypatch, pool, send):
     """Where the processor time of a repeated home request goes, with its worker steps on this thread."""
     import cProfile
     import pstats
+    from taiko_bot.makina import service
     profile = cProfile.Profile()
     with monkeypatch.context() as hook, pool.active():
         hook.setattr(asyncio, 'to_thread', _inline)
+        if hasattr(service, '_worker'):
+            hook.setattr(service, '_worker', _inline)
         for _ in range(3):
             await send()
         profile.enable()

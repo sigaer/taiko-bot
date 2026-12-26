@@ -155,6 +155,8 @@ def test_scale(world, db, monkeypatch, size):  # noqa: F811
         from makina_r2_benchmark import _inline
         with monkeypatch.context() as patch:
             patch.setattr(asyncio, 'to_thread', _inline)
+            if hasattr(service, '_worker'):
+                patch.setattr(service, '_worker', _inline)
             change_count = int(os.getenv('R2C_PROFILE_CHANGES', '1'))
             assert 1 <= change_count <= size - 22
             for changed in (False, True):
