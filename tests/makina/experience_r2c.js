@@ -36,6 +36,15 @@
     }
   }
   $("text").onclick = () => { preferText = !preferText; renderReply(); };
+  $("image").onerror = event => {
+    // An incomplete copy of the full folder is still usable. Ignore errors from a previous route.
+    const image = event.currentTarget;
+    if (!page.image || !image.complete || image.naturalWidth) return;
+    if (viewer.open) viewer.close();
+    $("switcher").hidden = $("expand").hidden = true;
+    $("transcript").hidden = $("caption").hidden = false;
+    $("caption").textContent = "图片未能打开，下面是这条回复的文字版。";
+  };
 
   function route(step) {
     $("actors").replaceChildren(...scenes.map(item =>

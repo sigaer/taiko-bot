@@ -80,6 +80,13 @@ class Offline(unittest.TestCase):
         self.assertGreater(gold['exp'], again['exp'])
         self.assertEqual(_totals(route['重复结算']), _totals(route['从普通升到金合格']))
         self.assertEqual(route['整理下次清单']['totals']['checklist'], 0)
+        upgraded = route['核对后来的金合格']
+        self.assertEqual(upgraded['totals']['memories'], regular['memories'])
+        achievement, notes = upgraded['text'].split('备注', 1)
+        self.assertIn('挑战目标「900,000 分」达成', achievement)
+        self.assertNotIn('940,000', achievement)
+        self.assertIn('后来升为金合格', notes)
+        self.assertIn('940,000 分', notes)
         broken = deepcopy(scene)
         del broken['pages'][direct['加入第 2 首']]
         with self.assertRaises(ValueError):
