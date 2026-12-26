@@ -108,8 +108,7 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
             behaviors = {play_spec['behavior_category']}
             if play_event is not None:
                 confirmed.add((chart, current['publication']))
-            growth = growth_facts if goals else free_practice.growth
-            for kind, spec, proof in (() if existing_play else growth(play_spec, previous, current, started_at, play)):
+            for kind, spec, proof in (() if existing_play else growth_facts(play_spec, previous, current, started_at, play)):
                 _event(conn, grant, None, kind, spec, dict(proof, practice_start=started_at), now, previous, current)
                 if proof['reward_week'] == play['reward_week']:
                     behaviors.add(spec['behavior_category'])

@@ -115,13 +115,13 @@ def _repair_probes(facts):
                 continue  # an incomplete origin cannot link a separate target
 
 
-def _link_repairs(conn, grant, now, batches):
+def _link_repairs(conn, grant, now, batches, *, archive=False):
     probes = {pair for facts in batches.values() for pair in _repair_probes(facts)}
     if not probes:
         return
     anchors = set(batches)
     known = {key for facts in batches.values() for f in facts for key in _keys(f)}
-    for cursor, fact in related(conn, grant, now, probes):
+    for cursor, fact in related(conn, grant, now, probes, archive=archive):
         if cursor not in anchors and not known.isdisjoint(_keys(fact)):
             batches[cursor] = (*batches.get(cursor, ()), fact)
 
@@ -295,14 +295,14 @@ def headline(items):
     return tuple(item for item in batch if last - played_at(item) < WEEK)
 
 
-def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False, known=None):
+def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False, known=None, archive=False):
     """Newest observation first. Seek with the last .cursor, never use query time as play time."""
     if type(limit) is not int or not 1 <= limit <= 48 or (before is not None and type(before) is not int):
         raise ValueError('Invalid shared experience page')
-    groups = latest(conn, grant, now, limit + int(before is not None), before, unseen=unseen)
+    groups = latest(conn, grant, now, limit + int(before is not None), before, unseen=unseen, archive=archive)
     if groups:
         grant.verify(grant.player_id)
-        _link_repairs(conn, grant, now, groups)
+        _link_repairs(conn, grant, now, groups, archive=archive)
     entries = []
     for cursor, keys, facts in _groups(groups):
         if before is not None and cursor >= before:
@@ -314,5 +314,5 @@ def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=Fals
                 break
     if enrich and entries:
         from .shared_experience_history import enrich_page
-        return enrich_page(conn, grant, now, entries, known)
+        return enrich_page(conn, grant, now, entries, known, archive=archive)
     return tuple(item for item, _ in entries)

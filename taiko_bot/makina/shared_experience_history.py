@@ -73,13 +73,13 @@ def _progress(item, facts, history, targets):
                 gap=max(0, line - pb.current['record']['high_score']), progress_count=len(observations)), observations
 
 
-def enrich_page(conn, grant, now, entries, known=None):
+def enrich_page(conn, grant, now, entries, known=None, *, archive=False):
     """known, when given, receives the evidence verified here for each chart's newest item, by cursor."""
     charts = {}
     for item, _ in entries:
         charts.setdefault(item.chart, item.cursor)
     history = defaultdict(list)
-    for fact in context(conn, grant, now, charts):
+    for fact in context(conn, grant, now, charts, archive=archive):
         history[fact.chart].append(fact)
     if known is not None:
         known.update((cursor, tuple(history[chart])) for chart, cursor in charts.items())

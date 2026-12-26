@@ -69,12 +69,12 @@ def long_challenges(conn, player, week):
     return tuple(sorted({f.target_id for f in valid if f and f.reward_week == week and f.days}))
 
 
-def _initial_passes(conn, rows, grant, now):
+def _initial_passes(conn, rows, grant, now, *, archive=False):
     ids = {row['initial_id'] for row in rows if row['kind'] == 'gold' and row['initial_id'] is not None}
     if not ids:
         return {}
     query = _FACTS + 'e.id IN (' + ','.join('?' for _ in ids) + ')'
-    initial = (verify(row, conn=conn, grant=grant, now=now) for row in conn.execute(query, (grant.player_id, *ids)))
+    initial = (verify(row, conn=conn, grant=grant, now=now, archive=archive) for row in conn.execute(query, (grant.player_id, *ids)))
     return {f.id: f for f in initial if f and f.kind == 'goal'}
 
 
@@ -87,7 +87,7 @@ def _ids(conn, selection):
     return 'e.id IN (' + selection + ')'
 
 
-def latest(conn, grant, now, limit, before, *, unseen=False):
+def latest(conn, grant, now, limit, before, *, unseen=False, archive=False):
     """Seek by the newest source ID of each (chart, publication), not a mutable list offset."""
     args = [grant.player_id]
     seek = ''
@@ -128,16 +128,16 @@ def latest(conn, grant, now, limit, before, *, unseen=False):
                  'WHERE p.player=? AND p.chart=s.chart AND p.publication=s.pub')
     args = [arg for chart, pub in groups for arg in (chart, pub)]
     rows = conn.execute(_FACTS + _ids(conn, selectors), (grant.player_id, *args, grant.player_id)).fetchall()
-    passes = _initial_passes(conn, rows, grant, now)
+    passes = _initial_passes(conn, rows, grant, now, archive=archive)
     found = {cursor: {} for cursor in groups.values()}
     for row in rows:
-        fact = verify(row, conn=conn, grant=grant, now=now, initial=passes.get(row['initial_id']))
+        fact = verify(row, conn=conn, grant=grant, now=now, archive=archive, initial=passes.get(row['initial_id']))
         if fact:
             found[groups[row['chart'], row['publication']]][fact.id] = fact
     return {cursor: tuple(facts.values()) for cursor, facts in found.items() if facts}
 
 
-def related(conn, grant, now, pairs):
+def related(conn, grant, now, pairs, *, archive=False):
     """A late repair can place the same breakthrough on opposite sides of a page cursor."""
     if not pairs:
         return
@@ -149,11 +149,11 @@ def related(conn, grant, now, pairs):
                 WHERE a.player=e.player AND a.chart=e.chart AND a.publication=e.publication) AS anchor,
              """ + _DETAILS + _ids(conn, probes)
     for row in conn.execute(query, (grant.player_id, *args)):
-        if fact := verify(row, conn=conn, grant=grant, now=now):
+        if fact := verify(row, conn=conn, grant=grant, now=now, archive=archive):
             yield row['anchor'], fact
 
 
-def context(conn, grant, now, charts):
+def context(conn, grant, now, charts, *, archive=False):
     """Bound history probes by chart and cursor, even on years of the same song."""
     if not charts:
         return
@@ -161,7 +161,7 @@ def context(conn, grant, now, charts):
     for selection, args in _seeks(grant.player_id, charts, probes, 'id'):
         query = _FACTS + _ids(conn, selection)
         for row in conn.execute(query, (grant.player_id, *args)):
-            if fact := verify(row, conn=conn, grant=grant, now=now):
+            if fact := verify(row, conn=conn, grant=grant, now=now, archive=archive):
                 yield fact
 
 

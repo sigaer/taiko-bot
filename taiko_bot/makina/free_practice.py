@@ -59,16 +59,3 @@ def attendance(previous, current, started_at, now):
     # happened this week. Keep the interval for permanent facts alone.
     return dict(proof._fact(previous, current, lower=lower, upper=upper, grade='B'),
                 delta=delta, attribution='observed_change_only', reward_week=None)
-
-
-def growth(play_spec, previous, current, started_at, play):
-    if play['delta'] is None or previous.get('incompleteHistory'):
-        return
-    # An earlier read can predate the first visit. The latest timed play
-    # still counts, but the PB of several plays can fall anywhere in the
-    # interval. Keep the actual lower bound and never move it to the visit.
-    since = started_at
-    if (play['delta'] > 1 and current['source'] == 'wahlap'
-            and play['interval_start'] is not None and play['interval_start'] >= ANCHOR):
-        since = min(started_at, play['interval_start'])
-    yield from proof.growth_facts(play_spec, previous, current, since, play)

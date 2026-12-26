@@ -216,7 +216,7 @@ class _Album:
     def verified(self, item):
         """This chart's recent plays and best scores up to the item, rechecked under the current grant."""
         if item.cursor not in self.known:
-            self.known[item.cursor] = tuple(context(self.conn, self.grant, self.now, {item.chart: item.cursor}))
+            self.known[item.cursor] = tuple(context(self.conn, self.grant, self.now, {item.chart: item.cursor}, archive=True))
         return self.known[item.cursor]
 
     def quote(self, kind, facts):
@@ -503,7 +503,7 @@ def _read(album, before, floor):
     low, limit = _window(album.conn, album.player, before, floor)
     if limit:
         items = shared_experience.recent(album.conn, album.grant, album.now, limit=min(47, limit), before=before, enrich=True,
-                                         known=album.known)
+                                         known=album.known, archive=True)
         _collect(album, [item for item in items if item.cursor >= low])
     return low
 
@@ -582,7 +582,7 @@ def _award(album, name, known):
         anchor = conn.execute('SELECT MAX(id) FROM practice_event WHERE player=? AND chart=? AND publication=?',
                               (player, chart, publication)).fetchone()[0]
         item = next((i for i in shared_experience.recent(conn, album.grant, album.now, limit=2, before=anchor + 1,
-                                                         enrich=True) if number in i.event_ids), None)
+                                                         enrich=True, archive=True) if number in i.event_ids), None)
         if item and (name == 'practice' or getattr(item, name)):
             target = _target(item)
             key = f'goal/{target}' if target else item.key
@@ -800,7 +800,7 @@ def title(memory):
     if memory.kind == 'day':
         return f"相识 {d['together_days']} 天" if d.get('together_days') else f"相识 {d['years']} 周年"
     if memory.kind == 'song':
-        known = [f"至少 {d['weeks']} 周里都有它", '熟悉的旋律', '常来的老地方', f"陪了你至少 {d['weeks']} 周", '还是这首'] \
+        known = ['练习册里的常客', '熟悉的旋律', '常来的老地方', '又选了这张谱', '还是这首'] \
             if d.get('weeks') else ['一点一点往前', f"攒下的 {d['delta']:,} 分", '小步也在走', f"从 {d['before']:,} 分起步"]
         return known[memory.number % len(known)]
     if memory.kind in ('gold', 'goal') and not later_gold(d) and {'first_gold', 'first_goal'} & set(tags):

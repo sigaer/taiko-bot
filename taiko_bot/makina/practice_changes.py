@@ -207,9 +207,8 @@ def settle(conn, grant, now, prepared, consume):
     for previous, current in changes.edges:
         previous = _previous(previous, floors)
         _track(floors, previous, current)
-        if (now < ANCHOR or previous['chart'] not in grant.eligible or previous['chart'] in grant.ambiguous_charts
-                or current['state'] != 'present'
-                or current.get('rawChart') != grant.raw_chart_ids.get(current['chart'])):
+        if (now < ANCHOR or current['state'] != 'present' or not current.get('rawChart')
+                or not evidence.available_chart(grant, current, archive=True)):
             continue
         if not evidence._child(previous, current):
             continue

@@ -55,15 +55,13 @@ class Fact:
         return None
 
 
-def authorized(grant, current, *, observed=None):
+def authorized(grant, current, *, observed=None, archive=False):
     """Restrict a validated score observation to this lease and current shelf."""
     chart = current['chart']
     if not (grant.lineage == (grant.source, grant.player_id, ())
             and (current['player'], current['source'], current['binding']) ==
                 (grant.player_id, grant.source, grant.binding_observation)
-            and chart in grant.eligible and chart not in grant.ambiguous_charts
-            and (current.get('rawChart') == grant.raw_chart_ids.get(chart) if current.get('rawChart')
-                 else current['catalog'] == grant.catalog_revision)
+            and evidence.available_chart(grant, current, archive=archive)
             and type(current['sequence']) is int and current['sequence'] <= grant.sequence):
         return False
     if current['sequence'] < grant.sequence:
@@ -152,8 +150,7 @@ def _replay(row, spec, detail, previous, current, baseline, initial):
         return proof.achievement(spec, baseline, previous, current, start, play)
     if kind == 'gold':
         return proof.change_proof(previous, current, start, play)
-    growth = free_practice.growth if independent else proof.growth_facts
-    for name, actual, result in growth(spec, previous, current, start, play):
+    for name, actual, result in proof.growth_facts(spec, previous, current, start, play):
         if name == kind and spec['predicate'] == actual['predicate']:
             return result
     return None
@@ -182,7 +179,7 @@ def _original_start(conn, row, previous):
     return row, None
 
 
-def _verify(row, grant, now, initial, conn):
+def _verify(row, grant, now, initial, conn, archive):
     spec = json.loads(row['spec'])
     if row['kind'] in ('goal', 'gold') and not goal_rewards.counts(spec):
         return None  # an auto-generated attendance alias is already represented by the play
@@ -207,7 +204,7 @@ def _verify(row, grant, now, initial, conn):
             or not evidence._identified(baseline) or not evidence._same_player(baseline, current)
             or baseline['sequence'] > previous['sequence']
             or (baseline['sequence'] == previous['sequence'] and baseline['publication'] != previous['publication'])
-            or (grant is not None and not authorized(grant, current))
+            or (grant is not None and not authorized(grant, current, archive=archive))
             or current['publication'] != row['publication'] or detail['publication'] != row['publication']
             or previous['publication'] != detail['previous']
             or row['event_key'] != digest([row['chart'], row['kind'], row['target_id'],
@@ -238,9 +235,9 @@ def _verify(row, grant, now, initial, conn):
                 at, lower, upper, week, spec, previous, current, baseline, row['started_at'], gold, crown)
 
 
-def verify(row, *, grant=None, now=None, initial=None, conn=None):
+def verify(row, *, grant=None, now=None, initial=None, conn=None, archive=False):
     """A malformed or incomplete legacy fact must not suppress unrelated evidence."""
     try:
-        return _verify(row, grant, now, initial, conn)
+        return _verify(row, grant, now, initial, conn, archive)
     except (KeyError, TypeError, ValueError, AttributeError, IndexError, OverflowError):
         return None

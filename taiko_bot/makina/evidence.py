@@ -78,6 +78,26 @@ def _child(left, right):
             and left['publication'] != right['publication'])
 
 
+def available_chart(grant, observation, *, archive=False):
+    """Check a fact's physical chart against this grant, independently of the latest score.
+
+    Only internal settlement and album indexing can preserve a complete
+    earlier pair while the latest score is missing or ambiguous. Public
+    experience queries still require an unambiguous current mapping.
+    An unavailable chart, a different known raw identity, or an ambiguous
+    endpoint itself still fails closed.
+    """
+    chart = observation['chart']
+    if chart not in grant.eligible:
+        return False
+    raw, live = observation.get('rawChart'), grant.raw_chart_ids.get(chart)
+    if chart not in grant.ambiguous_charts and (not raw or live):
+        return raw == live if raw else observation['catalog'] == grant.catalog_revision
+    return (archive and live is None and bool(raw) and observation['catalog'] == grant.catalog_revision
+            and type(observation['sequence']) is int and observation['sequence'] < grant.sequence
+            and _complete_counters(observation))
+
+
 def _fresh_capture(previous, current):
     start, end = (source_time(v['syncedAt']) for v in (previous, current))
     captured = source_time(current['lastPlayAt'])

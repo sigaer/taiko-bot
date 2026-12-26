@@ -1,5 +1,6 @@
 """Separate attendance from achievement causality; no reward/claim clock attribution."""
 from . import evidence
+from .release_calendar import ANCHOR
 from .reward_weeks import interval_week, week_start
 from taiko_bot.portfolio.outcomes import source_interval_delta
 from taiko_bot.portfolio.crown import FIELDS as CROWN_FIELDS
@@ -108,6 +109,14 @@ def change_proof(previous, current, started_at, play):
 
 def growth_facts(spec, previous, current, started_at, play):
     """Actual PB/rank/crown growth continues after goals complete or the budget fills."""
+    if play['delta'] is None or previous.get('incompleteHistory'):
+        return
+    # A verified interval may start before a visit or goal issuance.
+    # Keep the original bounds for personal milestones. The independent
+    # achievement and gold checks still require their own issuance time.
+    if (play['delta'] > 1 and current['source'] == 'wahlap' and evidence._child(previous, current)
+            and play['interval_start'] is not None and play['interval_start'] >= ANCHOR):
+        started_at = min(started_at, play['interval_start'])
     proof = change_proof(previous, current, started_at, play)
     if proof is None:
         return
@@ -117,6 +126,8 @@ def growth_facts(spec, previous, current, started_at, play):
     debut = (current['source'] == 'wahlap' and after['stage_cnt'] == 1 and play['delta'] == 1
              and (evidence.known_unplayed(previous) or previous['state'] == 'missing'))
     for field, kind, module in [('high_score', 'pb', 'pb'), ('best_score_rank', 'flag', 'flag')]:
+        if kind == 'flag' and after[field] < 2:
+            continue  # Both 0 and 1 mean no badge. The first score badge is rank 2.
         if kind == 'flag' and current['source'] == 'hiroba':
             from sakura_taiko_core.parser.hiroba import BADGE_NAME_TO_RANK
             if any(BADGE_NAME_TO_RANK.get(item.get('sourceBadge')) != item['record'][field]
