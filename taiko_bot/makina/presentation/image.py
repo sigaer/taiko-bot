@@ -52,9 +52,7 @@ def render_text_image(reply, font_path):
     check_visible('\n'.join(canvas.strings))
     # Interactive scenes are opened repeatedly. Retain the same 2x
     # antialiasing and pixels with a faster lossless PNG encode.
-    if reply.screen and reply.screen.companion:
-        return canvas.render(height, compression=2)
-    return canvas.render(height)
+    return canvas.render(height, interactive=bool(reply.screen and reply.screen.companion))
 
 
 def available_font(center):

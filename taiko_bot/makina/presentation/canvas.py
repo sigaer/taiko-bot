@@ -195,7 +195,7 @@ class Canvas:
     def image(self, x, y, w, h, source, crop=None, circle=False):
         self.ops.append(('image', x, y, w, h, source, crop, circle))
 
-    def render(self, height, background=GROUND, *, compression=6):
+    def render(self, height, background=GROUND, *, interactive=False):
         height = int(round(height))
         if height > MAX_HEIGHT:
             raise ValueError('Makina image exceeds its height budget')
@@ -205,7 +205,11 @@ class Canvas:
             picture = picture.reduce(scale)
         output = BytesIO()
         with phase('render.png_encode'):
-            picture.save(output, format='PNG', compress_level=compression)
+            if interactive:
+                from . import scene_png
+                scene_png.write(picture, output)
+            else:
+                picture.save(output, format='PNG', compress_level=6)
         output.seek(0)
         return output
 
