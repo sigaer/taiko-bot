@@ -6,7 +6,9 @@ import os
 import pytest
 from test_growth_postgres import _reject_legacy, db, world  # noqa: F401
 
-pytestmark = [pytest.mark.usefixtures("score_contracts"), pytest.mark.skipif(
+# Cases replace the catalog with different sets of courses. A previous
+# player's score rows must never be visible to the catalog loader.
+pytestmark = [pytest.mark.usefixtures("score_contracts", "empty_score_database"), pytest.mark.skipif(
     not os.getenv("DA2_TEST_SOCKET"), reason="requires private DA2 test cluster")]
 
 ONE = "onebot_v11:100000"
