@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.usefixtures('score_contracts'), pytest.mark.skipif(
 def test_snapshot_table_set_and_ack_high_water(db, tmp_path, monkeypatch, legacy):  # noqa: F811
     from da2.check_growth import check
     from da2.engine import Engine
-    from da2.growth_ledger import R2B_TABLES, import_ledger, promote_ledger
+    from da2.growth_ledger import R2B_TABLES, R2C_TABLES, import_ledger, promote_ledger
     from taiko_bot.makina import visits
 
     root = Path(__file__).resolve().parents[2]
@@ -44,7 +44,7 @@ def test_snapshot_table_set_and_ack_high_water(db, tmp_path, monkeypatch, legacy
         # Construct the pre-R2 table set without changing a single settlement row.
         with closing(sqlite3.connect(w.path)) as tx:
             tx.execute('PRAGMA foreign_keys = ON')
-            for table in R2B_TABLES:
+            for table in (*R2C_TABLES, *R2B_TABLES):
                 tx.execute('DROP TABLE ' + table)
             tx.execute('DROP TABLE makina_visit_event')
             tx.commit()

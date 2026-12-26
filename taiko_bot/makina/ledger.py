@@ -77,7 +77,7 @@ class Ledger:
         return (conn.execute('PRAGMA application_id').fetchone()[0] == APPLICATION_ID
                 and conn.execute('PRAGMA user_version').fetchone()[0] == VERSION
                 and conn.execute("SELECT 1 FROM sqlite_master WHERE name=? AND type='table'",
-                                 ('makina_visit_event' if visits else 'makina_review',)).fetchone())
+                                 ('makina_visit_event' if visits else 'makina_progress',)).fetchone())
 
     @contextmanager
     def snapshot(self):

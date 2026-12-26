@@ -36,6 +36,18 @@ DELIVERY_DDL = """CREATE TABLE IF NOT EXISTS makina_send_intent (
     PRIMARY KEY(player,event_key))"""
 
 
+# Same columns as growth_009. Drop and rebuild from immutable evidence if necessary.
+PROGRESS_DDL = (
+    """CREATE TABLE IF NOT EXISTS makina_progress (
+        player TEXT NOT NULL REFERENCES player,
+        kind TEXT NOT NULL CHECK(kind IN ('account','chart','week','gold')),
+        name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(player,kind,name))""",
+    'CREATE INDEX IF NOT EXISTS practice_event_kind_order ON practice_event(player,kind,id)',
+    'CREATE INDEX IF NOT EXISTS practice_event_chart_time ON practice_event(player,chart,occurred_at,kind) '
+    'WHERE occurred_at IS NOT NULL',
+)
+
+
 def migrate_delivery(conn):
     conn.execute(DELIVERY_DDL)
 
@@ -45,3 +57,6 @@ def migrate_r2(conn):
         for statement in DDL:
             conn.execute(statement)
     migrate_delivery(conn)
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='makina_progress' AND type='table'").fetchone():
+        for statement in PROGRESS_DDL:
+            conn.execute(statement)

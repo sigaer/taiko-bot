@@ -18,7 +18,8 @@ from .shards import _version
 R2_TABLES = ('makina_goal_hint', 'makina_visit', 'makina_visit_event')
 R2B_TABLES = ('makina_setting', 'equipped_item', 'personal_memory', 'practice_checklist', 'makina_review',
               'makina_send_intent')
-OPTIONAL_TABLES = (*R2_TABLES, *R2B_TABLES)
+R2C_TABLES = ('makina_progress',)
+OPTIONAL_TABLES = (*R2_TABLES, *R2B_TABLES, *R2C_TABLES)
 TABLES = (
     'player', 'profile', 'cycle', 'mission', 'evidence_event', 'crown_milestone', 'reward',
     'activity', 'inventory_entitlement', 'practice_preferences', 'plan_generation',
@@ -58,7 +59,8 @@ def _backup(path):
         names = {name for name, in objects if not name.startswith('sqlite_')}
         # Older v1 backups have no visit history. Do not fabricate any or
         # change the table set (and therefore the hash) of a frozen source.
-        if names not in (set(TABLES), set(TABLES) - set(R2B_TABLES), set(TABLES) - set(OPTIONAL_TABLES)):
+        historical = ((), R2C_TABLES, (*R2B_TABLES, *R2C_TABLES), OPTIONAL_TABLES)
+        if not any(names == set(TABLES).difference(missing) for missing in historical):
             raise ValueError('incomplete or unknown growth tables')
         mismatch = db.execute('''SELECT 1 FROM player p LEFT JOIN profile a USING(player)
                                  LEFT JOIN (SELECT player,sum(exp) exp,sum(sand) sand,sum(bond) bond
