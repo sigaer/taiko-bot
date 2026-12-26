@@ -35,6 +35,7 @@ def records(conn, player, *, after=None, through=None, crowns_only=False):
     plays, specs, references = {}, {}, {}
     # A gold is the grade of a previously recorded pass. Only a crown
     # transition needs its evidence body for a permanent counter.
+    from . import goal_rewards
     from .practice_revision import current
     query = """SELECT id,kind,chart,publication,spec,grade,occurred_at,interval_start,interval_end,reward_week,
         CASE WHEN kind IN ('growth-crown','goal') AND detail LIKE ? THEN detail END AS detail
@@ -55,6 +56,10 @@ def records(conn, player, *, after=None, through=None, crowns_only=False):
             spec = specs[row['spec']] = json.loads(row['spec'])
         behavior = spec.get('behavior_category', spec['category'])
         group = row['chart'], row['publication']
+        if row['kind'] == 'goal' and goal_rewards.basic_exploration(spec):
+            # A deferred receipt may even precede the play row in id order.
+            # A real first play is not also a return to this chart.
+            continue
         if row['kind'] == 'play':
             plays[group] = behavior
         elif behavior in ('replay', 'discovery') and plays.get(group) == behavior:

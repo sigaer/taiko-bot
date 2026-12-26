@@ -25,13 +25,17 @@ def table(week):
     return next((found for start, found in reversed(TABLES) if start <= week), None)
 
 
+def basic_exploration(spec):
+    """The recommendation only asked for a play. Its real direction comes from attendance."""
+    return (spec.get('action') or {}).get('kind') == 'explore_chart'
+
+
 def counts(spec):
     """Goals with a level reward. A replay or a basic exploration is attendance only."""
     if spec.get('origin') == 'self':
         return False
     behavior = spec.get('behavior_category', spec['category'])
-    return behavior in ('score_growth', 'specialist', 'crown', 'discovery') and (
-        spec.get('action') or {}).get('kind') != 'explore_chart'
+    return behavior in ('score_growth', 'specialist', 'crown', 'discovery') and not basic_exploration(spec)
 
 
 def level(spec):

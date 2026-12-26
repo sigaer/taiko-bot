@@ -126,7 +126,7 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
                     conn.execute("UPDATE practice_target SET status='completed',completed_at=?,reason=?,grade=? WHERE id=?",
                                  (now, '已验证目标', proof['grade'], target['id']))
                     confirmed.add((chart, current['publication']))
-                    if proof['reward_week'] == play['reward_week']:
+                    if proof['reward_week'] == play['reward_week'] and not goal_rewards.basic_exploration(target['spec']):
                         behaviors.add(target['spec']['behavior_category'])
             if play_event is not None:
                 budget.spend(play_event, behaviors)

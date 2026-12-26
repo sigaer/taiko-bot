@@ -55,14 +55,24 @@ def bond_value(db, player, stamp, rules, plays, observations, opportunities):
         WHERE e.player=? AND e.reward_week=? AND e.kind='play' AND o.slot IS NOT NULL""", (player, stamp))))
     directions, long = set(), False
     rows = db.execute("""SELECT e.id,e.chart,e.spec,e.occurred_at,e.interval_start,t.started_at,
-        CASE WHEN e.kind='goal' THEN json_extract(e.detail,'$.delta') END AS delta,e.publication
+        CASE WHEN e.kind='goal' THEN json_extract(e.detail,'$.delta') END AS delta,e.publication,e.kind,
+        CASE WHEN e.kind='goal' THEN json_extract(e.detail,'$.previous_observation.record.stage_cnt') END AS prior
         FROM practice_event e LEFT JOIN practice_target t ON e.player=t.player AND e.target_id=t.id
         WHERE e.player=? AND e.reward_week=? AND e.kind<>'gold'""", (player, stamp))
-    for event, chart, raw, when, start, offered, delta, pub in rows:
+    for event, chart, raw, when, start, offered, delta, pub, kind, prior in rows:
         if chart not in plays:
             continue
         spec = json.loads(raw)
         behavior = spec.get('behavior_category', spec['category'])
+        # An exploration request is fulfilled by the actual play. A
+        # signed replay on a known chart can coexist with a specialist
+        # direction, even when its ACK arrives after the slot was filled.
+        if kind == 'goal' and spec['action']['kind'] == 'explore_chart':
+            continue
+        if kind == 'goal' and behavior == 'replay':
+            assert prior and prior > 0 and spec['kind'] == 'play'
+            if (chart, pub) in originals:
+                credited.add('replay')
         if behavior in ('discovery', 'replay', 'score_growth', 'specialist', 'crown'):
             directions.add(behavior)
         if event in reached:
@@ -71,7 +81,8 @@ def bond_value(db, player, stamp, rules, plays, observations, opportunities):
             earliest = start if delta > 1 or when is None else when
             long |= earliest - offered >= 30 * 86400
     facts = weekly_budget.bond_week(db, player, stamp, rules)
-    assert (facts.charts, facts.credited, facts.directions, facts.long) == (len(plays), credited, directions, long)
+    expected = len(plays), credited, directions, long
+    assert (facts.charts, facts.credited, facts.directions, facts.long) == expected, (facts, expected)
     points = sum(len(plays) >= n for n in (1, 3, 6))
     diverse = len(directions) >= 3
     categories = max(0, len(credited) - 1)

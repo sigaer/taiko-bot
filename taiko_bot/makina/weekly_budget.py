@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import json
 
-from . import bond_catalog
+from . import bond_catalog, goal_rewards
 from .reward_policy import RewardPolicy
 from .ledger import credit, encode, publication
 from .release_calendar import ANCHOR
@@ -181,11 +181,13 @@ def bond_week(conn, player, week, rules, *, settle=False):
     for chart, kind, raw, target, pub in conn.execute(
             'SELECT chart,kind,spec,target_id,publication FROM practice_event e WHERE player=? AND reward_week=? '
             "AND kind IN ('play','goal','growth-pb','growth-flag','growth-crown') AND " + current(), args):
+        spec = json.loads(raw)
+        if kind == 'goal' and goal_rewards.basic_exploration(spec):
+            continue
         if kind == 'play':
             charts.add(chart)
         elif kind == 'goal':
             goals.add((chart, target))
-        spec = json.loads(raw)
         behavior = spec.get('behavior_category', spec['category'])
         directions.add((chart, behavior))
         # A second binding or a delayed ACK can confirm the specialist
