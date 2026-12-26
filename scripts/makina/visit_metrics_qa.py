@@ -189,12 +189,16 @@ def _letters(conn, visits, window):
 
 
 def _purchases(conn, window):
-    """One row per piece. A piece bought in a set can also be worn through that set."""
+    """One row per piece. Older set-only receipts imply use of the non-title parts bought in that set."""
+    from taiko_bot.makina.wardrobe_catalog import BY_ID
+
     result = []
     for player, at, item, version, source in conn.execute(
             'SELECT player,purchased_at,item_id,catalog_version,source_reference FROM purchase '
             'WHERE purchased_at>=? AND purchased_at<?', (window.week, min(window.week + WEEK, window.until))):
         result.append((player, at, item))
+        if item in BY_ID and BY_ID[item].kind == 'title':
+            continue
         prefix, suffix = f'catalog/{version}/', f'/{item}'
         if source.startswith(prefix) and source.endswith(suffix) and len(source) > len(prefix) + len(suffix):
             result.append((player, at, source[len(prefix):-len(suffix)]))
@@ -203,6 +207,7 @@ def _purchases(conn, window):
 
 def _practices(conn, window, charts=frozenset()):
     """Immutable attendance facts only. Observation time bounds availability, never play time."""
+    from taiko_bot.makina import practice_revision
     from taiko_bot.makina.shared_experience_evidence import verify
 
     if not ready(conn, 'practice_event') or not ready(conn, 'practice_observation'):
@@ -216,14 +221,15 @@ def _practices(conn, window, charts=frozenset()):
     if not getattr(conn, 'postgres', False):
         rows = conn.cursor()
         rows.row_factory = sqlite3.Row
-    for row in rows.execute("""
+    for row in rows.execute(f"""
             SELECT e.*,o.started_at,o.baseline
             FROM practice_event e LEFT JOIN practice_observation o ON o.player=e.player AND o.chart=e.chart
-            WHERE e.kind='play' AND e.observed_at>=? AND e.observed_at<?""",
-            (min(baseline, window.week), window.until)):
+            WHERE e.kind='play' AND e.observed_at>=? AND e.observed_at<?
+            AND {practice_revision.successor('e', 'id', before_cutoff=True)} IS NULL""",
+            (min(baseline, window.week), window.until, window.until)):
         player, week, at = row['player'], row['reward_week'], row['occurred_at']
         lower, upper = row['interval_start'], row['interval_end']
-        fact = verify(row, now=window.until - 1)
+        fact = verify(row, now=window.until - 1, conn=conn)
         if fact and week is not None and baseline <= week < rollout and fact.observed_at < window.since:
             prior[player].add(week)
         if fact and row['grade'] == 'A' and at is not None:

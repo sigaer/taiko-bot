@@ -70,19 +70,20 @@ def _wear(conn, player, item):
                      'item_id=excluded.item_id', (player, item.kind, item.id))
 
 
-def act(conn, player, verb, number, now):
+def act(conn, player, verb, number, now, *, receipt=None):
     product = find(number)
     if verb in ('quote', 'purchase'):
         return trade(conn, player, product, verb, now)
     if verb == 'equip':
         if product and product.number >= wardrobe.FIRST_NUMBER:
-            # A set puts on the pieces the player has. Its two titles share one place, so they stay a choice.
-            held = [part for part in wardrobe.parts(product) if (part is product or part.kind != 'title')
-                    and owned(conn, player, part)]
+            held = [part for part in wardrobe.wearable(product) if owned(conn, player, part)]
             for part in held:
                 _wear(conn, player, part)
             if not held:
                 return 'unowned'
+            if product.kind == 'bundle' and receipt is not None:
+                # Inventory or slots may change before the page snapshot or delivery ACK.
+                receipt['worn_parts'] = tuple(part.id for part in held)
             return 'equipped' if product.kind == 'title' else 'worn'
         if not product or not owned(conn, player, product):
             return 'unowned'

@@ -61,14 +61,15 @@ def matches(alias='e'):
     return f"substr({alias}.event_key,1,9)='revision/'"
 
 
-def successor(alias, field):
+def successor(alias, field, *, before_cutoff=False):
     """Find one correction of this event or of an original paid slot."""
     # Calculate the key outside the RLS-protected inner scan. Keep its
     # prefix explicit for the partial index even before the first ANALYZE.
+    cutoff = ' AND amended.observed_at<?' if before_cutoff else ''
     return f"""(SELECT amended.id FROM practice_event amended WHERE amended.player={alias}.player
         AND amended.chart={alias}.chart AND amended.id>{alias}.{field}
         AND {matches('amended')}
-        AND amended.event_key=(SELECT 'revision/' || {alias}.{field}) LIMIT 1)"""
+        AND amended.event_key=(SELECT 'revision/' || {alias}.{field}){cutoff} LIMIT 1)"""
 
 
 def current(alias='e'):

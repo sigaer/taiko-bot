@@ -12,7 +12,7 @@ from taiko_bot.makina.reward_weeks import SHANGHAI, WEEK, week_start
 
 DAY = 86400
 RETURN_PAGES = frozenset(('成长', '共同成长', '历史', '周计划', '状态', '任务', '委托', '本周练习记录',
-                          '历史练习', '适用目标', '结算', '回忆', '回忆详情', '共同经历', '个人回忆', '回忆卡',
+                          '历史练习', '适用目标', '自主练习', '结算', '回忆', '回忆详情', '共同经历', '个人回忆', '回忆卡',
                           '收藏回忆', '取消收藏', '回信', '月报', '清单', '季度', '周年', '成长对照'))
 MEMORY_PAGES = frozenset(('回忆详情', '回忆卡', '收藏回忆', '取消收藏'))
 # These pages also answer when there is nothing to show. Only a subject proves that something was read.
@@ -177,7 +177,9 @@ def _engagement(visits, window):
         if v.page == '清单' and v.subject.startswith('add/'):
             listed[p].append((v.at, frozenset(v.subject.split('/')[1:])))
         if v.page == '装备' and v.subject:
-            outfits[p, v.subject].append(v.at)
+            items = v.subject.split('/')[1:] if v.subject.startswith('wear/') else (v.subject,)
+            for item in items:
+                outfits[p, item].append(v.at)
         weeks[p].add(week)
         previous[p] = v
     cohorts = dict(unchanged_engagement=Cohort(same, useful, set()))

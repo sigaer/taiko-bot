@@ -156,7 +156,7 @@ class GrowthEngine:
                 state['new_memories'].extend(memories.nodes(conn, player, state['achievement_counts'], now, self.rules,
                                                             product_only=True))
             else:
-                outcome = collection.act(conn, player, verb, mission_id, now)
+                outcome = collection.act(conn, player, verb, mission_id, now, receipt=state)
             if outcome == 'purchased':
                 state['new_memories'].extend(memories.reconcile(conn, player, state['achievement_counts'], self.rules))
             if previously_worn or (outcome == 'equipped' and memories.remember_equipped(conn, player, now)):

@@ -1,5 +1,7 @@
 """A set purchase under real PostgreSQL concurrency, through the same engine entry point as the bot."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 
 import pytest
@@ -47,3 +49,51 @@ def test_set_purchase_goal_and_slots(world):  # noqa: F811
         assert tx.execute('SELECT count(*),SUM(price) FROM purchase').fetchone() == (6, 2040)
         assert wardrobe.recent_income(tx, w.fx.player, w.now) is None
     assert do('取消收藏目标')['feature']['goal'] is None
+
+
+def test_equipped_in_the_purchase_window_uses_the_actual_set_pieces(world):  # noqa: F811
+    from experience_wardrobe import savings_more
+    from scripts.makina.visit_metrics import Window
+    from scripts.makina.visit_metrics_postgres import read_lab
+    from taiko_bot.makina import wardrobe_catalog as shelf
+    from taiko_bot.makina.reward_weeks import WEEK
+
+    w = world(self_selected=True)
+    start = shelf.THEMES[-1].start
+    w.now = start + 600
+    execute(w)
+    savings_more(w, 16000)
+
+    def ask(command):
+        asyncio.run(w.command('makina ' + command))
+
+    def result(week):
+        data = read_lab(Window(week, start, start + 5 * WEEK))
+        assert w.fx.player not in json.dumps(data)
+        assert 'palette' not in json.dumps(data)
+        metric = data['metrics']['equipped_14d']
+        assert metric['eligible'] == 1
+        return metric['hits']
+
+    for theme in shelf.THEMES:
+        for item in theme.parts:
+            if item.kind != 'title':
+                ask(f'商品 {item.number}')
+                ask(f'兑换 {item.number}')
+    assert result(start) == 0
+    w.now += WEEK
+    for theme in shelf.THEMES:
+        number = theme.bundle.number
+        ask(f'商品 {number}')
+        ask(f'兑换 {number}')
+        ask(f'装备 {number}')
+    assert result(start) == 1
+    assert result(start + WEEK) == 0
+    with w.engine.ledger.snapshot() as tx:
+        subjects = [row[0] for row in tx.execute("SELECT subject FROM makina_visit WHERE page='装备' ORDER BY id")]
+        assert subjects == ['wear/' + '/'.join(i.id for i in t.parts if i.kind != 'title') for t in shelf.THEMES]
+        assert tx.execute('SELECT count(*) FROM purchase').fetchone()[0] == 30
+        assert not tx.execute('SELECT * FROM equipped_title').fetchall()
+    ask('装备 345')
+    assert result(start + WEEK) == 1
+    assert not w.path.exists()

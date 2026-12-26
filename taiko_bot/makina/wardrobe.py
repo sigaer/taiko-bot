@@ -163,7 +163,12 @@ def hints(conn, grant, state, now):
 
 def subject(command, state):
     product = collection.find(command.number) if command.number else None
-    return product.id if product and state.get('collection_outcome') in ('equipped', 'worn') else ''
+    if not product or state.get('collection_outcome') not in ('equipped', 'worn'):
+        return ''
+    if getattr(product, 'kind', '') == 'bundle':
+        parts = state.get('worn_parts')
+        return 'wear/' + '/'.join(parts) if parts else ''
+    return product.id
 
 
 # ---- facts to display DTO -------------------------------------------------------------------------
@@ -216,8 +221,7 @@ class _Shelf:
         price = sum(part.price or 0 for part in left) if item.price else None
         parts = shelf.parts(item)
         if not left:
-            worn = [self.wearing(part) for part in parts if kind != 'bundle' or part.kind != 'title']
-            state = 'worn' if all(worn) else 'owned'
+            state = 'worn' if all(self.wearing(part) for part in shelf.wearable(item)) else 'owned'
         elif item.price is None:
             state = 'gift'
         elif not shelf.started(item, self.now):

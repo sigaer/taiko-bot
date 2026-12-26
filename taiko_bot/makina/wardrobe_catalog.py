@@ -135,6 +135,11 @@ def parts(product):
     return THEME[product.theme].parts if getattr(product, 'kind', '') == 'bundle' else (product,)
 
 
+def wearable(product):
+    """The two titles in a set share one slot. Each must be selected separately."""
+    return tuple(part for part in parts(product) if part is product or part.kind != 'title')
+
+
 def started(product, now):
     number = getattr(product, 'theme', 0)
     return not number or THEME[number].start <= now
