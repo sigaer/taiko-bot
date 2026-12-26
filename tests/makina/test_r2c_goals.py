@@ -124,14 +124,36 @@ class GoalFlows(unittest.IsolatedAsyncioTestCase):
         # Search both orderings, every possible combined bonus weight, attention and preference.
         checked = 0
         for far, points, preferred, prior, swap, gold, age in product(
-                (40000, 30000, 20000, 10000), range(4), ('轻松', '适当', '挑战'),
+                (40000, 30000, 20000, 10000), range(4), ('轻松', '均衡', '挑战'),
                 (None, w.now - DAY), (True, False), (True, False), (0, 20 * DAY)):
             distant = replace(b, bonus=points, aim=far, passed=gold, started=w.now - age)
             eligible = (a, distant) if swap else (distant, a)
-            chosen = suggestions._order(eligible, w.now, prior=prior, preferences=('成绩提升', preferred))
+            chosen = suggestions._order(eligible, w.now, prior=prior, preferences=('成绩', preferred))
             self.assertEqual(chosen[0], a)
             checked += 1
         self.assertEqual(checked, 768)
+
+    async def test_preferences_guide_comparable_options_only(self):
+        w = self.room([specialist(3), crown(5)], {})
+        for focus, song in (('专项', 3), ('皇冠', 5)):
+            await w.reply('makina 方向 ' + focus)
+            self.assertEqual(self.songs(self.read(w, single=True)), [song])
+        w = self.room([specialist(3), crown(5), score(7)], {7: 899590})
+        for focus in ('专项', '皇冠', '探索', '均衡'):
+            await w.reply('makina 方向 ' + focus)
+            self.assertEqual(self.songs(self.read(w, single=True)), [7])
+
+    async def test_a_pass_with_40000_left_is_never_a_warm_up_or_carry(self):
+        w = self.room([score(3, ready='ready_now')], {3: 899000})
+        await w.reply('makina')
+        w.practice(3, high_score=900000)
+        await w.reply('makina 结算')
+        only, = self.read(w, extras=GOLD)
+        self.assertEqual((only.aim, only.passed), (40000, True))
+        session = self.read(w, suggestions.session)
+        self.assertIsNone(session.warmup)
+        self.assertIsNone(session.carry)
+        self.assertFalse((await w.reply('makina 聊聊 热身')).screen.companion.options)
 
     async def test_a_repeated_gold_chart_can_be_close_but_cannot_be_the_third(self):
         w = self.ordinary_room()

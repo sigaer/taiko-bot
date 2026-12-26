@@ -32,6 +32,8 @@ NEAR = goal_shortlist.NEAR
 DAY = 86_400
 REST_AFTER = 14 * DAY
 REST_TRIES = goal_shortlist.REST_TRIES
+# The largest daily point band is an explicit challenge, never described as an easy warm-up or continuation.
+ROUTINE_STEP = 20_000
 
 
 class Choices(tuple):
@@ -93,6 +95,10 @@ class Suggestion:
         """The single gate used by the front page, warm-up, session, checklist and letters."""
         return not self.distant and not self.stalled
 
+    @property
+    def routine(self):
+        return self.daily and (self.aim is None or self.aim <= ROUTINE_STEP)
+
 
 def _distance(reach, gap):
     """Reward, habit and rotation break ties only within the same evidence and distance band."""
@@ -103,7 +109,7 @@ def _distance(reach, gap):
     if gap is None:
         step = {goal_shortlist.READY: 0, goal_shortlist.STRETCH: 1}.get(reach, 2)
     else:
-        step = 2 if gap > 20_000 else int(gap > 10_000)
+        step = 2 if gap > ROUTINE_STEP else int(gap > 10_000)
     return 1, step, reach
 
 
@@ -218,7 +224,7 @@ def _warmups(choices, catalog):
         gap = item.aim if item.aim is not None else float('inf')
         return (not item.score, _stars(item, catalog) + 2 * goal_levels.LEVELS.index(item.level),
                 _distance(item.reach, item.aim), gap, -item.number)
-    return sorted((item for item in choices if item.daily and item.level != 'stretch'), key=key)
+    return sorted((item for item in choices if item.routine and item.level != 'stretch'), key=key)
 
 
 def _stars(item, catalog):
@@ -370,7 +376,7 @@ def session(conn, grant, now, bonus, *, catalog=None, exclude=(), preferences=No
         if item:
             used.add(item.chart)
         return item
-    carry = pick(item for item in ranked if item.tries or item.passed)
+    carry = pick(item for item in ranked if item.routine and (item.tries or item.passed))
     hard = [item for item in ranked if item.level == 'stretch' and item.chart not in used]
     easy = [item for item in _warmups(choices, catalog) if item.chart not in used]
     # The best challenge that leaves an equally easy or easier chart to warm up on.
