@@ -135,3 +135,59 @@ def test_practice_facts_stop_at_a_matching_endpoint_and_retain_scope(world, db):
                 full.append((perf_counter() - start) * 1000)
         print('R2C_GOAL_ROWS', size, 'P50_ms', round(median(samples), 3),
               'full_P50_ms', round(median(full), 3) if full else 'not profiled')
+
+
+def test_held_sheet_and_period_reviews_use_independent_clocks(world):  # noqa: F811
+    from experience import iso
+    from test_native import action
+    from test_r2b_goals import crown, specialist
+    from test_r2c_practice import Practice
+    from taiko_bot.makina import chapter_evidence, correspondence
+    from taiko_bot.makina.display_catalog import load_catalog
+    from taiko_bot.makina.held_progress import read
+    from taiko_bot.makina.release_calendar import ANCHOR, WEEK
+    from taiko_bot.portfolio import presentation
+
+    case = Practice()
+    case.w = w = world(self_selected=True)
+    monday = ANCHOR + WEEK
+    w.now = monday - 600
+    w.rows.extend(dict(song_no=i, level=4, stage_cnt=8, high_score=820000, best_score_rank=4, clear_cnt=1,
+                       full_combo_cnt=0, dondaful_combo_cnt=0, crown='silver', update_datetime=iso(w.now - 300))
+                  for i in range(1, 5))
+    w.publish(w.now - 10)
+    execute(w)
+    goals = [action(1), crown(2), specialist(3), crown(4)]
+    w.fx.offer([dict(item, currentScore=820000, status='当前分数') for item in goals])
+    w.deliver()
+    execute(w)
+    case.sync()
+    execute(w)
+    # Only the fourth PB fits the last pair. Its grade and PB straddle the week.
+    for index, row in enumerate(w.rows):
+        row['highscore_datetime'] = iso(monday - 1 if index == 3 else w.now - 30)
+    case.sync(1, 2, 3, 4, seconds=316, high_score=960000, best_score_rank=7, full_combo_cnt=1, crown='gold')
+    for _ in range(2):
+        execute(w)
+    with w.fx.reader.grant(w.fx.actor) as grant:
+        sheet = grant._batch.held_sheet()
+        ids = [a['actionId'] for a in sheet['displayActions']]
+        held = read(grant, w.path, sheet['batchId'], ids, w.now)
+        cards = [card for section in presentation.project_held(sheet, held).sections for card in section.cards]
+        assert {card.chart_id for card in cards if card.done} == {f'song:{i}:course:4' for i in (2, 3, 4)}
+        assert {card.chart_id for card in cards if card.golden} == {'song:4:course:4'}
+        assert next(card for card in cards if card.chart_id == 'song:1:course:4').reference
+        catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+        with w.engine.ledger.snapshot() as tx:
+            player, end = grant.player_id, monday + WEEK
+            assert tx.execute("SELECT sum(exp),sum(sand) FROM reward WHERE kind='GoalReward'").fetchone() == (30, 30)
+            assert tx.execute('SELECT count(slot) FROM weekly_reward_opportunity').fetchone()[0] == 4
+            rows, unsure = correspondence._collect(tx, player, monday, end)
+            body, moments = correspondence._body(tx, grant, 'week', rows, unsure, monday, end, end, catalog)
+            assert body['counts'] == dict(charts=4, goals=3, golds=0, unsure=0)
+            assert len(moments) == 4 and all(m['crown'] and not m['pb'] and not m['gold'] for m in moments)
+            week = chapter_evidence.summarize(tx, grant, monday, end, end)
+            assert (week['goals'], week['golds'], week['bests'], week['crowns']) == (3, 0, 0, [['full_combo', 4]])
+            both = chapter_evidence.summarize(tx, grant, monday - WEEK, end, end)
+            assert (both['goals'], both['golds'], both['bests']) == (3, 1, 1)
+    assert not w.path.exists()
