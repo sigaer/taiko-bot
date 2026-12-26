@@ -25,6 +25,20 @@ async def _scene(key):
         return await Capture(room, actor, lambda *args: {}).walk()
 
 
+async def _journey(key):
+    """Replay the main steps without redrawing the alternative branches."""
+    with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
+        actor = _find(key)
+        room = await prepare(root, actor)
+        reply, pages = None, {}
+        for step in actor.route:
+            command = step.resolve(reply)
+            step.apply(room)
+            reply = await room.say(command)
+            pages[step.title] = dict(text=reply.text, **room.totals())
+        return pages
+
+
 def _route(scene):
     return {p['title']: p for p in scene['pages'].values() if not p['parent']}
 
@@ -113,6 +127,50 @@ class Offline(unittest.TestCase):
             self.assertEqual(route[title]['totals']['sand'], before - 180)
         self.assertIn('已卸下配色', route['卸下配色']['text'])
         self.assertIn('这次不分享', route['取消分享']['text'])
+
+    def test_a_first_clear_and_a_veterans_first_new_perfect(self):
+        new = asyncio.run(_journey('new'))
+        self.assertEqual(new['第一次见面']['plays'], 0)
+        self.assertIn('初次游玩 · 获得通关皇冠', new['第一次通关']['text'])
+        self.assertEqual(new['第一份成长']['slots'], 1)
+        old = asyncio.run(_journey('legacy'))
+        self.assertIn('140 张', old['保留历史起点']['text'])
+        self.assertEqual(old['核对本周成长']['rewards'], 0)
+        self.assertIn('获得全良皇冠', old['这首第一次全良']['text'])
+        self.assertEqual((old['对照两次进步']['plays'], old['对照两次进步']['slots']), (2, 1))
+        self.assertTrue(all(not row['targets'] for row in (*new.values(), *old.values())))
+
+    def test_weekend_gaps_stalled_practice_and_returning_to_a_long_goal(self):
+        slow = asyncio.run(_journey('slow'))
+        self.assertEqual((slow['已入账的羁绊']['bond'], slow['翻过空白的一周']['plays']), (1, 1))
+        self.assertEqual(slow['又一个周末']['plays'], 2)
+        stuck = asyncio.run(_journey('stuck'))
+        self.assertEqual((stuck['没有刷新最佳']['plays'], stuck['没有刷新最佳']['slots']), (7, 1))
+        self.assertNotIn('个人最佳', stuck['没有刷新最佳']['text'])
+        self.assertIn('青空快车', stuck['下一封周信']['text'])
+        self.assertGreater(stuck['下一封周信']['bond'], stuck['换一首也可以']['bond'])
+        back = asyncio.run(_journey('return'))
+        self.assertIn('距上次打开 46 天', back['再次打开']['text'])
+        self.assertIn('至少隔了 47 天', back['回来后的第一首']['text'])
+
+    def test_old_themes_remain_available_after_reaching_the_level_cap(self):
+        route = asyncio.run(_journey('max'))
+        self.assertEqual(route['满级主页']['level'], 30)
+        self.assertIn('羁绊 10 级', route['最后的羁绊阶段']['text'])
+        self.assertIn('20/20', route['查看所有礼物']['text'])
+        self.assertEqual(route['试穿旧季服装']['sand'] - route['换上服装']['sand'], 900)
+        self.assertEqual(route['满级后的练习']['purchases'], 1)
+        self.assertEqual(route['满级后的练习']['slots'], 1)
+        self.assertTrue(all(not row['targets'] for row in route.values()))
+
+    def test_anniversary_shares_neither_name_nor_visit_details(self):
+        route = asyncio.run(_journey('year'))
+        self.assertEqual(route['一周年的信']['plays'], 39)
+        self.assertIn('13 周留下了练习记录', route['一周年的信']['text'])
+        self.assertIn('这次不分享', route['取消分享']['text'])
+        for step in ('预览周年卡', '确认生成分享图', '生成匿名卡'):
+            for private in (_find('year').alias, '小夏', '第一次翻开这里', '回忆类页面'):
+                self.assertNotIn(private, route[step]['text'])
 
     def test_last_album_page_with_one_entry_renders_a_real_picture(self):
         async def last_page(root):

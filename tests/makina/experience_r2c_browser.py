@@ -10,7 +10,8 @@ from playwright.sync_api import sync_playwright
 WALK = r"""
 async id => {
     const $ = selector => document.querySelector(selector);
-    const scene = JSON.parse($('#data').textContent).find(s => s.id === id);
+    const scenes = new Map(JSON.parse($('#data').textContent).map(scene => [scene.id, scene]));
+    const scene = scenes.get(id);
     let replies = 0, clicks = 0, images = 0, online = 0;
     function require(value, message) {
         if (!value) throw new Error(document.body.dataset.page + ': ' + message);
@@ -47,7 +48,7 @@ async id => {
         for (const link of document.querySelectorAll('a[href]')) {
             const [other, step] = link.hash.slice(1).split('/');
             require(link.hash && link.hash !== '#' + id + '/' + key, 'No destination');
-            require(other !== id || Object.hasOwn(scene.pages, step), 'Broken link');
+            require(scenes.has(other) && Object.hasOwn(scenes.get(other).pages, step), 'Broken link');
         }
         require(document.querySelectorAll('#buttons a').length === data.buttons.length, 'Missing action');
         online += data.external.length;
@@ -64,6 +65,25 @@ async id => {
     return {replies, clicks, images, online};
 }
 """
+
+
+def _weekly_choices(page, width):
+    """Real pointer hit tests from the first letter, including the actions missing in the previous export."""
+    url = page.url.split('#')[0] + '#mixed/1'
+    for label, expected in (('加入第 1 首', 'makina 加入清单 目标 '), ('加入第 2 首', 'makina 加入清单 自主 '),
+                            ('上一封', 'makina 回信 '), ('分享这一周', 'makina 分享 回信 ')):
+        page.goto(url)
+        page.wait_for_function("document.body.dataset.page === 'mixed/1'")
+        button = page.locator('#buttons').get_by_role('link', name=label, exact=True)
+        if width <= 690:
+            button.tap()
+        else:
+            button.click()
+        page.wait_for_function("document.body.dataset.page !== 'mixed/1'")
+        assert page.locator('#command').text_content().startswith(expected)
+        if label == '分享这一周':
+            for choice in ('确认分享', '取消分享'):
+                assert page.locator('#buttons').get_by_role('link', name=choice, exact=True).is_visible()
 
 
 def _gestures(page, actors, width):
@@ -94,6 +114,8 @@ def _gestures(page, actors, width):
         page.locator(f'#actors a[href="#{last}/1"]').click()
     if len(actors) > 1:
         page.wait_for_function('id => document.body.dataset.page === id', arg=last + '/1')
+    if 'mixed' in actors:
+        _weekly_choices(page, width)
 
 
 def check(browser, url, width, height):
