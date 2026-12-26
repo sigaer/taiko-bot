@@ -8,7 +8,7 @@ from .collection_catalog import BY_NUMBER
 from .evidence import source_time
 from .ledger import encode
 from .memory_projection import ENTRIES
-from .request_identity import conversation_key as conversation_key, platform_key as platform_key
+from .request_identity import conversation_key as conversation_key, platform_key as platform_key, refused
 from .presentation.collection import selected_memory
 
 
@@ -132,9 +132,10 @@ def claim(ledger, player, events, attempt, now, *, known=frozenset(), force=Fals
             return 'claimed'
         if request:
             message = 'request/' + sha256(request.encode()).hexdigest()
-            if prior_identity(conn, player, request, now) or delivered(conn, player, request) or conn.execute(
+            if (refused(conn, request) or prior_identity(conn, player, request, now)
+                    or delivered(conn, player, request) or conn.execute(
                     "SELECT 1 FROM makina_send_intent WHERE player=? AND event_key=? "
-                    "AND state='sending' AND claimed_at>?", (player, message, now - LEASE)).fetchone():
+                    "AND state='sending' AND claimed_at>?", (player, message, now - LEASE)).fetchone()):
                 return 'duplicate'
         done = seen(conn, player, events)
         if done - known:

@@ -71,6 +71,25 @@ def _queue(w):
     return sql(w, 'SELECT value FROM makina_setting WHERE name LIKE ?', 'visit.retry.%')
 
 
+@pytest.mark.parametrize('actor', [ONE, QQ])
+def test_unbound_group_read_cannot_become_a_bound_reply_after_restart(world, actor):  # noqa: F811
+    from taiko_bot.makina.native import NativeReadError
+    w = _prepare(world)
+    bind(w, actor, 'remove')
+    commands = ('makina 个人回忆', 'makina 结算', 'makina 回信', 'makina 共同经历')
+    for text in commands:
+        with pytest.raises(NativeReadError):
+            _ask(w, actor, text, 'before')
+    bind(w, actor)
+    with _worker():
+        before = sql(w, 'SELECT * FROM makina_visit')
+        for text in commands:
+            assert _ask(w, actor, text, 'before') is None
+        assert sql(w, 'SELECT * FROM makina_visit') == before
+        assert _ask(w, actor, commands[0], 'after').card
+    assert not w.path.exists()
+
+
 def test_replayed_message_after_changed_binding_cannot_resend_a_confirmed_store_page(world):  # noqa: F811
     from taiko_bot.makina import visits
     w = _prepare(world)

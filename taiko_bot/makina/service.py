@@ -191,14 +191,10 @@ async def _reserve(engine, grant, command, prepared, clock, request_key, attempt
 
 async def _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key):
     stack = ExitStack()
+    reserved = False
     try:
         with phase('makina.native_grant'):
-            try:
-                grant = await _worker(stack.enter_context, reader.grant(actor))
-            except NativeReadError:
-                if request_key and visits.changes_state(command):
-                    await _worker(refuse, engine.ledger, request_key)
-                raise
+            grant = await _worker(stack.enter_context, reader.grant(actor))
         # The event loop serializes one player's celebration selection through
         # ACK. Other processes are held off by the persisted intent. No
         # database write lease spans a network send.
@@ -244,5 +240,12 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
             elif reserved:
                 await _worker(_release, engine.ledger, grant.player_id, attempt, False)
         return True
+    except NativeReadError:
+        # Before a player has claimed this id, even a read could replay
+        # against an entirely different account. After a claim, the existing
+        # intent allows only the original player to retry an unknown send.
+        if request_key and not reserved:
+            await _worker(refuse, engine.ledger, request_key)
+        raise
     finally:
         await _worker(stack.close)
