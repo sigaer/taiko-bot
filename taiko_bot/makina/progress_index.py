@@ -306,7 +306,9 @@ def _advance(conn, player, rules, mark, state=None):
         _seed_legacy(groups, counts, state, rules)
     prefix = None
     for start, end in _slices(conn, player, state['last_event'], mark['last_event']):
-        if fresh and start is None and end != mark['last_event']:
+        # A bound account may already have rewards and a cursor but no
+        # indexed plays. Only the event cursor determines prefix coverage.
+        if start is None and end != mark['last_event']:
             prefix = progress_buckets.PlayPrefix()
         _events(groups, counts, state, start, end, prefix)
     _rewards(groups, counts, state, mark['last_reward'])

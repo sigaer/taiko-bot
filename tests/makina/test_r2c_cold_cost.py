@@ -38,7 +38,7 @@ class ColdHistory(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM practice_event WHERE kind='play'").fetchone()[0], 4)
             args = conn, player, rules, mark
             with patch.object(progress_buckets, 'PlayPrefix', side_effect=AssertionError('unnecessary filter')):
-                # Small archives and incremental calls retain the original lookup path.
+                # Small archives and updates after an event retain the original lookup path.
                 expected, groups = progress_index._advance(*args)
                 self.assertEqual(progress_index.update(conn, player, rules), reference)
             for size in (1, 2, 3):
@@ -54,8 +54,10 @@ class ColdHistory(unittest.TestCase):
         prefix = progress_buckets.PlayPrefix()
         pair = 'song:3:course:4', 'receipt'
         row = dict(chart=pair[0], publication=pair[1], kind='goal')
+
         def lookups():
             return list(progress_index._lookup_keys([row], prefix))
+
         row['behavior'] = 'specialist'
         self.assertEqual(lookups(), [pair])
         for behavior in ('discovery', 'replay'):
@@ -63,6 +65,24 @@ class ColdHistory(unittest.TestCase):
             self.assertEqual(lookups(), [])
         prefix.add(pair)
         self.assertEqual(lookups(), [pair])
+
+    def test_bound_account_without_events_starts_with_the_entire_play_prefix(self):
+        w = self.setup_world(rows=5)
+        self.ask()
+        with w.engine.ledger.snapshot() as conn:
+            cursor = progress_index._cursor(conn, w.fx.player)
+            self.assertIsNone(cursor['last_event'])
+        self.sync(1, 2, 3, 4, 5)
+        with patch.object(progress_index, 'BATCH', 2), patch.object(
+                progress_buckets, 'PlayPrefix', wraps=progress_buckets.PlayPrefix) as started:
+            self.ask()
+            started.assert_called_once()
+            self.sync(1, 2, 3)
+            self.ask()
+            started.assert_called_once()
+        with w.engine.ledger.snapshot() as conn:
+            self.assertTrue(progress_index.audit(conn, w.fx.player, w.engine.rules, deep=True))
+            self.assertEqual(achievements.progress(conn, w.fx.player, w.engine.rules)[0]['practice'], 8)
 
     def ranks(self, before, *, full, need=('practice', 'score')):
         w = self.w
