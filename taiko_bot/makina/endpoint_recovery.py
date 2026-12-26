@@ -20,19 +20,34 @@ def _improved(target, previous, current):
     return before is not None and after is not None and after > before
 
 
-def standing_proof(spec, baseline, current, start, now):
+def apart_from_play(spec, baseline, prior, current):
+    if (not prior or not baseline['sequence'] < prior['sequence'] < current['sequence']
+            or not evidence._same_player(prior, current) or not evidence._complete_counters(prior)):
+        return False
+    if prior['record']['stage_cnt'] == current['record']['stage_cnt']:
+        # A change to the goal without a new play is a correction. An
+        # unchanged later publication alone is not evidence of an edit.
+        return (evidence._met(spec, prior) is False
+                or goal_rewards.standing(spec, prior) != goal_rewards.standing(spec, current))
+    return evidence._met(spec, prior) is True
+
+
+def standing_proof(spec, baseline, current, start, now, *, prior=None):
     if not standing(spec, baseline, current, start, now):
         return None
-    return dict(grade='B', occurred_at=None, interval_start=None,
-                interval_end=int(evidence.source_time(current['syncedAt']).timestamp()),
-                reward_week=None, previous=baseline['publication'], publication=current['publication'],
-                attribution='current_goal_standing', evidence='durable_source_endpoints')
+    proof = dict(grade='B', occurred_at=None, interval_start=None,
+                 interval_end=int(evidence.source_time(current['syncedAt']).timestamp()),
+                 reward_week=None, previous=baseline['publication'], publication=current['publication'],
+                 attribution='current_goal_standing', evidence='durable_source_endpoints')
+    if apart_from_play(spec, baseline, prior, current):
+        proof['standing_only_by'] = prior['publication']
+    return proof
 
 
-def record_standing(conn, grant, now, target, current, event, confirmed):
+def record_standing(conn, grant, now, target, current, event, confirmed, *, prior=None):
     """Keep the earliest verified numerical standing. It never selects a reward week."""
     spec, baseline = target['spec'], json.loads(target['baseline'])
-    proof = standing_proof(spec, baseline, current, target['started_at'], now)
+    proof = standing_proof(spec, baseline, current, target['started_at'], now, prior=prior)
     if not proof:
         return False
     if not event(conn, grant, target['id'], 'goal', spec, proof, now, baseline, current, baseline):
@@ -62,10 +77,11 @@ def intermediate(conn, grant, now, target, previous, observed, play, event, conf
     if (target['status'] not in ACTIVE or observed['sequence'] >= grant.sequence
             or not comparable(target, previous, observed, play)):
         return False
-    return record_standing(conn, grant, now, target, observed, event, confirmed)
+    return record_standing(conn, grant, now, target, observed, event, confirmed, prior=previous)
 
 
-def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted, cursors, *, unchanged=()):
+def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted, cursors, *, preceding,
+            unchanged=()):
     from .practice_repair import witnessed
     active = {chart: [t for t in targets if t['status'] in ACTIVE] for chart, targets in by_chart.items()
               if chart not in unchanged}
@@ -128,7 +144,7 @@ def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirme
         for target in targets:
             if target['status'] not in ACTIVE or close_preexisting(conn, target, current):
                 continue
-            record_standing(conn, grant, now, target, current, event, confirmed)
+            record_standing(conn, grant, now, target, current, event, confirmed, prior=preceding.get(chart))
         conn.executemany('DELETE FROM practice_pending_goal WHERE player=? AND target=?',
                          ((grant.player_id, t['id']) for t in targets if t['status'] == 'completed'))
 

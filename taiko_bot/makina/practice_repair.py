@@ -86,6 +86,32 @@ def _milestone(item, kind):
     return item['record'].get(field)
 
 
+def _revised_after_play(old, current):
+    """An exact play can predate a later edit to the same cumulative score."""
+    end = old['current_observation']
+    return (current['sequence'] < end['sequence'] and _same_stage(end, current)
+            and evidence._complete_counters(current)
+            and any(_milestone(current, kind) != _milestone(end, kind)
+                    for kind in ('growth-pb', 'growth-flag', 'growth-crown')))
+
+
+def _disproved_change(old, previous, current, kind):
+    lower, end = old['previous_observation'], old['current_observation']
+    if (old.get('evidence') != 'durable_source_endpoints'
+            or not evidence._same_player(lower, previous) or not evidence._same_player(end, current)
+            or not lower['sequence'] <= previous['sequence'] < current['sequence'] <= end['sequence']
+            or (lower['record'].get('stage_cnt') or 0) > (previous['record'].get('stage_cnt') or 0)
+            or end['record']['stage_cnt'] != current['record']['stage_cnt']):
+        return False
+    actual = _milestone(current, kind)
+    if actual is None:
+        return False
+    # An edit can precede the play (already at the milestone) or follow
+    # it (the final value still absent on the last actual play).
+    return (previous['sequence'] > lower['sequence'] and _milestone(previous, kind) == actual
+            or current['sequence'] < end['sequence'] and actual != _milestone(end, kind))
+
+
 def growth(conn, player, existing, repair, spec, previous, current, start, play):
     if existing and not repair:
         return
@@ -104,17 +130,7 @@ def growth(conn, player, existing, repair, spec, previous, current, start, play)
             (player, current['chart'], existing or repair, current['publication'], current['publication']))}
     if existing:
         for kind, (number, old) in prior.items():
-            lower, end = old['previous_observation'], old['current_observation']
-            # The final play cannot claim a pre-existing milestone. If an
-            # earlier play actually set that score, its adjacent edge has
-            # already refined this same receipt and wins the unique key.
-            if (old.get('evidence') == 'durable_source_endpoints'
-                    and evidence._same_player(lower, previous) and evidence._same_player(end, current)
-                    and lower['sequence'] < previous['sequence'] < current['sequence'] <= end['sequence']
-                    and (lower['record'].get('stage_cnt') or 0) <= (previous['record'].get('stage_cnt') or 0)
-                    and end['record']['stage_cnt'] == current['record']['stage_cnt']
-                    and _milestone(previous, kind) is not None
-                    and _milestone(previous, kind) == _milestone(current, kind) == _milestone(end, kind)):
+            if _disproved_change(old, previous, current, kind):
                 yield 'correction', dict(spec, category='correction', behavior_category='correction'), dict(
                     play, refines=number, corrected=kind, attribution='counter_correction',
                     reward_week=None, occurred_at=None, grade='B')
@@ -242,19 +258,21 @@ def locate_passes(conn, grant, now, gap, goals, previous, samples, event, *, ser
                 # a paid pass to an earlier week or date a single play.
                 earlier = (assigned is None and old.get('attribution') == 'current_goal_standing'
                            and current['sequence'] < old['current_observation']['sequence'])
-                # No play crossed the line. An intervening correction had
-                # already put the chart there before the endpoint's play.
-                undated = (assigned is not None and current['publication'] == gap['end_publication']
-                           and spec['behavior_category'] in ('score_growth', 'crown')
-                           and evidence._met(spec, prior) is True)
+                # An edit just before or just after the last play can
+                # establish the numerical standing, never the play's clock.
+                edited = (not proof and not old.get('standing_only_by')
+                          and spec['behavior_category'] in ('score_growth', 'crown')
+                          and _same_stage(old['current_observation'], observed)
+                          and endpoint_recovery.apart_from_play(spec, baseline, prior, observed))
                 lower, upper = prior, current
-                if not proof and (earlier or undated) and endpoint_recovery.comparable(target, prior, observed, play):
-                    proof = endpoint_recovery.standing_proof(spec, baseline, observed, since, now)
+                if not proof and (earlier or edited) and endpoint_recovery.comparable(target, prior, observed, play):
+                    proof = endpoint_recovery.standing_proof(spec, baseline, observed, since, now, prior=prior)
                     lower, upper = baseline, observed
                 if proof is not None:
                     week = proof['reward_week']
-                    if (((earlier or undated) and week is None) or (old.get('occurred_at') is None and week is not None
-                                                       and week >= ANCHOR and assigned in (None, week))):
+                    improved = old.get('occurred_at') is None or _revised_after_play(old, current)
+                    if (((earlier or edited) and week is None) or (improved and week is not None
+                                                                  and week >= ANCHOR and assigned in (None, week))):
                         located = event(conn, grant, number, 'goal', spec, dict(proof, refines=original),
                                         now, lower, upper, baseline)
                         if located:
