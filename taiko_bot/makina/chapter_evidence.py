@@ -4,7 +4,7 @@ from dataclasses import asdict, fields
 from datetime import datetime
 import json
 
-from . import evidence, goal_rewards
+from . import evidence, goal_rewards, practice_changes
 from .display_projection import DIRECTIONS
 from .reward_weeks import SHANGHAI, week_start
 from .shared_experience import Experience, _experience, _groups
@@ -306,6 +306,36 @@ def first_sheet(conn, player, *, reached=None):
     return dict(at=first['started_at'], goals=len(goals), reached=count)
 
 
+def _first_plays(conn, grant, ids):
+    for offset in range(0, len(ids), 250):
+        batch = ids[offset:offset+250]
+        query = _FACTS + "e.kind='play' AND e.id IN (" + ','.join('?' for _ in batch) + ')'
+        for row in conn.execute(query, (grant.player_id, *batch)):
+            fact = verify(row, grant=grant)
+            if not fact:
+                try:
+                    if json.loads(row['detail'])['current_observation']['binding'] == grant.binding_observation:
+                        continue
+                except (ValueError, TypeError, KeyError):
+                    continue
+            yield row['chart'], fact
+
+
+def _after_rebinding(conn, grant, charts):
+    """An earlier binding can own the chart's first event. Never borrow that observation for a comparison."""
+    anchor = practice_changes.cursor(conn, grant) if charts else None
+    if not anchor:
+        return
+    enrolled = json.loads(anchor)['enrolled']
+    for offset in range(0, len(charts), 250):
+        batch = charts[offset:offset+250]
+        query = ("SELECT MIN(id) FROM practice_event WHERE player=? AND kind='play' AND observed_at>=? "
+                 "AND chart IN (" + ','.join('?' for _ in batch) + ") "
+                 "AND json_extract(detail,'$.current_observation.binding')=? GROUP BY chart")
+        ids = [row[0] for row in conn.execute(query, (grant.player_id, enrolled, *batch, grant.binding_observation))]
+        yield from _first_plays(conn, grant, ids)
+
+
 def _starts(conn, grant):
     """Earliest usable observation on this binding, including self-chosen charts."""
     player = grant.player_id
@@ -328,19 +358,24 @@ def _starts(conn, grant):
     pointers = [item['first'] for raw, in conn.execute(
         "SELECT value FROM makina_progress WHERE player=? AND kind='chart'", (player,))
                 if 'first' in (item := json.loads(raw))]
-    for at in range(0, len(pointers), 250):
-        ids = pointers[at:at+250]
-        for row in conn.execute(_FACTS + "e.kind='play' AND e.id IN (" + ','.join('?' for _ in ids) + ')',
-                                (player, *ids)):
-            fact = verify(row, grant=grant)
-            if not fact:
-                continue
-            then = fact.previous
-            if not (then['record'].get('stage_cnt') and then['record'].get('high_score')):
-                # A debut establishes a real first score. Never compare to a fabricated zero.
-                then = fact.current
-            synced = int(evidence.source_time(then['syncedAt']).timestamp())
-            add(fact.chart, synced, then)
+
+    def personal(fact):
+        then = fact.previous
+        if not (then['record'].get('stage_cnt') and then['record'].get('high_score')):
+            # A debut establishes a real first score. Never compare to a fabricated zero.
+            then = fact.current
+        synced = int(evidence.source_time(then['syncedAt']).timestamp())
+        add(fact.chart, synced, then)
+
+    missing = set()
+    for chart, fact in _first_plays(conn, grant, pointers):
+        if fact:
+            personal(fact)
+        elif chart in grant.eligible and chart not in grant.ambiguous_charts:
+            missing.add(chart)
+    for _, fact in _after_rebinding(conn, grant, sorted(missing)):
+        if fact:
+            personal(fact)
     return starts
 
 

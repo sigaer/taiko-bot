@@ -25,6 +25,10 @@ def choices(conn, grant, now, catalog, page):
         return result
     recent = [item for item in shared_experience.recent(conn, grant, now, limit=24)
               if item.play_id and item.chart in catalog]
+    if not recent:
+        result['has_history'] = bool(conn.execute(
+            "SELECT 1 FROM practice_event WHERE player=? AND kind='play' LIMIT 1", (grant.player_id,)).fetchone())
+        return result
     listed = {row[0] for row in conn.execute('SELECT chart FROM practice_checklist WHERE player=?',
                                              (grant.player_id,))}
     multiple = Counter(item.chart for item in recent)

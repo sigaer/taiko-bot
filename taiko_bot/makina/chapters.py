@@ -18,6 +18,7 @@ from .features import Hint
 from .story_book import SEASONS, STORIES
 from .ledger import encode
 from .presentation import chapters as pages
+from .presentation.copy import BINDING_SCOPE
 from .qq import Command
 from .reward_weeks import SHANGHAI, WEEK, week_start
 from .release_calendar import ANCHOR as SEASON_ANCHOR, SEASON, SEASON_WEEKS
@@ -319,6 +320,7 @@ def attach(conn, grant, state, command, now):
         return dict(kind='habits', habits=known, outcome=state.get('collection_outcome', ''), subject='')
     found = compare(conn, grant, command.page, COMPARE_SIZE)
     view = dict(kind='compare', habits=known, page=command.page, sheet=first_sheet(conn, player),
+                has_history=bool(state.get('achievement_counts', {}).get('practice')),
                 subject=f'compare/{command.page}', **found)
     if not found['rows']:
         return view
@@ -672,6 +674,8 @@ def _project_compare(view, catalog):
         heading, empty = '', ('这一页没有内容', '翻回前面看看吧。')
     elif view['tracked']:
         heading, empty = '', ('起点已经记好了', f"{view['tracked']} 张谱面留有开始时的成绩。更新成绩后有了变化，就能放在这里对照。")
+    elif view.get('has_history'):
+        heading, empty = '', ('还没有可以对照的谱面', BINDING_SCOPE)
     else:
         heading, empty = '', ('还没有可以对照的谱面', '选喜欢的谱面练一练。更新成绩后，能核实的进步会记在这里。')
     toggle = ('关闭习惯提示', 'makina 习惯提示 关') if known.enabled else ('打开习惯提示', 'makina 习惯提示 开')

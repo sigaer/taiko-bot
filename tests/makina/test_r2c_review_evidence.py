@@ -259,6 +259,40 @@ class PublicationChanges(unittest.TestCase):
         self.assertEqual(probe.count("kind='growth-pb'"), 2)
         self.assertIn('960,000 → 965,000', probe.ask('makina 共同经历'))
         self.assertNotIn('950,000 → 955,000', probe.ask('makina 共同经历'))
+        comparison = probe.ask('makina 成长对照')
+        self.assertIn('960,000', comparison)
+        self.assertIn('965,000', comparison)
+        self.assertNotIn('950,000', comparison)
+
+    def test_two_authorized_platforms_share_assets_but_never_borrow_the_other_observation(self):
+        probe = self.opened()
+        fx = probe.w.fx
+        onebot, official = fx.actor, 'qq_official:synthetic'
+        fx.state.records.append((2, official, fx.player, 1, 1, fx.source, 0))
+        fx.actor = official
+        probe.ask('makina')
+        fx.actor = onebot
+        probe.sync(1, high_score=845_000)
+        probe.ask()
+        event = probe.scalar("SELECT id FROM practice_event WHERE kind='play'")
+        assets = probe.w.engine.rebuild(fx.player)
+        fx.actor = official
+        for page in ('共同经历', '自主练习', '成长对照'):
+            text = probe.ask('makina ' + page)
+            self.assertIn('当前绑定能核实的练习', text)
+            self.assertNotIn('845,000', text)
+        self.assertIn('没有找到这一项', probe.ask(f'makina 加入清单 自主 {event}'))
+        self.assertEqual(probe.scalar('SELECT COUNT(*) FROM practice_checklist'), 0)
+        self.assertEqual(assets, probe.w.engine.rebuild(fx.player))
+        probe.sync(1, high_score=865_000)
+        probe.ask()
+        text = probe.ask('makina 成长对照')
+        self.assertIn('845,000', text)
+        self.assertIn('865,000', text)
+        self.assertIn('+20,000', text)
+        self.assertNotIn('820,000', text)
+        self.assertEqual(probe.count("kind='play'"), 2)
+        self.assertEqual(probe.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)
 
     def test_hiroba_badge_requires_an_icon_in_the_comparison_as_well_as_the_ledger(self):
         probe = self.opened('hiroba')

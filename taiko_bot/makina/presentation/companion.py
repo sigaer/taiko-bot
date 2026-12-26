@@ -115,6 +115,8 @@ def _list(screen):
         if not items:
             start = (f'挑一首想练的歌，练完发「{info.update}」更新成绩。'
                      if info.update else '使用已绑定的广场或 Hiroba 账号，可核实练习经历。')
+            if info.update and (screen.profile.experience or screen.opportunities_used):
+                start = _join(copy.BINDING_SCOPE, start)
             panels.append(Panel('', '还没有可回看的共同经历', start))
         controls = [*links, info.primary, collection.MEMORIES, CHAT, CHOICES, OWN, collection.HOME]
         subtitle = _join('最近的练习 · ' + page, turn_page(links), info.instruction) if items else ''

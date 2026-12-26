@@ -374,7 +374,8 @@ def project_self(data, catalog):
             links.append((f'加入第 {number} 首', f"makina 加入清单 自主 {row['play']}"))
     line = '这些歌最近有了新记录。还想练哪首，就把它放进下次清单。' if items else (
         f'想练的歌都可以选。下次玩完发「{update}」，再来看看新记录吧。')
-    help_lines = ('加入清单只记选曲，原来的目标和奖励不变。' if items else '以前的成绩只作起点。',
+    history = copy.BINDING_SCOPE if data.get('has_history') else '以前的成绩只作起点。'
+    help_lines = ('加入清单只记选曲，原来的目标和奖励不变。' if items else history,
                   '每周前 12 张有效谱面有基础名额。满了也会继续记录新进步。',
                   '达成推荐目标另有奖励。')
     return ListDisplay('自主练习', line, label if len(data['rows']) > 3 else '', tuple(items), help_lines,

@@ -119,6 +119,7 @@ INTENSITY_NOTES = {'轻松': '轻松目标多一些', '均衡': '三档目标搭
 BOND_LINE = '一起练习的日子，会慢慢积累成我们的羁绊。'
 REWARDS_EMPTY = '这一周还没有新的收获，慢慢练习就好。'
 HISTORY_EMPTY = '从接下来的练习开始，一起留下成长记录吧。'
+BINDING_SCOPE = '这里只显示当前绑定能核实的练习。同一游戏账号的成长和奖励会保留。'
 INHERITED = '根据之前的成长记录解锁。'
 EMPTY_PRACTICES = '暂时还没有适合的练习，稍后再来看我吧。'
 MISSING_CHART = '歌曲信息暂时无法显示'
