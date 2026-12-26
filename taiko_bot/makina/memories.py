@@ -72,7 +72,7 @@ def _practice_reached(counts, key):
     return counts.get(family, 0) >= PRACTICE_GOALS[key]
 
 
-def practice_memories(conn, player, rules, needed, *, after=None, weeks=None):
+def practice_memories(conn, player, rules, needed, *, after=None, weeks=None, earlier_than=None):
     groups = defaultdict(list)
     charts = defaultdict(list)
     directions = defaultdict(lambda: defaultdict(list))
@@ -85,8 +85,9 @@ def practice_memories(conn, player, rules, needed, *, after=None, weeks=None):
         WHERE e.player=? AND e.achieved=1 AND e.grade IN ('A','B')""", (player,))
     from itertools import chain
     from .continuous_history import records
-    for row in chain((dict(row) for row in events), records(conn, player, after=after, weeks=weeks)):
-        spec = json.loads(row['spec'])
+    history = records(conn, player, after=after, weeks=weeks, earlier_than=earlier_than, with_references=False)
+    for row in chain((dict(row) for row in events), history):
+        spec = row['parsed_spec'] if row.get('continuous') else json.loads(row['spec'])
         category, chart = spec.get('category'), spec.get('chart')
         behavior = spec.get('behavior_category', category)
         if not chart or behavior not in rules['categories'] or behavior == 'commission' or category not in (behavior, 'commission'):
@@ -102,7 +103,7 @@ def practice_memories(conn, player, rules, needed, *, after=None, weeks=None):
             groups['score'].append(moment)
         elif behavior == 'specialist':
             groups['specialist'].append(moment)
-        for key in [*crowns[row['id']], *row.get('crowns', ())]:
+        for key in [*crowns.get(row['id'], ()), *row.get('crowns', ())]:
             if row.get('continuous'):
                 groups[key].append(moment)
                 continue
@@ -214,6 +215,21 @@ def _align_pages(conn, player, counts, stored, window):
     return restored
 
 
+def _first_practices(conn, player, rules, needed, window):
+    # An omitted fact starts at or after the cutoff. It cannot contribute
+    # to a first whose latest possible instant is strictly earlier. Keep
+    # ties, overlapping intervals and unknown starts in the ordinary rank
+    # calculation. Fall back if any requested first is missing or unbounded.
+    after = window.since(needed) if window else None
+    if after is None and window and all(k in ('practice', 'score', 'specialist') for k in needed):
+        before = window.first_window_end()
+        if before is not None:
+            subset = list(practice_memories(conn, player, rules, needed, earlier_than=before))
+            if len(subset) == len(needed) and all(m.bounds()[1] < before for _, m in subset):
+                return subset
+    return practice_memories(conn, player, rules, needed, after=after)
+
+
 def reconcile(conn, player, counts, rules, *, new_evidence=False, window=None):
     new_evidence = window is None and new_evidence and late(conn, player)
     stored = {r[0] for r in conn.execute('SELECT kind FROM growth_memory WHERE player=?', (player,))}
@@ -234,8 +250,7 @@ def reconcile(conn, player, counts, rules, *, new_evidence=False, window=None):
                 needed = [k for k in needed if k not in ranks]
     entries = []
     if needed:
-        after = window.since(needed) if window else None
-        entries.extend(practice_memories(conn, player, rules, needed, after=after))
+        entries.extend(_first_practices(conn, player, rules, needed, window))
     entries.extend(ranked)
     if 'achievement' not in stored:
         rows = conn.execute("""SELECT i.acquired_at,i.item_id,a.legacy_verified FROM inventory_entitlement i
@@ -313,10 +328,10 @@ def _crown_moments(conn, player):
     # The old weekly crown record proves the stage, not which play started it.
     for chart, stage in conn.execute('SELECT chart,stage FROM crown_milestone WHERE player=? AND stage<3', (player,)):
         charts[stage][chart].append(Moment(chart=chart))
-    for row in records(conn, player, crowns_only=True):
+    for row in records(conn, player, crowns_only=True, with_references=False):
         for stage in row['crown_stages']:
             if stage in charts:
-                chart = json.loads(row['spec'])['chart']
+                chart = row['parsed_spec']['chart']
                 charts[stage][chart].append(play_moment(row, '', chart))
     return dict(clear=[milestone(rows) for rows in charts[1].values()],
                 fc10=[milestone(rows) for rows in charts[2].values()])
@@ -394,6 +409,10 @@ def finished_list(conn, player):
     span = bounds(conn, player)
     if span is None:
         return None
+    if span[0] == span[1]:
+        # Preserve the original day/<source clock> key. This memory
+        # still displays only a day and sets no occurred_at.
+        return on_day(span[0])
     lower, upper = (datetime.fromtimestamp(t, SHANGHAI).date() for t in span)
     return on_day(midnight(lower)) if lower == upper else Moment()
 

@@ -15,11 +15,31 @@ def _undated(conn, player, chart, start):
     return row[0] if row else None
 
 
+def _same_day(conn, player, chart, start, end, clocks):
+    """Keep the original day key if this exact clock was the first eligible play.
+
+    A same-day list is already dated. Only retain the source timestamp on
+    an isolated play with no earlier possible interval in this short window.
+    """
+    if not clocks or any(detail.get('delta') != 1 for _, detail in clocks):
+        return start, end
+    earlier = conn.execute(
+        "SELECT 1 FROM practice_event e WHERE player=? AND chart=? AND kind='play' AND observed_at>? "
+        "AND occurred_at IS NULL AND interval_end>=? AND interval_start<? AND interval_end>=interval_start "
+        "AND (reward_week IS NULL OR reward_week=?) AND " + practice_revision.current() + " LIMIT 1",
+        (player, chart, start, start, end, week_start(end))).fetchone()
+    return (start if earlier else end), end
+
+
 def _bounds(conn, player, chart, start, end):
+    rows = conn.execute(
+        "SELECT interval_start,detail FROM practice_event e WHERE player=? AND chart=? AND kind='play' "
+        "AND observed_at>? AND occurred_at=? AND " + practice_revision.current(), (player, chart, start, end))
+    clocks = [(previous, json.loads(raw)) for previous, raw in rows]
     day = datetime.fromtimestamp(end, SHANGHAI).replace(hour=0, minute=0, second=0, microsecond=0)
     midnight = int(day.timestamp())
     if start >= midnight:
-        return start, end
+        return _same_day(conn, player, chart, start, end, clocks)
     # Only a play before midnight could change the day on this page.
     # An interval straddling addition can widen the uncertainty but
     # cannot establish attendance on its own.
@@ -33,11 +53,7 @@ def _bounds(conn, player, chart, start, end):
     last = end if upper is None else min(end, upper)
     # A last-play clock can locate the latest of several attempts, while
     # the first could be anywhere since the previous source observation.
-    rows = conn.execute(
-        "SELECT interval_start,detail FROM practice_event e WHERE player=? AND chart=? AND kind='play' "
-        "AND observed_at>? AND occurred_at=? AND " + practice_revision.current(), (player, chart, start, end))
-    for previous, raw in rows:
-        detail = json.loads(raw)
+    for previous, detail in clocks:
         if (detail.get('delta') or 0) > 1 or detail.get('evidence') == 'latest_play_only':
             first = min(first, max(start, previous or start))
     return first, last

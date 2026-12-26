@@ -42,7 +42,11 @@ def news(conn, player, observed_at, *, before=None):
                 yield (at, at) if at is not None else (start, end)
 
 
-def records(conn, player, *, after=None, through=None, crowns_only=False, weeks=None):
+def records(conn, player, *, after=None, through=None, crowns_only=False, weeks=None, earlier_than=None,
+            with_references=True):
+    """The full audit needs stable reference strings. Albums and the incremental
+    projection already use the pair (chart, publication), so no digest is needed there.
+    """
     if not ready(conn, 'practice_event'):
         return
     plays, specs, references = {}, {}, {}
@@ -65,40 +69,44 @@ def records(conn, player, *, after=None, through=None, crowns_only=False, weeks=
         if not filters:
             return
         query += ' AND (' + ' OR '.join(filters) + ')'
+    if earlier_than is not None:
+        query += ' AND (COALESCE(occurred_at,interval_start) IS NULL OR COALESCE(occurred_at,interval_start)<?)'
+        args.append(earlier_than)
     if after is not None:
         query += ' AND id>?'
         args.append(after)
     if through is not None:
         query += ' AND id<=?'
         args.append(through)
-    for row in conn.execute(query + ' ORDER BY id', args):
+    for number, kind, chart, publication, raw, grade, at, lower, upper, week, detail in conn.execute(
+            query + ' ORDER BY id', args):
         # Goals keep one wording for months: read each once per replay.
-        spec = specs.get(row['spec'])
+        spec = specs.get(raw)
         if spec is None:
-            spec = specs[row['spec']] = json.loads(row['spec'])
+            spec = specs[raw] = json.loads(raw)
         behavior = spec.get('behavior_category', spec['category'])
-        group = row['chart'], row['publication']
-        if row['kind'] == 'goal' and goal_rewards.basic_exploration(spec):
+        group = chart, publication
+        if kind == 'goal' and goal_rewards.basic_exploration(spec):
             # A deferred receipt may even precede the play row in id order.
             # A real first play is not also a return to this chart.
             continue
-        if row['kind'] == 'play':
+        if kind == 'play':
             plays[group] = behavior
         elif behavior in ('replay', 'discovery') and plays.get(group) == behavior:
             continue  # one fact, not an extra completion for a duplicate goal
-        if group not in references:
+        if with_references and group not in references:
             references[group] = 'continuous/'+digest(group)
-        crowns = json.loads(row['detail']).get('crowns', ()) if row['detail'] else ()
+        crowns = json.loads(detail).get('crowns', ()) if detail else ()
         commission_key = None
-        if row['kind'] == 'goal' and behavior in ('score_growth', 'specialist', 'crown'):
+        if kind == 'goal' and behavior in ('score_growth', 'specialist', 'crown'):
             action = spec.get('action') or {}
-            commission_key = digest([row['chart'], behavior, (spec.get('predicate') or {}).get('lifecycle'),
+            commission_key = digest([chart, behavior, (spec.get('predicate') or {}).get('lifecycle'),
                                      action.get('kind'), action.get('trainingStage')])
-        yield dict(id='continuous/'+str(row['id']), event_id=row['id'], week=row['reward_week'],
-                   publication=row['publication'], kind=row['kind'],
-                   spec=row['spec'], behavior=behavior, chart=row['chart'], grade=row['grade'], occurred_at=row['occurred_at'],
-                   interval_start=row['interval_start'], interval_end=row['interval_end'],
-                   baseline=None, observation=None, continuous=True,
-                   reference=references[group], commission_key=commission_key,
+        yield dict(id='continuous/'+str(number), event_id=number, week=week,
+                   publication=publication, kind=kind,
+                   spec=raw, behavior=behavior, chart=chart, grade=grade, occurred_at=at,
+                   interval_start=lower, interval_end=upper,
+                   baseline=None, observation=None, continuous=True, parsed_spec=spec,
+                   reference=references.get(group), commission_key=commission_key,
                    crown_stages=crowns,
                    crowns=['fc' if stage == 2 else 'df' for stage in crowns if stage in (2, 3)])

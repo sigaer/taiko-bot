@@ -48,10 +48,12 @@ class Window:
                 # A dated attendance can have a separately bounded score.
                 # An earlier lower bound on that score can make the first
                 # gold ambiguous even if its upper bound stays identical.
+                # A refinement always uses practice_revision.key's revision/
+                # prefix. Avoid decompressing the observation on every play.
                 extra = ("SELECT kind,detail FROM practice_event WHERE player=? AND id<=?"
                          + (" AND id>?" if stored['through'] is not None else "")
-                         + " AND ((kind='goal' AND detail LIKE ?) OR detail LIKE ?)")
-                for kind, raw in conn.execute(extra, (*params, '%"gold_clock"%', '%"refines":%')):
+                         + " AND ((kind='goal' AND detail LIKE ?) OR event_key LIKE ?)")
+                for kind, raw in conn.execute(extra, (*params, '%"gold_clock"%', 'revision/%')):
                     detail = json.loads(raw)
                     if detail.get('refines'):
                         self.repaired = True
@@ -72,6 +74,16 @@ class Window:
                and self.prior_counts.get(k) == 0 for k in needed):
             return self.prior_event
         return None
+
+    def first_window_end(self):
+        """Exclusive Shanghai midnight after the earliest known practice dates.
+
+        A search hint for long histories only. The dates cannot prove an
+        achievement or narrow any of its supporting intervals.
+        """
+        days = self.progress['days']
+        if len(days) == progress_index.DAY_LIMIT and self.progress['counts'].get('practice', 0) >= progress_index.BATCH:
+            return (days[-1] + 1) * 86400 - 28800
 
     def rank_weeks(self, ranks):
         """Read buckets that can contribute to these ranks, including earlier delayed facts.

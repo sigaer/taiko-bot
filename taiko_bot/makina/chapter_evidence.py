@@ -43,14 +43,12 @@ def play_key(chart, occurred_at, detail):
     return chart, 'count', json.loads(detail)['current_observation']['record']['stage_cnt']
 
 
-def _span(row, detail):
+def _span(kind, at, low, high, detail):
     """The clock of a fact, never narrower than its proof."""
-    at = row['occurred_at']
-    if at is not None and row['kind'] == 'goal' and detail.get('delta') != 1:
+    if at is not None and kind == 'goal' and detail.get('delta') != 1:
         at = None  # the last play of several dates neither the first success nor its week
     if at is not None:
         return at, at
-    low, high = row['interval_start'], row['interval_end']
     return (low, high) if low is not None and high is not None and low <= high else None
 
 
@@ -185,21 +183,22 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
     records = loose = 0
     earliest = None
     plays, bests = {}, {}
-    for row in sorted(_window(conn, player, start, end), key=lambda row: row['id']):
+    for row in sorted(_window(conn, player, start, end), key=lambda row: row[0]):
         try:
-            kind, chart, group = row['kind'], row['chart'], (row['chart'], row['publication'])
+            number, chart, kind, target, publication, at, lower, upper, week, raw, started, proof = row
+            group = chart, publication
             if kind == 'play':
-                key = play_key(chart, row['occurred_at'], row['detail'])
-                span = _span(row, {})
+                key = play_key(chart, at, proof)
+                span = _span(kind, at, lower, upper, {})
                 known = plays.get(key)
                 if span and (known is None or span[1] - span[0] < known[0][1] - known[0][0]):
-                    plays[key] = span, group, row
+                    plays[key] = span, group, week, raw, number
                 continue
-            detail = json.loads(row['detail']) if row['detail'] else {}
-            span = _span(row, detail)
+            detail = json.loads(proof) if proof else {}
+            span = _span(kind, at, lower, upper, detail)
             if span is None or not (start <= span[0] and span[1] < end):
-                if kind == 'goal' and session_pass(row, json.loads(row['spec']), start, end):
-                    goals.add(row['target_id'])
+                if kind == 'goal' and session_pass(row, json.loads(raw), start, end):
+                    goals.add(target)
                 continue
             if kind == 'growth-pb':
                 previous, current = detail['previous_observation'], detail['current_observation']
@@ -207,18 +206,18 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
                 known = bests.get((chart, after))
                 # The narrowest pair of observations is the step itself; wider ones repeat it from the goal's start.
                 if known is None or previous['sequence'] > known[1]['sequence']:
-                    bests[chart, after] = row['id'], previous, current, span, group, after - before
+                    bests[chart, after] = number, previous, current, span, group, after - before
                 continue
-            spec = json.loads(row['spec'])
+            spec = json.loads(raw)
             if kind in ('goal', 'gold') and goal_rewards.counts(spec):
                 weight[group] = max(weight[group], 2)
                 if kind == 'goal':
-                    goals.add(row['target_id'])
-                    days = long_days(row['started_at'], None if span[0] != span[1] else span[0], *span)
+                    goals.add(target)
+                    days = long_days(started, None if span[0] != span[1] else span[0], *span)
                     if days:
                         weight[group] = max(weight[group], 5 + min(days, 365) / 1000)
                 if kind == 'gold' or goal_rewards.confirmed(spec, detail, period=(start, end)):
-                    golds.add(row['target_id'])
+                    golds.add(target)
                     weight[group] = max(weight[group], 4)
             crown = crown_change(kind, spec, detail)
             if crown and (chart, crown) not in crowns:
@@ -229,13 +228,15 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
     for (chart, _), (number, previous, current, span, group, gain) in bests.items():
         scores[chart].append((number, previous, current, span))
         weight[group] = max(weight[group], 4 + min(gain, 999999) / 1e6)
-    for span, group, row in plays.values():
+    # A single contract can cover many plays. Decode it once per window.
+    labels = {}
+    for span, group, week, raw, number in plays.values():
         spans.append(span)
         if not (start <= span[0] and span[1] < end):
             continue
         records += 1
         weight[group] += 0
-        chart, week = row['chart'], row['reward_week']
+        chart = group[0]
         known = charts[chart]
         known[0] += 1
         known[2] = min(known[2] or span, span)
@@ -245,22 +246,25 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
             weeks[week][0] += 1
             weeks[week][1].add(chart)
             known[1].add(week)
-        if month_of(span[0]) == month_of(span[1]):
-            months[month_of(span[0])] += 1
-        label = specialty(row['spec'])
+        month = month_of(span[0])
+        if span[0] == span[1] or month == month_of(span[1]):
+            months[month] += 1
+        if raw not in labels:
+            labels[raw] = specialty(raw)
+        label = labels[raw]
         if label:
             directions[label][0] += 1
             if week is not None:
                 directions[label][1].add(week)
-        if earliest is None or (span[1], row['id']) < earliest[0]:
-            earliest = (span[1], row['id']), group
+        if earliest is None or (span[1], number) < earliest[0]:
+            earliest = (span[1], number), group
     # The number of full rechecks is constant, however much was practised.
     liked = _favourites(conn, player, start, end)
     top = [group for group, _ in sorted(weight.items(), key=lambda pair: (-pair[1], pair[0]))[:CANDIDATES]]
     if earliest:
         # The earliest end of two overlapping intervals cannot tell us which song was played first.
         (high, event), _ = earliest
-        if any(span[0] < high and row['id'] != event for span, _, row in plays.values()
+        if any(span[0] < high and number != event for span, _, _, _, number in plays.values()
                if start <= span[0] and span[1] < end):
             earliest = None
     if earliest and earliest[1] not in top:

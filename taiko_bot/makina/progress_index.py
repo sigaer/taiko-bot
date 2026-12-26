@@ -12,6 +12,7 @@ from .ledger import encode
 from .views import level_progress
 
 BATCH = 2048
+DAY_LIMIT = 100
 FAMILY = {'discovery': 'exploration', 'score_growth': 'score', 'replay': 'replay'}
 CROWN = ('clear', 'fc', 'df')
 UPSERT = ('INSERT INTO makina_progress(player,kind,name,value) VALUES(?,?,?,?) '
@@ -191,7 +192,8 @@ def watch_goal(watch, fact):
 
 
 def _events(groups, counts, state, start, end):
-    records = list(continuous_history.records(groups.conn, groups.player, after=start, through=end))
+    records = list(continuous_history.records(groups.conn, groups.player, after=start, through=end,
+                                              with_references=False))
     goals = list(goal_rewards.facts(groups.conn, groups.player, after=start, through=end))
     groups.load('chart', {r['chart'] for r in records + goals})
     groups.load('week', {r['week'] for r in records + goals if r['week'] is not None})
@@ -228,7 +230,7 @@ def _events(groups, counts, state, start, end):
             if day is not None:
                 days.add(day)
     # Only the first 100 provable Shanghai dates can affect the day pages.
-    state['days'] = sorted(days)[:100]
+    state['days'] = sorted(days)[:DAY_LIMIT]
     for fact in goals:
         state['has_goal'] |= fact['kind'] == 'goal'
         watch_goal(state['watch'], fact)
