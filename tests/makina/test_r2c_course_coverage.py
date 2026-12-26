@@ -229,5 +229,8 @@ class Courses(unittest.TestCase):
             self.assertEqual(earned, [])
             self.assertEqual(c.sql("SELECT reward_week FROM practice_event WHERE kind='goal'"), [(None,)])
             self.assertEqual(c.sql("SELECT DISTINCT started_at FROM practice_target"), [(sent,)])
+        story, = c.experiences()
+        self.assertTrue(story.goal and story.gold)
+        self.assertFalse(story.self_chosen)
         self.assertEqual(c.count("kind='play'"), 1)
         self.assertEqual(c.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)

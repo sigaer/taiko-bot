@@ -23,8 +23,11 @@ class LongClock(unittest.TestCase):
                 c.ask()
                 c.sync(1, seconds=week + WEEK + 1200 - lower, high_score=930000, stage_cnt=10,
                        update_datetime=iso(week + WEEK - 7200))
-                c.ask()
-                c.ask()
+                settlement = c.ask()
+                self.assertIn('目标奖励各 +6', settlement)
+                for page in (settlement, c.ask('makina 共同经历')):
+                    self.assertIn('普通达成已计入奖励周，金合格周还不能确定', page)
+                    self.assertNotIn('目标未归入特定奖励周', page)
                 with w.engine.ledger.snapshot() as db:
                     row, = db.execute(_FACTS + "e.kind='goal' AND e.target_id IS NOT NULL "
                                        "AND json_extract(e.spec,'$.kind')='progress'", (w.fx.player,))

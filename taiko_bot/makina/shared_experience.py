@@ -77,6 +77,7 @@ class Experience:
     play_week: int | None = None
     play_at: int | None = None
     debut_at: int | None = None
+    gold_week: int | None = None
 
 
 def score_keys(chart, current):
@@ -308,10 +309,12 @@ def _experience(cursor, keys, facts, now):
         interval_start=lower, interval_end=upper, reward_week=week,
         target_id=goal.target_id if goal else None, level=goal_rewards.level(goal.spec) if goal else None,
         goal=bool(goal and goal.kind == 'goal'), gold=bool(goal and goal.gold),
-        goal_kind=goal_kind, goal_week=goal.reward_week if goal else None,
+        goal_kind=goal_kind,
+        goal_week=(goal.ordinary_week if goal.kind == 'goal' else goal.reward_week) if goal else None,
+        gold_week=goal.reward_week if goal and goal.gold else None,
         long_days=goal.days if goal else None, first_play=first is not None,
         pb_before=before, pb_after=after, pb_delta=delta, crown=milestone.crown if milestone else None,
-        self_chosen=bool(play and play.spec.get('origin') == 'self'), play_id=play.id if play else None,
+        self_chosen=bool(play and not goal and play.spec.get('origin') == 'self'), play_id=play.id if play else None,
         play_week=play.reward_week if play else None, play_at=play.occurred_at if play else None,
         labels=frozenset(labels), debut_at=debut_at, recorded_weeks=int(play is not None and play.reward_week is not None))
 

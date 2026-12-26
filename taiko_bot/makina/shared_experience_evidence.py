@@ -52,6 +52,7 @@ class Fact:
     # different time bounds even when both were in a single Publication.
     pass_week: int | None = None
     days: int | None = None
+    ordinary_week: int | None = None
 
 
 def authorized(grant, current, *, observed=None, archive=False):
@@ -247,7 +248,7 @@ def _verify(row, grant, now, initial, conn, archive):
     crown = crown_change(row['kind'], spec, detail)
     return Fact(row['id'], row['kind'], row['chart'], row['target_id'], row['observed_at'],
                 at, lower, upper, week, spec, previous, current, baseline, row['started_at'], gold, crown,
-                pass_week, days)
+                pass_week, days, row['reward_week'] if row['kind'] == 'goal' else None)
 
 
 def verify(row, *, grant=None, now=None, initial=None, conn=None, archive=False):

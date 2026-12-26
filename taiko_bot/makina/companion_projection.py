@@ -152,7 +152,9 @@ def _record(item, catalog, *, show_clock=False):
     if item.recorded_weeks > 1:
         detail.append(f'这张谱至少 {item.recorded_weeks} 周有记录')
     attribution = ''
-    if item.target_id and item.goal_week is None:
+    if item.goal and item.gold and item.goal_week and not item.gold_week:
+        attribution = '普通达成已计入奖励周，金合格周还不能确定'
+    elif item.target_id and item.goal_week is None:
         attribution = '目标未归入特定奖励周'
     elif item.play_week and item.reward_week is None:
         attribution = '能确认最后一次游玩在哪周，突破发生在哪周还不确定'
