@@ -135,3 +135,19 @@ python -IB tests/da2/makina_r2c_resources.py --extreme-only
 - 定向验证 `tests/makina/run_qa.py` 下的 `test_native`、`test_qq_route`、`test_r2_delivery`、`test_r2b_delivery`、`test_r2c_delivery`、`test_r2c_interruption`、`test_r2c_native_projection`、`test_r2c_redelivery`、`test_r2c_transport_audit`、`test_r2c_slots` 和 `test_r2c_render_slots` 共 114 例通过，外部访问违规为零。独立 PG16 下 `test_makina_r2c_practice`、`test_makina_r2b_delivery`、`test_makina_r2c_delivery`、`test_makina_r2c_recovery` 共 19 例通过。
 - 复用共用绘图执行器时，另运行 `python -m pytest -p no:cacheprovider -q tests/performance/test_render_executor.py tests/performance/test_progress_scheduling.py`。固定主线和候选各原有 4 失败、5 通过。旧进度夹具只有空的合并曲库，没有对应国行原始曲库，实际入口在到达第二个工作线程前已正确拒绝。`c20abd8` 给[调度测试](../../tests/performance/test_progress_scheduling.py)补齐合成六星谱面及来源，保留原断言，新增缺失原始文件和空合并曲库的拒绝测试。更新后的测试在同一主线和候选上分别为 11/11，共用进度逻辑保持不变。
 - 运行中留意 `makina.request_queue`、`render.queue`、连接池借出、空闲事务时长和发送意图到期积压。区分正常保留的空闲连接和挂着事务、会话锁的异常空闲连接。数据库重启后先确认服务健康。发生投递结果未知时，查清回执和原消息意图，避免直接重发或重记资产。参见[运行手册](../../docs/makina/r2-round3-runbook.md)。
+
+## 冷账号与其他玩家同时访问
+
+`DA2_PG_BIN=/path/to/pg16/bin python -IB tests/da2/makina_r2c_resources.py --contention-only` 复用上面的主线升级和 `taiko_bot` 正式登录。在同一运行批次给 A 放入 10 万条练习事实，为 B、C 分别预热，观察到 A 持有 `growth-ledger` 事务级排他锁后再向 B 发主页、C 发修改练习方向。按 `pg_locks` 中该批次、锁键及虚拟事务号采样，轮询间隔约 10～20 毫秒。[并发探针](../../tests/da2/r2c_contention.py)逐个核对平台消息、接收账号和偏好操作，重复发送原键不增加回复或记录。耗时单位为秒，采样受机器负载影响。
+
+| 版本 | 观察到的持锁时间 | 等锁人数峰值 | A 首次 | B 首次 | C 首次 |
+|---|---:|---:|---:|---:|---:|
+| `a71c4eb` | 7.273 | 2 | 7.339 | 5 秒锁超时 | 5 秒锁超时 |
+| 修复取锁后的复跑 | 7.070 | 2 | 7.190 | 7.147 | 7.137 |
+| `ed28689` 另加整组续期、周水位保护 | 7.101 | 2 | 7.198 | 7.166 | 7.157 |
+
+原版 A 结束后人工重投 B、C 的原键才获得成功回复。修复后，**首次投递已经全部完成**。A 仍有 95,000 条游玩，三条访问均仅一条回执，C 的偏好只写一次。原键重投前后分别核实。进程内没有待恢复回执，池归还且所有服务连接关闭。极端冷账号仍可使同批次的其他操作等待数秒，这个实验没有模拟大量冷账号同时到来。
+
+[写锁处理](../../da2/growth.py)保留跨账号编号和消息去重的原锁。首次取锁失败且精确为该处的 `55P03` 时，旧事务退出并归还连接，本次授权重新检查后才重新获取租约。最多再试两次，取锁失败时若自首轮起已满 12 秒则不再进入下一次尝试。它不改变角色的单次 5 秒等待设置，也不是把请求总时长限制为 12 秒。角色进入、事务体、提交和回滚错误不能触发该重试。送达后的确认有自己的恢复协议，未叠加尝试次数。观察计数 `growth_lock_retries` 与耗时 `makina.request_queue`、`makina.open_runtime`。持续增加时需排查首次补算并发量，不能直接改为按玩家分锁或放宽授权。
+
+[精确故障测试](../../tests/da2/test_makina_r2c_lock_wait.py)使用隔离登录短时锁模拟正常释放、连续超时、撤销绑定及退出错误。结合原有并发领取、重复点击、进程接手及新周乱序用例复验。

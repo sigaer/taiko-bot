@@ -6,7 +6,7 @@
 
 | 版本 | 玩家能做什么 | 实际检查与结论 | 可复查的证据 |
 |---|---|---|---|
-| R2.0 | 不用推荐也能练习 | 通过。国服与 Hiroba 验证五个单人难度、地区可用性、换绑、撤权、缺页与重置。未采集、合并和手工来源不能凭旧成绩获得新增奖励。 | [来源规则](../../docs/makina/r2-round3-contract.md) · [采集到结算](r2-round3-producer.md) · [难度](../../tests/makina/test_r2c_course_coverage.py) |
+| R2.0 | 不用推荐也能练习 | 通过。国服与 Hiroba 均验证五个单人难度在有采集凭据时的处理、地区可用性、换绑、撤权、缺页与重置。Hiroba 默认只采集鬼谱与里谱。未采集、合并和手工来源不能凭旧成绩获得新增奖励。 | [来源规则](../../docs/makina/r2-round3-contract.md) · [采集到结算](r2-round3-producer.md) · [难度](../../tests/makina/test_r2c_course_coverage.py) |
 | R2.0 | 看懂练习、目标和每周进度 | 通过。自选和推荐按同谱同周共用一个名额。基础、原目标和加成分立。超额后可有新成就、回忆、回顾。 | [周名额](r2-round3-self-recovery.md) · [归属](r2-round3-final-attribution.md) · [实收实付](r2-round3-economy.md) |
 | R2.0 | 在首页选下一首或继续自己的歌 | 通过。相近可达性内再比较周收益。远目标和停滞目标保留在主动入口。无合适目标可从可信记录继续。 | [反例](r2-round3-goals.md) · [大候选集](r2-round3-target-scale.md) · [复审](r2-round3-rc-goals.md) |
 | R2.0 | 重复打开、换端访问与断线恢复 | 通过。身份与送达复核、重复消息、撤权、超时、补回执和同账号跨进程接手均走实际代码。已提交网络后的不确定性保留。 | [通信](r2-round3-reliability.md) · [资源](r2-round3-resources.md) |
@@ -22,7 +22,15 @@
 | R2.5 | 看季度、随笔、周年和成长对照 | 通过。每 12 周一个章节。核对序章、空期、当前季、结季后纪念与分享、闰日及跨年。没有依据时不补虚构经历。 | [周年回放](r2-round3-review.html#year/1) · [章节测试](../../tests/makina/test_r2b_chapters.py) · [周年计数](../../tests/makina/test_r2c_anniversary_counts.py) |
 | R2.5 | 了解练习习惯或关闭提示 | 通过。本周和前三个自然周的可信记录决定提示，不用空白日历推断练习失败。 | [习惯实现](../../taiko_bot/makina/habits.py) · [文案审查](r2-round3-voice.md) |
 
+## 长期设计中的关键边界
+
+- [两金到三金](../../tests/makina/test_r2_home.py#L35)从缺一张不同谱面的提示到第三金后撤下。已金的同谱另一个目标不能充作第三张。距离过远时仍服从首页可达性要求。
+- [长期目标](../../tests/makina/test_r2_experience.py#L76)跨批次三次送达后只保留原目标的一次共同经历。送达到普通达成满 30 天可获得[固定长期纪念](../../tests/makina/test_r2c_evidence_audit.py#L454)。[个人回忆](../../tests/makina/test_r2b_memories.py#L225)另核对先前尝试或满半年，不会仅凭相隔 30 天就说中间反复练习。
+- 同一套周年逻辑分别以[完整年度](../../tests/makina/test_r2b_chapters.py#L184)和[缺失最早记录的年度](../../tests/makina/test_r2b_chapters.py#L277)验收。证据不足的部分不补写日期和经历。
+
 ## 六条完整旅程
+
+次数和金额来自各场景的独立验收。离线回放使用不同的合成账号，供核对操作和画面。例如旅程 B 用适当档，普通各 6、升金各补 4。回放用挑战档，普通各 12、升金各补 8。
 
 | 场景 | 已核实的终点 | 核对入口 |
 |---|---|---|
