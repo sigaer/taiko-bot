@@ -401,6 +401,16 @@ def empty_adoption(source_id):
     }
 
 
+# Old managed migrations assigned the head commit to every observation
+# without its own business revision. This includes superseded, invisible
+# seals. A genuine managed receipt has its own exact revision, even when
+# it is no longer visible. A headless current-only seal has a derived ID.
+_RECEIPT_ORIGIN = """(o->>'source'='runtime' OR (
+    o->>'source'='legacy' AND (
+        o->>'revision'=o->>'commit_id'
+        OR o->>'storage_kind'='current_only' AND o->>'visible'='true')))"""
+
+
 def receipt(cursor, source_id, commit_id, *, current_only=False):
     current = current_source(cursor, source_id)
     if current is not None and current.commit_id == commit_id:
@@ -411,6 +421,7 @@ def receipt(cursor, source_id, commit_id, *, current_only=False):
         """SELECT payload->'origin',stored_at,kind,snapshot_key FROM da2_slim.score_snapshot
            WHERE source_id=%s AND snapshot_key=%s
              AND payload#>>'{origin,commit_id}'=%s
+             AND payload#>>'{origin,source}'='runtime'
              AND payload#>>'{origin,logical_name}'='current'""",
         (source_id, f"runtime:{commit_id}:current", commit_id),
     )
@@ -419,10 +430,11 @@ def receipt(cursor, source_id, commit_id, *, current_only=False):
     if not row:
         # Legacy observations and explicit delta writes have independent keys.
         cursor.execute(
-            """SELECT payload->'origin',stored_at,kind,snapshot_key FROM da2_slim.score_snapshot
-               WHERE source_id=%s AND payload->'origin'->>'commit_id'=%s
-                 AND payload->'origin'->>'logical_name'='current'
-               ORDER BY stored_at DESC LIMIT 1""",
+            f"""SELECT o,stored_at,kind,snapshot_key FROM (
+                    SELECT payload->'origin' AS o,stored_at,kind,snapshot_key
+                    FROM da2_slim.score_snapshot WHERE source_id=%s OFFSET 0) entry
+                WHERE o->>'commit_id'=%s AND o->>'logical_name'='current' AND {_RECEIPT_ORIGIN}
+                ORDER BY stored_at DESC LIMIT 1""",
             (source_id, commit_id),
         )
         row = cursor.fetchone()
@@ -453,7 +465,7 @@ def receipt(cursor, source_id, commit_id, *, current_only=False):
             mtimes["current"] = mtime / 1e9
             ctimes["current"] = ctime / 1e9
     if not current_only:
-        _receipt_history(cursor, source_id, commit_id, keyed, files, mtimes, ctimes)
+        _receipt_history(cursor, source_id, origin, keyed, files, mtimes, ctimes)
     result = {
         "schema": 1, "identity": source_id,
         "sequence": origin.get("sequence", 0) or 0,
@@ -475,9 +487,10 @@ def receipt(cursor, source_id, commit_id, *, current_only=False):
     return result
 
 
-def _receipt_history(cursor, source_id, commit_id, keyed, files, mtimes, ctimes):
+def _receipt_history(cursor, source_id, origin, keyed, files, mtimes, ctimes):
     # Runtime history uses runtime:<commit>:history/<file>. Restrict keys
     # first, then verify the origin.
+    commit_id = origin["commit_id"]
     pattern = f"runtime:{commit_id}:history/%" if keyed else "%"
     cursor.execute(
         """SELECT payload->'origin',stored_at FROM da2_slim.score_snapshot
@@ -490,6 +503,12 @@ def _receipt_history(cursor, source_id, commit_id, keyed, files, mtimes, ctimes)
     )
     for entry, stored in cursor:
         entry = entry or {}
+        if origin.get("source") == "legacy":
+            # A migrated head had a certified visible set. Do not resurrect
+            # suppressed baselines or files from a different sealed revision.
+            if (entry.get("revision") != origin.get("revision")
+                    or origin.get("visible") and not entry.get("visible")):
+                continue
         name = entry.get("logical_name")
         digest = entry.get("content_sha256")
         size = entry.get("content_bytes")
@@ -509,12 +528,17 @@ def _current_digest(cursor, source_id):
     return sha256(canonical_bytes(document)).hexdigest()
 
 
-_NAME = """SELECT 1 FROM (SELECT payload->'origin' AS o FROM da2_slim.score_snapshot
-                    WHERE source_id=%s {} OFFSET 0) entry
-           WHERE o->>'logical_name'='current' AND (
+_SCORE_ORIGIN = f"""o->>'logical_name'='current' AND {_RECEIPT_ORIGIN}
+                    AND o->>'current_present'='true' AND o->>'deleted'='false'"""
+_LIVE_NAME = f"""SELECT 1 FROM (SELECT sp.payload->'origin' AS o {_CURRENT_FROM}
+                         AND s.id=%s OFFSET 0) entry
+                  WHERE {_SCORE_ORIGIN} AND o->>'commit_id'=%s"""
+_NAME = f"""SELECT 1 FROM (SELECT payload->'origin' AS o FROM da2_slim.score_snapshot
+                    WHERE source_id=%s {{}} OFFSET 0) entry
+           WHERE {_SCORE_ORIGIN} AND (
                  o->>'commit_id'=%s AND %s IN (o->>'content_sha256',o->>'source_digest')
               OR o->>'parent'=%s AND o->>'parent_object'=%s) LIMIT 1"""
-_RECENT_NAMES = _NAME.format("""AND snapshot_key IN (%s,
+_RECENT_NAMES = _NAME.format("""AND snapshot_key IN (%s,%s,
               (SELECT last_snapshot_key FROM da2_slim.score_source WHERE id=%s))""")
 _ALL_NAMES = _NAME.format("")
 
@@ -529,15 +553,16 @@ def names_object(cursor, source_id, commit_id, digest):
     # on the new head. Only their keys are hints. Always verify the origin,
     # including the commit (or parent), and restrict it to this score source.
     names = (commit_id, digest, commit_id, digest)
-    cursor.execute(_RECENT_NAMES, (source_id, f"runtime:{commit_id}:current", source_id, *names))
+    cursor.execute(_RECENT_NAMES, (source_id, f"runtime:{commit_id}:current",
+                                   f"legacy-observation:{commit_id}:0", source_id, *names))
     if cursor.fetchone():
         return True
     # Older descendants, migrated snapshots and deltas use other keys.
     cursor.execute(_ALL_NAMES, (source_id, *names))
     if cursor.fetchone():
         return True
-    current = current_source(cursor, source_id)
-    return bool(current and current.commit_id == commit_id and _current_digest(cursor, source_id) == digest)
+    cursor.execute(_LIVE_NAME, (source_id, commit_id))
+    return bool(cursor.fetchone() and _current_digest(cursor, source_id) == digest)
 
 
 _STORED_OBJECT = """SELECT {} FROM da2_slim.score_snapshot

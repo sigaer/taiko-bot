@@ -10,6 +10,7 @@ import ujson as json
 from taiko_bot.runtime.paths import root as _runtime_root
 from taiko_store import PublicationStore, PublicationError
 from taiko_store.retention import SCORE_EVIDENCE_GENERATIONS
+from taiko_store.score_delta import history_snapshot
 from taiko_store.score_baseline import ensure_legacy_history_baseline, has_full_history
 
 from taiko_bot.runtime.player.center.taiko_db import get_taiko_db_connection
@@ -133,7 +134,7 @@ def _business_content(value):
 
 
 def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=None):
-    ensure_legacy_history_baseline(store)
+    archived = ensure_legacy_history_baseline(store)
     reader = store.reader()
 
     now = datetime.now()
@@ -200,13 +201,18 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
     repeated = False
     if store.repository is not None and prev_data is not None and reader.manifest is not None:
         submitted = store.repository.full_submission(reader.manifest.get("lastSnapshotKey"))
-        before = _business_content(userdata)
-        repeated = before == _business_content(submitted or prev_data)
-        # A locked chart is returned verbatim from the live projection.
-        if (not repeated and submitted is not None
-                and len(submitted["songs"]) == len(prev_data["songs"])):
-            repeated = before == _business_content(prev_data)
         if submitted is not None:
+            before = _business_content(userdata)
+            repeated = before == _business_content(submitted)
+            # A locked chart is returned verbatim from the live projection.
+            if not repeated and len(submitted["songs"]) == len(prev_data["songs"]):
+                repeated = before == _business_content(prev_data)
+            if repeated:
+                repeated = store.repository.projection_matches(userdata, prev_data)
+        # A baseline just archived by this writer contains the exact live
+        # projection. Otherwise only a verified full submission supplies
+        # the raw keys for a delta. Re-establish a full snapshot if absent.
+        if not archived:
             prev_data = submitted
     if repeated:
         committed = reader.manifest
@@ -222,17 +228,7 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
         userdata["_meta"]["content_sha256"] = _content_hash(userdata)
         payload = json.dumps(userdata, ensure_ascii=False, indent=4)
 
-        def _build_song_map(songs):
-            # History uses (song, level) keys. Preserve all observed rows for
-            # a changed key, including conflicting and side-specific rows.
-            song_map = {}
-            for song in songs or []:
-                key = (song.get("song_no"), song.get("level"))
-                song_map.setdefault(key, []).append(song)
-            return song_map
-
         snapshot_meta = {
-            "full": False,
             "ts": ts,
             "source": normalized_source,
             "source_account": source_account,
@@ -240,44 +236,10 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
             "schema_version": 2,
             "synced_at": now.isoformat(timespec="seconds"),
         }
-        delta_snapshot: Dict[str, Any] = {"_meta": snapshot_meta}
-        if prev_data and isinstance(prev_data, dict):
-            if not has_full_history(reader):
-                delta_snapshot = {
-                    "_meta": {**snapshot_meta, "full": True},
-                    "profile": panel_data,
-                    "achievement": count_data,
-                    "songs": song_list,
-                    "dojo": dojo_data,
-                }
-            else:
-                prev_songs = prev_data.get("songs", [])
-                prev_map = _build_song_map(prev_songs)
-                new_map = _build_song_map(song_list)
-                changed_songs = []
-                for key, group in new_map.items():
-                    if prev_map.get(key) != group:
-                        changed_songs.extend(group)
-                removed = [key for key in prev_map.keys() if key not in new_map]
-
-                if prev_data.get("profile") != panel_data:
-                    delta_snapshot["profile"] = panel_data
-                if prev_data.get("achievement") != count_data:
-                    delta_snapshot["achievement"] = count_data
-                if prev_data.get("dojo") != dojo_data:
-                    delta_snapshot["dojo"] = dojo_data
-                delta_snapshot["songs"] = changed_songs
-                if removed:
-                    delta_snapshot["songs_removed"] = removed
-        else:
-            delta_snapshot = {
-                "_meta": {**snapshot_meta, "full": True},
-                "profile": panel_data,
-                "achievement": count_data,
-                "songs": song_list,
-                "dojo": dojo_data,
-            }
-
+        delta_snapshot = history_snapshot(
+            reader, prev_data if prev_data and has_full_history(reader) else None, snapshot_meta,
+            {"profile": panel_data, "achievement": count_data, "songs": song_list, "dojo": dojo_data},
+        )
         delta_snapshot["_meta"]["content_sha256"] = _content_hash(delta_snapshot)
         committed = store.commit({
             "current": payload.encode("utf-8"),

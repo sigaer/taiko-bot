@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from .catalog import LEGACY, chart_lookup, integer, legacy_map
+from .catalog import chart_lookup, integer, legacy_map, optional_integer
 
 METRICS = (
     "high_score",
@@ -106,8 +106,11 @@ def project_rows(cursor, document, *, legacy=None, songs=None, charts=None):
     if document.get("songs_removed"):
         raise ValueError("current score contains removals; use a delta writer")
     legacy = legacy_map(cursor) if legacy is None else legacy
-    cursor.execute("SELECT id FROM da2_slim.song")
-    songs = {row[0] for row in cursor} if songs is None else set(songs)
+    if songs is None:
+        cursor.execute("SELECT id FROM da2_slim.song")
+        songs = {row[0] for row in cursor}
+    else:
+        songs = set(songs)
     chosen = {}
     duplicates = set()
     unmapped = []
@@ -195,6 +198,28 @@ def document_from_state(extra, rows):
         songs.append(item)
     document["songs"] = songs
     return document
+
+
+def projection_matches(cursor, submitted, live):
+    """An identical pull can reveal a newly catalogued or rekeyed chart.
+
+    The common case has one projected row per submitted row, with the same
+    numeric IDs. Only a missing, aliased or collapsed row needs another
+    catalog lookup. Compare the actual winners, including conflict markers.
+    """
+    rows = submitted["songs"]
+    current = live["songs"]
+    numbers = {optional_integer(row.get("song_no")) for row in rows if isinstance(row, dict)}
+    if len(rows) == len(current) and numbers == {row["song_no"] for row in current}:
+        return True
+    legacy = legacy_map(cursor)
+    ids = {legacy.get(n, n) for n in numbers if n is not None}
+    charts = chart_lookup(cursor, ids)
+    mapped, _, _ = project_rows(cursor, submitted, legacy=legacy, songs=ids, charts=charts)
+    keys = {chart_id: key for key, chart_id in charts.items()}
+    projected = document_from_state(
+        {"current_present": True}, ((*keys[row[0]], *row[1:]) for row in mapped))
+    return canonical_bytes(projected["songs"]) == canonical_bytes(current)
 
 
 def observation_time(value):

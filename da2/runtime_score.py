@@ -15,7 +15,7 @@ from taiko_store.publication import PublicationError, _json
 
 from . import events, runtime, score_wakeup
 from .slim import repository as slim
-from .slim.score import canonical_bytes
+from .slim.score import canonical_bytes, projection_matches
 
 
 def locked_song_keys(user_id):
@@ -230,41 +230,47 @@ class PostgresScoreRepository:
             raise FileNotFoundError("No active current score")
         return document
 
-    def full_submission(self, snapshot_key):
-        """Original complete observation for comparing two pulls under Source EX.
-
-        A historical delta or migrated projection must never stand in for it.
-        The live score itself still comes only from the current chart rows.
-        """
+    def _submission(self, snapshot_key, kinds):
+        """Read only the exact runtime head under Source EX, never an archived delta."""
         self.store._require_lock(write=True)
         self.cursor.execute(
-            """SELECT p.payload->'data' FROM da2_slim.score_source s
+            """SELECT (p.payload->'data')::text,p.payload->'origin' FROM da2_slim.score_source s
                JOIN da2_slim.score_snapshot p ON (p.source_id,p.snapshot_key)=(s.id,s.last_snapshot_key)
-               WHERE s.id=%s AND s.last_snapshot_key=%s AND p.kind='full'
-                 AND s.extra->>'current_present'='true'
-                 AND p.payload#>>'{origin,source}'='runtime'
-                 AND p.payload#>>'{origin,logical_name}'='current'""",
-            (self.identity, snapshot_key),
+               WHERE s.id=%s AND s.last_snapshot_key=%s AND p.kind=ANY(%s)
+                 AND s.extra->>'current_present'='true'""",
+            (self.identity, snapshot_key, kinds),
         )
         row = self.cursor.fetchone()
-        return row[0] if row else None
+        if not row:
+            return None
+        text, origin = row
+        if (not origin or origin.get("source") != "runtime" or origin.get("logical_name") != "current"
+                or origin.get("current_present") is not True or origin.get("deleted")
+                or origin.get("kind") == "delta" or origin.get("full_state") == "delta"):
+            return None
+        raw = text.encode("utf-8") if text else b""
+        if len(raw) != origin.get("content_bytes") or sha256(raw).hexdigest() != origin.get("content_sha256"):
+            raise PublicationError("Invalid stored current submission")
+        return self._json(raw)
+
+    def full_submission(self, snapshot_key):
+        """Only an explicitly complete submission can be used to compare two pulls."""
+        return self._submission(snapshot_key, ["full"])
+
+    def projection_matches(self, submitted, live):
+        """Recheck the catalog under the same source lease as full_submission."""
+        self.store._require_lock(write=True)
+        return projection_matches(self.cursor, submitted, live)
+
+    def checkpoint_submission(self, snapshot_key):
+        """Manual checkpoints preserve unmarked input without certifying it as complete."""
+        return self._submission(snapshot_key, ["full", "unknown"])
 
     def matches_checkpoint(self, snapshot_key, document):
-        """Compare a manual checkpoint only. An unmarked submission cannot certify completeness."""
-        self.store._require_lock(write=True)
-        self.cursor.execute(
-            """SELECT EXISTS(
-                SELECT FROM da2_slim.score_source s
-                JOIN da2_slim.score_snapshot p ON (p.source_id,p.snapshot_key)=(s.id,s.last_snapshot_key)
-                WHERE s.id=%s AND s.last_snapshot_key=%s AND p.kind IN ('full','unknown')
-                   AND s.extra->>'current_present'='true'
-                   AND p.payload#>>'{origin,source}'='runtime'
-                   AND p.payload#>>'{origin,logical_name}'='current'
-                   AND p.payload#>>'{origin,current_present}'='true'
-                   AND p.payload->'data'=%s::jsonb)""",
-            (self.identity, snapshot_key, canonical_bytes(document).decode("utf-8")),
-        )
-        return self.cursor.fetchone()[0]
+        from taiko_store.score_delta import same_value
+
+        submitted = self.checkpoint_submission(snapshot_key)
+        return submitted is not None and same_value(submitted, document)
 
     def acknowledge(self):
         if not self.bridge:

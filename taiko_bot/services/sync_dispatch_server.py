@@ -23,6 +23,7 @@ import requests
 
 from taiko_store import PublicationError, PublicationStore
 from taiko_store.reader import score_read_view
+from taiko_store.score_delta import history_snapshot, same_value
 
 from .sync_dispatch_targets import SyncTarget, get_sync_targets, to_public_target
 
@@ -202,10 +203,10 @@ def build_delta_snapshot(save_path, user_history_dir, payload, snapshot_ts):
     if save_path.name != identity + "data.json" or user_history_dir != save_path.parent / identity:
         raise PublicationError("Snapshot paths do not match")
     with score_read_view(save_path.parent, identity) as view:
-        return _build_delta_from_state(_previous_in_view(view), _has_full_in_view(view), payload, snapshot_ts)
+        return _build_delta_from_state(view, _previous_in_view(view), _has_full_in_view(view), payload, snapshot_ts)
 
 
-def _build_delta_from_state(prev_data, full_snapshot, payload, snapshot_ts):
+def _build_delta_from_state(view, prev_data, full_snapshot, payload, snapshot_ts):
     profile = payload.get("profile", {})
     if not isinstance(profile, dict):
         profile = {}
@@ -216,40 +217,17 @@ def _build_delta_from_state(prev_data, full_snapshot, payload, snapshot_ts):
     if not isinstance(songs, list):
         songs = []
 
-    if not isinstance(prev_data, dict) or not full_snapshot:
-        return {
-            "_meta": {"full": True, "ts": snapshot_ts, "source": "sakura-bot-sync"},
-            "profile": profile,
-            "achievement": achievement,
-            "songs": songs,
-        }
+    def manual_groups(rows):
+        # The manual snapshot contract keeps the final row per numeric key.
+        return {(row.get("song_no"), row.get("level")): [row]
+                for row in build_song_map(rows).values()}
 
-    delta_snapshot: dict[str, Any] = {
-        "_meta": {"full": False, "ts": snapshot_ts, "source": "sakura-bot-sync"},
-        "songs": [],
-    }
-    if prev_data.get("profile") != profile:
-        delta_snapshot["profile"] = profile
-    if prev_data.get("achievement") != achievement:
-        delta_snapshot["achievement"] = achievement
-
-    prev_map = build_song_map(prev_data.get("songs"))
-    next_map = build_song_map(songs)
-    delta_snapshot["songs"] = [
-        next_song
-        for song_key, next_song in next_map.items()
-        if prev_map.get(song_key) != next_song
-    ]
-
-    removed_songs = [
-        [song_no, level]
-        for song_no, level in prev_map.keys()
-        if (song_no, level) not in next_map
-    ]
-    if removed_songs:
-        delta_snapshot["songs_removed"] = removed_songs
-
-    return delta_snapshot
+    return history_snapshot(
+        view, prev_data if isinstance(prev_data, dict) and full_snapshot else None,
+        {"ts": snapshot_ts, "source": "sakura-bot-sync"},
+        {"profile": profile, "achievement": achievement, "songs": songs},
+        groups=manual_groups,
+    )
 
 
 def read_local_userdata(userid: str, *, publication_store=None) -> LocalUserdata:
@@ -293,25 +271,42 @@ def write_local_snapshot(userid: str, parsed: dict[str, Any], *, publication_sto
         view = store.reader()
         snapshot_ts = get_snapshot_timestamp()
         previous = _previous_in_view(view)
-        # SLIM fills optional fields with NULL and normalizes chart identities.
-        # A byte-independent match under this source lock still gets its own
-        # manual history checkpoint, with an empty delta and no new daily score.
-        if (previous is not None and previous != parsed and store.repository is not None
-                and store.repository.matches_checkpoint(view.manifest["lastSnapshotKey"], parsed)):
-            previous = parsed
-        delta = _build_delta_from_state(previous, _has_full_in_view(view), parsed, snapshot_ts)
+        # A checkpoint of the projected live view must not erase unmapped
+        # or duplicate observations. Explicit edits diff against the same
+        # original, so removed rows keep their actual historical keys.
+        current = parsed
+        history_only = False
+        if previous is not None and store.repository is not None:
+            original = store.repository.checkpoint_submission(view.manifest["lastSnapshotKey"])
+            if original is not None:
+                if same_value(previous, parsed):
+                    current = original
+                previous = original
+            elif same_value(previous, parsed):
+                # A reassembled delta or migrated head is no substitute
+                # for a new complete upstream observation.
+                history_only = True
+            else:
+                previous = None
+        repeated = same_value(previous, current)
+        delta = _build_delta_from_state(view, previous, _has_full_in_view(view), current, snapshot_ts)
         sequence = (view.publication or {}).get("sequence", 0) + 1
         name = "data_" + snapshot_ts + "_" + str(sequence).zfill(20) + "_" + uuid.uuid4().hex + ".json"
-        store.commit({"current": (json.dumps(parsed, ensure_ascii=False, indent=4) + "\n").encode("utf-8"),
-                      "history/" + name: (json.dumps(delta, ensure_ascii=False, indent=4) + "\n").encode("utf-8")})
+        changes = {}
+        if not history_only:
+            changes["current"] = (json.dumps(current, ensure_ascii=False, indent=4) + "\n").encode("utf-8")
+        changes["history/" + name] = (json.dumps(delta, ensure_ascii=False, indent=4) + "\n").encode("utf-8")
+        store.commit(changes)
+        if history_only:
+            return
         # Reuse the existing update-time measurement owner. A second dispatch
         # of a just-acquired payload must preserve that update's previous row.
         try:
             from taiko_bot.runtime.player.center.daily_ability import capture_snapshot
             from datetime import datetime
-            capture_snapshot(userid, parsed.get('songs', []), datetime.now(),
+            capture_snapshot(userid, current.get('songs', []), datetime.now(),
                 userdata_dir=store.root, publication_store=store,
-                repeated=previous == parsed)
+                repeated=repeated)
         except Exception as error:
             import logging
             logging.getLogger(__name__).warning('Daily ability capture failed (%s)', type(error).__name__)
