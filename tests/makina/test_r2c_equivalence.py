@@ -111,6 +111,78 @@ class EqualEvidence(unittest.TestCase):
         counts = self.repeat(c, paid)
         self.assertEqual((counts.get('fc', 0), counts.get('df', 0)), (int(not metadata), int(mode == 'split')))
 
+    def test_a_saved_interval_can_be_two_breakthroughs_in_different_weeks(self):
+        for mode in ('earlier', 'fc_first', 'pb_first', 'gold_last'):
+            for path in ('restored', 'complete', 'self'):
+                with self.subTest(mode=mode, path=path):
+                    self.split_card(mode, path)
+
+    def test_smaller_self_chosen_pbs_still_count_toward_a_song_card(self):
+        c = self.opened('wahlap')
+        c.sync(1, high_score=880000, full_combo_cnt=1, crown='gold')
+        first = c.w.now - 15
+        c.sync(1, seconds=WEEK, high_score=890000)
+        second = c.w.now - 15
+        c.ask()
+        self.assertEqual(sorted((e.occurred_at, e.crown, e.pb_delta) for e in c.experiences()),
+                         [(first, 'full_combo', 60000), (second, None, 10000)])
+        self.assertEqual(c.sql('SELECT kind,occurred_at FROM personal_memory'), [('first', first)])
+        c.sync(1, seconds=WEEK, high_score=899999)
+        c.ask()
+        data = json.loads(c.scalar("SELECT detail FROM personal_memory WHERE kind='song'"))
+        self.assertEqual((data['before'], data['after'], data['steps'], data['delta']), (820000, 899999, 3, 79999))
+        self.assertNotIn('crown', data)
+        self.assertEqual(c.scalar('SELECT COUNT(*) FROM practice_target'), 0)
+        self.assertEqual(self.repeat(c, self.credited(c))['practice'], 3)
+
+    def split_card(self, mode, path):
+        if path == 'self':
+            c = self.opened('wahlap')
+            c.sync()
+            c.ask()
+        else:
+            c = self.opened('wahlap', practice.action(1))
+        w = c.w
+        combo = 'full_combo'
+        first_combo = mode != 'pb_first'
+        # A self-chosen second PB earns its own card at +20,000. Below
+        # that threshold it still has a separate shared experience.
+        before = 870000 if mode == 'fc_first' and path == 'self' else 880000
+        c.sync(1, high_score=before, full_combo_cnt=int(first_combo), crown='gold' if first_combo else 'silver')
+        first = w.now - 15
+        final = {'gold_last': 950000, 'fc_first': 890000}.get(mode, 880000)
+        c.sync(1, seconds=WEEK, high_score=final, full_combo_cnt=1, crown='gold')
+        last = w.now - 15
+        c.sync()
+        bookmark = 'SELECT memory_key,number,recorded_at,favorite_at FROM personal_memory WHERE number=1'
+        with self.interrupt(w) if path == 'restored' else nullcontext():
+            c.ask()
+            c.ask('makina 收藏回忆 1')
+            old, = c.sql(bookmark)
+            self.assertIsNotNone(old[-1])
+            paid = self.credited(c)
+        c.sync()
+        c.ask()
+        expected = [(first, combo if first_combo else None, before)]
+        if mode != 'earlier':
+            expected.append((last, None if first_combo else combo, final if final > 880000 else None))
+        self.assertEqual(sorted((i.occurred_at, i.crown, i.pb_after) for i in c.experiences()
+                                if i.pb_delta or i.crown), expected)
+        for visit in ('makina 整理回忆', 'makina 个人回忆', 'makina 结算'):
+            if visit == 'makina 结算':
+                with w.engine.ledger.transaction() as db:
+                    db.execute("DELETE FROM makina_setting WHERE player=? AND name='memories.progress'", (w.fx.player,))
+                c.sync()
+            c.ask(visit)
+            cards = [(at, json.loads(raw)) for at, raw in c.sql(
+                'SELECT occurred_at,detail FROM personal_memory WHERE chart=? ORDER BY occurred_at', CHART)]
+            self.assertEqual([(at, d.get('crown'), d.get('after')) for at, d in cards], expected)
+            self.assertEqual([at for at, d in cards if 'first_practice' in d['tags']], [first])
+            self.assertEqual(c.sql(bookmark), [old])
+            if path == 'self':
+                self.assertEqual(c.scalar('SELECT COUNT(*) FROM practice_target'), 0)
+        self.assertEqual(self.repeat(c, paid)['fc'], 1)
+
     def test_an_earlier_pass_can_support_a_later_independent_gold_after_a_reset(self):
         for source in ('wahlap', 'hiroba'):
             for gained in (True, False):

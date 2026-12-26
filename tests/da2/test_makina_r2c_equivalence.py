@@ -77,3 +77,12 @@ def test_one_verified_upgrade_after_a_lower_score(cases):
 @pytest.mark.parametrize('mode', ['split', 'repeat', 'metadata', 'standing'])
 def test_crown_edges_after_an_unchanged_publication(cases, mode):
     cases.crown_edges(mode, True)
+
+
+@pytest.mark.parametrize('mode', ['earlier', 'fc_first', 'pb_first', 'gold_last'])
+def test_repaired_weekly_album(cases, mode):
+    cases.split_card(mode, 'restored')
+
+
+def test_three_real_pbs_without_a_recommendation(cases):
+    cases.test_smaller_self_chosen_pbs_still_count_toward_a_song_card()

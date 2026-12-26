@@ -64,27 +64,78 @@ def _song(album, chart, top, *, reset=False):
     _change(album, row, detail, 'song' if scores or detail.get('weeks') else 'play')
 
 
-def _replace(album, row, plays):
+def _verified(album, row, publication, event):
+    anchor = album.conn.execute('SELECT MAX(id) FROM practice_event WHERE player=? AND chart=? AND publication=?',
+                                (album.player, row.chart, publication)).fetchone()[0]
+    items = shared_experience.recent(album.conn, album.grant, album.now, limit=2, before=anchor + 1,
+                                    enrich=True, archive=True)
+    return next((item for item in items if event in item.event_ids), None)
+
+
+def _write(album, row, item):
     """Rebuild from a surviving receipt. Never carry over the old text or aliases."""
     from . import keepsakes
+    tags = keepsakes._tags(item, keepsakes._waited(album, item))
+    reunion = keepsakes._reunion(album, item)
+    if reunion:
+        tags.append('reunion')
+    kind = max((t for t in tags if t in keepsakes.RANK), key=keepsakes.RANK.index, default='play')
+    facts = dict(keepsakes._facts(album, item, tags), **(reunion or {}))
+    clock = keepsakes._clock(item)
+    return album.update(row, kind, clock, facts, keepsakes._sort(clock, item.observed_at))
+
+
+def _replace(album, row, plays):
     for play in sorted(plays, key=lambda f: f.current['sequence'], reverse=True):
-        anchor = album.conn.execute('SELECT MAX(id) FROM practice_event WHERE player=? AND chart=? AND publication=?',
-                                    (album.player, row.chart, play.current['publication'])).fetchone()[0]
-        items = shared_experience.recent(album.conn, album.grant, album.now, limit=2, before=anchor + 1,
-                                         enrich=True, archive=True)
-        item = next((item for item in items if play.id in item.event_ids), None)
+        item = _verified(album, row, play.current['publication'], play.id)
         if not item or any(other.key != row.key and not set(item.keys).isdisjoint(other.detail.get('keys', ()))
                            for other in album.rows[row.chart]):
             continue
-        tags = keepsakes._tags(item, keepsakes._waited(album, item))
-        reunion = keepsakes._reunion(album, item)
-        if reunion:
-            tags.append('reunion')
-        kind = max((t for t in tags if t in keepsakes.RANK), key=keepsakes.RANK.index, default='play')
-        facts = dict(keepsakes._facts(album, item, tags), **(reunion or {}))
-        clock = keepsakes._clock(item)
-        return album.update(row, kind, clock, facts, keepsakes._sort(clock, item.observed_at))
+        return _write(album, row, item)
     return album.update(row, 'amended', (None, None, None), dict(tags=['amended']), row.recorded_at)
+
+
+def _detach_crown(album, row, moved):
+    from .keepsakes import RANK
+    detail = dict(row.detail)
+    detail['keys'] = [k for k in detail['keys'] if not (k in moved and k.startswith('crown/'))]
+    tags = detail['tags'] = [t for t in detail.get('tags', ()) if t not in ('combo', 'perfect', 'clear', 'origin')]
+    detail.pop('crown', None)
+    detail.pop('line', None)
+    kind = row.kind
+    if kind in ('combo', 'perfect', 'clear'):
+        kind = max((t for t in tags if t in RANK), key=RANK.index, default='play')
+    _change(album, row, detail, kind)
+
+
+def _separate(album, event, old, current):
+    """A broad PB and crown may belong to two different plays after repair."""
+    end = old['current_observation']
+    if (old.get('evidence') != 'durable_source_endpoints' or not evidence.same_source_chart(end, current)
+            or current['record']['stage_cnt'] >= end['record']['stage_cnt']):
+        return
+    chart = event['chart']
+    previous = next(shared_experience.score_keys(chart, end))
+    for row in list(album.rows[chart]):
+        keys = row.detail.get('keys', ())
+        if previous not in keys:
+            continue
+        item = _verified(album, row, event['publication'], event['id'])
+        if not item or previous in item.keys:
+            continue
+        moved = set(keys).intersection(item.keys)
+        if not moved:
+            continue
+        # A bookmark for the breakthrough follows its proven play. When
+        # the card still has a later milestone, sever only the stale aliases
+        # so normal collection can tell each part with its own clock.
+        if row.key in moved or set(keys) - moved == {previous}:
+            _write(album, row, item)
+            continue
+        if any(k.startswith('pb/') for k in moved):
+            _correct(album, chart, old, None)
+        if any(k.startswith('crown/') for k in moved):
+            _detach_crown(album, next(r for r in album.rows[chart] if r.key == row.key), moved)
 
 
 def _reset(album, chart, detail, top):
@@ -158,7 +209,7 @@ def reconcile(album, after, top):
     """An interrupted chain can later separate a real play from a score correction."""
     changed, resets = set(), set()
     sql = """SELECT * FROM practice_event WHERE player=? AND id>? AND id<=?
-             AND kind IN ('growth-pb','correction','goal') AND event_key LIKE ? ORDER BY id"""
+             AND kind IN ('growth-pb','growth-crown','correction','goal') AND event_key LIKE ? ORDER BY id"""
     for row in album.conn.execute(sql, (album.player, after, top, 'revision/%')).fetchall():
         detail = json.loads(row['detail'])
         if not practice_revision.valid(row, detail):
@@ -183,14 +234,19 @@ def reconcile(album, after, top):
         if detail.get('corrected') == 'gold' and detail.get('refuted_target'):
             album.load([chart])
             _grade(album, chart, detail['refuted_target'])
-        if detail.get('corrected', 'growth-pb') != 'growth-pb':
+        if row['kind'] == 'correction' and detail['corrected'] != 'growth-pb':
             continue
+        kind = detail.get('corrected', row['kind'])
         old = album.conn.execute("SELECT detail FROM practice_event WHERE player=? AND chart=? AND id=? "
-                                 "AND kind='growth-pb'", (album.player, chart, detail['refines'])).fetchone()
+                                 "AND kind=?", (album.player, chart, detail['refines'], kind)).fetchone()
         if old:
             album.load([chart])
-            _correct(album, chart, json.loads(old[0]), detail if row['kind'] == 'growth-pb' else None)
-            changed.add(chart)
+            prior = json.loads(old[0])
+            if row['kind'] != 'correction':
+                _separate(album, row, prior, detail['current_observation'])
+            if kind == 'growth-pb':
+                _correct(album, chart, prior, detail if row['kind'] == 'growth-pb' else None)
+                changed.add(chart)
     for chart in changed | resets:
         _song(album, chart, top, reset=chart in resets)
     if resets:

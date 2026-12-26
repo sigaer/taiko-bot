@@ -212,6 +212,12 @@ class _Album:
         rows = self.rows[item.chart]
         same = next((row for row in rows if row.key == key), None)
         keys = set(item.keys)
+        # A bookmark can keep the old endpoint's storage key after its
+        # breakthrough was located on a different play. Only the surviving
+        # aliases may link such a card to an earlier slice of the album.
+        if (same and key.startswith('practice/') and same.detail.get('keys')
+                and keys.isdisjoint(same.detail['keys'])):
+            same = None
         return same or next((row for row in rows if keys.intersection(row.detail.get('keys', ()))), None)
 
     def verified(self, item):
@@ -247,6 +253,10 @@ class _Album:
         return used, RARE if weight >= 80 else ORDINARY
 
     def insert(self, key, kind, chart, clock, detail, sort_at, item=None):
+        if item and any(row.key == key for row in self.rows[chart]):
+            # The original number followed an earlier milestone. Give a
+            # genuinely separate, qualifying play its own storage key.
+            key = f'play/{item.play_id or item.cursor}'
         number = self.conn.execute('SELECT COALESCE(MAX(number),0)+1 FROM personal_memory WHERE player=?',
                                    (self.player,)).fetchone()[0]
         detail = {name: value for name, value in detail.items() if value not in (None, [], '')}
