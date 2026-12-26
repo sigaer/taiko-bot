@@ -50,6 +50,7 @@ async def _finish_image_reply(
     prefer_markdown_image: bool = False,
     markdown_image_name: str = "taiko",
     keyboard=None,
+    allow_media: bool = True,
 ) -> None:
     await send_image_reply(
         matcher,
@@ -60,6 +61,7 @@ async def _finish_image_reply(
         prefer_markdown_image=prefer_markdown_image,
         markdown_image_name=markdown_image_name,
         keyboard=keyboard,
+        allow_media=allow_media,
     )
 
 

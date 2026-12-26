@@ -5,6 +5,7 @@ an unverified binding never enters this queue. Its data is exactly the pending
 receipt, with no response body, nickname or platform account.
 """
 from dataclasses import asdict
+from hashlib import sha256
 import json
 import logging
 import sqlite3
@@ -31,6 +32,13 @@ def _waiting(conn, grant):
     return json.loads(row[0]) if row else []
 
 
+RECEIPT = 'receipt/'
+
+
+def receipt_key(request):
+    return RECEIPT + sha256(request.encode()).hexdigest()
+
+
 def status(conn, grant, request):
     """Single point lookup for the replay and duplicate-message checks."""
     if not request:
@@ -52,6 +60,13 @@ def defer(ledger, grant, receipt, request, now, attempt, score):
             return True
         if len(pending) >= LIMIT:
             return False
+        if request and receipt.reserved:
+            # A known transport ACK does not expire with an in-flight send.
+            # Keep the request hash searchable across accounts until the
+            # original grant commits the receipt and releases this attempt.
+            conn.execute("INSERT INTO makina_send_intent(player,event_key,attempt,claimed_at,state) "
+                         "VALUES(?,?,?,?,'sending') ON CONFLICT(player,event_key) DO NOTHING",
+                         (grant.player_id, receipt_key(request), attempt, now))
         pending.append(dict(receipt=asdict(receipt), request=request, now=now, attempt=attempt, score=score))
         conn.execute('INSERT INTO makina_setting(player,name,value,updated_at) VALUES(?,?,?,?) '
                      'ON CONFLICT(player,name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',

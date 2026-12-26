@@ -36,7 +36,11 @@ def authorize_image_publication(sender) -> None:
         sender._verify()
 
 
-def build_qq_image_reply(event, image, *, text="", cache_image, prefix="taiko", keyboard=None):
+class ImageNotPublished(Exception):
+    """Local publication failed before the first send. The caller may send text."""
+
+
+def build_qq_image_reply(event, image, *, text="", cache_image, prefix="taiko", keyboard=None, allow_media=True):
     from nonebot.adapters.qq import Message, MessageSegment
 
     if hasattr(image, "seek"):
@@ -46,6 +50,8 @@ def build_qq_image_reply(event, image, *, text="", cache_image, prefix="taiko", 
     except Exception as error:
         # This fallback occurs before any QQ request. Never retry/fallback here
         # after a network timeout or other uncertain delivery result.
+        if not allow_media:
+            raise ImageNotPublished() from error
         logger.warning("QQ Markdown cache unavailable; using media reply (%s)", type(error).__name__)
         message = Message()
         reference = str(getattr(event, "id", "") or "").strip()

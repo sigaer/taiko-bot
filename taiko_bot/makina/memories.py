@@ -127,17 +127,19 @@ def remember(conn, player, key, moment):
 SHARED = 'shared'
 
 
-def shared_at(conn, player):
-    """When a confirmed share was delivered, from its receipt. Preparing or failing to send one is not sharing."""
-    row = conn.execute("SELECT value FROM makina_setting WHERE player=? AND name='share'", (player,)).fetchone()
-    return row and conn.execute(
+def record_share(conn, player, at):
+    """The transport receipt owns this date. A retry can arrive out of order."""
+    conn.execute("""INSERT INTO growth_memory(player,kind,occurred_at,chart,item_id)
+        VALUES(?,'share',?,'','') ON CONFLICT(player,kind) DO UPDATE SET occurred_at=excluded.occurred_at
+        WHERE growth_memory.occurred_at IS NULL OR excluded.occurred_at<growth_memory.occurred_at""",
+                 (player, at))
+
+
+def _first_share(conn, player):
+    """Recover earlier writers' confirmed shares once on album initialization."""
+    return conn.execute(
         "SELECT MIN(delivered_at) FROM makina_visit WHERE player=? AND kind IN ('visit','unidentified') "
-        "AND delivered_at>=? AND page='确认分享' AND subject=?", (player, json.loads(row[0])['at'], SHARED)).fetchone()[0]
-
-
-def shared(conn, player):
-    at = shared_at(conn, player)
-    return bool(at and remember(conn, player, 'share', Moment(at)))
+        "AND page='确认分享' AND subject=?", (player, SHARED)).fetchone()[0]
 
 
 def remember_equipped(conn, player, at=None):
@@ -342,8 +344,6 @@ def _product_nodes(conn, player, missing, now):
                            'ORDER BY favorite_at LIMIT 1', (player,)).fetchone()
         if row:
             yield 'favorite', Moment(row[0], row[1])
-    if 'share' in missing and (at := shared_at(conn, player)):
-        yield 'share', Moment(at)
     for key in missing & set(CARD_NODES):
         row = conn.execute('SELECT chart,occurred_at FROM personal_memory WHERE player=? AND kind=? '
                            'ORDER BY sort_at,number LIMIT 1', (player, CARD_NODES[key])).fetchone()
@@ -370,6 +370,9 @@ def nodes(conn, player, counts, now, rules, *, new_evidence=False, ready=True, w
     if product_only:
         return [key for key, moment in _product_nodes(conn, player, missing, now)
                 if remember(conn, player, key, moment)]
+    if not window or window.raw is None:
+        if at := _first_share(conn, player):
+            record_share(conn, player, at)
     revisit = window is None and new_evidence and late(conn, player)
     reached = {key for key, name in (('gold', 'gold_pass'), ('stretch', 'stretch_pass'), ('gold10', 'gold_pass'))
                if counts.get(name, 0) >= GOAL_NODES[key]}

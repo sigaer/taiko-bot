@@ -19,13 +19,39 @@ logger = logging.getLogger(__name__)
 
 
 def _is_qq_passive_reply_limit_error(exc: BaseException) -> bool:
-    """QQ error 40034128 means the passive reply window/count was exceeded."""
-    text = str(exc)
-    return "40034128" in text or "被动回复时间或者次数超过限制" in text
+    """Only a definite rejection can permit an additional network attempt."""
+    from nonebot.adapters.qq.exception import ActionFailed
+    if isinstance(exc, ActionFailed):
+        body = getattr(exc, 'body', None)
+        return isinstance(body, dict) and body.get('code') in (40034128, '40034128')
+    # Some Center hosts surface this exact rejection as a plain runtime
+    # error. Never match a timeout, trace id or another error's message.
+    return type(exc) is RuntimeError and str(exc).strip() in (
+        '40034128', '被动回复时间或者次数超过限制', '40034128 被动回复时间或者次数超过限制')
+
+
+def qq_reply_address_valid(event: Any) -> bool:
+    """Reject missing addresses and SDK recipient/actor disagreement before a private reply."""
+    if not is_qq_official_event(event):
+        return True
+    from nonebot.adapters.qq.event import C2CMessageCreateEvent, GroupMessageCreateEvent
+    if isinstance(event, C2CMessageCreateEvent):
+        # The installed adapter sends the passive reply to author.id,
+        # whereas get_user_id() authenticates author.user_openid.
+        user = getattr(event.author, 'user_openid', None)
+        return bool(user and user.strip() == user and user == event.author.id == event.get_user_id())
+    if isinstance(event, GroupMessageCreateEvent):
+        group = getattr(event, 'group_openid', None)
+        return bool(group and group.strip() == group)
+    return True
 
 
 async def _send_qq_proactive(matcher_or_bot: Any, event: Any, message: Any) -> bool:
     """Send without msg_id/msg_seq so a late Hiroba result can still reach users."""
+    from nonebot.adapters.qq.event import C2CMessageCreateEvent
+    if (not qq_reply_address_valid(event) or getattr(event, 'guild_id', None)
+            or getattr(event, 'channel_id', None)):
+        return False
     bot = getattr(matcher_or_bot, "bot", None) or matcher_or_bot
     if not (hasattr(bot, "send_to_group") or hasattr(bot, "send_to_c2c")):
         # Matcher does not consistently retain the Bot instance after dispatch.
@@ -44,17 +70,13 @@ async def _send_qq_proactive(matcher_or_bot: Any, event: Any, message: Any) -> b
             if group_openid and hasattr(bot, "send_to_group"):
                 await bot.send_to_group(group_openid=group_openid, message=message)
                 return True
-        else:
-            user_openid = str(
-                getattr(getattr(event, "author", None), "id", "")
-                or getattr(event, "user_openid", "")
-                or (event.get_user_id() if hasattr(event, "get_user_id") else "")
-            ).strip()
+        elif isinstance(event, C2CMessageCreateEvent):
+            user_openid = event.get_user_id()
             if user_openid and hasattr(bot, "send_to_c2c"):
                 await bot.send_to_c2c(openid=user_openid, message=message)
                 return True
-    except Exception:
-        logger.exception("QQ proactive message failed")
+    except Exception as exc:
+        logger.warning("QQ proactive message failed (%s)", type(exc).__name__)
     return False
 
 
@@ -519,6 +541,7 @@ async def _send_reply(
     prefer_markdown_image: bool = False,
     markdown_image_name: str = "taiko",
     keyboard=None,
+    allow_media: bool = True,
 ) -> Any:
     is_matcher_like = hasattr(matcher_or_bot, "finish")
     if is_qq_official_event(event):
@@ -529,6 +552,7 @@ async def _send_reply(
                 event, image_bytes, text=markdown_text if markdown_text is not None else text,
                 cache_image=measured("image.publish")(cache_markdown_image_url), prefix=markdown_image_name,
                 keyboard=keyboard if keyboard is not None else (_build_qq_quick_action_keyboard() if quick_actions else None),
+                allow_media=allow_media,
             )
             should_use_markdown_reply = bool(message["markdown"])
         elif should_use_markdown_reply:
@@ -629,6 +653,7 @@ async def send_image_reply(
     prefer_markdown_image: bool = False,
     markdown_image_name: str = "taiko",
     keyboard=None,
+    allow_media: bool = True,
 ) -> Any:
     return await _send_reply(
         matcher_or_bot,
@@ -639,4 +664,5 @@ async def send_image_reply(
         prefer_markdown_image=prefer_markdown_image,
         markdown_image_name=markdown_image_name,
         keyboard=keyboard,
+        allow_media=allow_media,
     )

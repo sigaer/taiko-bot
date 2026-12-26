@@ -11,7 +11,6 @@ import json
 import re
 
 from taiko_bot.portfolio.acceptance import digest
-from . import memories
 from .ledger import encode
 from .presentation.keepsakes import KeepsakeCard, ShareScreen
 from .qq import Command
@@ -94,7 +93,7 @@ def _ready(conn, grant, command, now):
     if not pending['at'] <= now <= pending['at'] + TTL:
         return 'share_expired', pending, None
     if command.verb == 'r2.confirm' and not conn.execute(
-            "SELECT 1 FROM makina_visit WHERE player=? AND page='分享' AND subject=? "
+            "SELECT 1 FROM makina_visit WHERE player=? AND kind IN ('visit','unidentified') AND page='分享' AND subject=? "
             "AND delivered_at BETWEEN ? AND ? LIMIT 1",
             (grant.player_id, 'preview/' + pending['preview'], pending['at'], now)).fetchone():
         return 'share_none', None, None
@@ -119,8 +118,6 @@ def act(conn, grant, command, now):
         pending = _pending(conn, player)
         if not _matches(pending, grant, command):
             return 'share_none'
-    if command.verb != 'r2.confirm':
-        memories.shared(conn, player)  # the pending row that locates an earlier share is about to go
     if command.verb == 'r2.cancel':
         return 'share_cancelled' if _drop(conn, player) else 'share_none'
     if command.verb == 'r2.confirm':

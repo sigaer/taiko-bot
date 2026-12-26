@@ -41,11 +41,21 @@ class History:
     copies: tuple[tuple[str, int], ...]
 
 
+def _event_name(event):
+    # In QQ an @ mention changes the SDK event variant, not the destination.
+    kind = type(event).__name__
+    if type(event).__module__.startswith('nonebot.adapters.qq'):
+        return {'GroupMessageCreateEvent': 'GroupAtMessageCreateEvent',
+                'MessageCreateEvent': 'AtMessageCreateEvent'}.get(kind, kind)
+    return kind
+
+
 def conversation_key(event, actor):
     """Scope an interactive command to one sender in one private, group or guild chat."""
-    rooms = [(field, str(value)) for field in ('group_id', 'group_openid', 'guild_id', 'channel_id')
+    group = 'group_openid' if getattr(event, 'group_openid', None) is not None else 'group_id'
+    rooms = [(field, str(value)) for field in (group, 'guild_id', 'channel_id')
              if (value := getattr(event, field, None)) is not None]
-    return sha256(encode([type(event).__module__, type(event).__name__, str(actor), rooms]).encode()).hexdigest()
+    return sha256(encode([type(event).__module__, _event_name(event), str(actor), rooms]).encode()).hexdigest()
 
 
 def platform_key(event, actor, command):
@@ -56,12 +66,12 @@ def platform_key(event, actor, command):
     if key is None or key == '':
         return ''
     # Preserve the existing key for private chats and ordinary groups.
-    room = getattr(event, 'group_id', None)
+    room = getattr(event, 'group_openid', None)
     if room is None:
-        room = getattr(event, 'group_openid', None)
+        room = getattr(event, 'group_id', None)
     if any(getattr(event, k, None) is not None for k in ('guild_id', 'channel_id')):
         room = conversation_key(event, actor)
-    identity = [type(event).__name__, str(actor), str(room), str(key), command.strip().casefold()]
+    identity = [_event_name(event), str(actor), str(room), str(key), command.strip().casefold()]
     return sha256(encode(identity).encode()).hexdigest()
 
 
@@ -118,8 +128,15 @@ def prior_identity(conn, player, request, now):
     key = sha256(request.encode()).hexdigest()
     return bool(conn.execute(
         'SELECT 1 FROM makina_visit WHERE request_key=? AND player<>? UNION ALL '
-        'SELECT 1 FROM makina_send_intent WHERE event_key IN (?,?) AND player<>? AND claimed_at>=? LIMIT 1',
-        (request, player, 'action/' + key, 'request/' + key, player, now - KEEP_INTENT)).fetchone())
+        'SELECT 1 FROM makina_send_intent WHERE event_key IN (?,?) AND player<>? AND claimed_at>=? UNION ALL '
+        'SELECT 1 FROM makina_send_intent WHERE event_key=? LIMIT 1',
+        (request, player, 'action/' + key, 'request/' + key, player, now - KEEP_INTENT,
+         delivery_retry.receipt_key(request))).fetchone())
+
+
+def _expire(conn, player, now):
+    conn.execute('DELETE FROM makina_send_intent WHERE player=? AND claimed_at<? AND event_key NOT LIKE ?',
+                 (player, now - KEEP_INTENT, delivery_retry.RECEIPT + '%'))
 
 
 def claim_action(conn, player, request, attempt, now):
@@ -129,7 +146,7 @@ def claim_action(conn, player, request, attempt, now):
     message must not replay it after intervening edits, even across restarts.
     """
     key = 'action/' + sha256(request.encode()).hexdigest()
-    conn.execute('DELETE FROM makina_send_intent WHERE player=? AND claimed_at<?', (player, now - KEEP_INTENT))
+    _expire(conn, player, now)
     claimed = conn.execute("INSERT INTO makina_send_intent(player,event_key,attempt,claimed_at,state) "
                            "VALUES(?,?,?,?,'sending') ON CONFLICT(player,event_key) DO NOTHING",
                            (player, key, attempt, now))
@@ -165,7 +182,7 @@ def claim(ledger, player, events, attempt, now, *, known=frozenset(), force=Fals
                 f"SELECT 1 FROM makina_send_intent WHERE player=? AND event_key IN ({marks}) "
                 "AND state='sending' AND claimed_at>? LIMIT 1", (player, *free, now - LEASE)).fetchone():
             return 'busy'
-        conn.execute('DELETE FROM makina_send_intent WHERE player=? AND claimed_at<?', (player, now - KEEP_INTENT))
+        _expire(conn, player, now)
         conn.execute('INSERT INTO makina_send_intent(player,event_key,attempt,claimed_at,state) VALUES '
                      + ','.join("(?,?,?,?,'sending')" for _ in free) +
                      ' ON CONFLICT(player,event_key) DO UPDATE SET attempt=excluded.attempt,'
@@ -266,6 +283,12 @@ def write(conn, player, receipt, request, now, score, *, kind='visit', attempt='
         'copy_id,bond_level,reference) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(player,request_key) DO NOTHING',
         (player, request, now, kind, receipt.page, receipt.subject, score,
          receipt.copy_id, receipt.bond_level, receipt.reference))
+    if inserted.rowcount and kind in ('visit', 'unidentified') and receipt.page == '确认分享':
+        # The preview may already have been replaced or cancelled by a
+        # different session while the transport was returning its ACK.
+        from . import memories
+        if receipt.subject == memories.SHARED:
+            memories.record_share(conn, player, now)
     if receipt.events:
         # The same request can be answered by two processes. Whichever visit
         # row came first, what this confirmed reply told stays told.

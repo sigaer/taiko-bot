@@ -25,8 +25,9 @@ from taiko_bot.makina.presentation.safety import UnsafeCopy, check_visible
 from taiko_bot.makina.presentation.image import available_font, render_text_image
 from taiko_bot.makina.presentation.models import RenderedReply
 from taiko_store.publication import PublicationError
+from ..qq_images import ImageNotPublished
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
-from .center.messages import is_onebot_v11_event
+from .center.messages import is_onebot_v11_event, qq_reply_address_valid
 from .makina_keyboard import build_keyboard
 from ..request_timing import phase, player_trace
 
@@ -35,7 +36,7 @@ class DeliveryFailed(RuntimeError):
     pass
 
 
-def _onebot_actions(text, controls):
+def _plain_actions(text, controls):
     """Carry actionable parameters in the same reply when the adapter has no keyboard."""
     lines = []
     for label, command in controls:
@@ -56,6 +57,8 @@ def _onebot_actions(text, controls):
 
 
 async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False, reply=None):
+    if not qq_reply_address_valid(event):
+        raise DeliveryFailed()
     check_visible(text, controls)
     if verify:
         matcher = AuthorizedDelivery(matcher, SimpleNamespace(verify_initial=verify), None)
@@ -74,12 +77,18 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
             image = False
     caption = reply.caption if image else text
     if keyboard and is_onebot_v11_event(event):
-        caption = _onebot_actions(caption, controls)
+        caption = _plain_actions(caption, controls)
     try:
         if image:
-            await helpers._finish_image_reply(matcher, event, card, prefix_text=caption, quick_actions=False,
-                markdown_image_name='makina', keyboard=keyboard)
-        else:
+            try:
+                # QQ direct media would upload and then post without a chance
+                # to reauthorize between requests. Keep the keyboard on text.
+                await helpers._finish_image_reply(matcher, event, card, prefix_text=caption, quick_actions=False,
+                    markdown_image_name='makina', keyboard=keyboard, allow_media=False)
+            except ImageNotPublished:
+                logger.warning('Makina image cache unavailable, replying with text')
+                image, caption = False, text
+        if not image:
             await helpers._finish_text_reply(matcher, event, caption, quick_actions=False, keyboard=keyboard)
     except FinishedException:
         # The existing helper calls matcher.finish only after a successful send
@@ -109,16 +118,19 @@ def install(entry):
     async def handle(matcher, event, page):
         helpers = entry.helpers
         actor_ref = 'unresolved'
-        delivered = False
+        attempted = False
 
         async def send_rendered(reply, verify):
-            nonlocal delivered
-            if delivered:
+            nonlocal attempted
+            if attempted:
                 return
+            # A timeout can coincide with revocation. An exception from
+            # the final authorization check cannot prove nothing reached
+            # the network, so never follow it with a second reply.
+            attempted = True
             use_image = verify is not None and reply.card is not None
             sent_as = await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
                                           image=use_image, reply=reply)
-            delivered = True
             logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=ui2.0 visible_sha256={}',
                         actor_ref, page, len(reply.controls), sent_as,
                         sha256(reply.text.encode()).hexdigest())
@@ -135,6 +147,8 @@ def install(entry):
             await send(copy.feedback(code))
 
         try:
+            if not qq_reply_address_valid(event):
+                raise DeliveryFailed()
             actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
             text = helpers.extract_plain_text(event)
             actor_ref = sha256(actor.encode()).hexdigest()[:16]
