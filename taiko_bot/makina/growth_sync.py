@@ -9,7 +9,7 @@ from .continuous_settlement import settle
 from .continuous_targets import adopt
 from .ledger import encode, observe_player, publication
 from .sheet_delivery import pending_deliveries, recover
-from .weekly_budget import ensure_week
+from .weekly_budget import ensure_week, resume_after_rollback
 
 VERSION = 'durable-goals/6'
 
@@ -20,6 +20,15 @@ def version(grant):
 
 def cursor(conn, player):
     return conn.execute('SELECT * FROM practice_sync_cursor WHERE player=?', (player,)).fetchone()
+
+
+def _old_binary(current):
+    if not current:
+        return False
+    try:
+        return json.loads(current['version'])[-1] != VERSION
+    except (TypeError, KeyError, IndexError, ValueError):
+        return False
 
 
 def _delivery_id(conn, player):
@@ -126,13 +135,14 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
     legacy_state = legacy.reconcile(conn, grant, now, new_player=new, initial=json.loads(first[0]) if first else None)
     if first:
         conn.execute('DELETE FROM practice_first_grant WHERE player=?', (player,))
+    restored = resume_after_rollback(conn, player, week) if _old_binary(current) else ()
     ensure_week(conn, grant, week, now, rules, policy)
     receive(conn, grant, now)
     pending = {r[0] for r in conn.execute('SELECT target FROM practice_pending_goal WHERE player=?', (player,))}
     if feedback:
         before = conn.execute('SELECT COALESCE(MAX(id),0) FROM practice_event WHERE player=?', (player,)).fetchone()[0]
         paid = conn.execute('SELECT COALESCE(MAX(id),0) FROM reward WHERE player=?', (player,)).fetchone()[0]
-    settled = settle(conn, grant, now, rules, policy, recovered=pending,
+    settled = settle(conn, grant, now, rules, policy, recovered=pending, restored=restored,
                      award_since=current['evaluated_at'] if current else None, prepared=prepared, changes=changes)
     with phase("makina.achievements"):
         counts, unlocked, added = achievements.reconcile(conn, player, week, now, rules, legacy=new, incremental=True)

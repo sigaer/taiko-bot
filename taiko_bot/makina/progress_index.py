@@ -57,7 +57,7 @@ def _matches(before, after):
 
 
 def _fresh():
-    return dict(practice_through=0, evidence_through=0, counts={}, last_event=None, last_reward=None,
+    return dict(practice_through=0, evidence_through=0, counts={}, watch={}, last_event=None, last_reward=None,
                 # Just the two cumulative inputs to the level achievements.
                 # They are never consulted for a player balance or a purchase.
                 level_inputs=dict(exp=0, bond=0))
@@ -179,6 +179,16 @@ def _prior_groups(conn, player, groups, through):
     return seen, specialists, played
 
 
+def watch_goal(watch, fact):
+    # A specialist session still has a real training direction after gold.
+    # Other completed goals can retire once gold needs no further checks.
+    key = str(fact['target'])
+    if fact['training'] or not fact['gold']:
+        watch[key] = fact['gold'] or watch.get(key, False)
+    else:
+        watch.pop(key, None)
+
+
 def _events(groups, counts, state, start, end):
     records = list(continuous_history.records(groups.conn, groups.player, after=start, through=end))
     goals = list(goal_rewards.facts(groups.conn, groups.player, after=start, through=end))
@@ -206,6 +216,7 @@ def _events(groups, counts, state, start, end):
         if row['kind'] == 'play':
             item.setdefault('first', event)
     for fact in goals:
+        watch_goal(state['watch'], fact)
         if fact['gold']:
             reached = groups('gold', fact['target'])
             if not reached:

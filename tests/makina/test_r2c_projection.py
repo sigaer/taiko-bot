@@ -145,6 +145,32 @@ class Projection(unittest.TestCase):
             self.assertEqual(self.snapshot('SELECT * FROM reward ORDER BY id'), assets)
             self.assertEqual(self.snapshot('SELECT * FROM makina_progress ORDER BY kind,name'), indexed)
 
+    def test_return_after_an_old_binary_closed_a_week_outside_the_rolling_repair_window(self):
+        from taiko_bot.makina import bond_catalog, growth_sync, weekly_budget
+        w = self.setup_world()
+        prior = self.snapshot(f'SELECT rules FROM cycle WHERE week={ANCHOR}')
+        old = ANCHOR + WEEK
+        # Leave the new anchor alone. Exercise an older writer's frozen
+        # schema and closure with no publication left for restoration.
+        with patch.object(bond_catalog, 'SCHEDULE', ()), patch.object(growth_sync, 'VERSION', 'durable-goals/3'):
+            self.play([1, 2, 3], wait=WEEK)
+            self.play([], wait=(weekly_budget.REPAIR_WEEKS + 2) * WEEK)
+        frozen = json.loads(self.snapshot(f'SELECT rules FROM cycle WHERE week={old}')[0][0])
+        self.assertNotIn('weekly_bond', frozen)
+        self.assertLess(self.snapshot(f'SELECT sum(bond) FROM reward WHERE week={old}')[0][0], 2)
+        plays = self.snapshot('SELECT * FROM practice_event ORDER BY id')
+        self.ask('makina 结算')
+        self.assertEqual(self.snapshot(f'SELECT sum(bond) FROM reward WHERE week={old}'), [(2,)])
+        self.assertEqual(self.snapshot('SELECT * FROM practice_event ORDER BY id'), plays)
+        self.assertEqual(self.snapshot(f'SELECT rules FROM cycle WHERE week={ANCHOR}'), prior)
+        filled = json.loads(self.snapshot(f'SELECT rules FROM cycle WHERE week={old}')[0][0])
+        self.assertEqual(filled.pop('weekly_bond')['cap'], 4)
+        self.assertEqual(filled, frozen)
+        assets = self.snapshot('SELECT * FROM reward ORDER BY id')
+        self.ask('makina 结算')
+        self.assertEqual(self.snapshot('SELECT * FROM reward ORDER BY id'), assets)
+        self.assert_projection()
+
     def test_settlement_with_no_new_event_never_reopens_the_full_reference(self):
         w = self.setup_world(recommendations=True)
         self.play([1, 3, 2, 9], 1500)

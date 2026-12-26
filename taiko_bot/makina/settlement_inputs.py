@@ -56,11 +56,10 @@ def select_inputs(conn, grant):
 
     # The writer checks all live targets again. Do not prepare expensive
     # histories for inactive charts, or depend on retired observation rows.
-    charts = {chart for chart, in conn.execute(
-        "SELECT json_extract(t.spec,'$.chart') FROM practice_target t WHERE t.player=? "
-        "AND t.status IN ('offered','accepted','completed') AND t.baseline IS NOT NULL AND NOT EXISTS "
-        "(SELECT 1 FROM makina_progress p WHERE p.player=t.player AND p.kind='gold' "
-        "AND p.name=CAST(t.id AS TEXT))", (grant.player_id,))}
+    from . import continuous_targets, practice_changes
+    watch = continuous_targets._watch(conn, grant.player_id, practice_changes.cursor(conn, grant) is not None)
+    charts = {chart for chart, in continuous_targets.live_rows(
+        conn, grant.player_id, watch, "json_extract(t.spec,'$.chart')")}
     for chart, _, raw in observations_for(conn, grant.player_id, charts):
         select(chart, json.loads(raw), False)
     for (raw,) in conn.execute('SELECT t.baseline FROM practice_pending_goal q JOIN practice_target t ON t.id=q.target '

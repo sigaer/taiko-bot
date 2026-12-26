@@ -51,7 +51,7 @@ def _save(conn, grant, now, state):
 
 def enroll(conn, grant, now):
     if _supported(grant) and cursor(conn, grant) is None:
-        _save(conn, grant, now, dict(start=max(now, ANCHOR - 1), first=grant.publication_id))
+        _save(conn, grant, now, dict(start=max(now, ANCHOR - 1), enrolled=now, first=grant.publication_id))
 
 
 def _index(snapshot):

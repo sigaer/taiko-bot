@@ -151,7 +151,7 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
 
 
 @measured("makina.fact_reward_settlement")
-def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, prepared=None, changes=None):
+def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_since=None, prepared=None, changes=None):
     anchored = (changes and changes.cursor and not changes.gap and now >= practice_changes.ANCHOR
                 and changes.cursor == practice_changes.cursor(conn, grant))
     targets = settling(conn, grant.player_id, independent=bool(anchored))
@@ -210,7 +210,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), award_since=None, p
         missing = current_charts - latest.keys()
         if missing:
             latest.update(evidence.capture_many(grant, missing))
-    credited, changed_weeks = set(), set()
+    credited, changed_weeks = set(), set(restored)
     for gap, previous in gaps:
         chart = gap['chart']
         series = histories.get((previous['sequence'], previous['publication']))

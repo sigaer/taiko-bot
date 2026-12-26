@@ -124,7 +124,8 @@ def facts(conn, player, week=None, *, targets=None, check_display=False, after=N
                 raise ValueError('incomplete display evidence')
         golden = row['kind'] == 'gold' or gold(spec, detail['previous_observation'], detail['current_observation'])
         yield dict(event=row['id'], kind=row['kind'], chart=row['chart'], target=row['target_id'],
-                   week=row['reward_week'], level=level(spec), gold=golden)
+                   week=row['reward_week'], level=level(spec), gold=golden,
+                   training=spec.get('behavior_category', spec['category']) == 'specialist')
 
 
 def display_facts(conn, player, week=None, *, targets=None):

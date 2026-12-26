@@ -5,9 +5,37 @@ import json
 from . import bond_catalog
 from .reward_policy import RewardPolicy
 from .ledger import credit, encode, publication
+from .release_calendar import ANCHOR
 from .reward_weeks import WEEK
 
 BOND_ENTRY, REPAIR_WEEKS = 'weekly-bond/1', 12
+
+
+def resume_after_rollback(conn, player, through):
+    """Restore only the piece of a Monday's contract an older binary could not write.
+
+    A pre-release account, a budget predating enrolment and an existing
+    weekly rule are all left alone. Never alter the original tier/slot
+    policy or rate an old reward a second time.
+    """
+    if through < ANCHOR:
+        return set()
+    anchors = [json.loads(row[0]) for row in conn.execute(
+        "SELECT value FROM makina_setting WHERE player=? AND name LIKE 'practice.anchor.%'", (player,))]
+    if not anchors:
+        return set()
+    enrolled = min(a.get('enrolled', a['start']) for a in anchors)
+    rows = conn.execute("""SELECT c.week,c.rules FROM cycle c JOIN weekly_reward_budget b USING(player,week)
+        WHERE c.player=? AND c.week BETWEEN ? AND ? AND b.created_at>=?""",
+                        (player, max(ANCHOR, enrolled + 1), through, enrolled)).fetchall()
+    restored = set()
+    for week, raw in rows:
+        rules = json.loads(raw)
+        if 'weekly_bond' not in rules and bond_catalog.table(week):
+            conn.execute("UPDATE cycle SET rules=? WHERE player=? AND week=? AND rules=?",
+                         (encode(bond_catalog.frozen(rules, week)), player, week, raw))
+            restored.add(week)
+    return restored
 
 
 def ensure_week(conn, grant, week, now, rules, policy):
