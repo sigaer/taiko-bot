@@ -118,11 +118,9 @@ class PostgresScoreRepository:
         if self._reader_connection is None:
             yield
             return
-        from .db import transaction
-        from .ops.production import validate
+        from .ops.production import activated
 
-        with transaction(self._reader_connection, "score") as cur:
-            validate(cur, "score")
+        with activated(self._reader_connection, "score") as cur:
             self.cursor = cur
             try:
                 if opening:

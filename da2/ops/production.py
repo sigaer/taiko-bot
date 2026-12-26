@@ -120,12 +120,27 @@ def rollback_score():
 
 @contextmanager
 def _lease(domain, *, trial=False, write=False):
-    with pool().lease(domain) as cur:
-        validate(cur, domain, trial=trial, write=write)
+    with pool().connection(domain) as conn, activated(conn, domain, trial=trial, write=write) as cur:
+        yield cur
+
+
+@contextmanager
+def activated(conn, domain, *, trial=False, write=False):
+    """Enter the domain role and verify the live lease in one libpq command."""
+    from ..db import transaction_setup
+
+    setup = transaction_setup(conn, domain)
+    with conn, conn.cursor() as cur:
+        _validate(cur, domain, setup, trial, write)
         yield cur
 
 
 def validate(cur, domain, *, trial=False, write=False):
+    """Validate a cursor on which transaction() has already activated the role."""
+    _validate(cur, domain, "", trial, write)
+
+
+def _validate(cur, domain, setup, trial, write):
     service, run, _, pin = settings()
     if write and not internal_writer():
         raise ValueError("production commits are disabled")
@@ -147,17 +162,19 @@ def validate(cur, domain, *, trial=False, write=False):
     # The score role already sees only verified source partitions through RLS.
     # Live Catalog, Compute, Control, Growth and Portfolio use only 'runtime'.
     # Principal also reads the native bindings and Hiroba vault across partitions.
+    # Every run predicate uses the same verified UUID. Independent
+    # partition probes avoid planning a correlated join on each lease.
     other = ""
     if domain == "principal" or not pin:
-        other = f"AND NOT EXISTS (SELECT FROM {domain}.partition p WHERE p.run_id=r.run_id AND p.status<>'verified')"
-    cur.execute(f"""SET TRANSACTION ISOLATION LEVEL {mode};
+        other = f"AND NOT EXISTS (SELECT FROM {domain}.partition p WHERE p.run_id=%(run)s AND p.status<>'verified')"
+    cur.execute(f"""{setup}SET TRANSACTION ISOLATION LEVEL {mode};
         SET LOCAL search_path=pg_catalog,{domain};
-        SELECT set_config('taiko.run_id',%s,true);
+        SELECT set_config('taiko.run_id',%(run)s,true);
         SELECT current_user,current_setting('transaction_read_only'){grant}{endpoint}
-        FROM {domain}.migration_run r WHERE r.run_id=%s AND r.source_system='runtime'
-          AND EXISTS (SELECT FROM {domain}.partition p WHERE p.run_id=r.run_id
+        FROM {domain}.migration_run r WHERE r.run_id=%(run)s AND r.source_system='runtime'
+          AND EXISTS (SELECT FROM {domain}.partition p WHERE p.run_id=%(run)s
                       AND p.partition_key='runtime' AND p.status='verified')
-          {schema} {other}""", (run, run))
+          {schema} {other}""", {"run": run})
     row = cur.fetchone()
     if not row:
         raise ValueError("inactive or partial run")

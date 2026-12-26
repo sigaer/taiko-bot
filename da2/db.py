@@ -133,11 +133,17 @@ def apply_migrations(cur, domain, scripts):
                                              AND p.status<>'verified')""", (version, version - 1))
 
 
-@contextmanager
-def transaction(conn, domain, role="app"):
+def transaction_setup(conn, domain, role="app"):
+    """Validate the lease before entering a transaction, including for a batched service check."""
     check_domain(domain)
     if role not in ("loader", "app") or conn.get_transaction_status() != 0:
         raise ValueError("requires an idle dedicated connection")
+    return f"SET LOCAL ROLE da2_{domain}_{role}; SET LOCAL search_path = pg_catalog;"
+
+
+@contextmanager
+def transaction(conn, domain, role="app"):
+    setup = transaction_setup(conn, domain, role)
     with conn, conn.cursor() as cur:
-        cur.execute(f"SET LOCAL ROLE da2_{domain}_{role}; SET LOCAL search_path = pg_catalog")
+        cur.execute(setup)
         yield cur

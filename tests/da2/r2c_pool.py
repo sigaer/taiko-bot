@@ -37,8 +37,18 @@ async def benchmark():
         def execute(self, sql, *args, **kwargs):
             before = perf_counter()
             result = super().execute(sql, *args, **kwargs)
+            elapsed = (perf_counter() - before) * 1000
             meter['sql'] += 1
-            meter['sql_ms'] += (perf_counter() - before) * 1000
+            meter['sql_ms'] += elapsed
+            if isinstance(sql, str):
+                role = sql.startswith('SET LOCAL ROLE ')
+                grant = 'SET TRANSACTION ISOLATION LEVEL' in sql
+                if role or grant:
+                    meter['activation_ms'] += elapsed
+                if grant:
+                    meter['grant_commands'] += 1
+                    if role:
+                        meter['batched_grants'] += 1
             statements[' '.join(str(sql).split())[:90]] += 1
             if sql == 'DISCARD ALL':
                 meter['returned'] += 1
@@ -115,6 +125,8 @@ async def benchmark():
                         assert pattern == statements, (statements-pattern, pattern-statements)
                     emit(name, samples)
                     signatures.update((s['grant_verifications'], s['returned'], s['sql']) for s in samples)
+                    assert all(s['grant_verifications'] >= 7 and s['grant_commands'] == s['batched_grants'] > 0
+                               for s in samples)
                     if idle >= 3:
                         assert all(s['opens'] == 0 for s in samples)
                 assert query(w, 'SELECT COUNT(*) FROM practice_event') == before

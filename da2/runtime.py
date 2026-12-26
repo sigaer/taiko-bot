@@ -116,9 +116,9 @@ def dedicated(domain):
         with laboratory() as conn:
             yield conn
         return
-    from .db import transaction
-    from .ops.production import pool, validate
+    from .ops.production import activated, pool
     with pool().connection(domain) as conn:
-        with transaction(conn, domain) as cur:
-            validate(cur, domain)
+        # End the validation snapshot before handing out this dedicated connection.
+        with activated(conn, domain):
+            pass
         yield conn
