@@ -6,6 +6,27 @@ from taiko_bot.runtime.request_timing import measured
 from . import evidence, practice_gaps, practice_revision
 
 
+def stationary(goals, previous, samples):
+    """Advance clocks and adverse evidence when every possible play delta is zero.
+
+    Compare against *each* frozen baseline, not just the latest observation.
+    If any card saw an earlier count, its undated numerical standing still
+    needs the regular verification path. Never infer zero for a missing row.
+    """
+    count = previous['record'].get('stage_cnt')
+    if type(count) is not int or previous['state'] != 'present':
+        return None
+    if any(item['state'] != 'present' or item['record'].get('stage_cnt') != count for item in samples):
+        return None
+    for target in goals:
+        baseline = json.loads(target['baseline'])
+        if baseline['state'] != 'present' or baseline['record'].get('stage_cnt') != count:
+            return None
+    for item in samples:
+        previous = evidence.advance(previous, item)
+    return previous
+
+
 
 def read_histories(grant, anchors):
     if not anchors:

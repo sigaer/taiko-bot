@@ -73,16 +73,25 @@ def retract(conn, grant, now, by_chart, disputed, event):
         issued = {t['id']: t for t in by_chart.get(chart, ())}
         for row, previous, current in affected:
             number = row['target_id']
-            # A physical play may have been witnessed by another client.
-            # Only the issuer reopens its own goal under its original terms.
-            if number is not None and number not in issued:
-                continue
+            target = issued.get(number)
+            if number is not None and target is None:
+                # A second binding can disprove a physical observation of
+                # this account. It cannot see, replay or complete the other
+                # binding's goal. Do not put that target in by_chart.
+                stored = conn.execute("SELECT legacy_id,baseline FROM practice_target WHERE player=? AND id=? "
+                                      "AND status='completed'", (grant.player_id, number)).fetchone()
+                if not stored or not stored['baseline']:
+                    continue
+                baseline = json.loads(stored['baseline'])
+                receipt = json.loads(row['detail'])['current_observation']
+                if not evidence._same_player(baseline, receipt):
+                    continue
+                target = dict(legacy_id=stored['legacy_id'])
             if not _retire(conn, grant, now, row, previous, current, event):
                 continue
             changed = True
             if number is None:
                 continue
-            target = issued[number]
             target['gold'] = False
             if row['kind'] == 'goal':
                 # A grade is only meaningful in relation to a valid pass.

@@ -153,6 +153,8 @@ def available_chart(grant, observation, *, archive=False):
 
 
 def _fresh_capture(previous, current):
+    if not current.get('captureStart'):
+        return False
     start, end = (source_time(v['syncedAt']) for v in (previous, current))
     captured = source_time(current['lastPlayAt'])
     lower = source_time(current.get('captureStart'))
@@ -163,7 +165,11 @@ def _fresh_capture(previous, current):
 def advance(previous, current):
     """Persist the next baseline even on unknown intervals; never lose a counter floor."""
     new = current.copy()
-    carry_counter_epochs({new['chart']: previous}, {new['chart']: new})
+    if (previous.get('counterFloor') == previous['record'] == new['record']
+            and previous['chart'] == new['chart'] and _same_player(previous, new)):
+        new['counterFloor'] = previous['counterFloor'].copy()
+    else:
+        carry_counter_epochs({new['chart']: previous}, {new['chart']: new})
     if _same_player(previous, new):
         # An older signed baseline cannot overrule a newer observation
         # contradicting this score clock. Carry only this negative evidence
@@ -192,8 +198,8 @@ def advance(previous, current):
     if same_capture and previous.get('captureStart'):
         new.update(captureStart=previous['captureStart'], verifiedCounters=previous['verifiedCounters'])
     same_capture = same_capture and previous.get('freshChartSnapshot') and _complete_counters(new)
-    new['freshChartSnapshot'] = bool(_identified(new) and _same_player(previous, new) and _child(previous, new)
-                                     and (same_capture or _fresh_capture(previous, new)))
+    new['freshChartSnapshot'] = bool((same_capture or _fresh_capture(previous, new))
+                                     and _identified(new) and _same_player(previous, new) and _child(previous, new))
     return new
 
 

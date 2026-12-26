@@ -65,9 +65,10 @@ def intermediate(conn, grant, now, target, previous, observed, play, event, conf
     return record_standing(conn, grant, now, target, observed, event, confirmed)
 
 
-def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted, cursors):
+def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed, interrupted, cursors, *, unchanged=()):
     from .practice_repair import witnessed
-    active = {chart: [t for t in targets if t['status'] in ACTIVE] for chart, targets in by_chart.items()}
+    active = {chart: [t for t in targets if t['status'] in ACTIVE] for chart, targets in by_chart.items()
+              if chart not in unchanged}
     charts = {chart for chart, targets in active.items() if targets}
     missing = charts - latest.keys()
     if missing:
