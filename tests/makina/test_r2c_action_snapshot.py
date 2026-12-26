@@ -82,6 +82,29 @@ def while_waiting(w, key, text, intervene):
     return response, later[0]
 
 
+def check_week_race(w):
+    from taiko_bot.makina.release_calendar import WEEK
+
+    w.now = ANCHOR + WEEK - 2
+
+    def new_week():
+        w.now += 5
+        return submit(w, '方向 皇冠', 'new-week', room='next')
+
+    old, new = while_waiting(w, 'last-week', '方向 探索', new_week)
+    assert '练习方向 · 皇冠' in new.text
+    with w.engine.ledger.snapshot() as tx:
+        assert tuple(tx.execute('SELECT week,evaluated_at FROM practice_sync_cursor').fetchone()) == (
+            ANCHOR + WEEK, w.now)
+        assert tuple(tx.execute('SELECT practice_focus,preference_updated_at FROM practice_preferences').fetchone()) == (
+            '皇冠', w.now)
+        assert tx.execute("SELECT count(*) FROM activity WHERE kind='PreferencesUpdated'").fetchone()[0] == 1
+        assert not tx.execute("SELECT 1 FROM makina_visit WHERE request_key='last-week'").fetchone()
+        assert not tx.execute('SELECT 1 FROM makina_send_intent').fetchone()
+    assert old and not old.card and '重新发送' in old.text
+    assert '练习方向 · 探索' in submit(w, '方向 探索', 'repeat-this-week').text
+
+
 def check_typed_shares(w):
     prepare(w)
     for i, action in enumerate(('确认分享', '取消分享')):
@@ -333,6 +356,9 @@ class Snapshot(unittest.TestCase):
 
     def test_typed_share_cannot_follow_another_preview_during_a_lock_wait(self):
         check_typed_shares(self.start())
+
+    def test_waiting_writer_cannot_reopen_last_week(self):
+        check_week_race(self.start())
 
     def test_revocation_blocks_even_the_replacement_notice(self):
         from taiko_bot.makina import sharing

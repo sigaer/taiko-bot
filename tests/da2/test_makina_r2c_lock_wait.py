@@ -84,8 +84,9 @@ class TestContendedLedger:
             grant.verify()
 
         with w.fx.reader.grant(ONE, delivery=True) as grant:
-            assert visits.claim(w.engine.ledger, grant.player_id, (), 'retry', lambda: clock[0],
-                                request='msg', recheck=unblock) == ('claimed', w.now + 7)
+            claim = visits.claim(w.engine.ledger, grant.player_id, (), 'retry', lambda: clock[0],
+                                 request='msg', recheck=unblock)
+            assert claim == visits.Claim('claimed', w.now + 7, (visits._message_key('msg'),))
         assert len(opened) == 2 and opened[1].closed
         assert sql(w, 'SELECT attempt,claimed_at FROM makina_send_intent') == [('retry', w.now + 7)]
 

@@ -139,6 +139,11 @@ class GrowthEngine:
                 validate()
                 return None
             current = growth_sync.cursor(conn, player)
+            # A writer can lose its place after a lock timeout. Never let
+            # the earlier request reopen a closed week or move the cursor
+            # back. Advancing its clock would also change what it authorized.
+            if current and (current['week'] > week or current['evaluated_at'] > now):
+                raise growth_sync.StaleEvaluation()
             if growth_sync.due(conn, grant, current, now, week):
                 state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy,
                                                 prepared=prepared, changes=changes, feedback=page_name in companion.PAGES)

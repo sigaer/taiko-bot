@@ -217,6 +217,7 @@ def notice_text(notice):
 
 
 STALE_BUTTON = '这个按钮已失效。请在当前聊天重新发送「makina」。'
+STALE_EVALUATION = '练习进度已经更新，这条指令没有执行。请重新发送。'
 
 
 def unsupported_button(command):

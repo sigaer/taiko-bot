@@ -18,6 +18,7 @@ from .presentation.models import RenderedReply
 from .presentation.render import help_reply
 from . import button_scope, sharing, visits
 from .native import NativeReadError
+from .growth_sync import StaleEvaluation
 from .request_slots import admission
 from .request_identity import refuse
 from .delivery_retry import transient as _transient
@@ -202,18 +203,21 @@ async def _reserve(engine, grant, command, prepared, clock, request_key, attempt
     # re-run the action or discard its result. ACK still records the hint.
     if visits.changes_state(command.verb):
         return prepared, None
-    known, deadline = frozenset(), monotonic() + visits.LEASE
+    known, busy, deadline = frozenset(), None, 0
     request = request_key if command.conversation else None
     while prepared and (request or visits.celebrations(prepared.receipt)):
         events = visits.celebrations(prepared.receipt)
-        result, claimed_at = await _worker(
+        expired = busy if monotonic() >= deadline else None
+        claim = await _worker(
             lambda: visits.claim(engine.ledger, grant.player_id, events, attempt, clock, known=known,
-                                 force=monotonic() >= deadline, request=request, recheck=grant.verify))
-        if result == 'duplicate':
+                                 expired_by=expired, request=request, recheck=grant.verify))
+        if claim.status == 'duplicate':
             return None, None
-        if result == 'claimed':
-            return prepared, claimed_at
-        if result == 'busy':
+        if claim.status == 'claimed':
+            return prepared, claim
+        if claim.status == 'busy':
+            if busy is None or expired is not None:
+                busy, deadline = claim.at, monotonic() + visits.LEASE
             await asyncio.sleep(.25)
             continue
         prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
@@ -260,20 +264,20 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     return True
             attempt = command.attempt
             prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
-            prepared, claimed_at = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
+            prepared, claim = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
             if prepared is None:
                 return True
             if diagnose:
                 diagnose(prepared.diagnostics)
             reserved = prepared.receipt.reserved or bool(visits.celebrations(prepared.receipt))
-            read = request_key and command.conversation and not visits.changes_state(command.verb)
+            request = request_key if command.conversation else None
 
             def verify():
-                nonlocal claimed_at
+                nonlocal claim
                 # Include the time spent rendering and preparing media.
                 # Ordinary sends keep their original single reservation.
-                if read and int(clock()) - claimed_at >= visits.LEASE / 2:
-                    claimed_at = visits.renew_read(engine.ledger, grant.player_id, attempt, request_key, clock)
+                if claim and claim.keys and int(clock()) - claim.at >= visits.LEASE / 2:
+                    claim = visits.renew_read(engine.ledger, grant.player_id, attempt, request, clock, claim)
                 grant.verify()
                 if command.verb in ('r2.share', 'r2.confirm') and prepared.reply.card:
                     preview = command.attempt if command.verb == 'r2.share' else prepared.preview
@@ -299,9 +303,10 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
         return True
     except visits.Superseded:
         return True
-    except button_scope.StaleButton:
+    except (button_scope.StaleButton, StaleEvaluation) as error:
         if await _worker(refuse, engine.ledger, request_key):
-            reply = RenderedReply(copy.STALE_BUTTON, (('打开真希奈', 'makina'),))
+            notice = copy.STALE_EVALUATION if isinstance(error, StaleEvaluation) else copy.STALE_BUTTON
+            reply = RenderedReply(notice, (('打开真希奈', 'makina'),))
             if send_rendered:
                 await send_rendered(reply, grant.verify)
             else:

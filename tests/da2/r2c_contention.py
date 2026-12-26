@@ -67,8 +67,10 @@ async def contend(cold, monitor):
               'responses', results, 'ack', dict(sent), flush=True)
         assert not holders(cur, stage.RUN)
     for job in jobs:
-        await ask(*job)
         w, key, *_ = job
+        assert sent[key] == 1
+        assert query(w, 'SELECT player FROM makina_visit WHERE request_key=?', key) == [(w.fx.player,)]
+        await ask(*job)
         assert sent[key] == 1
         assert query(w, 'SELECT player FROM makina_visit WHERE request_key=?', key) == [(w.fx.player,)]
     print('R2C_RETRY', dict(sent), flush=True)

@@ -51,6 +51,58 @@ async def slow(w, actor, case):
 RESULTS = {'alone': (['first'], 1), 'delivered': (['second'], 1), 'failed': (['second'], 0)}
 
 
+async def two_messages(w, *, renew):
+    """Two different requests select the same celebration in separate workers."""
+    opened, resume = asyncio.Event(), asyncio.Event()
+    sent, before, after = [], {}, {}
+
+    def claims():
+        with w.engine.ledger.snapshot() as tx:
+            return dict(tx.execute("SELECT event_key,claimed_at FROM makina_send_intent WHERE state='sending'"))
+
+    async def ask(key):
+        async def transmit(reply, verify):
+            if key == 'first':
+                before.update(claims())
+                if renew:
+                    w.now += visits.LEASE - 5
+                    verify()
+                    after.update(claims())
+                opened.set()
+                await resume.wait()
+            verify()
+            sent.append(key)
+
+        assert await service.handle_text(w.fx.actor, 'makina', w.fx.reader, w.engine, None, send_rendered=transmit,
+                                         request_key=key, conversation='lab', clock=lambda: w.now)
+
+    await ask('warm')
+    w.play()
+    first = asyncio.create_task(ask('first'))
+    await asyncio.wait_for(opened.wait(), 8)
+    try:
+        events = {key for key in before if not key.startswith('request/')}
+        assert events and len(before) == len(events)+1
+        if renew:
+            assert after == dict.fromkeys(before, w.now), (before, after)
+        w.now += 6 if renew else visits.LEASE + 1
+        with worker():
+            second = asyncio.create_task(ask('second'))
+            if renew:
+                await asyncio.sleep(.5)
+                assert not second.done()
+                resume.set()
+            await asyncio.wait_for(second, 10)
+    finally:
+        resume.set()
+        await asyncio.wait_for(first, 8)
+    assert sent == (['warm', 'first', 'second'] if renew else ['warm', 'second'])
+    with w.engine.ledger.snapshot() as tx:
+        receipts = dict(tx.execute("SELECT event_key,request_key FROM makina_visit_event"))
+        assert all(receipts.get(key) == ('first' if renew else 'second') for key in events)
+        assert not tx.execute("SELECT 1 FROM makina_send_intent WHERE state='sending'").fetchone()
+
+
 def name_race(w, acknowledge_view, text='makina 称呼 小夏'):
     """Let a competing page acknowledge the same hint just after the write commits."""
     from taiko_bot.makina import relationship
@@ -90,6 +142,11 @@ def name_race(w, acknowledge_view, text='makina 称呼 小夏'):
 
 
 class LeaseBoundary(unittest.TestCase):
+    def test_renewal_protects_the_whole_celebration_and_late_owners_must_yield(self):
+        for renew in (True, False):
+            with self.subTest(renew=renew), tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
+                asyncio.run(two_messages(Room(root), renew=renew))
+
     def test_slow_render_does_not_repeat_another_dispatchers_message(self):
         with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
             w = Room(root)

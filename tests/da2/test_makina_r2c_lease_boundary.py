@@ -30,6 +30,12 @@ def test_typed_share_cannot_confirm_or_cancel_a_later_preview(world):
     check_typed_shares(begin(world))
 
 
+def test_waiting_writer_cannot_reopen_last_week(world):
+    from test_r2c_action_snapshot import check_week_race
+
+    check_week_race(begin(world))
+
+
 def _delayed_quote(w, ready, finish, outcomes):
     from contextlib import contextmanager
     from test_r2c_action_snapshot import submit
@@ -96,6 +102,13 @@ def test_delayed_message_owner(world):
     w = begin(world)
     for case, expected in RESULTS.items():
         assert asyncio.run(slow(w, ONE, case)) == expected
+
+
+@pytest.mark.parametrize('renew', [True, False])
+def test_message_and_celebration_keep_the_same_owner(world, renew):
+    from test_r2c_lease_boundary import two_messages
+
+    asyncio.run(two_messages(world(), renew=renew))
 
 
 def test_a_different_process_saw_the_hint_while_the_save_was_committing(world):

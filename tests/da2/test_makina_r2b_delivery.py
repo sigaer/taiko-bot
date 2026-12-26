@@ -28,20 +28,26 @@ def test_concurrent_claims_have_one_owner_and_stay_in_their_run(db, tmp_path, mo
         results = list(pool.map(lambda n: visits.claim(ledger, 'synthetic', events[n % 2:], f'try{n}', lambda: 100),
                                 range(4)))
     # Overlapping sets of events: any pair that shares one excludes the other.
-    assert results.count(('claimed', 100)) == 1 and results.count(('busy', None)) == 3
+    assert [r.status for r in results].count('claimed') == 1
+    assert [r.status for r in results].count('busy') == 3
+    assert {r.at for r in results} == {100}
 
     def rows():
         with ledger.snapshot() as tx:
             return tx.execute('SELECT DISTINCT attempt,claimed_at,state FROM makina_send_intent').fetchall()
 
     owner = rows()[0][0]
-    assert visits.claim(ledger, 'synthetic', events, 'late', lambda: 100 + visits.LEASE) == ('claimed', 100 + visits.LEASE)
+    late = visits.claim(ledger, 'synthetic', events, 'late', lambda: 100 + visits.LEASE)
+    assert late == visits.Claim('claimed', 100 + visits.LEASE, events)
     visits.release(ledger, 'synthetic', owner)
     assert ('late', 100 + visits.LEASE, 'sending') in rows()
+    waiting = visits.claim(ledger, 'synthetic', events, 'waiting', lambda: 101 + visits.LEASE, expired_by=100)
+    assert waiting.status == 'busy'  # a timeout for the original owner cannot supersede its successor
     visits.release(ledger, 'synthetic', 'late')
     assert ('late', 100 + visits.LEASE, 'unknown') in rows()
     later = 101 + visits.LEASE + visits.KEEP_INTENT
-    assert visits.claim(ledger, 'synthetic', ('weekly/1',), 'new', lambda: later) == ('claimed', later)
+    fresh = visits.claim(ledger, 'synthetic', ('weekly/1',), 'new', lambda: later)
+    assert fresh == visits.Claim('claimed', later, ('weekly/1',))
     assert [row[0] for row in rows()] == ['new']
     other = str(uuid4())
     activate(conn, 'growth', other)

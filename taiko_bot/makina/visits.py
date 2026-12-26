@@ -1,5 +1,5 @@
 """Post-transport receipts. No inference from log lines, probes, passive settlement or rendering."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from uuid import uuid4
 
@@ -128,26 +128,36 @@ def _message_key(request):
     return 'request/' + sha256(request.encode()).hexdigest()
 
 
-def renew_read(ledger, player, attempt, request, clock):
-    """Fence a delayed renderer before it hands a read reply to the adapter.
+@dataclass(frozen=True, slots=True)
+class Claim:
+    status: str
+    at: int = 0
+    keys: tuple[str, ...] = ()
 
-    The new owner may already have sent, failed or saved a retry. Never
-    recreate a removed reservation or extend another worker's attempt.
+
+def renew_read(ledger, player, attempt, request, clock, claim):
+    """Renew the inbound message and precisely the events reserved with it.
+
+    Even if the message is still ours, a different message may have
+    acquired a celebration while this page was rendering. Never recreate
+    an expired key or renew only a subset of the original claim.
     """
     with ledger.transaction(receipt=True) as conn:
         now = int(clock())
-        if (conn is None or delivered(conn, player, request) or refused(conn, request)
-                or prior_identity(conn, player, request, now)):
+        if conn is None or not claim.keys or seen(conn, player, claim.keys):
             raise Superseded()
-        updated = conn.execute("UPDATE makina_send_intent SET claimed_at=? WHERE player=? AND event_key=? "
-                               "AND attempt=? AND state='sending'",
-                               (now, player, _message_key(request), attempt))
-        if not updated.rowcount:
+        if request and (delivered(conn, player, request) or refused(conn, request)
+                        or prior_identity(conn, player, request, now)):
             raise Superseded()
-    return now
+        marks = ','.join('?' for _ in claim.keys)
+        updated = conn.execute("UPDATE makina_send_intent SET claimed_at=? WHERE player=? AND attempt=? "
+                               f"AND state='sending' AND event_key IN ({marks})", (now, player, attempt, *claim.keys))
+        if updated.rowcount != len(claim.keys):
+            raise Superseded()
+    return replace(claim, at=now)
 
 
-def claim(ledger, player, events, attempt, clock, *, known=frozenset(), force=False, request=None, recheck=None):
+def claim(ledger, player, events, attempt, clock, *, known=frozenset(), expired_by=None, request=None, recheck=None):
     """Reserve every event before the network send, in one short transaction.
 
     'told' means another reply has confirmed one since this one was prepared,
@@ -159,34 +169,37 @@ def claim(ledger, player, events, attempt, clock, *, known=frozenset(), force=Fa
         # Waiting behind a cold account must not consume this send's lease.
         now = int(clock())
         if conn is None:
-            return 'claimed', now
+            return Claim('claimed', now)
         if request:
             message = _message_key(request)
             if (refused(conn, request) or prior_identity(conn, player, request, now)
                     or delivered(conn, player, request) or conn.execute(
                     "SELECT 1 FROM makina_send_intent WHERE player=? AND event_key=? "
                     "AND state='sending' AND claimed_at>?", (player, message, now - LEASE)).fetchone()):
-                return 'duplicate', None
+                return Claim('duplicate')
         done = seen(conn, player, events)
         if done - known:
-            return 'told', None
+            return Claim('told')
         free = tuple(key for key in dict.fromkeys(events) if key not in done)
         if request:
             free = (*free, message)
         if not free:
-            return 'claimed', now
+            return Claim('claimed', now)
         marks = ','.join('?' for _ in free)
-        if not force and conn.execute(
+        # A monotonic timeout can release a hung sender when the wall
+        # clock stalls. It never supersedes a more recent renewal.
+        cutoff = now - LEASE if expired_by is None else max(now - LEASE, expired_by)
+        if conn.execute(
                 f"SELECT 1 FROM makina_send_intent WHERE player=? AND event_key IN ({marks}) "
-                "AND state='sending' AND claimed_at>? LIMIT 1", (player, *free, now - LEASE)).fetchone():
-            return 'busy', None
+                "AND state='sending' AND claimed_at>? LIMIT 1", (player, *free, cutoff)).fetchone():
+            return Claim('busy', now)
         _expire(conn, player, now)
         conn.execute('INSERT INTO makina_send_intent(player,event_key,attempt,claimed_at,state) VALUES '
                      + ','.join("(?,?,?,?,'sending')" for _ in free) +
                      ' ON CONFLICT(player,event_key) DO UPDATE SET attempt=excluded.attempt,'
                      'claimed_at=excluded.claimed_at,state=excluded.state',
                      tuple(value for key in free for value in (player, key, attempt, now)))
-    return 'claimed', now
+    return Claim('claimed', now, free)
 
 
 def release(ledger, player, attempt, *, sent=None):

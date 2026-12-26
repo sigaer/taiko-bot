@@ -14,6 +14,10 @@ from .weekly_budget import ensure_week, resume_after_rollback
 VERSION = 'durable-goals/6'
 
 
+class StaleEvaluation(Exception):
+    """Another writer has already evaluated this account at a later time."""
+
+
 def version(grant):
     return encode([publication(grant), grant.binding_observation, VERSION])
 
