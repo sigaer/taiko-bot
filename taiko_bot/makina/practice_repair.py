@@ -6,14 +6,21 @@ from .continuous_evidence import achievement, after_start, attendance, gold_proo
 from .release_calendar import ANCHOR
 
 
-def _same_stage(raw, current):
+def _same_stage(prior, current):
     # A second live binding can prove the same physical endpoint. Compare
     # only for deduplication, never to authorize or settle a different goal.
-    prior = json.loads(raw).get('current_observation')
     return (prior and prior.get('rawChart') == current.get('rawChart')
             and all(prior.get(k) == current.get(k)
                     for k in ('source', 'authority', 'player', 'sourceAccount', 'chart', 'topology'))
             and prior['record']['stage_cnt'] == current['record']['stage_cnt'])
+
+
+def same_gap_play(raw, current):
+    """A verified edge inside this exact interval reaches the same physical play."""
+    old = json.loads(raw)
+    return (old.get('evidence') == 'durable_source_endpoints'
+            and old['previous_observation']['sequence'] < current['sequence']
+            < old['current_observation']['sequence'] and _same_stage(old['current_observation'], current))
 
 
 def witnessed(conn, player, previous, current):
@@ -46,12 +53,8 @@ def recorded(conn, player, chart, current, play, *, endpoints, historical, repai
             row = conn.execute("SELECT detail FROM practice_event e WHERE player=? AND chart=? "
                                "AND publication=? AND kind='play' AND " + practice_revision.current(),
                                (player, chart, repair)).fetchone()
-            if row:
-                old = json.loads(row[0])
-                if (old.get('evidence') == 'durable_source_endpoints'
-                        and old['previous_observation']['sequence'] < current['sequence']
-                        < old['current_observation']['sequence'] and _same_stage(row[0], current)):
-                    return repair
+            if row and same_gap_play(row[0], current):
+                return repair
         # The actual play can precede a metadata-only endpoint receipt.
         # A lower counter in between is a separate, recoverable practice.
         sql = ("SELECT detail,publication FROM practice_event e WHERE player=? AND chart=? AND kind='play' AND "
@@ -63,7 +66,7 @@ def recorded(conn, player, chart, current, play, *, endpoints, historical, repai
                                 "AND detail LIKE ?", (player, chart, play['interval_start'], play['interval_end'],
                                                       '%durable_source_endpoints%'))
         for raw, publication in rows:
-            if _same_stage(raw, current):
+            if _same_stage(json.loads(raw).get('current_observation'), current):
                 return publication
     if endpoints:
         row = conn.execute("SELECT detail FROM practice_event e WHERE player=? AND chart=? AND kind='play' AND " +
@@ -76,6 +79,13 @@ def recorded(conn, player, chart, current, play, *, endpoints, historical, repai
     return None
 
 
+def _milestone(item, kind):
+    if kind == 'growth-crown':
+        return evidence.crown_stage(item)
+    field = 'high_score' if kind == 'growth-pb' else 'best_score_rank'
+    return item['record'].get(field)
+
+
 def growth(conn, player, existing, repair, spec, previous, current, start, play):
     if existing and not repair:
         return
@@ -84,25 +94,27 @@ def growth(conn, player, existing, repair, spec, previous, current, start, play)
         # The broad receipt may not have proved *any* score change after
         # issuance, or only an interval. Do not hide a newly provable PB,
         # but never append a second copy of the same clock or milestone.
+        # The play can stay at a later metadata-only endpoint while one
+        # of its milestones has already been relocated to the true edge
+        # by the other cursor. Prefer that proof over the broad receipt.
         prior = {kind: (number, json.loads(raw)) for number, kind, raw in conn.execute(
-            "SELECT id,kind,detail FROM practice_event e WHERE player=? AND chart=? AND publication=? "
-            "AND kind IN ('growth-pb','growth-flag','growth-crown') AND " + practice_revision.current() + " ORDER BY id",
-            (player, current['chart'], existing or repair))}
+            "SELECT id,kind,detail FROM practice_event e WHERE player=? AND chart=? AND publication IN (?,?) "
+            "AND kind IN ('growth-pb','growth-flag','growth-crown') AND " + practice_revision.current() +
+            " ORDER BY CASE WHEN publication=? THEN 1 ELSE 0 END,id",
+            (player, current['chart'], existing or repair, current['publication'], current['publication']))}
     if existing:
-        for kind, field in (('growth-pb', 'high_score'), ('growth-flag', 'best_score_rank')):
-            if kind not in prior:
-                continue
-            number, old = prior[kind]
+        for kind, (number, old) in prior.items():
             lower, end = old['previous_observation'], old['current_observation']
-            # The final play cannot claim a pre-existing score. If an
+            # The final play cannot claim a pre-existing milestone. If an
             # earlier play actually set that score, its adjacent edge has
             # already refined this same receipt and wins the unique key.
             if (old.get('evidence') == 'durable_source_endpoints'
                     and evidence._same_player(lower, previous) and evidence._same_player(end, current)
                     and lower['sequence'] < previous['sequence'] < current['sequence'] <= end['sequence']
-                    and (lower['record'].get('stage_cnt') or 0) <= previous['record']['stage_cnt']
+                    and (lower['record'].get('stage_cnt') or 0) <= (previous['record'].get('stage_cnt') or 0)
                     and end['record']['stage_cnt'] == current['record']['stage_cnt']
-                    and previous['record'][field] == current['record'][field] == end['record'][field]):
+                    and _milestone(previous, kind) is not None
+                    and _milestone(previous, kind) == _milestone(current, kind) == _milestone(end, kind)):
                 yield 'correction', dict(spec, category='correction', behavior_category='correction'), dict(
                     play, refines=number, corrected=kind, attribution='counter_correction',
                     reward_week=None, occurred_at=None, grade='B')
@@ -110,14 +122,14 @@ def growth(conn, player, existing, repair, spec, previous, current, start, play)
         if kind in prior:
             number, old = prior[kind]
             end = old['current_observation']
-            field = {'growth-pb': 'high_score', 'growth-flag': 'best_score_rank'}.get(kind)
-            same = (current['record'][field] == end['record'][field] if field
-                    else proof['crowns'] == old.get('crowns'))
-            if same:
+            # A broad clear -> perfect may resolve into two real plays.
+            # Locate it by the highest stage. The earlier FC is a separate
+            # transition, and the old aggregate must not survive as a third.
+            if _milestone(current, kind) == _milestone(end, kind):
                 old_start = old['previous_observation']
-                new_baseline = (field and previous['sequence'] > old_start['sequence']
-                                and previous['record'][field] != old_start['record'][field])
-                first_proof = (field and old.get('evidence') == 'durable_source_endpoints'
+                new_baseline = (previous['sequence'] > old_start['sequence']
+                                and _milestone(previous, kind) != _milestone(old_start, kind))
+                first_proof = (old.get('evidence') == 'durable_source_endpoints'
                                and current['record']['stage_cnt'] < end['record']['stage_cnt'])
                 if not (new_baseline or first_proof) and (old['occurred_at'] is not None or all(
                         old[k] == proof[k] for k in ('occurred_at', 'interval_start', 'interval_end'))):

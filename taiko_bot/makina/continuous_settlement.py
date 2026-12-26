@@ -157,12 +157,12 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
                     defer.append((spec, dict(proof, practice_start=started_at), previous, current))
                     continue
                 fact = _event(conn, grant, None, kind, spec, dict(proof, practice_start=started_at), now, previous, current)
-                if kind == 'correction':
-                    if fact:
-                        # A disproved score can reduce a distinct count. Only
-                        # this exceptional repair needs an index rebuild.
-                        conn.execute('DELETE FROM makina_progress WHERE player=?', (grant.player_id,))
-                elif proof['reward_week'] == play['reward_week']:
+                if fact and (kind == 'correction' or (kind == 'growth-crown' and 'refines' in proof)):
+                    # A disproved score or a narrower crown milestone (e.g.
+                    # FC + perfect -> perfect alone) can reduce a distinct
+                    # count. Only this player's derived index needs rebuilding.
+                    conn.execute('DELETE FROM makina_progress WHERE player=?', (grant.player_id,))
+                if kind != 'correction' and proof['reward_week'] == play['reward_week']:
                     behaviors.add(spec['behavior_category'])
             for target in applicable:
                 if target['status'] not in ACTIVE:

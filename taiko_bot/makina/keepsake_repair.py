@@ -164,6 +164,9 @@ def reconcile(album, after, top):
         if not practice_revision.valid(row, detail):
             continue
         chart = row['chart']
+        if detail.get('corrected') == 'growth-crown' and detail.get('attribution') == 'counter_correction':
+            _reset(album, chart, detail, top)
+            continue
         if detail.get('attribution') == 'counter_reset':
             memories.withdraw_milestones(album.conn, album.player, chart, detail)
             if detail['corrected'] in ('play', 'goal', 'gold'):

@@ -183,6 +183,10 @@ def _original_start(conn, row, previous):
 
 def crown_change(kind, spec, detail):
     """Highest newly proven crown, even when the delivered goal asked only for a lower one."""
+    if detail.get('attribution') == 'current_goal_standing':
+        # A standing can confirm the goal. A metadata change may have
+        # established this crown before the play that followed it.
+        return None
     if kind != 'growth-crown' and not (kind == 'goal' and spec['category'] == 'crown'):
         return None
     previous, current = detail['previous_observation'], detail['current_observation']
