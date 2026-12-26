@@ -523,7 +523,7 @@ class BatchStore:
         batch = self._current_display_batch(snapshot_id, fingerprint, eligible)
         return project_bot(batch) if batch is not None else None
 
-    def growth_deliveries(self, after=0):
+    def growth_deliveries(self, after=0, *, deferred=()):
         """Only immutable, acknowledged full sheets can authorize practice creation."""
         if self._absent():
             return []
@@ -532,7 +532,15 @@ class BatchStore:
                 return []
             if not store_queries.has_growth(db):
                 return []
-            return [dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery WHERE growth IS NOT NULL AND id>? ORDER BY id', (after,))]
+            receipts = []
+            for offset in range(0, len(deferred), 250):
+                part = deferred[offset:offset+250]
+                marks = ','.join('?' for _ in part)
+                receipts.extend(dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery '
+                                f'WHERE growth IS NOT NULL AND id IN ({marks}) ORDER BY id', part))
+            receipts.extend(dict(r) for r in db.execute('SELECT * FROM bot_sheet_delivery '
+                            'WHERE growth IS NOT NULL AND id>? ORDER BY id', (after,)))
+            return receipts
 
     def legacy_delivery_time(self, action):
         """Historical exposure proof; assignment alone is never delivery."""

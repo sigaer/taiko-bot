@@ -6,6 +6,10 @@ from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.runtime.request_timing import count
 from . import candidates, evidence
 from .continuous_targets import synchronize
+from .ledger import encode
+
+
+DEFERRED = 'delivery.deferred'
 
 
 def prepare(grant, batch, action_ids):
@@ -33,20 +37,36 @@ def prepare(grant, batch, action_ids):
                 pool=pool, observations=observations)
 
 
-def pending_deliveries(conn, grant):
+def _pending(conn, grant):
+    """The batch store owns the receipts. Keep just holes in the high water
+    while a different, concurrently authorized binding is using the account.
+    """
     if not getattr(grant, '_batch', None):
-        return []
-    after = conn.execute('SELECT COALESCE(MAX(delivery),0) FROM practice_delivery_sync WHERE player=?',
-                         (grant.player_id,)).fetchone()[0]
-    return grant._batch.growth_deliveries(after)
+        return [], {}
+    player = grant.player_id
+    after, raw = conn.execute("""SELECT
+        (SELECT COALESCE(MAX(delivery),0) FROM practice_delivery_sync WHERE player=?),
+        (SELECT value FROM makina_setting WHERE player=? AND name=?)""", (player, player, DEFERRED)).fetchone()
+    waiting = json.loads(raw) if raw else {}
+    if not waiting:
+        return grant._batch.growth_deliveries(after), waiting
+    contract = [grant.binding_observation, grant.source]
+    deferred = sorted(int(key) for key, value in waiting.items() if value == contract)
+    after = max(after, max(map(int, waiting)))
+    return grant._batch.growth_deliveries(after, deferred=deferred), waiting
 
 
-def recover(conn, grant, now, receipts=None):
+def pending_deliveries(conn, grant):
+    return _pending(conn, grant)[0]
+
+
+def recover(conn, grant, now):
     """The receipt and its source observations survive an interrupted post-send sync."""
     if getattr(grant, '_batch', None) is None:
         return set()
     added = set()
-    receipts = pending_deliveries(conn, grant) if receipts is None else receipts
+    receipts, waiting = _pending(conn, grant)
+    prior = waiting.copy()
     count("unprocessed_receipts", len(receipts))
     if not receipts:
         return added
@@ -58,17 +78,31 @@ def recover(conn, grant, now, receipts=None):
                 or context['batch'] != receipt['batch'] or context['actions'] != ids
                 or any(s['action']['actionId'] not in ids for s in context['pool'])):
             raise ValueError('送达回执不完整')
-        reason = 'synchronized'
+        key = str(receipt['id'])
         if (context['binding'], context['source']) != (grant.binding_observation, grant.source):
-            reason = 'identity contract changed'
-        else:
-            start = int(datetime.fromisoformat(receipt['at']).timestamp())
-            if start > now:
-                raise ValueError('送达时间晚于当前核验时间')
-            statuses = candidates.action_statuses(grant, (s.get('action') for s in context['pool']))
-            pool = [s for s in context['pool'] if candidates.invalid_reason(s, grant, statuses) is None]
-            added.update(synchronize(conn, grant, pool, start, baselines=context['observations'], delivery=receipt['id']))
+            waiting[key] = [context['binding'], context['source']]
+            continue
+        if waiting.pop(key, None) is not None:
+            known = conn.execute('SELECT digest FROM practice_delivery_sync WHERE player=? AND delivery=?',
+                                 (grant.player_id, receipt['id'])).fetchone()
+            if known:
+                if known[0] != digest(context):
+                    raise ValueError('送达回执与原记录不一致')
+                continue
+        start = int(datetime.fromisoformat(receipt['at']).timestamp())
+        if start > now:
+            raise ValueError('送达时间晚于当前核验时间')
+        statuses = candidates.action_statuses(grant, (s.get('action') for s in context['pool']))
+        pool = [s for s in context['pool'] if candidates.invalid_reason(s, grant, statuses) is None]
+        added.update(synchronize(conn, grant, pool, start, baselines=context['observations'], delivery=receipt['id']))
         conn.execute('INSERT INTO practice_delivery_sync VALUES(?,?,?,?,?)',
-                     (grant.player_id, receipt['id'], digest(context), reason, now))
+                     (grant.player_id, receipt['id'], digest(context), 'synchronized', now))
+    if waiting != prior:
+        if waiting:
+            conn.execute('INSERT INTO makina_setting(player,name,value,updated_at) VALUES(?,?,?,?) '
+                         'ON CONFLICT(player,name) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
+                         (grant.player_id, DEFERRED, encode(waiting), now))
+        else:
+            conn.execute('DELETE FROM makina_setting WHERE player=? AND name=?', (grant.player_id, DEFERRED))
     grant.verify()
     return added

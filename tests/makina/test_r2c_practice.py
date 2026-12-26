@@ -384,6 +384,44 @@ class Practice(unittest.TestCase):
                 self.assertIsNone(verify(dict(legacy, player='other'), grant=grant, now=w.now, conn=conn))
                 self.assertIsNone(verify(dict(legacy, reward_week=ANCHOR-WEEK), grant=grant, now=w.now, conn=conn))
 
+    def test_a_newer_sheet_on_another_platform_cannot_discard_an_earlier_ack(self):
+        w = self.setup_world(rows=4)
+        a, b = w.fx.actor, 'qq_official:deferred_sheet'
+        w.fx.state.records.append((2, b, w.fx.player, 1, 1, w.fx.source, 0))
+        self.ask()
+        w.fx.actor = b
+        self.ask()
+        w.fx.actor = a
+        w.fx.offer([action(1)])
+        w.deliver()
+        first = w.now
+        # Loss between receipt insertion and sync_sheet_delivery.
+        w.fx.actor = b
+        self.sync(1, high_score=934000)
+        self.ask()
+        self.assertFalse(self.sql('SELECT * FROM practice_target'))
+        self.assertEqual(self.count("kind='play'"), 1)
+        w.fx.offer([action(2)])
+        w.deliver()
+        self.ask()
+        self.sync(2, high_score=954000)
+        self.ask()
+        self.assertEqual(self.count("kind='goal' AND json_extract(spec,'$.category')='score_growth'"), 1)
+        w.fx.actor = a
+        self.ask()
+        self.assertEqual(self.sql("SELECT DISTINCT started_at FROM practice_target "
+                                  "WHERE json_extract(spec,'$.chart')='song:1:course:4'"), [(first,)])
+        self.assertEqual(self.sql("SELECT reason FROM practice_delivery_sync ORDER BY delivery"),
+                         [('synchronized',), ('synchronized',)])
+        self.assertEqual(self.count("kind='goal' AND json_extract(spec,'$.category')='score_growth'"), 2)
+        self.assertEqual(self.count("kind='play'"), 2)
+        self.assertEqual(self.scalar('SELECT count(slot) FROM weekly_reward_opportunity'), 2)
+        before = self.sql('SELECT * FROM reward ORDER BY id')
+        for actor in (a, b, a):
+            w.fx.actor = actor
+            self.ask()
+        self.assertEqual(before, self.sql('SELECT * FROM reward ORDER BY id'))
+
     def test_another_platforms_settlement_does_not_consume_the_original_gold_observation(self):
         w = self.setup_world(rows=3)
         a, b = w.fx.actor, 'qq_official:second_principal'
