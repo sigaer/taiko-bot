@@ -120,6 +120,35 @@ def _seed(w, conn, run, count):
     return plays
 
 
+async def _archive_pages(w, command):
+    """Measure real archival commands, including successive catch-up batches."""
+    from taiko_bot.makina import correspondence, features, progress_index
+    player = w.fx.player
+
+    def totals():
+        with w.engine.ledger.snapshot() as tx:
+            return tuple(tx.execute(f'SELECT count(*) FROM {table} WHERE player=?', (player,)).fetchone()[0]
+                         for table in ('practice_event', 'reward', 'practice_target', 'practice_checklist'))
+
+    before = totals()
+    assert before[-2:] == (0, 1)
+    for page in ('清单', '自主练习', '个人回忆', '成长对照', '回信', '月报', '季度', '周年'):
+        durations = []
+        for _ in range(6):
+            w.now += 2
+            durations.append(await command(page, screen=features.slugs()[page]))
+        print('SINGLE_PAGE', page, 'first', round(durations[0], 2), 'next5',
+              round(median(durations[1:]), 2), 'max', round(max(durations), 2), flush=True)
+    assert totals() == before
+    with w.engine.ledger.snapshot() as tx:
+        for kind in ('week', 'month'):
+            items = tx.execute('SELECT start_at FROM makina_review WHERE player=? AND kind=?',
+                               (player, kind)).fetchall()
+            assert len(items) == len({row[0] for row in items}) == 6 * correspondence.CATCH_UP
+            print('SINGLE_ARCHIVE', kind, len(items), flush=True)
+        assert progress_index.audit(tx, player, w.engine.rules, deep=True)
+
+
 def test_single_chart(world, db, monkeypatch):  # noqa: F811
     from experience import iso
     from taiko_bot.makina import keepsakes, progress_index, service, views
@@ -138,7 +167,7 @@ def test_single_chart(world, db, monkeypatch):  # noqa: F811
     plays = _seed(w, *db, n)
     print('SINGLE_SEED', n, round(perf_counter() - started, 3), flush=True)
 
-    async def command(page=''):
+    async def command(page='', *, screen=None):
         nonlocal request
         request += 1
         out = []
@@ -155,6 +184,8 @@ def test_single_chart(world, db, monkeypatch):  # noqa: F811
                                       request_key=f'single/{request}', conversation='lab')
         elapsed = (perf_counter() - before) * 1000
         assert len(out) == 1 and out[0].card, page
+        if screen is not None:
+            assert out[0].screen and out[0].screen.page == screen, (page, out[0].card.title)
         if elapsed > 500:
             print('SINGLE_SLOW', request, page, round(elapsed, 2),
                   [(span['name'], round(span['duration_ms'], 1)) for span in trace.spans
@@ -310,6 +341,9 @@ def test_single_chart(world, db, monkeypatch):  # noqa: F811
                             for k in ('record', 'syncedAt', 'lastPlayAt', 'publication', 'parent', 'rawChart'):
                                 assert actual[k] == seen[k]
                 print('SINGLE_CHECKED', n, counts, 'back', keepsakes._load(tx, player)['back'], flush=True)
+            if os.getenv('R2C_ARCHIVE_PAGES'):
+                assert n >= 200, 'need at least 24 practiced weeks for six batches of letters'
+                await _archive_pages(w, command)
 
             # A fresh target on a chart practised for years. Nothing since
             # issue, then a different song, then a stalled play and a PB.
