@@ -1,5 +1,7 @@
 # MY MAKINA 第二轮 Owner 验收单
 
+> 第二轮存档。自选练习已纳入第三轮，旧版回退结论已更新。当前请使用[Owner 审阅单](r2-round3-owner-review.md)与[第三轮数据库验收](r2-round3-database.md)。
+
 **状态　待 Owner 评审**　分支 `candidate/makina-r2-round1`。成绩和时间全部为合成。
 
 [离线页面](r2-round2-review/index.html) · [总报告](r2-round2.md) · [命令速查](../../docs/makina/r2-commands.md) · [试玩方法](../../docs/makina/r2-round2-handoff.md#直接体验)

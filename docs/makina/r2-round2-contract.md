@@ -1,5 +1,7 @@
 # MY MAKINA R2 第二轮 · 公共契约
 
+> 历史交接材料，仅用于复现当轮结果。当前候选的自选练习、生效日和回退要求请看[第三轮规则](r2-round3-contract.md)与[发布手册](r2-round3-runbook.md)。数据库升级后直接退回原主线有误发奖励和重复扣款风险。
+
 开发期约定，供并行工作包使用。产品口径以[长期策划](long-term-design.md)为准，进度见[第二轮进度](../../reports/makina/r2-round2-progress.md)。
 
 ## 接入点

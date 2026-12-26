@@ -1,0 +1,403 @@
+入口	命令	页面	动作	首行	按钮
+速查	/makina 周计划	周计划	view	真希奈 · 本周成长	自主练习 → makina 自主练习｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina	主页	view	真希奈 · 一起练习	查看适用目标 → makina 适用目标｜打开周年信 → makina 周年｜翻开故事 → makina 故事 1｜下次清单 → makina 清单｜和我聊聊 → makina 聊聊｜回信 → makina 回信｜个人回忆 → makina 个人回忆｜羁绊 → makina 羁绊｜练习偏好 → makina 偏好｜更多 → makina 更多
+速查	makina 个人回忆	个人回忆	view	个人回忆	回忆 6 → makina 回忆卡 6｜回忆 5 → makina 回忆卡 5｜回忆 4 → makina 回忆卡 4｜回忆 3 → makina 回忆卡 3｜下一页 → makina 个人回忆 2｜看突破 → makina 个人回忆 突破｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 2	个人回忆	view	个人回忆	回忆 2 → makina 回忆卡 2｜回忆 1 → makina 回忆卡 1｜上一页 → makina 个人回忆 1｜看突破 → makina 个人回忆 突破｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 全部	个人回忆	view	个人回忆	回忆 6 → makina 回忆卡 6｜回忆 5 → makina 回忆卡 5｜回忆 4 → makina 回忆卡 4｜回忆 3 → makina 回忆卡 3｜下一页 → makina 个人回忆 2｜看突破 → makina 个人回忆 突破｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 全部 2	个人回忆	view	个人回忆	回忆 2 → makina 回忆卡 2｜回忆 1 → makina 回忆卡 1｜上一页 → makina 个人回忆 1｜看突破 → makina 个人回忆 突破｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 收藏	个人回忆	view	个人回忆 · 收藏	看突破 → makina 个人回忆 突破｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 收藏 2	个人回忆	view	个人回忆 · 收藏	看突破 → makina 个人回忆 突破｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 皇冠	个人回忆	view	个人回忆 · 皇冠	看纪念日 → makina 个人回忆 纪念日｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 皇冠 2	个人回忆	view	个人回忆 · 皇冠	看纪念日 → makina 个人回忆 纪念日｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 突破	个人回忆	view	个人回忆 · 突破	回忆 3 → makina 回忆卡 3｜回忆 2 → makina 回忆卡 2｜看纪念日 → makina 个人回忆 纪念日｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 突破 2	个人回忆	view	个人回忆 · 突破	回忆 3 → makina 回忆卡 3｜回忆 2 → makina 回忆卡 2｜看纪念日 → makina 个人回忆 纪念日｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 纪念日	个人回忆	view	个人回忆 · 纪念日	回忆 6 → makina 回忆卡 6｜回忆 5 → makina 回忆卡 5｜回忆 4 → makina 回忆卡 4｜回忆 1 → makina 回忆卡 1｜看全部 → makina 个人回忆｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 纪念日 2	个人回忆	view	个人回忆 · 纪念日	回忆 6 → makina 回忆卡 6｜回忆 5 → makina 回忆卡 5｜回忆 4 → makina 回忆卡 4｜回忆 1 → makina 回忆卡 1｜看全部 → makina 个人回忆｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 重逢	个人回忆	view	个人回忆 · 重逢	看纪念日 → makina 个人回忆 纪念日｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 重逢 2	个人回忆	view	个人回忆 · 重逢	看纪念日 → makina 个人回忆 纪念日｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 长期	个人回忆	view	个人回忆 · 长期	看纪念日 → makina 个人回忆 纪念日｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 个人回忆 长期 2	个人回忆	view	个人回忆 · 长期	看纪念日 → makina 个人回忆 纪念日｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 主页	主页	view	真希奈 · 一起练习	查看适用目标 → makina 适用目标｜打开周年信 → makina 周年｜翻开故事 → makina 故事 1｜下次清单 → makina 清单｜和我聊聊 → makina 聊聊｜回信 → makina 回信｜个人回忆 → makina 个人回忆｜羁绊 → makina 羁绊｜练习偏好 → makina 偏好｜更多 → makina 更多
+速查	makina 主题	主题	view	主题 · 星夜舞台	星夜紫 → makina 试穿 341｜银河舞台 → makina 试穿 342｜星光角 → makina 试穿 343｜星夜演出服 → makina 试穿 344｜星下演奏 → makina 试穿 345｜再来一曲 → makina 试穿 346｜看看整套 → makina 商品 340｜档案商店 → makina 档案商店｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+速查	makina 主题 1	主题	view	主题 · 冬日暖雪	初雪蓝 → makina 试穿 301｜雪夜小屋 → makina 试穿 302｜六角雪花 → makina 试穿 303｜暖雪围巾 → makina 试穿 304｜雪夜鼓手 → makina 试穿 305｜暖炉旁的节拍 → makina 试穿 306｜看看整套 → makina 商品 300｜档案商店 → makina 档案商店｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+速查	makina 习惯提示	习惯提示	view	真希奈 · 习惯提示	关闭习惯提示 → makina 习惯提示 关｜成长对照 → makina 成长对照｜练习偏好 → makina 偏好｜返回主页 → makina
+速查	makina 习惯提示 关	习惯提示	r2.habits	真希奈 · 习惯提示	打开习惯提示 → makina 习惯提示 开｜成长对照 → makina 成长对照｜练习偏好 → makina 偏好｜返回主页 → makina
+速查	makina 习惯提示 开	习惯提示	r2.habits	真希奈 · 习惯提示	关闭习惯提示 → makina 习惯提示 关｜成长对照 → makina 成长对照｜练习偏好 → makina 偏好｜返回主页 → makina
+速查	makina 任务	任务	view	持续练习 · 当前推荐	下一页 → makina 任务 2｜本周练习记录 → makina 本周练习记录｜历史练习 → makina 历史练习｜返回主页 → makina
+速查	makina 任务 2	任务	view	持续练习 · 当前推荐	上一页 → makina 任务 1｜下一页 → makina 任务 3｜本周练习记录 → makina 本周练习记录｜历史练习 → makina 历史练习｜返回主页 → makina
+速查	makina 偏好	偏好	view	真希奈 · 练习偏好	练习方向 → makina 方向｜练习强度 → makina 强度｜返回主页 → makina
+速查	makina 兑换 1	兑换	purchase	还差 15 星砂，暂时无法兑换。	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 全部功能	更多	view	更多	自主练习 → makina 自主练习｜适用目标 → makina 适用目标｜成长对照 → makina 成长对照｜季度篇章 → makina 季度｜周年 → makina 周年｜月报 → makina 月报｜故事 → makina 故事｜衣橱 → makina 衣橱｜成就 → makina 成就｜返回主页 → makina
+速查	makina 共同成长	共同成长	view	与真希奈的共同成长	当前推荐 → makina 任务｜查看成就 → makina 成就｜纪念册 → makina 回忆｜查看羁绊 → makina 羁绊｜成长档案 → makina 成长｜太鼓履历 → makina 履历｜返回主页 → makina
+速查	makina 共同经历	共同经历	view	共同经历	纪念册 → makina 回忆｜和我聊聊 → makina 聊聊｜适用目标 → makina 适用目标｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 共同经历 2	共同经历	view	共同经历	纪念册 → makina 回忆｜和我聊聊 → makina 聊聊｜适用目标 → makina 适用目标｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 准备卸下	准备卸下	view	当前还没有装备称号。	查看称号 → makina 称号｜返回主页 → makina
+速查	makina 分享 周年	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 周年
+速查	makina 分享 回信 1	分享	r2.share	没找到可以分享的内容，回去挑一张吧。	返回 → makina 回信｜返回主页 → makina
+速查	makina 分享 回忆 1	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 个人回忆
+速查	makina 分享 季度 1	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 季度
+速查	makina 加入清单	清单	view	下次出勤清单	按这个排好 → makina 加入清单 推荐｜加热身 → makina 加入清单 热身｜加挑战 → makina 加入清单 挑战｜自主练习 → makina 自主练习｜适用目标 → makina 适用目标｜查看推荐 → 推荐歌曲｜回信 → makina 回信｜返回主页 → makina
+速查	makina 加入清单 回忆 1	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜加延续 → makina 加入清单 延续｜加挑战 → makina 加入清单 挑战｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 加入清单 延续	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜加延续 → makina 加入清单 延续｜加挑战 → makina 加入清单 挑战｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 加入清单 挑战	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜加延续 → makina 加入清单 延续｜先练编号 2 → makina 清单上移 2｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 加入清单 推荐	清单	r2.list_add	下次出勤清单	加延续 → makina 加入清单 延续｜先练编号 3 → makina 清单上移 3｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 加入清单 热身	清单	r2.list_add	下次出勤清单	加延续 → makina 加入清单 延续｜先练编号 3 → makina 清单上移 3｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 加入清单 目标 1	清单	r2.list_add	下次出勤清单	加延续 → makina 加入清单 延续｜先练编号 3 → makina 清单上移 3｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 加入清单 自主 1	清单	r2.list_add	下次出勤清单	加延续 → makina 加入清单 延续｜先练编号 3 → makina 清单上移 3｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 卸下 全部	卸下	r2.takeoff	我的衣橱	配色 → makina 衣橱 配色｜背景 → makina 衣橱 背景｜边框 → makina 衣橱 边框｜表情 → makina 衣橱 表情｜服装 → makina 衣橱 服装｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 卸下 服装	卸下	r2.takeoff	我的衣橱	配色 → makina 衣橱 配色｜背景 → makina 衣橱 背景｜边框 → makina 衣橱 边框｜表情 → makina 衣橱 表情｜服装 → makina 衣橱 服装｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 卸下 称号	卸下称号	unequip	已卸下称号，收藏仍在背包里。	查看称号 → makina 称号｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 卸下 背景	卸下	r2.takeoff	我的衣橱	配色 → makina 衣橱 配色｜背景 → makina 衣橱 背景｜边框 → makina 衣橱 边框｜表情 → makina 衣橱 表情｜服装 → makina 衣橱 服装｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 卸下 表情	卸下	r2.takeoff	我的衣橱	配色 → makina 衣橱 配色｜背景 → makina 衣橱 背景｜边框 → makina 衣橱 边框｜表情 → makina 衣橱 表情｜服装 → makina 衣橱 服装｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 卸下 边框	卸下	r2.takeoff	我的衣橱	配色 → makina 衣橱 配色｜背景 → makina 衣橱 背景｜边框 → makina 衣橱 边框｜表情 → makina 衣橱 表情｜服装 → makina 衣橱 服装｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 卸下 配色	卸下	r2.takeoff	我的衣橱	配色 → makina 衣橱 配色｜背景 → makina 衣橱 背景｜边框 → makina 衣橱 边框｜表情 → makina 衣橱 表情｜服装 → makina 衣橱 服装｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 卸下称号	卸下称号	unequip	已卸下称号，收藏仍在背包里。	查看称号 → makina 称号｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 历史	历史	view	真希奈 · 成长记录 · 按入账日 · 第 1/2 页	下一页 → makina 历史 2｜当前推荐 → makina 任务｜查看本周成长 → makina 周计划｜刷新进度 → makina 结算｜成长档案 → makina 成长｜练习偏好 → makina 偏好｜查看羁绊 → makina 羁绊｜查看奖励 → makina 奖励｜返回主页 → makina
+速查	makina 历史 2	历史	view	真希奈 · 成长记录 · 按入账日 · 第 2/2 页	上一页 → makina 历史 1｜当前推荐 → makina 任务｜查看本周成长 → makina 周计划｜刷新进度 → makina 结算｜成长档案 → makina 成长｜练习偏好 → makina 偏好｜查看羁绊 → makina 羁绊｜查看奖励 → makina 奖励｜返回主页 → makina
+速查	makina 历史练习	历史练习	view	持续练习 · 历史练习	自主练习 → makina 自主练习｜共同经历 → makina 共同经历｜当前推荐 → makina 任务｜本周练习记录 → makina 本周练习记录｜返回主页 → makina
+速查	makina 历史练习 2	历史练习	view	持续练习 · 历史练习	自主练习 → makina 自主练习｜共同经历 → makina 共同经历｜上一页 → makina 历史练习 1｜当前推荐 → makina 任务｜本周练习记录 → makina 本周练习记录｜返回主页 → makina
+速查	makina 取消分享	取消分享	r2.cancel	好，这次不分享。已发出的预览和卡片仍会留在聊天里。	返回 → makina 个人回忆｜返回主页 → makina
+速查	makina 取消收藏 1	取消收藏	r2.unfavorite	这一页本来就不在收藏里。	收藏 → makina 收藏回忆 1｜分享预览 → makina 分享 回忆 1｜更近的一张 → makina 回忆卡 2｜个人回忆 → makina 个人回忆｜返回主页 → makina
+速查	makina 取消收藏目标	取消收藏目标	r2.goal_clear	收藏目标	装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 周年	周年	view	真希奈 · 1 周年的信	分享周年卡 → makina 分享 周年｜个人回忆 → makina 个人回忆｜成长对照 → makina 成长对照｜季度章节 → makina 季度｜返回主页 → makina
+速查	makina 周年 1	周年	view	真希奈 · 1 周年的信	分享周年卡 → makina 分享 周年｜个人回忆 → makina 个人回忆｜成长对照 → makina 成长对照｜季度章节 → makina 季度｜返回主页 → makina
+速查	makina 周计划	周计划	view	真希奈 · 本周成长	自主练习 → makina 自主练习｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 商品 1	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 商店	商店	view	星砂商店	星砂新芽 → makina 商品 23｜初次探索者 → makina 商品 1｜节奏漫游者 → makina 商品 2｜稳定推分者 → makina 商品 3｜下一页 → makina 商店 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 商店 2	商店	view	星砂商店	专项研究员 → makina 商品 4｜皇冠追逐者 → makina 商品 5｜夜色鼓手 → makina 商品 6｜旋律收藏家 → makina 商品 7｜上一页 → makina 商店 1｜下一页 → makina 商店 3｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 商店 主题	主题	view	主题 · 星夜舞台	星夜紫 → makina 试穿 341｜银河舞台 → makina 试穿 342｜星光角 → makina 试穿 343｜星夜演出服 → makina 试穿 344｜星下演奏 → makina 试穿 345｜再来一曲 → makina 试穿 346｜看看整套 → makina 商品 340｜档案商店 → makina 档案商店｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+速查	makina 商店 服装	装扮商店	view	装扮商店 · 服装	试穿星夜演出服 → makina 试穿 344｜试穿圆框眼镜 → makina 试穿 261｜试穿暖雪围巾 → makina 试穿 304｜试穿祭典法被 → makina 试穿 324｜下一页 → makina 商店 服装 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 服装 2	装扮商店	view	装扮商店 · 服装	试穿鼓手头带 → makina 试穿 262｜试穿深色工作服 → makina 试穿 263｜上一页 → makina 商店 服装 1｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 称号	商店	view	星砂商店	星砂新芽 → makina 商品 23｜初次探索者 → makina 商品 1｜节奏漫游者 → makina 商品 2｜稳定推分者 → makina 商品 3｜下一页 → makina 商店 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 商店 称号 2	商店	view	星砂商店	专项研究员 → makina 商品 4｜皇冠追逐者 → makina 商品 5｜夜色鼓手 → makina 商品 6｜旋律收藏家 → makina 商品 7｜上一页 → makina 商店 1｜下一页 → makina 商店 3｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 商店 背景	装扮商店	view	装扮商店 · 背景	试穿银河舞台 → makina 试穿 342｜试穿鼓点涟漪 → makina 试穿 231｜试穿练习室窗边 → makina 试穿 232｜试穿雪夜小屋 → makina 试穿 302｜下一页 → makina 商店 背景 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 背景 2	装扮商店	view	装扮商店 · 背景	试穿樱吹雪 → makina 试穿 312｜试穿灯笼与花火 → makina 试穿 322｜试穿枫林小径 → makina 试穿 332｜试穿机厅霓虹 → makina 试穿 233｜上一页 → makina 商店 背景 1｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 表情	装扮商店	view	装扮商店 · 表情	试穿专注 → makina 试穿 251｜试穿眼睛发亮 → makina 试穿 252｜试穿花见笑颜 → makina 试穿 314｜试穿恬静 → makina 试穿 334｜下一页 → makina 商店 表情 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 表情 2	装扮商店	view	装扮商店 · 表情	试穿小得意 → makina 试穿 253｜上一页 → makina 商店 表情 1｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 装扮	装扮商店	view	装扮商店	配色 → makina 商店 配色｜背景 → makina 商店 背景｜边框 → makina 商店 边框｜表情 → makina 商店 表情｜服装 → makina 商店 服装｜本季主题 → makina 主题｜档案商店 → makina 档案商店｜收藏目标 → makina 收藏目标｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 商店 边框	装扮商店	view	装扮商店 · 边框	试穿星光角 → makina 试穿 343｜试穿细金线 → makina 试穿 241｜试穿六角雪花 → makina 试穿 303｜试穿樱花角 → makina 试穿 313｜下一页 → makina 商店 边框 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 边框 2	装扮商店	view	装扮商店 · 边框	试穿灯笼角 → makina 试穿 323｜试穿枫叶角 → makina 试穿 333｜试穿交叉鼓棒 → makina 试穿 242｜试穿五线谱 → makina 试穿 243｜上一页 → makina 商店 边框 1｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 配色	装扮商店	view	装扮商店 · 配色	试穿星夜紫 → makina 试穿 341｜试穿靛蓝夜读 → makina 试穿 221｜试穿葡萄鼓面 → makina 试穿 222｜试穿初雪蓝 → makina 试穿 301｜下一页 → makina 商店 配色 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 商店 配色 2	装扮商店	view	装扮商店 · 配色	试穿樱花粉 → makina 试穿 311｜试穿祭典靛 → makina 试穿 321｜试穿枫叶棕 → makina 试穿 331｜试穿焙茶午后 → makina 试穿 223｜上一页 → makina 商店 配色 1｜下一页 → makina 商店 配色 3｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 回信	回信	r2.review	真希奈的回信	下次清单 → makina 清单｜上一封 → makina 回信 1｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜月报 → makina 月报｜返回主页 → makina
+速查	makina 回信 1	回信	r2.review	真希奈的回信	下次清单 → makina 清单｜下一封 → makina 回信 2｜分享这一周 → makina 分享 回信 1｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜月报 → makina 月报｜返回主页 → makina
+速查	makina 回忆	回忆	view	成长回忆	第一封回信 → makina 回忆详情 38｜第一张季度纪念卡 → makina 回忆详情 39｜练习送来的纪念 → makina 回忆详情 10｜约好的，做到了 → makina 回忆详情 13｜下一页 → makina 回忆 2｜个人回忆 → makina 个人回忆｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 回忆 2	回忆	view	成长回忆	第一枚金合格 → makina 回忆详情 14｜一起敲下的第一拍 → makina 回忆详情 1｜比从前再多一点 → makina 回忆详情 2｜跨过挑战那一档 → makina 回忆详情 15｜上一页 → makina 回忆 1｜下一页 → makina 回忆 3｜个人回忆 → makina 个人回忆｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 回忆卡 1	回忆卡	view	个人回忆	收藏 → makina 收藏回忆 1｜分享预览 → makina 分享 回忆 1｜更近的一张 → makina 回忆卡 2｜个人回忆 → makina 个人回忆｜返回主页 → makina
+速查	makina 回忆详情	回忆详情	view	第一封回信	纪念册 → makina 回忆｜返回主页 → makina
+速查	makina 回忆详情 1	回忆详情	view	一起敲下的第一拍	纪念册 → makina 回忆｜返回主页 → makina
+速查	makina 奖励	奖励	view	真希奈 · 本周收获 · 第 1/1 页	当前推荐 → makina 任务｜查看本周成长 → makina 周计划｜刷新进度 → makina 结算｜查看成长记录 → makina 历史｜成长档案 → makina 成长｜练习偏好 → makina 偏好｜查看羁绊 → makina 羁绊｜查看奖励 → makina 奖励｜返回主页 → makina
+速查	makina 奖励 2	奖励	view	真希奈 · 本周收获 · 这一页还没有记录，共 1 页。	上一页 → makina 奖励 1｜当前推荐 → makina 任务｜查看本周成长 → makina 周计划｜刷新进度 → makina 结算｜查看成长记录 → makina 历史｜成长档案 → makina 成长｜练习偏好 → makina 偏好｜查看羁绊 → makina 羁绊｜返回主页 → makina
+速查	makina 委托	委托	view	持续练习 · 当前推荐	下一页 → makina 任务 2｜本周练习记录 → makina 本周练习记录｜历史练习 → makina 历史练习｜返回主页 → makina
+速查	makina 委托 2	委托	view	持续练习 · 当前推荐	上一页 → makina 任务 1｜下一页 → makina 任务 3｜本周练习记录 → makina 本周练习记录｜历史练习 → makina 历史练习｜返回主页 → makina
+速查	makina 季度	季度	view	真希奈 · 第 5 章	上一章 → makina 季度 4｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜周年 → makina 周年｜返回主页 → makina
+速查	makina 季度 0	季度	view	真希奈 · 序章	第 1 章 → makina 季度 1｜返回主页 → makina
+速查	makina 季度 1	季度	view	真希奈 · 第 1 章	分享纪念卡 → makina 分享 季度 1｜读随笔 → makina 季度 1 随笔｜下一章 → makina 季度 2｜个人回忆 → makina 个人回忆｜成长对照 → makina 成长对照｜周年 → makina 周年｜返回主页 → makina
+速查	makina 季度 1 随笔	季度	view	真希奈 · 第 1 章随笔	回到第 1 章 → makina 季度 1｜返回主页 → makina
+速查	makina 季度 序章	季度	view	真希奈 · 序章	第 1 章 → makina 季度 1｜返回主页 → makina
+速查	makina 季度 序章 随笔	季度	view	真希奈 · 序章	第 1 章 → makina 季度 1｜返回主页 → makina
+速查	makina 履历	履历	view	我的太鼓履历	履历起点与当前 → makina 履历详情｜履历里程碑 → makina 履历成就｜共同成长 → makina 共同成长｜查看收藏 → makina 背包｜纪念册 → makina 回忆｜返回主页 → makina
+速查	makina 履历成就	履历成就	view	太鼓履历里程碑	下一页 → makina 履历成就 2｜太鼓履历 → makina 履历｜查看收藏 → makina 背包｜共同成长 → makina 共同成长｜返回主页 → makina
+速查	makina 履历成就 2	履历成就	view	太鼓履历里程碑	上一页 → makina 履历成就 1｜下一页 → makina 履历成就 3｜太鼓履历 → makina 履历｜查看收藏 → makina 背包｜共同成长 → makina 共同成长｜返回主页 → makina
+速查	makina 履历详情	履历详情	view	履历起点与当前	太鼓履历 → makina 履历｜履历里程碑 → makina 履历成就｜共同成长 → makina 共同成长｜返回主页 → makina
+速查	makina 帮助	帮助	view	真希奈 · 一起练习	自主练习 → makina 自主练习｜查看进度 → makina 结算｜当前推荐 → makina 任务｜适用目标 → makina 适用目标｜下次清单 → makina 清单｜本周成长 → makina 周计划｜个人回忆 → makina 个人回忆｜练习偏好 → makina 偏好｜更多 → makina 更多｜返回主页 → makina
+速查	makina 延续清单	清单	r2.list_keep	下次出勤清单	加延续 → makina 加入清单 延续｜先练编号 3 → makina 清单上移 3｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 强度	强度	view	真希奈 · 练习偏好	轻松 → makina 强度 轻松｜适当（已选） → makina 强度 适当｜挑战 → makina 强度 挑战｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 强度 均衡	强度	intensity	真希奈 · 练习偏好	轻松 → makina 强度 轻松｜适当（已选） → makina 强度 适当｜挑战 → makina 强度 挑战｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 强度 挑战	强度	intensity	真希奈 · 练习偏好	轻松 → makina 强度 轻松｜适当 → makina 强度 适当｜挑战（已选） → makina 强度 挑战｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 强度 轻松	强度	intensity	真希奈 · 练习偏好	轻松（已选） → makina 强度 轻松｜适当 → makina 强度 适当｜挑战 → makina 强度 挑战｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 强度 适当	强度	intensity	真希奈 · 练习偏好	轻松 → makina 强度 轻松｜适当（已选） → makina 强度 适当｜挑战 → makina 强度 挑战｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 成就	成就	view	成长成就	探索成就 → makina 成就 1｜成绩成就 → makina 成就 2｜专项成就 → makina 成就 3｜皇冠成就 → makina 成就 4｜长期陪伴成就 → makina 成就 5｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 成就 1	成就主题	view	探索成就	一起练习详情 → makina 成就详情 1｜新谱探索详情 → makina 成就详情 2｜回访演奏详情 → makina 成就详情 3｜下一页 → makina 成就 2｜查看成就 → makina 成就｜返回主页 → makina
+速查	makina 成就详情	成就详情	view	新谱探索	探索成就 → makina 成就 1｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 成就详情 1	成就详情	view	一起练习	探索成就 → makina 成就 1｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 成长	成长	view	真希奈 · 成长档案	当前推荐 → makina 任务｜查看本周成长 → makina 周计划｜刷新进度 → makina 结算｜查看成长记录 → makina 历史｜成长档案 → makina 成长｜练习偏好 → makina 偏好｜查看羁绊 → makina 羁绊｜查看奖励 → makina 奖励｜返回主页 → makina
+速查	makina 成长对照	成长对照	view	真希奈 · 成长对照	季度章节 → makina 季度｜周年 → makina 周年｜关闭习惯提示 → makina 习惯提示 关｜返回主页 → makina
+速查	makina 成长对照 2	成长对照	view	真希奈 · 成长对照	上一页 → makina 成长对照 1｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜季度章节 → makina 季度｜周年 → makina 周年｜关闭习惯提示 → makina 习惯提示 关｜返回主页 → makina
+速查	makina 成长礼物	成长礼物	view	成长礼物	翻开故事 → makina 故事｜我们的羁绊 → makina 羁绊｜成长档案 → makina 成长｜返回主页 → makina
+速查	makina 收藏回忆 1	收藏回忆	r2.favorite	放进收藏啦。固定纪念册也添了「亲手收藏的一页」。	移出收藏 → makina 取消收藏 1｜分享预览 → makina 分享 回忆 1｜更近的一张 → makina 回忆卡 2｜个人回忆 → makina 个人回忆｜返回主页 → makina
+速查	makina 收藏目标	收藏目标	view	收藏目标	装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 收藏目标 1	收藏目标	r2.goal	收藏目标	取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 故事	故事	view	故事	1 · 桌上的两根鼓棒 → makina 故事 1｜我们的羁绊 → makina 羁绊｜成长礼物 → makina 成长礼物｜返回主页 → makina
+速查	makina 故事 1	故事	view	桌上的两根鼓棒	故事目录 → makina 故事｜我们的羁绊 → makina 羁绊｜返回主页 → makina
+速查	makina 整理回忆	整理回忆	r2.tidy	翻过一遍了，这次没有新的回忆要收。	回忆 6 → makina 回忆卡 6｜回忆 5 → makina 回忆卡 5｜回忆 4 → makina 回忆卡 4｜回忆 3 → makina 回忆卡 3｜下一页 → makina 个人回忆 2｜看收藏 → makina 个人回忆 收藏｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+速查	makina 方向	方向	view	真希奈 · 练习偏好	均衡（已选） → makina 方向 均衡｜探索 → makina 方向 探索｜成绩 → makina 方向 成绩｜专项 → makina 方向 专项｜皇冠 → makina 方向 皇冠｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 方向 专项	方向	focus	真希奈 · 练习偏好	均衡 → makina 方向 均衡｜探索 → makina 方向 探索｜成绩 → makina 方向 成绩｜专项（已选） → makina 方向 专项｜皇冠 → makina 方向 皇冠｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 方向 均衡	方向	focus	真希奈 · 练习偏好	均衡（已选） → makina 方向 均衡｜探索 → makina 方向 探索｜成绩 → makina 方向 成绩｜专项 → makina 方向 专项｜皇冠 → makina 方向 皇冠｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 方向 成绩	方向	focus	真希奈 · 练习偏好	均衡 → makina 方向 均衡｜探索 → makina 方向 探索｜成绩（已选） → makina 方向 成绩｜专项 → makina 方向 专项｜皇冠 → makina 方向 皇冠｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 方向 探索	方向	focus	真希奈 · 练习偏好	均衡 → makina 方向 均衡｜探索（已选） → makina 方向 探索｜成绩 → makina 方向 成绩｜专项 → makina 方向 专项｜皇冠 → makina 方向 皇冠｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 方向 皇冠	方向	focus	真希奈 · 练习偏好	均衡 → makina 方向 均衡｜探索 → makina 方向 探索｜成绩 → makina 方向 成绩｜专项 → makina 方向 专项｜皇冠（已选） → makina 方向 皇冠｜练习偏好 → makina 偏好｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 更多	更多	view	更多	自主练习 → makina 自主练习｜适用目标 → makina 适用目标｜成长对照 → makina 成长对照｜季度篇章 → makina 季度｜周年 → makina 周年｜月报 → makina 月报｜故事 → makina 故事｜衣橱 → makina 衣橱｜成就 → makina 成就｜返回主页 → makina
+速查	makina 月报	月报	r2.review	12 月月报	上一份 → makina 月报 1｜回信 → makina 回信｜下次清单 → makina 清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 月报 1	月报	r2.review	1 月月报	回忆卡 1 → makina 回忆卡 1｜回忆卡 3 → makina 回忆卡 3｜回忆卡 2 → makina 回忆卡 2｜下一份 → makina 月报 2｜回信 → makina 回信｜下次清单 → makina 清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 本周练习记录	本周练习记录	view	本周练习记录	自主练习 → makina 自主练习｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 本周练习记录 2	本周练习记录	view	本周练习记录	上一页 → makina 本周练习记录 1｜自主练习 → makina 自主练习｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 档案商店	档案商店	view	档案商店	枫径慢行 → makina 主题 4｜夏祭夜空 → makina 主题 3｜樱色鼓点 → makina 主题 2｜冬日暖雪 → makina 主题 1｜本季主题 → makina 主题｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 档案商店 2	档案商店	view	档案商店	枫径慢行 → makina 主题 4｜夏祭夜空 → makina 主题 3｜樱色鼓点 → makina 主题 2｜冬日暖雪 → makina 主题 1｜本季主题 → makina 主题｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 清单	清单	view	下次出勤清单	加延续 → makina 加入清单 延续｜先练编号 3 → makina 清单上移 3｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 清单上移 1	清单	r2.list_top	下次出勤清单	加延续 → makina 加入清单 延续｜先练编号 3 → makina 清单上移 3｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 清空清单	清空清单	view	清空清单	确认清空 → makina 确认清空清单｜先留着 → makina 清单｜返回主页 → makina
+速查	makina 状态	状态	view	真希奈 · 本周成长	自主练习 → makina 自主练习｜当前推荐 → makina 任务｜返回主页 → makina
+速查	makina 用法	用法	view	真希奈 · 一起练习	自主练习 → makina 自主练习｜查看进度 → makina 结算｜当前推荐 → makina 任务｜适用目标 → makina 适用目标｜下次清单 → makina 清单｜本周成长 → makina 周计划｜个人回忆 → makina 个人回忆｜练习偏好 → makina 偏好｜更多 → makina 更多｜返回主页 → makina
+速查	makina 确认兑换 1	确认兑换	purchase	还差 15 星砂，暂时无法兑换。	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 确认分享	确认分享	r2.confirm	这次没有等待确认的预览。请在原会话操作，或从回忆卡、回信、季度、周年重新预览。	返回 → makina 个人回忆｜返回主页 → makina
+速查	makina 确认清空清单	清单	r2.list_clear	下次出勤清单	按这个排好 → makina 加入清单 推荐｜加热身 → makina 加入清单 热身｜加挑战 → makina 加入清单 挑战｜自主练习 → makina 自主练习｜适用目标 → makina 适用目标｜查看推荐 → 推荐歌曲｜回信 → makina 回信｜返回主页 → makina
+速查	makina 称号	称号	view	我的称号	装备初见鼓点 → makina 装备 10｜查看收藏 → makina 背包｜查看商店 → makina 商店｜返回主页 → makina
+速查	makina 称号 2	称号	view	我的称号	装备初见鼓点 → makina 装备 10｜查看收藏 → makina 背包｜查看商店 → makina 商店｜返回主页 → makina
+速查	makina 称呼	称呼	view	怎么称呼你	我们的羁绊 → makina 羁绊｜返回主页 → makina
+速查	makina 称呼 小夏	称呼	r2.nickname	怎么称呼你	我们的羁绊 → makina 羁绊｜返回主页 → makina
+速查	makina 称呼 默认	称呼	r2.nickname	怎么称呼你	我们的羁绊 → makina 羁绊｜返回主页 → makina
+速查	makina 移出清单 1	清单	r2.list_remove	下次出勤清单	按这个排好 → makina 加入清单 推荐｜加热身 → makina 加入清单 热身｜加挑战 → makina 加入清单 挑战｜自主练习 → makina 自主练习｜适用目标 → makina 适用目标｜查看推荐 → 推荐歌曲｜回信 → makina 回信｜返回主页 → makina
+速查	makina 结算	结算	settle	练习进度	查看适用目标 → makina 适用目标｜共同经历 → makina 共同经历｜本周收获 → makina 奖励｜本周成长 → makina 周计划｜当前推荐 → makina 任务｜自主练习 → makina 自主练习｜和我聊聊 → makina 聊聊｜返回主页 → makina
+速查	makina 羁绊	羁绊	view	我们的羁绊	翻开这一段故事 → makina 故事 1｜翻开故事 → makina 故事｜成长礼物 → makina 成长礼物｜本周成长 → makina 周计划｜返回主页 → makina
+速查	makina 聊聊	聊聊	view	和真希奈聊聊	选首热身 → makina 聊聊 热身｜聊聊回忆 → makina 聊聊 回忆｜歇一会儿 → makina 聊聊 休息｜共同经历 → makina 共同经历｜纪念册 → makina 回忆｜适用目标 → makina 适用目标｜返回主页 → makina
+速查	makina 聊聊 休息	聊聊	view	和真希奈聊聊	选首热身 → makina 聊聊 热身｜聊聊回忆 → makina 聊聊 回忆｜共同经历 → makina 共同经历｜纪念册 → makina 回忆｜适用目标 → makina 适用目标｜返回主页 → makina
+速查	makina 聊聊 回忆	聊聊	view	和真希奈聊聊	共同经历 → makina 共同经历｜选首热身 → makina 聊聊 热身｜歇一会儿 → makina 聊聊 休息｜纪念册 → makina 回忆｜适用目标 → makina 适用目标｜返回主页 → makina
+速查	makina 聊聊 热身	聊聊	view	和真希奈聊聊	游玩后更新成绩 → taikoupdate｜聊聊回忆 → makina 聊聊 回忆｜歇一会儿 → makina 聊聊 休息｜共同经历 → makina 共同经历｜纪念册 → makina 回忆｜适用目标 → makina 适用目标｜返回主页 → makina
+速查	makina 背包	背包	view	我的背包	装备初见鼓点 → makina 装备 10｜查看称号 → makina 称号｜查看商店 → makina 商店｜返回主页 → makina
+速查	makina 背包 2	背包	view	我的背包	装备初见鼓点 → makina 装备 10｜查看称号 → makina 称号｜查看商店 → makina 商店｜返回主页 → makina
+速查	makina 自主练习	自主练习	view	自主练习	加入第 1 首 → makina 加入清单 自主 9｜加入第 2 首 → makina 加入清单 自主 5｜加入第 3 首 → makina 加入清单 自主 1｜下次清单 → makina 清单｜更新成绩 → taikoupdate｜适用目标 → makina 适用目标｜返回主页 → makina
+速查	makina 自主练习 2	自主练习	view	自主练习	加入第 1 首 → makina 加入清单 自主 9｜加入第 2 首 → makina 加入清单 自主 5｜加入第 3 首 → makina 加入清单 自主 1｜下次清单 → makina 清单｜更新成绩 → taikoupdate｜适用目标 → makina 适用目标｜返回主页 → makina
+速查	makina 菜单	更多	view	更多	自主练习 → makina 自主练习｜适用目标 → makina 适用目标｜成长对照 → makina 成长对照｜季度篇章 → makina 季度｜周年 → makina 周年｜月报 → makina 月报｜故事 → makina 故事｜衣橱 → makina 衣橱｜成就 → makina 成就｜返回主页 → makina
+速查	makina 衣橱	衣橱	view	我的衣橱	配色 → makina 衣橱 配色｜背景 → makina 衣橱 背景｜边框 → makina 衣橱 边框｜表情 → makina 衣橱 表情｜服装 → makina 衣橱 服装｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜收藏目标 → makina 收藏目标｜返回主页 → makina
+速查	makina 衣橱 服装	衣橱	view	衣橱 · 服装	逛逛服装 → makina 商店 服装｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 服装 2	衣橱	view	衣橱 · 服装	逛逛服装 → makina 商店 服装｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 背景	衣橱	view	衣橱 · 背景	逛逛背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 背景 2	衣橱	view	衣橱 · 背景	逛逛背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 表情	衣橱	view	衣橱 · 表情	逛逛表情 → makina 商店 表情｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 表情 2	衣橱	view	衣橱 · 表情	逛逛表情 → makina 商店 表情｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 边框	衣橱	view	衣橱 · 边框	逛逛边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 边框 2	衣橱	view	衣橱 · 边框	逛逛边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 配色	衣橱	view	衣橱 · 配色	逛逛配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 衣橱 配色 2	衣橱	view	衣橱 · 配色	逛逛配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 装备 1	装备	equip	还没有收藏这个称号，可以先去看看获得条件。	查看称号 → makina 称号｜查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 装扮	装扮商店	view	装扮商店	配色 → makina 商店 配色｜背景 → makina 商店 背景｜边框 → makina 商店 边框｜表情 → makina 商店 表情｜服装 → makina 商店 服装｜本季主题 → makina 主题｜档案商店 → makina 档案商店｜收藏目标 → makina 收藏目标｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 装扮商店	装扮商店	view	装扮商店	配色 → makina 商店 配色｜背景 → makina 商店 背景｜边框 → makina 商店 边框｜表情 → makina 商店 表情｜服装 → makina 商店 服装｜本季主题 → makina 主题｜档案商店 → makina 档案商店｜收藏目标 → makina 收藏目标｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 试戴 1	试戴	view	还没有收藏这个称号。	查看收藏 → makina 背包｜返回主页 → makina
+速查	makina 试穿 1	试穿	view	没找到这件收藏，回商店看看吧。	装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+速查	makina 试穿 221 231	试穿	view	试穿	靛蓝夜读 → makina 试穿 221｜鼓点涟漪 → makina 试穿 231｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+速查	makina 适用目标	适用目标	view	适用目标	游玩后更新成绩 → taikoupdate｜查看练习进度 → makina 结算｜加入第 1 首 → makina 加入清单 目标 9｜加入第 2 首 → makina 加入清单 目标 14｜加入第 3 首 → makina 加入清单 目标 7｜下一页 → makina 适用目标 2｜当前推荐 → makina 任务｜自主练习 → makina 自主练习｜返回主页 → makina
+速查	makina 适用目标 2	适用目标	view	适用目标	游玩后更新成绩 → taikoupdate｜查看练习进度 → makina 结算｜加入第 1 首 → makina 加入清单 目标 6｜加入第 2 首 → makina 加入清单 目标 5｜加入第 3 首 → makina 加入清单 目标 3｜上一页 → makina 适用目标 1｜下一页 → makina 适用目标 3｜当前推荐 → makina 任务｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 个人回忆 1	个人回忆	view	个人回忆	回忆 6 → makina 回忆卡 6｜回忆 5 → makina 回忆卡 5｜回忆 4 → makina 回忆卡 4｜回忆 3 → makina 回忆卡 3｜下一页 → makina 个人回忆 2｜看收藏 → makina 个人回忆 收藏｜固定纪念册 → makina 回忆｜共同经历 → makina 共同经历｜返回主页 → makina
+按钮	makina 主题 2	主题	view	主题 · 樱色鼓点	樱花粉 → makina 试穿 311｜樱吹雪 → makina 试穿 312｜樱花角 → makina 试穿 313｜花见笑颜 → makina 试穿 314｜追花的人 → makina 试穿 315｜春风鼓点 → makina 试穿 316｜看看整套 → makina 商品 310｜档案商店 → makina 档案商店｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 主题 3	主题	view	主题 · 夏祭夜空	祭典靛 → makina 试穿 321｜灯笼与花火 → makina 试穿 322｜灯笼角 → makina 试穿 323｜祭典法被 → makina 试穿 324｜灯下鼓手 → makina 试穿 325｜花火余音 → makina 试穿 326｜看看整套 → makina 商品 320｜档案商店 → makina 档案商店｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 主题 4	主题	view	主题 · 枫径慢行	枫叶棕 → makina 试穿 331｜枫林小径 → makina 试穿 332｜枫叶角 → makina 试穿 333｜恬静 → makina 试穿 334｜枫径旅人 → makina 试穿 335｜秋日收获 → makina 试穿 336｜看看整套 → makina 商品 330｜档案商店 → makina 档案商店｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 任务 1	任务	view	持续练习 · 当前推荐	下一页 → makina 任务 2｜本周练习记录 → makina 本周练习记录｜历史练习 → makina 历史练习｜返回主页 → makina
+按钮	makina 任务 3	任务	view	持续练习 · 当前推荐	上一页 → makina 任务 2｜本周练习记录 → makina 本周练习记录｜历史练习 → makina 历史练习｜返回主页 → makina
+按钮	makina 加入清单 目标 14	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜加挑战 → makina 加入清单 挑战｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 加入清单 目标 3	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜先练编号 2 → makina 清单上移 2｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 加入清单 目标 5	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜先练编号 3 → makina 清单上移 3｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 加入清单 目标 6	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜先练编号 4 → makina 清单上移 4｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 加入清单 目标 7	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜先练编号 5 → makina 清单上移 5｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 加入清单 目标 9	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜先练编号 6 → makina 清单上移 6｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 加入清单 自主 5	清单	r2.list_add	下次出勤清单	加热身 → makina 加入清单 热身｜先练编号 7 → makina 清单上移 7｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 加入清单 自主 9	清单	r2.list_add	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 历史 1	历史	view	真希奈 · 成长记录 · 按入账日 · 第 1/4 页	下一页 → makina 历史 2｜当前推荐 → makina 任务｜查看本周成长 → makina 周计划｜刷新进度 → makina 结算｜成长档案 → makina 成长｜练习偏好 → makina 偏好｜查看羁绊 → makina 羁绊｜查看奖励 → makina 奖励｜返回主页 → makina
+按钮	makina 历史练习 1	历史练习	view	持续练习 · 历史练习	自主练习 → makina 自主练习｜共同经历 → makina 共同经历｜当前推荐 → makina 任务｜本周练习记录 → makina 本周练习记录｜返回主页 → makina
+按钮	makina 商品 2	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商品 23	商品	quote	称号详情	确认兑换 → makina 兑换 23｜查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商品 3	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商品 300	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 300｜查看主题 → makina 主题 1｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 340	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 340｜查看主题 → makina 主题 5｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 4	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商品 5	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商品 6	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商品 7	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商店 1	商店	view	星砂商店	星砂新芽 → makina 商品 23｜初次探索者 → makina 商品 1｜节奏漫游者 → makina 商品 2｜稳定推分者 → makina 商品 3｜下一页 → makina 商店 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商店 3	商店	view	星砂商店	节奏档案师 → makina 商品 8｜星光演奏者 → makina 商品 9｜星夜祭典 → makina 商品 28｜上一页 → makina 商店 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商店 服装 1	装扮商店	view	装扮商店 · 服装	试穿星夜演出服 → makina 试穿 344｜试穿圆框眼镜 → makina 试穿 261｜试穿暖雪围巾 → makina 试穿 304｜试穿祭典法被 → makina 试穿 324｜下一页 → makina 商店 服装 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+按钮	makina 商店 背景 1	装扮商店	view	装扮商店 · 背景	试穿银河舞台 → makina 试穿 342｜试穿鼓点涟漪 → makina 试穿 231｜试穿练习室窗边 → makina 试穿 232｜试穿雪夜小屋 → makina 试穿 302｜下一页 → makina 商店 背景 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+按钮	makina 商店 表情 1	装扮商店	view	装扮商店 · 表情	试穿专注 → makina 试穿 251｜试穿眼睛发亮 → makina 试穿 252｜试穿花见笑颜 → makina 试穿 314｜试穿恬静 → makina 试穿 334｜下一页 → makina 商店 表情 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+按钮	makina 商店 边框 1	装扮商店	view	装扮商店 · 边框	试穿星光角 → makina 试穿 343｜试穿细金线 → makina 试穿 241｜试穿六角雪花 → makina 试穿 303｜试穿樱花角 → makina 试穿 313｜下一页 → makina 商店 边框 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+按钮	makina 商店 配色 1	装扮商店	view	装扮商店 · 配色	试穿星夜紫 → makina 试穿 341｜试穿靛蓝夜读 → makina 试穿 221｜试穿葡萄鼓面 → makina 试穿 222｜试穿初雪蓝 → makina 试穿 301｜下一页 → makina 商店 配色 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+按钮	makina 商店 配色 3	装扮商店	view	装扮商店 · 配色	试穿蔷薇丝绒 → makina 试穿 224｜上一页 → makina 商店 配色 2｜装扮商店 → makina 商店 装扮｜我的衣橱 → makina 衣橱｜收藏目标 → makina 收藏目标｜返回主页 → makina
+按钮	makina 回信 2	回信	r2.review	真希奈的回信	下次清单 → makina 清单｜上一封 → makina 回信 1｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜月报 → makina 月报｜返回主页 → makina
+按钮	makina 回忆 1	回忆	view	成长回忆	亲手收藏的一页 → makina 回忆详情 42｜第一封回信 → makina 回忆详情 38｜第一张季度纪念卡 → makina 回忆详情 39｜练习送来的纪念 → makina 回忆详情 10｜下一页 → makina 回忆 2｜个人回忆 → makina 个人回忆｜当前推荐 → makina 任务｜返回主页 → makina
+按钮	makina 回忆 3	回忆	view	成长回忆	跨过挑战那一档 → makina 回忆详情 15｜相识 100 天 → makina 回忆详情 28｜相识 30 天 → makina 回忆详情 27｜相识一周年 → makina 回忆详情 29｜上一页 → makina 回忆 2｜个人回忆 → makina 个人回忆｜当前推荐 → makina 任务｜返回主页 → makina
+按钮	makina 回忆卡 2	回忆卡	view	个人回忆	收藏 → makina 收藏回忆 2｜分享预览 → makina 分享 回忆 2｜更近的一张 → makina 回忆卡 3｜更早的一张 → makina 回忆卡 1｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 回忆卡 3	回忆卡	view	个人回忆	收藏 → makina 收藏回忆 3｜分享预览 → makina 分享 回忆 3｜更近的一张 → makina 回忆卡 4｜更早的一张 → makina 回忆卡 2｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 回忆卡 4	回忆卡	view	个人回忆	收藏 → makina 收藏回忆 4｜分享预览 → makina 分享 回忆 4｜更近的一张 → makina 回忆卡 5｜更早的一张 → makina 回忆卡 3｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 回忆卡 5	回忆卡	view	个人回忆	收藏 → makina 收藏回忆 5｜分享预览 → makina 分享 回忆 5｜更近的一张 → makina 回忆卡 6｜更早的一张 → makina 回忆卡 4｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 回忆卡 6	回忆卡	view	个人回忆	收藏 → makina 收藏回忆 6｜分享预览 → makina 分享 回忆 6｜更早的一张 → makina 回忆卡 5｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 回忆详情 10	回忆详情	view	练习送来的纪念	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 13	回忆详情	view	约好的，做到了	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 14	回忆详情	view	第一枚金合格	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 15	回忆详情	view	跨过挑战那一档	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 2	回忆详情	view	比从前再多一点	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 38	回忆详情	view	第一封回信	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 39	回忆详情	view	第一张季度纪念卡	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 奖励 1	奖励	view	真希奈 · 本周收获 · 第 1/1 页	当前推荐 → makina 任务｜查看本周成长 → makina 周计划｜刷新进度 → makina 结算｜查看成长记录 → makina 历史｜成长档案 → makina 成长｜练习偏好 → makina 偏好｜查看羁绊 → makina 羁绊｜查看奖励 → makina 奖励｜返回主页 → makina
+按钮	makina 季度 2	季度	view	真希奈 · 第 2 章	上一章 → makina 季度 1｜下一章 → makina 季度 3｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜周年 → makina 周年｜返回主页 → makina
+按钮	makina 季度 4	季度	view	真希奈 · 第 4 章	上一章 → makina 季度 3｜下一章 → makina 季度 5｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜周年 → makina 周年｜返回主页 → makina
+按钮	makina 履历成就 1	履历成就	view	太鼓履历里程碑	下一页 → makina 履历成就 2｜太鼓履历 → makina 履历｜查看收藏 → makina 背包｜共同成长 → makina 共同成长｜返回主页 → makina
+按钮	makina 履历成就 3	履历成就	view	太鼓履历里程碑	上一页 → makina 履历成就 2｜下一页 → makina 履历成就 4｜太鼓履历 → makina 履历｜查看收藏 → makina 背包｜共同成长 → makina 共同成长｜返回主页 → makina
+按钮	makina 成就 2	成就主题	view	成绩成就	成绩突破详情 → makina 成就详情 4｜金合格详情 → makina 成就详情 15｜挑战达成详情 → makina 成就详情 16｜上一页 → makina 成就 1｜下一页 → makina 成就 3｜查看成就 → makina 成就｜返回主页 → makina
+按钮	makina 成就 3	成就主题	view	专项成就	专项训练详情 → makina 成就详情 5｜上一页 → makina 成就 2｜下一页 → makina 成就 4｜查看成就 → makina 成就｜返回主页 → makina
+按钮	makina 成就 4	成就主题	view	皇冠成就	通关皇冠详情 → makina 成就详情 6｜全连皇冠详情 → makina 成就详情 7｜全良皇冠详情 → makina 成就详情 8｜上一页 → makina 成就 3｜下一页 → makina 成就 5｜太鼓履历 → makina 履历｜查看成就 → makina 成就｜返回主页 → makina
+按钮	makina 成就 5	成就主题	view	长期陪伴成就	推荐目标详情 → makina 成就详情 9｜全面成长周详情 → makina 成就详情 10｜稳定成长周详情 → makina 成就详情 11｜成长等级详情 → makina 成就详情 12｜羁绊成长详情 → makina 成就详情 13｜长久伙伴详情 → makina 成就详情 14｜三档齐鸣周详情 → makina 成就详情 17｜上一页 → makina 成就 4｜查看成就 → makina 成就｜返回主页 → makina
+按钮	makina 成就详情 2	成就详情	view	新谱探索	探索成就 → makina 成就 1｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 3	成就详情	view	回访演奏	探索成就 → makina 成就 1｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成长对照 1	成长对照	view	真希奈 · 成长对照	季度章节 → makina 季度｜周年 → makina 周年｜关闭习惯提示 → makina 习惯提示 关｜返回主页 → makina
+按钮	makina 月报 2	月报	r2.review	12 月月报	上一份 → makina 月报 1｜回信 → makina 回信｜下次清单 → makina 清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 本周练习记录 1	本周练习记录	view	本周练习记录	自主练习 → makina 自主练习｜当前推荐 → makina 任务｜返回主页 → makina
+按钮	makina 清单上移 2	清单	r2.list_top	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 清单上移 3	清单	r2.list_top	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 装备 10	装备	equip	称号已经戴好啦，回主页看看吧。	查看称号 → makina 称号｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 试穿 221	试穿	view	试穿	设为收藏目标 → makina 收藏目标 221｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 222	试穿	view	试穿	设为收藏目标 → makina 收藏目标 222｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 223	试穿	view	试穿	设为收藏目标 → makina 收藏目标 223｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 231	试穿	view	试穿	设为收藏目标 → makina 收藏目标 231｜更多背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 232	试穿	view	试穿	设为收藏目标 → makina 收藏目标 232｜更多背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 233	试穿	view	试穿	设为收藏目标 → makina 收藏目标 233｜更多背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 241	试穿	view	试穿	设为收藏目标 → makina 收藏目标 241｜更多边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 242	试穿	view	试穿	设为收藏目标 → makina 收藏目标 242｜更多边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 243	试穿	view	试穿	设为收藏目标 → makina 收藏目标 243｜更多边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 251	试穿	view	试穿	设为收藏目标 → makina 收藏目标 251｜更多表情 → makina 商店 表情｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 252	试穿	view	试穿	设为收藏目标 → makina 收藏目标 252｜更多表情 → makina 商店 表情｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 253	试穿	view	试穿	设为收藏目标 → makina 收藏目标 253｜更多表情 → makina 商店 表情｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 261	试穿	view	试穿	设为收藏目标 → makina 收藏目标 261｜更多服装 → makina 商店 服装｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 262	试穿	view	试穿	设为收藏目标 → makina 收藏目标 262｜更多服装 → makina 商店 服装｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 263	试穿	view	试穿	设为收藏目标 → makina 收藏目标 263｜更多服装 → makina 商店 服装｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 301	试穿	view	试穿	设为收藏目标 → makina 收藏目标 301｜查看主题 → makina 主题 1｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 302	试穿	view	试穿	设为收藏目标 → makina 收藏目标 302｜查看主题 → makina 主题 1｜更多背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 303	试穿	view	试穿	设为收藏目标 → makina 收藏目标 303｜查看主题 → makina 主题 1｜更多边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 304	试穿	view	试穿	设为收藏目标 → makina 收藏目标 304｜查看主题 → makina 主题 1｜更多服装 → makina 商店 服装｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 305	试穿	view	试穿	设为收藏目标 → makina 收藏目标 305｜查看主题 → makina 主题 1｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 306	试穿	view	试穿	设为收藏目标 → makina 收藏目标 306｜查看主题 → makina 主题 1｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 311	试穿	view	试穿	设为收藏目标 → makina 收藏目标 311｜查看主题 → makina 主题 2｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 312	试穿	view	试穿	设为收藏目标 → makina 收藏目标 312｜查看主题 → makina 主题 2｜更多背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 313	试穿	view	试穿	设为收藏目标 → makina 收藏目标 313｜查看主题 → makina 主题 2｜更多边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 314	试穿	view	试穿	设为收藏目标 → makina 收藏目标 314｜查看主题 → makina 主题 2｜更多表情 → makina 商店 表情｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 321	试穿	view	试穿	设为收藏目标 → makina 收藏目标 321｜查看主题 → makina 主题 3｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 322	试穿	view	试穿	设为收藏目标 → makina 收藏目标 322｜查看主题 → makina 主题 3｜更多背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 323	试穿	view	试穿	设为收藏目标 → makina 收藏目标 323｜查看主题 → makina 主题 3｜更多边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 324	试穿	view	试穿	设为收藏目标 → makina 收藏目标 324｜查看主题 → makina 主题 3｜更多服装 → makina 商店 服装｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 331	试穿	view	试穿	设为收藏目标 → makina 收藏目标 331｜查看主题 → makina 主题 4｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 332	试穿	view	试穿	设为收藏目标 → makina 收藏目标 332｜查看主题 → makina 主题 4｜更多背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 333	试穿	view	试穿	设为收藏目标 → makina 收藏目标 333｜查看主题 → makina 主题 4｜更多边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 334	试穿	view	试穿	设为收藏目标 → makina 收藏目标 334｜查看主题 → makina 主题 4｜更多表情 → makina 商店 表情｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 341	试穿	view	试穿	设为收藏目标 → makina 收藏目标 341｜查看主题 → makina 主题 5｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 342	试穿	view	试穿	设为收藏目标 → makina 收藏目标 342｜查看主题 → makina 主题 5｜更多背景 → makina 商店 背景｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 343	试穿	view	试穿	设为收藏目标 → makina 收藏目标 343｜查看主题 → makina 主题 5｜更多边框 → makina 商店 边框｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 344	试穿	view	试穿	设为收藏目标 → makina 收藏目标 344｜查看主题 → makina 主题 5｜更多服装 → makina 商店 服装｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 345	试穿	view	试穿	设为收藏目标 → makina 收藏目标 345｜查看主题 → makina 主题 5｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 346	试穿	view	试穿	设为收藏目标 → makina 收藏目标 346｜查看主题 → makina 主题 5｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 适用目标 1	适用目标	view	适用目标	游玩后更新成绩 → taikoupdate｜查看练习进度 → makina 结算｜加入第 1 首 → makina 加入清单 目标 9｜加入第 2 首 → makina 加入清单 目标 14｜加入第 3 首 → makina 加入清单 目标 7｜下一页 → makina 适用目标 2｜当前推荐 → makina 任务｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 适用目标 3	适用目标	view	适用目标	游玩后更新成绩 → taikoupdate｜查看练习进度 → makina 结算｜加入第 1 首 → makina 加入清单 目标 4｜上一页 → makina 适用目标 2｜当前推荐 → makina 任务｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 主题 5	主题	view	主题 · 星夜舞台	星夜紫 → makina 试穿 341｜银河舞台 → makina 试穿 342｜星光角 → makina 试穿 343｜星夜演出服 → makina 试穿 344｜星下演奏 → makina 试穿 345｜再来一曲 → makina 试穿 346｜看看整套 → makina 商品 340｜档案商店 → makina 档案商店｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 兑换 23	兑换	purchase	称号详情	装备称号 → makina 装备 23｜查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 分享 回忆 2	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 个人回忆
+按钮	makina 分享 回忆 3	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 个人回忆
+按钮	makina 分享 回忆 4	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 个人回忆
+按钮	makina 分享 回忆 5	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 个人回忆
+按钮	makina 分享 回忆 6	分享	r2.share	分享预览	确认分享 → makina 确认分享｜取消分享 → makina 取消分享｜返回 → makina 个人回忆
+按钮	makina 加入清单 目标 4	清单	r2.list_add	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 商品 28	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商品 310	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 310｜查看主题 → makina 主题 2｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 320	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 320｜查看主题 → makina 主题 3｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 330	商品	quote	核对兑换	设为收藏目标 → makina 收藏目标 330｜查看主题 → makina 主题 4｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 商品 8	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 商品 9	商品	quote	称号详情	查看商店 → makina 商店｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 回忆详情 27	回忆详情	view	相识 30 天	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 28	回忆详情	view	相识 100 天	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 29	回忆详情	view	相识一周年	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 回忆详情 42	回忆详情	view	亲手收藏的一页	纪念册 → makina 回忆｜返回主页 → makina
+按钮	makina 季度 3	季度	view	真希奈 · 第 3 章	上一章 → makina 季度 2｜下一章 → makina 季度 4｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜周年 → makina 周年｜返回主页 → makina
+按钮	makina 季度 5	季度	view	真希奈 · 第 5 章	上一章 → makina 季度 4｜自主练习 → makina 自主练习｜查看推荐 → 推荐歌曲｜周年 → makina 周年｜返回主页 → makina
+按钮	makina 履历成就 4	履历成就	view	太鼓履历里程碑	上一页 → makina 履历成就 3｜下一页 → makina 履历成就 5｜太鼓履历 → makina 履历｜查看收藏 → makina 背包｜共同成长 → makina 共同成长｜返回主页 → makina
+按钮	makina 成就详情 10	成就详情	view	全面成长周	长期陪伴成就 → makina 成就 5｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 11	成就详情	view	稳定成长周	长期陪伴成就 → makina 成就 5｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 12	成就详情	view	成长等级	长期陪伴成就 → makina 成就 5｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 13	成就详情	view	羁绊成长	长期陪伴成就 → makina 成就 5｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 14	成就详情	view	长久伙伴	长期陪伴成就 → makina 成就 5｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 15	成就详情	view	金合格	成绩成就 → makina 成就 2｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 16	成就详情	view	挑战达成	成绩成就 → makina 成就 2｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 17	成就详情	view	三档齐鸣周	长期陪伴成就 → makina 成就 5｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 4	成就详情	view	成绩突破	成绩成就 → makina 成就 2｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 5	成就详情	view	专项训练	专项成就 → makina 成就 3｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 6	成就详情	view	通关皇冠	皇冠成就 → makina 成就 4｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 7	成就详情	view	全连皇冠	皇冠成就 → makina 成就 4｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 8	成就详情	view	全良皇冠	皇冠成就 → makina 成就 4｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 成就详情 9	成就详情	view	推荐目标	长期陪伴成就 → makina 成就 5｜查看成就 → makina 成就｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 收藏回忆 2	收藏回忆	r2.favorite	放进收藏啦。	移出收藏 → makina 取消收藏 2｜分享预览 → makina 分享 回忆 2｜更近的一张 → makina 回忆卡 3｜更早的一张 → makina 回忆卡 1｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 收藏回忆 3	收藏回忆	r2.favorite	放进收藏啦。	移出收藏 → makina 取消收藏 3｜分享预览 → makina 分享 回忆 3｜更近的一张 → makina 回忆卡 4｜更早的一张 → makina 回忆卡 2｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 收藏回忆 4	收藏回忆	r2.favorite	放进收藏啦。	移出收藏 → makina 取消收藏 4｜分享预览 → makina 分享 回忆 4｜更近的一张 → makina 回忆卡 5｜更早的一张 → makina 回忆卡 3｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 收藏回忆 5	收藏回忆	r2.favorite	放进收藏啦。	移出收藏 → makina 取消收藏 5｜分享预览 → makina 分享 回忆 5｜更近的一张 → makina 回忆卡 6｜更早的一张 → makina 回忆卡 4｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 收藏回忆 6	收藏回忆	r2.favorite	放进收藏啦。	移出收藏 → makina 取消收藏 6｜分享预览 → makina 分享 回忆 6｜更早的一张 → makina 回忆卡 5｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 收藏目标 221	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 221｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 222	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 222｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 223	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 223｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 231	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 231｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 232	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 232｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 233	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 233｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 241	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 241｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 242	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 242｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 243	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 243｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 251	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 251｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 252	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 252｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 253	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 253｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 261	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 261｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 262	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 262｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 263	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 263｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 300	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 300｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 301	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 301｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 302	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 302｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 303	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 303｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 304	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 304｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 305	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 305｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 306	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 306｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 311	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 311｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 312	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 312｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 313	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 313｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 314	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 314｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 321	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 321｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 322	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 322｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 323	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 323｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 324	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 324｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 331	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 331｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 332	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 332｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 333	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 333｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 334	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 334｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 340	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 340｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 341	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 341｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 342	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 342｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 343	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 343｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 344	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 344｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 345	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 345｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 346	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 346｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 清单上移 4	清单	r2.list_top	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 清单上移 5	清单	r2.list_top	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 清单上移 6	清单	r2.list_top	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 清单上移 7	清单	r2.list_top	下次出勤清单	先练编号 8 → makina 清单上移 8｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 清单上移 8	清单	r2.list_top	下次出勤清单	先练编号 1 → makina 清单上移 1｜查看练习进度 → makina 结算｜清空清单 → makina 清空清单｜自主练习 → makina 自主练习｜返回主页 → makina
+按钮	makina 试穿 224	试穿	view	试穿	设为收藏目标 → makina 收藏目标 224｜更多配色 → makina 商店 配色｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 315	试穿	view	试穿	设为收藏目标 → makina 收藏目标 315｜查看主题 → makina 主题 2｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 316	试穿	view	试穿	设为收藏目标 → makina 收藏目标 316｜查看主题 → makina 主题 2｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 325	试穿	view	试穿	设为收藏目标 → makina 收藏目标 325｜查看主题 → makina 主题 3｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 326	试穿	view	试穿	设为收藏目标 → makina 收藏目标 326｜查看主题 → makina 主题 3｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 335	试穿	view	试穿	设为收藏目标 → makina 收藏目标 335｜查看主题 → makina 主题 4｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 336	试穿	view	试穿	设为收藏目标 → makina 收藏目标 336｜查看主题 → makina 主题 4｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 取消收藏 2	取消收藏	r2.unfavorite	已移出收藏，这段回忆还在。	收藏 → makina 收藏回忆 2｜分享预览 → makina 分享 回忆 2｜更近的一张 → makina 回忆卡 3｜更早的一张 → makina 回忆卡 1｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 取消收藏 3	取消收藏	r2.unfavorite	已移出收藏，这段回忆还在。	收藏 → makina 收藏回忆 3｜分享预览 → makina 分享 回忆 3｜更近的一张 → makina 回忆卡 4｜更早的一张 → makina 回忆卡 2｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 取消收藏 4	取消收藏	r2.unfavorite	已移出收藏，这段回忆还在。	收藏 → makina 收藏回忆 4｜分享预览 → makina 分享 回忆 4｜更近的一张 → makina 回忆卡 5｜更早的一张 → makina 回忆卡 3｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 取消收藏 5	取消收藏	r2.unfavorite	已移出收藏，这段回忆还在。	收藏 → makina 收藏回忆 5｜分享预览 → makina 分享 回忆 5｜更近的一张 → makina 回忆卡 6｜更早的一张 → makina 回忆卡 4｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 取消收藏 6	取消收藏	r2.unfavorite	已移出收藏，这段回忆还在。	收藏 → makina 收藏回忆 6｜分享预览 → makina 分享 回忆 6｜更早的一张 → makina 回忆卡 5｜个人回忆 → makina 个人回忆｜返回主页 → makina
+按钮	makina 履历成就 5	履历成就	view	太鼓履历里程碑	上一页 → makina 履历成就 4｜下一页 → makina 履历成就 6｜太鼓履历 → makina 履历｜查看收藏 → makina 背包｜共同成长 → makina 共同成长｜返回主页 → makina
+按钮	makina 收藏目标 224	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 224｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 310	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 310｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 315	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 315｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 316	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 316｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 320	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 320｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 325	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 325｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 326	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 326｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 330	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 330｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 335	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 335｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 收藏目标 336	收藏目标	r2.goal	收藏目标	试穿目标 → makina 试穿 336｜取消目标 → makina 取消收藏目标｜装扮商店 → makina 商店 装扮｜本季主题 → makina 主题｜我的衣橱 → makina 衣橱｜返回主页 → makina
+按钮	makina 装备 23	装备	equip	称号已经戴好啦，回主页看看吧。	查看称号 → makina 称号｜查看收藏 → makina 背包｜返回主页 → makina
+按钮	makina 试穿 300	试穿	view	试穿	设为收藏目标 → makina 收藏目标 300｜查看主题 → makina 主题 1｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 340	试穿	view	试穿	设为收藏目标 → makina 收藏目标 340｜查看主题 → makina 主题 5｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 履历成就 6	履历成就	view	太鼓履历里程碑	上一页 → makina 履历成就 5｜下一页 → makina 履历成就 7｜太鼓履历 → makina 履历｜查看收藏 → makina 背包｜共同成长 → makina 共同成长｜返回主页 → makina
+按钮	makina 试穿 310	试穿	view	试穿	设为收藏目标 → makina 收藏目标 310｜查看主题 → makina 主题 2｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 320	试穿	view	试穿	设为收藏目标 → makina 收藏目标 320｜查看主题 → makina 主题 3｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 试穿 330	试穿	view	试穿	设为收藏目标 → makina 收藏目标 330｜查看主题 → makina 主题 4｜我的衣橱 → makina 衣橱｜装扮商店 → makina 商店 装扮｜返回主页 → makina
+按钮	makina 履历成就 7	履历成就	view	太鼓履历里程碑	上一页 → makina 履历成就 6｜太鼓履历 → makina 履历｜查看收藏 → makina 背包｜共同成长 → makina 共同成长｜返回主页 → makina

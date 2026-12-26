@@ -1,5 +1,7 @@
 # MY MAKINA 第二轮开发交接
 
+> 历史交接材料，仅用于复现当轮结果。当前候选的自选练习、生效日和回退要求请看[第三轮规则](r2-round3-contract.md)与[发布手册](r2-round3-runbook.md)。数据库升级后直接退回原主线有误发奖励和重复扣款风险。
+
 [Owner 验收单](../../reports/makina/r2-round2-owner-review.md) · [总报告](../../reports/makina/r2-round2.md) · [命令速查](r2-commands.md) · [长期策划](long-term-design.md) · [公共契约](r2-round2-contract.md)
 
 **交接范围**　分支 `candidate/makina-r2-round1`，从第一轮交接提交 `a45b74c1f4ebf4a3879697ee1aec7d39438849f4` 继续。R2.0 至 R2.5 均已实现为可运行的候选。未合并、未部署、未写生产。
