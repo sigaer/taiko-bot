@@ -150,12 +150,13 @@ def credit(conn, player, cycle, rules, kind, entitlement, now, reason, reference
         (player, cycle['week'], kind, entitlement, tier, mission, evidence, raw, exp, sand, bond, now,
          reason, reference, rules['version'], rules['normalization_version']))
     if cursor.rowcount:
-        conn.execute('UPDATE profile SET exp=exp+?,sand=sand+?,bond=bond+? WHERE player=?',
-                     (exp, sand, bond, player))
         if exp or sand or bond:
+            conn.execute('UPDATE profile SET exp=exp+?,sand=sand+?,bond=bond+? WHERE player=?',
+                         (exp, sand, bond, player))
             label = f'T{tier} ' if tier else ''
             summary = f'{reason}，{label}EXP +{exp}、星砂 +{sand}、羁绊 +{bond}'
             activity(conn, player, cycle['week'], kind, now, summary, reference)
+        return cursor.lastrowid
 
 
 def balances(conn, player):

@@ -76,32 +76,68 @@ def week_value(conn, player, week):
     return policy, used, max(row['legacy_growth'], policy.growth(used))
 
 
-def spend(conn, grant, event, now, rules, policy, behaviors):
-    """A claim/verification timestamp can never choose the reward week."""
-    week = event['reward_week']
-    if week is None:
-        return None
-    player, chart = grant.player_id, event['chart']
-    ensure_week(conn, grant, week, now, rules, policy)
-    if conn.execute('SELECT 1 FROM weekly_reward_opportunity WHERE player=? AND week=? AND chart=?',
-                    (player, week, chart)).fetchone():
-        return None
-    policy, used, before = week_value(conn, player, week)
-    cycle = conn.execute('SELECT * FROM cycle WHERE player=? AND week=?', (player, week)).fetchone()
-    reward_id = None
-    slot = used + 1 if used < policy.opportunities else None
-    growth = max(0, policy.growth(used+1)-before) if slot else 0
-    if slot:
-        credited = dict(json.loads(cycle['rules']), version=policy.version, normalization_version=policy.growth_version)
-        credit(conn, player, cycle, credited, 'PracticeReward', 'continuous/play/'+chart, now,
-               '按实际游玩所属自然周记入谱面奖励机会', encode(dict(event=event['id'], week=week)), raw=growth)
-        reward_id = conn.execute('SELECT id FROM reward WHERE player=? AND week=? AND entitlement=?',
-                                 (player, week, 'continuous/play/'+chart)).fetchone()[0]
-    conn.execute('INSERT INTO weekly_reward_opportunity(player,week,chart,event_id,slot,growth,reward_id,'
-                 'behaviors,settled_publication,reason,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                 (player, week, chart, event['id'], slot, growth, reward_id, encode(sorted(set(behaviors))), grant.publication_id,
-                  'credited' if slot else 'weekly_opportunity_limit', now))
-    return dict(week=week, chart=chart, credited=slot is not None, growth=growth)
+@dataclass(slots=True)
+class _Slots:
+    policy: RewardPolicy
+    rules: dict
+    legacy_growth: int
+    taken: set
+
+
+class Opportunities:
+    """One writer, one frozen policy and at most 12 paid chart keys per touched week.
+
+    The database keeps the original attempted order and all over-limit
+    facts. No in-process state survives the current ledger transaction.
+    """
+    def __init__(self, conn, grant, now, rules, policy, restored):
+        self.conn, self.grant, self.now = conn, grant, now
+        self.rules, self.policy = rules, policy
+        self.weeks, self.credited, self.changed = {}, set(), set(restored)
+
+    def _slots(self, week):
+        if week not in self.weeks:
+            row = ensure_week(self.conn, self.grant, week, self.now, self.rules, self.policy)
+            policy = RewardPolicy.from_snapshot(json.loads(row['policy']))
+            args = (self.grant.player_id, week)
+            raw = self.conn.execute('SELECT rules FROM cycle WHERE player=? AND week=?', args).fetchone()[0]
+            rules = dict(json.loads(raw), version=policy.version, normalization_version=policy.growth_version)
+            taken = {r[0] for r in self.conn.execute('SELECT chart FROM weekly_reward_opportunity '
+                                                     'WHERE player=? AND week=? AND slot IS NOT NULL', args)}
+            self.weeks[week] = _Slots(policy, rules, row['legacy_growth'], taken)
+        return self.weeks[week]
+
+    def spend(self, event, behaviors):
+        week = event['reward_week']
+        if week is None:
+            return
+        player, chart = self.grant.player_id, event['chart']
+        slots = self._slots(week)
+        if chart in slots.taken:
+            return
+        used = len(slots.taken)
+        slot = used + 1 if used < slots.policy.opportunities else None
+        growth, reward = 0, None
+        if slot:
+            before = max(slots.legacy_growth, slots.policy.growth(used))
+            growth = max(0, slots.policy.growth(slot) - before)
+            key = 'continuous/play/'+chart
+            reward = credit(self.conn, player, dict(week=week), slots.rules, 'PracticeReward', key, self.now,
+                            '按实际游玩所属自然周记入谱面奖励机会', encode(dict(event=event['id'], week=week)), raw=growth)
+            if reward is None:
+                reward = self.conn.execute('SELECT id FROM reward WHERE player=? AND week=? AND entitlement=?',
+                                           (player, week, key)).fetchone()[0]
+        cursor = self.conn.execute('INSERT INTO weekly_reward_opportunity(player,week,chart,event_id,slot,growth,reward_id,'
+                 'behaviors,settled_publication,reason,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) '
+                 'ON CONFLICT(player,week,chart) DO NOTHING',
+                 (player, week, chart, event['id'], slot, growth, reward, encode(sorted(set(behaviors))),
+                  self.grant.publication_id, 'credited' if slot else 'weekly_opportunity_limit', self.now))
+        if slot:
+            if not cursor.rowcount:
+                raise ValueError('原有周名额和已发放记录不一致')
+            slots.taken.add(chart)
+            self.credited.add(chart)
+            self.changed.add(week)
 
 
 @dataclass(frozen=True, slots=True)

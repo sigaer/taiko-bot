@@ -8,7 +8,7 @@ from .continuous_evidence import achievement, after_start, attendance, change_pr
 from .continuous_targets import settling, ACTIVE, TERMINAL_REASONS
 from .ledger import activity, encode
 from .reward_weeks import week_start
-from .weekly_budget import ensure_week, spend, award_weeks
+from .weekly_budget import Opportunities, award_weeks
 from taiko_bot.portfolio.acceptance import digest
 from taiko_bot.runtime.request_timing import count, measured, phase
 
@@ -25,7 +25,8 @@ def _event(conn, grant, target, kind, spec, proof, now, previous, current, basel
         'ON CONFLICT(player,event_key) DO NOTHING', (grant.player_id, spec['chart'], kind, target, key,
         proof['publication'], proof['grade'], proof['occurred_at'], proof['interval_start'], proof['interval_end'],
         proof['reward_week'], encode(spec), encode(detail), now))
-    return conn.execute('SELECT * FROM practice_event WHERE id=?', (cursor.lastrowid,)).fetchone() if cursor.rowcount else None
+    if cursor.rowcount:
+        return dict(id=cursor.lastrowid, chart=spec['chart'], reward_week=proof['reward_week'])
 
 
 def _play_spec(goals, previous, current, play):
@@ -84,8 +85,7 @@ def _already_recorded(conn, player, chart, current, *, endpoints):
     return False
 
 
-def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous, samples,
-             confirmed, credited, changed_weeks, *, endpoints=False):
+def _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples, confirmed, *, endpoints=False):
     for current in samples:
         verify = free_practice.attendance if not goals else endpoint_attendance if endpoints else attendance
         play = verify(previous, current, started_at, now)
@@ -105,11 +105,6 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
             behaviors = {play_spec['behavior_category']}
             if play_event is not None:
                 confirmed.add((chart, current['publication']))
-                if play['reward_week'] is not None:
-                    ensure_week(conn, grant, play['reward_week'], now, rules, policy)
-                activity(conn, grant.player_id, play['reward_week'] if play['reward_week'] is not None else week_start(now),
-                         'PracticeVerified', now, '已核验真实练习，奖励以独立周账本为准',
-                         encode(dict(event=play_event['id'], reward_week=play['reward_week'], spec=play_spec)))
             growth = growth_facts if goals else free_practice.growth
             for kind, spec, proof in (() if existing_play else growth(play_spec, previous, current, started_at, play)):
                 if not goals:
@@ -142,10 +137,10 @@ def _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous
                     if proof['reward_week'] == play['reward_week']:
                         behaviors.add(target['spec']['behavior_category'])
             if play_event is not None:
-                result = spend(conn, grant, play_event, now, rules, policy, behaviors)
-                if result and result['credited']:
-                    credited.add(chart)
-                    changed_weeks.add(result['week'])
+                budget.spend(play_event, behaviors)
+                activity(conn, grant.player_id, play['reward_week'] if play['reward_week'] is not None else week_start(now),
+                         'PracticeVerified', now, '已核验真实练习，奖励以独立周账本为准',
+                         encode(dict(event=play_event['id'], reward_week=play['reward_week'], spec=play_spec)))
         previous = evidence.advance(previous, current)
     return previous
 
@@ -210,7 +205,7 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
         missing = current_charts - latest.keys()
         if missing:
             latest.update(evidence.capture_many(grant, missing))
-    credited, changed_weeks = set(), set(restored)
+    budget = Opportunities(conn, grant, now, rules, policy, restored)
     for gap, previous in gaps:
         chart = gap['chart']
         series = histories.get((previous['sequence'], previous['publication']))
@@ -218,8 +213,8 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
             continue
         samples = [snapshot[chart] for snapshot in series if snapshot[chart]['sequence'] <= gap['end_sequence']]
         if samples and samples[-1]['publication'] == gap['end_publication']:
-            _consume(conn, grant, now, rules, policy, chart, by_chart[chart], gap['started_at'], previous,
-                     samples, confirmed, credited, changed_weeks)
+            _consume(conn, grant, now, budget, chart, by_chart[chart], gap['started_at'], previous,
+                     samples, confirmed)
             conn.execute('DELETE FROM practice_evidence_gap WHERE player=? AND chart=? AND end_publication=?',
                          (grant.player_id, chart, gap['end_publication']))
     for chart, (started_at, previous) in observations.items():
@@ -236,24 +231,23 @@ def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_
         else:
             series = histories.get((previous['sequence'], previous['publication']))
             samples = [series[-1][chart] if series and chart in series[-1] else latest[chart]]
-        previous = _consume(conn, grant, now, rules, policy, chart, goals, started_at, previous, samples,
-                            confirmed, credited, changed_weeks)
+        previous = _consume(conn, grant, now, budget, chart, goals, started_at, previous, samples,
+                            confirmed)
         conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
                      (encode(previous), grant.player_id, chart))
     def independent(chart, since, previous, current):
-        _consume(conn, grant, now, rules, policy, chart, (), since, previous, (current,),
-                 confirmed, credited, changed_weeks)
+        _consume(conn, grant, now, budget, chart, (), since, previous, (current,),
+                 confirmed)
 
     practice_changes.settle(conn, grant, now, changes, independent)
     # Permanent target baselines remain usable after live receipt GC, cursor
     # reanchoring, delayed acknowledgements and upgrades from the old engine.
     from .endpoint_recovery import recover
-    recover(conn, grant, now, rules, policy, by_chart, latest, _consume, _event,
-            confirmed, credited, changed_weeks)
+    recover(conn, grant, now, budget, by_chart, latest, _consume, _event, confirmed)
     from .continuous_history import touched_weeks
     touched = touched_weeks(conn, grant.player_id, now)
-    award_weeks(conn, grant, now, rules, changed=changed_weeks, since=award_since, touched=touched)
+    award_weeks(conn, grant, now, rules, changed=budget.changed, since=award_since, touched=touched)
     goal_rewards.award(conn, grant.player_id, now, touched=touched)
     from .goal_shortlist import refresh
     refresh(conn, grant.player_id, by_chart, latest, now=now, catalog=grant.catalog_revision)
-    return dict(confirmed=len(confirmed), credited=credited)
+    return dict(confirmed=len(confirmed), credited=budget.credited)

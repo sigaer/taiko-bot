@@ -6,8 +6,7 @@ from . import evidence
 from .continuous_targets import ACTIVE
 
 
-def recover(conn, grant, now, rules, policy, by_chart, latest, consume, event,
-            confirmed, credited, changed_weeks):
+def recover(conn, grant, now, budget, by_chart, latest, consume, event, confirmed):
     active = {chart: [t for t in targets if t['status'] in ACTIVE] for chart, targets in by_chart.items()}
     charts = {chart for chart, targets in active.items() if targets}
     missing = charts - latest.keys()
@@ -30,8 +29,7 @@ def recover(conn, grant, now, rules, policy, by_chart, latest, consume, event,
             baseline = json.loads(target['baseline'])
             anchors.setdefault((baseline['sequence'], baseline['publication'], target['started_at']), baseline)
         for (_, _, start), previous in sorted(anchors.items()):
-            consume(conn, grant, now, rules, policy, chart, targets, start, previous, (current,),
-                    confirmed, credited, changed_weeks, endpoints=True)
+            consume(conn, grant, now, budget, chart, targets, start, previous, (current,), confirmed, endpoints=True)
         for target in targets:
             if target['status'] not in ACTIVE:
                 continue

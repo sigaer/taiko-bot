@@ -110,7 +110,7 @@ def _compiled(domain, query, named):
         query = relations.sub(r'\1 ' + domain + r'.live_\2', query)
         return query.replace("ON CONFLICT(", "ON CONFLICT(run_id,scope_key,"), False
     query = query.replace("ON CONFLICT(", "ON CONFLICT(run_id,")
-    generated = query.startswith(('INSERT INTO practice_event(', 'INSERT INTO purchase('))
+    generated = query.startswith(('INSERT INTO practice_event(', 'INSERT INTO purchase(', 'INSERT INTO reward('))
     return query + ' RETURNING id' if generated else query, generated
 
 
