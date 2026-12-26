@@ -4,7 +4,7 @@ One row of makina_review per finished period, written by the first settlement af
 still open is counted when it is viewed. Late evidence updates the same row and raises its revision.
 """
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time
+from datetime import datetime, time
 import json
 import re
 
@@ -21,7 +21,7 @@ from .presentation import chapters as pages
 from .presentation.copy import BINDING_SCOPE
 from .qq import Command
 from .reward_weeks import SHANGHAI, WEEK, week_start
-from .release_calendar import ANCHOR as SEASON_ANCHOR, SEASON, SEASON_WEEKS
+from .release_calendar import ANCHOR as SEASON_ANCHOR, SEASON, SEASON_WEEKS, anniversary
 
 PROLOGUE = '序章'
 
@@ -62,14 +62,6 @@ def _day(stamp):
 
 def _midnight(day):
     return int(datetime.combine(day, time(), SHANGHAI).timestamp())
-
-
-def anniversary(first, years):
-    """The same calendar day. 29 February is kept on 1 March in a common year, once the full year has passed."""
-    try:
-        return first.replace(year=first.year + years)
-    except ValueError:
-        return date(first.year + years, 3, 1)
 
 
 def year_bounds(origin, number):

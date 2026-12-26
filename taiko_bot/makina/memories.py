@@ -1,12 +1,13 @@
 """Permanent album entries derived inside the authorized growth transaction."""
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 import json
 
 from taiko_bot.portfolio.store_queries import ready as has_table
 from . import goal_rewards
 from .evidence import source_time
+from .release_calendar import anniversary
 from .reward_weeks import SHANGHAI
 
 
@@ -222,13 +223,6 @@ def midnight(day):
 def on_day(stamp, chart=''):
     """A known calendar day without a known time of day."""
     return Moment(chart=chart, item=f'day/{stamp}')
-
-
-def anniversary(start, years):
-    try:
-        return start.replace(year=start.year + years)
-    except ValueError:
-        return date(start.year + years, 3, 1)
 
 
 def _goal_moments(conn, player):

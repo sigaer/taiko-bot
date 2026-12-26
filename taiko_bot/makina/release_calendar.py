@@ -23,6 +23,14 @@ def monday(iso_day):
 ANCHOR = monday(STARTS)
 
 
+def anniversary(start, years):
+    """Observe a 29 February start on 1 March once a full non-leap year has passed."""
+    try:
+        return start.replace(year=start.year + years)
+    except ValueError:
+        return date(start.year + years, 3, 1)
+
+
 def season_start(number):
     if type(number) is not int or number < 1:
         raise ValueError('主题从第 1 季开始')
