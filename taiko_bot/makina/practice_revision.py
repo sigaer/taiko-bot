@@ -26,13 +26,14 @@ def valid(row, detail):
 
 def current(alias='e'):
     """Only use the latest proof in a projection. Never hide the historical ledger."""
-    # A scalar point probe prevents PostgreSQL choosing to hash all of a
-    # player's history just to test a handful of selected event ids.
+    # The scalar probe avoids hashing a whole history. Compute the key
+    # outside the RLS-protected inner scan: a concatenation in its filter
+    # can force PostgreSQL to walk every later PB on the same chart.
     return f"""{alias}.kind<>'correction' AND CASE WHEN {alias}.kind IN
-        ('goal','growth-pb','growth-flag','growth-crown') THEN (
+        ('goal','gold','growth-pb','growth-flag','growth-crown') THEN (
         SELECT amended.id FROM practice_event amended WHERE amended.player={alias}.player
         AND amended.chart={alias}.chart AND amended.id>{alias}.id
-        AND amended.event_key='revision/' || {alias}.id LIMIT 1) IS NULL ELSE TRUE END"""
+        AND amended.event_key=(SELECT 'revision/' || {alias}.id) LIMIT 1) IS NULL ELSE TRUE END"""
 
 
 def retired(conn, player, ids):

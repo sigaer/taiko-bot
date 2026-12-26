@@ -72,6 +72,36 @@ def _touched(node):
         yield from _touched(child)
 
 
+def test_corrections_probe_one_key_even_on_the_same_chart(world, db, monkeypatch):  # noqa: F811
+    """Both ends of a page must work, even with 30k other PBs on that very chart."""
+    from test_growth_postgres import execute
+    from taiko_bot.makina import practice_revision
+    from taiko_bot.makina.release_calendar import ANCHOR
+
+    conn, run = db
+    w = world(self_selected=True)
+    w.now = ANCHOR + 600
+    w.publish(w.now - 10)
+    assert execute(w)['settled'] == 0
+    player = w.fx.player
+    with conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO growth.practice_event(run_id,id,player,chart,kind,event_key,publication,
+                       grade,occurred_at,spec,detail,observed_at)
+                       SELECT %s,-n,%s,'song:2:course:4','growth-pb',
+                       CASE WHEN n=1 THEN 'revision/-29999' ELSE 'qa/'||n END,
+                       'old/'||n,'A',%s,%s,'{}',%s FROM generate_series(1,30000) AS n""",
+                    (run, player, ANCHOR, SPEC, ANCHOR))
+    _analyze(conn)
+    with w.engine.ledger.snapshot() as tx, _read_cost(monkeypatch) as plans:
+        ids = {-1, -2, -15000, -29999, -30000}
+        actual = {row[0] for row in tx.execute('SELECT id FROM practice_event e WHERE player=? AND '
+                  'id IN (?,?,?,?,?) AND ' + practice_revision.current(), (player, *ids))}
+        assert actual == ids - {-29999}
+    examined = [s for p in plans for s in _touched(p['Plan']) if s[2] == 'practice_event']
+    print('R2C_REVISION_PROBES', examined, flush=True)
+    assert examined and max(s[0] for s in examined) < 500, examined
+
+
 @contextmanager
 def _read_cost(monkeypatch):
     """Replay just the SELECTs on the same app cursor/role. Never emit SQL, bindings or plans."""
