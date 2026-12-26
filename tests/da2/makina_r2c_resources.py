@@ -3,7 +3,7 @@
 DA2_PG_BIN=/path/to/pg16/bin python -IB tests/da2/makina_r2c_resources.py
 
 Default: 261 score updates then concurrent messages and transport recovery.
-Optional: --burst-only, --images-only, --extreme-only (100,000 synthetic facts).
+Optional: --burst-only, --images-only, --extreme-only or --contention-only (100,000 synthetic facts).
 """
 import asyncio
 import gc
@@ -232,7 +232,7 @@ def run(jobs):
 
 
 if __name__ == '__main__':
-    options = {f'--{job}-only': job for job in ('burst', 'images', 'extreme')}
+    options = {f'--{job}-only': job for job in ('burst', 'images', 'extreme', 'contention')}
     if sys.argv[1:] == ['sample']:
         asyncio.run(measure())
         disconnected()
@@ -240,7 +240,7 @@ if __name__ == '__main__':
         from r2c_burst_lab import run as burst
         asyncio.run(burst())
         disconnected()
-    elif sys.argv[1:] in (['images'], ['extreme']):
+    elif sys.argv[1:] in (['images'], ['extreme'], ['contention']):
         from r2c_resource_load import exercise
         asyncio.run(exercise(sys.argv[1], memory, tables))
         disconnected()

@@ -82,7 +82,7 @@ async def observe(conn, peaks):
             await asyncio.sleep(.04)
 
 
-async def extreme(pool, memory, tables):
+async def extreme(pool, memory, tables, *, contention=False):
     import r2c_upgrade_stage as stage
     from makina_r2c_single import _seed
     from r2c_upgrade_journey import GrowthEngine, play, query
@@ -99,6 +99,12 @@ async def extreme(pool, memory, tables):
         plays = _seed(w, conn, stage.RUN, 100000)
         sizes = tables(conn)
         print('R2C_ARCHIVE', memory(), sizes['growth.practice_event'], sizes['da2_slim.score_snapshot'], flush=True)
+        if contention:
+            from r2c_contention import contend
+            await contend(w, conn)
+            assert query(w, "SELECT count(*) FROM practice_event WHERE player=? AND kind='play'",
+                         w.fx.player) == [(plays,)]
+            return
 
         async def ask(key):
             sent = []
@@ -145,8 +151,8 @@ async def exercise(case, memory, tables):
         if case == 'images':
             await images(pool, memory)
         else:
-            assert case == 'extreme'
-            await extreme(pool, memory, tables)
+            assert case in ('extreme', 'contention')
+            await extreme(pool, memory, tables, contention=case == 'contention')
         assert not pool._used and not service._UNSAVED
     finally:
         pool.closeall()

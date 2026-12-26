@@ -30,7 +30,7 @@ class GrowthEngine:
     def repair_profile(self, grant, *, validate):
         """Restore the authorized account's cache from its immutable reward ledger."""
         validate()
-        with self.ledger.transaction() as conn:
+        with self.ledger.transaction(recheck=validate) as conn:
             player = grant.player_id
             if not conn.execute('SELECT 1 FROM player WHERE player=?', (player,)).fetchone():
                 raise ValueError('尚未建立养成档案')
@@ -44,7 +44,7 @@ class GrowthEngine:
     def sync_sheet_delivery(self, grant, *, now):
         """Establish delivered targets. The score settlement cursor is independent."""
         grant.verify()
-        with self.ledger.transaction() as conn:
+        with self.ledger.transaction(recheck=grant.verify) as conn:
             if not getattr(conn, "postgres", False):
                 migrate_continuous(conn)
             new = not conn.execute("SELECT 1 FROM player WHERE player=?", (grant.player_id,)).fetchone()
@@ -124,7 +124,7 @@ class GrowthEngine:
         prepared = prepare_evidence(grant, plan) if plan else None
         changes = practice_changes.prepare(grant, anchor, now)
 
-        with self.ledger.transaction() as conn:
+        with self.ledger.transaction(recheck=validate) as conn:
             if not getattr(conn, "postgres", False):
                 migrate_continuous(conn)
             if recover:

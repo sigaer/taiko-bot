@@ -128,13 +128,14 @@ def _message_key(request):
     return 'request/' + sha256(request.encode()).hexdigest()
 
 
-def renew_read(ledger, player, attempt, request, now):
+def renew_read(ledger, player, attempt, request, clock):
     """Fence a delayed renderer before it hands a read reply to the adapter.
 
     The new owner may already have sent, failed or saved a retry. Never
     recreate a removed reservation or extend another worker's attempt.
     """
     with ledger.transaction(receipt=True) as conn:
+        now = int(clock())
         if (conn is None or delivered(conn, player, request) or refused(conn, request)
                 or prior_identity(conn, player, request, now)):
             raise Superseded()
@@ -143,45 +144,49 @@ def renew_read(ledger, player, attempt, request, now):
                                (now, player, _message_key(request), attempt))
         if not updated.rowcount:
             raise Superseded()
+    return now
 
 
-def claim(ledger, player, events, attempt, now, *, known=frozenset(), force=False, request=None):
+def claim(ledger, player, events, attempt, clock, *, known=frozenset(), force=False, request=None, recheck=None):
     """Reserve every event before the network send, in one short transaction.
 
     'told' means another reply has confirmed one since this one was prepared,
     and 'busy' that another process is sending one. KNOWN events were already
-    confirmed when this reply was prepared.
+    confirmed when this reply was prepared. Return the actual reservation
+    time so a slow commit or render, but no wait for the lock, ages it.
     """
-    with ledger.transaction(receipt=True) as conn:
+    with ledger.transaction(receipt=True, recheck=recheck) as conn:
+        # Waiting behind a cold account must not consume this send's lease.
+        now = int(clock())
         if conn is None:
-            return 'claimed'
+            return 'claimed', now
         if request:
             message = _message_key(request)
             if (refused(conn, request) or prior_identity(conn, player, request, now)
                     or delivered(conn, player, request) or conn.execute(
                     "SELECT 1 FROM makina_send_intent WHERE player=? AND event_key=? "
                     "AND state='sending' AND claimed_at>?", (player, message, now - LEASE)).fetchone()):
-                return 'duplicate'
+                return 'duplicate', None
         done = seen(conn, player, events)
         if done - known:
-            return 'told'
+            return 'told', None
         free = tuple(key for key in dict.fromkeys(events) if key not in done)
         if request:
             free = (*free, message)
         if not free:
-            return 'claimed'
+            return 'claimed', now
         marks = ','.join('?' for _ in free)
         if not force and conn.execute(
                 f"SELECT 1 FROM makina_send_intent WHERE player=? AND event_key IN ({marks}) "
                 "AND state='sending' AND claimed_at>? LIMIT 1", (player, *free, now - LEASE)).fetchone():
-            return 'busy'
+            return 'busy', None
         _expire(conn, player, now)
         conn.execute('INSERT INTO makina_send_intent(player,event_key,attempt,claimed_at,state) VALUES '
                      + ','.join("(?,?,?,?,'sending')" for _ in free) +
                      ' ON CONFLICT(player,event_key) DO UPDATE SET attempt=excluded.attempt,'
                      'claimed_at=excluded.claimed_at,state=excluded.state',
                      tuple(value for key in free for value in (player, key, attempt, now)))
-    return 'claimed'
+    return 'claimed', now
 
 
 def release(ledger, player, attempt, *, sent=None):

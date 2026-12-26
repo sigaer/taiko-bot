@@ -64,6 +64,35 @@ class Transport(unittest.TestCase):
         self.w.practice(10, high_score=945000)
         self.ask()
 
+    def test_send_lease_uses_lock_time_and_includes_slow_commit(self):
+        self.ask()
+        ledger = self.w.engine.ledger
+        transaction = ledger.transaction
+
+        @contextmanager
+        def stagger(**options):
+            nonlocal pending
+            claim = pending and options.get('receipt')
+            if claim:
+                pending = False
+                self.w.now += before
+            with transaction(**options) as tx:
+                yield tx
+                if claim:
+                    stamp, = tx.execute("SELECT claimed_at FROM makina_send_intent "
+                                        "WHERE event_key LIKE 'request/%'").fetchone()
+                    self.assertEqual(stamp, self.w.now)
+                    self.w.now += during
+
+        half = visits.LEASE // 2
+        for before, during, renewals in [(half+1, 0, 0), (0, half+1, 1), (half+1, half+1, 1)]:
+            pending = True
+            with self.subTest(before=before, during=during), patch.object(ledger, 'transaction', stagger), \
+                    patch.object(visits, 'renew_read', wraps=visits.renew_read) as renew:
+                self.assertTrue(self.ask())
+                self.assertFalse(pending)
+                self.assertEqual(renew.call_count, renewals)
+
     def test_scope_covers_platform_sender_and_room_and_never_contains_the_ids(self):
         actor = 'private-user-123456'
         events = (SimpleNamespace(group_openid='private-group-4523'), SimpleNamespace(group_id='private-group-4523'),

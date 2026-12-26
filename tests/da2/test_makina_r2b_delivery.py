@@ -25,21 +25,23 @@ def test_concurrent_claims_have_one_owner_and_stay_in_their_run(db, tmp_path, mo
     with ledger.transaction() as tx:
         tx.execute("INSERT INTO player VALUES('synthetic',1,'{}','{}')")
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda n: visits.claim(ledger, 'synthetic', events[n % 2:], f'try{n}', 100), range(4)))
+        results = list(pool.map(lambda n: visits.claim(ledger, 'synthetic', events[n % 2:], f'try{n}', lambda: 100),
+                                range(4)))
     # Overlapping sets of events: any pair that shares one excludes the other.
-    assert results.count('claimed') == 1 and results.count('busy') == 3
+    assert results.count(('claimed', 100)) == 1 and results.count(('busy', None)) == 3
 
     def rows():
         with ledger.snapshot() as tx:
             return tx.execute('SELECT DISTINCT attempt,claimed_at,state FROM makina_send_intent').fetchall()
 
     owner = rows()[0][0]
-    assert visits.claim(ledger, 'synthetic', events, 'late', 100 + visits.LEASE) == 'claimed'
+    assert visits.claim(ledger, 'synthetic', events, 'late', lambda: 100 + visits.LEASE) == ('claimed', 100 + visits.LEASE)
     visits.release(ledger, 'synthetic', owner)
     assert ('late', 100 + visits.LEASE, 'sending') in rows()
     visits.release(ledger, 'synthetic', 'late')
     assert ('late', 100 + visits.LEASE, 'unknown') in rows()
-    assert visits.claim(ledger, 'synthetic', ('weekly/1',), 'new', 101 + visits.LEASE + visits.KEEP_INTENT) == 'claimed'
+    later = 101 + visits.LEASE + visits.KEEP_INTENT
+    assert visits.claim(ledger, 'synthetic', ('weekly/1',), 'new', lambda: later) == ('claimed', later)
     assert [row[0] for row in rows()] == ['new']
     other = str(uuid4())
     activate(conn, 'growth', other)

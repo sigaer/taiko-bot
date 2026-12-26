@@ -201,24 +201,25 @@ async def _reserve(engine, grant, command, prepared, clock, request_key, attempt
     # A competing ACK for a hint (e.g. the nickname offer) must never
     # re-run the action or discard its result. ACK still records the hint.
     if visits.changes_state(command.verb):
-        return prepared
+        return prepared, None
     known, deadline = frozenset(), monotonic() + visits.LEASE
     request = request_key if command.conversation else None
     while prepared and (request or visits.celebrations(prepared.receipt)):
         events = visits.celebrations(prepared.receipt)
-        result = await _worker(lambda: visits.claim(engine.ledger, grant.player_id, events, attempt, int(clock()),
-                                                    known=known, force=monotonic() >= deadline, request=request))
+        result, claimed_at = await _worker(
+            lambda: visits.claim(engine.ledger, grant.player_id, events, attempt, clock, known=known,
+                                 force=monotonic() >= deadline, request=request, recheck=grant.verify))
         if result == 'duplicate':
-            return None
+            return None, None
         if result == 'claimed':
-            break
+            return prepared, claimed_at
         if result == 'busy':
             await asyncio.sleep(.25)
             continue
         prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
         if prepared and visits.celebrations(prepared.receipt) == events:
             known = frozenset(events)
-    return prepared
+    return prepared, None
 
 
 def _preflight(verify, prepared, grant, command, request_key):
@@ -259,8 +260,7 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     return True
             attempt = command.attempt
             prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
-            claimed_at = int(clock())
-            prepared = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
+            prepared, claimed_at = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
             if prepared is None:
                 return True
             if diagnose:
@@ -272,9 +272,8 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                 nonlocal claimed_at
                 # Include the time spent rendering and preparing media.
                 # Ordinary sends keep their original single reservation.
-                if read and (now := int(clock())) - claimed_at >= visits.LEASE / 2:
-                    visits.renew_read(engine.ledger, grant.player_id, attempt, request_key, now)
-                    claimed_at = now
+                if read and int(clock()) - claimed_at >= visits.LEASE / 2:
+                    claimed_at = visits.renew_read(engine.ledger, grant.player_id, attempt, request_key, clock)
                 grant.verify()
                 if command.verb in ('r2.share', 'r2.confirm') and prepared.reply.card:
                     preview = command.attempt if command.verb == 'r2.share' else prepared.preview

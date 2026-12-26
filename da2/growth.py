@@ -9,7 +9,9 @@ from decimal import Decimal
 from functools import lru_cache
 import json
 import re
+from time import monotonic
 
+from psycopg2.errors import LockNotAvailable
 from psycopg2.extras import register_default_jsonb
 
 from .db import transaction
@@ -140,18 +142,35 @@ def _lock(cursor, namespace, identity=''):
 
 
 @contextmanager
-def ledger(*, readonly=False, writer=None):
+def ledger(*, readonly=False, writer=None, before_retry=None):
     if readonly and writer is None:
         # Immutable cards belong to the same snapshot as the goals that name them.
         with reading('growth') as cur:
             yield BusinessTransaction(cur, 'growth')
         return
-    with (writer or session)('growth', readonly=readonly) as cur:
-        if not readonly:
-            # Assignment of target IDs shares a sequence with archived missions.
-            # Fence the existing read/compute/write algorithm until commit.
-            _lock(cur, 'growth-ledger')
-        yield BusinessTransaction(cur, 'growth')
+    # A first visit with a large archive may outlast a bot's 5s lock timeout.
+    # Only a failed attempt to enter this specific lock may acquire a new
+    # lease. Never replay role setup failures, the caller's work or a commit.
+    started = monotonic()
+    for attempt in range(3):
+        blocked = None
+        try:
+            with (writer or session)('growth', readonly=readonly) as cur:
+                if not readonly:
+                    # Target IDs and receipt IDs are assigned across the whole run.
+                    try:
+                        _lock(cur, 'growth-ledger')
+                    except LockNotAvailable as error:
+                        blocked = error
+                        raise
+                yield BusinessTransaction(cur, 'growth')
+            return
+        except LockNotAvailable as error:
+            if error is not blocked or before_retry is None or attempt == 2 or monotonic() - started >= 12:
+                raise
+            # The failed transaction and pool lease have exited before any
+            # binding, source or run is checked again.
+            before_retry()
 
 
 @contextmanager

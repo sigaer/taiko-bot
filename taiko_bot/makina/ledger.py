@@ -8,7 +8,7 @@ import stat
 from threading import Lock
 
 from .schema import migrate
-from taiko_bot.runtime.request_timing import phase, trace_sqlite
+from taiko_bot.runtime.request_timing import count, phase, trace_sqlite
 
 
 def encode(value):
@@ -102,10 +102,19 @@ class Ledger:
             conn.close()
 
     @contextmanager
-    def transaction(self, *, receipt=False):
+    def transaction(self, *, receipt=False, recheck=None):
         if 'TAIKO_DA2_RUN_ID' in os.environ:
             from da2.growth import ledger
-            with ledger(readonly=False) as conn:
+
+            def before_retry():
+                count('growth_lock_retries')
+                if recheck is not None:
+                    recheck()
+
+            # An ACK already has its own retry and recovery protocol.
+            # Pre-send claims and regular writes can retry acquisition.
+            retry = before_retry if not receipt or recheck is not None else None
+            with ledger(before_retry=retry) as conn:
                 yield conn
             return
         if receipt and not self.path.exists():
