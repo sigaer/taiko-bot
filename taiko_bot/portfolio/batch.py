@@ -487,8 +487,10 @@ class BatchStore:
                     selected.append((key, action, action['actionId'] in assigned[1]))
             cards = read_displays(self.makina_root, self.player_id,
                                   ((action, action['actionId']) for _, action, _ in selected))
-            for (key, action, revoked), original in zip(selected, cards, strict=True):
-                if original == action:
+            for (key, _, revoked), original in zip(selected, cards, strict=True):
+                # Python equality aliases True, 1 and 1.0. Bind the exact typed
+                # action that was requested to the independently verified card.
+                if original is not None and digest(original) == key:
                     statuses[key] = 'revoked' if revoked else 'available'
         grant.verify_read(self.player_id)
         return statuses

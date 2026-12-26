@@ -24,8 +24,7 @@ def rows(conn, player):
 
 def _watch(conn, player, independent):
     from . import goal_rewards, progress_index
-    if not independent or conn.execute(
-            'SELECT 1 FROM practice_evidence_gap WHERE player=? LIMIT 1', (player,)).fetchone():
+    if not independent:
         return None
     state = progress_index._cursor(conn, player)
     if not state or state['last_event'] is None:
@@ -35,7 +34,16 @@ def _watch(conn, player, independent):
     watch = state['watch']
     for fact in goal_rewards.facts(conn, player, after=state['last_event']):
         progress_index.watch_goal(watch, fact)
-    return {int(key): reached for key, reached in watch.items()}
+    # A hole in one chart's history is not a reason to reopen every
+    # completed goal. Its original watchers alone can repair that hole.
+    targets = {int(key): reached for key, reached in watch.items()}
+    for target, reached in conn.execute(
+            "SELECT DISTINCT e.target_id,p.name FROM practice_evidence_gap g JOIN practice_event e "
+            "ON e.player=g.player AND e.chart=g.chart AND e.kind='goal' "
+            "LEFT JOIN makina_progress p ON p.player=g.player AND p.kind='gold' AND p.name=CAST(e.target_id AS TEXT) "
+            "WHERE g.player=? AND e.target_id IS NOT NULL", (player,)):
+        targets.setdefault(target, reached is not None)
+    return targets
 
 
 def live_rows(conn, player, watch, columns):
@@ -102,27 +110,67 @@ def adopt(conn, grant, now):
     conn.execute('INSERT INTO continuous_adoption VALUES(?,?)', (player, now))
 
 
-def synchronize(conn, grant, pool, now, *, baselines, delivery):
-    """New displayed goals may join; rotation or an empty sheet cannot expire old ones."""
-    existing = rows(conn, grant.player_id)
-    found_targets = {row['goal_key']: row['id'] for row in existing}
-    statuses = candidates.action_statuses(grant, (row['spec'].get('action') for row in existing
-                                                    if row['status'] in (*ACTIVE, 'completed')))
+def _held(conn, grant, charts, retire_at):
+    """Only a still-observed goal on an incoming chart can preserve its older chart cursor."""
+    from . import practice_changes
+    player = grant.player_id
+    yield from conn.execute("SELECT id,spec,status FROM practice_target WHERE player=? "
+                            "AND status IN ('offered','accepted')", (player,))
+    if not charts:
+        return
+    # Each completed target has its immutable goal fact. Seek by (player,chart,kind)
+    # instead of decoding every completed target from every prior sheet.
+    marks = ','.join('?' for _ in charts)
+    numbers = {row[0] for row in conn.execute(
+        f"SELECT target_id FROM practice_event WHERE player=? AND kind='goal' AND chart IN ({marks})",
+        (player, *charts)) if row[0] is not None}
+    if not numbers:
+        return
+    raw = practice_changes.cursor(conn, grant) if retire_at is not None else None
+    if raw:
+        anchor = json.loads(raw)
+        if (anchor.get('enrolled', retire_at) < retire_at and anchor.get('catalog') == grant.catalog_revision
+                and anchor.get('publication') in (grant.publication_id, grant.previous_publication_id)):
+            # For a retired target, any new pre-delivery play belongs to the
+            # independent cursor. Live gold upgrades and specialists keep watching.
+            watch = _watch(conn, player, True)
+            if watch is not None:
+                numbers.intersection_update(watch)
+    if numbers:
+        yield from conn.execute("SELECT id,spec,status FROM practice_target WHERE player=? AND status='completed' "
+                                "AND id IN (SELECT value FROM json_each(?))", (player, encode(sorted(numbers))))
+
+
+def _watched(conn, grant, charts, retire_at):
+    existing = [dict(row, spec=json.loads(row['spec'])) for row in _held(conn, grant, charts, retire_at)]
+    statuses = candidates.action_statuses(grant, (row['spec'].get('action') for row in existing))
     watched = set()
     for row in existing:
-        if row['status'] in (*ACTIVE, 'completed'):
-            reason = candidates.invalid_reason(row['spec'], grant, statuses)
-            if reason is None:
-                watched.add(row['spec']['chart'])
-            elif row['status'] in ACTIVE and reason in TERMINAL_REASONS:
-                conn.execute("UPDATE practice_target SET status='invalid',reason=? WHERE id=?", (reason, row['id']))
-    number = conn.execute('SELECT COALESCE(MAX(id),0) FROM '
-                          '(SELECT id FROM mission UNION ALL SELECT id FROM practice_target) ids').fetchone()[0]
+        reason = candidates.invalid_reason(row['spec'], grant, statuses)
+        if reason is None:
+            watched.add(row['spec']['chart'])
+        elif row['status'] in ACTIVE and reason in TERMINAL_REASONS:
+            conn.execute("UPDATE practice_target SET status='invalid',reason=? WHERE id=?", (reason, row['id']))
+    return watched
+
+
+def synchronize(conn, grant, pool, now, *, baselines, delivery):
+    """New displayed goals may join; rotation or an empty sheet cannot expire old ones."""
+    from .release_calendar import ANCHOR
+    goals = [(key(spec), spec) for spec in pool if spec['category'] != 'commission']
+    keys = sorted({goal for goal, _ in goals})
+    marks = ','.join('?' for _ in keys)
+    found_targets = dict(conn.execute(
+        f'SELECT goal_key,id FROM practice_target WHERE player=? AND goal_key IN ({marks})',
+        (grant.player_id, *keys))) if keys else {}
+    charts = sorted({spec['chart'] for goal, spec in goals if goal not in found_targets})
+    # A delayed acknowledgement must not rewind a chart to an older publication.
+    fresh = now >= ANCHOR and all(baselines[c]['publication'] == grant.publication_id for c in charts)
+    watched = _watched(conn, grant, charts, now if fresh else None)
+    number = conn.execute('SELECT COALESCE(MAX(id),0) FROM (SELECT MAX(id) AS id FROM mission '
+                          'UNION ALL SELECT MAX(id) AS id FROM practice_target) ids').fetchone()[0]
     added = set()
-    for spec in pool:
-        if spec['category'] == 'commission':
-            continue
-        goal = key(spec)
+    for goal, spec in goals:
         if goal in found_targets:
             conn.execute('INSERT INTO practice_target_exposure VALUES(?,?,?,?) ON CONFLICT DO NOTHING',
                          (found_targets[goal], delivery, spec['action']['actionId'], now))
@@ -134,7 +182,7 @@ def synchronize(conn, grant, pool, now, *, baselines, delivery):
         found_targets[goal] = number
         added.add(number)
         conn.execute('INSERT INTO practice_target(id,player,goal_key,spec,status,started_at,baseline,created_at,reason) '
-                     "VALUES(?,?,?,?,'offered',?,?,?,?)", (number, grant.player_id, key(spec), encode(spec),
+                     "VALUES(?,?,?,?,'offered',?,?,?,?)", (number, grant.player_id, goal, encode(spec),
                      now, encode(baseline), now, '已建立独立基线，等待新的成绩版本'))
         _chart(conn, grant.player_id, spec['chart'], now, baseline, baseline, reset=spec['chart'] not in watched)
         watched.add(spec['chart'])
