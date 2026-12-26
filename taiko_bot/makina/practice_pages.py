@@ -2,7 +2,7 @@
 import json
 
 from . import candidates, receipt_goals
-from .practice_progress import RECEIPT_FIELDS, attach_facts, can_follow, exposures, projection
+from .practice_progress import RECEIPT_FIELDS, attach_facts, exposures, projection
 from .shared_experience_query import RECEIPT_JOIN
 
 PAGE_SIZE = 3
@@ -81,14 +81,12 @@ def read(conn, player, week, name, page, full, publication, grant, *, now):
         targets = [dict(row, spec=json.loads(row['spec'])) for row in conn.execute(query, args)]
         total = targets[0].get('total', len(targets)) if targets else 0
     actual = [row for row in targets if row['id'] > 0]
-    attach_facts(conn, player, week, actual)
+    attach_facts(conn, player, week, actual, grant=grant, now=now if name is not None else None)
     statuses = None
     if grant and name is not None and actual:
         statuses = candidates.action_statuses(grant, [row['spec'].get('action') for row in actual])
     for row in actual:
         validity = candidates.invalid_reason(row['spec'], grant, statuses) if statuses is not None else None
-        if name is not None and not can_follow(row, row['spec'], row['baseline'], grant, now):
-            row['display_only'] = True
         row.update(accepted_at=row['started_at'], base_points=0, reward_opportunity=True,
                    progress=projection(row, full=full, publication=publication, validity=validity, grant=grant))
         if isinstance(row['observation'], dict):

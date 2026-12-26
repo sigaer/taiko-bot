@@ -47,7 +47,36 @@ def can_follow(row, spec, baseline, grant, now):
         return False
 
 
-def attach_facts(conn, player, week, targets):
+def _practice_kinds(conn, player, scopes):
+    """At most four answers per start, even for years of practice on one chart."""
+    same = 'IS NOT DISTINCT FROM' if getattr(conn, 'postgres', False) else 'IS'
+    # Usually only three songs. Bound parameters on the diagnostic all-targets read too.
+    keys = list(scopes)
+    for offset in range(0, len(keys), 64):
+        batch = keys[offset:offset + 64]
+        anchors = ','.join(f'({i},?,CAST(? AS BIGINT),?,?,?)' for i in range(len(batch)))
+        # A delayed claim cannot prove a play after delivery. Use the actual
+        # time or the proven lower bound and keep each original binding distinct.
+        # MAX(observed_at) can only reject starts after all known observations.
+        # The scalar LIMIT avoids PostgreSQL hashing the entire player history.
+        kinds = ('play', 'growth-pb', 'growth-flag', 'growth-crown')
+        probes = ','.join(f"""(
+                SELECT 1 FROM practice_event e WHERE e.player=? AND e.chart=s.chart AND e.kind='{kind}'
+                AND COALESCE(e.occurred_at,e.interval_start)>s.issued
+                AND json_extract(detail,'$.current_observation.binding')=s.binding
+                AND json_extract(detail,'$.current_observation.source')=s.source
+                AND json_extract(detail,'$.current_observation.rawChart') {same} s.raw
+                LIMIT 1)""" for kind in kinds)
+        query = f"""WITH starts(i,chart,issued,binding,source,raw) AS (VALUES {anchors})
+            SELECT s.i,{probes} FROM starts s
+            WHERE s.issued<(SELECT MAX(observed_at) FROM practice_event WHERE player=?)"""
+        args = [field for key in batch for field in key]
+        for index, *found in conn.execute(query, (*args, *(player for _ in kinds), player)):
+            for target in scopes[batch[index]]:
+                target['facts'].update(kind for kind, match in zip(kinds, found) if match)
+
+
+def attach_facts(conn, player, week, targets, *, grant=None, now=None):
     """Batch-load observations and only facts on the charts selected for this page."""
     if not targets:
         return
@@ -58,27 +87,20 @@ def attach_facts(conn, player, week, targets):
         f'SELECT chart,observation FROM practice_observation WHERE player=? AND chart IN ({marks})', args)}
     slots = dict(conn.execute(f'SELECT chart,slot FROM weekly_reward_opportunity WHERE player=? AND week=? '
                               f'AND chart IN ({marks})', (player, week, *charts)))
-    facts = defaultdict(list)
-    # Use only dates supported by the evidence. A delayed claim cannot prove
-    # a play happened after a newly delivered goal.
-    for chart, kind, stamp, binding, source, raw in conn.execute(
-            f"SELECT chart,kind,COALESCE(occurred_at,interval_start),"
-            "json_extract(detail,'$.current_observation.binding'),"
-            "json_extract(detail,'$.current_observation.source'),"
-            "json_extract(detail,'$.current_observation.rawChart') FROM practice_event "
-            f"WHERE player=? AND chart IN ({marks}) AND kind IN ('play','growth-pb','growth-flag','growth-crown') "
-            "AND COALESCE(occurred_at,interval_start)>=?",
-            (*args, min((t['started_at'] for t in targets if type(t['started_at']) is int), default=None))):
-        facts[chart].append((kind, stamp, binding, source, raw))
+    scopes = defaultdict(list)
     for target in targets:
         base, chart = read_baseline(target['baseline']), target['spec']['chart']
         target['baseline'] = base
         target['observation'] = observations.get(chart) or base
         target['slot'] = slots.get(chart)
-        target['facts'] = {kind for kind, stamp, binding, source, raw in facts[chart]
-                           if base and type(target['started_at']) is int
-                           and stamp > target['started_at'] and binding == base.get('binding')
-                           and source == base.get('source') and raw == base.get('rawChart')}
+        target['facts'] = set()
+        if now is not None and not can_follow(target, target['spec'], base, grant, now):
+            target['display_only'] = True
+            continue
+        start = target['started_at']
+        if base and type(start) is int and base.get('binding') and base.get('source'):
+            scopes[chart, start, base['binding'], base['source'], base.get('rawChart')].append(target)
+    _practice_kinds(conn, player, scopes)
 
 
 def projection(row, *, full=False, publication=None, validity=None, grant=None):
