@@ -64,12 +64,15 @@ def enroll(conn, grant, now):
         "SELECT value FROM makina_setting WHERE player=? AND name LIKE ?", (grant.player_id, 'practice.anchor.%')))
     previous = max((p for p in prior if p['source'] == grant.source), key=lambda p: p['sequence'], default=None)
     if previous:
-        # A new binding can inherit only negative evidence, never a
-        # pending interval or a practice start from the previous binding.
-        cautions, gap = _apply(grant, previous, _walk(grant, previous), now)
+        # A missing parent may return after rebinding. Keep its trusted
+        # bounds solely to rule out a reset. The new binding owns neither
+        # the previous practice start nor any plays in those intervals.
+        cautions, _ = _apply(grant, previous, _walk(grant, previous), now)
         cautions.save(state)
-        if gap:
-            state['gap'] = [previous['sequence'], grant.sequence]
+        if previous.get('pending'):
+            state['pending'] = [dict(item, negative_only=True) for item in previous['pending']]
+        if previous.get('gap'):
+            state['gap'] = previous['gap']
     _save(conn, grant, now, state)
 
 
@@ -175,7 +178,9 @@ def _apply(grant, state, changes, now, *, consume=None, through=None):
             if attempt.gap:
                 state['gap'] = [checkpoint['sequence'], checkpoint['end'][0]]
             prior = Cautions(checkpoint)
-            _observe(grant, state, now, attempt, prior, consume, through, repair=checkpoint['end'][1])
+            accepted = None if checkpoint.get('negative_only') else consume
+            _observe(grant, state, now, attempt, prior, accepted, through, repair=checkpoint['end'][1])
+            prior.propagate(pending, checkpoint['end'][0])
             if checkpoint['end'][0] == state['sequence']:
                 cautions = prior
             else:

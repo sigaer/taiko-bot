@@ -27,11 +27,24 @@ class Cautions:
             else:
                 state.pop(key, None)
 
+    def propagate(self, pending, end):
+        """Earlier repairs are also evidence for the start of a later retry."""
+        if not (self.floors or self.conflicts):
+            return
+        for checkpoint in pending:
+            if checkpoint['sequence'] < end:
+                continue
+            later = Cautions(checkpoint)
+            later.merge(self)
+            later.save(checkpoint)
+
     def observe(self, previous, current):
         chart = previous['chart']
         if floor := self.floors.get(chart):
             previous = dict(previous, counterFloor=floor)
-        if chart in self.conflicts:
+        # A restored dispute about an older score cannot downgrade
+        # a newer verified best already present at this boundary.
+        if chart in self.conflicts and (previous['record'].get('high_score') or 0) <= self.conflicts[chart]:
             previous = dict(previous, scoreConflict=True)
         if previous['source'] == 'hiroba' and evidence._complete_counters(previous):
             start, captured, end = (evidence.source_time(previous.get(key))
