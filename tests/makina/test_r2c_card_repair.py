@@ -64,6 +64,30 @@ class KeptCard(unittest.TestCase):
                 self.assertEqual(c.sql(bookmark), [original])
                 parity.audit.ProgressAudit.assert_history(c)
 
+    def test_first_real_improvement_survives_a_later_stalled_play_with_the_same_score(self):
+        for dated in (True, False):
+            with self.subTest(dated=dated):
+                c, w = self.received()
+                clock = {'highscore_datetime': iso(w.now + 285)} if dated else {}
+                c.sync(1, high_score=960000, best_score_rank=7, **clock)
+                first = w.now - 15
+                c.sync(1)
+                c.sync()
+                with parity.interrupted_history(w):
+                    c.ask()
+                c.sync()
+                c.ask()
+                self.assertEqual(c.count("kind='play'"), 2)
+                self.assertEqual(c.count("kind='correction'"), 0)
+                stories = c.experiences()
+                self.assertEqual(len(stories), 2)
+                self.assertEqual([(s.pb_before, s.pb_after, s.occurred_at) for s in stories if s.pb_delta],
+                                 [(820000, 960000, first)])
+                page = c.ask('makina 回忆卡 1')
+                self.assertIn('最佳成绩多了 140,000 分', page)
+                self.assertNotIn('修正后', page)
+                self.assertEqual(parity.audit.ProgressAudit.assert_history(c)['score'], 1)
+
     def test_missing_archive_cannot_bypass_a_newer_observed_standing(self):
         c, w = self.received()
         w.rows[0]['high_score'] = 930000

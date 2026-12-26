@@ -170,20 +170,36 @@ def late(conn, player):
     return any(start is None or start < prior for start, _ in news(conn, player, newest))
 
 
+def _align_pages(conn, player, counts, stored, window):
+    """Keep a page and its gift when a correction disproves its last witness.
+
+    A future verified score or grade supplies the page's new date and chart
+    in this same transaction. No second unlock or payment is emitted.
+    """
+    restored = False
+    for key, family, floor in (('score', 'score', 1), ('gold', 'gold_pass', 1), ('gold10', 'gold_pass', 10)):
+        pending = key + '-pending'
+        if counts.get(family, 0) >= floor:
+            if pending not in stored:
+                continue
+            before, after = pending, key
+            restored = True
+        elif (window and window.raw is None and key in stored and
+              conn.execute("SELECT 1 FROM practice_event WHERE player=? AND event_key LIKE ? LIMIT 1",
+                           (player, 'revision/%')).fetchone()):
+            before, after = key, pending
+        else:
+            continue
+        conn.execute('UPDATE growth_memory SET kind=? WHERE player=? AND kind=?', (after, player, before))
+        stored.remove(before)
+        stored.add(after)
+    return restored
+
+
 def reconcile(conn, player, counts, rules, *, new_evidence=False, window=None):
     new_evidence = window is None and new_evidence and late(conn, player)
     stored = {r[0] for r in conn.execute('SELECT kind FROM growth_memory WHERE player=?', (player,))}
-    if (window and window.raw is None and 'score' in stored and not counts.get('score')
-            and conn.execute("SELECT 1 FROM practice_event WHERE player=? AND kind='correction' LIMIT 1",
-                             (player,)).fetchone()):
-        # This derived first has no remaining witness. The corrected
-        # outing, its card, unlocked items and all payments remain intact.
-        conn.execute("UPDATE growth_memory SET kind='score-pending' WHERE player=? AND kind='score'", (player,))
-    if 'score-pending' in stored and counts.get('score'):
-        # Give this permanent page its next real witness in the same
-        # transaction. Do not unlock the page or its gift a second time.
-        conn.execute("UPDATE growth_memory SET kind='score' WHERE player=? AND kind='score-pending'", (player,))
-        stored.add('score')
+    if _align_pages(conn, player, counts, stored, window):
         new_evidence = True
     needed = []
     for key, threshold in PRACTICE_GOALS.items():
@@ -246,27 +262,20 @@ def _goal_moments(conn, player):
     clocks = {row['id']: play_moment(dict(row, continuous=True), '', row['chart']) for row in conn.execute(
         "SELECT id,chart,occurred_at,interval_start,interval_end FROM practice_event "
         "WHERE player=? AND kind IN ('goal','gold')", (player,))}
-    goals, stretches, golds = {}, {}, defaultdict(dict)
-    replaced = set()
+    goals, stretches, golds = [], [], defaultdict(list)
     for fact in goal_rewards.facts(conn, player):
-        number = fact['event']
-        moment = clocks[number]
-        if prior := fact.get('refines'):
-            replaced.add(prior)
+        moment = clocks[fact['event']]
         if fact['kind'] == 'goal':
-            goals[number] = moment
+            goals.append(moment)
             if fact['level'] == 'stretch':
-                stretches[number] = moment
+                stretches.append(moment)
         if fact['gold']:
             clock = fact.get('gold_clock')
-            golds[fact['target']][number] = play_moment(dict(clock, continuous=True), '', fact['chart']) if clock else moment
-
-    def latest(rows):
-        return [moment for event, moment in rows.items() if event not in replaced]
-
-    # Locating the ordinary pass need not have located the grade yet.
-    first_golds = [milestone(latest(rows) or list(rows.values())) for rows in golds.values()]
-    return dict(goal=latest(goals), stretch=latest(stretches), gold=first_golds, gold10=first_golds)
+            if clock:
+                moment = play_moment(dict(clock, continuous=True), '', fact['chart'])
+            golds[fact['target']].append(moment)
+    first_golds = [milestone(rows) for rows in golds.values()]
+    return dict(goal=goals, stretch=stretches, gold=first_golds, gold10=first_golds)
 
 
 def _crown_moments(conn, player):

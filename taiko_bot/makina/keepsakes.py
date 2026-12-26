@@ -633,15 +633,21 @@ def _firsts(album, progress):
         found = list(_proofs(conn, player, name, known['after']))
         if found:
             known['after'] = found[-1][0]
-            if name != 'practice' and (retired := practice_revision.retired(
-                    conn, player, (row[2] for row in known['open']))):
-                known['open'] = [row for row in known['open'] if row[2] not in retired]
+            if name != 'practice' and practice_revision.retired(conn, player, (row[2] for row in known['open'])):
+                # A disproved first can expose an entirely different
+                # runner-up that was previously outside the contenders.
+                found = list(_proofs(conn, player, name, 0))
+                known['after'] = found[-1][0] if found else 0
+                known['open'] = []
                 known.update(end=None, basis='')
             known['open'] = _contenders([*known['open'], *(row for _, row in found if row)])
         # A long history is read over several visits. Until its end nothing is called the first.
         known['more'] = len(found) == limit
         if known['open'] and not known['more']:
             _award(album, name, known)
+        elif not known['open'] and not known['more'] and known['card']:
+            _not_first(album, known['card'], name)
+            known['card'] = None
 
 
 def _days(album, progress):
@@ -766,6 +772,10 @@ LINES = dict(play='平常的一次练习，也有自己的一页。', first='第
 
 def _gain(d):
     """What the card itself says the best score grew by."""
+    if later_gold(d):
+        # The original pass and the later grade can have different
+        # baselines. Combined endpoints need not be one verified gain.
+        return 0
     origin = d.get('before') if d.get('revised_base') else d.get('start_score') or d.get('before')
     return max(0, d['after'] - origin) if d.get('after') and origin else 0
 

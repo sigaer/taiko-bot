@@ -1,7 +1,7 @@
 """Correct evidence on existing cards without removing a player's memento."""
 import json
 
-from . import practice_revision, shared_experience
+from . import goal_rewards, practice_revision, shared_experience
 from .shared_experience_query import context
 
 
@@ -22,7 +22,8 @@ def _correct(album, chart, old, new):
             before, after = (new[k]['record']['high_score'] for k in ('previous_observation', 'current_observation'))
             if detail.get('after') != after:
                 continue  # another grade on a later play has already superseded it
-            detail.update(before=before, delta=after - before, revised_base=True)
+            if before != old['previous_observation']['record']['high_score']:
+                detail.update(before=before, delta=after - before, revised_base=True)
         else:
             detail['keys'] = [k for k in keys if k != score]
             if not any(k.startswith('pb/') for k in detail['keys']):
@@ -51,16 +52,43 @@ def _song(album, chart, top):
     _change(album, row, detail, 'song' if scores or detail.get('weeks') else 'play')
 
 
+def _grade(album, chart, target):
+    """Remove only the old grade. The pass, any later crown and the bookmark survive."""
+    grades = {fact['kind'] for fact in goal_rewards.facts(album.conn, album.player, targets=[target])
+              if fact['gold']}
+    if 'gold' in grades:
+        return  # the next pass through the album records this separate upgrade
+    for row in list(album.rows[chart]):
+        if row.detail.get('target') != target:
+            continue
+        kind, detail = row.kind, dict(row.detail)
+        for field in ('gold_at', 'gold_start', 'gold_end'):
+            detail.pop(field, None)
+        if 'goal' not in grades:
+            detail['tags'] = [name for name in detail['tags'] if name not in ('gold', 'first_gold')]
+            detail['keys'] = [key for key in detail['keys'] if key != f'gold/{target}']
+            detail.pop('line', None)
+            if kind == 'gold':
+                kind = 'goal'
+        _change(album, row, detail, kind)
+
+
 def reconcile(album, after, top):
     """An interrupted chain can later separate a real play from a score correction."""
     changed = set()
     sql = """SELECT * FROM practice_event WHERE player=? AND id>? AND id<=?
-             AND kind IN ('growth-pb','correction') AND event_key LIKE ? ORDER BY id"""
+             AND kind IN ('growth-pb','correction','goal') AND event_key LIKE ? ORDER BY id"""
     for row in album.conn.execute(sql, (album.player, after, top, 'revision/%')).fetchall():
         detail = json.loads(row['detail'])
-        if not practice_revision.valid(row, detail) or detail.get('corrected', 'growth-pb') != 'growth-pb':
+        if not practice_revision.valid(row, detail):
             continue
         chart = row['chart']
+        if row['kind'] == 'goal':
+            album.load([chart])
+            _grade(album, chart, row['target_id'])
+            continue
+        if detail.get('corrected', 'growth-pb') != 'growth-pb':
+            continue
         old = album.conn.execute("SELECT detail FROM practice_event WHERE player=? AND chart=? AND id=? "
                                  "AND kind='growth-pb'", (album.player, chart, detail['refines'])).fetchone()
         if old:
