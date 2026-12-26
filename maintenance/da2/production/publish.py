@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from bot_transition import recheck_first_launch, verify_transition
 from live_edge import BASE, SITES, NGINX, CONF, run
 
 HERE = Path(__file__).resolve().parent
@@ -62,6 +63,7 @@ def verify_runtime():
 
 def verify_bot():
     bot = PACKAGE / 'bot'
+    verify_transition(bot, BOT_VERSION, BOT_HASH)
     verify(bot, ['.'], BOT_HASH)
     info = bot / f'taiko_bot-{BOT_VERSION}.dist-info'
     if list(bot.glob('taiko_bot-*.dist-info')) != [info]:
@@ -424,6 +426,7 @@ def bot_units():
     business = install_unit('bot-business.conf', bot / 'bot-business.conf')
     changed = score_consumers()
     run('systemctl','daemon-reload')
+    recheck_first_launch(PACKAGE / 'bot')
     renew_workers(root, services, sockets)
     makina = ROOT.parent / 'makina/catalog.py'
     if makina.exists():
@@ -443,9 +446,11 @@ def bot_units():
     # even though none of those services has loaded the new package yet.
     for service in ('taiko-da2@worker', 'taiko-da2@timer', 'taiko-da2@sync'):
         if cold or service in changed:
+            recheck_first_launch(PACKAGE / 'bot')
             run('systemctl','restart',service)
             run('systemctl','is-active',service)
     if cold or assets or business:
+        recheck_first_launch(PACKAGE / 'bot')
         run('systemctl','restart','taiko-da2@bot.service')
         run('systemctl','is-active','taiko-da2@bot.service')
         if not cold:
@@ -468,15 +473,18 @@ def main():
     # A database migration requires a cold start: the old services must stay
     # stopped until the new artifacts and the new schema are both ready.
     cold = os.environ.get('TAIKO_DA2_COLD') == '1'
+    if sys.argv[1:] not in (['bot', BOT_VERSION], ['viewer', VIEWER_VERSION]):
+        raise RuntimeError('Unknown release')
+    verify_runtime()
+    if sys.argv[1:] == ['bot', BOT_VERSION]:
+        verify_bot()
     if cold:
         run('systemctl','is-active','taiko-da2-pg.service')
     else:
         run('systemctl','start','taiko-da2-internal.target')
         for name in ('pg.service','@bot','@viewer','@worker','@sync','@timer','read.socket','compute.socket'):
             run('systemctl','is-active','taiko-da2'+('' if name.startswith('@') else '-')+name)
-    verify_runtime()
     if sys.argv[1:] == ['bot', BOT_VERSION]:
-        verify_bot()
         prepare_plot_fonts(HERE / 'plot-fonts')
         for path in ('/etc/taiko-da2/onebot-auth.inc', '/etc/taiko-da2/onebot-peers.inc',
                      '/etc/credstore.encrypted/taiko-da2/taiko-qq','/etc/credstore.encrypted/taiko-da2/taiko-wahlap'):

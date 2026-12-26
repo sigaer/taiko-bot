@@ -25,7 +25,7 @@ if sys.argv[2] == 'bot':
     verify_bot()
 PYTHON
 install -d -m755 "$dest/production" "$dest/edge"
-install -m644 "$src"/../{live_edge,policy,fences,host}.py "$dest/"
+install -m644 "$src"/../{live_edge,policy,fences,host,bot_transition}.py "$dest/"
 install -m644 "$src"/../edge/*.inc "$dest/edge/"
 install -m644 "$src"/{publish.py,release.json,dashboard.py,taiko-da2-dashboard.socket,taiko-da2-dashboard@.service,taiko-da2-www.*,taiko-da2-https.*,taiko-da2-tja*,tja.py,install-tja.sh,viewer-internal.conf,viewer-pg.conf} "$dest/production/"
 if [[ "$component" == viewer ]]; then

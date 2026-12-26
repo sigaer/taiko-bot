@@ -15,6 +15,9 @@ from test_makina_r2c_release_audit import _publisher
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / 'scripts/deploy_taiko.sh'
 RUNTIME = ('./node', './guard.mjs', './launch.py')
+SOURCE = './taiko_bot/makina/release_calendar.py'
+CANDIDATE = {SOURCE: b"STARTS = '2027-01-04'\nraise AssertionError('must not execute')",
+             './da2/sql/growth_011.sql': b'-- synthetic'}
 
 
 def digest(files):
@@ -22,11 +25,12 @@ def digest(files):
     return sha256(rows.encode()).hexdigest()
 
 
-def release(tmp_path, version='99.2.1', directory='99.2.1'):
+def release(tmp_path, version='99.2.1', directory='99.2.1', extra=None):
     p, _, calls = _publisher(tmp_path)
     runtime = {name: name.encode() for name in RUNTIME}
     files = {'./taiko_bot/__init__.py': b'# synthetic',
              f'./taiko_bot-{directory}.dist-info/METADATA': f'Name: taiko-bot\nVersion: {version}\n\n'.encode()}
+    files.update(extra or {})
     p.RELEASE['runtime'] = digest(runtime)
     p.RELEASE['bot'] = {'version': '99.2.1', 'sha256': digest(files)}
     p.BOT_VERSION, p.PACKAGE, p.BOT_HASH = p.artifact('bot')
@@ -35,6 +39,8 @@ def release(tmp_path, version='99.2.1', directory='99.2.1'):
         for name, data in rows.items():
             (base / name).parent.mkdir(parents=True, exist_ok=True)
             (base / name).write_bytes(data)
+    for item in (p.PACKAGE, *p.PACKAGE.rglob('*')):
+        item.chmod(0o755 if item.is_dir() else 0o644)
 
     def checksum(command, *, cwd):
         assert cwd in (p.ROOT, bot)
@@ -57,8 +63,9 @@ def preflight(p, component, version):
         exec(compile(check, str(DEPLOY), 'exec'), {})
 
 
-def test_version_and_both_artifacts_checked_before_copy_then_rechecked(tmp_path):
-    p, bot, calls = release(tmp_path)
+def test_version_and_both_artifacts_checked_before_copy_then_rechecked(tmp_path, monkeypatch):
+    p, bot, calls = release(tmp_path, extra=CANDIDATE)
+    monkeypatch.setitem(p.verify_transition.__globals__, '_active_bot', lambda: bot)
     with pytest.raises(SystemExit, match='manifest and version disagree'):
         preflight(p, 'bot', '99.2.0')
     preflight(p, 'viewer', p.VIEWER_VERSION)
@@ -82,8 +89,9 @@ def test_version_and_both_artifacts_checked_before_copy_then_rechecked(tmp_path)
 
 
 @pytest.mark.parametrize('version,directory', [('99.2.0', '99.2.1'), ('99.2.1', '99.2.0')])
-def test_matching_digests_do_not_mask_wrong_wheel_version(tmp_path, version, directory):
-    p, bot, calls = release(tmp_path, version, directory)
+def test_matching_digests_do_not_mask_wrong_wheel_version(tmp_path, version, directory, monkeypatch):
+    p, bot, calls = release(tmp_path, version, directory, extra=CANDIDATE)
+    monkeypatch.setitem(p.verify_transition.__globals__, '_active_bot', lambda: bot)
     with pytest.raises(RuntimeError, match='version'):
         preflight(p, 'bot', p.BOT_VERSION)
     assert calls == [p.ROOT, bot]
