@@ -1,13 +1,16 @@
 """Compare what actually happened to both the stored progress and a full recomputation."""
 from contextlib import contextmanager
+from datetime import datetime
+from itertools import count
 import json
 import unittest
 
 from experience import iso
-from test_r2b_goals import specialist
+from test_r2b_goals import crown, specialist
 import test_r2c_practice as practice
 import test_r2c_progress_audit as audit
 from taiko_bot.makina.release_calendar import ANCHOR, WEEK
+from taiko_bot.makina.reward_weeks import SHANGHAI
 
 
 DAY = 86400
@@ -28,10 +31,10 @@ def interrupted_history(w):
 
 
 class FinalParity(unittest.TestCase):
-    def opened(self, *, source='wahlap', rows=3, dual=False):
+    def opened(self, *, source='wahlap', rows=3, dual=False, now=ANCHOR + 600):
         c = practice.Practice()
         self.addCleanup(c.doCleanups)
-        w = c.setup_world(source=source, rows=rows)
+        w = c.setup_world(source=source, rows=rows, now=now)
         c.ask()
         if dual:
             self.a, self.b = w.fx.actor, 'qq_official:parity'
@@ -372,3 +375,275 @@ class GapComparison(unittest.TestCase):
                     self.assertEqual(c.count("kind='play'"), 2)
                     self.assertEqual(c.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 2)
                     self.assertEqual(audit.ProgressAudit.assert_history(c)['exploration'], 1)
+
+
+class AccountVisible(unittest.TestCase):
+    """Two adjacent weeks separated by the change of month. Compare what players can read and keep."""
+    opened = FinalParity.opened
+    # Keep a four-week lead-in even if the candidate release moves to another Monday.
+    boundary = next(day for day in count(ANCHOR + 4 * WEEK, WEEK) if datetime.fromtimestamp(day, SHANGHAI).day == 1)
+    start = boundary - 4 * WEEK + 600
+    first = boundary - DAY + 885
+    second = boundary + 885
+
+    def crossing(self, *, source='wahlap', interrupted=False, multi=None, order='回信', score_clock=False):
+        c, w = self.opened(source=source, rows=4, now=self.start)
+        pool = [practice.action(1)]
+        if multi == 'separate':
+            pool.extend([crown(2), specialist(3)])
+        w.fx.offer(pool)
+        w.deliver()
+        c.ask()
+        if multi == 'same':
+            c.sync()
+            w.fx.offer([specialist(1)])
+            w.deliver()
+            c.ask()
+        c.sync(seconds=self.boundary - DAY + 600 - w.now)
+        c.ask()
+        songs = [1, 2, 3] if multi == 'separate' else [1]
+        if multi == 'separate':
+            w.rows[1].update(full_combo_cnt=1, crown='gold')
+        c.sync(*songs, high_score=910000, **(dict(highscore_datetime=iso(self.first)) if score_clock else {}))
+        c.sync(*songs, high_score=960000, best_score_rank=5, seconds=DAY,
+               **(dict(highscore_datetime=iso(self.second)) if score_clock else {}))
+        c.sync()
+        if interrupted:
+            with interrupted_history(w):
+                c.ask()
+                for page in ('共同经历', '个人回忆', '回信', '月报'):
+                    c.ask('makina ' + page)
+        c.sync()
+        pages = {'first': c.ask('makina ' + order)}
+        rewards = 'SELECT id,week,exp,sand,bond FROM reward ORDER BY id'
+        before = c.sql(rewards)
+        for page in ('共同经历', '个人回忆', '回信', '月报', '成长对照', '回忆'):
+            pages[page] = c.ask('makina ' + page)
+        self.assertEqual(c.sql(rewards), before)
+        # A request can add a notice to its own page. The facts are already complete in that response.
+        self.assertIn('820,000', pages['first'])
+        self.assertIn('910,000', pages['first'])
+        self.assertIn('820,000', pages['回信'])
+        self.assertIn('910,000', pages['回信'])
+        self.assertIn('820,000 → 910,000', pages['月报'])
+        self.assertIn('960,000', pages['成长对照'])
+        for page, delay in (('回信', WEEK), ('月报', 5 * WEEK)):
+            w.now = self.boundary + delay + 600
+            pages['next' + page] = c.ask('makina ' + page)
+        counts = audit.ProgressAudit.assert_history(c)
+        self.assertEqual(counts['practice'], 2 * len(songs))
+        self.assertEqual(c.count("kind='play'"), 2 * len(songs))
+        self.assertEqual(len(c.experiences()), 2 * len(songs))
+        return c, pages
+
+    def test_repaired_clock_memory_and_letters_are_consistent_in_each_entry_order(self):
+        for gap, order, clock in ((False, '回信', False), (True, '回信', False), (True, '月报', True),
+                                  (True, '共同经历', False)):
+            with self.subTest(interrupted=gap, first=order, score_clock=clock):
+                c, pages = self.crossing(interrupted=gap, order=order, score_clock=clock)
+                self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(25, 25)])
+                self.assertIn('910,000 → 960,000', pages['共同经历'])
+                self.assertIn('910,000', pages['next回信'])
+                self.assertIn('960,000', pages['next回信'])
+                self.assertIn('910,000 → 960,000', pages['next月报'])
+                self.assertIn('达成目标 1 个 · 金合格 0 个', pages['月报'])
+                self.assertIn('达成目标 0 个 · 金合格 1 个', pages['next月报'])
+                self.assertIn('第一次一起练习', pages['个人回忆'])
+                self.assertEqual([(x.occurred_at, x.pb_before, x.pb_after, x.goal, x.gold)
+                                  for x in c.experiences()], [
+                    (self.second, 910000, 960000, False, True), (self.first, 820000, 910000, True, False)])
+                self.assertEqual(c.sql("SELECT kind,occurred_at FROM growth_memory "
+                                       "WHERE kind IN ('practice','score','goal','gold') ORDER BY kind"),
+                                 [('goal', self.first), ('gold', self.second),
+                                  ('practice', self.first), ('score', self.first)])
+
+    def test_ambiguous_hiroba_upgrade_never_takes_the_month_of_its_receipt(self):
+        for gap in (False, True):
+            with self.subTest(interrupted=gap):
+                c, pages = self.crossing(source='hiroba', interrupted=gap)
+                self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(11, 11)])
+                self.assertEqual(c.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)
+                self.assertIn('达成目标 1 个 · 金合格 0 个', pages['月报'])
+                self.assertIn('910,000 → 960,000', pages['共同经历'])
+                for name in ('next回信', 'next月报'):
+                    self.assertNotIn('960,000', pages[name])
+                self.assertIn('分不清它们属于哪一月', pages['next月报'])
+                self.assertEqual(c.sql("SELECT occurred_at FROM growth_memory WHERE kind='gold'"), [(None,)])
+
+    def test_repaired_specialist_and_score_targets_respect_both_per_chart_pricing_and_factual_order(self):
+        for multi in ('same', 'separate'):
+            for gap in (False, True):
+                with self.subTest(multi=multi, interrupted=gap):
+                    c, pages = self.crossing(interrupted=gap, multi=multi)
+                    same = multi == 'same'
+                    # Same chart takes the higher price in each week. The later gold for the
+                    # score goal adds only its difference, even if another goal arrived first.
+                    value = 29 if same else 67
+                    self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(value, value)])
+                    self.assertEqual(c.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 2 if same else 6)
+                    self.assertIn(f'达成目标 {2 if same else 3} 个 · 金合格 1 个', pages['月报'])
+                    self.assertIn('达成目标 0 个 · 金合格 1 个', pages['next月报'])
+                    self.assertEqual(c.sql("SELECT occurred_at,chart FROM growth_memory WHERE kind='gold'"),
+                                     [(self.first, f'song:{1 if same else 3}:course:4')])
+
+    def test_an_intervening_score_correction_is_not_part_of_the_next_play_delta(self):
+        for gap in (False, True):
+            with self.subTest(interrupted=gap):
+                c, w = self.opened(now=self.start)
+                w.fx.offer([practice.action(1)])
+                w.deliver()
+                c.ask()
+                # The account's best was corrected with no change to its play count.
+                w.rows[0]['high_score'] = 880000
+                c.sync()
+                c.sync(1, high_score=960000)
+                c.sync()
+                if gap:
+                    with interrupted_history(w):
+                        c.ask()
+                c.sync()
+                history = c.ask('makina 共同经历')
+                self.assertEqual(c.count("kind='play'"), 1)
+                story, = c.experiences()
+                self.assertEqual((story.pb_before, story.pb_after, story.pb_delta), (880000, 960000, 80000))
+                self.assertIn('880,000 → 960,000', history)
+                self.assertNotIn('820,000 → 960,000', history)
+                w.now = self.boundary + 600
+                self.assertIn('880,000 → 960,000', c.ask('makina 月报'))
+                self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(15, 15)])
+                audit.ProgressAudit.assert_history(c)
+
+    def test_a_same_week_interval_can_reveal_an_earlier_pass_and_first_gold(self):
+        for training in (True, False):
+            for gap in (False, True):
+                with self.subTest(training=training, interrupted=gap):
+                    c, w = self.opened()
+                    w.fx.offer([specialist(1) if training else practice.action(1)])
+                    w.deliver()
+                    c.ask()
+                    c.sync()
+                    c.ask()
+                    for score in (910000, 960000):
+                        clock = {} if training else dict(highscore_datetime=iso(w.now + 285))
+                        c.sync(1, high_score=score, **clock)
+                    c.sync()
+                    if gap:
+                        with interrupted_history(w):
+                            c.ask()
+                    c.sync()
+                    c.ask()
+                    c.ask('makina 共同经历')
+                    self.assertEqual(c.scalar('SELECT COUNT(slot) FROM weekly_reward_opportunity'), 1)
+                    self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(15, 15)])
+                    counts = audit.ProgressAudit.assert_history(c)
+                    self.assertEqual((counts['practice'], counts['gold_pass']), (2, 1))
+                    self.assertEqual(c.sql("SELECT kind,occurred_at FROM growth_memory WHERE kind IN ('goal','gold') "
+                                           "ORDER BY kind"),
+                                     [('goal', ANCHOR + 1185), ('gold', ANCHOR + (1185 if training else 1485))])
+                    self.assertEqual(sorted((x.play_at, x.pb_before, x.pb_after) for x in c.experiences()),
+                                     [(ANCHOR + 1185, 820000, 910000), (ANCHOR + 1485, 910000, 960000)])
+
+    def test_a_corrected_score_and_a_later_stalled_play_do_not_make_a_fictional_breakthrough(self):
+        for gap in (False, True):
+            with self.subTest(interrupted=gap):
+                c, w = self.opened(now=self.start)
+                w.fx.offer([practice.action(1)])
+                w.deliver()
+                c.ask()
+                # The correction remains below the target. The next recorded play raises
+                # the play count, but it cannot be credited with a pre-existing best.
+                w.rows[0]['high_score'] = 880000
+                c.sync()
+                c.sync(1)
+                c.sync()
+                earned = set()
+                if gap:
+                    with interrupted_history(w):
+                        c.ask()
+                        earned = set(c.sql('SELECT achievement_id,unlocked_at FROM achievement_unlock'))
+                c.sync()
+                history = c.ask('makina 共同经历')
+                self.assertEqual(c.count("kind='play'"), 1)
+                self.assertEqual(c.scalar("SELECT COUNT(*) FROM reward WHERE kind='GoalReward'"), 0)
+                story, = c.experiences()
+                self.assertIsNone(story.pb_delta)
+                self.assertNotIn('820,000 → 880,000', history)
+                w.now = self.boundary + 600
+                self.assertNotIn('820,000 → 880,000', c.ask('makina 月报'))
+                self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(5, 5)])
+                self.assertEqual(audit.ProgressAudit.assert_history(c)['score'], 0)
+                self.assertTrue(earned <= set(c.sql('SELECT achievement_id,unlocked_at FROM achievement_unlock')))
+                self.assertNotIn('第一次记下更高的分数或新徽章', c.ask('makina 回忆'))
+                # A later real improvement now supplies the first known score milestone.
+                c.sync(1, high_score=960000, highscore_datetime=iso(w.now + 285))
+                self.assertIn('880,000 → 960,000', c.ask('makina 共同经历'))
+                self.assertEqual(c.sql("SELECT occurred_at,chart FROM growth_memory WHERE kind='score'"),
+                                 [(w.now - 15, 'song:1:course:4')])
+                self.assertEqual(audit.ProgressAudit.assert_history(c)['score'], 1)
+                self.assertTrue(earned <= set(c.sql('SELECT achievement_id,unlocked_at FROM achievement_unlock')))
+
+    def test_recovered_achievement_does_not_leave_uncertainty_in_the_following_month(self):
+        for gap in ('none', 'fresh', 'letters_opened'):
+            with self.subTest(interrupted=gap):
+                c, w = self.opened(source='hiroba', now=self.start)
+                w.fx.offer([practice.action(1)])
+                w.deliver()
+                c.ask()
+                c.sync(seconds=self.boundary - DAY + 600 - w.now)
+                c.ask()
+                c.sync(1, high_score=910000)
+                c.sync(seconds=DAY)
+                c.sync()
+                if gap != 'none':
+                    with interrupted_history(w):
+                        c.ask()
+                        c.ask('makina 月报')
+                        if gap == 'letters_opened':
+                            w.now = self.boundary + WEEK + 600
+                            c.ask('makina 回信')
+                            w.now = self.boundary + 5 * WEEK + 600
+                            c.ask('makina 月报')
+                c.sync()
+                self.assertIn('达成目标 1 个 · 金合格 0 个', c.ask('makina 月报 1'))
+                if gap == 'letters_opened':
+                    c.ask('makina 回信 1')  # The first letter covered the first week of the new month.
+                else:
+                    w.now = self.boundary + WEEK + 600
+                    c.ask('makina 回信')
+                    w.now = self.boundary + 5 * WEEK + 600
+                following = c.ask('makina 月报')
+                self.assertNotIn('分不清它们属于哪一月', following)
+                rows = c.sql("SELECT kind,payload FROM makina_review WHERE start_at=? AND kind IN ('week','month') "
+                             "ORDER BY kind", self.boundary)
+                self.assertEqual([kind for kind, _ in rows], ['month', 'week'])
+                for _, payload in rows:
+                    self.assertEqual(json.loads(payload)['total'], dict(charts=0, goals=0, golds=0, unsure=0))
+                self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(11, 11)])
+                audit.ProgressAudit.assert_history(c)
+
+    def test_a_corrected_target_standing_cannot_spend_the_week_of_a_later_stalled_play(self):
+        for visited in (False, True):
+            with self.subTest(visited=visited):
+                c, w = self.opened()
+                w.fx.offer([practice.action(1)])
+                w.deliver()
+                c.ask()
+                w.rows[0]['high_score'] = 930000
+                c.sync()  # score above the target was already visible, count still 8
+                if visited:
+                    c.ask()
+                    self.assertEqual(c.count(), 0)
+                c.sync(1, seconds=WEEK)
+                c.ask()
+                self.assertEqual(c.sql("SELECT reward_week FROM practice_event WHERE kind='play'"), [(ANCHOR + WEEK,)])
+                self.assertEqual(c.count("kind='growth-pb'"), 0)
+                self.assertEqual(c.sql("SELECT week,exp FROM reward WHERE kind='GoalReward'"), [])
+                self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand) FROM reward'), [(5, 5)])
+                audit.ProgressAudit.assert_history(c)
+                # A later verified improvement can be credited without guessing the earlier week.
+                c.sync(1, high_score=960000, highscore_datetime=iso(w.now + 285))
+                c.ask()
+                self.assertEqual(c.count("kind='growth-pb'"), 1)
+                self.assertGreater(c.scalar("SELECT COALESCE(SUM(exp),0) FROM reward WHERE kind='GoalReward'"), 0)
+                self.assertIn('930,000 → 960,000', c.ask('makina 共同经历'))
+                audit.ProgressAudit.assert_history(c)
