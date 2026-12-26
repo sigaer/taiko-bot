@@ -57,8 +57,10 @@ python3.11 -I -B tests/makina/experience_r2c_browser.py reports/makina/r2-round3
 
 | 制品 | 字节 | SHA-256 |
 |---|---:|---|
-| 完整 ZIP，含 726 个文件 | 52,367,666 | `516da09a1c04b5bd31af522b102d4b06c1205d88f8a5a030871eff05fc14641d` |
-| 仓库单文件 HTML | 1,630,340 | `aac15d4cfa20f791ddebefd14261eaae3e313b13acdfe700115b8076f296b7e4` |
+| 完整 ZIP，含 726 个文件 | 52,363,956 | `aec437e85d963d417947db01c1defca508a172cf04d6976577b542e9707eb20b` |
+| 仓库单文件 HTML | 1,630,356 | `54839499081f00488b927c33df8e576d1c746435eb9f816c090a1c2b34e6debb` |
+
+`3332e8c` 和 `cd484dd` 在两个独立目录重新生成完整回放。两份 726 个文件逐字节一致，ZIP 解包内容全部相同。完整入口 `index.html` 的 SHA-256 为 `8ac0bea5aadf4d26ff82f892c5173a7bb271e09327aa37054b99a27cc4170cb3`。与 `626f476` 那批相比，6 条高频玩家回复的文字调整，含 2 张重画的图片。所有按钮目的页和账本字段相同。
 
 ### 从账本核对的例子
 
