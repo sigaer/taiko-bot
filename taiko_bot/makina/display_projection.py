@@ -205,13 +205,16 @@ def _reward(row, catalog):
                          row.get('sand', 0), row.get('bond', 0), _record_chart(row, catalog))
 
 
-def _event(row):
+def _event(row, current_week):
     """What happened, by name where the row carries one."""
     kind = row['kind']
     if kind == 'GoalReward' and row.get('level') in copy.LEVELS:
         return f"{copy.LEVELS[row['level']]}目标 · " + (copy.GOLD if row['grade'] == 'gold' else '达成')
     if kind == 'WeeklyExtra' and row.get('extra'):
-        return '本周加成 · ' + row['extra']
+        # An old week's bonus and this week's can both be credited on the same day.
+        week = row['week']
+        label = '本周' if week == current_week else datetime.fromtimestamp(week, ZONE).strftime('%Y.%m.%d 当周')
+        return label + '加成 · ' + row['extra']
     if kind in ('WeeklyTier', 'CompensationTier') and row.get('tier'):
         return ('补上的阶段奖励' if kind == 'CompensationTier' else '阶段奖励') + ' · ' + copy.stage_name(row['tier'])
     if kind in ('AchievementUnlocked', 'LegacyAchievement') and row.get('achievement') in STAGE_NAMES:
@@ -221,7 +224,7 @@ def _event(row):
             'CompensationMission': '完成了一项练习。'}.get(kind) or copy.EVENTS.get(kind, '练习记录已更新。')
 
 
-def _history(row, catalog):
+def _history(row, catalog, current_week):
     if 'credited_event' in row:
         kind = row['kind']
         if kind == 'goal':
@@ -243,7 +246,7 @@ def _history(row, catalog):
             label = {'growth-pb': '个人最佳成绩提升', 'growth-flag': '成绩徽章提升',
                      'growth-crown': '皇冠提升'}.get(kind, '已记录成长')
     else:
-        label = _event(row)
+        label = _event(row, current_week)
     date = _day(row['at'])
     if row.get('interval_start') is not None and row.get('occurred_at') is None:
         lower = _day(row['interval_start'])
@@ -272,7 +275,7 @@ def project(command, data, catalog):
     return ScreenDisplay(slug, command.page, command.number,
         profile, week, tuple(_practice(row, catalog, groups.setdefault(row['spec']['chart'], row['id']), c['start']) for row in data['missions']),
         tuple(_reward(row, catalog) for row in data['rewards']),
-        tuple(_history(row, catalog) for row in data['history']),
+        tuple(_history(row, catalog, c['start']) for row in data['history']),
         data['rewards_total'], data['history_total'],
         NoticeDisplay(notice.code, notice.reason, notice.completed, data.get('multiple_plays', False)),
         focus if focus in CONFIG['focus'] else '均衡', copy.intensity(intensity if intensity in CONFIG['intensities'] else '均衡'),

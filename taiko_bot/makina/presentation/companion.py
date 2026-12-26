@@ -8,7 +8,6 @@ from .safety import check_visible
 CHAT = ('和我聊聊', 'makina 聊聊')
 MOMENTS = ('共同经历', 'makina 共同经历')
 WEEK = ('本周成长', 'makina 周计划')
-CURRENT = ('持续练习', 'makina 任务')
 CHOICES = ('适用目标', 'makina 适用目标')
 OWN = ('自主练习', 'makina 自主练习')
 SETTLE = ('查看练习进度', 'makina 结算')
@@ -147,7 +146,7 @@ def _list(screen):
             panels.append(Panel('', '', _join(action_text(info), info.instruction)))
         else:
             panels.append(Panel('', '', info.instruction))
-        controls = [info.primary, SETTLE if items else None, *adds, *links, CURRENT, OWN, collection.HOME]
+        controls = [info.primary, SETTLE if items else None, *adds, *links, copy.CURRENT_BUTTON, OWN, collection.HOME]
         subtitle = _join(heading, turn_page(links))
     return Card(info.title, subtitle, tuple(panels), timeline=screen.page == 'experiences' and bool(items)), controls
 
@@ -158,7 +157,7 @@ def _navigation(screen):
         here = f'makina 聊聊 {info.topic}'
         return (info.primary, *(link for link in CHAT_CHOICES if link[1] != here), MOMENTS, collection.MEMORIES, CHOICES, collection.HOME)
     if screen.page == 'settle':
-        return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, CURRENT, OWN, CHAT, collection.HOME)
+        return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, copy.CURRENT_BUTTON, OWN, CHAT, collection.HOME)
     # QQ fits five rows of two. Everything else is one step away on the directory page.
     first = {}
     for link in (info.primary, OWN if info.self_only else None, *((label, command) for _, label, command in screen.hints)):

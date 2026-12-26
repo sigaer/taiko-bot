@@ -9,7 +9,7 @@ from .controls import PRACTICE_PAGE_SIZE, controls_for
 from .models import Card, Panel, RenderedReply
 from .safety import check_visible
 
-NAV = (('自主练习', 'makina 自主练习'), ('查看持续练习', 'makina 任务'), ('返回主页', 'makina'))
+NAV = (('自主练习', 'makina 自主练习'), copy.CURRENT_BUTTON, ('返回主页', 'makina'))
 
 
 def _labels(text):
@@ -99,6 +99,8 @@ def _chart_cards(screen):
                  ('本周练习记录','本周练习记录'), ('历史练习','历史练习')) if cmd != command]
     if not screen.practice_total:
         controls.insert(0, ('自主练习', 'makina 自主练习'))
+        if screen.page == 'archived_practices':
+            controls.insert(1, ('共同经历', 'makina 共同经历'))
     controls.append(('返回主页','makina'))
     return Card('持续练习 · '+title, f'第 {screen.page_index} 页 · 共 {screen.practice_total} 张谱面', tuple(panels)), controls
 
@@ -161,8 +163,9 @@ def render(screen):
             if screen.notice.code == NoticeCode.SETTLED and screen.notice.completed:
                 text += '\n' + notice
                 caption = '\n'.join(filter(None, (caption, notice)))
-    controls = tuple(dict.fromkeys((_labels(label), command) for label, command in controls
-                                  if not label.startswith('查看本周委托')))
+    controls = tuple(dict.fromkeys(
+        copy.CURRENT_BUTTON if command == copy.CURRENT_BUTTON[1] else (_labels(label), command)
+        for label, command in controls if not label.startswith('查看本周委托')))
     text, caption = _labels(text), _labels(caption)
     if page in ('practices', 'commissions', 'week', 'settle', 'preferences', 'focus', 'intensity'):
         additions = tuple(dict.fromkeys(filter(None, (screen.collection.announcement, screen.legacy.announcement))))

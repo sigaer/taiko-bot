@@ -97,7 +97,7 @@ def _render(screen):
             lines.append(copy.REWARDS_EMPTY)
         return '\n'.join(lines)
     if page == 'history':
-        lines = ['真希奈 · 成长记录 · ' + _pages(screen.page_index, screen.history_total)]
+        lines = [f'真希奈 · {copy.HISTORY_TITLE} · ' + _pages(screen.page_index, screen.history_total)]
         for date, group in groupby(screen.history, key=lambda row: row.date):
             lines.append('\n' + date)
             for row in group:
@@ -165,7 +165,7 @@ def render(screen):
 
 def help_reply():
     controls = (('自主练习', 'makina 自主练习'), ('查看进度', 'makina 结算'),
-                ('当前推荐', 'makina 任务'), ('适用目标', 'makina 适用目标'),
+                copy.CURRENT_BUTTON, ('适用目标', 'makina 适用目标'),
                 ('下次清单', 'makina 清单'), ('本周成长', 'makina 周计划'),
                 ('个人回忆', 'makina 个人回忆'), ('练习偏好', 'makina 偏好'),
                 ('更多', 'makina 更多'), collection.HOME)

@@ -184,7 +184,7 @@ def history(c, screen):
         y += c.paragraph(x, y, row.description, 30, BODY if row.chart else INK, 'bold', width, line=44)
         gain = copy.gain_line(row)
         return y + c.paragraph(x, y, gain, 28, SAND_INK, 'bold', width, 42) if gain else y
-    return _records(c, screen, '成长记录', screen.history, screen.history_total, '历史', copy.HISTORY_EMPTY, body)
+    return _records(c, screen, copy.HISTORY_TITLE, screen.history, screen.history_total, '历史', copy.HISTORY_EMPTY, body)
 
 
 def rewards(c, screen):
