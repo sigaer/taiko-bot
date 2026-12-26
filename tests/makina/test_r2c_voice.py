@@ -129,6 +129,9 @@ class Delivered(BondCase):
         w.practice(4)
         home = self.send(key='own')
         self.assertIn('自主练习', home.text)
+        self.assertEqual(home.text.count('目标奖励'), 1)
+        self.both(home, '加入清单只记下练习计划，不会新增推荐目标。')
+        self.assertNotIn('张基础名额已满', home.text)
         line = self.copy('own')
         self.assertEqual(line.scene, 'practice')
         self.assertIn('self_chosen', line.required)
@@ -137,6 +140,41 @@ class Delivered(BondCase):
         self.assertIn('本周已攒 1/4 点', bond.text)
         self.assertNotIn('没有核实到练习', bond.text)
         self.assertFalse(self.rows('SELECT 1 FROM practice_target'))
+
+    def test_a_thirteenth_chart_explains_the_limit_in_text_and_picture(self):
+        w = self.room()
+        w.practice(*range(1, 12))
+        early = self.send('makina 结算', key='eleven')
+        self.assertEqual(early.screen.opportunities_used, 11)
+        self.assertNotIn('张基础名额已满', early.text)
+        w.practice(12)
+        full = self.send('makina 结算', key='twelve')
+        message = '本周 12 张基础名额已满，进步和回忆照常记录。'
+        self.both(full, message)
+        before = self.rows('SELECT COUNT(*) FROM reward')
+        w.practice(13, high_score=924500, full_combo_cnt=1, crown='gold')
+        extra = self.send('makina 结算', key='thirteen')
+        self.both(extra, message)
+        self.assertIn('获得全连皇冠', extra.text)
+        self.assertEqual(extra.screen.opportunities_used, 12)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM reward'), before)
+
+    def test_the_fitting_room_quotes_a_shortfall_once_in_each_medium(self):
+        w = self.room()
+        savings(w, 400)
+        for key, command in enumerate(('试穿 304', '收藏目标 304', '收藏目标', '收藏目标')):
+            reply = self.send('makina ' + command, key=f'fit/{key}')
+            printed, render = [], Canvas.render
+
+            def capture(canvas, *args, **kwargs):
+                printed.extend(canvas.strings)
+                return render(canvas, *args, **kwargs)
+            with patch.object(Canvas, 'render', capture):
+                render_text_image(reply, available_font('/unused'))
+            for output in (reply.text, ''.join(printed)):
+                self.assertEqual(output.count('500 星砂'), 1)
+                self.assertIn('最近 4 个完整周', output)
+                self.assertNotIn('先试穿看看', output)
 
     def test_nickname_has_its_own_line_but_no_name_on_the_receipt(self):
         self.world()

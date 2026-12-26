@@ -55,12 +55,18 @@ def progress(screen):
     return tuple(bonus_line(e) for e in featured_extras(screen))
 
 
+def full_notice(screen):
+    if 0 < screen.opportunities_limit <= screen.opportunities_used:
+        return f'本周 {screen.opportunities_limit} 张基础名额已满，进步和回忆照常记录。'
+    return ''
+
+
 def allowance(screen):
     from .continuous import budget_line
     lines = [budget_line(screen)]
     full = screen.opportunities_used >= screen.opportunities_limit
     if screen.companion and screen.companion.self_only:
-        lines.append('基础名额已满，进步和回忆照常记录。' if full else '每周每张谱只占一次基础名额。')
+        lines.append(full_notice(screen) or '每周每张谱只占一次基础名额。')
         return tuple(lines)
     if screen.bonus:
         remaining = screen.bonus.cap - screen.bonus.earned
@@ -176,6 +182,8 @@ def _front(screen):
     title = '真希奈 · 一起练习' if home else info.title
     lines = [info.fact, moment_text(info.moment) if info.moment else '', info.reaction,
              notice(screen), info.credits]
+    if screen.page == 'settle':
+        lines.append(full_notice(screen))
     if info.options:
         lines.append(goal_text(info.options[0], info.continue_chart))
     lines.extend((action_text(info) if info.topic != '热身' or not info.options else '', info.instruction))

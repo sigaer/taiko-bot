@@ -92,7 +92,8 @@ def _cost(piece):
 
 
 def _balance(d, piece):
-    if d.outcome == 'purchased':
+    # Both the price panel and the picture's status pill already show the exact shortfall.
+    if piece.state == 'short' or d.outcome in ('purchased', 'worn', 'equipped'):
         return ''
     if piece.state in ('worn', 'owned'):
         return '已经在收藏里，不会再次扣星砂。'
@@ -100,8 +101,6 @@ def _balance(d, piece):
         return f'这是{piece.origin}，不在商店出售。'
     if piece.state == 'upcoming':
         return '主题还没开始，可以先试穿。开始后随时能兑换。'
-    if piece.state == 'short':
-        return f'还差 {piece.short} 星砂。先试穿看看，攒够了再来。'
     return f'兑换后还剩 {d.sand - piece.price} 星砂。'
 
 
@@ -198,7 +197,8 @@ def _try(d):
     panels = [_panel(p) for p in d.pieces]
     if not several:
         panels[0] = replace(panels[0], body=f'{piece.description}\n{piece.origin}')
-        panels.append(Panel('可用星砂', str(d.sand), _balance(d, piece)))
+        if d.outcome != 'purchased':
+            panels.append(Panel('可用星砂', str(d.sand), _balance(d, piece)))
     if any(d.estimate):
         panels.append(Panel('等待时间', d.estimate[0] or '暂不估算', d.estimate[1]))
     step = None if several else _primary(d)
@@ -217,7 +217,7 @@ def _try(d):
         if piece.kind not in ('bundle', 'title'):
             buttons.append((f'更多{piece.category}', f'makina 商店 {piece.category}'))
     title = {'quote': '核对兑换', 'buy': '兑换结果', 'wear': '换装'}.get(d.stage, '试穿')
-    return picture(title, '搭配预览' if several else f'{piece.category} {piece.number}', panels,
+    return picture(title, '搭配预览' if several else '', panels,
                    buttons + [CLOSET, HALL, HOME], notice)
 
 

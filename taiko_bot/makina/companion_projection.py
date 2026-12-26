@@ -212,7 +212,7 @@ def _primary(info, page, goals, update):
             return ('查看下次清单', 'makina 清单'), '这张谱已经在清单里，可以看看加入后有什么变化。'
         if quick == 'full':
             return ('整理下次清单', 'makina 清单'), '清单已经满了。想留这张谱的话，先移出一项吧。'
-        return ('放进下次清单', f'makina 加入清单 自主 {quick}'), '清单只记下想练的谱。达成推荐目标才有额外的目标奖励。'
+        return ('放进下次清单', f'makina 加入清单 自主 {quick}'), '加入清单只记下练习计划，不会新增推荐目标。'
     far = info.get('reason') == 'far'
     if info.get('reason') == 'rest':
         return (SELF_PRACTICE if own else RECOMMEND), '这几首可以先歇一歇。想继续时，「makina 适用目标」里还找得到。'

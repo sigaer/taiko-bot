@@ -127,6 +127,8 @@ def _action(c, y, screen):
         y += c.paragraph(X, y, notice, 27, BODY, width=ROOM, line=41) + 20
     if info.credits:
         y += c.paragraph(X, y, info.credits, 28, TEAL, 'bold', ROOM, 42) + 22
+    if screen.page == 'settle' and (limit := companion.full_notice(screen)):
+        y += c.paragraph(X, y, limit, 28, BODY, width=ROOM, line=42) + 20
     if info.options:
         row = info.options[0]
         same = info.continue_chart

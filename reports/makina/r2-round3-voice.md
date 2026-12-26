@@ -75,3 +75,5 @@ python3.11 -I -B tests/makina/run_qa.py --patterns=test_r2c_voice.py,test_r2b_vo
 ```sh
 python3.11 -I -B tests/makina/run_qa.py --patterns=test_r2c_voice.py,test_r2b_voice.py,test_r2c_review_evidence.py,test_r2b_chapters.py,test_r2c_review.py,test_r2b_letters.py,test_r2b_memories.py,test_r2_delivery.py,test_r2b_wardrobe.py,test_r2b_bond.py
 ```
+
+离线回放又暴露了两个不易在短句库中察觉的问题。低频玩家试穿与收藏同一件围巾时，文字里最多三次提到同一笔星砂差额。现在差额只在状态栏写一次，估算保留依据，角色不再重复数字。完全自主练习的主页去掉了重复的目标奖励说明。第 12 张满额及第 13 张练习的结算都明确说明进步和回忆仍会记录，未满时不显示。两轮角色与商店等局部复测 61/61，最后的首页、结算、清单等六组复测 78/78。两次均无对外访问违规。最终替换后的短句统计见上表。

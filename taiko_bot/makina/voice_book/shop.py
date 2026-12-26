@@ -56,10 +56,10 @@ LINES = (
         'look': '「{item}」还在架子上，去看两眼不收星砂。',
     }, 'item'),
     *lines('collection_goal', {
-        'gap': '「{item}」还差 {gap} 星砂。我帮你记着。',
-        'counting': '再有 {gap} 星砂就够换了。想先逛逛别的也行。',
+        'gap': '「{item}」我先记在这里。换季以后也能找到。',
+        'counting': '还没攒够也能试。想看看别的搭配吗？',
     }, 'item', 'gap'),
-    *lines('collection_goal', {'estimate': '按最近的收入估计，还要约 {weeks} 周。别赶，慢慢来。'}, 'item', 'gap', 'weeks'),
+    *lines('collection_goal', {'estimate': '算个大概就好。想练几首，照旧由你定。'}, 'item', 'gap', 'weeks'),
     *lines('collection_goal', {
         'ready': '星砂够了。「{item}」要不要带走，你说了算。',
         'wait_too': '够换「{item}」了。想再捂两天也行。',
