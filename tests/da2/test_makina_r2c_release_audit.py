@@ -8,6 +8,7 @@ This driver accepts no external database or service addresses.
 from argparse import ArgumentParser
 import asyncio
 from functools import partial
+from hashlib import sha256
 import importlib.util
 import inspect
 import json
@@ -125,7 +126,7 @@ def _event(identifier, qq_kind):
     return cls(group_id=90000, message_id=identifier)
 
 
-def _receive(w, text, event_id, *, rendered=True, qq_kind=""):
+def _receive(w, text, event_id, *, rendered=True, qq_kind="", timeout=False):
     from taiko_bot.makina import service
     from taiko_bot.makina.presentation.safety import check_visible
 
@@ -146,6 +147,8 @@ def _receive(w, text, event_id, *, rendered=True, qq_kind=""):
         if verify:
             verify()
         check_visible(body, controls)
+        if timeout:
+            raise TimeoutError("unknown delivery")
         sent.append((body, tuple(controls)))
 
     async def send_rendered(reply, verify):
@@ -432,11 +435,65 @@ def _maintenance_observation(tree):
         assert (set(receipt['required_counters']) == set(CUMULATIVE)) is certified
 
 
+def _key(w, text, event_id):
+    from taiko_bot.makina.request_identity import platform_key
+    return platform_key(_event(event_id, ""), w.fx.actor, text)
+
+
+def _unknown_messages(w, *, maintenance):
+    """An expired read lease and an action with an unknown ACK are both old requests."""
+    from pytest import raises
+    from r2c_upgrade_journey import query
+
+    for text, identifier, kind in (("makina 商品 2", 501, "action/"), ("makina 主页", 502, "request/")):
+        if not maintenance:
+            with raises(TimeoutError, match="unknown delivery"):
+                _receive(w, text, identifier, timeout=True)
+        request = _key(w, text, identifier)
+        assert not query(w, "SELECT 1 FROM makina_visit WHERE request_key=?", request)
+        assert query(w, "SELECT state FROM makina_send_intent WHERE event_key=?",
+                     kind + sha256(request.encode()).hexdigest()) == [("unknown",)]
+        if maintenance:
+            assert _receive(w, text, identifier) == []
+
+
+def _deferred(w):
+    """A confirmed reply can outlive all the ordinary request reservations."""
+    from r2c_upgrade_journey import query
+    from taiko_bot.makina import delivery_retry, visits
+
+    with patch.object(visits, "_insert", side_effect=TimeoutError("receipt unavailable")):
+        assert _receive(w, "makina 结算", 503)
+    w.now += visits.KEEP_INTENT + 1
+    with w.engine.ledger.transaction() as tx:
+        visits._expire(tx, w.fx.player, w.now)
+    assert query(w, "SELECT event_key FROM makina_send_intent") == [
+        (delivery_retry.receipt_key(_key(w, "makina 结算", 503)),)]
+
+
+def _paid_replay(w, state, paid, backend, phase):
+    from r2c_upgrade_journey import economy, query
+
+    if phase == "recovered" and backend == "sqlite":
+        w.fx.state.records = [(2, w.fx.actor, w.fx.player, 1, 1, w.fx.source, 0)]
+    delivered = "SELECT 1 FROM makina_visit WHERE request_key=?"
+    pending = "SELECT 1 FROM makina_setting WHERE name LIKE ?"
+    receipt = _key(w, "makina 结算", 503)
+    assert query(w, paid) == [(800,)] and query(w, delivered, _key(w, PURCHASE, 500))
+    assert not query(w, delivered, receipt) and query(w, pending, "visit.retry.%")
+    assert _receive(w, PURCHASE, 500) == []
+    assert _receive(w, "makina 结算", 503) == []
+    assert bool(query(w, delivered, receipt)) == (phase == "recovered")
+    assert bool(query(w, pending, "visit.retry.%")) == (phase == "paused")
+    assert query(w, paid) == [(800,)] and economy(w) == state["economy"]
+    print(backend, phase, "no new notices for the completed purchase or queued ACK", flush=True)
+
+
 def _session(phase, backend, guarded):
     import r2c_upgrade_stage as stage
 
     pin = stage.verify_lab()
-    if phase == "rollback":
+    if phase in ("rollback", "paused"):
         assert stage.TREE in (stage.WORK / "rollback", stage.WORK / "rollback/bot")
     else:
         assert stage.TREE == ROOT
@@ -458,6 +515,8 @@ def _session(phase, backend, guarded):
         assert _receive(w, PURCHASE, 100)
         assert not query(w, "SELECT 1 FROM purchase_quote")
         assert not query(w, paid)
+        if guarded:
+            _unknown_messages(w, maintenance=False)
         assert _receive(w, "makina 商品 28", 200)
         assert query(w, "SELECT item_id,price FROM purchase_quote") == [("starlit_festival", 800)]
         assert _receive(w, PURCHASE, 100) == []
@@ -465,7 +524,8 @@ def _session(phase, backend, guarded):
     elif phase == "rollback":
         response = _receive(w, PURCHASE, 100)
         if guarded:
-            assert response == [(NOTICE, ())]
+            assert response == []
+            _unknown_messages(w, maintenance=True)
             _maintenance_observation(stage.TREE)
             _maintenance(w, state, backend == "postgres")
         else:
@@ -488,6 +548,9 @@ def _session(phase, backend, guarded):
             assert not any(json.loads(spec)["chart"] == "song:17:course:4"
                            for spec, in query(w, "SELECT spec FROM practice_target"))
             _after_maintenance(w, state, paid, backend)
+            _deferred(w)
+    elif phase in ("paused", "recovered") and guarded:
+        _paid_replay(w, state, paid, backend, phase)
     else:
         raise ValueError("unexpected audit stage")
     state.update(time=w.now, rows=w.rows, head=w.fx.publication["commitId"], economy=economy(w))
@@ -547,7 +610,10 @@ def _scenario(lab, guarded, package):
             lab.run(sys.executable, "-IB", lab.STAGE, "upgrade", "restored", env=env, cwd=ROOT)
         else:
             lab.run(sys.executable, "-IB", lab.STAGE, "upgrade", "candidate", env=env, cwd=ROOT)
-        for phase, tree in (("candidate", ROOT), ("rollback", fallback), ("restored", ROOT)):
+        phases = [("candidate", ROOT), ("rollback", fallback), ("restored", ROOT)]
+        if guarded:
+            phases.extend([("paused", fallback), ("recovered", ROOT)])
+        for phase, tree in phases:
             for backend in ("postgres", "sqlite"):
                 lab.run(sys.executable, "-IB", __file__, phase, backend, str(int(guarded)), env=env, cwd=tree)
     assert not work.exists() and not Path(pg).exists()
@@ -557,7 +623,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("audit requires enabled assertions")
     sys.path.insert(0, str(HERE))
-    if len(sys.argv) == 4 and sys.argv[1] in {"candidate", "rollback", "restored", "permissions"}:
+    if len(sys.argv) == 4 and sys.argv[1] in {"candidate", "rollback", "restored", "permissions", "paused", "recovered"}:
         phase, backend, guarded = sys.argv[1:]
         _session(phase, backend, bool(int(guarded)))
     else:
