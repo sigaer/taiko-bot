@@ -1,6 +1,7 @@
 """One QQ request owns one native grant, transaction and delivery receipt."""
 import asyncio
 from contextlib import AsyncExitStack, ExitStack
+from contextvars import copy_context
 from dataclasses import dataclass, replace
 import logging
 from time import monotonic, perf_counter_ns, time
@@ -41,18 +42,23 @@ class PreparedReply:
 
 
 async def _worker(function, *args):
-    # A cancelled handler must not release its shared lease while its SQLite
-    # transaction or read is still running in an executor thread.
+    # Always wait for the real worker before closing its grant or returning
+    # its connection, even if the handler is cancelled more than once.
     queued = perf_counter_ns()
     def run():
         record_queue('makina.worker_queue', queued)
         return function(*args)
-    work = asyncio.create_task(asyncio.to_thread(run))
-    try:
-        return await asyncio.shield(work)
-    except asyncio.CancelledError:
-        await work
-        raise
+    work = asyncio.get_running_loop().run_in_executor(None, copy_context().run, run)
+    cancelled = None
+    while not work.done():
+        try:
+            await asyncio.shield(work)
+        except asyncio.CancelledError as error:
+            cancelled = error
+    result = work.result()
+    if cancelled is not None:
+        raise cancelled
+    return result
 
 
 def _prepare(engine, grant, command: Command, now, request_key=None):

@@ -1,7 +1,9 @@
 """Async back-pressure precedes opening a shared source or claiming a delivery."""
 import asyncio
+from contextlib import contextmanager
 import os
 import sys
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -110,6 +112,38 @@ class RequestSlots(unittest.TestCase):
                 self.assertEqual(attempts, [1, 1])
 
         asyncio.run(exercise())
+
+    def test_repeated_cancellation_waits_for_the_actual_grant_worker(self):
+        started, resume = Event(), Event()
+        issued = []
+
+        @contextmanager
+        def grant(actor, *, delivery):
+            self.assertTrue(delivery)
+            started.set()
+            self.assertTrue(resume.wait(3))
+            issued.append(actor)
+            try:
+                yield object()
+            finally:
+                issued.append('closed')
+
+        async def exercise():
+            reader = SimpleNamespace(grant=grant)
+            call = asyncio.create_task(service.handle_text('actor', 'makina', reader, None, None))
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, 2))
+                for _ in range(2):
+                    call.cancel()
+                    await asyncio.sleep(.02)
+                self.assertFalse(call.done())
+            finally:
+                resume.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await call
+
+        asyncio.run(exercise())
+        self.assertEqual(issued, ['actor', 'closed'])
 
     def test_no_pg_queue_on_sqlite_or_worker(self):
         async def exercise():
