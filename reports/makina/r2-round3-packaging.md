@@ -66,6 +66,29 @@ env -i PATH=/usr/bin:/bin HOME=/nonexistent /opt/taiko-da2/current/bin/python -I
 
 两份程序都在生效前通过首次启用检查。将核验进程的时间移到起点之后，必须拒绝首次启用并允许保留旧日期的恢复。两份结果符合预期。实验使用完删除临时应用、构建目录和实验环境。正式版本与本次实验值不同，发布时要重做校验。
 
+## 在制品内走完玩家旅程
+
+[制品旅程检查](../../tests/da2/r2c_artifact_walk.py)先执行上面的只读加载，再经现有命令与真实适配器在临时 SQLite 上模拟玩家操作。使用独立解释器和临时目录，禁止外部发送、旧目录写入与临时目录外的 SQLite。逐项检查载入的业务模块均来自新制品。数据库权限和 PG 往返另见[升级与回退](r2-round3-database.md)。
+
+在隔离网络内，以可读制品且无权修改它的实验身份运行。下面从已审核提交只导出测试、文档、两份羁绊模拟工具和两个检查脚本。将检查脚本和夹具交给实验身份前核对摘要，保持只读。不得将整个开发目录加入查找路径，避免源码补齐遗漏的模块。
+
+```bash
+set -euo pipefail
+lab=$(mktemp -d)
+trap 'rm -rf -- "$lab"' EXIT
+mkdir "$lab/fixtures" "$lab/tmp"
+git archive HEAD tests/makina docs/makina/r2-commands.md \
+  scripts/makina/simulate_bond{,_r2}.py | tar -xf - -C "$lab/fixtures"
+git archive HEAD tests/da2/r2c_artifact{,_walk}.py | tar -xf - -C "$lab"
+env -i PATH=/usr/bin:/bin HOME=/nonexistent TMPDIR="$lab/tmp" \
+  /opt/taiko-da2/current/bin/python -IB "$lab/tests/da2/r2c_artifact_walk.py" \
+  "${RC_BOT:?}" /opt/taiko-da2/runtime "$lab/fixtures"
+```
+
+两份实验制品各通过 86 项，分别用时 62.00 秒和 67.24 秒。每次检查 242 个业务模块的位置。覆盖连续自主练习、普通达成再升金、长期无 PB、相册消费和分享、命令速查、时钟、PNG、并发、重投、收件人和绑定变化。顺延版还在独立的夹具副本同步改了玩家速查日期，使检查能验证帮助与命令一致。
+
+首次导出夹具漏掉了 `scripts/makina/simulate_bond*.py`，命令与隐私两组不能导入。补齐两份测试工具后全部通过，制品内没有放测试工具。随后两次并行启动的外层临时脚本曾共用文件名，一次在用例结束后退出 127。改用各自的脚本重跑，取上面进程退出为零的完整结果。
+
 ## 正式审核窗口
 
 1. 从已审核的 Git 提交导出完整源文件。用既有发布流程选择版本，核对 `pyproject.toml` 的版本与命令参数一致，且不同于上个制品。保留独立的本地 Git 历史供受保护回退生成器读取固定提交。不要将实验版本或摘要填入正式清单。
