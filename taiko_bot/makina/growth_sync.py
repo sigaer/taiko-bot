@@ -76,7 +76,7 @@ def receive(conn, grant, now, *, changes=None):
     # All acknowledged sheets up to this point are consumed in ID order. The
     # independent goal replay queue survives a crash before the next settlement.
     if not (changes and changes.cursor):
-        practice_changes.enroll(conn, grant, now)
+        changes = practice_changes.enroll(conn, grant, now, recheck=changes is not None) or changes
     adopt(conn, grant, now)
     added = recover(conn, grant, now, changes=changes)
     current = cursor(conn, grant.player_id)
@@ -102,6 +102,7 @@ def receive(conn, grant, now, *, changes=None):
             grant.retain_practice(charts)
     conn.executemany('INSERT INTO practice_pending_goal VALUES(?,?)',
                      ((grant.player_id, number) for number in added))
+    return changes
 
 
 def _new_credits(conn, player, after_id, week):
@@ -143,7 +144,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
         conn.execute('DELETE FROM practice_first_grant WHERE player=?', (player,))
     restored = resume_after_rollback(conn, player, week) if _old_binary(current) else ()
     ensure_week(conn, grant, week, now, rules, policy)
-    receive(conn, grant, now, changes=changes)
+    changes = receive(conn, grant, now, changes=changes)
     pending = {r[0] for r in conn.execute('SELECT target FROM practice_pending_goal WHERE player=?', (player,))}
     if feedback:
         before = conn.execute('SELECT COALESCE(MAX(id),0) FROM practice_event WHERE player=?', (player,)).fetchone()[0]

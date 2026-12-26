@@ -91,11 +91,11 @@ class Recovered:
 
     @property
     def start(self):
-        return self._bounds[0][0]['sequence']
+        return self._bounds[0][0]['sequence'] if self._bounds else self._following[0][0]['sequence']
 
     @property
     def end(self):
-        return self._bounds[-1][0]['end'][0]
+        return self._bounds[-1][0]['end'][0] if self._bounds else self._following[-1][1]['sequence']
 
     @property
     def negative_only(self):

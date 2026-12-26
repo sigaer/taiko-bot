@@ -54,26 +54,53 @@ def _save(conn, grant, now, state):
                  (*_key(grant), encode(state), now))
 
 
-def enroll(conn, grant, now):
-    if not _supported(grant) or cursor(conn, grant) is not None or evidence.partial(grant):
+def _checkpoint(state, grant, cautions):
+    checkpoint = {k: state[k] for k in ('sequence', 'publication', 'object') if k in state}
+    checkpoint['end'] = [grant.sequence, grant.publication_id, grant.score_object]
+    cautions.save(checkpoint)
+    return checkpoint
+
+
+def enroll(conn, grant, now, *, recheck=False):
+    if not _supported(grant) or evidence.partial(grant):
         return
+    existing = cursor(conn, grant)
+    if existing is not None:
+        # A separate ACK may have established this exact pointer after
+        # the page's read phase. Verify its pending ranges under the writer
+        # before the older plan can settle or retire any of them.
+        return prepare(grant, existing, now) if recheck else None
     state = dict(start=max(now, ANCHOR - 1), enrolled=now, first=grant.publication_id)
     # A different binding cannot inherit a play. Nor can it erase a
     # deletion or counter reset already witnessed on the same source.
     prior = (json.loads(row[0]) for row in conn.execute(
         "SELECT value FROM makina_setting WHERE player=? AND name LIKE ?", (grant.player_id, 'practice.anchor.%')))
     previous = max((p for p in prior if p['source'] == grant.source), key=lambda p: p['sequence'], default=None)
+    recoveries = ()
     if previous:
         # A missing parent may return after rebinding. Keep its trusted
         # bounds solely to rule out a reset. The new binding owns neither
         # the previous practice start nor any plays in those intervals.
-        cautions, _ = _apply(grant, previous, _walk(grant, previous), now)
+        prepared = _walk(grant, previous)
+        cautions = Cautions(previous)
         cautions.save(state)
-        if previous.get('pending'):
-            state['pending'] = [dict(item, negative_only=True) for item in previous['pending']]
         if previous.get('gap'):
             state['gap'] = previous['gap']
+        pending = _pending(previous)
+        recoveries = prepared.recoveries
+        # Hand even the last stretch before rebinding to the same writer.
+        # An ACK-only transaction persists these pointers for settlement,
+        # while a normal visit reuses the already-read windows immediately.
+        if previous['sequence'] < grant.sequence:
+            pending.append(_checkpoint(previous, grant, cautions))
+            recoveries += (prepared.live,)
+        elif previous['publication'] != grant.publication_id:
+            state['gap'] = [previous['sequence'], grant.sequence]
+        if pending:
+            state['pending'] = [dict(item, negative_only=True) for item in pending]
     _save(conn, grant, now, state)
+    if recoveries:
+        return Changes(encode(state), recoveries=recoveries)
 
 
 @measured('makina.practice_changes')
@@ -121,7 +148,7 @@ def recovered_cautions(grant, changes):
     the outage, read just the intervening range for affected courses, once.
     This view only constrains other receipts. It never authorizes a play.
     """
-    if not changes or not changes.cursor or not any(not w.retry for w in changes.recoveries):
+    if not changes or not changes.cursor or not (changes.recoveries or changes.live.edges):
         return None
     anchor = json.loads(changes.cursor)
     prior = Cautions({})
@@ -129,9 +156,18 @@ def recovered_cautions(grant, changes):
     resets = {}
     start = None
 
-    def follow(pairs):
+    def follow(pairs, *, live=False):
         for previous, current in pairs:
-            if current['chart'] in charts:
+            chart = current['chart']
+            if live and chart not in charts:
+                # Another binding can have paid an endpoint while this
+                # one was away. Its own full catch-up can now disprove the
+                # endpoint, even though this binding never missed a page.
+                before = previous['record'].get('stage_cnt') or 0
+                after = current['record'].get('stage_cnt') or 0
+                if before > after or chart in prior.floors:
+                    charts.add(chart)
+            if chart in charts:
                 following.append((prior.observe(previous, current, resets=resets), current))
 
     def between(end):
@@ -155,7 +191,10 @@ def recovered_cautions(grant, changes):
         sequence, publication, obj = checkpoint['end']
         start = dict(sequence=sequence, publication=publication, object=obj)
     between(anchor)
-    follow(changes.live.edges)
+    prior.merge(Cautions(anchor))
+    follow(changes.live.edges, live=True)
+    if not bounds and not following:
+        return None
     return Recovered(tuple(bounds), tuple(edges), tuple(following),
                      (grant.player_id, grant.source, grant.binding_observation), resets)
 
@@ -232,6 +271,11 @@ def _apply(grant, state, changes, now, *, consume=None, through=None):
             if attempt.retry:
                 prior.save(checkpoint)
                 pending.append(checkpoint)
+                # A missing middle page still leaves two attested endpoints.
+                # Their drop constrains today's enrollment immediately.
+                # It cannot grant an attempt, even on a new binding.
+                _observe(grant, state, now, attempt, prior, None, through, repair=False)
+                cautions.merge(prior)
                 continue
             if attempt.gap:
                 state['gap'] = [checkpoint['sequence'], checkpoint['end'][0]]
@@ -242,10 +286,7 @@ def _apply(grant, state, changes, now, *, consume=None, through=None):
             else:
                 cautions.merge(prior)
     if changes.live.retry:
-        checkpoint = {k: state[k] for k in ('sequence', 'publication', 'object') if k in state}
-        checkpoint['end'] = [grant.sequence, grant.publication_id, grant.score_object]
-        cautions.save(checkpoint)
-        pending.append(checkpoint)
+        pending.append(_checkpoint(state, grant, cautions))
     elif changes.gap:
         state['gap'] = [state['sequence'], grant.sequence]
     if pending:
