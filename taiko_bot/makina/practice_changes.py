@@ -104,24 +104,37 @@ def _walk(grant, anchor, raw=None):
         grant.verify_read()
 
 
-def untrusted_baselines(conn, grant, charts, baselines):
-    """A new receipt cannot turn a known deletion into an unseen chart.
+class BaselineReview:
+    """One verified walk for all ACKs recovered in this writer transaction.
 
-    Delivery may precede settlement, including a deferred ACK. Evaluate
-    negative evidence only up to the receipt's own Publication. Do not
-    advance the independent cursor or consume any of its plays here.
+    Each delivery still gets a separate replay up to its own Publication.
+    Never rewind the practice cursor, consume a play, or apply a later reset
+    to an earlier receipt. A different writer's anchor invalidates the plan.
     """
-    if not charts or not (raw := cursor(conn, grant)):
-        return set()
-    anchor = json.loads(raw)
-    through = baselines[charts[0]]['sequence']
-    changes = _walk(grant, anchor) if anchor['sequence'] < through or anchor.get('pending') else Changes(raw)
-    cautions, gap = _apply(grant, anchor, changes, None, through=through)
-    for chart in charts:
-        if chart in cautions.conflicts:
-            baselines[chart] = dict(baselines[chart], scoreConflict=True)
-    return {key for key in charts
-            if key in cautions.floors or (gap and baselines[key]['state'] == 'missing')}
+
+    def __init__(self, conn, grant, prepared=None):
+        self.grant = grant
+        self.raw = cursor(conn, grant)
+        self.window = None
+        if self.raw and prepared and self.raw == prepared.cursor:
+            self.window = Changes(self.raw, prepared.live, prepared.recovery, prepared.incomplete)
+
+    def untrusted(self, charts, baselines):
+        if not charts or not self.raw:
+            return set()
+        anchor = json.loads(self.raw)
+        through = baselines[charts[0]]['sequence']
+        changes = Changes(self.raw)
+        if anchor['sequence'] < through or anchor.get('pending'):
+            if self.window is None:
+                self.window = _walk(self.grant, anchor)
+            changes = self.window
+        cautions, gap = _apply(self.grant, anchor, changes, None, through=through)
+        for chart in charts:
+            if chart in cautions.conflicts:
+                baselines[chart] = dict(baselines[chart], scoreConflict=True)
+        return {key for key in charts
+                if key in cautions.floors or (gap and baselines[key]['state'] == 'missing')}
 
 
 @measured('makina.self_practice')

@@ -72,17 +72,17 @@ def due(conn, grant, current, now, week):
 
 
 @measured("makina.recover_deliveries")
-def receive(conn, grant, now, *, enrolled=False):
+def receive(conn, grant, now, *, changes=None):
     # All acknowledged sheets up to this point are consumed in ID order. The
     # independent goal replay queue survives a crash before the next settlement.
-    if not enrolled:
+    if not (changes and changes.cursor):
         practice_changes.enroll(conn, grant, now)
     adopt(conn, grant, now)
-    added = recover(conn, grant, now)
+    added = recover(conn, grant, now, changes=changes)
     current = cursor(conn, grant.player_id)
     # Enrolling the same physical chart writes LEAST(old, live) every
     # time. A new goal, restored outbox, catalog or version may add keys.
-    refresh = added or current is None or current['retry_scope']
+    refresh = current is None or current['retry_scope']
     if not refresh:
         try:
             version_key = json.loads(current['version'])
@@ -90,10 +90,14 @@ def receive(conn, grant, now, *, enrolled=False):
                        version_key[-1] != VERSION)
         except (KeyError, TypeError, IndexError, ValueError):
             refresh = True
-    if refresh and hasattr(grant, 'retain_practice'):
-        charts = {row[0] for row in conn.execute(
-            "SELECT json_extract(spec,'$.chart') FROM practice_target WHERE player=? "
-            "AND status IN ('offered','accepted','completed')", (grant.player_id,))}
+    if (refresh or added) and hasattr(grant, 'retain_practice'):
+        query = ("SELECT json_extract(spec,'$.chart') FROM practice_target WHERE player=? "
+                 "AND status IN ('offered','accepted','completed')")
+        args = (grant.player_id,)
+        if not refresh:
+            query += ' AND id IN (SELECT value FROM json_each(?))'
+            args += (encode(sorted(added)),)
+        charts = {row[0] for row in conn.execute(query, args)}
         if charts:
             grant.retain_practice(charts)
     conn.executemany('INSERT INTO practice_pending_goal VALUES(?,?)',
@@ -139,7 +143,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
         conn.execute('DELETE FROM practice_first_grant WHERE player=?', (player,))
     restored = resume_after_rollback(conn, player, week) if _old_binary(current) else ()
     ensure_week(conn, grant, week, now, rules, policy)
-    receive(conn, grant, now, enrolled=bool(changes and changes.cursor))
+    receive(conn, grant, now, changes=changes)
     pending = {r[0] for r in conn.execute('SELECT target FROM practice_pending_goal WHERE player=?', (player,))}
     if feedback:
         before = conn.execute('SELECT COALESCE(MAX(id),0) FROM practice_event WHERE player=?', (player,)).fetchone()[0]

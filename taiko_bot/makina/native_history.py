@@ -75,6 +75,9 @@ class EvidenceSeries:
             durable = read(self, grant, view, anchor_seq, anchor_pub, charts)
             if durable is not None:
                 return durable
+            if grant.sequence - anchor_seq > MAX_PUBLICATIONS or len(charts) > MAX_CHARTS:
+                from . import retained_history
+                return retained_history.read(grant, view, anchor_seq, anchor_pub, charts)
         return self._live(grant, view, anchor_seq, anchor_pub, charts)
 
     def _live(self, grant, view, anchor_seq, anchor_pub, charts):

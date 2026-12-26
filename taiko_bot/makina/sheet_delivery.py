@@ -60,7 +60,7 @@ def pending_deliveries(conn, grant):
     return _pending(conn, grant)[0]
 
 
-def recover(conn, grant, now):
+def recover(conn, grant, now, *, changes=None):
     """The receipt and its source observations survive an interrupted post-send sync."""
     if getattr(grant, '_batch', None) is None:
         return set()
@@ -71,6 +71,8 @@ def recover(conn, grant, now):
     if not receipts:
         return added
     grant.verify()
+    from .practice_changes import BaselineReview
+    review = BaselineReview(conn, grant, changes)
     for receipt in receipts:
         context = json.loads(receipt['growth'])
         ids = json.loads(receipt['actions'])
@@ -97,7 +99,8 @@ def recover(conn, grant, now):
         # outage at ACK recovery must neither erase that contract nor pay it.
         pool = [s for s in context['pool']
                 if candidates.invalid_reason(s, grant, statuses) in (None, candidates.UNCERTAIN_SHELF)]
-        added.update(synchronize(conn, grant, pool, start, baselines=context['observations'], delivery=receipt['id']))
+        added.update(synchronize(conn, grant, pool, start, baselines=context['observations'],
+                                 delivery=receipt['id'], review=review))
         conn.execute('INSERT INTO practice_delivery_sync VALUES(?,?,?,?,?)',
                      (grant.player_id, receipt['id'], digest(context), 'synchronized', now))
     if waiting != prior:

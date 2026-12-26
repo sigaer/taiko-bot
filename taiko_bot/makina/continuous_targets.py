@@ -141,13 +141,14 @@ def _held(conn, grant, charts, retire_at):
     """Only a still-observed goal on an incoming chart can preserve its older chart cursor."""
     from . import practice_changes
     player = grant.player_id
-    yield from conn.execute("SELECT id,spec,status FROM practice_target WHERE player=? "
-                            "AND status IN ('offered','accepted')", (player,))
     if not charts:
         return
     # Each completed target has its immutable goal fact. Seek by (player,chart,kind)
     # instead of decoding every completed target from every prior sheet.
     marks = ','.join('?' for _ in charts)
+    yield from conn.execute("SELECT id,spec,status FROM practice_target WHERE player=? "
+                            f"AND status IN ('offered','accepted') AND json_extract(spec,'$.chart') IN ({marks})",
+                            (player, *charts))
     numbers = {row[0] for row in conn.execute(
         f"SELECT target_id FROM practice_event WHERE player=? AND kind='goal' AND chart IN ({marks})",
         (player, *charts)) if row[0] is not None}
@@ -181,7 +182,7 @@ def _watched(conn, grant, charts, retire_at):
     return watched
 
 
-def synchronize(conn, grant, pool, now, *, baselines, delivery):
+def synchronize(conn, grant, pool, now, *, baselines, delivery, review=None):
     """New displayed goals may join; rotation or an empty sheet cannot expire old ones."""
     from . import practice_changes
     from .release_calendar import ANCHOR
@@ -192,7 +193,8 @@ def synchronize(conn, grant, pool, now, *, baselines, delivery):
         f'SELECT goal_key,id FROM practice_target WHERE player=? AND goal_key IN ({marks})',
         (grant.player_id, *keys))) if keys else {}
     charts = sorted({spec['chart'] for goal, spec in goals if goal not in found_targets})
-    untrusted = practice_changes.untrusted_baselines(conn, grant, charts, baselines)
+    review = review or practice_changes.BaselineReview(conn, grant)
+    untrusted = review.untrusted(charts, baselines)
     # A delayed acknowledgement must not rewind a chart to an older publication.
     fresh = now >= ANCHOR and all(baselines[c]['publication'] == grant.publication_id for c in charts)
     watched = _watched(conn, grant, charts, now if fresh else None)
