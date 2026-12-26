@@ -1,4 +1,6 @@
 """Sparse negative evidence for autonomous practice, shared by settlement and delivery."""
+from dataclasses import dataclass
+
 from . import evidence
 
 
@@ -65,3 +67,38 @@ class Cautions:
         elif score > self.conflicts.get(chart, 0):
             self.conflicts.pop(chart, None)
         return previous
+
+
+@dataclass(frozen=True)
+class Recovered:
+    """One repaired interval, its adverse bounds and subsequent changes on those charts."""
+
+    start: int
+    end: int
+    edges: tuple
+    cautions: Cautions
+    negative_only: bool
+    _end_publication: str
+    _scope: tuple
+    _following: tuple
+
+    def following(self):
+        return self._following
+
+    def constrain(self, cursor):
+        """A later goal cannot restart from a count disproved by the restored source."""
+        sequence = cursor['sequence']
+        if (sequence < self.end or sequence == self.end and cursor['publication'] != self._end_publication
+                or (cursor['player'], cursor['source'], cursor['binding']) != self._scope):
+            return cursor
+        chart = cursor['chart']
+        if floor := self.cautions.floors.get(chart):
+            merged = dict(cursor.get('counterFloor', {}))
+            for field, value in floor.items():
+                merged[field] = max(value, merged.get(field, 0))
+            cursor = dict(cursor, counterFloor=merged,
+                          counterResetSequence=max(self.end, cursor.get('counterResetSequence', 0)))
+        conflict = self.cautions.conflicts.get(chart)
+        if conflict and (cursor['record'].get('high_score') or 0) <= conflict:
+            cursor = dict(cursor, scoreConflict=True)
+        return cursor

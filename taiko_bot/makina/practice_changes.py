@@ -10,7 +10,7 @@ import json
 from taiko_bot.runtime.request_timing import measured
 from . import evidence
 from .ledger import encode
-from .practice_cautions import Cautions
+from .practice_cautions import Cautions, Recovered
 from . import practice_shelf, practice_windows
 from .release_calendar import ANCHOR
 
@@ -105,6 +105,37 @@ def _walk(grant, anchor, raw=None):
         return Changes(raw, live, recovery, shelf=review)
     finally:
         grant.verify_read()
+
+
+def recovered_cautions(grant, changes):
+    """Expose a successful retry to goal settlement before either cursor advances.
+
+    Reuse the prepared recovery and live edges. If the anchor has moved since
+    the outage, read just the intervening range for affected courses, once.
+    This view only constrains other receipts. It never authorizes a play.
+    """
+    if not changes or not changes.cursor or not changes.recovery or changes.recovery.retry:
+        return None
+    anchor = json.loads(changes.cursor)
+    checkpoint = anchor['pending'][0]
+    end, publication, obj = checkpoint['end']
+    prior = Cautions(checkpoint)
+    edges = tuple((prior.observe(previous, current), current)
+                  for previous, current in changes.recovery.edges)
+    charts = prior.floors.keys() | prior.conflicts.keys()
+    following = ()
+    if charts:
+        if end < anchor['sequence']:
+            start = dict(sequence=end, publication=publication, object=obj)
+            stop = [anchor[k] for k in ('sequence', 'publication', 'object')]
+            following = practice_windows.read(grant, start, end=stop, courses=charts).edges
+        following += tuple(pair for pair in changes.live.edges if pair[1]['chart'] in charts)
+        later = Cautions({})
+        later.merge(prior)
+        following = tuple((later.observe(previous, current), current) for previous, current in following)
+    return Recovered(checkpoint['sequence'], end, edges, prior,
+                     bool(checkpoint.get('negative_only')), publication,
+                     (grant.player_id, grant.source, grant.binding_observation), following)
 
 
 class BaselineReview:
