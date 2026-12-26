@@ -216,5 +216,8 @@ def notice_text(notice):
             '这次还没核实到新的游玩记录。')
 
 
+STALE_BUTTON = '这个按钮已失效。请在当前聊天重新发送「makina」。'
+
+
 def unsupported_button(command):
     return f'当前客户端暂不支持直接操作，可以发送「{command}」。'

@@ -1,8 +1,9 @@
 """QQ command grammar. All outgoing language belongs to presentation."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 from .adaptive import CONFIG
+from .button_scope import split
 
 ROUTE = re.compile(r'^/?(?:我的\s*(?:Makina|真希奈)|Makina|真希奈)(?:\s.*)?$', re.I)
 PREFIX = re.compile(r'^/?(?:我的\s*)?(?:Makina|真希奈)', re.I)
@@ -23,10 +24,16 @@ class Command:
     attempt: str = ''
     # Opaque reference from the preview button. It never grants permission.
     share_ref: str = ''
+    button_ref: str = ''
 
 
 def parse(text):
-    text = text.strip()
+    plain, ref = split(text.strip())
+    action = _parse(plain)
+    return replace(action, button_ref=ref) if action and ref else action
+
+
+def _parse(text):
     if not ROUTE.fullmatch(text):
         return None
     tail = PREFIX.sub('', text, count=1).strip()

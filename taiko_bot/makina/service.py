@@ -11,12 +11,12 @@ from taiko_bot.runtime.request_timing import phase, record_queue
 
 from .qq import Command, PAGE_SIZE, parse
 from .diagnostics import command_diagnostics
-from .presentation import render
+from .presentation import copy, render
 from .display_projection import player_name, project
 from .display_catalog import load_catalog
 from .presentation.models import RenderedReply
 from .presentation.render import help_reply
-from . import visits
+from . import button_scope, visits
 from .native import NativeReadError
 from .request_identity import refuse
 from .delivery_retry import transient as _transient
@@ -70,6 +70,8 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
         if command.verb == 'r2.share' and command.conversation:
             from .sharing import controls
             reply = replace(reply, controls=controls(command, reply.controls))
+        if request_key is not None and command.conversation:
+            reply = replace(reply, controls=button_scope.bind(grant, command, reply.controls, state.get('feature')))
     receipt = visits.prepare(command, state, screen)
     if request_key and (command.conversation or visits.changes_state(command)):
         receipt = replace(receipt, reserved=True)
@@ -195,6 +197,8 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
     try:
         with phase('makina.native_grant'):
             grant = await _worker(stack.enter_context, reader.grant(actor))
+        if not button_scope.matches(grant, command):
+            raise button_scope.StaleButton()
         # The event loop serializes one player's celebration selection through
         # ACK. Other processes are held off by the persisted intent. No
         # database write lease spans a network send.
@@ -239,6 +243,14 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     await _worker(_record, engine.ledger, grant, prepared.receipt, request_key, int(clock()), attempt)
             elif reserved:
                 await _worker(_release, engine.ledger, grant.player_id, attempt, False)
+        return True
+    except button_scope.StaleButton:
+        if await _worker(refuse, engine.ledger, request_key):
+            reply = RenderedReply(copy.STALE_BUTTON, (('打开真希奈', 'makina'),))
+            if send_rendered:
+                await send_rendered(reply, grant.verify)
+            else:
+                await send(reply.text, grant.verify, controls=reply.controls)
         return True
     except NativeReadError:
         # Before a player has claimed this id, even a read could replay

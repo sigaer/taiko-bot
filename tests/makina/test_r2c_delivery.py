@@ -37,10 +37,11 @@ class Transport(unittest.TestCase):
         with self.w.engine.ledger.snapshot() as conn:
             return [tuple(row) for row in conn.execute(sql, args)]
 
-    async def deliver(self, text='makina', *, room='A', key=None, receive=None):
+    async def deliver(self, text='makina', *, room='A', key=None, receive=None, event=None):
         w = self.w
         self.seq += 1
-        event = SimpleNamespace(group_openid=room, id=key or str(self.seq))
+        if event is None:
+            event = SimpleNamespace(group_openid=room, id=key or str(self.seq))
         seen = []
 
         async def send(reply, verify):

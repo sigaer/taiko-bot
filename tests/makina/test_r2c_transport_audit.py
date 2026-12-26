@@ -345,7 +345,8 @@ class ConfirmedReplies(unittest.TestCase):
             for command in ('makina 适用目标', 'makina 自主练习', 'makina 回信'):
                 if command == 'makina 回信':
                     w.now += 7 * 86400
-                original = self.ask(command)
+                # Compare inside the same real QQ group and sender scope.
+                original = self.ask(command, event=_event('group', key='original', text=command))
                 packet = fallback(command)
                 self.assertEqual(packet['markdown'].content, original.text)
                 self.assertEqual(_controls(packet), list(original.controls))
@@ -353,8 +354,9 @@ class ConfirmedReplies(unittest.TestCase):
                 self.assertGreaterEqual(len(choices), 2)
             self.assertTrue(any(action.startswith('makina 加入清单 目标') for action in choices))
             self.assertTrue(any(action.startswith('makina 加入清单 自主') for action in choices))
-            for action in choices:
-                self.assertIn('加好了', self.ask(action).text)
+            for i, action in enumerate(choices):
+                event = _event('group', key=f'button-{i}', text=action)
+                self.assertIn('加好了', self.ask(action, event=event).text)
 
     def test_group_and_private_fallback_avoid_split_media_post_and_keep_the_share_anonymous(self):
         self.ready()

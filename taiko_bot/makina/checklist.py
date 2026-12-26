@@ -9,7 +9,7 @@ the next song. `position` packs both: position = place * 100 + number.
 import json
 
 from taiko_bot import goal_levels
-from . import candidates, evidence, goal_rewards, goal_shortlist, goal_suggestions, memories, practice_choices
+from . import button_scope, candidates, evidence, goal_rewards, goal_shortlist, goal_suggestions, memories, practice_choices
 from .continuous_targets import ACTIVE
 from .display_catalog import load_catalog
 from .shared_experience_evidence import verify
@@ -261,6 +261,8 @@ def act(conn, grant, command, now):
         roles = (WORDS[command.preference],) if command.preference in WORDS else ('warmup', 'continue', 'challenge')
         return _add_ideas(conn, grant, roles, now, catalog)
     rows = entries(conn, player)
+    # Repeat the content check in the same serialized write as the edit.
+    button_scope.check_list(command, rows)
     if verb in ('r2.list_clear', 'r2.list_keep', 'r2.list_remove'):
         _remember(conn, player)
     if verb == 'r2.list_clear':
@@ -360,4 +362,4 @@ def attach(conn, grant, now, *, ideas_when_empty=True):
             gap=_gap(spec, observation, passed) if spec and outcome != 'gold' else None,
             gone=gone, distant=distant))
     preview = ideas(conn, grant, now, catalog) if ideas_when_empty and not rows else {}
-    return dict(rows=result, preview=preview)
+    return dict(rows=result, preview=preview, list_stamp=button_scope.list_stamp(rows))

@@ -201,3 +201,29 @@ def test_durable_ack_survives_ordinary_intent_expiry_on_a_second_platform(world)
     assert not _queue(w) and not sql(w, 'SELECT 1 FROM makina_send_intent')
     assert '习惯提示已打开' in _ask(w, ONE, 'makina 习惯提示', 'read').text
     assert not w.path.exists()
+
+
+def test_stale_keyboard_and_delivered_list_use_their_original_context(world):  # noqa: F811
+    w = _prepare(world)
+    command = 'makina 清空清单'
+    added = _ask(w, ONE, 'makina 自主练习', 'songs')
+    button = dict(added.controls)['加入第 1 首']
+    assert '加好了' in _ask(w, ONE, button, 'pick').text
+    first = dict(_ask(w, ONE, command, 'first').controls)['确认清空']
+    for key, actor in (('wrong', QQ), ('list', ONE)):
+        if actor == ONE:
+            publish(w, 4, score=910000)
+            _ask(w, ONE, 'makina 结算', 'change')
+            next_song = dict(_ask(w, ONE, 'makina 自主练习', 'more').controls)['加入第 1 首']
+            assert '加好了' in _ask(w, ONE, next_song, 'second').text
+        items = sql(w, 'SELECT chart FROM practice_checklist ORDER BY chart')
+        assert len(items) == (2 if actor == ONE else 1)
+        stale = _ask(w, actor, first, key)
+        assert '失效' in stale.text and not stale.card and not stale.player
+        with _worker():
+            assert _ask(w, actor, first, key) is None
+            assert sql(w, 'SELECT chart FROM practice_checklist ORDER BY chart') == items
+    current = dict(_ask(w, ONE, command, 'fresh').controls)['确认清空']
+    assert current != first
+    _ask(w, ONE, current, 'clear')
+    assert not sql(w, 'SELECT 1 FROM practice_checklist')

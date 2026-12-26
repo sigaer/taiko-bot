@@ -27,7 +27,7 @@ from taiko_bot.makina.presentation.models import RenderedReply
 from taiko_store.publication import PublicationError
 from ..qq_images import ImageNotPublished
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
-from .center.messages import is_onebot_v11_event, qq_reply_address_valid
+from .center.messages import get_onebot_at_targets, is_onebot_v11_event, qq_reply_address_valid
 from .makina_keyboard import build_keyboard
 from ..request_timing import phase, player_trace
 
@@ -38,8 +38,10 @@ class DeliveryFailed(RuntimeError):
 
 def _plain_actions(text, controls):
     """Carry actionable parameters in the same reply when the adapter has no keyboard."""
+    from taiko_bot.makina.button_scope import split
     lines = []
     for label, command in controls:
+        command, _ = split(command)
         action = parse(command)
         # The preview already says how to confirm in this conversation. The reference
         # belongs to a particular QQ button and must stay out of a copyable message.
@@ -110,6 +112,10 @@ def install(entry):
 
     @matcher.handle()
     async def makina_handle(matcher: Matcher, event: Event):
+        # OneBot plain text omits @ segments. Check the original audience
+        # before another user's or another bot's request can open an album.
+        if any(target != str(event.self_id) for target in get_onebot_at_targets(event)):
+            return
         command = parse(entry.helpers.extract_plain_text(event))
         page = command.page_name if command else 'unparsed'
         with player_trace(entry.helpers.get_platform_kind(event=event), page):
@@ -151,6 +157,11 @@ def install(entry):
                 raise DeliveryFailed()
             actor = helpers._normalize_identity_key(helpers.get_identity_key(event=event))
             text = helpers.extract_plain_text(event)
+            request = platform_key(event, actor, text)
+            if not request:
+                # No attributable inbound delivery means no safe replay key
+                # or passive QQ reply. Numeric zero is a valid OneBot id.
+                return
             actor_ref = sha256(actor.encode()).hexdigest()[:16]
             logger.info('Makina received actor={} command={}', actor_ref, page)
             center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
@@ -161,7 +172,7 @@ def install(entry):
             reader = NativeReader(entry.create_provider(), userdata, center / 'songs',
                                   os.getenv('TAIKO_R21_STATE') or None, state)
             await handle_text(actor, text, reader, GrowthEngine(state / 'growth.sqlite3'), send, diagnose=diagnose,
-                              send_rendered=send_rendered, request_key=platform_key(event, actor, text),
+                              send_rendered=send_rendered, request_key=request,
                               conversation=conversation_key(event, actor))
         except DeliveryFailed:
             logger.warning('Makina reply had no delivery acknowledgement')

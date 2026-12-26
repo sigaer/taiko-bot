@@ -25,9 +25,9 @@ def conversation_key(event, actor):
 def platform_key(event, actor, command):
     """OneBot and QQ delivery ids have different names and scopes. Never store the raw id or actor."""
     key = getattr(event, 'message_id', None)
-    if key is None or key == '':
+    if key is None or not str(key).strip():
         key = getattr(event, 'id', None)
-    if key is None or key == '':
+    if key is None or not str(key).strip():
         return ''
     # Preserve the existing key for private chats and ordinary groups.
     room = getattr(event, 'group_openid', None)
@@ -60,19 +60,20 @@ def _local_inbox(conn):
 
 
 def refuse(ledger, request):
-    """Commit the refusal before replying, even without a current binding."""
+    """Only the first claimant may reply. No current player is needed."""
     if not request:
-        return
+        return True
     with ledger.transaction() as conn:
         operation = _operation(conn, request)
         if getattr(conn, 'postgres', False):
-            conn.execute('INSERT INTO inbox(producer,operation_id,aggregate_id,sequence,digest) '
-                         'VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING',
-                         (_PRODUCER, operation, operation, sha256(b'refused').hexdigest()))
+            result = conn.execute('INSERT INTO inbox(producer,operation_id,aggregate_id,sequence,digest) '
+                                  'VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING',
+                                  (_PRODUCER, operation, operation, sha256(b'refused').hexdigest()))
         else:
             if not _local_inbox(conn):
                 conn.execute(_LOCAL)
-            conn.execute('INSERT INTO makina_refused VALUES(?) ON CONFLICT DO NOTHING', (operation,))
+            result = conn.execute('INSERT INTO makina_refused VALUES(?) ON CONFLICT DO NOTHING', (operation,))
+        return bool(result.rowcount)
 
 
 def refused(conn, request):
