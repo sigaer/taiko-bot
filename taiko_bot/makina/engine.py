@@ -2,7 +2,7 @@
 from contextlib import nullcontext
 
 from taiko_bot.runtime.request_timing import measured
-from . import collection, companion, features, growth_sync, memories, practice_changes, visits, wardrobe
+from . import collection, companion, delivery_retry, features, growth_sync, memories, practice_changes, visits, wardrobe
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
 from .continuous_schema import migrate_continuous
@@ -99,13 +99,16 @@ class GrowthEngine:
         # evidence is pending. The first visit in a new week creates its budget.
         browse = page_name in ('商店','背包','称号','成就','成就主题','成就详情','试戴','准备卸下','回忆','回忆详情')
         plan = anchor = None
+        recover = False
         with self.ledger.snapshot() as conn:
             current = growth_sync.cursor(conn, player) if conn is not None else None
             if current:
                 ready = visits.ready(conn)
-                if ready and request_key and visits.delivered(conn, player, request_key):
-                    return None
-                if ready and verb == 'view' and ((browse and current['week'] == week)
+                if ready:
+                    recover, duplicate = delivery_retry.status(conn, grant, request_key)
+                    if duplicate and not recover:
+                        return None
+                if ready and not recover and verb == 'view' and ((browse and current['week'] == week)
                                        or not growth_sync.due(conn, grant, current, now, week)):
                     state = growth_sync.cached(conn, player, current, page_name)
                     result = self._page(conn, grant, now, page, page_size, page_name, state, Notice(), topic=preference,
@@ -124,12 +127,21 @@ class GrowthEngine:
         with self.ledger.transaction() as conn:
             if not getattr(conn, "postgres", False):
                 migrate_continuous(conn)
+            if recover:
+                delivery_retry.recover(conn, grant)
+            if request_key and visits.delivered(conn, player, request_key):
+                validate()
+                return None
             current = growth_sync.cursor(conn, player)
             if growth_sync.due(conn, grant, current, now, week):
                 state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy,
                                                 prepared=prepared, changes=changes, feedback=page_name in companion.PAGES)
             else:
                 state = growth_sync.cached(conn, player, current, page_name)
+            if request_key and visits.changes_state(command) and command.attempt and not visits.claim_action(
+                    conn, player, request_key, command.attempt, now):
+                validate()
+                return None
             plays = state.get('new_plays', state['settled'])
             notice = Notice(NoticeCode.SETTLED, completed=plays) if verb == 'settle' or plays else Notice()
             if verb in ('focus', 'intensity'):

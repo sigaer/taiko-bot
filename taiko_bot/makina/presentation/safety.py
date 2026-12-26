@@ -22,6 +22,8 @@ def safe_name(value):
     # Names can appear in OneBot text and in QQ markdown. Drop entire
     # mention/control sequences, including the private id, before truncation.
     value = re.sub(r'\[CQ:[^\]]*(?:\]|$)|<@[^>]*(?:>|$)', ' ', value, flags=re.I)
+    value = re.sub(r'<qqbot-at-[^>]*(?:>|$)|@(?:everyone|全体成员)|!?\[[^]\n]*\]\([^)]*(?:\)|$)'
+                   r'|(?:https?://|www\.)\S+', ' ', value, flags=re.I)
     value = ' '.join(value.split())
     if len(value) > 120:
         value = value[:119].rstrip() + '…'

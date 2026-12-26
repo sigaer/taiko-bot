@@ -277,12 +277,22 @@ class Card:
 
 
 @dataclass(frozen=True, slots=True)
+class AnonymousPage:
+    """Only the reviewed public card crosses the picture boundary."""
+    page: str
+    feature: object
+    theme: ThemeDisplay = ThemeDisplay()
+    continuous: bool = False
+    companion: None = None
+
+
+@dataclass(frozen=True, slots=True)
 class RenderedReply:
     text: str
     controls: tuple[tuple[str, str], ...] = ()
     card: Card | None = None
     caption: str = ''
     # Set when the page has its own picture layout; the card stays as its text transcript.
-    screen: ScreenDisplay | None = None
+    screen: ScreenDisplay | AnonymousPage | None = None
     # The player's in-game name, printed on the picture's top line only.
     player: str = ''

@@ -54,34 +54,59 @@ def _drop(conn, player):
     return conn.execute("DELETE FROM makina_setting WHERE player=? AND name='share'", (player,)).rowcount
 
 
-def _ready(conn, grant, now):
+def _scope(grant, command):
+    return digest([grant.binding_observation, command.conversation])
+
+
+def _ready(conn, grant, command, now):
     """(outcome, pending, card): still authorized, still in time and word for word what was previewed."""
     pending = _pending(conn, grant.player_id)
-    if not pending:
+    if not pending or pending.get('scope') != _scope(grant, command):
+        return 'share_none', None, None
+    if command.verb == 'r2.share' and pending['preview'] != command.attempt:
         return 'share_none', None, None
     if not pending['at'] <= now <= pending['at'] + TTL:
         return 'share_expired', pending, None
+    if command.verb == 'r2.confirm' and not conn.execute(
+            "SELECT 1 FROM makina_visit WHERE player=? AND page='分享' AND subject=? "
+            "AND delivered_at BETWEEN ? AND ? LIMIT 1",
+            (grant.player_id, 'preview/' + pending['preview'], pending['at'], now)).fetchone():
+        return 'share_none', None, None
     card = _content(conn, grant, pending['kind'], pending['number'], now)
     if card is None or _stamp(grant, pending['kind'], pending['number'], card) != pending['stamp']:
         return 'share_changed', pending, None
     return 'share_ready', pending, card
 
 
+def verify_share(ledger, grant, command, card, now):
+    """Check the ten-minute window and cancellation again at the transport fence."""
+    with ledger.snapshot() as conn:
+        outcome, _, current = _ready(conn, grant, command, now)
+        if outcome != 'share_ready' or current != card:
+            raise ValueError('分享预览已变更，请重新预览')
+
+
 def act(conn, grant, command, now):
     player = grant.player_id
     grant.verify()
+    if command.verb == 'r2.cancel':
+        pending = _pending(conn, player)
+        if not pending or pending.get('scope') != _scope(grant, command):
+            return 'share_none'
     if command.verb != 'r2.confirm':
         memories.shared(conn, player)  # the pending row that locates an earlier share is about to go
     if command.verb == 'r2.cancel':
         return 'share_cancelled' if _drop(conn, player) else 'share_none'
     if command.verb == 'r2.confirm':
         # The preview stays valid until it expires, so a failed send can be asked for again.
-        return _ready(conn, grant, now)[0]
+        return _ready(conn, grant, command, now)[0]
     card = _content(conn, grant, command.preference, command.number, now)
     if card is None:
-        _drop(conn, player)
+        if (_pending(conn, player) or {}).get('scope') == _scope(grant, command):
+            _drop(conn, player)
         return 'share_missing'
     value = dict(kind=command.preference, number=command.number, at=now,
+                 scope=_scope(grant, command), preview=command.attempt,
                  stamp=_stamp(grant, command.preference, command.number, card))
     conn.execute("INSERT INTO makina_setting(player,name,value,updated_at) VALUES(?,'share',?,?) ON CONFLICT(player,name) "
                  'DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at', (player, encode(value), now))
@@ -92,7 +117,7 @@ def attach(conn, grant, command, outcome, now):
     """The page reads the card again. A change between the two reads is refused, never shown."""
     pending = card = None
     if outcome == 'share_ready':
-        outcome, pending, card = _ready(conn, grant, now)
+        outcome, pending, card = _ready(conn, grant, command, now)
     kind = pending['kind'] if pending else command.preference or '回忆'
     provider = _provider(kind)
     custom = card is not None and not isinstance(card, KeepsakeCard)

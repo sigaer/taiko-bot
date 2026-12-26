@@ -997,7 +997,9 @@ def subject(command, state):
         return f'memory/{command.number}' if (state.get('feature') or {}).get('memory') else ''
     if command.page_name == '确认分享':  # the receipt of a card that really went out
         return memories.SHARED if state['feature'].outcome == 'share_ready' else ''
-    return command.preference or '' if command.page_name in ('个人回忆', '分享') else ''
+    if command.page_name == '分享':
+        return 'preview/' + command.attempt if state['feature'].outcome == 'share_ready' else ''
+    return command.preference or '' if command.page_name == '个人回忆' else ''
 
 
 render, LAYOUTS = views.render, views.LAYOUTS

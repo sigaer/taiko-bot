@@ -5,7 +5,7 @@ from importlib import import_module
 from . import collection, parts
 from .canvas import (BODY, CARD, CORAL, CORAL_INK, CORAL_TINT, INK, INNER, MARGIN, MINT, MUTED, NEUTRAL, RULE,
                      SAND, SAND_INK, SAND_TEXT, SAND_TINT, TEAL, WIDTH)
-from .models import Card, Panel, RenderedReply
+from .models import AnonymousPage, Card, Panel, RenderedReply
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +170,7 @@ def _share(screen, info):
     back = ('返回', info.back)
     if info.outcome != 'share_ready':
         return RenderedReply(SHARE_COPY.get(info.outcome, SHARE_COPY['share_missing']), (back, collection.HOME))
+    screen = AnonymousPage(screen.page, info)
     panels = tuple(info.panels or _panels(info.card))
     if info.confirmed:
         # The shared reply is only the card: no notices, balances or name.

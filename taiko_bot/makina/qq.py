@@ -18,6 +18,9 @@ class Command:
     number: int | None = None
     page: int = 1
     preference: str | None = None
+    # Filled by the dispatcher. Never accepted from the command string.
+    conversation: str = ''
+    attempt: str = ''
 
 
 def parse(text):

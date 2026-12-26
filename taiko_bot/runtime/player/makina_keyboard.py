@@ -3,10 +3,20 @@ from nonebot.adapters.qq.models.common import (
     Action, Button, InlineKeyboard, InlineKeyboardRow, MessageKeyboard, Permission, RenderData,
 )
 from taiko_bot.makina.presentation.copy import unsupported_button
-from taiko_bot.makina.presentation.safety import check_visible
+from taiko_bot.makina.presentation.safety import UnsafeCopy, check_visible, safe_name
+from taiko_bot.makina.qq import parse
+
+EXTERNAL = frozenset(('推荐歌曲', '推荐歌曲 换一批', 'taikoupdate', '更新hiroba'))
 
 
 def _button(index, label, command):
+    if not label or safe_name(label) != label or not command or safe_name(command) != command:
+        raise UnsafeCopy('invalid keyboard text')
+    if command not in EXTERNAL:
+        parsed = parse(command)
+        if (not parsed or parsed.page_name == '用法' or any(c in command for c in '@<>[]')
+                or parsed.verb == 'r2.nickname' and parsed.preference != '默认'):
+            raise UnsafeCopy('invalid keyboard command')
     tip = unsupported_button(command)
     check_visible(tip)
     return Button(id=f'makina_{index}', render_data=RenderData(label=label, visited_label=label, style=1),

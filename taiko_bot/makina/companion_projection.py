@@ -123,7 +123,7 @@ def _when(item):
     if item.interval_start and item.interval_end:
         dates = tuple(dict.fromkeys(map(_date, (item.interval_start, item.interval_end))))
         return '这段时间 · ' + ' 至 '.join(dates)
-    return '已核实达标 · 日期未确定'
+    return '已核实达标 · 日期未确定' if item.target_id else '已核实练习 · 日期未确定'
 
 
 def _record(item, catalog):
@@ -149,10 +149,12 @@ def _record(item, catalog):
         detail.append(f'这张谱至少 {item.recorded_weeks} 周有记录')
     if item.target_id and item.goal_week is None:
         detail.append('目标未归入特定奖励周')
-    elif item.self_chosen and not item.reward_week:
-        detail.append('无法确定练习周，未计入周奖励')
+    elif item.play_week and item.reward_week is None:
+        detail.append('能确认最后一次游玩在哪周，突破发生在哪周还不确定')
+    elif item.self_chosen and item.play_week is None:
+        detail.append('练习周无法确定，这次只留下成长记录')
     when = _when(item)
-    assigned = item.goal_week if item.target_id else item.reward_week
+    assigned = item.goal_week if item.target_id else item.play_week
     if assigned and assigned < week_start(item.observed_at):
         when += ' · 后来补上的记录'
     # A score comparison already says "new best". Don't restate that badge

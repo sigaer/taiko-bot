@@ -156,6 +156,20 @@ class Practice(unittest.TestCase):
         self.assertEqual(self.scalar("SELECT sum(exp) FROM reward WHERE kind='GoalReward'"), amount)
         self.assertEqual(self.scalar("SELECT count(slot) FROM weekly_reward_opportunity"), 4)
 
+    def test_one_dated_play_does_not_assign_a_multi_play_milestone_to_a_week(self):
+        w = self.setup_world(now=ANCHOR + 12 * WEEK - 3600)
+        self.ask('makina')
+        self.sync(1, seconds=5 * 3600, stage_cnt=10, high_score=940000, best_score_rank=5, full_combo_cnt=2)
+        self.ask()
+        row, = self.experiences()
+        self.assertEqual(row.play_week, ANCHOR + 12 * WEEK)
+        self.assertIsNone(row.reward_week)
+        self.assertEqual(w.engine.rebuild(w.fx.player)['exp'], 5)
+        self.assertEqual(self.sql('SELECT count(slot) FROM weekly_reward_opportunity'), [(1,)])
+        text = self.ask('makina 共同经历')
+        self.assertIn('突破发生在哪周还不确定', text)
+        self.assertNotIn('未计入周奖励', text)
+
     def test_missing_chart_never_means_no_prior_play(self):
         w = self.setup_world(rows=1)
         self.ask()

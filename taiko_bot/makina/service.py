@@ -3,7 +3,6 @@ import asyncio
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 import logging
-import sqlite3
 from time import monotonic, perf_counter_ns, time
 from uuid import uuid4
 from weakref import WeakValueDictionary
@@ -18,13 +17,13 @@ from .display_catalog import load_catalog
 from .presentation.models import RenderedReply
 from .presentation.render import help_reply
 from . import visits
+from .delivery_retry import transient as _transient
 
 
 _ACTOR_LOCKS = WeakValueDictionary()
 _PLAYER_LOCKS = WeakValueDictionary()
-# Confirmed replies whose receipt the database could not take yet. Written before
-# the same account's next reply. A restart forgets them, as the platform gives no
-# way to ask what it delivered.
+# Last resort during a complete outage, when even the short durable
+# receipt retry queue is unreachable. No local copy of a PG ledger.
 _UNSAVED = {}
 _UNSAVED_PLAYERS, _UNSAVED_REPLIES = 256, 8
 _LOG = logging.getLogger(__name__)
@@ -62,8 +61,13 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
         screen = project(command, state, load_catalog(grant._songs, grant.catalog_revision, grant.source))
         # Several players share one chat; the picture says whose it is. The name
         # is cosmetic, so a grant without scores simply draws none.
-        reply = replace(render(screen), player=player_name(getattr(grant, 'current', None)))
-    return PreparedReply(reply, command_diagnostics(state), visits.prepare(command, state, screen))
+        anonymous = command.verb in ('r2.share', 'r2.confirm', 'r2.cancel')
+        name = '' if anonymous else player_name(getattr(grant, 'current', None))
+        reply = replace(render(screen), player=name)
+    receipt = visits.prepare(command, state, screen)
+    if request_key and (command.conversation or visits.changes_state(command)):
+        receipt = replace(receipt, reserved=True)
+    return PreparedReply(reply, command_diagnostics(state), receipt)
 
 
 def sync_sheet_delivery(reader, actor, player, engine, now):
@@ -86,11 +90,12 @@ def settle_for_sheet(reader, actor, player, engine, now):
 
 
 async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None, send_rendered=None,
-                      request_key=None):
+                      request_key=None, conversation=''):
     """send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery."""
     command = parse(text)
     if command is None:
         return False
+    command = replace(command, conversation=conversation, attempt=uuid4().hex)
     if command.page_name in ('用法', '帮助'):
         reply = help_reply()
         await send(reply.text, None, controls=reply.controls)
@@ -100,13 +105,6 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     # the separate, verified player lock around choosing a line and ACK.
     async with _ACTOR_LOCKS.setdefault(actor, asyncio.Lock()):
         return await _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key)
-
-
-def _transient(error):
-    """The database was unreachable or busy. A rejected or unauthorized receipt is never retried."""
-    return isinstance(error, sqlite3.OperationalError) or any(
-        kind.__module__.startswith('psycopg2') and kind.__name__ in ('OperationalError', 'InterfaceError')
-        for kind in type(error).__mro__) or isinstance(error, TimeoutError)
 
 
 def _remember(key, item):
@@ -120,7 +118,7 @@ def _record(ledger, grant, receipt, request, now, attempt):
     key, score = (str(ledger.path), grant.player_id), visits.score_key(grant, now)
     for retry in (False, True):
         try:
-            visits.acknowledge(ledger, grant, receipt, request, now, attempt=attempt, score=score)
+            visits.acknowledge(ledger, grant, receipt, request, now, attempt=attempt, score=score, defer=retry)
             return
         except Exception as error:
             if not _transient(error):
@@ -164,10 +162,15 @@ def _release(ledger, player, attempt, sent=None):
 async def _reserve(engine, grant, command, prepared, clock, request_key, attempt):
     """Hold the events of this reply against other processes. No transaction or lock spans the send."""
     known, deadline = frozenset(), monotonic() + visits.LEASE
-    while prepared and visits.celebrations(prepared.receipt):
+    # The live dispatcher provides a scoped platform id. Mutations
+    # reserved theirs inside the same transaction as the action.
+    request = request_key if command.conversation and not visits.changes_state(command) else None
+    while prepared and (request or visits.celebrations(prepared.receipt)):
         events = visits.celebrations(prepared.receipt)
         result = await _worker(lambda: visits.claim(engine.ledger, grant.player_id, events, attempt, int(clock()),
-                                                    known=known, force=monotonic() >= deadline))
+                                                    known=known, force=monotonic() >= deadline, request=request))
+        if result == 'duplicate':
+            return None
         if result == 'claimed':
             break
         if result == 'busy':
@@ -191,21 +194,28 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
         async with lock:
             if (str(engine.ledger.path), grant.player_id) in _UNSAVED:
                 await _worker(_recover, engine.ledger, grant)
-            attempt = uuid4().hex
+            attempt = command.attempt
             prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
             prepared = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
             if prepared is None:
                 return True
             if diagnose:
                 diagnose(prepared.diagnostics)
-            reserved = bool(visits.celebrations(prepared.receipt))
+            reserved = prepared.receipt.reserved or bool(visits.celebrations(prepared.receipt))
+            reply = prepared.reply
+
+            def verify():
+                grant.verify()
+                if command.verb == 'r2.confirm' and reply.card:
+                    from .sharing import verify_share
+                    verify_share(engine.ledger, grant, command, reply.screen.feature.card, int(clock()))
+
             try:
-                await _worker(grant.verify)
-                reply = prepared.reply
+                await _worker(verify)
                 if send_rendered:
-                    result = await send_rendered(reply, grant.verify)
+                    result = await send_rendered(reply, verify)
                 else:
-                    result = await send(reply.text, grant.verify, controls=reply.controls)
+                    result = await send(reply.text, verify, controls=reply.controls)
             except BaseException:
                 if reserved:
                     await _worker(_release, engine.ledger, grant.player_id, attempt)
