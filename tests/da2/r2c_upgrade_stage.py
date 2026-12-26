@@ -13,7 +13,9 @@ from psycopg2 import extensions, sql
 
 TREE = Path.cwd()
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(TREE), str(TREE / "tests/makina"), str(TREE / "packages/taiko-application/src"),
+STAGED = os.environ.get("R2C_STAGED_BOT") == "1"
+FIXTURES = TREE.parent if STAGED else TREE
+sys.path[:0] = [str(TREE), str(FIXTURES / "tests/makina"), str(TREE / "packages/taiko-application/src"),
                 str(TREE / "packages/python-memory-runtime"), str(HERE)]
 
 from da2.ops import production
@@ -37,6 +39,9 @@ def verify_lab():
     for ns in ("mnt", "net"):
         assert os.readlink("/proc/self/ns/" + ns) != os.readlink("/proc/1/ns/" + ns)
     assert __debug__ and TREE == Path(production.__file__).resolve().parents[2]
+    if STAGED:
+        from taiko_bot.makina.release_calendar import ANCHOR
+        assert TREE == WORK / "staged/bot" and ANCHOR == int(os.environ["R2C_START"])
     assert DB == "da2_r2c_test" and CLUSTER == "r2c-upgrade" and PORT == 56947
     for path, prefix in ((SOCKET, "r2c-pg."), (WORK, "r2c-qa.")):
         assert path == path.resolve(strict=True) and path.parent == Path("/var/tmp")
@@ -406,7 +411,9 @@ def test_failure(conn, migration, pin):
 
 def check_report():
     """Execute the operator's exact aggregate SQL on the restored synthetic run."""
-    body = (TREE / "maintenance/da2/growth_status.sql").read_text()
+    # The administrative queries are shipped separately from the Bot.
+    scripts = HERE.parents[1] / "maintenance/da2"
+    body = (scripts / "growth_status.sql").read_text()
     result = subprocess.run(
         [Path(os.environ["R2C_TOOLS"]) / "psql", "-h", SOCKET, "-p", str(PORT),
          "-U", "taiko_db_admin", "-XqAtw", "-v", "ON_ERROR_STOP=1", "-v", "run=" + RUN,
@@ -414,7 +421,7 @@ def check_report():
         input=body, capture_output=True, text=True, check=True, timeout=20)
     rows = result.stdout.splitlines()
     assert rows[0] == "11|verified" and rows[-2:] == ["0", "0"], rows
-    followup = (TREE / "maintenance/da2/growth_followup.sql").read_text()
+    followup = (scripts / "growth_followup.sql").read_text()
     sample = subprocess.run(result.args, input=followup, capture_output=True, text=True, check=True, timeout=20)
     for line in sample.stdout.splitlines():
         metric, total, one, four = line.split('|')

@@ -128,6 +128,23 @@ def guarded(source, root, old):
     return tree
 
 
+def staged_bot(root, source, expected):
+    """Keep the installed candidate and its QA-only fixtures in separate trees."""
+    from maintenance.da2.makina_rollback import inventory, tree_hash
+    if (source.name != "bot" or not source.is_relative_to("/var/tmp") or
+            source.resolve(strict=True) != source or source.parent.stat().st_mode & 0o077):
+        raise ValueError("use an isolated temporary Bot under a private /var/tmp directory")
+    files = inventory(source)
+    if not re.fullmatch("[0-9a-f]{64}", expected) or tree_hash(files) != expected:
+        raise ValueError("candidate package digest mismatch")
+    tree = root / "staged" / "bot"
+    shutil.copytree(source, tree, symlinks=True)
+    assert inventory(tree) == files
+    shutil.copytree(ROOT / "tests/makina", tree.parent / "tests/makina")
+    print("Verified candidate program", expected, flush=True)
+    return tree
+
+
 def environment(root, pg, tools, anchor):
     """Build a clean child environment, with no service or production secrets."""
     env = dict(LANG="C.UTF-8", PATH=os.environ["PATH"], HOME=str(root), TMPDIR=str(root),
@@ -145,6 +162,8 @@ def environment(root, pg, tools, anchor):
 def main():
     parser = ArgumentParser(allow_abbrev=False)
     parser.add_argument("--main", default=MAIN, help="full, locally available main commit")
+    parser.add_argument("--artifact", nargs=2, metavar=("BOT", "SHA256"),
+                        help="test the exact staged candidate with the independently verified digest")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--guarded", type=Path, help="temporary staged fallback package (checks duplicate handling)")
     choice.add_argument("--probe-legacy", action="store_true", help="negative control, fails on old duplicate credit")
@@ -156,6 +175,7 @@ def main():
         from taiko_bot.makina.release_calendar import ANCHOR
         old = root / "main"
         export_main(old, args.main)
+        candidate = staged_bot(root, Path(args.artifact[0]), args.artifact[1]) if args.artifact else ROOT
         fallback = guarded(args.guarded, root, old) if args.guarded else old
         module = Path("da2/slim/repository.py")
         baseline = root / "round2" / module
@@ -164,13 +184,15 @@ def main():
         env = environment(root, pg, tools, ANCHOR)
 
         def step(tree, phase, *params):
-            label = "main" if tree == old else "candidate" if tree == ROOT else "guarded main"
+            label = "main" if tree == old else "candidate" if tree == candidate else "guarded main"
             print(label, phase, *params, flush=True)
-            run(sys.executable, "-IB", STAGE, phase, *params, env=env, cwd=tree)
+            child = dict(env, R2C_STAGED_BOT="1") if args.artifact and tree == candidate else env
+            run(sys.executable, "-IB", STAGE, phase, *params, env=child, cwd=tree)
 
         print("Main baseline", args.main, flush=True)
         step(old, "init")
-        for phase, tree in (("baseline", old), ("candidate", ROOT), ("rollback", fallback), ("restored", ROOT)):
+        for phase, tree in (("baseline", old), ("candidate", candidate),
+                            ("rollback", fallback), ("restored", candidate)):
             if phase == "rollback" and (args.guarded or args.probe_legacy or args.probe_deletion):
                 env["R2C_PROBE"] = "guarded" if args.guarded else "deletion" if args.probe_deletion else "duplicate"
             if phase in ("candidate", "restored"):
@@ -181,7 +203,10 @@ def main():
             step(tree, "journey", phase, "sqlite")
             if phase == "candidate":
                 step(tree, "policies")
-        step(ROOT, "summary")
+        step(candidate, "summary")
+        if args.artifact:
+            from maintenance.da2.makina_rollback import inventory, tree_hash
+            assert tree_hash(inventory(candidate)) == args.artifact[1]
     print("PASS. Temporary cluster, credentials, data, dump and source archive removed.")
 
 

@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import tomllib
 
 import pytest
@@ -17,6 +18,25 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 ADDITIONS = {f"da2/sql/growth_{i:03}.sql" for i in range(6, 12)}
 VERSION = "99.0.1"  # Only in the temporary export.
+
+
+def test_staged_rehearsal_checks_the_build_digest_before_loading_fixtures(tmp_path):
+    from maintenance.da2.makina_rollback import inventory, tree_hash
+    from r2c_upgrade import staged_bot
+
+    with TemporaryDirectory(dir="/var/tmp", prefix="r2c-package.") as stage:
+        bot = Path(stage) / "bot"
+        write(bot, "da2/sql/growth_011.sql", b"-- reviewed")
+        checksum = tree_hash(inventory(bot))
+        write(bot, "da2/sql/growth_011.sql", b"-- changed")
+        with pytest.raises(ValueError, match="candidate package digest mismatch"):
+            staged_bot(tmp_path, bot, checksum)
+        assert not (tmp_path / "staged").exists()
+        write(bot, "da2/sql/growth_011.sql", b"-- reviewed")
+        target = staged_bot(tmp_path, bot, checksum)
+        assert tree_hash(inventory(target)) == checksum
+        assert not (target / "tests").exists()
+        assert (target.parent / "tests/makina/test_native.py").is_file()
 
 
 def entry(base, name):
