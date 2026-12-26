@@ -37,7 +37,8 @@ def seed(cur, size, count):
         SELECT %s,'runtime:'||id||':'||name,kind,
                jsonb_build_object('data',data,'origin',jsonb_build_object('source','runtime',
                 'logical_name',name,'commit_id',id,'sequence',n,'parent',lpad(to_hex(n-1),32,'0'),
-                'current_present',true,'content_sha256',digest,'content_bytes',length,
+                'current_present',true,'deleted',false,'visible',true,
+                'content_sha256',digest,'content_bytes',length,
                 'parent_object',encode(sha256(convert_to(id,'UTF8')),'hex')))
         FROM objects CROSS JOIN series""", (size, count, source))
     cur.execute("UPDATE da2_slim.score_source SET last_snapshot_key=%s WHERE id=%s",

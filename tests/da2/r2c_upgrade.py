@@ -96,6 +96,7 @@ def guarded(source, root, old):
     tree = scratch / "bot"
     for part in (scratch / makina_rollback.ARCHIVE, scratch / makina_rollback.STATEMENT,
                  tree / makina_rollback.EVIDENCE, tree / makina_rollback.IDENTITY, tree / makina_rollback.ADAPTER,
+                 tree / makina_rollback.DELTA, tree / "taiko_bot/services/sync_dispatch_server.py",
                  tree / "taiko_bot/makina/engine.py",
                  tree / "taiko_bot/makina/ledger.py"):
         before = part.read_bytes()
@@ -107,8 +108,19 @@ def guarded(source, root, old):
         else:
             raise AssertionError("tampered package accepted")
         part.write_bytes(before)
+    for part, altered in ((tree, 0o700), (tree / "da2", 0o775),
+                          (tree / makina_rollback.IDENTITY, 0o600)):
+        original = part.stat().st_mode & 0o777
+        part.chmod(altered)
+        try:
+            makina_rollback.verify(scratch)
+        except ValueError as exc:
+            assert "permissions" in str(exc)
+        else:
+            raise AssertionError("unsafe or unreadable staged permissions accepted")
+        part.chmod(original)
     assert makina_rollback.verify(scratch) == verified
-    print("Rejected tampered zip / manifest / overlaid and unchanged modules")
+    print("Rejected tampered zip / manifest / permissions / overlaid and unchanged modules")
     print("Verified guarded program", verified["bot"]["sha256"], flush=True)
     # Synthetic fixtures are from main, not imported from the active candidate.
     shutil.copytree(old / "tests/makina", tree / "tests/makina")

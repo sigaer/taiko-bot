@@ -30,6 +30,23 @@
 python -IB -m pytest -p no:cacheprovider -q tests/da2/test_makina_r2c_package.py tests/da2/test_makina_r2c_release_audit.py
 ```
 
+## 用已安装代码做只读对照
+
+原包仅用作本地只读输入。构建前核对 `0.51.1` 程序整树 SHA-256 为 `8d829835cdc1edead370f939316cb78d6857881ea3d02553e23d26b54f5d63c0`。在无网络命名空间导出 `1b85610` 的代码和声明资源，只在临时导出树将项目版本替换为实验值 `99.0.2`。使用 Python 3.11、pip 23.1.2、setuptools 82.0.1、wheel 0.48.0，实际离线构建本地 taiko-application。三次构建整树摘要一致，为 `6cab95b99bd396153384811191d7af680b7d4be28e5804766db95c42cd711cad`。仅用于这次对照，不写入发布清单。
+
+限制为 UID 65534、无附加组、干净的环境变量及空业务根目录。用与服务相同的隔离解释器和依赖路径执行[只读加载检查](../../tests/da2/r2c_artifact.py)。验证 1,046 个文件全部可读、代码不可写，941 条 Bot 清单逐项核对大小与摘要。13 个入口模块来自新制品，包括成绩接收、手工归档、消息入口、渲染、迁移和规则。10 版 SQL 与导出树逐字节相等。使用本机思源黑体实际生成 28,307 字节 PNG 并成功解码。无服务启动、网络请求或玩家输入。已清理合成制品。
+
+在临时导出树版本与构建参数一致、独立制品父目录允许核验身份通过的前提下，可复查如下。运行检查的身份对目录及所属文件都应只有读取与遍历权限。不要改动已安装服务目录的权限。
+
+```bash
+umask 077
+"$BUILD_PY" -IB "$SOURCE/maintenance/da2/production/build_artifact.py" \
+  --previous "$VERIFIED_PREVIOUS" --source "$SOURCE" --version "$VERSION" --output "$STAGE"
+# 以无写权限身份执行，RC_BOT 为刚构建的制品中的 bot 目录
+env -i PATH=/usr/bin:/bin HOME=/nonexistent /opt/taiko-da2/current/bin/python -IB \
+  "$READABLE_CHECK/r2c_artifact.py" "$RC_BOT" /opt/taiko-da2/runtime
+```
+
 ## 正式审核窗口
 
 1. 从已审核的 Git 提交导出完整源文件。用既有发布流程选择版本，核对 `pyproject.toml` 的版本与命令参数一致，且不同于上个制品。保留独立的本地 Git 历史供受保护回退生成器读取固定提交。不要将实验版本或摘要填入正式清单。

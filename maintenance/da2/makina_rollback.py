@@ -10,19 +10,24 @@ import io
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "7aa8c76a33b20995c3b304ce87889216bb20e83f"
 FIX = "fa513ce997fba990e2dab9fba132f9ba62b91308"
+STORAGE_FIX = "1b85610af0013060b7ad5424b2dbb214daea9d30"
 NATIVE = "taiko_bot/makina/native.py"
 EVIDENCE = "taiko_bot/makina/evidence.py"
 SHEET = "taiko_bot/portfolio/sheet_image.py"
 ADAPTER = "taiko_bot/runtime/player/makina.py"
 IDENTITY = "taiko_bot/makina/request_identity.py"
 GUARD = Path(__file__).with_name("rollback")
-SLIM = ("da2/slim/repository.py", "da2/slim/score.py", "da2/runtime_score.py")
+DELTA = "taiko_store/score_delta.py"
+ADDITIONS = frozenset({IDENTITY, DELTA})
+SLIM = ("da2/slim/repository.py", "da2/slim/score.py", "da2/runtime_score.py", DELTA,
+        "taiko_bot/runtime/player/center/userdata_storage.py", "taiko_bot/services/sync_dispatch_server.py")
 ARCHIVE = "makina-rollback.zip"
 STATEMENT = "makina-rollback.json"
 
@@ -40,12 +45,18 @@ def native():
     if digest(old) != "ad80852d9984af9279072cf08d97d8094c488ad4af1fbc317013086e217a83b7":
         raise ValueError("unexpected original native reader")
     source = old.decode()
-    current = git(FIX, NATIVE).decode()
+    current = git(STORAGE_FIX, NATIVE).decode()
     end = "def _chart_proofs("
     changes = current[current.index("def _legacy_identities("):current.index(end)]
     if [f.name for f in ast.parse(changes).body] != [
             "_legacy_identities", "_object_signature", "_chart_identities", "_scores"]:
         raise ValueError("unexpected dependencies in native reader")
+    # v5 consumes three values. The newer fourth value is a request-local
+    # projection shortcut, unused by the original reader.
+    result = "return normalize_score_payload(raw, aliases), duplicates, raw_chart_ids"
+    if changes.count(result + ", raw\n") != 1:
+        raise ValueError("unexpected score reader result")
+    changes = changes.replace(result + ", raw\n", result + "\n")
     source = source[:source.index("def _object_signature(")] + changes + source[source.index(end):]
     # The old evaluator predates partial-current evidence. Fail closed for the
     # entire old command until a full receipt can support normal settlement.
@@ -88,7 +99,9 @@ def adapter():
 
 
 def patch():
-    files = {name: git(FIX, name) for name in SLIM}
+    # Writers continue to accept score submissions while settlement is
+    # suspended. They must preserve aliases and full/partial distinctions.
+    files = {name: git(STORAGE_FIX, name) for name in SLIM}
     files[NATIVE] = native()
     files[EVIDENCE] = git(FIX, EVIDENCE)
     files[SHEET] = sheet()
@@ -128,12 +141,13 @@ def tree_hash(hashes):
 
 def describe(hashes, files, blob):
     base = json.loads(git(BASE, "maintenance/da2/production/release.json"))["bot"]
-    before = {name: digest(git(BASE, name)) for name in files if name != IDENTITY}
-    initial = {name: value for name, value in hashes.items() if name != IDENTITY}
+    before = {name: digest(git(BASE, name)) for name in files if name not in ADDITIONS}
+    initial = {name: value for name, value in hashes.items() if name not in ADDITIONS}
     if not before.keys() <= initial.keys() or tree_hash(initial | before) != base["sha256"]:
         raise ValueError("wrong original application")
     after = {name: digest(data) for name, data in files.items()}
-    return dict(base=BASE, fix=FIX, original=base, before=before, after=after, archive=digest(blob),
+    return dict(base=BASE, fix=FIX, storage_fix=STORAGE_FIX, original=base, before=before, after=after,
+                archive=digest(blob),
                 bot=dict(version=base["version"], sha256=tree_hash(hashes | after)))
 
 
@@ -145,7 +159,14 @@ def verify(root):
     files, blob = patch()
     if (root / ARCHIVE).read_bytes() != blob:
         raise ValueError("incorrect overlay")
-    hashes = inventory(root / "bot")
+    bot = root / "bot"
+    hashes = inventory(bot)
+    # The outer staging directory stays private. Only bot/ moves into the
+    # read-only service path, so every component there must be traversable.
+    for path in (bot, *bot.rglob("*")):
+        mode = stat.S_IMODE(path.stat().st_mode)
+        if mode not in ((0o755,) if path.is_dir() else (0o644, 0o755)):
+            raise ValueError("unexpected guarded program permissions")
     meta = describe(hashes, files, blob)
     if tree_hash(hashes) != meta["bot"]["sha256"] or json.loads((root / STATEMENT).read_text()) != meta:
         raise ValueError("incorrect application staging digest")
@@ -176,7 +197,11 @@ def build(installed, output, stage=False):
             path = output / "bot" / name
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes(files[name] if name in files else (installed / name).read_bytes())
-            path.chmod((installed / name).stat().st_mode & 0o755 if name in hashes else 0o644)
+            executable = name in hashes and (installed / name).stat().st_mode & 0o111
+            path.chmod(0o755 if executable else 0o644)
+        for folder in (output / "bot", *(output / "bot").rglob("*")):
+            if folder.is_dir():
+                folder.chmod(0o755)
         verify(output)
     if inventory(installed) != hashes:
         raise ValueError("original package changed")

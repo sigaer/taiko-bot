@@ -237,7 +237,11 @@ def _maintenance(w, state, postgres):
     # These were first seen *during* maintenance, with a preceding valid
     # quote still outstanding. Both transports may redeliver after recovery.
     assert _receive(w, PURCHASE, 300) == [(NOTICE, ())]
+    # Maintenance always returns the same generic warning. Repeated
+    # deliveries cannot authorize a transaction, even after restoration.
+    assert _receive(w, PURCHASE, 300) == [(NOTICE, ())]
     assert _receive(w, PURCHASE, 301, qq_kind="GroupMessageCreateEvent") == [(NOTICE, ())]
+    assert _receive(w, PURCHASE, 301, qq_kind="GroupAtMessageCreateEvent") == [(NOTICE, ())]
     state["adapter_time"] = w.now
     _adapter_replay(w, state["adapter_time"], restored=False)
     # The real delivery survives. Losing this grant before service resumes
@@ -483,7 +487,7 @@ def _fallback(lab, work, old, guarded, package):
     for name, data in files.items():
         target = fallback / name
         assert target.resolve().is_relative_to(fallback) and not target.is_symlink()
-        assert target.is_file() or (guarded and name == "taiko_bot/makina/request_identity.py")
+        assert target.is_file() == (not guarded or name not in rollback.ADDITIONS)
         target.write_bytes(data)
     return fallback
 
