@@ -162,19 +162,42 @@ def _replay(row, spec, detail, previous, current, baseline, initial):
 _CLOCK = ('grade', 'occurred_at', 'interval_start', 'interval_end', 'reward_week')
 
 
-def _verify(row, grant, now, initial):
+def _original_start(conn, row, previous):
+    """Older plays predate practice_start. A later card may have replaced the chart cursor.
+
+    Probe the immutable passes on that exact chart. Only the original
+    matching player, binding, raw chart and an earlier target baseline can
+    restore the attendance boundary. This never creates a goal or a play.
+    """
+    for start, raw in conn.execute("""
+            SELECT t.started_at,t.baseline FROM practice_event e
+            JOIN practice_target t ON t.player=e.player AND t.id=e.target_id
+            WHERE e.player=? AND e.chart=? AND e.kind='goal' AND t.started_at<=?
+            ORDER BY t.started_at,t.id""", (row['player'], row['chart'], row['observed_at'])):
+        base = json.loads(raw)
+        if (evidence._identified(base) and evidence._same_player(base, previous)
+                and (base['sequence'] < previous['sequence'] or
+                     (base['sequence'] == previous['sequence'] and base['publication'] == previous['publication']))):
+            return dict(row, started_at=start), base
+    return row, None
+
+
+def _verify(row, grant, now, initial, conn):
     spec = json.loads(row['spec'])
     if row['kind'] in ('goal', 'gold') and not goal_rewards.counts(spec):
         return None  # an auto-generated attendance alias is already represented by the play
     detail = json.loads(row['detail'])
     previous, current = detail['previous_observation'], detail['current_observation']
-    if spec.get('origin') == 'self':
-        # An unrelated future delivery must never replace the evidence of
-        # a personal play, even on exactly the same chart.
+    if row['target_id'] is None and (spec.get('origin') == 'self' or 'practice_start' in detail):
         row = dict(row, started_at=detail['practice_start'])
         baseline = previous
     else:
         baseline = json.loads(row['baseline'])
+        if (conn is not None and row['target_id'] is None and evidence._identified(baseline)
+                and (baseline['sequence'] > previous['sequence'] or not evidence._same_player(baseline, previous))):
+            row, baseline = _original_start(conn, row, previous)
+            if baseline is None:
+                return None
     if (type(row['started_at']) is not int or type(row['observed_at']) is not int
             or not 0 < row['started_at'] <= row['observed_at']
             or (now is not None and row['observed_at'] > now)
@@ -215,9 +238,9 @@ def _verify(row, grant, now, initial):
                 at, lower, upper, week, spec, previous, current, baseline, row['started_at'], gold, crown)
 
 
-def verify(row, *, grant=None, now=None, initial=None):
+def verify(row, *, grant=None, now=None, initial=None, conn=None):
     """A malformed or incomplete legacy fact must not suppress unrelated evidence."""
     try:
-        return _verify(row, grant, now, initial)
+        return _verify(row, grant, now, initial, conn)
     except (KeyError, TypeError, ValueError, AttributeError, IndexError, OverflowError):
         return None

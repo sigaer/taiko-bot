@@ -122,7 +122,7 @@ def _experiences(conn, grant, now, groups, start, end):
     passes = _initial_passes(conn, rows, grant, now)
     found = defaultdict(dict)
     for row in rows:
-        fact = verify(row, grant=grant, now=now, initial=passes.get(row['initial_id']))
+        fact = verify(row, conn=conn, grant=grant, now=now, initial=passes.get(row['initial_id']))
         # Clip before grouping so an in-period headline cannot carry an undated secondary fact.
         if fact and in_period(fact, start, end):
             found[row['chart'], row['publication']][fact.id] = fact
@@ -318,7 +318,7 @@ def _first_plays(conn, grant, ids):
         batch = ids[offset:offset+250]
         query = _FACTS + "e.kind='play' AND e.id IN (" + ','.join('?' for _ in batch) + ')'
         for row in conn.execute(query, (grant.player_id, *batch)):
-            fact = verify(row, grant=grant)
+            fact = verify(row, conn=conn, grant=grant)
             if not fact:
                 try:
                     if json.loads(row['detail'])['current_observation']['binding'] == grant.binding_observation:

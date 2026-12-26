@@ -81,7 +81,7 @@ def _events(conn, grant, rows, now=None, *, detail=False):
     for event in events:
         if event['chart'] not in added or event['observed_at'] <= added[event['chart']]:
             continue
-        if not verify(event, grant=grant, now=now, initial=first.get(event['initial_id'])):
+        if not verify(event, conn=conn, grant=grant, now=now, initial=first.get(event['initial_id'])):
             continue
         since, facts = added[event['chart']], found[event['chart']]
         last = event['occurred_at'] if event['occurred_at'] is not None else event['interval_end']

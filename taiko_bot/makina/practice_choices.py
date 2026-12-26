@@ -14,7 +14,7 @@ def verified(conn, grant, now, ids):
         return {}
     query = _FACTS + "e.kind='play' AND e.id IN (" + ','.join('?' for _ in ids) + ')'
     return {row['id']: row['chart'] for row in conn.execute(query, (grant.player_id, *ids))
-            if verify(row, grant=grant, now=now)}
+            if verify(row, conn=conn, grant=grant, now=now)}
 
 
 def shortcut(conn, grant, item):

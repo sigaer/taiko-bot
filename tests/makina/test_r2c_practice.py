@@ -351,6 +351,74 @@ class Practice(unittest.TestCase):
         self.ask()
         self.assertEqual(self.count("kind='play'"), 1)
 
+    def test_older_play_rechecks_after_a_new_delivery_moves_the_chart_cursor(self):
+        w = self.setup_world(rows=3)
+        self.ask()
+        w.fx.offer([action(1)])
+        w.deliver()
+        self.ask()
+        self.sync(1, high_score=954000, full_combo_cnt=1, best_score_rank=5)
+        self.ask()
+        with w.engine.ledger.snapshot() as conn:
+            rows = [dict(row) for row in conn.execute(_FACTS + 'e.target_id IS NULL', (w.fx.player,))]
+        self.assertEqual({row['kind'] for row in rows}, {'play', 'growth-pb', 'growth-crown', 'growth-flag'})
+        old = self.scalar('SELECT baseline FROM practice_observation')
+        self.sync(1, high_score=955000)
+        w.fx.offer([dict(action(1), actionId='later', target=980000, lifecycle=dict(field='high_score', threshold=980000))])
+        w.deliver()
+        self.ask()
+        self.assertEqual(self.scalar('SELECT baseline FROM practice_observation'), old)
+        replacement = self.scalar("SELECT baseline FROM practice_target WHERE status='offered'")
+        self.assertEqual(json.loads(replacement)['record']['high_score'], 955000)
+        with w.engine.ledger.snapshot() as conn, w.fx.reader.grant(w.fx.actor) as grant:
+            for row in rows:
+                # New neutral facts retain the real attendance boundary. An
+                # old binary had only its own chart cursor and frozen passes.
+                moved = dict(row, baseline=replacement, started_at=w.now)
+                self.assertIsNotNone(verify(moved, grant=grant, now=w.now))
+                detail = json.loads(row['detail'])
+                detail.pop('practice_start')
+                legacy = dict(moved, detail=json.dumps(detail))
+                self.assertIsNone(verify(legacy, grant=grant, now=w.now))
+                self.assertIsNotNone(verify(legacy, grant=grant, now=w.now, conn=conn))
+                self.assertIsNone(verify(dict(legacy, player='other'), grant=grant, now=w.now, conn=conn))
+                self.assertIsNone(verify(dict(legacy, reward_week=ANCHOR-WEEK), grant=grant, now=w.now, conn=conn))
+
+    def test_another_platforms_settlement_does_not_consume_the_original_gold_observation(self):
+        w = self.setup_world(rows=3)
+        a, b = w.fx.actor, 'qq_official:second_principal'
+        w.fx.state.records.append((2, b, w.fx.player, 1, 1, w.fx.source, 0))
+        self.ask()
+        w.fx.offer([action(1)])
+        w.deliver()
+        self.ask()
+        w.fx.actor = b
+        self.ask('makina')
+        w.fx.actor = a
+        self.sync(1, high_score=910000)
+        self.ask()
+        self.assertEqual(self.sql("SELECT json_extract(spec,'$.category') FROM practice_event "
+                                  "WHERE kind='goal' ORDER BY 1"), [('replay',), ('score_growth',)])
+        self.assertEqual(self.scalar("SELECT count(*) FROM reward WHERE kind='GoalReward'"), 1)
+        self.assertEqual(self.count("kind='gold'"), 0)
+        w.fx.actor = b
+        self.sync(1, high_score=953000)
+        self.ask()
+        self.assertEqual(self.count("kind='play'"), 2)
+        self.assertEqual(self.count("kind='gold'"), 0)
+        self.assertIn('自主练习', self.ask('makina 共同经历'))
+        w.fx.actor = a
+        self.ask()
+        self.assertEqual(self.count("kind='gold'"), 1)
+        self.assertEqual(self.count("kind='play'"), 2)
+        self.assertEqual(self.count("kind='growth-pb'"), 2)
+        self.assertEqual(self.scalar('SELECT count(slot) FROM weekly_reward_opportunity'), 1)
+        rewards = self.sql('SELECT id,kind,exp,sand,bond FROM reward ORDER BY id')
+        for actor in (b, a, b):
+            w.fx.actor = actor
+            self.ask()
+        self.assertEqual(self.sql('SELECT id,kind,exp,sand,bond FROM reward ORDER BY id'), rewards)
+
     def test_rebinding_and_manual_source_cannot_reuse_old_grant(self):
         w = self.setup_world()
         self.ask()

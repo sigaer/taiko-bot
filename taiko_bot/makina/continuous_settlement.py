@@ -96,20 +96,21 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
                 play_spec = _play_spec(goals, previous, current, play)
             else:
                 play_spec = free_practice.spec(grant, previous, current, play)
-                play = dict(play, practice_start=started_at)
+            # Retain the attendance boundary even when the chart is later
+            # re-enrolled under a different binding. A goal has its own clock.
+            attendance_proof = dict(play, practice_start=started_at)
             # A repaired *adjacent* receipt may narrow an old endpoint
             # proof. Keep it with its own event key for chronological rechecking.
             existing_play = (endpoints or not goals) and _already_recorded(
                 conn, grant.player_id, chart, current, endpoints=endpoints)
-            play_event = None if existing_play else _event(conn, grant, None, 'play', play_spec, play, now, previous, current)
+            play_event = None if existing_play else _event(conn, grant, None, 'play', play_spec, attendance_proof,
+                                                           now, previous, current)
             behaviors = {play_spec['behavior_category']}
             if play_event is not None:
                 confirmed.add((chart, current['publication']))
             growth = growth_facts if goals else free_practice.growth
             for kind, spec, proof in (() if existing_play else growth(play_spec, previous, current, started_at, play)):
-                if not goals:
-                    proof = dict(proof, practice_start=started_at)
-                _event(conn, grant, None, kind, spec, proof, now, previous, current)
+                _event(conn, grant, None, kind, spec, dict(proof, practice_start=started_at), now, previous, current)
                 if proof['reward_week'] == play['reward_week']:
                     behaviors.add(spec['behavior_category'])
             for target in goals:
@@ -149,7 +150,11 @@ def _consume(conn, grant, now, budget, chart, goals, started_at, previous, sampl
 def settle(conn, grant, now, rules, policy, *, recovered=(), restored=(), award_since=None, prepared=None, changes=None):
     anchored = (changes and changes.cursor and not changes.gap and now >= practice_changes.ANCHOR
                 and changes.cursor == practice_changes.cursor(conn, grant))
-    targets = settling(conn, grant.player_id, independent=bool(anchored))
+    # The economic account is shared, but the receipt that issued a goal
+    # belongs to one binding. Another authorized client can settle its own
+    # practice without advancing that goal's last trusted observation.
+    targets = [target for target in settling(conn, grant.player_id, independent=bool(anchored))
+               if json.loads(target['baseline']).get('binding') == grant.binding_observation]
     count('targets_checked', len(targets))
     count('distinct_charts', len({t['spec']['chart'] for t in targets}))
     with phase('makina.action_validity'):

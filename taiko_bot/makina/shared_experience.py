@@ -21,7 +21,7 @@ def new_play_summary(conn, grant, after_id, now):
     observed = set()
     multiple = False
     for row in new_plays(conn, grant.player_id, after_id):
-        fact = verify(row, grant=grant, now=now)
+        fact = verify(row, conn=conn, grant=grant, now=now)
         if not fact:
             continue
         key = next(_keys(fact))

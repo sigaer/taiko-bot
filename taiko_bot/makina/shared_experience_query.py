@@ -47,7 +47,7 @@ def _initial_passes(conn, rows, grant, now):
     if not ids:
         return {}
     query = _FACTS + 'e.id IN (' + ','.join('?' for _ in ids) + ')'
-    initial = (verify(row, grant=grant, now=now) for row in conn.execute(query, (grant.player_id, *ids)))
+    initial = (verify(row, conn=conn, grant=grant, now=now) for row in conn.execute(query, (grant.player_id, *ids)))
     return {f.id: f for f in initial if f and f.kind == 'goal'}
 
 
@@ -104,7 +104,7 @@ def latest(conn, grant, now, limit, before, *, unseen=False):
     passes = _initial_passes(conn, rows, grant, now)
     found = {cursor: {} for cursor in groups.values()}
     for row in rows:
-        fact = verify(row, grant=grant, now=now, initial=passes.get(row['initial_id']))
+        fact = verify(row, conn=conn, grant=grant, now=now, initial=passes.get(row['initial_id']))
         if fact:
             found[groups[row['chart'], row['publication']]][fact.id] = fact
     return {cursor: tuple(facts.values()) for cursor, facts in found.items() if facts}
@@ -122,7 +122,7 @@ def related(conn, grant, now, pairs):
                 WHERE a.player=e.player AND a.chart=e.chart AND a.publication=e.publication) AS anchor,
              """ + _DETAILS + _ids(conn, probes)
     for row in conn.execute(query, (grant.player_id, *args)):
-        if fact := verify(row, grant=grant, now=now):
+        if fact := verify(row, conn=conn, grant=grant, now=now):
             yield row['anchor'], fact
 
 
@@ -152,7 +152,7 @@ def context(conn, grant, now, charts):
         selection = ' UNION ALL '.join(queries)
     query = _FACTS + _ids(conn, selection)
     for row in conn.execute(query, (grant.player_id, *args)):
-        if fact := verify(row, grant=grant, now=now):
+        if fact := verify(row, conn=conn, grant=grant, now=now):
             yield fact
 
 

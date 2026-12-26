@@ -47,7 +47,7 @@ def select_inputs(conn, grant):
     anchors = defaultdict(set)
     adjacent = set()
     def select(chart, previous, include_adjacent):
-        if previous['publication'] == grant.publication_id:
+        if previous['publication'] == grant.publication_id or previous.get('binding') != grant.binding_observation:
             return
         if include_adjacent or previous['sequence'] + 1 < grant.sequence:
             anchors[previous['sequence'], previous['publication']].add(chart)

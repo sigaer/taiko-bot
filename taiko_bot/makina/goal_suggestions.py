@@ -206,7 +206,7 @@ def _pause_after_progress(conn, grant, now, choices, observed):
         chart = row['chart']
         if chart in stalled:
             continue
-        fact = verify(row, grant=grant, now=now)
+        fact = verify(row, conn=conn, grant=grant, now=now)
         if not fact or not evidence._complete_counters(fact.previous):
             continue
         before, current = fact.previous, observed[chart]

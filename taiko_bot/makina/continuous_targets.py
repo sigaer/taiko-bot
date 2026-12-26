@@ -82,9 +82,15 @@ def _chart(conn, player, chart, start, baseline, observation, *, reset=False):
     if previous is None:
         conn.execute('INSERT INTO practice_observation VALUES(?,?,?,?,?)',
                      (player, chart, start, encode(baseline), encode(observation)))
-    elif reset or not evidence._same_player(json.loads(previous[0]), observation):
+    elif not evidence._same_player(json.loads(previous[0]), observation):
         conn.execute('UPDATE practice_observation SET started_at=?,baseline=?,observation=? WHERE player=? AND chart=?',
                      (start, encode(baseline), encode(observation), player, chart))
+    elif reset:
+        # A new card starts at its own immutable practice_target.baseline.
+        # Only move the chart's read cursor. Earlier verified practice and
+        # the growth comparison still need the original chart observation.
+        conn.execute('UPDATE practice_observation SET observation=? WHERE player=? AND chart=?',
+                     (encode(observation), player, chart))
 
 
 def adopt(conn, grant, now):
