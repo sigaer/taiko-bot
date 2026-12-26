@@ -54,13 +54,17 @@ def test_letter_list_practice_feedback_and_late_revision(world):  # noqa: F811
     assert rows("SELECT revision FROM makina_review WHERE kind='week'") == [(2,)]
 
     frozen = [rows(f'SELECT * FROM {table} ORDER BY id') for table in ('reward', 'practice_target', 'practice_event')]
-    targets = rows("SELECT json_extract(spec,'$.chart'),id,status FROM practice_target ORDER BY id")
+    # A sheet may include a separate replay on the same chart. Ask for the
+    # score/rank goal by its own id, never the last row sharing the chart.
+    targets = rows("SELECT spec::jsonb->>'chart',id,status FROM practice_target "
+                   "WHERE spec::jsonb->>'category'='score_growth' ORDER BY id")
     ids = {chart: number for chart, number, status in targets if status == 'offered'}
     golden = next(number for chart, number, status in targets if chart == 'song:2:course:4' and status == 'completed')
     songs = [f'song:{song}:course:4' for song in (10, 12, 4)]
+    assert all(chart in ids for chart in songs)
 
     def add(chart):
-        number = ids.get(chart, golden)
+        number = golden if chart == 'golden' else ids[chart]
         with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.transaction() as tx:
             return checklist.act(tx, grant, parse(f'makina 加入清单 目标 {number}'), w.now)
     with ThreadPoolExecutor(3) as pool:
