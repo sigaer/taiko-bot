@@ -93,7 +93,10 @@ def recover(conn, grant, now):
         if start > now:
             raise ValueError('送达时间晚于当前核验时间')
         statuses = candidates.action_statuses(grant, (s.get('action') for s in context['pool']))
-        pool = [s for s in context['pool'] if candidates.invalid_reason(s, grant, statuses) is None]
+        # Delivery already established the shelf and baseline. A temporary
+        # outage at ACK recovery must neither erase that contract nor pay it.
+        pool = [s for s in context['pool']
+                if candidates.invalid_reason(s, grant, statuses) in (None, candidates.UNCERTAIN_SHELF)]
         added.update(synchronize(conn, grant, pool, start, baselines=context['observations'], delivery=receipt['id']))
         conn.execute('INSERT INTO practice_delivery_sync VALUES(?,?,?,?,?)',
                      (grant.player_id, receipt['id'], digest(context), 'synchronized', now))

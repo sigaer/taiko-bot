@@ -119,7 +119,11 @@ def _scores(view, aliases):
     # raw records before that projection resolves a legacy/current collision.
     duplicates, raw_chart_ids = _chart_identities(raw, aliases)
     if legacy := _legacy_identities(view):
-        conflicts, _ = _chart_identities({'songs': legacy}, aliases)
+        conflicts, submitted = _chart_identities({'songs': legacy}, aliases)
+        # A catalog can gain this course before the next pull rebuilds
+        # chart_score. Its original observation rules out an empty baseline,
+        # but cannot replace a live, mapped score in the grant.
+        conflicts |= submitted.keys() - raw_chart_ids.keys()
         if conflicts:
             duplicates |= conflicts
             raw_chart_ids = MappingProxyType({k: v for k, v in raw_chart_ids.items() if k not in conflicts})

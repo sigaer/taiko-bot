@@ -11,7 +11,7 @@ from taiko_bot.runtime.request_timing import measured
 from . import evidence
 from .ledger import encode
 from .practice_cautions import Cautions
-from . import practice_windows
+from . import practice_shelf, practice_windows
 from .release_calendar import ANCHOR
 
 
@@ -21,6 +21,7 @@ class Changes:
     live: practice_windows.Window = practice_windows.Window()
     recovery: practice_windows.Window | None = None
     incomplete: bool = False
+    shelf: practice_shelf.Review = practice_shelf.Review()
 
     @property
     def gap(self):
@@ -83,7 +84,7 @@ def prepare(grant, raw, now):
 def _walk(grant, anchor, raw=None):
     same = anchor['publication'] == grant.publication_id
     pending = anchor.get('pending')
-    if same and not pending:
+    if same and not pending and not anchor.get('shelf'):
         return Changes(raw)
     if anchor['sequence'] > grant.sequence or anchor['source'] != grant.source:
         return Changes(raw, practice_windows.Window(gap=True))
@@ -95,7 +96,10 @@ def _walk(grant, anchor, raw=None):
         # Retry one interrupted range, independently of newer publications.
         # Ordinary visits do not reach this point without a new archive signature.
         recovery = practice_windows.read(grant, pending[0], end=pending[0]['end']) if pending else None
-        return Changes(raw, live, recovery)
+        # A dry walk for account change or recommendation enrollment only
+        # needs negative evidence already maintained by the ordinary cursor.
+        review = practice_shelf.prepare(grant, anchor) if raw else practice_shelf.Review()
+        return Changes(raw, live, recovery, shelf=review)
     finally:
         grant.verify_read()
 
@@ -129,7 +133,7 @@ def settle(conn, grant, now, prepared, consume):
         enroll(conn, grant, now)
         return
     state = json.loads(raw)
-    if state['publication'] == grant.publication_id and not state.get('pending'):
+    if state['publication'] == grant.publication_id and not state.get('pending') and not state.get('shelf'):
         return False
     changes = prepared if prepared and prepared.cursor == raw else prepare(grant, raw, now)
     if changes.incomplete:
@@ -137,11 +141,17 @@ def settle(conn, grant, now, prepared, consume):
     cautions, _ = _apply(grant, state, changes, now, consume=consume)
     cautions.save(state)
     _save(conn, grant, now, state)
-    return bool(state.get('pending'))
+    return bool(state.get('pending') or changes.shelf.retry)
 
 
 def _apply(grant, state, changes, now, *, consume=None, through=None):
     cautions = Cautions(state)
+    for window, earlier, endpoint in changes.shelf.windows:
+        _observe(grant, state, now, window, earlier, consume, through, repair=endpoint)
+    for chart in changes.shelf.resolved:
+        del state['shelf'][chart]
+    if not state.get('shelf'):
+        state.pop('shelf', None)
     pending = state.pop('pending', [])
     if changes.recovery:
         attempt = changes.recovery
@@ -174,16 +184,22 @@ def _observe(grant, state, now, window, cautions, consume, through, *, repair):
     for previous, current in window.edges:
         if through is not None and current['sequence'] > through:
             break
+        chart = current['chart']
+        conflict = cautions.conflicts.get(chart)
         previous = cautions.observe(previous, current)
-        if (consume is None or now < ANCHOR or current['state'] != 'present' or not current.get('rawChart')
-                or not evidence.available_chart(grant, current, archive=True)):
+        if consume is None or now < ANCHOR or current['state'] != 'present' or not current.get('rawChart'):
             continue
         if not evidence._child(previous, current):
+            continue
+        if chart in grant.uncertain_charts:
+            practice_shelf.hold(state, previous, current, conflict)
+            continue
+        if not evidence.available_chart(grant, current, archive=True):
             continue
         if previous['state'] == 'missing':
             if previous.get('counterFloor'):
                 continue
-            if state.get('gap') or state.get('pending'):
+            if state.get('gap') or state.get('pending') or state.get('shelf', {}).get(chart, {}).get('incomplete'):
                 previous = dict(previous, incompleteHistory=True)
         # The two receipts prove a Hiroba interval, even if the initial
         # scrape was just before the user first opened the page.

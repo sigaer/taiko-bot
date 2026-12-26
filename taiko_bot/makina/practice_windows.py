@@ -14,10 +14,11 @@ class Window:
     retry: bool = False
 
 
-def _diff(old, new, left, right):
+def _diff(old, new, left, right, courses=None):
     # Unavailable charts cannot earn anything. Their counter resets still
     # matter if they return to the catalog with a one-play total.
-    charts = {chart for chart in left.keys() | right.keys()
+    keys = left.keys() | right.keys() if courses is None else courses
+    charts = {chart for chart in keys
               if left.get(chart) != right.get(chart)
               or chart in old.ambiguous_charts or chart in new.ambiguous_charts
               or old.raw_chart_ids.get(chart) != new.raw_chart_ids.get(chart)}
@@ -37,7 +38,7 @@ def _pinned(grant, endpoint):
     return view, snapshot_for(grant, view)
 
 
-def read(grant, anchor, *, end=None):
+def read(grant, anchor, *, end=None, courses=None):
     """Walk back from a live or previously attested endpoint, stopping at the saved pointer.
 
     A missing receipt/object may return. A known partial or foreign source
@@ -68,7 +69,7 @@ def read(grant, anchor, *, end=None):
                 gap = True
                 continue
             left = old.chart_rows.counters()
-            frames.append(_diff(old, new, left, right))
+            frames.append(_diff(old, new, left, right, courses))
             new, right = old, left
     except failures:
         gap = retry = True
@@ -78,7 +79,7 @@ def read(grant, anchor, *, end=None):
         try:
             _, old = _pinned(grant, (anchor['sequence'], anchor['publication'], anchor['object']))
             if old is not None and old.sequence + 1 != new.sequence:
-                frames.append(_diff(old, new, old.chart_rows.counters(), right))
+                frames.append(_diff(old, new, old.chart_rows.counters(), right, courses))
         except failures:
             pass
     return Window(tuple(pair for frame in reversed(frames) for pair in frame), gap, retry)

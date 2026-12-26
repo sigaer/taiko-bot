@@ -9,6 +9,7 @@ from .evidence import accept_reason, capture_many, crown_stage, known_unplayed
 
 _BEHAVIORS = {'pb': 'score_growth', 'flag': 'score_growth', 'specialist': 'specialist', 'crown': 'crown'}
 _STAGES = {'巩固': 'basic', '进阶': 'progress', '挑战': 'challenge'}
+UNCERTAIN_SHELF = '曲库可用性暂时无法确认'
 # Covers every issued slot and alternatives even when all other tracks reserve
 # disjoint families. This bounds transaction-time selection on large libraries.
 _FAMILY_POOL_LIMIT = 48
@@ -133,9 +134,8 @@ def list_candidates(grant, *, cards=None, observations=None, fact_version=None):
 
 
 def invalid_reason(candidate, grant, statuses=None):
-    if candidate['chart'] not in grant.eligible:
-        if candidate['chart'] in getattr(grant, 'uncertain_charts', ()):
-            return '曲库可用性暂时无法确认'
+    uncertain = candidate['chart'] in getattr(grant, 'uncertain_charts', ())
+    if not uncertain and candidate['chart'] not in grant.eligible:
         return '谱面已下架'
     raw_chart = grant.raw_chart_ids.get(candidate['chart'])
     if raw_chart and candidate.get('raw_chart') and raw_chart != candidate['raw_chart']:
@@ -150,4 +150,4 @@ def invalid_reason(candidate, grant, statuses=None):
             return '原推荐动作已撤销'
         if status != 'available':
             return '原推荐批次或动作授权记录缺失'
-    return None
+    return UNCERTAIN_SHELF if uncertain else None

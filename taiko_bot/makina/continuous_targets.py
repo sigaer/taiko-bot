@@ -156,7 +156,7 @@ def _watched(conn, grant, charts, retire_at):
     watched = set()
     for row in existing:
         reason = candidates.invalid_reason(row['spec'], grant, statuses)
-        if reason is None:
+        if reason in (None, candidates.UNCERTAIN_SHELF):
             watched.add(row['spec']['chart'])
         elif row['status'] in ACTIVE and reason in TERMINAL_REASONS:
             conn.execute("UPDATE practice_target SET status='invalid',reason=? WHERE id=?", (reason, row['id']))

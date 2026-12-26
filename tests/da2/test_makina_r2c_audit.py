@@ -198,3 +198,44 @@ def test_shared_chart_with_different_recommendations_retains_both_receipts(world
     assert ("gold", "score_growth", w.fx.provider.native_binding(ONE).observation) in found
     assert ("goal", "crown", w.fx.provider.native_binding(QQ).observation) in found
     assert sum(kind == "gold" for kind, _, _ in found) == 1
+
+
+def test_catalog_catchup_cannot_create_a_fresh_empty_baseline(world, db):  # noqa: F811
+    """A submitted row missing from chart_score is not proof of an unseen chart."""
+    from da2.slim import catalog
+    from experience import iso
+    from test_native import action
+    from taiko_bot.makina import evidence
+    from taiko_bot.makina.release_calendar import ANCHOR
+    w = world(self_selected=True, catalog_size=2)
+    w.now = ANCHOR + 600
+    w.rows = [dict(song_no=3, level=4, stage_cnt=1, high_score=920000, best_score_rank=5, clear_cnt=1,
+                   full_combo_cnt=0, dondaful_combo_cnt=0, crown='silver', update_datetime=iso(w.now - 30))]
+    w.publish(w.now - 10)
+    assert not w.fx.current['songs']
+    assert not settle(w)['settled']
+    conn, run = db
+    with conn, conn.cursor() as cur:
+        songs, raw = catalog.catalogue_rows(cur)
+        added = dict(id=3, song_name='合成曲 3', level_4=6, shelf_status=0)
+        catalog.upsert(cur, [*songs, added], raw_songs=[*raw, added])
+        cur.execute("UPDATE catalog.release SET revision=%s WHERE run_id=%s", (catalog.core_revision(cur), run))
+        assert cur.rowcount == 1
+    w.now += 30
+    with w.fx.reader.grant(ONE) as grant:
+        assert FREE in grant.eligible
+        assert not grant.current['songs']
+        assert evidence.capture_many(grant, [FREE])[FREE]['state'] == 'ambiguous'
+    w.fx.offer([action(3)])
+    w.deliver()
+    assert not settle(w)['settled']
+    assert not sql(w, 'SELECT id FROM practice_target')
+    publish(w)
+    assert w.fx.current['songs'][0]['high_score'] == 920000
+    assert not settle(w)['settled']
+    assert not sql(w, 'SELECT id FROM practice_event')
+    assert not sql(w, 'SELECT id FROM reward')
+    publish(w, 1, score=930000)
+    assert settle(w)['settled'] == 1
+    assert sql(w, 'SELECT chart,kind,target_id FROM practice_event ORDER BY id') == [
+        (FREE, 'play', None), (FREE, 'growth-pb', None)]
