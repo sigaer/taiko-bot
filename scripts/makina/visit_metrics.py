@@ -72,7 +72,7 @@ class Sample:
     sheet_coverage: SheetCoverage = SheetCoverage()
     first_wear: tuple[tuple[str, int, str], ...] = ()
     # (player, letter subject) -> ((target, chart), ...). Letters without candidates are left out.
-    letters: dict[tuple[str, str], tuple[tuple[int, str], ...]] | None = None
+    letters: dict[tuple[str, str], tuple[tuple[int | str, str], ...]] | None = None
     letter_plays: tuple[tuple[str, int, str], ...] = ()
 
 

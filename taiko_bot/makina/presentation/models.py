@@ -193,6 +193,8 @@ class GoalDisplay:
     ordinary: str
     gold: str
     benefit: str
+    number: int | None = None
+    focus: str = ''
 
 
 @dataclass(frozen=True, slots=True)

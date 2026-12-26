@@ -225,12 +225,19 @@ class HomeTests(unittest.IsolatedAsyncioTestCase):
         w = self.room()
         await w.two_gold()
         from test_native import action
+        from test_r2b_goals import score
+        # Compare equally close candidates, so the missing weekly level really is a tie breaker.
+        # test_r2c_goals also replays the original single-card case and checks its displayed benefit.
         w.fx.offer([dict(action(2), actionId='again', target=946000,
-                         lifecycle=dict(field='high_score', threshold=946000))])
+                         lifecycle=dict(field='high_score', threshold=946000)),
+                    score(3, 821000, ready='reasonable_stretch'), score(5, 820990, ready='ready_now'),
+                    score(7, 820950, ready='ready_now')])
         w.deliver()
         result = await w.reply('makina 适用目标')
         self.assertTrue(self.sql("SELECT target FROM practice_target_exposure WHERE action='again'"))
         self.assertNotIn('合成曲 2 ·', result.text)
+        self.assertEqual([goal.chart.name for goal in result.screen.companion.options[:3]],
+                         ['合成曲 3', '合成曲 7', '合成曲 5'])
         self.assertIn('金色三重奏 2/3', result.text)
         w.practice(2, high_score=980000)
         result = await w.reply('makina 结算')

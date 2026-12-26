@@ -318,9 +318,12 @@ class LetterTests(Correspondence):
         counts = dict(charts=0, goals=0, golds=0, unsure=1)
         self.assertEqual(correspondence._facts('week', counts, [], {}, {}), {})
         self.assertEqual(correspondence._facts('week', dict(counts, unsure=0), [], {}, {}), dict(quiet=True))
-        one = correspondence._facts('week', dict(counts, charts=1), [], {}, {})
+        one = correspondence._facts('week', dict(counts, charts=1, unsure=0), [], {}, {})
         self.assertTrue(one['single'])
         self.assertNotIn('charts', one)
+        uncertain = correspondence._facts('week', dict(counts, charts=1), [], {}, {})
+        self.assertFalse(uncertain['single'])
+        self.assertNotIn('charts', uncertain)
 
     async def test_share_shows_the_week_without_private_words(self):
         w = self.room()

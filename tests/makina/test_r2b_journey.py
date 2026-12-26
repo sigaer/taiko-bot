@@ -40,7 +40,9 @@ class Journey(unittest.TestCase):
         self.say('makina 适用目标')
         self.say('makina 加入清单 推荐')
         self.say('makina 清单', '空清单')
-        self.say('makina', '先打一首推荐里的歌')
+        first_home = self.say('makina', '喜欢的歌也能成长')
+        self.assertNotIn('先打一首推荐里的歌', first_home.text)
+        self.assertFalse(first_home.screen.companion.options)
         # The first recommendation is basic practice. One session later there are real goals to line up.
         asyncio.run(practise(life))
         self.say('makina 结算')

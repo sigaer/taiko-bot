@@ -10,7 +10,8 @@ import json
 import re
 
 from taiko_bot.portfolio.acceptance import digest
-from . import checklist, goal_rewards, keepsakes, shared_experience, story_book, visits, voice
+from . import (checklist, goal_rewards, goal_suggestions, keepsakes, practice_choices,
+               shared_experience, story_book, visits, voice)
 from .companion import RETURN_AFTER
 from .display_catalog import load_catalog
 from .features import Hint
@@ -20,7 +21,8 @@ from .presentation.safety import safe_name
 from .qq import Command
 from .reward_weeks import SHANGHAI, WEEK, week_start
 
-PAGES = {'回信': 'letter', '月报': 'month_review', '清单': 'checklist', '清空清单': 'checklist_clear'}
+PAGES = {'回信': 'letter', '月报': 'month_review', '清单': 'checklist', '清空清单': 'checklist_clear',
+         '自主练习': 'self_practice'}
 KINDS = {'回信': 'week', '月报': 'month'}
 LAYOUTS = view.LAYOUTS
 render = view.render
@@ -44,6 +46,9 @@ SCENES = {'week': ('week_letter_open', 'week_letter_close'), 'month': ('month_op
 # Grammar
 
 def parse(tail):
+    match = re.fullmatch(r'自主练习(?:\s+第?([1-9][0-9]{0,3})页?)?', tail)
+    if match:
+        return Command('自主练习', page=int(match[1] or 1))
     match = re.fullmatch(r'(回信|月报)(?:\s+(?:第)?([1-9][0-9]{0,3})(?:封)?)?', tail)
     if match:
         return Command(match[1], 'r2.review', int(match[2]) if match[2] else None)
@@ -57,8 +62,8 @@ def parse(tail):
     match = re.fullmatch(r'加入清单\s+(热身|延续|挑战|推荐)', tail)
     if match:
         return Command('清单', 'r2.list_add', preference=match[1])
-    match = re.fullmatch(r'加入清单\s+(目标|回忆)\s+#?([1-9][0-9]{0,8})', tail)
-    if match:
+    match = re.fullmatch(r'加入清单\s+(目标|回忆|自主)\s+#?([1-9][0-9]{0,18})', tail)
+    if match and int(match[2]) < 2 ** 63:
         return Command('清单', 'r2.list_add', int(match[2]), preference=match[1])
     match = re.fullmatch(r'(移出清单|清单上移)\s+#?([1-9][0-9]?)', tail)
     if match:
@@ -136,6 +141,7 @@ def _collect(conn, player, start, end):
                 spec, detail['previous_observation'], detail['current_observation']))
             inside.append(dict(id=row['id'], kind=row['kind'], chart=row['chart'], target=row['target_id'], at=at,
                                lower=row['interval_start'], upper=row['interval_end'], gold=bool(gold),
+                               independent=row['kind'] == 'play' and spec.get('origin') == 'self',
                                way=spec.get('behavior_category', spec['category'])))
     return inside, unsure - {row['chart'] for row in inside}
 
@@ -225,10 +231,11 @@ def _facts(kind, counts, found, body, catalog):
         frequent = body['frequent']
         if frequent and (len(frequent) == 1 or frequent[0][1] > frequent[1][1]) and frequent[0][0] in catalog:
             facts['title'] = catalog[frequent[0][0]].name
-        return dict(facts, crowns=sum(body['crowns'].values()), sparse=charts < ENOUGH)
+        return dict(facts, crowns=sum(body['crowns'].values()),
+                    sparse=charts < ENOUGH or sum(bool(count) for _, count in body['bars']) < 2)
     if found and found[0]['chart'] in catalog:
         facts['title'] = catalog[found[0]['chart']].name
-    return dict(facts, single=charts == 1, golds=counts['golds'], goals=counts['goals'],
+    return dict(facts, single=charts == 1 and not counts['unsure'], golds=counts['golds'], goals=counts['goals'],
                 combo=[item['crown'] for item in found].count('full_combo') == 1)
 
 
@@ -306,12 +313,20 @@ def _enclosure(conn, player, counts, start, end, now, *, first, latest):
     return '' if 'letter/quiet_week' in recent else 'letter/quiet_week'
 
 
-def _advice(conn, grant, now, catalog):
+def _advice(conn, grant, now, catalog, rows):
     """At most two next songs. A gap is read now, at writing time, and is shown as such."""
     found = checklist.ideas(conn, grant, now, catalog)
     order = sorted(found.items(), key=lambda pair: (not pair[1].near, ('continue', 'warmup', 'challenge').index(pair[0])))
-    return [dict(target=item.number, chart=item.chart, role=role, gap=item.gap if item.near else None,
-                 line='金合格线' if item.passed else '普通目标') for role, item in order[:2]]
+    suggested = [dict(target=item.number, chart=item.chart, role=role, gap=item.gap if item.near else None,
+                      line='金合格线' if item.passed else '普通目标') for role, item in order[:2]]
+    # An original recommendation and a song the player chose can share the page, never the same slot.
+    own = {row['chart']: row['id'] for row in rows if row['independent'] and row['chart'] in catalog}
+    if suggested:
+        own.pop(suggested[0]['chart'], None)
+    verified = practice_choices.verified(conn, grant, now, sorted(own.values(), reverse=True)[:24])
+    selected = [dict(target=None, play=number, chart=verified[number], role='free', gap=None, line='')
+                for number in sorted(verified, reverse=True)[:2]]
+    return (suggested[:1] + selected + suggested[1:])[:2]
 
 
 def _kept(conn, player, start, end, moments, catalog):
@@ -320,7 +335,10 @@ def _kept(conn, player, start, end, moments, catalog):
     for memory in keepsakes.representative(conn, player, start, end):
         if memory.chart in catalog:
             card = keepsakes.card(memory, catalog)
-            text = '，'.join(filter(None, (*card.change.splitlines(), *card.result.splitlines())))
+            lines = (*card.change.splitlines(), *card.result.splitlines())
+            # A memory titled “新最佳，899,100 分” already names that score. Keep the gain.
+            text = '，'.join(line for line in lines if line and not (
+                line.startswith(('个人最佳 ', '最佳成绩多了 ')) and line.partition(' ')[2] in card.title and len(lines) > 1))
             kept.append(dict(chart=memory.chart, number=memory.number, title=card.title, text=text,
                              at=memory.occurred_at, lower=memory.interval_start, upper=memory.interval_end))
     held = {item['chart'] for item in kept}
@@ -331,7 +349,8 @@ def _body(conn, grant, kind, rows, unsure, start, end, now, catalog):
     """(stored facts, every breakthrough found)."""
     ids = [row['id'] for row in rows]
     moments = _moments(conn, grant, now, ids, catalog, start, end)
-    body = dict(ids=ids, counts=_counts(rows, unsure), played=[], moments=_distinct(moments, 3 if kind == 'month' else 1))
+    body = dict(ids=ids, counts=_counts(rows, unsure), played=[], moments=_distinct(moments, 3 if kind == 'month' else 1),
+                independent=len({row['chart'] for row in rows if row['independent']}))
     if kind == 'month':
         body['moments'] = _kept(conn, grant.player_id, start, end, body['moments'], catalog)
     body['played'] = list(dict.fromkeys(row['chart'] for row in rows if row['chart'] in catalog))[:3]
@@ -346,7 +365,7 @@ def _write(conn, grant, kind, start, end, now, catalog, *, latest):
     rows, unsure = _collect(conn, player, start, end)
     payload, found = _body(conn, grant, kind, rows, unsure, start, end, now, catalog)
     counts, week = payload['counts'], kind == 'week'
-    advice = _advice(conn, grant, now, catalog) if latest and rows and week else []
+    advice = _advice(conn, grant, now, catalog, rows) if latest and rows and week else []
     payload.update(_words(conn, player, kind, _facts(kind, counts, found, payload, catalog), now, turn,
                           latest=latest, advice=advice, catalog=catalog), notes=[], next=advice,
                    story=_enclosure(conn, player, counts, start, end, now, first=not turn, latest=latest) if week else '')
@@ -390,7 +409,7 @@ def _revise(conn, grant, kind, start, now, catalog):
     elif kind == 'month':
         kept = {item['chart'] for item in old['moments']}
         moments = (old['moments'] + [item for item in body['moments'] if item['chart'] not in kept])[:3]
-        payload = dict(old, **{key: body[key] for key in ('ids', 'bars', 'frequent', 'ways', 'changes', 'crowns')},
+        payload = dict(old, **{key: body[key] for key in ('ids', 'bars', 'frequent', 'ways', 'changes', 'crowns', 'independent')},
                        moments=moments)
     else:
         payload = dict(old, ids=body['ids'])
@@ -431,7 +450,7 @@ def act(conn, grant, command, now):
     if command.verb != 'r2.review':
         raise ValueError('未知回信操作')
     kind, player = KINDS[command.page_name], grant.player_id
-    catalog = load_catalog(grant._songs, grant.catalog_revision)
+    catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
     _catch_up(conn, grant, kind, now, catalog)
     order = _order(conn, player, kind)
     if not order:
@@ -450,39 +469,55 @@ def _nickname(conn, player):
     return safe_name(row[0]) if row else ''
 
 
-def _open_targets(conn, grant, advice, catalog):
+def _open_targets(conn, grant, advice, catalog, now):
     """What each suggestion of an old letter means today: 'open', 'listed', 'done' or 'gone'."""
-    ids = [item['target'] for item in advice]
-    if not ids:
+    if not advice:
         return {}
-    marks = ','.join('?' for _ in ids)
     player = grant.player_id
-    listed = {row[0] for row in conn.execute(
-        f'SELECT target_id FROM practice_checklist WHERE player=? AND target_id IN ({marks})', (player, *ids))}
+    listed = dict(conn.execute('SELECT chart,target_id FROM practice_checklist WHERE player=?', (player,)).fetchall())
+    result = {}
+    plays = [item['play'] for item in advice if item.get('play')]
+    current = practice_choices.verified(conn, grant, now, plays)
+    for item in advice:
+        if play := item.get('play'):
+            chart = item['chart']
+            result[f'p{play}'] = ('gone' if chart not in catalog or current.get(play) != chart else
+                                  'listed' if chart in listed else 'open')
+    ids = [item['target'] for item in advice if item['target']]
+    if not ids:
+        return result
+    marks = ','.join('?' for _ in ids)
     rows = {row['id']: row for row in conn.execute(
-        f'SELECT id,status,spec FROM practice_target WHERE player=? AND id IN ({marks})', (player, *ids))}
+        f'SELECT id,status FROM practice_target WHERE player=? AND id IN ({marks})', (player, *ids))}
+    choices = goal_suggestions.by_id(conn, grant, now, ids, catalog)
     facts = goal_rewards.display_facts(conn, player, targets=set(ids)) or ()
     golden = {fact['target'] for fact in facts if fact['gold']}
-    result = {}
     for item in advice:
+        if not item['target']:
+            continue
         row = rows.get(item['target'])
-        entry = dict(row, chart=item['chart'], target_id=item['target']) if row else None
+        choice = choices.get(item['target'])
         result[item['target']] = (
             'done' if item['target'] in golden or row and row['status'] == 'completed' and item['line'] == '普通目标' else
-            'gone' if not row or checklist._gone(entry, grant, catalog, checklist._statuses(grant, [entry])) else
-            'listed' if item['target'] in listed else 'open')
+            'gone' if not choice or choice.chart != item['chart'] else
+            'listed' if listed.get(item['chart']) == item['target'] else 'open')
     return result
 
 
 def attach(conn, grant, state, command, now):
     outcome = state.get('collection_outcome') or ''
+    if command.page_name == '自主练习':
+        catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+        return practice_choices.choices(conn, grant, now, catalog, command.page)
     if command.page_name not in KINDS:
         result = dict(checklist.attach(conn, grant, now), outcome=outcome, bond=state['profile']['bond_level'], now=now)
-        done = sum(bool(row['outcome']) for row in result['rows'])
+        done = sum(row['outcome'] in ('played', 'done', 'reached', 'gold') and not row['gone']
+                   for row in result['rows'])
         scene = 'checklist_done' if done else '' if result['rows'] else 'checklist_empty'
         if scene:
             # 'all' says every song was played, so an old score that arrived late is not enough.
-            facts = dict(done=done, all=all(row['outcome'] not in ('', 'earlier') for row in result['rows']))
+            facts = dict(done=done, all=done == len(result['rows']) and
+                         all(row['outcome'] != 'played' for row in result['rows']))
             line = voice.choose(scene, facts if done else {}, result['bond'], now,
                                 visits.history(conn, grant.player_id, now).copies)
             result['line'] = line.say(facts)
@@ -515,7 +550,8 @@ def attach(conn, grant, state, command, now):
                 number=ranks[start], older=ranks[timeline[place - 1]] if place else None,
                 newer=ranks[timeline[place + 1]] if place + 1 < len(timeline) else None, previous=previous,
                 enough=ENOUGH, story=story_book.STORIES.get(payload.get('story')), nickname=_nickname(conn, player), memories=memories, now=now,
-                targets=_open_targets(conn, grant, payload['next'], load_catalog(grant._songs, grant.catalog_revision)))
+                targets=_open_targets(conn, grant, payload['next'],
+                                      load_catalog(grant._songs, grant.catalog_revision, grant.source), now))
 
 
 def share_card(conn, grant, kind, number, now):
@@ -526,23 +562,29 @@ def share_card(conn, grant, kind, number, now):
     row = conn.execute("SELECT * FROM makina_review WHERE player=? AND kind='week' AND start_at=?",
                        (grant.player_id, order[number - 1])).fetchone()
     body = json.loads(row['payload'])
-    return view.share(row['start_at'], row['end_at'], body, load_catalog(grant._songs, grant.catalog_revision),
+    return view.share(row['start_at'], row['end_at'], body, load_catalog(grant._songs, grant.catalog_revision, grant.source),
                       keepsakes.frame(conn, grant.player_id)) if body['total']['charts'] else None
 
 
 def subject(command, state):
     data = state.get('feature') or {}
+    if command.page_name == '自主练习':
+        return 'recent'
     if command.page_name in KINDS:
         return f"{data['kind']}/{data['start']}" if data.get('start') else ''
     # The visit statistics connect a letter with the songs it put on the list.
-    code = (data.get('outcome') or '').partition('/')[0]
-    new = [str(row['target']) for row in data.get('rows', ()) if row['target'] and row['added'] == data['now']]
+    code, _, number = (data.get('outcome') or '').partition('/')
+    new = [str(row['target']) if row['target'] else f"p{row['play']}" for row in data.get('rows', ())
+           if (row['target'] or row.get('play')) and row['added'] == data['now']
+           and (not number or str(row['number']) == number)]
     if code in ('added', 'changed', 'arranged') and new:
         return 'add/' + '/'.join(new)
     return 'edit' if code in ('added', 'changed', 'removed', 'first', 'cleared', 'kept') else 'list'
 
 
 def project(data, state, catalog):
+    if 'self_page' in data:
+        return view.project_self(data, catalog)
     return view.project_review(data, catalog) if 'kind' in data else view.project_list(data, catalog)
 
 
@@ -563,7 +605,7 @@ def _practised(conn, player, start, end):
 
 def hints(conn, grant, state, now):
     player = grant.player_id
-    count, unfinished, newest = checklist.status(conn, player)
+    count, unfinished, newest = checklist.status(conn, grant, now)
     if newest and not _opened(conn, player, '清单', newest):
         yield Hint(70, '下次清单里的歌有新成绩了。', '看看清单', 'makina 清单')
     start = week_start(now)

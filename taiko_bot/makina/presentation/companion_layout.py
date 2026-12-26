@@ -90,6 +90,8 @@ def _goal(c, y, row, title, *, same=False):
         head, _, body = value.partition(' · ')
         c.pill(X, y, head, color, fill, size=26, weight='bold')
         y += max(48, c.paragraph(X + 164, y, body, 30, INK, 'bold', ROOM - 164, 48)) + 12
+    if row.focus:
+        y += c.paragraph(X, y + 6, row.focus, 28, TEAL, 'bold', ROOM, 42) + 9
     if row.benefit:
         y += c.paragraph(X, y + 6, row.benefit, 27, SAND_TEXT, 'bold', ROOM, 40) + 9
     return y
@@ -121,7 +123,7 @@ def _action(c, y, screen):
     if info.options:
         row = info.options[0]
         same = info.continue_chart
-        title = '接着练这张谱' if same else ('热身候选' if screen.page == 'chat' else '下一首')
+        title = '接着练这张谱' if same else ('热身候选' if screen.page == 'chat' else '下一首 · 推荐目标')
         y = _goal(c, y, row, title, same=same) + 16
     y = _step(c, y, info, after_play=bool(info.options and info.topic == '热身')) + 32
     parts.card(c, mark, top, y, 30)
@@ -226,7 +228,7 @@ def suggestions(c, screen):
     y = _weekly(c, y, screen, home=False, common=common)
     for number, row in enumerate(rows, 1):
         mark, top = len(c.ops), y + 24
-        y = _goal(c, top + 32, row, '候选 ' + str(number)) + 22
+        y = _goal(c, top + 32, row, f'第 {number} 首 · 推荐目标') + 22
         parts.card(c, mark, top, y, 30)
     y = _step(c, y + 32, info, after_play=bool(rows and info.update and info.primary[1] == info.update))
     return y + MARGIN

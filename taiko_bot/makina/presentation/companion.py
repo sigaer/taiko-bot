@@ -10,6 +10,7 @@ MOMENTS = ('共同经历', 'makina 共同经历')
 WEEK = ('本周成长', 'makina 周计划')
 CURRENT = ('持续练习', 'makina 任务')
 CHOICES = ('适用目标', 'makina 适用目标')
+OWN = ('自主练习', 'makina 自主练习')
 SETTLE = ('查看练习进度', 'makina 结算')
 CHAT_CHOICES = (('选首热身', 'makina 聊聊 热身'), ('聊聊回忆', 'makina 聊聊 回忆'),
                 ('歇一会儿', 'makina 聊聊 休息'))
@@ -70,7 +71,7 @@ def allowance(screen):
 
 def goal_text(goal, same):
     label = '接着练这张谱' if same else copy.chart_line(goal.chart)
-    return _join(f'{goal.level} · {label}', goal.reading, goal.ordinary, goal.gold, goal.benefit)
+    return _join(f'推荐目标 · {goal.level} · {label}', goal.reading, goal.ordinary, goal.gold, goal.focus, goal.benefit)
 
 
 def moment_text(moment):
@@ -98,7 +99,7 @@ def suggestions(screen):
     heading = ('从已送达的目标中选出 · ' + page) if rows else '还没有适用的目标'
     common = ''
     if len(rows) > 1 and rows[0].benefit and all(item.benefit == rows[0].benefit for item in rows):
-        common = '本页任选一张，' + rows[0].benefit
+        common = '本页奖励条件 · ' + rows[0].benefit
         rows = tuple(replace(row, benefit='') for row in rows)
     return rows, heading, common, links
 
@@ -112,24 +113,26 @@ def _list(screen):
             panels.append(Panel(item.date, copy.chart_line(item.chart),
                                 _join(item.result.replace(' · 个人最佳', '\n个人最佳'), item.detail, item.labels)))
         if not items:
-            start = (f'从「推荐歌曲」选一首，练完发「{info.update}」更新成绩。'
+            start = (f'挑一首想练的歌，练完发「{info.update}」更新成绩。'
                      if info.update else '使用已绑定的广场或 Hiroba 账号，可核实练习经历。')
             panels.append(Panel('', '还没有可回看的共同经历', start))
-        controls = [*links, info.primary, collection.MEMORIES, CHAT, CHOICES, collection.HOME]
+        controls = [*links, info.primary, collection.MEMORIES, CHAT, CHOICES, OWN, collection.HOME]
         subtitle = _join('最近的练习 · ' + page, turn_page(links), info.instruction) if items else ''
     else:
         items, heading, common, links = suggestions(screen)
         if screen.bonus:
             panels.append(Panel('本周加成 · 经验和星砂同额', '', _join(*progress(screen), common)))
-        for goal in items:
-            panels.append(Panel(goal.level + '目标', copy.chart_line(goal.chart),
-                                _join(goal.reading, goal.ordinary, goal.gold, goal.benefit)))
+        adds = []
+        for index, goal in enumerate(items, 1):
+            panels.append(Panel(f'第 {index} 首 · {goal.level}目标', copy.chart_line(goal.chart),
+                                _join(goal.reading, goal.ordinary, goal.gold, goal.focus, goal.benefit)))
+            if goal.number:
+                adds.append((f'加入第 {index} 首', f'makina 加入清单 目标 {goal.number}'))
         if not items:
             panels.append(Panel('', '', _join(action_text(info), info.instruction)))
         else:
             panels.append(Panel('', '', info.instruction))
-        controls = [info.primary, SETTLE if items else None, *links, CURRENT,
-                    ('历史练习', 'makina 历史练习'), WEEK, collection.HOME]
+        controls = [info.primary, SETTLE if items else None, *adds, *links, CURRENT, OWN, collection.HOME]
         subtitle = _join(heading, turn_page(links))
     return Card(info.title, subtitle, tuple(panels), timeline=screen.page == 'experiences' and bool(items)), controls
 
@@ -140,7 +143,7 @@ def _navigation(screen):
         here = f'makina 聊聊 {info.topic}'
         return (info.primary, *(link for link in CHAT_CHOICES if link[1] != here), MOMENTS, collection.MEMORIES, CHOICES, collection.HOME)
     if screen.page == 'settle':
-        return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, CURRENT, CHAT, collection.HOME)
+        return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, CURRENT, OWN, CHAT, collection.HOME)
     # QQ fits five rows of two. Everything else is one step away on the directory page.
     first = tuple(dict((link[1], link) for link in (
         info.primary, *((label, command) for _, label, command in screen.hints)) if link).values())

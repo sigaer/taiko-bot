@@ -185,13 +185,24 @@ class Recent(Room):
             catalog = load_catalog(grant._songs)
             item = shared_experience.recent(conn, grant, w.now)[0]
             self.assertEqual(companion._memory_facts(item, catalog, w.now)['recent'], '前几天')
+            for days in (7, 14):
+                self.assertEqual(companion._memory_facts(item, catalog, w.now + (days - 5) * DAY)['recent'], '这两周里')
             self.assertNotIn('when', companion._memory_facts(item, catalog, w.now))
             self.assertIn('when', companion._memory_facts(item, catalog, w.now + 30 * DAY))
 
 
 class WarmUp(Room):
     async def test_every_page_offers_the_same_easy_warm_up(self):
-        w = self.room()
+        # Keep the same star crossover on two reachable targets. The old 80,000 gap
+        # is covered separately: neither song may now enter a session at that distance.
+        w = self.room(delivered=False)
+        for song in (2, 12):
+            w.row(song)['high_score'] = 899000
+        w.now += 60
+        w.publish(w.now - 5)
+        w.fx.offer(w.cards)
+        w.deliver()
+        self.passive()
         with w.fx.reader.grant(w.fx.actor) as grant, w.engine.ledger.snapshot() as conn:
             catalog = load_catalog(grant._songs)
             warm = checklist.ideas(conn, grant, w.now, catalog)['warmup'].chart

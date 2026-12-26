@@ -172,7 +172,9 @@ def _suggest(row, grant, now, facts, bonus, observed):
         return None
     # Rank the next real step. A distant gold line never makes a nearby ordinary one less attractive.
     # For a badge the score line is a constraint, not evidence that the badge was earned.
-    aim = gold_gap if passed else (max(0, spec['action']['target'] - score) or None) if module == 'flag' else ordinary_gap
+    aim = gold_gap if passed else ordinary_gap
+    if not passed and module == 'flag':
+        aim = max(0, spec['action']['target'] - score) or None
     can_combine = golden < goal_shortlist.LONG and _distance(golden, gold_gap) <= _distance(plain, aim)
     weight = int(adds_level) + 2 * int(adds_gold and can_combine)
     before, after = baseline['record'], current['record']

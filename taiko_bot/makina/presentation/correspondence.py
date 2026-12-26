@@ -4,6 +4,7 @@ from datetime import datetime
 import re
 
 from taiko_bot import goal_levels
+from ..release_calendar import ANCHOR, STARTS
 from ..reward_weeks import SHANGHAI
 from . import collection, copy, parts
 from .canvas import (BODY, CARD, CORAL, CORAL_INK, CORAL_TINT, INK, INNER, MARGIN, MINT, MUTED, NEUTRAL, RULE, SAND_INK,
@@ -16,6 +17,7 @@ LIST = ('下次清单', 'makina 清单')
 LETTERS = ('回信', 'makina 回信')
 MONTHLY = ('月报', 'makina 月报')
 RECOMMEND = ('查看推荐', '推荐歌曲')
+SELF = ('自主练习', 'makina 自主练习')
 CROWNS = {'clear': '通关', 'full_combo': '全连', 'dondaful_combo': '全良'}
 WAYS = {'score_growth': '成绩提升', 'specialist': '专项', 'crown': '皇冠', 'discovery': '新谱'}
 ROLES = {'warmup': '热身', 'continue': '延续', 'challenge': '挑战', 'free': '自选'}
@@ -176,7 +178,7 @@ def _missing(data):
     else:
         words = (('第一封信还没有写。', '等这一周过完，下周一以后再打开这里，我把这周的练习写给你。') if week else
                  ('第一份月报还没有写。', '等这个月过完，下个月再打开这里就能看到。'))
-        links = (RECOMMEND, LIST, collection.HOME)
+        links = (SELF if data.get('now', 0) >= ANCHOR else RECOMMEND, LIST, collection.HOME)
     return LetterDisplay(title, '', '', words, (), '', '真希奈', (), '', links)
 
 
@@ -188,6 +190,12 @@ def _week(data, catalog):
         only = body['played'][0] if counts['charts'] == 1 and body['played'] else None
         lead = (f'这一周，我们留下了{_song(only, catalog, meta=not moment)}的练习。' if only else
                 f"这一周，我们一起练了 {counts['charts']} 张不同的谱面。")
+        if only and body.get('independent'):
+            lead = f'这一周，我们留下了{_song(only, catalog, meta=not moment)}的自主练习记录。'
+        elif body.get('independent') == counts['charts']:
+            lead = f"这周练过的 {counts['charts']} 张谱都留下了自主练习记录。"
+        elif body.get('independent'):
+            lead = f"这周练过 {counts['charts']} 张不同的谱面，其中有 {body['independent']} 张是自主练习。"
         words.append(lead + _reached(counts))
         if moment:
             name = _song(moment['chart'], catalog, meta=True)
@@ -203,15 +211,22 @@ def _week(data, catalog):
     words.append(_unsure(counts['unsure'], '周'))
     rows, links = [], []
     for number, item in enumerate(body['next'], 1):
-        state = data['targets'].get(item['target'], 'gone')
-        note = (f"写信时离{item['line']}还差 {item['gap']:,} 分" if item['gap'] else
-                {'warmup': '用来热身', 'continue': '接着上次的目标', 'challenge': '想挑战时再试'}[item['role']])
+        play = item.get('play')
+        state = data['targets'].get(f'p{play}' if play else item['target'], 'gone')
+        if play:
+            note = '自主练习 · 这一周练过的谱面'
+            command = f'makina 加入清单 自主 {play}'
+        else:
+            note = '推荐目标 · ' + (f"写信时离{item['line']}还差 {item['gap']:,} 分" if item['gap'] else
+                                  {'warmup': '用来热身', 'continue': '接着上次的目标', 'challenge': '想挑战时再试'}[item['role']])
+            command = f"makina 加入清单 目标 {item['target']}"
         note += {'open': '', 'listed': ' · 已在清单里', 'done': ' · 后来已经达成', 'gone': ' · 现在不能加入清单'}[state]
-        action = (f'加入第 {number} 首', f"makina 加入清单 目标 {item['target']}") if state == 'open' else None
+        action = (f'加入第 {number} 首', command) if state == 'open' else None
         rows.append(NextDisplay(_line(item['chart'], catalog), note, action))
         links.append(action)
     share = ('分享这一周', f"makina 分享 回信 {data['number']}") if body['total']['charts'] else None
-    controls = (*links, LIST, *_turns(data, '回信', '封'), share, RECOMMEND, MONTHLY, collection.HOME)
+    controls = (*links, LIST, *_turns(data, '回信', '封'), share, SELF if data.get('now', 0) >= ANCHOR else None,
+                RECOMMEND, MONTHLY, collection.HOME)
     story = data['story']
     name = data['nickname']
     return LetterDisplay('真希奈的回信', period, (name if name else '给你') + '：', tuple(filter(None, words)), tuple(rows),
@@ -225,7 +240,7 @@ def _month(data, catalog):
     start = datetime.fromtimestamp(data['start'], SHANGHAI)
     title = f'{start.month} 月月报'
     period = f"{start.year}年 · {_day(data['start'])} 至 {_day(data['end'] - 1)}"
-    turns = (*_turns(data, '月报', '份'), LETTERS, LIST, RECOMMEND, collection.HOME)
+    turns = (*_turns(data, '月报', '份'), LETTERS, LIST, SELF if data.get('now', 0) >= ANCHOR else RECOMMEND, collection.HOME)
     unsure = tuple(filter(None, (_unsure(total['unsure'], '月'),)))
     notes = _notes(body, '月', catalog)
     if not total['charts']:
@@ -235,6 +250,8 @@ def _month(data, catalog):
     figures = (('不同谱面', str(total['charts']), '张'), ('达成目标', str(total['goals']), '个'),
                ('金合格', str(total['golds']), '个'))
     sections = []
+    if body.get('independent'):
+        sections.append(('自主练习', ((f"这个月有 {body['independent']} 张谱面留下了自主练习记录。", '已计入不同谱面。'),)))
     if body['changes']:
         sections.append(('同一张谱的变化', tuple(
             (_line(chart, catalog), f'{before:,} → {after:,} 分 · 多了 {after - before:,} 分')
@@ -320,7 +337,7 @@ def _goal(row):
     said = bool(row['outcome'] and after and not (before and after > before))  # the feedback already names this score
     best = f"当前最佳 {row['best']:,} 分" if row['best'] and not said else ''
     if not row['spec']:
-        return best or '自由练习'
+        return ' · '.join(filter(None, ('自主练习' if row.get('play') else '自由练习', best)))
     text = goal_text(row['spec'])[0]
     if row['passed'] and row['outcome'] not in ('reached', 'gold', 'earlier'):
         text += ' · 已达成，接着争取金合格'
@@ -329,23 +346,59 @@ def _goal(row):
     return '\n'.join(filter(None, (text, best)))
 
 
+def project_self(data, catalog):
+    rows, label, nav = collection.paginate(data['rows'], data['self_page'], 3, '自主练习')
+    if not data['active']:
+        return ListDisplay('自主练习', f'{STARTS} 起，练喜欢的歌也能和我一起成长。', '', (),
+                           ('现在可以先看看已有的推荐目标。',), (RECOMMEND, LIST, collection.HOME))
+    update = data['update']
+    if not update:
+        return ListDisplay('自主练习', '当前成绩来源还不能核实新练习。', '', (), (),
+                           (('查看帮助', 'makina 帮助'), collection.HOME))
+    links, items = [], []
+    for number, row in enumerate(rows, 1):
+        reasons = []
+        if row['repeated']:
+            reasons.append('多次练过这张谱')
+        if row['pb']:
+            reasons.append(f"个人最佳提高了 {row['pb']:,} 分")
+        if row['crown']:
+            reasons.append(f"拿到{CROWNS[row['crown']]}皇冠")
+        if row['first']:
+            reasons.append('第一次游玩')
+        title = '自主练习' if row['independent'] else '练过的歌'
+        items.append(ItemDisplay('', f'第 {number} 首', _line(row['chart'], catalog),
+                                 ' · '.join((title, *reasons)), '已在清单里' if row['listed'] else '',
+                                 'done' if row['listed'] else 'open'))
+        if not row['listed']:
+            links.append((f'加入第 {number} 首', f"makina 加入清单 自主 {row['play']}"))
+    line = '这些歌最近有了新记录。还想练哪首，就把它放进下次清单。' if items else (
+        f'想练的歌都可以选。下次玩完发「{update}」，再来看看新记录吧。')
+    help_lines = ('加入清单只记选曲，原来的目标和奖励不变。' if items else '以前的成绩只作起点。',
+                  '每周前 12 张有效谱面有基础名额。满了也会继续记录新进步。',
+                  '达成推荐目标另有奖励。')
+    return ListDisplay('自主练习', line, label if len(data['rows']) > 3 else '', tuple(items), help_lines,
+                       (*links, *nav, LIST, ('更新成绩', update), ('适用目标', 'makina 适用目标'), collection.HOME))
+
+
 def _message(outcome, count):
     code, _, number = outcome.partition('/')
     return {'added': f'加好了，编号 {number}。', 'already': f'它已经在清单里，编号 {number}。',
             'changed': f'编号 {number} 换成了这个目标。', 'arranged': '清单排好了。',
             'full': f'清单已经有 {count} 项。先移出一项，再加新的。', 'missing': '没有找到这一项，回列表里看看编号吧。',
             'gone': '这张谱面现在不能选，换一首吧。', 'finished': '这项目标已经拿到金合格，换一项吧。',
-            'none': '手上还没有能排进清单的目标。先打一首推荐里的歌，更新成绩后再来。', 'absent': '这一项已经不在清单里。',
+            'none': '暂时没有适合这样练的推荐目标。也可以自己选歌。', 'absent': '这一项已经不在清单里。',
             'removed': '移出来了，原来的目标和进度都还在。', 'first': f'编号 {number} 放到最前面了。',
             'kept': '没完成的留到下次，已完成的收起来了。', 'cleared': '清单已经清空，原来的目标和进度都还在。'}.get(code, '')
 
 
 def project_list(data, catalog):
     rows, items = data['rows'], []
+    own = (SELF,) if data.get('now', 0) >= ANCHOR else ()
     for row in rows:
         feedback, tone = _feedback(row)
-        items.append(ItemDisplay(str(row['number']), ROLES[row['role']], _line(row['chart'], catalog), _goal(row),
-                                 feedback, tone))
+        role = '长期挑战' if row.get('distant') else ROLES[row['role']]
+        items.append(ItemDisplay(str(row['number']), role, _line(row['chart'], catalog), _goal(row), feedback, tone))
     message = _message(data['outcome'], len(rows))
     adds = tuple((f'加{name}', f'makina 加入清单 {name}') for name in ('热身', '延续', '挑战'))
     if not rows:
@@ -357,9 +410,10 @@ def project_list(data, catalog):
                 items.append(ItemDisplay('', ROLES[role], _line(choice.chart, catalog), goal, '', 'open'))
         links = ((('按这个排好', 'makina 加入清单 推荐'), *(add for add, role in zip(adds, ROLES) if role in data['preview']))
                  if items else ())
-        help_lines = (('这几首是候选，还没有加入清单。', '只选一首也很好。') if items else ('暂时没有能核实的候选目标。', '打过推荐里的歌并更新成绩后，这里就会有。'))
+        help_lines = (('这几首是候选，还没有加入清单。', '只选一首也很好。') if items else
+                      ('暂时没有合适的推荐目标。', '从「自主练习」里选一首练过的歌，也可以放进清单。' if own else '想找目标可以再看一批推荐。'))
         return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines,
-                           (*links, ('适用目标', 'makina 适用目标'), RECOMMEND, LETTERS, collection.HOME))
+                           (*links, *own, ('适用目标', 'makina 适用目标'), RECOMMEND, LETTERS, collection.HOME))
     tones = [item.tone for item in items]
     links = []
     first_gone = next((item for item in items if item.tone == 'gone'), None)
@@ -372,7 +426,7 @@ def project_list(data, catalog):
         links += [add for add, role in zip(adds, ROLES) if role not in held]
     if len(items) > 1:
         links.append((f'先练编号 {items[-1].number}', f'makina 清单上移 {items[-1].number}'))
-    links += [('查看练习进度', 'makina 结算'), ('清空清单', 'makina 清空清单'), RECOMMEND, collection.HOME]
+    links += [('查看练习进度', 'makina 结算'), ('清空清单', 'makina 清空清单'), SELF if own else RECOMMEND, collection.HOME]
     help_lines = ('从上往下练就好，编号只用来移出或提前，不会变。', '「makina 移出清单 编号」拿掉一首',
                   '「makina 清单上移 编号」放到最前面', '练完更新成绩，再打开清单看结果。')
     return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines, tuple(links))
@@ -468,6 +522,25 @@ def _para(c, x, y, text, size, color, weight='medium', width=INNER, line=42):
     return len(lines) * line
 
 
+def _chart(c, x, y, text, width, size=31, line=48):
+    """A long title may be shortened, but keep the difficulty and star rating together."""
+    pieces = text.rsplit(' · ', 2)
+    if len(pieces) < 3 or not pieces[-1].endswith('★') or c.measure(text, size, 'bold') <= width:
+        return c.paragraph(x, y, text, size, INK, 'bold', width, line, 2)
+    title, difficulty, stars = pieces
+    names = c.wrap(title, size, 'bold', width, 2)
+    c.text(x, y, names[0], size, INK, 'bold', line=line)
+    suffix = f'{difficulty} · {stars}'
+    if len(names) > 1:
+        suffix = ' · ' + suffix
+        free = width - c.measure(suffix, size, 'bold') - 6
+        name = c.wrap(names[1], size, 'bold', free, 1)[0]
+        c.text(x, y + line, name, size, INK, 'bold', line=line)
+        x += c.measure(name, size, 'bold')
+    c.text(x, y + line, suffix, size, TEAL, 'bold', line=line)
+    return 2 * line
+
+
 def _written(c, y, text, size=33, color=INK, weight='medium'):
     """Handwriting sits on the ruled lines of the paper."""
     for line in _wrap(c, text, size, weight, ROOM):
@@ -534,7 +607,7 @@ def letter(c, screen):
             y += 22
             c.circle(X + 48, y + 26, 24, TEAL)
             c.text(X + 48, y, str(number), 28, CARD, 'heavy', anchor='m', line=52)
-            y += c.paragraph(X + 92, y, row.chart, 31, INK, 'bold', ROOM - 120, 48, 2)
+            y += _chart(c, X + 92, y, row.chart, ROOM - 120)
             y += _para(c, X + 92, y, row.note, 27, BODY, width=ROOM - 120)
             y += 20
             c.ops.insert(inner, ('rect', X, start, RIGHT, y, 20, SAND_TINT, None, 0))
@@ -597,7 +670,7 @@ def month(c, screen):
             if index:
                 c.rect(X, y + 8, ROOM, 2, RULE)
                 y += 22
-            y += c.paragraph(X, y, head, 31, INK, 'bold', ROOM, 48, 2)
+            y += _chart(c, X, y, head, ROOM)
             if detail:
                 y += _para(c, X, y, detail, 27, BODY, width=ROOM)
         y += 26
@@ -629,7 +702,7 @@ def checklist(c, screen):
             c.text(RIGHT - side - 16, y, '编号 ' + item.number, 26, MUTED, anchor='r', line=48)
             side += 16 + c.measure('编号 ' + item.number, 26)
         left, room = X, ROOM
-        first = c.paragraph(left, y, item.chart, 33, INK, 'bold', room - side - 24, 50, 2)
+        first = _chart(c, left, y, item.chart, room - side - 24, 33, 50)
         y += max(52, first) + 4
         y += _para(c, left, y, item.goal, 28, BODY, width=room) + 12
         if not item.feedback:
@@ -655,4 +728,5 @@ def checklist(c, screen):
     return y + MARGIN
 
 
-LAYOUTS = {'letter': letter, 'month_review': month, 'checklist': checklist, 'checklist_clear': checklist}
+LAYOUTS = {'letter': letter, 'month_review': month, 'checklist': checklist, 'checklist_clear': checklist,
+           'self_practice': checklist}

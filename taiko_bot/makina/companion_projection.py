@@ -2,6 +2,7 @@
 from datetime import datetime
 
 from taiko_bot import goal_levels
+from . import goal_shortlist
 from .presentation.models import CompanionDisplay, ExtraDisplay, GoalDisplay, MomentDisplay
 from .reward_weeks import SHANGHAI, week_start
 
@@ -12,6 +13,7 @@ SUGGESTIONS = ('查看适用目标', 'makina 适用目标')
 EXPERIENCES = ('共同经历', 'makina 共同经历')
 RECOMMEND = ('查看推荐', '推荐歌曲')
 WARMUP = ('选首热身', 'makina 聊聊 热身')
+SELF_PRACTICE = ('自主练习', 'makina 自主练习')
 
 
 def extra(bonus, key, name, condition, amount):
@@ -34,7 +36,8 @@ def extra(bonus, key, name, condition, amount):
                       '上周已有记录，本周再练一张' if progress['prior'] else
                       '上周暂无记录，本周已有练习' if progress['played'] else '两周各练一张'),
         'three_levels': (f"{len(progress['levels'])}/3", '还差' + '、'.join(missing) + '档' if missing else ''),
-        'three_golds': (f'{gold}/3', f'还差 {3-gold} 张不同谱面的金合格' if gold < 3 else ''),
+        'three_golds': (f'{gold}/3', '还差一张不同谱面的金合格' if gold == 2 else
+                        f'还差 {3-gold} 张不同谱面的金合格' if gold < 3 else ''),
     }[key]
     if paid:
         hint = '已获得'
@@ -47,7 +50,29 @@ def _score_line(line, gap):
     return f'{line:,} 分' + (f' · 还差 {gap:,} 分' if gap else '')
 
 
-def _goal(choice, catalog, badges, directions):
+def _focus(choice, choices):
+    """Name the concrete next step. The gold condition on a card is independent of its suitability."""
+    if choice.stalled:
+        return ('长期挑战 · ' if choice.distant else '') + '最近没有新的突破，换一首也好。'
+    if choice.distant:
+        return (f'长期挑战 · 比起点高了 {choice.rise:,} 分，离目标还有一段距离。'
+                if choice.rise else '长期挑战 · 目标还远，想练时再放进清单。')
+    if choice.near and choice.passed:
+        return '离金合格线很近'
+    if choice.near:
+        hint = '普通目标就在前面'
+        if choices and choice.ordinary_gap == min(
+                (item.ordinary_gap for item in choices if item.daily and item.ordinary_gap), default=None):
+            hint = '这批候选里，普通目标的分差最小'
+        if choice.gold_reach >= goal_shortlist.LONG:
+            hint += ' · 金合格还远'
+        return hint
+    if choice.passed:
+        return '金合格还有一段距离' if choice.gold_gap else '普通目标已经完成，可再试试金合格'
+    return ''
+
+
+def _goal(choice, catalog, badges, directions, choices=()):
     spec = choice.spec
     action = spec['action']
     level = goal_levels.LABELS[choice.level]
@@ -80,12 +105,12 @@ def _goal(choice, catalog, badges, directions):
             gold = '这次练习取得金雅以上'
     if choice.passed:
         ordinary += ' · 已达成'
-    benefit = ('金合格可同时补齐两项周加成' if choice.adds_level and choice.adds_gold else
+    benefit = ('' if not choice.daily else '金合格可同时补齐两项周加成' if choice.adds_level and choice.adds_gold else
                '金合格可补齐第三张不同谱面' if choice.adds_gold else
                f'升为金合格可补齐{level}档' if choice.adds_level and choice.passed else
                f'可补齐{level}档' if choice.adds_level else '')
     return GoalDisplay(catalog[choice.chart], level, reading, '普通目标 · ' + ordinary,
-                       '金合格 · ' + gold, benefit)
+                       '金合格 · ' + gold, benefit, choice.number, _focus(choice, choices))
 
 
 def _date(stamp):
@@ -103,6 +128,8 @@ def _when(item):
 
 def _record(item, catalog):
     parts = []
+    if item.self_chosen:
+        parts.append('自主练习')
     if item.first_play:
         parts.append('初次游玩')
     if item.crown:
@@ -122,6 +149,8 @@ def _record(item, catalog):
         detail.append(f'这张谱至少 {item.recorded_weeks} 周有记录')
     if item.target_id and item.goal_week is None:
         detail.append('目标未归入特定奖励周')
+    elif item.self_chosen and not item.reward_week:
+        detail.append('无法确定练习周，未计入周奖励')
     when = _when(item)
     assigned = item.goal_week if item.target_id else item.reward_week
     if assigned and assigned < week_start(item.observed_at):
@@ -137,7 +166,7 @@ def _fact(moment, reaction):
     if moment.scene == 'legacy':
         prefix = '至少 ' if moment.facts['lower'] else ''
         return f"履历起点 · {prefix}{moment.facts['charts']:,} 张谱面已有成绩"
-    if moment.scene == 'return':
+    if moment.scene == 'return' and moment.facts.get('old_target'):
         return f"距上次打开 {moment.facts['days']} 天"
     if moment.scene == 'anniversary':
         return f"距最早一次访问记录 {moment.facts['years']} 周年"
@@ -148,9 +177,10 @@ def _fact(moment, reaction):
 
 def _primary(info, page, goals, update):
     topic = info['topic']
+    own = info.get('self_practice')
     if page == 'experiences':
         if not info['records']:
-            return RECOMMEND, ''
+            return (SELF_PRACTICE if own else RECOMMEND), ''
         return ('查看回忆', 'makina 回忆'), '发「makina 回忆」翻看纪念册'
     if page == 'chat':
         if topic == '休息':
@@ -162,15 +192,25 @@ def _primary(info, page, goals, update):
     if not update:
         return RECOMMEND, '现在绑定的成绩来源还看不到练习进度。可以先看看推荐。'
     if not info['has_scores']:
+        if own:
+            return ('更新成绩', update), '先更新成绩记下起点。以后练喜欢的歌也能成长，想找目标可以发「推荐歌曲」。'
         return ('更新成绩', update), '先更新成绩，再发「推荐歌曲」挑第一首。'
     far = info.get('reason') == 'far'
+    if info.get('reason') == 'rest':
+        return (SELF_PRACTICE if own else RECOMMEND), '这几首可以先歇一歇。想继续时，「makina 适用目标」里还找得到。'
     if far and page == 'suggestions':
-        return RECOMMEND, '这些目标都还有一段距离。可以先发「推荐歌曲」，重新挑一首。'
+        return (SELF_PRACTICE if own else RECOMMEND), '加入清单会保留原来的目标。想换一批可以发「推荐歌曲」。'
     if topic == '热身' and not goals:
-        return RECOMMEND, '暂时没有适合热身的目标。可以发「推荐歌曲」，挑首熟悉的歌。'
+        return (SELF_PRACTICE if own else RECOMMEND), '暂时没有适合热身的目标。挑首自己熟悉的歌就好。'
     if far and not goals:
-        return RECOMMEND, '目标都还有点远，换一首吧。「makina 适用目标」可回看。'
+        if own:
+            return SELF_PRACTICE, '先练喜欢的歌就好。长期挑战放在「makina 适用目标」里，想练时再看。'
+        return SUGGESTIONS, '这些目标还远，先挑首喜欢的歌也好。想换个目标可以发「推荐歌曲」。'
     if not goals:
+        if own:
+            if info.get('practised'):
+                return SELF_PRACTICE, f'练喜欢的歌也能成长。玩完发「{update}」就好。'
+            return SELF_PRACTICE, f'练喜欢的歌也能成长。玩完发「{update}」，想多一个目标再看推荐。'
         if info.get('reason') == 'basic':
             return RECOMMEND, f'先打一首推荐里的歌，再发「{update}」更新成绩，就能看到合适的目标。'
         if info.get('reason') == 'new':
@@ -178,6 +218,8 @@ def _primary(info, page, goals, update):
         return RECOMMEND, f'暂时没有合适的目标。换一批推荐，或发「{update}」更新成绩再看看。'
     if page == 'suggestions' or topic == '热身':
         return ('游玩后更新成绩', update), f'游玩后先发「{update}」，再发「makina 结算」。'
+    if own:
+        return SUGGESTIONS, f'练喜欢的歌也能成长，推荐目标另有奖励。练完发「{update}」再发「makina 结算」。'
     return SUGGESTIONS, f'练完发「{update}」更新成绩，再发「makina 结算」。'
 
 
@@ -186,7 +228,7 @@ def _credits(new):
         return ''
     totals = [f"{name} +{new[key]}" for key, name in (('exp', '经验'), ('sand', '星砂'), ('bond', '羁绊'))
               if new[key]]
-    line = '本次入账' + ('（含补记）' if new['late'] else '') + ' · ' + ' · '.join(totals)
+    line = '本次入账' + ('（含补记）' if new['late'] else '') + (' · ' + ' · '.join(totals) if totals else '')
     detail = [(name, new[key]) for key, name in (('goal', '目标奖励'), ('extra', '周加成')) if new[key]]
     if new['tier_exp'] or new['tier_sand']:
         if new['tier_exp'] == new['tier_sand']:
@@ -197,6 +239,8 @@ def _credits(new):
         line += '（' + detail[0][0] + '）'
     elif detail:
         line += '\n' + '、'.join(f'{name}各 +{amount}' for name, amount in detail)
+    if new.get('growth'):
+        line += ('\n' if totals else ' · ') + f"基础成长 +{new['growth']}"
     return line
 
 
@@ -204,7 +248,8 @@ def project(info, page, catalog, badges, directions):
     if not info:
         return None
     moment = info.get('moment')
-    goals = tuple(_goal(item, catalog, badges, directions) for item in info['choices'])
+    group = info['choices'] if page == 'suggestions' and len(info['choices']) > 1 else ()
+    goals = tuple(_goal(item, catalog, badges, directions, group) for item in info['choices'])
     if page != 'suggestions':
         goals = goals[:1]
     records = tuple(_record(item, catalog) for item in info['records']) if page == 'experiences' else ()

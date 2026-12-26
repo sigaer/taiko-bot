@@ -9,9 +9,11 @@ the next song. `position` packs both: position = place * 100 + number.
 import json
 
 from taiko_bot import goal_levels
-from . import candidates, evidence, goal_rewards, goal_suggestions, memories
+from . import candidates, evidence, goal_rewards, goal_shortlist, goal_suggestions, memories, practice_choices
 from .continuous_targets import ACTIVE
 from .display_catalog import load_catalog
+from .shared_experience_evidence import verify
+from .shared_experience_query import _FACTS, _initial_passes
 
 LIMIT = 8
 SLOTS = 100
@@ -27,10 +29,15 @@ def ideas(conn, grant, now, catalog, exclude=()):
 
 
 def entries(conn, player):
-    return [dict(row, number=row['position'] % SLOTS) for row in conn.execute(
-        "SELECT c.*,t.status,t.completed_at,t.spec,t.baseline FROM practice_checklist c "
+    rows = []
+    for item in conn.execute(
+        "SELECT c.*,t.status,t.completed_at,t.spec,t.baseline,t.started_at FROM practice_checklist c "
         'LEFT JOIN practice_target t ON t.id=c.target_id AND t.player=c.player '
-        'WHERE c.player=? ORDER BY c.position LIMIT ?', (player, SLOTS))]
+        'WHERE c.player=? ORDER BY c.position LIMIT ?', (player, SLOTS)):
+        origin, _, cursor = item['origin'].partition('@')
+        rows.append(dict(item, number=item['position'] % SLOTS, origin=origin,
+                         cursor=int(cursor) if cursor.isdecimal() else 0))
+    return rows
 
 
 class Found:
@@ -39,20 +46,44 @@ class Found:
         self.proven, self.unsure, self.older = [], [], []
 
 
-def _events(conn, player, rows, *, detail=False):
+def _events(conn, grant, rows, now=None, *, detail=False):
+    """Probe play endpoints and the two possible goals per entry. Always recheck their evidence.
+
+    An old result synced today is not proof of playing after the list was made. Seek a
+    proven endpoint independently of the latest sync. Only the list itself also needs
+    the first proven endpoint, to compare scores. Home never loads the plays in between.
+    """
     if not rows:
         return {}
     found = {row['chart']: Found() for row in rows}
     added = {row['chart']: row['added_at'] for row in rows}
-    # A goal needs its detail even here: with several plays in between, its clock is only the last one's.
-    column = 'detail' if detail else "CASE WHEN kind='play' THEN NULL ELSE detail END AS detail"
-    for event in conn.execute(
-            f'SELECT id,kind,chart,target_id,occurred_at,interval_start,interval_end,observed_at,{column} '
-            'FROM practice_event WHERE player=? AND chart IN (' + ','.join('?' for _ in added)
-            + ') AND observed_at>? ORDER BY id', (player, *added, min(added.values()))):
-        since, facts = added[event['chart']], found[event['chart']]
-        if event['observed_at'] <= since:
+    player = grant.player_id
+    probes, args = [], [player]
+    for row in rows:
+        since = row['added_at']
+        play = ("SELECT id FROM practice_event WHERE player=? AND chart=? AND kind='play' "
+                "AND id>? AND observed_at>?")
+        params = (player, row['chart'], row['cursor'], since)
+        probes.append('SELECT id FROM (' + play + ' ORDER BY id DESC LIMIT 1) latest')
+        args.extend(params)
+        proven = play + ' AND COALESCE(occurred_at,interval_start)>=?'
+        for order in (('ASC', 'DESC') if detail else ('DESC',)):
+            probes.append('SELECT id FROM (' + proven + f' ORDER BY id {order} LIMIT 1) proven')
+            args.extend((*params, since))
+        if row['target_id']:
+            # A target has a single pass and at most one upgrade. Keep the indexed target seek
+            # independent of synchronization time, then apply the entry's clock below.
+            probes.append("SELECT id FROM practice_event WHERE player=? AND target_id=? AND kind IN ('goal','gold') AND id>?")
+            args.extend((player, row['target_id'], row['cursor']))
+    query = _FACTS + 'e.id IN (' + ' UNION ALL '.join(probes) + ') ORDER BY e.id'
+    events = conn.execute(query, args).fetchall()
+    first = _initial_passes(conn, events, grant, now)
+    for event in events:
+        if event['chart'] not in added or event['observed_at'] <= added[event['chart']]:
             continue
+        if not verify(event, grant=grant, now=now, initial=first.get(event['initial_id'])):
+            continue
+        since, facts = added[event['chart']], found[event['chart']]
         last = event['occurred_at'] if event['occurred_at'] is not None else event['interval_end']
         if last is not None and last < since:
             facts.older.append(event)
@@ -112,22 +143,29 @@ def _statuses(grant, rows):
 def first_open(conn, grant, catalog):
     """For the home page: the first unfinished, still available entry, or None. Two bounded queries."""
     rows = entries(conn, grant.player_id)
-    events = _events(conn, grant.player_id, rows)
+    events = _events(conn, grant, rows)
     for row in rows:
         if not _finished(_outcome(row, events[row['chart']])) and not _gone(row, grant, catalog):
             return dict(number=row['number'], chart=row['chart'], role=row['role'], target=row['target_id'])
     return None
 
 
-def status(conn, player):
+def status(conn, grant, now):
     """(entries, unfinished, observed_at of the newest result) without opening any receipt."""
-    rows = entries(conn, player)
-    events = _events(conn, player, rows)
+    rows = entries(conn, grant.player_id)
+    events = _events(conn, grant, rows, now)
     unfinished = sum(not _finished(_outcome(row, events[row['chart']])) for row in rows)
     return len(rows), unfinished, max((event['observed_at'] for found in events.values() for event in found.proven), default=0)
 
 
 # Actions. Each one converges when the same message is handled twice.
+
+def _origin(conn, player, source):
+    # A fact already booked before this click can never finish the entry. The id keeps the
+    # first-play seek bounded. The existing request and play clocks are still required.
+    cursor = conn.execute('SELECT MAX(id) FROM practice_event WHERE player=?', (player,)).fetchone()[0] or 0
+    return f'{source}@{cursor}'
+
 
 def _put(conn, player, now, chart, target, role, origin):
     """A result code. The chart is the identity: naming another goal on it re-points the same entry."""
@@ -137,7 +175,7 @@ def _put(conn, player, now, chart, target, role, origin):
         if target is None or same['target_id'] == target:
             return f"already/{same['number']}"
         conn.execute('UPDATE practice_checklist SET target_id=?,role=?,origin=?,added_at=? WHERE player=? AND chart=?',
-                     (target, role, origin, now, player, chart))
+                     (target, role, _origin(conn, player, origin), now, player, chart))
         return f"changed/{same['number']}"
     if len(rows) >= LIMIT:
         return 'full'
@@ -148,7 +186,7 @@ def _put(conn, player, now, chart, target, role, origin):
     place = max((row['position'] // SLOTS for row in rows), default=0) + 1
     conn.execute('INSERT INTO practice_checklist(player,chart,position,target_id,role,origin,added_at) '
                  'VALUES(?,?,?,?,?,?,?) ON CONFLICT(player,chart) DO NOTHING',
-                 (player, chart, place * SLOTS + number, target, role, origin, now))
+                 (player, chart, place * SLOTS + number, target, role, _origin(conn, player, origin), now))
     return f'added/{number}'
 
 
@@ -158,16 +196,15 @@ def _add_target(conn, grant, number, now, catalog):
                        (number, player)).fetchone()
     if not row or not row['baseline']:
         return 'missing'
-    spec = json.loads(row['spec'])
-    entry = dict(row, chart=spec['chart'], target_id=row['id'])
-    if _gone(entry, grant, catalog, _statuses(grant, [entry])):
+    choice = goal_suggestions.by_id(conn, grant, now, (number,), catalog).get(number)
+    if not choice:
+        if row['status'] == 'completed':
+            facts = goal_rewards.display_facts(conn, player, targets={number})
+            if any(fact['gold'] for fact in facts or ()):
+                return 'finished'
         return 'gone'
-    if row['status'] == 'completed':
-        facts = goal_rewards.display_facts(conn, player, targets={number})
-        if not goal_rewards.counts(spec) or facts is None or any(fact['gold'] for fact in facts):
-            return 'finished'
-    role = 'challenge' if goal_rewards.level(spec) == goal_levels.LEVELS[-1] else 'continue'
-    return _put(conn, player, now, spec['chart'], number, role, f'goal/{number}')
+    role = 'challenge' if choice.distant or choice.level == goal_levels.LEVELS[-1] else 'continue'
+    return _put(conn, player, now, choice.chart, number, role, f'goal/{number}')
 
 
 def _add_memory(conn, grant, number, now, catalog):
@@ -184,7 +221,7 @@ def _add_ideas(conn, grant, roles, now, catalog):
     """Fill only the parts that have no unfinished entry, so a retry adds nothing."""
     player = grant.player_id
     rows = entries(conn, player)
-    events = _events(conn, player, rows)
+    events = _events(conn, grant, rows, now)
     held = {row['role']: row['number'] for row in rows
             if not _finished(_outcome(row, events[row['chart']])) and not _gone(row, grant, catalog)}
     wanted = [role for role in roles if role not in held]
@@ -209,7 +246,14 @@ def _remember(conn, player):
 def act(conn, grant, command, now):
     player, verb = grant.player_id, command.verb
     if verb == 'r2.list_add':
-        catalog = load_catalog(grant._songs, grant.catalog_revision)
+        catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
+        if command.preference == '自主':
+            chart = practice_choices.verified(conn, grant, now, (command.number,)).get(command.number)
+            if not chart:
+                return 'missing'
+            if chart not in catalog:
+                return 'gone'
+            return _put(conn, player, now, chart, None, 'free', f'self/{command.number}')
         if command.preference == '目标':
             return _add_target(conn, grant, command.number, now, catalog)
         if command.preference == '回忆':
@@ -223,7 +267,7 @@ def act(conn, grant, command, now):
         conn.execute('DELETE FROM practice_checklist WHERE player=?', (player,))
         return 'cleared'
     if verb == 'r2.list_keep':
-        events = _events(conn, player, rows)
+        events = _events(conn, grant, rows, now)
         kept = 0
         for row in rows:
             outcome = _outcome(row, events[row['chart']])
@@ -232,8 +276,8 @@ def act(conn, grant, command, now):
             else:
                 kept += 1
                 if outcome == 'played':  # the next session starts counting from here
-                    conn.execute('UPDATE practice_checklist SET added_at=? WHERE player=? AND chart=?',
-                                 (now, player, row['chart']))
+                    conn.execute('UPDATE practice_checklist SET added_at=?,origin=? WHERE player=? AND chart=?',
+                                 (now, _origin(conn, player, row['origin']), player, row['chart']))
         return 'kept' if kept else 'cleared'
     row = next((row for row in rows if row['number'] == command.number), None)
     if not row:
@@ -270,17 +314,26 @@ def _gap(spec, observation, passed):
 
 
 def attach(conn, grant, now, *, ideas_when_empty=True):
-    player, catalog = grant.player_id, load_catalog(grant._songs, grant.catalog_revision)
+    player, catalog = grant.player_id, load_catalog(grant._songs, grant.catalog_revision, grant.source)
     rows = entries(conn, player)
-    events = _events(conn, player, rows, detail=True)
+    events = _events(conn, grant, rows, now, detail=True)
     current = {}
+    independent = {row['chart']: int(row['origin'][5:]) for row in rows if row['origin'].startswith('self/')}
+    usable = practice_choices.verified(conn, grant, now, independent.values())
     if rows:
         current = {row['chart']: json.loads(row['observation']) for row in conn.execute(
             'SELECT chart,observation FROM practice_observation WHERE player=? AND chart IN ('
             + ','.join('?' for _ in rows) + ')', (player, *(row['chart'] for row in rows)))}
+        free = [row['chart'] for row in rows if not row['target_id']]
+        if free:
+            live = evidence.capture_many(grant, free)
+            for chart in free:
+                current[chart] = live[chart] if chart in live and evidence._complete_counters(live[chart]) else None
     statuses = _statuses(grant, rows)
     result = []
     for row in rows:
+        play = independent.get(row['chart'])
+        expired = play and usable.get(play) != row['chart']
         found = events[row['chart']]
         spec = json.loads(row['spec']) if row['spec'] else None
         outcome = _outcome(row, found)
@@ -294,11 +347,17 @@ def attach(conn, grant, now, *, ideas_when_empty=True):
             details = [json.loads(event['detail']) for event in (first, found.proven[-1])]
             scores = _score(details[0]['previous_observation']), _score(details[1]['current_observation'])
         observation = current.get(row['chart'])
+        gone = 'shelf' if expired else _gone(row, grant, catalog, statuses)
+        distant = False
+        if not gone and spec and spec.get('action') and observation and evidence._complete_counters(observation):
+            fresh = goal_shortlist.fresh_prediction(spec, row['started_at'], now, grant.catalog_revision)
+            distance = goal_shortlist.reach(spec, observation, gold=passed, fresh=fresh)
+            distant = distance in (goal_shortlist.LONG, goal_shortlist.FAR)
         result.append(dict(
-            number=row['number'], chart=row['chart'], role=row['role'], spec=spec, outcome=outcome,
+            number=row['number'], chart=row['chart'], role=row['role'], spec=spec, outcome='' if expired else outcome,
             target=row['target_id'], added=row['added_at'], unsure=bool(found.unsure) and not found.older,
-            passed=passed, scores=scores, best=_score(observation),
+            passed=passed, scores=None if gone else scores, best=None if gone else _score(observation), play=play,
             gap=_gap(spec, observation, passed) if spec and outcome != 'gold' else None,
-            gone=_gone(row, grant, catalog, statuses)))
+            gone=gone, distant=distant))
     preview = ideas(conn, grant, now, catalog) if ideas_when_empty and not rows else {}
     return dict(rows=result, preview=preview)

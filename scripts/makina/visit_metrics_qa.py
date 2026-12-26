@@ -183,7 +183,8 @@ def _letters(conn, visits, window):
                            (player, int(subject[5:]))).fetchone()
         found = json.loads(row[0]).get('next') if row else None
         if found:
-            result[player, subject] = tuple((item['target'], item['chart']) for item in found)
+            result[player, subject] = tuple(
+                (f"p{item['play']}" if item.get('play') else item['target'], item['chart']) for item in found)
     return result
 
 

@@ -6,6 +6,7 @@ from taiko_bot import goal_levels
 from . import goal_suggestions, shared_experience, story_book, visits, voice
 from .display_catalog import load_catalog
 from .presentation.safety import safe_name
+from .release_calendar import ANCHOR
 from .reward_weeks import SHANGHAI, WEEK
 
 PAGES = ('主页', '结算', '聊聊', '适用目标', '共同经历')
@@ -25,7 +26,7 @@ class Moment:
 LONG_AGO = 84
 
 
-def _milestone(item):
+def _milestone(item, catalog=None):
     if '一鸣惊人' in item.labels:
         scene, facts = 'debut', dict(debut=True)
     elif item.crown == 'dondaful_combo':
@@ -44,14 +45,18 @@ def _milestone(item):
         scene, facts = 'clear', dict(clear=True)
     else:
         scene, facts = 'practice', dict(play=True)
+    if item.self_chosen:
+        facts['self_chosen'] = True
+        if catalog and item.chart in catalog:
+            facts['title'] = catalog[item.chart].name
     return Moment(item.priority, scene, facts, (*item.keys, f'anchor/{item.cursor}'), item)
 
 
-def _open_goal(item, choices):
+def _open_goal(item, choices, catalog):
     """A new play beside a goal of the same chart that is still open. Nothing here says the attempt failed."""
     goal = next((goal for goal in choices if goal.chart == item.chart and not goal.passed), None)
-    moment = _milestone(item)
-    if not goal or moment.scene != 'practice':
+    moment = _milestone(item, catalog)
+    if item.self_chosen or not goal or moment.scene != 'practice':
         return moment
     gap = dict(gap=f'{goal.gap:,}', line='普通目标') if goal.gap else dict(target=True)
     return Moment(moment.priority, 'not_yet', dict(moment.facts, **gap), moment.keys, item)
@@ -95,14 +100,16 @@ def _choice_moments(state, choices, history, now, rows, catalog):
         if today.year > start.year and (today.month, today.day) == (start.month, start.day):
             yield Moment(95, 'anniversary', dict(years=today.year - start.year), (f'anniversary/{today.year}',))
     old = next((goal for goal in choices if history.last and goal.started <= history.last), None)
-    if old and now - history.last >= RETURN_AFTER:
-        yield Moment(85, 'return', dict(days=(now - history.last) // voice.DAY, old_target=old.number),
-                     (f'return/{history.last}',))
+    if history.last and now - history.last >= RETURN_AFTER:
+        facts = dict(days=(now - history.last) // voice.DAY)
+        if old:
+            facts['old_target'] = old.number
+        yield Moment(85, 'return', facts, (f'return/{history.last}',))
     for item in rows:
         # Delayed sync still gets a turn. Its *source* date, never this clock,
         # will be used by the transcript and the image.
         if 0 <= now - item.observed_at <= WEEK:
-            yield _open_goal(item, choices)
+            yield _open_goal(item, choices, catalog)
     if reached := _level_up(state):
         yield reached
     if bonus:
@@ -118,7 +125,7 @@ def _choice_moments(state, choices, history, now, rows, catalog):
         else:
             yield Moment(65, 'hello', {}, ('introduction',))
     gold, missing = goal_suggestions.remaining(bonus)
-    if gold and any(item.adds_gold for item in choices):
+    if gold and any(item.bonus >= 2 for item in choices):
         yield Moment(63, 'last_gold', dict(two_golds=True))
     if len(missing) == 1 and any(item.adds_level for item in choices):
         yield Moment(62, 'last_level', dict(missing=goal_levels.LABELS[missing[0]]))
@@ -143,8 +150,8 @@ def _memory_facts(item, catalog, now):
     if item.occurred_at:
         when, today = (datetime.fromtimestamp(t, SHANGHAI) for t in (item.occurred_at, now))
         days = (today.date() - when.date()).days
-        if days <= 14:
-            return dict(facts, recent={0: '今天', 1: '昨天'}.get(days, '前几天'))
+        if 0 <= days <= 14:
+            return dict(facts, recent={0: '今天', 1: '昨天'}.get(days, '前几天' if days < 7 else '这两周里'))
         facts['when'] = f'{when.year} 年 {when.month} 月'
     return facts
 
@@ -181,7 +188,7 @@ def _main(conn, player, moments, history):
 
 def attach(conn, grant, state, page, topic, now):
     player = grant.player_id
-    catalog = load_catalog(grant._songs, grant.catalog_revision)
+    catalog = load_catalog(grant._songs, grant.catalog_revision, grant.source)
     options, records = (), ()
     front = page in ('主页', '结算')
     history = visits.history(conn, player, now) if front or page == '聊聊' else None
@@ -189,7 +196,8 @@ def attach(conn, grant, state, page, topic, now):
     rest = page == '聊聊' and topic != '热身'
     if page != '共同经历' and not rest:
         options = goal_suggestions.select(conn, grant, now, state['goal_bonus'], warmup=topic == '热身',
-                                          single=page != '适用目标', prior=prior, catalog=catalog)
+                                          single=page != '适用目标', prior=prior, catalog=catalog,
+                                          preferences=state.get('preferences'))
     if page in ('主页', '结算', '共同经历') or topic == '回忆':
         detailed = page == '共同经历'
         # One sync can record many repairs after today's plays, so the newest play needs more than the last few rows.
@@ -197,6 +205,8 @@ def attach(conn, grant, state, page, topic, now):
             conn, grant, now, limit=8 if front else 48, enrich=detailed, unseen=front) if row.chart in catalog)
     state['companion'] = dict(choices=options, records=records, source=grant.source, topic=topic,
                               credits=state.get('credits'), reason=getattr(options, 'reason', ''),
+                              self_practice=now >= ANCHOR and grant.source in ('wahlap', 'hiroba'),
+                              practised=bool(state['opportunities_used'] or records or state['profile'].get('exp')),
                               has_scores=bool(grant.current.get('songs')))
     basis = dict(week=state['cycle']['start'], publication=grant.publication_id)
     if state.get('credits'):

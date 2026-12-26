@@ -1,0 +1,38 @@
+"""Choosing a chart from one's verified play history. No target or reward is created here."""
+from collections import Counter
+
+from . import shared_experience
+from .release_calendar import ANCHOR
+from .shared_experience_evidence import verify
+from .shared_experience_query import _FACTS
+
+
+def verified(conn, grant, now, ids):
+    """Recheck the original play by id even on a repeated click or an old letter."""
+    ids = tuple(set(ids))
+    if not ids or now < ANCHOR:
+        return {}
+    query = _FACTS + "e.kind='play' AND e.id IN (" + ','.join('?' for _ in ids) + ')'
+    return {row['id']: row['chart'] for row in conn.execute(query, (grant.player_id, *ids))
+            if verify(row, grant=grant, now=now)}
+
+
+def choices(conn, grant, now, catalog, page):
+    """Recent observations, not a ranking by play date. One pointer per distinct chart."""
+    update = {'wahlap': 'taikoupdate', 'hiroba': '更新hiroba'}.get(grant.source)
+    result = dict(self_page=page, active=now >= ANCHOR, update=update, rows=[])
+    if not result['active'] or not update:
+        return result
+    recent = [item for item in shared_experience.recent(conn, grant, now, limit=24)
+              if item.play_id and item.chart in catalog]
+    listed = {row[0] for row in conn.execute('SELECT chart FROM practice_checklist WHERE player=?',
+                                             (grant.player_id,))}
+    multiple = Counter(item.chart for item in recent)
+    latest = {}
+    for item in recent:
+        latest.setdefault(item.chart, item)
+    for item in latest.values():
+        result['rows'].append(dict(chart=item.chart, play=item.play_id, repeated=multiple[item.chart] > 1,
+                                   pb=item.pb_delta, first=item.first_play, crown=item.crown,
+                                   listed=item.chart in listed, independent=item.self_chosen))
+    return result
