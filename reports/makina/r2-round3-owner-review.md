@@ -1,5 +1,7 @@
 # MY MAKINA R2 第三轮 · Owner 审阅单
 
+> 本文保留第三轮审核时的结论、起点和制品信息。0.52.0 的生效时间、回放与修复验收见[正式版复测](release-052.md)。仓库的[轻量版](r2-round3-review.html)已按上海时间 2026-12-28 更新。
+
 当前分支 `candidate/makina-r2-round1`。审核通过前保持候选状态。建议先看[完整图文回放](/home/sigaer/taiko-makina-r2-final-review/index.html)或解压[离线包](/home/sigaer/taiko-makina-r2-final-review.zip)后打开 `index.html`。如果只拿到 Git 仓库，下表链接均指向能单文件打开的[精简版](r2-round3-review.html)，保留所有操作与文字和三张代表图。完整图文可用[同一生成命令](r2-round3-review.md)重建。
 
 ## 先用十分钟走两条路线
