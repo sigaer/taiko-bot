@@ -77,7 +77,9 @@ class Projection(unittest.TestCase):
         self.assertGreater(w.engine.rebuild(w.fx.player)['bond'], 0)
         self.assertIn('合成曲', self.ask('makina 回信'))
         self.play([1], wait=22*DAY)
-        self.assertIn('1 月', self.ask('makina 月报'))
+        self.assertIn('12 月月报', self.ask('makina 月报'))
+        w.now = ANCHOR + 5*WEEK  # February 1, after the second calendar month closes.
+        self.assertIn('1 月月报', self.ask('makina 月报'))
         w.now = ANCHOR + 13*WEEK
         self.ask('makina')
         self.assertIn('第 1 章', self.ask('makina 季度 1'))

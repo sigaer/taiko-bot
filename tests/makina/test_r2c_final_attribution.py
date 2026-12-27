@@ -334,7 +334,10 @@ class WeekAttribution(AttributionCase):
                 c.ask()
                 query = "SELECT * FROM reward WHERE week<? ORDER BY id"
                 old_rewards = c.sql(query, ANCHOR)
-                self.assertEqual(self.awards(c), [(-2, 6, 6)])
+                self.assertIsNone(goal_rewards.table(old))
+                self.assertEqual(c.sql("SELECT reward_week,json_extract(spec,'$.category') FROM practice_event "
+                                       "WHERE kind='goal' ORDER BY 2"), [(old, 'replay'), (old, 'score_growth')])
+                self.assertEqual(self.awards(c), [])
                 c.sync(*range(2, 15), seconds=ANCHOR - w.now - 300)
                 c.ask()
                 self.assertEqual(c.count("kind='play'"), 1)
@@ -351,9 +354,38 @@ class WeekAttribution(AttributionCase):
                 c.ask()
                 self.assertEqual(c.sql("SELECT SUM(exp),SUM(sand),SUM(bond) FROM reward WHERE week=?", ANCHOR),
                                  [(105, 85, 4)])
-                self.assertEqual(self.awards(c), [(-2, 6, 6)])
+                self.assertIsNone(goal_rewards.table(old))
+                self.assertEqual(c.sql("SELECT reward_week,json_extract(spec,'$.category') FROM practice_event "
+                                       "WHERE kind='goal' ORDER BY 2"), [(old, 'replay'), (old, 'score_growth')])
+                self.assertEqual(self.awards(c), [])
                 self.assertEqual(c.sql(query, ANCHOR), old_rewards)
                 self.assertEqual(self.stable(c)['practice'], 14)
+
+    def test_paid_december_21_goal_remains_once_after_the_first_independent_week(self):
+        # The week immediately before R2 only completes its grace period on
+        # Dec 29. It carries the 21 Dec prices, unlike the already closed W51.
+        for source in ('wahlap', 'hiroba'):
+            with self.subTest(source=source):
+                c, w = self.world(source=source, now=ANCHOR - WEEK + 600)
+                self.issue(w, score(1))
+                c.ask()
+                c.sync()
+                c.sync(1, high_score=910000, best_score_rank=5)
+                c.ask()
+                self.assertEqual(self.awards(c), [(-1, 6, 6)])
+                w.now = ANCHOR + 2 * DAY
+                c.sync()
+                c.ask()
+                old = c.sql('SELECT * FROM reward WHERE week<? ORDER BY id', ANCHOR)
+                c.sync(2, high_score=910000, best_score_rank=5)
+                c.ask()
+                w.now += WEEK
+                c.ask()
+                self.assertEqual(self.awards(c), [(-1, 6, 6)])
+                self.assertEqual(c.sql('SELECT * FROM reward WHERE week<? ORDER BY id', ANCHOR), old)
+                self.assertEqual(c.sql('SELECT SUM(exp),SUM(sand),SUM(bond) FROM reward WHERE week=?', ANCHOR),
+                                 [(10, 10, 1)])
+                self.assertEqual(self.stable(c)['practice'], 2)
 
     def test_unplaced_self_practice_neither_uses_a_slot_nor_prevents_a_later_placed_play(self):
         edge = ANCHOR + WEEK

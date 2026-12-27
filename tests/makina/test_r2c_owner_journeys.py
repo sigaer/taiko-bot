@@ -100,11 +100,18 @@ class OwnerJourneys(unittest.TestCase):
         return self.ask(links[0])
 
     def test_a_hiroba_unbound_to_first_anniversary_without_a_sheet(self):
+        self.hiroba_journey(START, split=True)
+
+    def test_a_hiroba_captures_inside_one_month_include_the_full_score_gain(self):
+        self.hiroba_journey(START + WEEK, split=False)
+
+    def hiroba_journey(self, start, *, split):
+        week = ANCHOR if split else ANCHOR + WEEK
         self.w = w = Room(self.root, source='hiroba', empty=True, delivered=False)
-        w.now = START
+        w.now = start
         w.rows.append(dict(song_no=1, level=4, stage_cnt=8, high_score=720000, best_score_rank=4,
                            clear_cnt=1, full_combo_cnt=0, dondaful_combo_cnt=0,
-                           crown='silver', update_datetime=iso(START - 90 * DAY)))
+                           crown='silver', update_datetime=iso(start - 90 * DAY)))
         w.publish(w.now - 60)
         records, w.fx.state.records = w.fx.state.records, []
         with self.assertRaises(NativeReadError):
@@ -125,7 +132,7 @@ class OwnerJourneys(unittest.TestCase):
         w.practice(1, high_score=741100)
         self.ask('makina 结算')
         self.assertIn('说不准是加入前还是加入后', self.ask('makina 清单').text)
-        w.now = START + 8 * DAY
+        w.now = start + 8 * DAY
         self.assertIn('多了 21,100 分', self.ask('makina 回信').text)
         self.balance(bond=1, slots=0, plays=2)
         # These two endpoints straddle Monday, but BOTH are later than the checklist click.
@@ -144,16 +151,24 @@ class OwnerJourneys(unittest.TestCase):
         self.balance(slots=1, exp=15, sand=15, plays=4, memories=4)
         self.assertIn('至少 2 周有记录', self.ask('makina 共同经历').text)
         self.assertIn('获得全连皇冠', self.ask('makina 个人回忆').text)
-        for day, command, line in ((32, '月报', '多了 91,100 分'), (90, '季度 1', '另有 1 条只能确认大致时间'),
+        # A capture spanning the new year cannot locate its 52,300-point gain
+        # in either month. The two surrounding sessions can each be dated.
+        months = ((32, '月报', '多了 21,100 分'), (35, '月报', '多了 17,700 分')) if split else (
+            (32, '月报', '多了 91,100 分'),)
+        for day, command, line in (*months, (90, '季度 1', '另有 1 条只能确认大致时间'),
                                    (366, '周年', '2 周留下了练习记录，一共 4 条')):
-            w.now = START + day * DAY
+            w.now = start + day * DAY
             w.engine = GrowthEngine(w.path)
-            self.assertIn(line, self.ask('makina ' + command).text)
+            page = self.ask('makina ' + command).text
+            self.assertIn(line, page)
+            if split and command == '月报':
+                self.assertNotIn('多了 52,300 分', page)
+                self.assertNotIn('多了 91,100 分', page)
         self.balance(exp=15, sand=15, bond=3, targets=0)
         for table in ('practice_target_exposure', 'practice_delivery_sync', 'practice_observation'):
             self.assertFalse(self.rows('SELECT 1 FROM ' + table))
         self.assertFalse(self.rows("SELECT 1 FROM reward WHERE kind='GoalReward'"))
-        self.assertEqual(self.review('month')['frequent'], [['song:1:course:4', 4]])
+        self.assertEqual(self.review('month')['frequent'], [['song:1:course:4', 2 if split else 4]])
         for kind in ('season', 'year'):
             review = self.review(kind)
             self.assertEqual((review['records'], review['loose'], review['goals'], review['golds']), (4, 1, 0, 0))
@@ -162,7 +177,7 @@ class OwnerJourneys(unittest.TestCase):
                          {'play': 4, 'growth-pb': 3, 'growth-flag': 1, 'growth-crown': 1})
         self.assertTrue(all(f.occurred_at is None and f.interval_start < f.interval_end and f.target_id is None
                             and f.spec['action'] is None for f in facts))
-        self.assertEqual([f.reward_week for f in facts if f.kind == 'play'], [ANCHOR, ANCHOR, None, ANCHOR + WEEK])
+        self.assertEqual([f.reward_week for f in facts if f.kind == 'play'], [week, week, None, week + WEEK])
 
     def test_b_same_chart_before_delivery_then_pass_gold_and_continue_from_both_letter_buttons(self):
         self.w = w = Studio(self.root, '右手')
