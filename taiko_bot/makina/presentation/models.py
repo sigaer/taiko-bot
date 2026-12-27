@@ -206,6 +206,10 @@ class MomentDisplay:
     result: str
     detail: str
     labels: str
+    continues: bool = False
+    summary_date: str = ''
+    recorded_weeks: int = 0
+    self_chosen: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,6 +227,7 @@ class CompanionDisplay:
     credits: str = ''
     continue_chart: bool = False
     self_only: bool = False
+    pending_history: bool = False
 
 
 @dataclass(frozen=True, slots=True)

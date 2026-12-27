@@ -1,7 +1,13 @@
 """Before, during and between sessions. A missing breakthrough is never described as a failure."""
 from .line import lines, staged
 
+PRACTICE_WEEKS = lines('practice', {
+    'weeks': '算上这周，这张谱至少有 {weeks} 周留下了练习记录。',
+    'look_back': '我翻了翻，这张谱至少有 {weeks} 周出现在练习记录里了。',
+}, 'play', 'weeks', issue='r052')
+
 LINES = (
+    *PRACTICE_WEEKS,
     # Advice that holds for any chart. A tip about this chart would need evidence nobody has.
     *lines('before_session', {
         'opener': '要是挑花了眼，先用一首熟歌热手吧。',
@@ -182,6 +188,7 @@ LINES = (
         'own_touch': '这周记下了 {charts} 张谱。哪一张最想再听？',
         'go_back': '这周练过的 {charts} 张谱里，有想接着练的吗？',
         'mixed_plate': '翻这周的记录，数到第 {charts} 张谱才放下笔。',
+        'pick': '这周练过 {charts} 张谱。想继续哪一首，可以先放进清单。',
     }, 'charts', minimum=3),
     *lines('habit', {
         'split': '你把练习方向放在{direction}上。难段先拆短，再连起来。',

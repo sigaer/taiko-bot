@@ -28,7 +28,7 @@ def _reaction(c, y, text):
 
 def _settlement_title(c, y, screen):
     c.text(MARGIN, y, screen.companion.title, 50, CARD, 'heavy', line=66)
-    if screen.companion.moment and not screen.notice.completed:
+    if screen.companion.pending_history or (screen.companion.moment and not screen.notice.completed):
         return
     number = str(screen.notice.completed)
     left = MARGIN + 240
@@ -40,6 +40,14 @@ def _settlement_title(c, y, screen):
         suffix = ' 次新记录'
     c.text(left, y, number, 40, parts.GOLD, 'heavy', line=66)
     c.text(left + c.measure(number, 40, 'heavy'), y + 4, suffix, 26, HERO_TEXT, line=62)
+
+
+def _song(c, x, y, name, size, color, width):
+    # The catalog already bounds the name. Keep suffixes distinguishing two
+    # editions of a song, even when the full name needs a third line.
+    if c.measure(name, size, 'heavy') > width * 2:
+        size = 36
+    return c.paragraph(x, y, name, size, color, 'heavy', width, size + 14)
 
 
 def _hero(c, screen):
@@ -57,10 +65,10 @@ def _hero(c, screen):
         y += c.paragraph(MARGIN, y, info.fact, 29, HERO_TEXT, 'bold', 610, 42) + 12
     if moment:
         y += c.paragraph(MARGIN, y, moment.date + ' · ' + parts.meta(moment.chart),
-                         25, HERO_MUTED, width=615, line=37) + 8
-        y += c.paragraph(MARGIN, y, moment.chart.name, 42, CARD, 'heavy', 620, 56, 2) + 8
+                         27, HERO_MUTED, width=615, line=39) + 8
+        y += _song(c, MARGIN, y, moment.chart.name, 42, CARD, 620) + 8
         result = moment.result.replace(' · 个人最佳', '\n个人最佳')
-        y += c.paragraph(MARGIN, y, result, 28, HERO_TEXT, 'bold', 620, 41) + 18
+        y += c.paragraph(MARGIN, y, result, 32, HERO_TEXT, 'bold', 620, 46) + 18
     y += _reaction(c, y, info.reaction)
     bottom = max(356, y + 62)
     center = bottom / 2
@@ -82,7 +90,7 @@ def _goal(c, y, row, title, *, same=False):
     c.pill(RIGHT, y, parts.meta(row.chart, row.level), TEAL, MINT, right=True, h=46, size=26)
     y += 60
     if not same:
-        y += c.paragraph(X, y, row.chart.name, 40, INK, 'heavy', ROOM, 54, 2) + 8
+        y += _song(c, X, y, row.chart.name, 40, INK, ROOM) + 8
     if row.reading:
         y += c.paragraph(X, y, row.reading, 28, MUTED, width=ROOM, line=42) + 4
     y += 12
@@ -123,7 +131,7 @@ def _action(c, y, screen):
     top, mark = y, len(c.ops)
     y += 32
     notice = companion.notice(screen)
-    if notice and not (screen.page == 'settle' and screen.notice.completed):
+    if notice and (info.pending_history or not (screen.page == 'settle' and screen.notice.completed)):
         y += c.paragraph(X, y, notice, 27, BODY, width=ROOM, line=41) + 20
     if info.credits:
         y += c.paragraph(X, y, info.credits, 28, TEAL, 'bold', ROOM, 42) + 22

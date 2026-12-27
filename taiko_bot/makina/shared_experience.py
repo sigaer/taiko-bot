@@ -10,7 +10,7 @@ from taiko_bot.portfolio.crown import FIELDS
 from . import evidence, goal_rewards
 from .reward_weeks import SHANGHAI, WEEK, interval_week
 from .shared_experience_evidence import long_days, verify
-from .shared_experience_query import latest, long_challenges, new_plays, publications, related
+from .shared_experience_query import latest, long_challenges, new_plays, publications, related, unresolved
 
 __all__ = ['Experience', 'headline', 'long_challenges', 'long_days', 'new_play_summary', 'newest_first', 'played_at',
            'recent', 'for_receipt']
@@ -79,6 +79,14 @@ class Experience:
     debut_at: int | None = None
     gold_week: int | None = None
     standing_only: bool = False
+    pending_history: bool = False
+
+    @property
+    def plain_practice(self):
+        """Only a lone attendance. A sibling grade, badge or correction gets its own row."""
+        return (self.kind == 'practice' and self.play_id is not None and self.event_ids == (self.play_id,)
+                and not (self.pending_history or self.first_play or self.crown or self.target_id or self.pb_delta)
+                and self.labels <= {'熟悉的旋律', '久别重逢'})
 
 
 def score_keys(chart, current):
@@ -395,4 +403,9 @@ def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=Fals
     if enrich and entries:
         from .shared_experience_history import enrich_page
         return enrich_page(conn, grant, now, entries, known, archive=archive)
+    if entries and not archive:
+        pending = unresolved(conn, grant.player_id, (f for _, facts in entries for f in facts))
+        if pending:
+            return tuple(replace(item, pending_history=not pending.isdisjoint(item.event_ids))
+                         for item, _ in entries)
     return tuple(item for item, _ in entries)

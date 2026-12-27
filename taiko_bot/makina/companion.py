@@ -3,10 +3,13 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from taiko_bot import goal_levels
+from taiko_bot.portfolio.acceptance import digest
 from . import chapters, goal_suggestions, shared_experience, story_book, visits, voice
 from .presentation.safety import safe_name
 from .release_calendar import ANCHOR, anniversary
 from .reward_weeks import SHANGHAI, WEEK
+from .shared_experience_query import earlier_weeks
+from .voice_book.practice import PRACTICE_WEEKS
 
 PAGES = ('主页', '结算', '聊聊', '适用目标', '共同经历')
 RETURN_AFTER = 28 * voice.DAY
@@ -23,6 +26,7 @@ class Moment:
 
 # A month passes easily between two visits to a chart. She remarks on the wait itself from a season on.
 LONG_AGO = 84
+WEEK_MILESTONE = 6
 
 
 def _milestone(item, catalog=None):
@@ -203,6 +207,26 @@ def _main(conn, player, moments, history, fresh_plays):
     return main, seen
 
 
+def _practice_weeks(conn, grant, state, moment, now):
+    """Use an ordinary play's turn, leaving every breakthrough and milestone intact."""
+    item = moment.record
+    if (moment.scene not in ('practice', 'not_yet') or not item or not item.plain_practice
+            or item.play_week != state['cycle']['start'] or not state['profile'].get('habits', True)):
+        return moment
+    # The chart is recognised only once. If a batch brings several charts
+    # to the threshold together, reopening must not read out a whole list.
+    # Both keys and the play share one reservation and one confirmed send.
+    key = f'practice-weeks/{WEEK_MILESTONE}/' + digest([item.chart])
+    turn = f'weekly/{item.play_week}/practice_weeks'
+    if visits.seen(conn, grant.player_id, (key, turn)):
+        return moment
+    support = earlier_weeks(conn, grant, now, item, WEEK_MILESTONE - 1)
+    if not support:
+        return moment
+    return replace(moment, scene='practice', facts=dict(play=True, weeks=WEEK_MILESTONE),
+                   keys=(*moment.keys, key, turn), record=replace(item, support_ids=support))
+
+
 def attach(conn, grant, state, page, topic, now):
     player = grant.player_id
     fresh_plays = state.pop('fresh_plays', ())
@@ -221,7 +245,14 @@ def attach(conn, grant, state, page, topic, now):
         # One sync can record many repairs after today's plays, so the newest play needs more than the last few rows.
         records = shared_experience.newest_first(row for row in shared_experience.recent(
             conn, grant, now, limit=8 if front else 48, enrich=detailed, unseen=front) if row.chart in catalog)
+    # Withhold even the clock, practice shortcut and celebration aliases
+    # until the missing publication can rule out a reset. Confirmed credits
+    # are still shown, and the timeline retains the individual references.
+    waiting = () if page == '共同经历' else tuple(item for item in records if item.pending_history)
+    if waiting:
+        records = tuple(item for item in records if not item.pending_history)
     state['companion'] = dict(choices=options, records=records, source=grant.source, topic=topic,
+                              pending_history=front and bool(waiting),
                               origin=chapters.origin(conn, player, now) if front else None,
                               credits=state.get('credits'), reason=getattr(options, 'reason', ''),
                               self_practice=now >= ANCHOR and grant.source in ('wahlap', 'hiroba'),
@@ -232,6 +263,8 @@ def attach(conn, grant, state, page, topic, now):
         # progress by a different amount, including with no new slot.
         state['companion']['verified_growth'] = state['cycle']['normalized_growth']
     basis = dict(week=state['cycle']['start'], publication=grant.publication_id)
+    if front and waiting:
+        basis['pending_events'] = tuple(item.event_ids for item in waiting)
     if state.get('credits'):
         basis['rewards'] = state['credits']['ids']
     if page in ('适用目标', '共同经历'):
@@ -243,16 +276,18 @@ def attach(conn, grant, state, page, topic, now):
     else:
         moments = tuple(_choice_moments(state, options, history, now, records, catalog))
         moment, seen = _main(conn, player, moments, history, fresh_plays)
+        moment = _practice_weeks(conn, grant, state, moment, now)
     if front and not options and state['companion']['self_practice'] and moment.record:
         from .practice_choices import shortcut
         state['companion']['quick_play'] = shortcut(conn, grant, moment.record, now)
     # A chosen name is offered to the lines that can use it. It never becomes part of the evidence.
     facts = dict(moment.facts, name=safe_name(state['profile'].get('nickname') or ''))
-    line = voice.choose(moment.scene, facts, state['profile']['bond_level'], now, history.copies)
+    only = tuple(line.id for line in PRACTICE_WEEKS) if moment.scene == 'practice' and 'weeks' in moment.facts else ()
+    line = voice.choose(moment.scene, facts, state['profile']['bond_level'], now, history.copies, only=only)
     state['companion'].update(choices=options, moment=moment, reaction=line.say(facts))
     # No raw scores, names or platform message contents in the receipt.
     basis.update(target=options[0].number if options else None, prior=history.last, first=history.first,
-                 events=moment.record.event_ids if moment.record else ())
+                 events=(*moment.record.event_ids, *moment.record.support_ids) if moment.record else ())
     keys = moment.keys
     # The weekly block is visible on these two pages too. Don't lead with
     # another celebration of those same credits on the next open.

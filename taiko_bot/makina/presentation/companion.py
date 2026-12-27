@@ -1,4 +1,5 @@
 """Shared wording and actions for the home, conversation, progress and review pictures."""
+from collections import Counter
 from dataclasses import replace
 
 from . import collection, copy
@@ -25,6 +26,8 @@ def _join(*parts):
 
 
 def notice(screen):
+    if screen.companion.pending_history:
+        return '部分练习记录待核实，等记录补全再确认日期和变化。'
     if screen.page == 'settle' and screen.companion.moment and not screen.notice.completed:
         return '这次练习已经记下了。'
     return copy.notice_text(screen.notice)
@@ -103,8 +106,11 @@ def action_text(info):
     return f'下一步 · {label}「{command}」' if command != label else f'下一步 · 发送「{command}」'
 
 
+PAGE_SIZE = 3
+
+
 def page_rows(section, index, rows):
-    return collection.paginate(rows, index, 3, section)
+    return collection.paginate(rows, index, PAGE_SIZE, section)
 
 
 def turn_page(links):
@@ -122,22 +128,54 @@ def suggestions(screen):
     return rows, heading, common, links
 
 
+def _timeline(items, expanded):
+    """Group *after* paging. Old page links and receipts still refer to the original moments."""
+    runs = []
+    for item in items:
+        if not runs or expanded or not item.continues:
+            runs.append([])
+        runs[-1].append(item)
+    for run in runs:
+        first = run[0]
+        title = copy.chart_line(first.chart)
+        if len(run) == 1:
+            yield Panel(first.date, title,
+                        _join(first.result.replace(' · 个人最佳', '\n个人最佳'), first.detail, first.labels))
+            continue
+        weeks = max(item.recorded_weeks for item in run)
+        dates = Counter(item.summary_date for item in run)
+        label = '自主练习' if first.self_chosen else '同谱练习'
+        notes = dict.fromkeys(note for item in run for note in item.labels.split(' · ') if note)
+        # A receipt may cover more than one play. Count records, never attempts.
+        yield Panel(f'{label} · 本页 {len(run)} 条记录', title,
+                    _join(f'这张谱至少 {weeks} 周有记录' if weeks > 1 else '',
+                          *(f'{date} · {count} 条' for date, count in dates.items()),
+                          ' · '.join(notes)))
+
+
 def _list(screen):
     info = screen.companion
     controls, panels = [], []
     if screen.page == 'experiences':
-        items, page, links = page_rows(info.title, screen.page_index, info.records)
-        for item in items:
-            panels.append(Panel(item.date, copy.chart_line(item.chart),
-                                _join(item.result.replace(' · 个人最佳', '\n个人最佳'), item.detail, item.labels)))
+        expanded = info.topic == '明细'
+        section = '共同经历 明细' if expanded else info.title
+        items, page, links = page_rows(section, screen.page_index, info.records)
+        panels.extend(_timeline(items, expanded))
+        toggle = None
+        if items and (expanded or len(panels) < len(items)):
+            index = min(screen.page_index, (len(info.records) + PAGE_SIZE - 1) // PAGE_SIZE)
+            toggle = (('返回概览', f'makina 共同经历 {index}') if expanded else
+                      ('查看明细', f'makina 共同经历 明细 {index}'))
         if not items:
             start = (f'挑一首想练的歌，练完发「{info.update}」更新成绩。'
                      if info.update else '使用已绑定的广场或 Hiroba 账号，可核实练习经历。')
             if info.update and (screen.profile.experience or screen.opportunities_used):
                 start = _join(copy.BINDING_SCOPE, start)
             panels.append(Panel('', '还没有可回看的共同经历', start))
-        controls = [*links, info.primary, collection.MEMORIES, CHAT, CHOICES, OWN, collection.HOME]
-        subtitle = _join('最近的练习 · ' + page, turn_page(links), info.instruction) if items else ''
+        controls = [toggle, *links, info.primary, collection.MEMORIES, CHAT, CHOICES, OWN, collection.HOME]
+        heading = '练习明细' if expanded else '最近的练习'
+        subtitle = _join(f'{heading} · {page}', turn_page([toggle]) if toggle else info.instruction,
+                         turn_page(links)) if items else ''
     else:
         items, heading, common, links = suggestions(screen)
         if screen.bonus:

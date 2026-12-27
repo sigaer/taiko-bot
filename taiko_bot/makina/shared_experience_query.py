@@ -2,7 +2,8 @@
 from collections import defaultdict
 
 from .shared_experience_evidence import verify
-from . import practice_revision
+from . import evidence, practice_revision
+from .reward_weeks import WEEK
 
 # Fetch the issuing action only. Deferred deliveries can be inserted out
 # of order, including two different batches within the same second.
@@ -111,6 +112,78 @@ def new_plays(conn, player, after_id):
     for row in rows:
         yield dict(row, prior_detail=prior.get(row['chart']))
         prior[row['chart']] = row['detail']
+
+
+def unresolved(conn, player, facts):
+    """Only the known prefix of a chart survives a possible hidden reset.
+
+    Event ids can arrive out of order. Compare the verified publication
+    sequences, including later changes made while the same gap is open.
+    """
+    if not conn.execute('SELECT 1 FROM practice_evidence_gap WHERE player=? LIMIT 1', (player,)).fetchone():
+        return frozenset()
+    facts = tuple(facts)
+    charts = {fact.chart for fact in facts}
+    if not charts:
+        return frozenset()
+    marks = ','.join('?' for _ in charts)
+    limits = dict(conn.execute('SELECT chart,MIN(end_sequence) FROM practice_evidence_gap '
+                               f'WHERE player=? AND chart IN ({marks}) GROUP BY chart', (player, *charts)))
+    return frozenset(f.id for f in facts if f.chart in limits and f.current['sequence'] >= limits[f.chart])
+
+
+def earlier_weeks(conn, grant, now, item, needed):
+    """Find witnesses to a one-off practice remark, only for the selected current play.
+
+    Keep the probe bounded even for one song with years of attempts. Week
+    rows (including those beyond the slot cap) are fallback pointers for
+    very dense play. No week, award or other projection is itself a proof.
+    """
+    player, chart, week = grant.player_id, item.chart, item.play_week
+    recent = conn.execute(
+        "SELECT reward_week,id FROM practice_event WHERE player=? AND chart=? AND kind='play' "
+        "AND id<? ORDER BY id DESC LIMIT 64", (player, chart, item.play_id)).fetchall()
+    candidates = {}
+    for prior, number in recent:
+        if type(prior) is int and prior < week:
+            candidates.setdefault(prior, number)
+    if len(recent) == 64 and len(candidates) < needed:
+        weeks = tuple(week - i * WEEK for i in range(1, 53))
+        for prior, number in conn.execute(
+                'SELECT week,event_id FROM weekly_reward_opportunity WHERE player=? AND chart=? '
+                'AND event_id<? AND week IN (' + ','.join('?' for _ in weeks) + ')',
+                (player, chart, item.play_id, *weeks)):
+            candidates.setdefault(prior, number)
+    if len(candidates) < needed:
+        return ()
+    # Allow a few superseded or inaccessible endpoints, without replaying
+    # a whole account. The lower bound may be reached on a later visit.
+    ids = [item.play_id, *(candidates[w] for w in sorted(candidates, reverse=True)[:2 * needed])]
+    # A durable endpoint can be eligible for settlement while an earlier
+    # Publication is missing. Hold the remark until the gap is resolved:
+    # the missing step could reveal a counter reset.
+    if conn.execute('SELECT 1 FROM practice_evidence_gap WHERE player=? AND chart=? LIMIT 1',
+                    (player, chart)).fetchone():
+        return ()
+    rows = conn.execute(_PERSONAL + "e.chart=? AND e.kind='play' AND e.id IN (" +
+                        ','.join('?' for _ in ids) + ')', (player, chart, *ids))
+    facts = {fact.id: fact for row in rows if (fact := verify(row, conn=conn, grant=grant, now=now))}
+    latest = facts.get(item.play_id)
+    if not latest or latest.reward_week != week:
+        return ()
+    stages = {latest.current['record']['stage_cnt']}
+    support = []
+    for prior in sorted(candidates, reverse=True):
+        fact = facts.get(candidates[prior])
+        if (not fact or fact.reward_week != prior or not evidence._same_player(fact.current, latest.current)
+                or fact.current['sequence'] >= latest.current['sequence']
+                or fact.current['record']['stage_cnt'] in stages):
+            continue
+        stages.add(fact.current['record']['stage_cnt'])
+        support.append(fact.id)
+        if len(support) == needed:
+            return tuple(support)
+    return ()
 
 
 def long_challenges(conn, player, week):

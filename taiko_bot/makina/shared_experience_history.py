@@ -3,12 +3,13 @@ from calendar import monthrange
 from collections import defaultdict
 from dataclasses import replace
 from datetime import datetime
+from itertools import chain
 import json
 
 from . import continuous_targets, evidence
 from .reward_weeks import SHANGHAI
 from .shared_experience_evidence import delivered
-from .shared_experience_query import context, score_targets
+from .shared_experience_query import context, score_targets, unresolved
 
 
 def _six_months_apart(earlier, later):
@@ -82,12 +83,24 @@ def enrich_page(conn, grant, now, entries, known=None, *, archive=False):
     verified = {f.id: f for _, facts in entries for f in facts if f.kind in ('play', 'growth-pb')}
     for fact in context(conn, grant, now, charts, archive=archive, verified=verified):
         history[fact.chart].append(fact)
+    # A temporary hole in the Publication chain may hide a reset. Keep
+    # the row accessible in the live timeline, but do not let it date
+    # itself or supply weeks to its neighbours. The permanent album has
+    # its own amendment path and keeps its original receipt identities.
+    pending = frozenset()
+    if not archive:
+        pending = unresolved(conn, grant.player_id, chain((f for _, facts in entries for f in facts),
+                                                          chain.from_iterable(history.values())))
+        if pending:
+            for group in history.values():
+                group[:] = [f for f in group if f.id not in pending]
     if known is not None:
         known.update((cursor, tuple(history[chart])) for chart, cursor in charts.items())
     targets = _targets(conn, grant.player_id, now, entries)
     result = []
     for item, facts in entries:
         known = history[item.chart]
+        awaiting = not pending.isdisjoint(item.event_ids)
         progress, steps = _progress(item, facts, known, targets)
         labels = set(item.labels)
         if len(steps) >= 2:
@@ -97,12 +110,12 @@ def enrich_page(conn, grant, now, entries, known=None, *, archive=False):
                  and other.current['sequence'] < play.current['sequence']]
         if play and any(_six_months_apart(old, play) for old in plays):
             labels.add('久别重逢')
-        if play:
+        if play and play.id not in pending:
             plays.append(play)
         weeks = {p.reward_week for p in plays if p.reward_week is not None}
         if len(weeks) >= 2:
             labels.add('熟悉的旋律')
         support = {f.id for f in (*steps, *plays)} - set(item.event_ids)
-        result.append(replace(item, labels=frozenset(labels), recorded_weeks=len(weeks),
+        result.append(replace(item, labels=frozenset(labels), recorded_weeks=len(weeks), pending_history=awaiting,
                               support_ids=tuple(sorted(support)), **progress))
     return tuple(result)

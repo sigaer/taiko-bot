@@ -130,7 +130,10 @@ def _when(item, show_clock=False):
     return '已核实达标 · 日期未确定' if item.target_id else '已核实练习 · 日期未确定'
 
 
-def _record(item, catalog, *, show_clock=False):
+def _record(item, catalog, *, show_clock=False, preceding=None):
+    if item.pending_history:
+        known = f'这张谱至少 {item.recorded_weeks} 周有记录' if item.recorded_weeks > 1 else ''
+        return MomentDisplay(catalog[item.chart], '记录待核实', '等成绩记录补全，再确认这次练习和日期。', known, '')
     parts = []
     if item.self_chosen:
         parts.append('自主练习')
@@ -166,9 +169,14 @@ def _record(item, catalog, *, show_clock=False):
     if attribution:
         detail.append(attribution)
     when = _when(item, show_clock)
+    summary_date = _when(item) if show_clock and item.plain_practice else ''
+    if summary_date and item.play_week is None:
+        summary_date += ' · 练习周未确定'
     assigned = item.goal_week if item.target_id else item.play_week
     if assigned and assigned < week_start(item.observed_at):
         when += ' · 后来补上的记录'
+        if summary_date:
+            summary_date += ' · 补记'
     # A score comparison already says "new best". Don't restate that badge
     # identically on every row of a busy player's timeline.
     labels = item.labels - {'再次超越'} if item.pb_delta else item.labels
@@ -179,8 +187,13 @@ def _record(item, catalog, *, show_clock=False):
     result = ' · '.join(parts) or '记下一次练习'
     if not show_clock and attribution:
         result += '\n' + attribution
-    return MomentDisplay(catalog[item.chart], when, result,
-                         '。'.join(detail), ' · '.join(sorted(labels)))
+    # Compare the verified chart (including course) inside this account's
+    # projection. Equal display names are insufficient, even at equal stars.
+    follows = bool(summary_date and preceding and preceding.plain_practice
+                   and preceding.chart == item.chart and preceding.self_chosen == item.self_chosen)
+    return MomentDisplay(catalog[item.chart], when, result, '。'.join(detail), ' · '.join(sorted(labels)),
+                         continues=follows, summary_date=summary_date, recorded_weeks=item.recorded_weeks,
+                         self_chosen=item.self_chosen)
 
 
 def _fact(moment, reaction):
@@ -214,6 +227,8 @@ def _primary(info, page, goals, update):
             return WARMUP, '也可以说「makina 聊聊 休息」或「makina 聊聊 回忆」'
     if not update:
         return ('查看帮助', 'makina 帮助'), '当前来源无法核实新练习。请切到已绑定的广场或 Hiroba 账号。'
+    if info.get('pending_history') and not goals and not info.get('quick_play'):
+        return EXPERIENCES, ''
     if not info['has_scores']:
         if own:
             return ('更新成绩', update), '先更新成绩记下起点。以后练喜欢的歌也能成长，想找目标可以发「推荐歌曲」。'
@@ -286,7 +301,9 @@ def project(info, page, catalog, badges, directions):
     goals = tuple(_goal(item, catalog, badges, directions, group) for item in info['choices'])
     if page != 'suggestions':
         goals = goals[:1]
-    records = tuple(_record(item, catalog, show_clock=True) for item in info['records']) if page == 'experiences' else ()
+    rows = info['records'] if page == 'experiences' else ()
+    records = tuple(_record(item, catalog, show_clock=True, preceding=rows[i - 1] if i else None)
+                    for i, item in enumerate(rows))
     current = _record(moment.record, catalog) if moment and moment.record else None
     update = {'hiroba': '更新hiroba', 'wahlap': 'taikoupdate'}.get(info['source'], '')
     action, instruction = _primary(info, page, goals, update)
@@ -296,4 +313,5 @@ def project(info, page, catalog, badges, directions):
     return CompanionDisplay(title, _fact(moment, info.get('reaction') or '') if moment else '', info.get('reaction', ''),
                             action, instruction, goals, records, current, info['topic'] or '', update,
                             _credits(info.get('credits'), info.get('verified_growth')), same,
-                            self_only=bool(info.get('self_practice') and info.get('reason') == 'new'))
+                            self_only=bool(info.get('self_practice') and info.get('reason') == 'new'),
+                            pending_history=bool(info.get('pending_history')))

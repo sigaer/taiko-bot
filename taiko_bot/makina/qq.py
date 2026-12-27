@@ -58,6 +58,9 @@ def _parse(text):
     chat = re.fullmatch(r'聊聊(?:\s+(热身|休息|回忆))?', tail)
     if chat:
         return Command('聊聊', preference=chat[1])
+    detail = re.fullmatch(r'共同经历\s+明细(?:\s+(?:第)?([1-9][0-9]{0,5})(?:页)?)?', tail)
+    if detail:
+        return Command('共同经历', page=int(detail[1] or 1), preference='明细')
     from . import features
     command = features.parse(tail)
     if command:

@@ -22,6 +22,10 @@ def generic(c, card):
     left = MARGIN + (64 if card.timeline else 0)
     pad, right = 32, WIDTH - MARGIN - 32
     x, inner = left + pad, WIDTH - MARGIN - left - 64
+    # In chat the date and the evidence of a breakthrough need to survive
+    # the same scale reduction as the title. Other lists keep their sizing.
+    experiences = card.timeline and card.title == '共同经历'
+    label_size, body_size = (30, 32) if experiences else (26, 28)
     dots = []
     for panel in card.panels:
         mark, top = len(c.ops), y
@@ -30,12 +34,13 @@ def generic(c, card):
         if panel.status:
             fg, bg = (TEAL, TRACK) if panel.complete else (BODY, NEUTRAL)
             reserved = c.pill(right, y, panel.status, fg, bg, right=True, icon='check' if panel.complete else None) + 16
-        head = c.paragraph(x, y + 5, panel.label, 26, MUTED, width=inner - reserved, line=38) if panel.label else 0
+        head = c.paragraph(x, y + 5, panel.label, label_size, MUTED, width=inner - reserved,
+                           line=label_size + 12) if panel.label else 0
         y += max(head + 10 if head else 0, 60 if reserved else 0)
         if panel.title:
             y += c.paragraph(x, y, panel.title, 38, INK, 'bold', inner, line=52)
         if panel.body:
-            y += 8 + c.paragraph(x, y + 8, panel.body, 28, BODY, width=inner, line=42)
+            y += 8 + c.paragraph(x, y + 8, panel.body, body_size, BODY, width=inner, line=body_size + 14)
         if panel.progress:
             value, target = panel.progress
             c.bar(x, y + 20, inner, value / target if target else 0)
