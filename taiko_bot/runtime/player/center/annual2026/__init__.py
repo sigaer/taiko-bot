@@ -1,0 +1,54 @@
+"""Center-only 2026 annual report. Page one is frozen at first issue."""
+import asyncio
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from nonebot import logger
+from taiko_application.private_input import thaw
+
+from ...authority import TinfoDenied, TinfoUnavailable
+from ...summary_delivery import prepare_summary_image
+from . import fields, store
+
+
+def generate(provider, private, number):
+    from .image import render
+
+    if private.current_failure:
+        if private.current_failure.missing:
+            raise fields.MissingProfile
+        raise TinfoUnavailable
+    data = thaw(private.current)
+    info = fields.ticket(data, number, datetime.now(ZoneInfo("Asia/Shanghai")))
+    png = render(data, info)
+    provider.verify(private)
+    return png
+
+
+async def handle(matcher, event):
+    from ... import entry, query_access
+
+    try:
+        prepared = await query_access.prepare(matcher, event)
+        if prepared is None:
+            return
+        provider, private, delivery = prepared
+        try:
+            png = await asyncio.to_thread(
+                store.get_or_issue, private.authorized_target,
+                lambda number: generate(provider, private, number),
+            )
+            image = prepare_summary_image(png, official=entry.helpers.is_qq_official_event(event))
+        except fields.MissingProfile:
+            await entry.helpers._finish_text_reply(delivery, event, "请更新数据后使用~")
+            return
+        except (TinfoDenied, TinfoUnavailable):
+            raise
+        except Exception:
+            logger.exception("taiko2026 boarding pass unavailable")
+            await entry.helpers._finish_text_reply(delivery, event, "登机牌生成失败，请稍后再试。")
+            return
+        provider.verify(private)
+        await entry.helpers._finish_image_reply(delivery, event, image)
+    except (TinfoDenied, TinfoUnavailable):
+        await entry.helpers._finish_text_reply(matcher, event, "查不到呢，可能不给看哦~")

@@ -248,6 +248,31 @@ class SummaryTests(unittest.TestCase):
         disabled = choose('taiko2025', rows, {'taiko'}, 'qq', feature_flags={'taiko':False})
         self.assertNotIn(('taiko', query.summary._sakura_route_id), disabled.targets)
 
+    @unittest.skipUnless(args.profile == 'center', 'Center-only annual report')
+    def test_2026_route_first_issue_reuse_and_authorization(self):
+        from sakura_command_routing.registry import collect
+        from sakura_command_routing.policy import choose
+        rows = collect('taiko', all_matchers)
+        route = query.boarding_pass
+        matchers[route.priority].append(route)
+        with patch.dict(os.environ, STATE_DIRECTORY=str(root / "annual")), \
+                patch.object(query.annual2026, "generate", return_value=self.image) as generate:
+            for platform, command in [('qq', 'taiko2026'), ('qq-private', '/TAIKO2026'), ('onebot', 'taiko2026 u1')]:
+                context = 'private' if platform == 'qq-private' else 'group'
+                selected = choose(command, rows, {'taiko'}, 'qq' if platform.startswith('qq') else 'onebot', context)
+                self.assertEqual(selected.targets, (('taiko', route._sakura_route_id),))
+                self.send.reset_mock()
+                self.dispatch(platform, command)
+                self.assertEqual(entry.helpers.send_image_reply.call_args.args[2], self.image)
+            self.assertEqual(generate.call_count, 1)
+            self.assertEqual(generate.call_args.args[2], 1)
+            self.render.assert_not_called()
+            self.provider.denied = True
+            self.send.reset_mock()
+            self.dispatch('onebot', 'taiko2026')
+            self.assertEqual(entry.helpers.send_image_reply.await_count, 3)
+            self.assertEqual(generate.call_count, 1)
+
     def test_old_or_missing_current_shows_update_hint(self):
         if args.profile == 'client':
             self.skipTest('Client captures request time rather than native file time')
