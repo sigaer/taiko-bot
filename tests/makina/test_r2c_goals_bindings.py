@@ -71,7 +71,8 @@ class OriginalGoal(unittest.TestCase):
         self.assertTrue(fact['display_only'])
         self.assertIs(fact['met'], met)
         card, = (c for s in presentation.project_held(sheet, facts).sections for c in s.cards)
-        self.assertEqual(card.progress, '当前达标 · 仅供参考' if met else '仅供参考')
+        self.assertEqual(card.progress, '当前达标' if met else None)
+        self.assertTrue(card.reference)
         self.assertFalse(card.done or card.golden)
         self.assertFalse(any(s.cards for s in presentation.project_held(sheet, facts, settlement=True).sections))
 
@@ -169,7 +170,7 @@ class OriginalGoal(unittest.TestCase):
         self.reference()
         self.assertNotIn('普通目标', self.case.ask('makina'))
 
-    def test_task_and_held_pictures_both_show_the_reference_without_amounts(self):
+    def test_only_makina_explains_why_the_goal_cannot_pay(self):
         self.switch()
         self.issue('repeat')
         with self.fx.reader.grant(self.fx.actor) as grant:
@@ -192,12 +193,13 @@ class OriginalGoal(unittest.TestCase):
                 patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw:
             self.assertTrue(presentation.render_image(presentation.project_held(sheet, facts)))
         labels = [c.args[2] for c in draw.call_args_list]
-        self.assertIn('参考 1 首', labels)
-        self.assertNotIn('已达成 0/1', labels)
-        self.assertNotIn('适当', labels)
-        self.assertIn('参考项不计目标奖励', ''.join(labels))
+        self.assertIn('仅供参考', ''.join(drawn))
+        self.assertIn('不结算目标奖励', ''.join(drawn))
+        self.assertIn('换歌请发送「推荐歌曲 换一批」', labels)
+        self.assertIn('适当', labels)
+        for word in ('参考', '奖励', '已达成 0/1'):
+            self.assertNotIn(word, ''.join(labels))
         for strings in (drawn, labels):
-            self.assertIn('仅供参考', ''.join(strings))
             for word in ('继续练习', '金合格', '达成 +', self.a, self.fx.actor):
                 self.assertNotIn(word, ''.join(strings))
 
@@ -249,7 +251,8 @@ class DisputedScore(unittest.TestCase):
         cards = {card.chart_id: card for section in sheet.sections for card in section.cards}
         self.assertEqual(len(cards), 3)
         self.assertFalse(any(card.golden for card in cards.values()))
-        self.assertEqual(cards['song:1:course:4'].progress, '仅供参考')
+        self.assertIsNone(cards['song:1:course:4'].progress)
+        self.assertTrue(cards['song:1:course:4'].reference)
         self.assertFalse(cards['song:1:course:4'].done)
         self.assertTrue(cards['song:2:course:4'].done)
         self.assertEqual(cards['song:3:course:4'].done, expect_training)
@@ -273,6 +276,7 @@ class DisputedScore(unittest.TestCase):
             self.assertTrue(presentation.render_image(sheet))
         labels = [call.args[2] for call in draw.call_args_list]
         self.assertEqual(labels.count('已达成目标'), 2)
-        self.assertIn('仅供参考', labels)
+        self.assertNotIn('参考', ''.join(labels))
+        self.assertNotIn('奖励', ''.join(labels))
         self.assertIn('当前 待确认', labels)
         self.assertNotIn('金合格', ''.join(labels))

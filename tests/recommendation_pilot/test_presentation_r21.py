@@ -176,6 +176,31 @@ class PresentationTests(unittest.TestCase):
         for text in ('本周奖励机会尚未计入', '本周奖励机会已计入', '本周额度已满'):
             self.assertNotIn(text, visible)
 
+    def test_mixed_sheet_shows_scores_without_reward_messages_or_false_completions(self):
+        b = batch()
+        facts = {a['actionId']: dict(state='pending', met=False) for a in b['displayActions']}
+        facts.update({
+            'pb/0': dict(state='unknown', display_only=True, met=True, current=914000, gold=True),
+            'pb/1': dict(state='unknown', display_only=True, met=False, current=901000),
+            'pb/2': dict(state='achieved', current=911000),
+        })
+        sheet = project_held(b, facts)
+        cards = [c for s in sheet.sections if s.module == 'pb' for c in s.cards]
+        self.assertEqual([c.progress for c in cards], ['当前达标', None, '已达成目标', '待游玩'])
+        self.assertEqual([c.action_id for c in cards if c.done], ['pb/2'])
+        self.assertFalse(cards[0].golden)
+        recap = project_held(b, facts, settlement=True)
+        self.assertEqual([c.action_id for s in recap.sections for c in s.cards], ['pb/2'])
+        with patch.object(sheet_image, 'draw_text', wraps=sheet_image.draw_text) as draw, \
+                patch.object(sheet_image, '_icon', return_value=None):
+            render_image(sheet)
+            render_image(recap)
+        labels = [call.args[2] for call in draw.call_args_list]
+        for expected in ('当前 914,000', '当前 901,000', '当前达标', '已达成 1 首'):
+            self.assertIn(expected, labels)
+        for word in ('参考', '奖励', '星砂', '金合格'):
+            self.assertNotIn(word, ''.join(labels))
+
     def test_held_goal_met_by_the_valid_score_is_stamped_and_open_goals_show_their_share(self):
         b = batch()
         facts = {}

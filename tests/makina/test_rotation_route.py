@@ -259,11 +259,12 @@ class RotationRoute(unittest.TestCase):
         self.assertIsNone(original.progress)
         self.assertEqual(card().progress, '待游玩')
         world.fx.state.records = [(2, world.fx.actor, self.player, 1, 1, world.fx.source, 0)]
-        self.assertEqual(card().progress, '仅供参考')
+        self.assertIsNone(card().progress)
         world.play()
         self.current, self.publication = world.fx.current, world.fx.publication
         owner_card = card()
-        self.assertEqual(owner_card.progress, '当前达标 · 仅供参考')
+        self.assertEqual(owner_card.progress, '当前达标')
+        self.assertTrue(owner_card.reference)
         self.assertFalse(owner_card.done or owner_card.golden)
         self.assertEqual(owner_card.lines, ('970,000 → 900,000',))
         with patch.object(self.route, '_held_progress', side_effect=AssertionError('visitor read the owner ledger')):

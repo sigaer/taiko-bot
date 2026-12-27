@@ -8,7 +8,7 @@ from .bot import COURSES
 from .pb_targets import LABELS as PB_LABELS
 from .contracts import QUOTAS
 from taiko_bot import goal_levels
-from taiko_bot.practice_status import INVALID, REFERENCE, REFERENCE_MET, golden, label, reached
+from taiko_bot.practice_status import golden, label, reached
 
 __all__ = ['named', 'parse_request', 'player_name', 'project_bot', 'project_viewer', 'project_settlement',
            'render_image']
@@ -77,10 +77,7 @@ class BotCard(ChartCard):
     progress: str | None = None  # the standing of a held goal, printed beside its song ID
     level: str = ''  # one of the three goal levels; empty for a plain exploration
     golden: bool = False  # the achieved goal carries the gold stamp
-
-    @property
-    def reference(self):
-        return self.progress in (INVALID, REFERENCE, REFERENCE_MET)
+    reference: bool = False  # Exclude unverified goals from completion counts independently of their text.
 
 
 @dataclass(frozen=True)
@@ -257,6 +254,13 @@ _BADGES = ('无徽章', '无徽章', '白粹', '铜粹', '银粹', '金雅', '�
 _CROWNS = ('未通关', '已通关', '已全连', '已全良')
 
 
+def _sheet_progress(action, fact):
+    """Describe the score on the song list. Makina explains reward eligibility on its own pages."""
+    if fact.get('display_only') and fact.get('state') != 'invalid':
+        return '当前达标' if fact.get('met') is True else None
+    return label(action, fact)
+
+
 def project_held(batch, facts, *, settlement=False, paid=()):
     """Keep the acknowledged order and goal. The native fact projection owns its standing.
 
@@ -281,8 +285,10 @@ def project_held(batch, facts, *, settlement=False, paid=()):
             line = before + ' → ' + line.partition(' → ')[2]
         elif done:
             line = _practice(action) + ' · 已游玩1次'
-        held = replace(card, lines=(line,), done=done, progress=label(action, fact), golden=golden(fact))
-        groups[module].append(replace(held, level='') if held.reference else held)
+        invalid = fact.get('state') == 'invalid'
+        groups[module].append(replace(card, lines=(line,), done=done, progress=_sheet_progress(action, fact),
+                                      golden=golden(fact), level='' if invalid else card.level,
+                                      reference=invalid or bool(fact.get('display_only'))))
     limits = batch.get('displayLimits') or {}
     return BotSheet(tuple(BotSection(module, tuple(cards if settlement else cards[:limits.get(module, DISPLAY_LIMIT)]))
                           for module, cards in groups.items()),
