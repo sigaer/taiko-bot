@@ -174,7 +174,8 @@ def without_week(cases, source):
     c = cases.opened(source, rows=2)
     w = c.w
     if source == 'hiroba':
-        c.sync()
+        # Both ends must be inside one month, but at least one full week apart.
+        c.sync(seconds=correspondence._month(w.now)[1] + 300 - w.now)
         c.sync(1, seconds=WEEK, high_score=830000)
     else:
         c.sync(1, update_datetime=None, high_score=830000)
@@ -201,6 +202,8 @@ def without_week(cases, source):
 def across_platforms(cases, bind):
     c = cases.opened('wahlap')
     w = c.w
+    # The weekly letter must precede the monthly one, including when the anchor week spans New Year.
+    w.now = correspondence._month(w.now)[1] + WEEK
     onebot, official = w.fx.actor, 'qq_official:calendar'
     bind(w, official)
     w.fx.actor = official
@@ -210,8 +213,8 @@ def across_platforms(cases, bind):
     c.ask()
     play = c.scalar("SELECT id FROM practice_event WHERE kind='play'")
     query = "SELECT start_at,created_at,revision,payload FROM makina_review WHERE kind=?"
-    end = correspondence._month(ANCHOR)[1]
-    for kind, title, after in (('week', '回信', ANCHOR + WEEK), ('month', '月报', end)):
+    end = correspondence._month(w.now)[1]
+    for kind, title, after in (('week', '回信', correspondence._span('week', w.now)[1]), ('month', '月报', end)):
         w.now = after + 60
         w.fx.actor = official
         command = 'makina ' + title + ' 1'

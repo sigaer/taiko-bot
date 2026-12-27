@@ -111,7 +111,7 @@ def _season(conn, grant, number, now, kept=(), *, rows=None):
 
 def _year(conn, grant, start, number, now, kept=(), *, rows=None):
     facts = summarize(conn, grant, *year_bounds(start.at, number), now, moments=4, breakthroughs=3, gap_days=56,
-                      introduction=number == 1, kept=kept, rows=rows)
+                      introduction=number == 1, kept=kept, rows=rows, annual=True)
     return dict(v=1, **facts, origin=dict(at=start.at, kind=start.kind, missing=start.missing))
 
 
@@ -399,14 +399,18 @@ def _keepsake(row, catalog, memories=(), *, period=None):
         return None
     shown = companion_projection._record(item, catalog)
     number = next((memories[key] for key in item.keys if key in memories), None)
+    # A plain-text record repeats the attribution on its own line. The card already prints the detail.
+    result, _, note = shown.result.partition('\n')
+    if not note or not shown.detail.endswith(note):
+        result = shown.result
     # The days are in the detail line. Whether they were a long wait depends on how often this player comes.
     labels = ' · '.join(label for label in shown.labels.split(' · ') if label != '终于等到这一天')
-    return pages.Keepsake(shown.chart, shown.date, shown.result, shown.detail, labels, number)
+    return pages.Keepsake(shown.chart, shown.date, result, shown.detail, labels, number)
 
 
 def _keepsakes(payload, catalog, memories, first, end):
     cards, said = [], set()
-    for row in payload['moments']:
+    for row in payload['moments'][:payload.get('excerpt_count')]:
         card = _keepsake(row, catalog, memories, period=(first, end))
         if card:
             # The same tag under every page of one letter reads like a stamp.
@@ -640,6 +644,9 @@ def _project_year(view, catalog):
         undated = payload['records'] - sum(count for _, count in payload['months'])
         if undated:
             body.append(f'其中 {undated} 条记录还不能确定月份。')
+        # Keep the prior opening on already delivered letters without a selection of excerpts.
+        if 'excerpt_count' in payload and payload['bests']:
+            body.append(f"有 {payload['bests']} 张谱面刷新了个人最佳。")
         earliest = unpack(payload['first']) if payload['first'] else None
         if earliest and earliest.occurred_at and earliest.occurred_at - first > 60 * 86400:
             private.append(f'其中最早有日期的一条在 {_date(earliest.occurred_at)}。')
@@ -659,13 +666,15 @@ def _project_year(view, catalog):
     if (sheet and number == 1 and first <= sheet['at'] < end
             and 0 < sheet['reached'] <= payload['goals']):
         body.append(f"第一份推荐里有 {sheet['goals']} 项目标，这一年达成了其中 {sheet['reached']} 项。")
-    controls = [('分享周年卡', 'makina 分享 周年')] if payload['records'] and number == view['years'] else []
+    controls = [COMPARE] if payload['records'] else []
+    if payload['records'] and number == view['years']:
+        controls.append(('分享周年卡', 'makina 分享 周年'))
     if number > 1:
         controls.append(('上一封', f'makina 周年 {number - 1}'))
     if number < view['years']:
         controls.append(('下一封', f'makina 周年 {number + 1}'))
     controls += [('个人回忆', 'makina 个人回忆')] if moments else []
-    controls += [COMPARE, ('季度章节', 'makina 季度'), HOME] if payload['records'] else [*PRACTICE_CHOICES, HOME]
+    controls += [('季度章节', 'makina 季度'), HOME] if payload['records'] else [*PRACTICE_CHOICES, HOME]
     if payload['records']:
         closing = _long_text('letter/anniversary', number - 1) or ('谢谢你留下的每一拍。下一年，也按你喜欢的节奏来。',)
     else:

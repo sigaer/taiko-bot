@@ -195,10 +195,10 @@ def _letter_card(d):
     if beats:
         panels.append(Panel('每月的鼓点', '', beats))
     if d.moments:
-        panels.append(Panel('附在信里的几页', ''))
+        panels.append(Panel('信里的练习片段', ''))
         panels.extend(map(_moment_panel, d.moments))
     if d.strides:
-        panels.append(Panel('从那时到现在', '', '\n'.join(map(_stride_text, d.strides))))
+        panels.append(Panel('这一年的最佳变化', '', '\n'.join(map(_stride_text, d.strides))))
     panels.append(Panel('', '', _join(*d.closing, '真希奈', d.date)))
     if d.revised:
         panels.append(Panel('', '', d.revised))
@@ -338,14 +338,16 @@ def _moments(c, y, rows, *, edge=None, inset=0):
         mark, top = len(c.ops), y
         y += 28
         if row.number:
-            c.pill(left + width - 32, y - 2, f'回忆卡 {row.number}', TEAL, MINT, h=42, size=26, right=True)
-        y += c.text(x, y, row.date, 26, MUTED, line=40) + 4
+            used = c.pill(left + width - 32, y - 2, f'回忆卡 {row.number}', TEAL, MINT, h=44, size=28, right=True)
+            if c.measure(row.date, 30) + used + 16 > width - 80:
+                y += 48
+        y = _write(c, x, y, row.date, 30, MUTED, width=width - 80, line=44) + 4
         y = _write(c, x, y, row.chart.name, 38, INK, 'heavy', width - 80, 52)
-        y += c.text(x, y, parts.meta(row.chart), 26, MUTED, line=40) + 6
+        y += c.text(x, y, parts.meta(row.chart), 28, MUTED, line=42) + 6
         for value in row.result.replace(' · 个人最佳', '\n个人最佳').splitlines():
-            y = _write(c, x, y, value, 30, TEAL, 'bold', width - 80, 44)
+            y = _write(c, x, y, value, 34, TEAL, 'bold', width - 80, 48)
         for value in filter(None, (row.detail, row.labels)):
-            y = _write(c, x, y, value, 27, SAND_TEXT if value == row.labels else BODY, width=width - 80, line=41)
+            y = _write(c, x, y, value, 29, SAND_TEXT if value == row.labels else BODY, width=width - 80, line=43)
         y += 26
         c.ops.insert(mark, ('rect', left, top, left + width, y, 24, CARD, edge, 2 if edge else 0))
         c.ops.insert(mark + 1, ('rect', left + 14, top + 26, left + 20, y - 26, 3, CORAL, None, 0))
@@ -355,8 +357,8 @@ def _moments(c, y, rows, *, edge=None, inset=0):
 
 def _strides(c, y, rows, x=X, width=ROOM):
     for row in rows:
-        y = _write(c, x, y, row.chart.name, 34, INK, 'bold', width, 48)
-        y += c.text(x, y, parts.meta(row.chart, row.date), 26, MUTED, line=40) + 6
+        y = _write(c, x, y, row.chart.name, 36, INK, 'bold', width, 50)
+        y = _write(c, x, y, parts.meta(row.chart, row.date), 29, MUTED, width=width, line=43) + 6
         before, after = f'{row.before:,}', f'{row.after:,}'
         c.text(x, y, before, 32, MUTED, 'bold', line=56)
         left = x + c.measure(before, 32, 'bold') + 18
@@ -528,11 +530,11 @@ def _letter(c, d):
         y += c.text(X, y + 4, '只统计能确定月份的练习。鼓点越大，记录越多。', 26, MUTED, line=38)
     if d.moments:
         y += 44
-        c.text(X, y, '附在信里的几页', 32, INK, 'bold', line=46)
+        c.text(X, y, '信里的练习片段', 34, INK, 'bold', line=46)
         y = _moments(c, y + 62, d.moments, edge=PAPER_LINE, inset=14)
     if d.strides:
         y += 44
-        c.text(X, y, '从那时到现在', 32, INK, 'bold', line=46)
+        c.text(X, y, '这一年的最佳变化', 34, INK, 'bold', line=46)
         y = _strides(c, y + 62, d.strides)
     y += 40
     for text in d.closing:

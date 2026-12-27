@@ -5,7 +5,7 @@ from datetime import datetime
 from heapq import nsmallest
 import json
 
-from . import chapter_windows, evidence, first_delivery, goal_rewards, practice_changes, practice_revision
+from . import anniversary_moments, chapter_windows, evidence, first_delivery, goal_rewards, practice_changes, practice_revision
 from .display_projection import DIRECTIONS
 from .reward_weeks import SHANGHAI
 from .shared_experience import Experience, _experience, _groups
@@ -193,7 +193,7 @@ def _archived(kept, start, end):
 
 
 def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_days=28,
-              introduction=False, kept=(), rows=None):
+              introduction=False, kept=(), rows=None, annual=False):
     """Every number is a count of this player's rows inside [start, end). Straddling facts are left out."""
     player = grant.player_id
     weeks, months = defaultdict(lambda: [0, set()]), Counter()
@@ -207,7 +207,7 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
     # A superseded PB, crown or goal drops out even if the play survives.
     saved = _archived(kept, start, end)
     needed = {key: item.chart for item in saved for key in item.event_ids}
-    valid = set()
+    valid = {}
     if rows is None:
         rows = chapter_windows.read(conn, player, start, end)
     for row in rows:
@@ -220,7 +220,7 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
                 if clock := prior.get('gold_clock'):
                     zone = _span('gold', clock['occurred_at'], clock['interval_start'], clock['interval_end'], {})
                 if zone and start <= zone[0] and zone[1] < end:
-                    valid.add(number)
+                    valid[number] = group
             if kind == 'play':
                 key = play_key(chart, at, proof)
                 span = _span(kind, at, lower, upper, {})
@@ -295,6 +295,8 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
     # The number of full rechecks is constant, however much was practised.
     liked = _favourites(conn, player, start, end)
     top = nsmallest(CANDIDATES, weight, key=lambda group: (-weight[group], group))
+    if annual:
+        top = anniversary_moments.shortlist(plays, weight, top, start, end)
     if earliest:
         # The earliest end of two overlapping intervals cannot tell us which song was played first.
         (high, event), _ = earliest
@@ -307,8 +309,11 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
         top += _liked_groups(conn, player, liked, weight, top)
     items = period_experiences(conn, grant, now, top, start, end)
     if valid:
+        # A newly arrived record can shift the middle of a year. A previously shown song outside
+        # today's shortlist must not win just because this is a correction rather than a first build.
+        eligible = {key for key, group in valid.items() if not annual or group in top}
         fresh = {key for item in items for key in item.event_ids}
-        items.extend(item for item in saved if valid.issuperset(item.event_ids) and fresh.isdisjoint(item.event_ids))
+        items.extend(item for item in saved if eligible.issuperset(item.event_ids) and fresh.isdisjoint(item.event_ids))
     # A later play on the same chart cannot stand in for an unverified first play.
     first = next((item for item in items if earliest and earliest[0][1] in item.event_ids), None)
     steps = _breakthroughs(scores, breakthroughs)
@@ -317,6 +322,10 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
         chart, (count, known_weeks, span) = favourite
         favourite = dict(chart=chart, records=count, weeks=len(known_weeks), first=list(span)) if (
             len(known_weeks) > 1 or count > 2) else None
+    if annual:
+        chosen, count = anniversary_moments.select(items, liked, moments, records <= moments)
+    else:
+        chosen = _moments(items, liked, moments, records <= moments)
     summary = dict(
         records=records, charts=len(charts), loose=loose,
         weeks=[[week, count, len(seen)] for week, (count, seen) in sorted(weeks.items())],
@@ -327,8 +336,10 @@ def summarize(conn, grant, start, end, now, *, moments=3, breakthroughs=1, gap_d
         bests=len(scores), breakthroughs=steps, favorite=favourite,
         directions=[[label, len(seen), count] for label, (count, seen) in
                     sorted(directions.items(), key=lambda pair: (-len(pair[1][1]), -pair[1][0], pair[0]))],
-        first=pack(first) if first else None, moments=[pack(item) for item in _moments(items, liked, moments, records <= moments)],
+        first=pack(first) if first else None, moments=[pack(item) for item in chosen],
         gap=_gap(spans, gap_days, start, end))
+    if annual:
+        summary['excerpt_count'] = count
     if introduction:
         sheet = first_sheet(conn, player, reached=goals)
         summary['sheet'] = sheet if sheet and start <= sheet['at'] < end else None
