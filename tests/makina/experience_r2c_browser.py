@@ -33,7 +33,7 @@ async id => {
     for (const [key, data] of Object.entries(scene.pages)) {
         await move(key);
         replies++;
-        require($('#command').textContent === data.command, 'Mismatched command');
+        require($('#command').textContent === (data.pressed || data.command), 'Mismatched command');
         require(document.querySelectorAll('#wire p').length === data.keyboard.length, 'Missing QQ commands');
         require($('#transcript').textContent === data.text, 'Mismatched fallback');
         require($('#caption').textContent === (data.caption || ''), 'Mismatched caption');
@@ -65,10 +65,11 @@ async id => {
         online += data.external.length;
         for (const [i, button] of data.buttons.entries()) {
             const link = document.querySelectorAll('#buttons a')[i];
-            require(link.textContent === button.label && link.title === button.command, 'Action label');
+            require(link.textContent === (button.shown || button.label) &&
+                    link.title === [...(button.via || []), button.wire || button.command].join(" → "), 'Action label');
             require(link.getBoundingClientRect().height >= 40, 'Action too small');
             await move(button.to, link);
-            require($('#command').textContent === button.command, 'Command was not executed');
+            require($('#command').textContent === (button.wire || button.command) && scene.pages[button.to].command === button.command, 'Command was not executed');
             clicks++;
             await move(key);
         }
@@ -86,12 +87,16 @@ def _weekly_choices(page, width):
         page.goto(url)
         page.wait_for_function("document.body.dataset.page === 'mixed/1'")
         button = page.locator('#buttons').get_by_role('link', name=label)
+        wire = button.get_attribute('title')
+        original = page.evaluate('''name => JSON.parse(document.querySelector('#data').textContent)
+            .find(s => s.id === 'mixed').pages['1'].buttons.find(b => b.label === name).command''', label)
+        assert original.startswith(expected) and wire.startswith('makina 信册第')
         if width <= 690:
             button.tap()
         else:
             button.click()
         page.wait_for_function("document.body.dataset.page !== 'mixed/1'")
-        assert page.locator('#command').text_content().startswith(expected)
+        assert page.locator('#command').text_content() == wire
         if label == '分享这一周':
             for choice in ('确认分享', '取消分享'):
                 assert page.locator('#buttons').get_by_role('link', name=choice).is_visible()

@@ -32,6 +32,7 @@ class Receipt:
     events: tuple[str, ...] = ()
     reference: str = '{}'
     reserved: bool = False
+    edition: str = ''
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,6 +298,9 @@ def write(conn, player, receipt, request, now, score, *, kind='visit', attempt='
         'copy_id,bond_level,reference) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(player,request_key) DO NOTHING',
         (player, request, now, kind, receipt.page, receipt.subject, score,
          receipt.copy_id, receipt.bond_level, receipt.reference))
+    if inserted.rowcount and receipt.edition and kind == 'visit':
+        from . import editions
+        editions.acknowledge(conn, player, receipt.edition, now)
     if inserted.rowcount and kind in ('visit', 'unidentified') and receipt.page == '确认分享':
         # The preview may already have been replaced or cancelled by a
         # different session while the transport was returning its ACK.

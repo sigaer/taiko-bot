@@ -79,7 +79,8 @@ def _drop(conn, player):
 
 
 def _scope(grant, command):
-    return digest([grant.binding_observation, command.conversation])
+    parts = [grant.binding_observation, command.conversation]
+    return digest(parts + [command.bot, grant.binding_revision] if command.bot else parts)
 
 
 def _matches(pending, grant, command):
@@ -146,7 +147,14 @@ def act(conn, grant, command, now):
     if command.verb == 'r2.confirm':
         # The preview stays valid until it expires, so a failed send can be asked for again.
         outcome, pending, _ = _ready(conn, grant, command, now, writing=True)
-        return Confirmation(pending['preview']) if outcome == 'share_ready' else outcome
+        if outcome != 'share_ready':
+            return outcome
+        if command.bot:
+            if pending.get('confirmed'):
+                return 'share_none'
+            pending['confirmed'] = True
+            conn.execute("UPDATE makina_setting SET value=? WHERE player=? AND name='share'", (encode(pending), player))
+        return Confirmation(pending['preview'])
     card = _content(conn, grant, command.preference, command.number, now, writing=True)
     if card is None:
         if (_pending(conn, player) or {}).get('scope') == _scope(grant, command):

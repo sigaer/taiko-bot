@@ -43,6 +43,7 @@ class PreparedReply:
     diagnostics: dict
     receipt: visits.Receipt
     preview: str = ''
+    basis: dict | None = None
 
 
 async def _worker(function, *args):
@@ -82,7 +83,7 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
     if request_key and (command.conversation or visits.changes_state(command.verb)):
         receipt = replace(receipt, reserved=True)
     return PreparedReply(reply, command_diagnostics(state), receipt,
-                         getattr(state.get('collection_outcome'), 'preview', ''))
+                         getattr(state.get('collection_outcome'), 'preview', ''), state.get('edition'))
 
 
 def sync_sheet_delivery(reader, actor, player, engine, now):
@@ -105,7 +106,7 @@ def settle_for_sheet(reader, actor, player, engine, now):
 
 
 async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None, send_rendered=None,
-                      request_key=None, conversation='', open_runtime=None, qq_buttons=False):
+                      request_key=None, conversation='', open_runtime=None, qq_buttons=False, bot_id='', rotate=None):
     """Use a prebuilt (reader, engine) or open both on admission via open_runtime.
 
     send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery.
@@ -113,17 +114,23 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     command = parse(text)
     if command is None:
         return False
-    from .interaction import navigation
+    from .interaction import direct
     # A type-2 press is indistinguishable from typed text. If this exact
     # navigation would need to settle, require a separate explicit instruction.
-    browse = qq_buttons and navigation(command) and (command.page_name != '主页' or text.strip() == 'makina 主页')
-    command = replace(command, conversation=conversation, attempt=uuid4().hex, browse=browse)
+    browse = qq_buttons and command.verb != 'settle' and direct(command) and (command.page_name != '主页' or text.strip() == 'makina 主页')
+    command = replace(command, conversation=conversation, attempt=uuid4().hex, browse=browse,
+                      bot=str(bot_id) if qq_buttons and request_key and conversation and bot_id else '')
     if command.page_name in ('用法', '帮助'):
         if command.verb == 'unknown' and ('~' in text or ' #' in text):
-            reply = RenderedReply(copy.STALE_BUTTON, (('查看帮助', 'makina 帮助'),))
+            reply = (RenderedReply('旧按钮已失效，请重新选择。', (('返回主页', 'makina 主页'), ('查看帮助', 'makina 帮助')))
+                     if command.bot else RenderedReply(copy.STALE_BUTTON, (('查看帮助', 'makina 帮助'),)))
         else:
             reply = help_reply()
-        await send(reply.text, None, controls=reply.controls)
+        if command.bot and send_rendered:
+            from .quick_actions import with_keyboard
+            await send_rendered(with_keyboard(reply, reply.controls), None)
+        else:
+            await send(reply.text, None, controls=reply.controls)
         return True
     # Queue bursts from a single QQ account before opening a score lease.
     # A second platform identity can select the same game account, hence
@@ -144,7 +151,7 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
         stack = ExitStack()
         held.push_async_exit(lambda *exc: _worker(stack.__exit__, *exc))
         return await _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered,
-                                      request_key, stack)
+                                      request_key, stack, rotate)
 
 
 def _remember(key, item):
@@ -244,7 +251,7 @@ def _preflight(verify, prepared, grant, command, request_key):
     return prepared
 
 
-async def _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key, stack):
+async def _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key, stack, rotate):
     reserved = False
     try:
         with phase('makina.native_grant'):
@@ -265,6 +272,16 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     # This process already observed the successful transport.
                     # A retry of its receipt must not repeat the send.
                     return True
+            if command.edition:
+                from .editions import resolve
+                command = await _worker(resolve, engine.ledger, grant, command, int(clock()), request_key)
+            if command.verb == 'rotate':
+                from functools import partial
+                from .editions import claim_rotation
+                if rotate is None:
+                    raise button_scope.StaleButton()
+                await rotate(grant, partial(claim_rotation, engine.ledger, grant, command, request_key, clock))
+                return True
             attempt = command.attempt
             prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
             prepared, claim = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
@@ -289,11 +306,14 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
 
             try:
                 prepared = await _worker(_preflight, verify, prepared, grant, command, request_key)
+                if command.bot and prepared.basis:
+                    from .quick_actions import bind
+                    prepared = await _worker(bind, engine.ledger, grant, command, prepared)
                 reply = prepared.reply
                 if send_rendered:
                     result = await send_rendered(reply, verify)
                 else:
-                    result = await send(reply.text, verify, controls=reply.controls)
+                    result = await send(reply.text, verify, controls=reply.keyboard or reply.controls)
             except BaseException:
                 if reserved:
                     await _worker(_release, engine.ledger, grant.player_id, attempt)
@@ -314,6 +334,9 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
             if isinstance(error, button_scope.NeedsSync):
                 notice = '当前账号的练习进度待更新。请先发送「makina」核对并更新，再打开这一页。'
             reply = RenderedReply(notice, (('查看帮助', 'makina 帮助'),))
+            if command.bot:
+                from .quick_actions import recovery
+                reply = recovery(command, error)
             if send_rendered:
                 await send_rendered(reply, grant.verify)
             else:

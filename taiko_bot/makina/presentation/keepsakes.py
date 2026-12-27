@@ -349,7 +349,7 @@ def memories(c, screen):
     if info.pending:
         y = parts.note(c, y, '更早的共同记录还在整理', '发「makina 整理回忆」可以继续，也会在以后慢慢补上。') + 18
     if info.rows or info.today:
-        prompt = f'第 {info.page}/{info.pages} 页 · 发「makina 回忆卡 编号」翻开一张'
+        prompt = f'第 {info.page}/{info.pages} 页 · ' + ('点下方按钮翻开一张' if c.clickable else '发「makina 回忆卡 编号」翻开一张')
     elif info.filter == '全部':
         prompt = '发「makina 自主练习」看看最近的记录'
     else:

@@ -29,7 +29,7 @@ def render(screen):
 
 
 def draw(c, screen):
-    y = parts.header(c, '更多', LEAD) + 8
+    y = parts.header(c, '更多', '从下方选择分类或直接打开常用页面。' if c.clickable else LEAD) + 8
     left = MARGIN + 36
     for title, rows in screen.feature:
         mark, top = len(c.ops), y + 20

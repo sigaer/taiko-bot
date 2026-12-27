@@ -161,9 +161,8 @@ class FinalPrivacy(unittest.TestCase):
 
             press('album_owner', 'A', 'makina 清空清单', 'start')
             packet = bot.sent[-1][2]
-            self.assertNotIn('确认清空', dict(adapter._controls(packet)))
-            event = adapter._event('group', openid='album_owner', user='album_owner', group='A')
-            button = old_actions(self.w, self.ask('makina 清空清单'), event=event)['确认清空']
+            button = dict(adapter._controls(packet))['确认清空']
+            self.assertRegex(button, r'^makina 清单第[0-9]+版 确认清空清单$')
             for row in packet['keyboard'].content.rows:
                 for item in row.buttons:
                     self.assertNotIn('~', item.action.unsupport_tips)
@@ -188,7 +187,13 @@ class FinalPrivacy(unittest.TestCase):
             self.assertEqual(len(bot.sent), 0)
             self.assertFalse(self.rows("SELECT 1 FROM makina_visit WHERE page='回忆卡'"))
             press('makina 回忆卡 1', 'new')
-            self.assertNotIn('分享预览', dict(adapter._controls(bot.sent[-1][2])))
+            button = dict(adapter._controls(bot.sent[-1][2]))['分享预览']
+            self.assertRegex(button, r'^makina 回忆册第[0-9]+页 预览回忆$')
+            press(button, '')
+            self.assertEqual(len(bot.sent), 1)
+            self.assertFalse(self.rows("SELECT 1 FROM makina_setting WHERE name='share'"))
+            press(button, 'valid')
+            self.assertIn('确认分享', dict(adapter._controls(bot.sent[-1][2])))
 
     def test_previous_account_preview_button_cannot_publish_a_different_memory_to_this_group(self):
         self.ready()

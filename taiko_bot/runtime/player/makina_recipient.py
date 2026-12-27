@@ -14,7 +14,8 @@ def addressed_to_bot(bot, event):
         # mentions. Only explicit mentions of this bot are unambiguous.
         return all(str((seg.data or {}).get('qq', '')) == own
                    for seg in event.get_message() if seg.type == 'at')
-    if not is_qq_official_event(event):
+    from nonebot.adapters.qq.event import InteractionCreateEvent
+    if isinstance(event, InteractionCreateEvent) or not is_qq_official_event(event):
         return False
 
     # The QQ adapter removes both forms of @everyone from ordinary text.

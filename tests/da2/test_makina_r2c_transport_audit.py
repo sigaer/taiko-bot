@@ -110,7 +110,10 @@ def test_replayed_message_after_changed_binding_cannot_resend_a_confirmed_store_
         assert _queue(w) == pending
         assert not sql(w, "SELECT 1 FROM makina_visit WHERE page='商店'")
         _visibility(ONE, 0)
-        assert original == w.fx.provider.native_binding(ONE)
+        restored = w.fx.provider.native_binding(ONE)
+        assert (original.player_id, original.source, original.observation) == (
+            restored.player_id, restored.source, restored.observation)
+        assert original.revision != restored.revision  # Only the old keyboard must expire.
         assert request() is None
     assert sql(w, "SELECT delivered_at FROM makina_visit WHERE page='商店'") == [(stamp,)]
     assert not _queue(w) and not sql(w, 'SELECT 1 FROM makina_send_intent')

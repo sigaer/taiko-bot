@@ -27,6 +27,10 @@ class Command:
     share_ref: str | None = ''
     button_ref: str = ''
     browse: bool = False
+    bot: str = ''
+    edition: int = 0
+    selection: str = ''
+    back: str = ''
 
 
 def parse(text):
@@ -39,6 +43,17 @@ def _parse(text):
     if not ROUTE.fullmatch(text):
         return None
     tail = PREFIX.sub('', text, count=1).strip()
+    # A choice is meaningful only inside its delivered, numbered source.
+    # Never fall through from a malformed selection to a typed operation.
+    if match := re.fullmatch(r'(?:(?:确认|取消)第([1-9][0-9]{0,14})(?:笔兑换|次分享)|第([1-9][0-9]{0,14})笔兑换 收藏目标 [0-9]{1,6})|'
+                             r'(?:练习册|回忆册|衣橱|偏好|清单|信册|纪念册)第([1-9][0-9]{0,14})[页版] [一-鿿0-9 ]{1,30}', tail):
+        return Command('选取', 'select', edition=int(match[1] or match[2] or match[3]), selection=tail)
+    if match := re.fullmatch(r'故事目录 第([1-9][0-9]{0,3})页', tail):
+        return Command('故事', page=int(match[1]))
+    if tail in ('清单置顶', '清单移出'):
+        return Command('清单', preference=tail)
+    if tail in ('练习菜单', '成长菜单', '收藏菜单', '往来菜单'):
+        return Command('更多', preference=tail)
     if tail in ('', '主页', '成长', '共同成长', '履历', '履历详情', '羁绊', '周计划', '帮助', '用法', '状态', '偏好', '方向', '强度'):
         return Command(tail or '主页')
     for label, verb, key in [('方向', 'focus', 'focus'), ('强度', 'intensity', 'intensities')]:

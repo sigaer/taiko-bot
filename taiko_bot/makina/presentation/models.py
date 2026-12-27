@@ -305,3 +305,5 @@ class RenderedReply:
     # The player's in-game name, printed on the picture's top line only.
     player: str = ''
     notices: tuple[str, ...] = ()
+    keyboard: tuple[tuple[str, str], ...] | None = None
+    heading: str = ''

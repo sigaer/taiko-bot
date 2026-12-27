@@ -54,6 +54,7 @@ def _old(number, known, veteran):
 
 
 class Studio(Room):
+    channel = None
     def __init__(self, root, alias, *, known=18, veteran=False):
         self.alias = alias
         if 'TAIKO_DA2_RUN_ID' in os.environ or not Path(root).resolve().is_relative_to(
@@ -113,17 +114,24 @@ class Studio(Room):
         replies = []
 
         async def receive(reply, verify):
-            verify()
+            if self.channel:
+                await self.channel.post(reply, verify)
+            else:
+                verify()
             replies.append(reply)
 
         async def text_only(text, verify, *, controls):
             if verify:
                 verify()
-            replies.append(RenderedReply(text, controls))
+            reply = RenderedReply(text, controls)
+            if self.channel:
+                await self.channel.post(reply, verify)
+            replies.append(reply)
         self.serial += 1
         self.now += 15
         await handle_text(self.fx.actor, command, self.fx.reader, self.engine, text_only, clock=lambda: self.now,
-                          request_key=f'review/{self.serial}', send_rendered=receive)
+                          send_rendered=receive, **(self.channel.event(command, self.serial) if self.channel
+                                                    else dict(request_key=f'review/{self.serial}')))
         reply, = replies
         return reply
 

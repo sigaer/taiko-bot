@@ -1,4 +1,4 @@
-"""QQ text buttons have no trusted return channel. Only offer current-account navigation."""
+"""QQ text buttons have no trusted return channel. Separate portable controls from bound choices."""
 from .presentation.safety import UnsafeCopy, check_visible, safe_name
 from .qq import parse
 
@@ -52,3 +52,35 @@ def plan(controls):
 def instructions(controls, shown=''):
     """Positions like 第 1 首 are not necessarily the ids accepted by the command."""
     return tuple(f'{label}「{text}」' for label, text in plan(controls)[1] if f'「{text}」' not in shown)
+
+
+def contextual(action):
+    if action.verb == 'r2.nickname':
+        return action.preference == '默认'
+    if action.verb == 'view':
+        return action.page_name in ('回忆卡', '季度')
+    return action.verb in ('focus', 'intensity', 'quote', 'purchase', 'equip', 'unequip', 'r2.takeoff',
+                           'r2.list_clear', 'r2.list_keep', 'r2.list_remove', 'r2.list_top', 'r2.list_add',
+                           'r2.review', 'r2.share', 'r2.confirm', 'r2.cancel', 'r2.habits', 'r2.favorite',
+                           'r2.unfavorite', 'r2.tidy', 'r2.goal', 'r2.goal_clear')
+
+
+def direct(action):
+    # No implicit settlement on ordinary navigation. 结算 explicitly asks for it.
+    return (navigation(action) or action.verb == 'settle' or
+            action.verb == 'view' and action.page_name in ('故事', '试戴', '回忆详情'))
+
+
+def wire(controls):
+    """Final allowlist, shared by text fallback and QQ markdown. Never accept a legacy tag here."""
+    check_visible('', controls)
+    for label, text in controls:
+        if not label or safe_name(label) != label or not text or safe_name(text) != text:
+            raise UnsafeCopy('invalid action')
+        if text in EXTERNAL and text != '推荐歌曲 换一批':
+            continue
+        action = parse(text)
+        if (not action or action.button_ref or action.share_ref or any(c in text for c in '@<>[]~#')
+                or not (direct(action) or action.verb == 'select')):
+            raise UnsafeCopy('unbound action')
+    return controls

@@ -147,12 +147,14 @@ class ClientReport(unittest.TestCase):
             w.practice(10, high_score=945000)
             for key in ('second', 'second', 'third'):
                 prompt = send(command, key)['markdown'].content
-                self.assertIn('请先发送「makina」', prompt)
+                self.assertIn('更新进度', prompt)
+                keys = dict(_controls(qq.sent[-1][2]))
+                self.assertEqual(keys['返回原页'], command)
                 self.assertNotRegex(prompt, LEAK)
             self.assertEqual(len(qq.sent), 4)
             self.assertEqual(self.rows(lookup), before)
             self.assertEqual(self.rows('SELECT * FROM reward'), paid)
-            self.assertIn('![img#', send('makina', 'update')['markdown'].content)
+            self.assertIn('![img#', send(keys['更新进度'], 'update')['markdown'].content)
             self.assertGreater(self.rows(lookup), before)
             credited = self.rows('SELECT * FROM reward')
             self.assertNotEqual(credited, paid)

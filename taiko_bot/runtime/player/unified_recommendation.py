@@ -157,7 +157,14 @@ def _prepare_makina(actor, player, root, userdata, songs, batch, ids):
 async def _send_sheet(transport, event, image, receipt):
     try:
         with phase("recommendation.publish_and_send"):
-            await entry.helpers._finish_image_reply(transport, event, image, markdown_image_name='recommendation')
+            options = {}
+            if receipt and _makina_state(True):
+                from .center.qq_address import is_qq_official_event
+                if is_qq_official_event(event):
+                    from .makina_keyboard import build_keyboard
+                    options['keyboard'] = build_keyboard((('查看原目标', 'makina 适用目标'),
+                        ('换批与偏好', 'makina 偏好'), ('下次清单', 'makina 清单'), ('返回主页', 'makina 主页')))
+            await entry.helpers._finish_image_reply(transport, event, image, markdown_image_name='recommendation', **options)
     except FinishedException:
         # NoneBot raises this after a successful matcher.finish().
         if receipt:
@@ -167,13 +174,16 @@ async def _send_sheet(transport, event, image, receipt):
         await asyncio.to_thread(receipt, timestamp=datetime.fromtimestamp(time(), timezone.utc).isoformat())
 
 
-async def handle(operation, private, provider, matcher, event, monitor):
+async def handle(operation, private, provider, matcher, event, monitor, *, reserve=None):
     target = private.authorized_target
     if target.actor == target.principal:
         # Span both transport acknowledgements so two initial views or rotations
         # cannot race the same account's held sheet in the running Bot.
         lock = _OWNER_LOCKS.setdefault(target.user_id, asyncio.Lock())
         async with lock:
+            if reserve:
+                from taiko_bot.makina.service import _worker
+                await _worker(reserve)
             return await _handle(operation, private, provider, matcher, event, monitor)
     return await _handle(operation, private, provider, matcher, event, monitor)
 

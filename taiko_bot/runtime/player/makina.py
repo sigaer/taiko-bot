@@ -17,7 +17,7 @@ from nonebot.matcher import Matcher
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.ledger import PublicationConflict
 from taiko_bot.makina.native import NativeReader, NativeReadError
-from taiko_bot.makina.interaction import plan
+from taiko_bot.makina.interaction import EXTERNAL, plan
 from taiko_bot.makina.qq import ROUTE, parse
 from taiko_bot.makina.service import AlreadyRefused, handle_text
 from taiko_bot.makina.request_slots import pooled_bot
@@ -45,6 +45,10 @@ def _plain_actions(text, controls):
     """Carry actionable parameters in the same reply when the adapter has no keyboard."""
     lines = []
     for label, command in controls:
+        if command in EXTERNAL or command == 'makina 结算':
+            if command not in text:
+                lines.append(f'{label}「{command}」')
+            continue
         action = parse(command)
         if not action or f'「{command}」' in text:
             continue
@@ -82,7 +86,8 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
     check_visible(text, controls)
     if verify:
         matcher = AuthorizedDelivery(matcher, SimpleNamespace(verify_initial=verify), None)
-    keyboard = build_keyboard(controls)
+    bound = reply.keyboard if reply and not is_onebot_v11_event(event) else None
+    keyboard = build_keyboard(controls, issued=bound)
     if image:
         center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
         reply = reply or RenderedReply(text, controls)
@@ -148,9 +153,9 @@ def install(entry):
         command = parse(entry.helpers.extract_plain_text(event))
         page = command.page_name if command else 'unparsed'
         with player_trace(entry.helpers.get_platform_kind(event=event), page) as trace:
-            await handle(matcher, event, page, trace)
+            await handle(matcher, event, page, trace, bot.self_id)
 
-    async def handle(matcher, event, page, trace):
+    async def handle(matcher, event, page, trace, bot_id):
         helpers = entry.helpers
         actor_ref = 'unresolved'
         attempted = False
@@ -172,11 +177,33 @@ def install(entry):
             sent_as = await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
                                           image=use_image, reply=reply, trace=trace)
             logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=ui2.0 visible_sha256={}',
-                        actor_ref, page, 0 if is_onebot_v11_event(event) else len(plan(reply.controls)[0]), sent_as,
+                        actor_ref, page, 0 if is_onebot_v11_event(event) else len(reply.keyboard or plan(reply.controls)[0]), sent_as,
                         sha256(reply.text.encode()).hexdigest())
 
         async def send(message, verify=None, *, controls=()):
             await send_rendered(RenderedReply(message, controls), verify)
+
+        async def rotate(grant, claim):
+            nonlocal attempted
+            from . import recommendation
+            from taiko_bot.makina.button_scope import StaleButton
+            if recommendation.UNIFIED is None:
+                raise StaleButton()
+            provider = entry.create_provider()
+            private = await asyncio.to_thread(provider.prepare, actor, actor, recommendation_command=True)
+            target = private.authorized_target
+            if (target.actor != target.principal or target.user_id != grant.player_id
+                    or target.binding_observation != grant.binding_observation):
+                raise StaleButton()
+            provider.verify(private)
+
+            def reserve_once():
+                nonlocal attempted
+                claim()
+                attempted = True
+
+            await recommendation.unified_recommendation.handle(
+                'rotate', private, provider, matcher, event, recommendation.UNIFIED, reserve=reserve_once)
 
         def diagnose(payload):
             logger.info('Makina diagnostics actor={} {}', actor_ref, json.dumps(payload, ensure_ascii=False))
@@ -200,7 +227,8 @@ def install(entry):
             logger.info('Makina received actor={} command={}', actor_ref, page)
             await handle_text(actor, text, None, None, send, open_runtime=partial(_open_runtime, entry),
                               diagnose=diagnose, send_rendered=send_rendered, request_key=request,
-                              conversation=conversation_key(event, actor), qq_buttons=not is_onebot_v11_event(event))
+                              conversation=conversation_key(event, actor), bot_id=bot_id, rotate=rotate,
+                              qq_buttons=not is_onebot_v11_event(event))
         except DeliveryFailed:
             logger.warning('Makina reply had no delivery acknowledgement')
         except AlreadyRefused:

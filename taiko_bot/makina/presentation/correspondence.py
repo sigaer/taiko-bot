@@ -624,7 +624,7 @@ def letter(c, screen):
             y += 20
             c.ops.insert(inner, ('rect', X, start, RIGHT, y, 20, SAND_TINT, None, 0))
             y += 16
-        if tap := _tap(data.next):
+        if not c.clickable and (tap := _tap(data.next)):
             y += _para(c, X, y, tap, 26, TEAL, 'bold', ROOM, 40) + 12
     if data.closing:
         y = _written(c, y + 8, data.closing)
@@ -734,7 +734,7 @@ def checklist(c, screen):
         parts.card(c, mark, top, y)
         y += 20
     if not confirm:
-        for text in data.help:
+        for text in (data.help[:1] if c.clickable else data.help):
             y += _para(c, MARGIN, y + 6, text, 27, MUTED)
         y += 6
     return y + MARGIN

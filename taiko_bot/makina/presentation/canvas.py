@@ -80,6 +80,7 @@ class Canvas:
         self.fonts = fonts
         self.theme = theme or ThemeDisplay()  # what the player is wearing; colours follow it when drawing
         self.player = player  # whose picture this is; drawn on the top line by parts.eyebrow
+        self.clickable = False
         self.ops = []
         self.strings = []
 

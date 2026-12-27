@@ -2,7 +2,7 @@
 from nonebot.adapters.qq.models.common import (
     Action, Button, InlineKeyboard, InlineKeyboardRow, MessageKeyboard, Permission, RenderData,
 )
-from taiko_bot.makina.interaction import EXTERNAL, plan  # noqa: F401
+from taiko_bot.makina.interaction import EXTERNAL, plan, wire  # noqa: F401
 from taiko_bot.makina.presentation.copy import unsupported_button
 from taiko_bot.makina.presentation.safety import check_visible
 
@@ -14,12 +14,15 @@ def _button(index, label, command):
         action=Action(type=2, permission=Permission(type=2), data=command, enter=True, unsupport_tips=tip))
 
 
-def build_keyboard(controls):
+def build_keyboard(controls, *, issued=None):
+    if issued is not None:
+        controls = wire(issued)
     if not controls:
         return None
     if len(controls) > 10:
         raise ValueError('Makina keyboard exceeds five two-button rows')
-    controls, _ = plan(controls)
+    if issued is None:
+        controls, _ = plan(controls)
     buttons = [_button(index, label, command) for index, (label, command) in enumerate(controls)]
     return MessageKeyboard(content=InlineKeyboard(rows=[InlineKeyboardRow(buttons=buttons[i:i + 2])
                           for i in range(0, len(buttons), 2)]))

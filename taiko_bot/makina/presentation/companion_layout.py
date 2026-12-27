@@ -111,6 +111,8 @@ def _step(c, y, info, *, after_play=False):
         return y + c.paragraph(X, y, '想回来时，发「makina」就好。', 28, TEAL, width=ROOM)
     label, command = info.primary
     title, action = '下一步 · ' + label, '发送「' + command + '」'
+    if c.clickable:
+        action = '点下方按钮'
     if c.measure(title, 31, 'bold') + c.measure(action, 29) > ROOM - 84:
         c.rect(X, y, ROOM, 126, TEAL, 20)
         c.text(X + 28, y + 14, title, 31, CARD, 'bold', line=46)
@@ -122,6 +124,9 @@ def _step(c, y, info, *, after_play=False):
         c.text(RIGHT - 28, y, action, 29, CARD, anchor='r', line=84)
         y += 84
     instruction = '更新完成后发「makina 结算」看结果。' if after_play else info.instruction
+    if c.clickable and instruction:
+        from .inline import clickable
+        instruction = clickable(instruction, ())
     if instruction:
         y += 17 + c.paragraph(X, y + 17, instruction, 29, BODY, width=ROOM, line=43)
     return y
@@ -170,7 +175,7 @@ def _dashboard(c, y, screen):
     p = screen.profile
     y += 18
     for text, _, command in screen.hints:
-        hint = text + '  「' + command + '」'
+        hint = text if c.clickable else text + '  「' + command + '」'
         y += c.paragraph(MARGIN, y, hint, 29, TEAL, 'bold', INNER, 43) + 4
     if screen.hints:
         y += 12

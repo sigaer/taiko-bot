@@ -2,7 +2,7 @@
 from contextlib import nullcontext
 
 from taiko_bot.runtime.request_timing import measured
-from . import (button_scope, collection, companion, delivery_retry, features, growth_sync, memories, practice_changes, sharing,
+from . import (button_scope, collection, companion, delivery_retry, editions, features, growth_sync, memories, practice_changes, sharing,
                visits, wardrobe)
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
@@ -78,13 +78,17 @@ class GrowthEngine:
         module = features.owner(page_name)
         if module and command:
             result['feature'] = module.attach(conn, grant, result, command, now)
+        if command and command.bot:
+            result['edition'] = editions.snapshot(conn, grant, command, result, now)
         return result
 
     def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8,
                 page_name=None, request_key=None, command=None):
-        if verb not in ('view', 'settle', 'focus', 'intensity', 'quote', 'purchase', 'equip', 'unequip') and not (
+        if verb not in ('discard', 'retain', 'view', 'settle', 'focus', 'intensity', 'quote', 'purchase', 'equip', 'unequip') and not (
                 command and verb.startswith('r2.') and features.owner(page_name)):
             raise ValueError('未知养成操作')
+        if verb in ('discard', 'retain') and not (command and command.edition):
+            raise button_scope.StaleButton()
         if type(now) is not int or not 1 <= page_size <= 100 or page < 1:
             raise ValueError('无效的时间或页码')
         # Evidence reads inside this action share its closing fence. No page, None
@@ -111,7 +115,7 @@ class GrowthEngine:
                     recover, duplicate = delivery_retry.status(conn, grant, request_key)
                     if duplicate and not recover:
                         return None
-                if ready and not recover and verb == 'view' and ((browse and current['week'] == week)
+                if ready and not recover and verb == 'view' and not (command and command.edition) and ((browse and current['week'] == week)
                                        or not growth_sync.due(conn, grant, current, now, week)):
                     state = growth_sync.cached(conn, player, current, page_name)
                     result = self._page(conn, grant, now, page, page_size, page_name, state, Notice(), topic=preference,
@@ -152,6 +156,8 @@ class GrowthEngine:
                                                 show_rewards=command is not None and page_name not in ('分享', '确认分享', '取消分享'))
             else:
                 state = growth_sync.cached(conn, player, current, page_name)
+            if command and command.edition:
+                editions.consume(conn, grant, command, now)
             action = visits.changes_state(verb)
             if request_key and action and command and command.attempt and not visits.claim_action(
                     conn, player, request_key, command.attempt, now):
@@ -162,13 +168,21 @@ class GrowthEngine:
             if verb in ('focus', 'intensity'):
                 set_preference(conn, player, week, verb, preference, now)
             previously_worn = memories.remember_equipped(conn, player) if verb in ('equip', 'unequip') else False
-            if verb.startswith('r2.'):
+            if verb == 'r2.cancel':
+                pending = sharing._pending(conn, player)
+                if sharing._matches(pending, grant, command):
+                    state['again'] = f"makina 分享 {pending['kind']} {pending['number'] or ''}".strip()
+            if verb == 'discard':
+                conn.execute('DELETE FROM purchase_quote WHERE player=?', (player,))
+                outcome = 'cancelled'
+            elif verb.startswith('r2.'):
                 outcome = features.owner(page_name).act(conn, grant, command, now, receipt=state)
                 # A letter just opened or a list just finished may open an album page of its own.
                 state['new_memories'].extend(memories.nodes(conn, player, state['achievement_counts'], now, self.rules,
                                                             product_only=True))
             else:
                 outcome = collection.act(conn, player, verb, mission_id, now, receipt=state)
+            editions.changed(conn, player, verb, outcome, state, now)
             if outcome == 'purchased':
                 state['new_memories'].extend(memories.reconcile(conn, player, state['achievement_counts'], self.rules))
             if previously_worn or (outcome == 'equipped' and memories.remember_equipped(conn, player, now)):

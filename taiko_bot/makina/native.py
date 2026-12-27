@@ -175,6 +175,7 @@ class NativeGrant:
     _makina_root: Path | None = field(repr=False)
     _batch: BatchStore | None = field(repr=False)
     _issuer: object = field(repr=False)
+    binding_revision: str = field(default='', repr=False)
     _normalized: bool = field(default=False, repr=False)
     uncertain_charts: frozenset = field(default=frozenset(), repr=False)
     _series: EvidenceSeries = field(default_factory=EvidenceSeries, init=False, repr=False)
@@ -247,7 +248,8 @@ class NativeGrant:
             if self._view.store.root.parent / "songs" != self._songs:
                 _decoder_aliases(self._view.store.root, self._songs)
             live = self._view.store.reader()
-            if (binding.observation != self.binding_observation or binding.player_id != self.player_id
+            if (getattr(binding, 'revision', '') != self.binding_revision
+                    or binding.observation != self.binding_observation or binding.player_id != self.player_id
                     or binding.source != self.source or live.manifest != self._view.manifest
                     or _object_signature(self._view) != self._object_signature
                     or publication != {"sequence": self.sequence, "commitId": self.publication_id}
@@ -377,7 +379,7 @@ class NativeReader:
                     duplicates, raw_chart_ids, proofs,
                     current, view, object_signature, lambda: self.provider.native_binding(actor), self.songs, self.makina_root,
                     BatchStore(self.batches, binding.player_id, makina_root=self.makina_root) if self.batches else None, _ISSUER,
-                    _normalized=current is not raw, uncertain_charts=catalog.uncertain,
+                    binding_revision=getattr(binding, 'revision', ''), _normalized=current is not raw, uncertain_charts=catalog.uncertain,
                 )
                 view._makina_grant = grant
                 stack.callback(delattr, view, "_makina_grant")

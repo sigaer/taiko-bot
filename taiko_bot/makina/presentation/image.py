@@ -41,6 +41,7 @@ def render_text_image(reply, font_path):
         raise ValueError('Makina image exceeds its text budget')
 
     canvas = Canvas(Fonts(font_path), reply.player, reply.screen.theme if reply.screen else None)
+    canvas.clickable = reply.keyboard is not None
     layout = PAGES.get(reply.screen.page) if reply.screen is not None else None
     if reply.screen is not None and reply.screen.feature is not None:
         from .. import features

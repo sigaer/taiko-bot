@@ -287,13 +287,13 @@ class ConfirmedReplies(unittest.TestCase):
             asyncio.run(dispatch(qq, event('group', '1', 'makina 分享 回忆 1')))
             destination, room, preview = qq.sent[-1]
             self.assertEqual((destination, room), ('group', 'A'))
-            self.assertNotIn('确认分享', dict(_controls(preview)))
-            button = 'makina 确认分享'
+            button = dict(_controls(preview))['确认分享']
+            self.assertRegex(button, r'^makina 确认第[0-9]+次分享$')
             asyncio.run(dispatch(one, _onebot(w, button, key=2)))
-            self.assertIn('没有等待确认', one.sent[-1])
+            self.assertIn('已失效', one.sent[-1])
             for kind in ('c2c', 'group'):
                 asyncio.run(dispatch(qq, event(kind, '2', button, 'B')))
-                self.assertIn('没有等待确认', qq.sent[-1][2]['markdown'].content)
+                self.assertIn('已失效', qq.sent[-1][2]['markdown'].content)
             self.assertFalse(self.rows("SELECT 1 FROM makina_visit WHERE subject='shared'"))
             for kind in ('plain-group', 'group'):
                 asyncio.run(dispatch(qq, event(kind, '2', button)))
@@ -304,7 +304,7 @@ class ConfirmedReplies(unittest.TestCase):
             self.assertEqual(_controls(accepted), [('打开真希奈', 'makina 主页')])
             self.assertNotIn('100000', str(accepted))
         self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE subject='shared'"), [(1,)])
-        self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE page='确认分享'"), [(4,)])
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE page='确认分享'"), [(1,)])
 
     def test_unbound_redelivery_has_only_one_rejection_notice_even_after_binding(self):
         self.ready()
@@ -372,19 +372,20 @@ class ConfirmedReplies(unittest.TestCase):
                 packet = fallback(command)
                 if command == 'makina 回信':
                     self.assertIn('回忆解锁 · 第一封回信', original.text)
-                self.assertEqual(packet['markdown'].content, original.text.removesuffix('\n本次收获\n回忆解锁 · 第一封回信'))
-                from taiko_bot.makina.interaction import plan
-                links, manual = plan(original.controls)
-                self.assertEqual(_controls(packet), list(links))
-                choices = [action for _, action in manual if action.startswith('makina 加入清单 ')]
-                for action in choices:
-                    self.assertIn(action, packet['markdown'].content)
+                from taiko_bot.makina.presentation.inline import clickable
+                shown = clickable(original.text, original.controls).removesuffix('\n本次收获\n回忆解锁 · 第一封回信')
+                self.assertTrue(packet['markdown'].content.startswith(shown))
+                wire = dict(_controls(packet))
+                choices = [(command, wire[label]) for label, command in original.controls
+                           if command.startswith('makina 加入清单 ')]
+                for action, press in choices:
+                    self.assertNotIn(action, packet['markdown'].content)
+                    self.assertRegex(press, r'^makina (练习册|信册)第[0-9]+页 加入第[0-9]+首$')
                 self.assertGreaterEqual(len(choices), 2)
-            self.assertTrue(any(action.startswith('makina 加入清单 目标') for action in choices))
-            self.assertTrue(any(action.startswith('makina 加入清单 自主') for action in choices))
-            for i, action in enumerate(choices):
-                event = _event('group', key=f'button-{i}', text=action)
-                self.assertIn('加好了', self.ask(action, event=event).text)
+            self.assertTrue(any(action.startswith('makina 加入清单 目标') for action, _ in choices))
+            self.assertTrue(any(action.startswith('makina 加入清单 自主') for action, _ in choices))
+            for _, press in choices:
+                self.assertIn('加好了', fallback(press)['markdown'].content)
 
     def test_group_and_private_fallback_avoid_split_media_post_and_keep_the_share_anonymous(self):
         self.ready()
@@ -410,8 +411,8 @@ class ConfirmedReplies(unittest.TestCase):
                     self.assertEqual(len(bot.sent), 1)
                     preview = bot.sent[0][2]
                     self.assertIn('还没有分享', preview['markdown'].content)
-                    self.assertNotIn('确认分享', dict(_controls(preview)))
-                    button = 'makina 确认分享'
+                    button = dict(_controls(preview))['确认分享']
+                    self.assertRegex(button, r'^makina 确认第[0-9]+次分享$')
                     asyncio.run(dispatch(bot, _event(kind, key='2', text=button)))
                     self.assertEqual(len(bot.sent), 2)
                     self.assertFalse(bot.uploads)

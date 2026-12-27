@@ -469,7 +469,7 @@ def _step(c, y, step):
     x, room = MARGIN + 36, INNER - 72
     c.rect(x, y, room, 84, TEAL, 20)
     c.text(x + 28, y, '下一步 · ' + step[0], 30, CARD, 'bold', line=84)
-    c.text(x + room - 28, y, f'发送「{step[1]}」', 28, CARD, anchor='r', line=84)
+    c.text(x + room - 28, y, '点下方按钮' if c.clickable else f'发送「{step[1]}」', 28, CARD, anchor='r', line=84)
     return y + 84
 
 
@@ -613,6 +613,8 @@ def _draw_closet(c, screen):
     y += 16
     parts.card(c, mark, top, y, 30)
     y += 28
+    if c.clickable:
+        return parts.footer(c, y, '选择一类装扮或称号，看看已经拥有的搭配。')
     for line in ('衣橱含礼物和已开放的主题。商店只统计在售款。', '换配色发「makina 衣橱 配色」，换称号发「makina 称号」。',
                  '一起试穿发「makina 试穿 221 231」，最多五件。'):
         y += c.paragraph(MARGIN, y, line, 26, TEAL, 'bold', INNER, 42)
@@ -643,7 +645,7 @@ def _draw_hall(c, screen):
         c.text(left, y + 82, label, 26, SAND_TEXT, 'bold', line=38)
         if count:
             c.text(right, y + 28, count, 26, MUTED, anchor='r', line=48)
-        c.text(right, y + 82, f'发「{action}」', 26, TEAL, anchor='r', line=38)
+        c.text(right, y + 82, '点下方分类' if c.clickable else f'发「{action}」', 26, TEAL, anchor='r', line=38)
         y += 164
     return y - 16 + MARGIN
 

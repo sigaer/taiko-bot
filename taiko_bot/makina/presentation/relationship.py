@@ -359,7 +359,7 @@ def bond(c, screen):
 
 
 def _story_list(c, screen, info):
-    y = parts.header(c, '故事', '发送「makina 故事 编号」阅读', '可以翻开', str(sum(r.open for r in info.rows)),
+    y = parts.header(c, '故事', '从下方选择已解锁的故事' if c.clickable else '发送「makina 故事 编号」阅读', '可以翻开', str(sum(r.open for r in info.rows)),
                      f'/ {len(info.rows)}') + 32
     for track, label in GROUPS:
         rows = [r for r in info.rows if r.track == track]

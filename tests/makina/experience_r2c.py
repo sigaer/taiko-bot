@@ -33,15 +33,22 @@ def _actor(name):
     raise ValueError('请选择「' + '、'.join(a.name for a in ACTORS) + '」中的一个账号')
 
 
-async def review(directory, actors):
+async def review(directory, actors, channel, audit=False):
     pictures, scenes = Pictures(directory / 'images'), []
     for actor in actors:
         print(f'准备 {actor.name}…', flush=True)
         with tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR']) as root:
             room = await prepare(root, actor)
-            scene = await Capture(room, actor, pictures).walk()
+            if channel:
+                from experience_buttons import Channel
+                room.channel = Channel(channel)
+            scene = await Capture(room, actor, (lambda *a: {}) if audit else pictures).walk()
             print(f"{actor.name} · {scene['steps']} 步 · {len(scene['pages'])} 条回复", flush=True)
             scenes.append(scene)
+    if audit:
+        import json
+        (directory / 'audit.json').write_text(json.dumps(scenes, ensure_ascii=False), encoding='utf-8')
+        return
     index = export(scenes, directory)
     print(f"{sum(s['steps'] for s in scenes)} 步 · {sum(len(s['pages']) for s in scenes)} 条回复 · "
           f"{len(pictures.drawn)} 张不同画面")
@@ -97,6 +104,8 @@ def main():
     options.add_argument('--review', action='store_true')
     options.add_argument('--play', metavar='账号')
     parser.add_argument('--only', metavar='账号,账号', default='', help='只生成列出的账号')
+    parser.add_argument('--channel', choices=('group', 'c2c', 'onebot'), default='group')
+    parser.add_argument('--audit', action='store_true')
     args = parser.parse_args()
     if 'TAIKO_DA2_RUN_ID' in os.environ:
         parser.error('请在隔离 SQLite 环境运行')
@@ -111,7 +120,7 @@ def main():
         asyncio.run(play(out, _actor(args.play)))
     else:
         actors = tuple(_actor(n.strip()) for n in args.only.split(',')) if args.only else ACTORS
-        asyncio.run(review(out, actors))
+        asyncio.run(review(out, actors, args.channel, args.audit))
 
 
 if __name__ == '__main__':

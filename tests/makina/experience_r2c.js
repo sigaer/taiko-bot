@@ -129,8 +129,8 @@
     $("buttons").replaceChildren();
     $("commands-title").hidden = !page.buttons.length;
     for (const button of page.buttons) {
-      const link = selected(address(scene, button.to), button.label, false);
-      link.title = button.command;
+      const link = selected(address(scene, button.to), button.shown || button.label, false);
+      link.title = [...(button.via || []), button.wire || button.command].join(" → ");
       if (button.manual) link.classList.add("manual");
       $("buttons").append(link);
     }
@@ -155,12 +155,13 @@
     key = Object.prototype.hasOwnProperty.call(scene.pages, target) ? target : "1";
     page = scene.pages[key];
     document.title = page.title + " · " + scene.name + " · MY MAKINA";
-    const group = page.command.match(/\S+ \d+$/);
+    const pressed = page.pressed || page.command;
+    const group = pressed.match(/\S+ \d+$/);
     if (group) {
       const number = document.createElement("span");
       number.textContent = group[0];
-      $("command").replaceChildren(page.command.slice(0, group.index), number);
-    } else $("command").textContent = page.command;
+      $("command").replaceChildren(pressed.slice(0, group.index), number);
+    } else $("command").textContent = pressed;
     route(Number(key.split("-")[0]));
     actions();
     renderReply();

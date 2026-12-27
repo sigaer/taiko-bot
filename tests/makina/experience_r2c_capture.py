@@ -102,8 +102,19 @@ class Capture:
         self.room, self.actor, self.pictures = room, actor, pictures
         self.pages = {}
 
-    async def visit(self, key, title, command, *, change='', parent='', following=None):
-        reply = await self.room.say(command)
+    async def visit(self, key, title, command, *, change='', parent='', following=None, pressed=''):
+        reply = await self.room.say(pressed or command)
+        channel = self.room.channel
+        one = channel and channel.kind == 'onebot'
+        if one:
+            channel = None
+        if channel and '进度待更新' in reply.text:
+            # An explicit import/day change in a fixture requires the ordinary sync gate.
+            update = dict(channel.buttons)['更新进度']
+            await self.room.say(update)
+            reply = await self.room.say(pressed or command)
+        if channel:
+            assert '没有执行' not in reply.text, (self.actor.slug, key, command, pressed, reply.text)
         check_visible(reply.text, reply.controls)
         if not reply.text or len(reply.controls) > 10:
             raise ValueError(f'{self.actor.slug}/{key} 收到空回复或过多按钮')
@@ -117,11 +128,21 @@ class Capture:
         page = dict(title=title, command=command, stamp=self.room.stamp, change=change, parent=parent,
                     text=reply.text, caption=reply.caption, buttons=[], external=[], totals=self.room.totals(),
                     **self.pictures(reply, f'{self.actor.slug}/{key} {command}', private))
-        keyboard = build_keyboard(reply.controls)
+        keyboard = build_keyboard(reply.controls, issued=reply.keyboard)
         buttons = [(b.render_data.label, b.action.data) for row in keyboard.content.rows for b in row.buttons] if keyboard else []
         links, manual = plan(reply.controls)
-        assert list(links) == buttons and not reply.caption
+        if channel:
+            assert buttons == channel.buttons, (self.actor.slug, key, command, buttons, channel.buttons)
+            page['pressed'] = pressed or command
+        else:
+            assert list(links) == buttons and not reply.caption
         assert not re.search(r'~[a-f0-9]{16}|#[a-f0-9]{12}', (keyboard.model_dump_json() if keyboard else '') + reply.text)
+        if one:
+            assert not self.room.channel.buttons
+            for _, text in manual:
+                assert text in self.room.channel.body, (key, text, self.room.channel.body)
+            page['onebot'] = self.room.channel.body
+            buttons = []
         page['keyboard'] = buttons
         self.pages[key] = page
         next_command = None
@@ -129,6 +150,8 @@ class Capture:
             next_command = following.resolve(reply)
         for n, (label, action) in enumerate(reply.controls, 1):
             if action in EXTERNAL:
+                if channel:
+                    assert action in dict((b, a) for a, b in buttons), (self.actor.slug, key, action, buttons)
                 page['external'].append([label, action, EXTERNAL[action]])
                 continue
             parsed = parse(action)
@@ -136,14 +159,30 @@ class Capture:
                 raise ValueError(f'{key} 未识别的按钮 {label!r} {action!r}')
             if parent and not _follow(command, action):
                 continue
+            path, shown, pressed_key = [], label, ''
+            if channel:
+                from experience_buttons import selected, navigate, route
+                if (label, action) in manual:
+                    shown, pressed_key = selected(buttons, label, action)
+                else:
+                    pressed_key = next((b for _, b in buttons if b == ('makina 主页' if action == 'makina' else action)), '')
+                if not pressed_key:
+                    path = route(action, buttons)
+                    pressed_key = action
             if action == next_command:
+                self.path = path
+                self.pressed = pressed_key
                 target = str(int(key) + 1)
             else:
                 target = f'{key}-{n}'
                 with self.room.branch():
-                    await self.visit(target, label, action, parent=key)
+                    if path:
+                        channel.buttons = buttons
+                        await navigate(self.room, path)
+                        assert pressed_key in {t for _, t in channel.buttons}
+                    await self.visit(target, label, action, parent=key, pressed=pressed_key)
             page['buttons'].append(dict(label=label, command=action, to=target,
-                                        manual=(label, action) in manual))
+                                        wire=pressed_key, via=path, shown=shown, manual=(label, action) in manual and not pressed_key))
         if not parent and len(page['buttons']) + len(page['external']) != len(reply.controls):
             raise ValueError(f'{key} 路线未记录所有按钮')
         return reply
@@ -154,7 +193,13 @@ class Capture:
             command = step.resolve(reply)
             change = step.apply(self.room)
             following = self.actor.route[n] if n < len(self.actor.route) else None
-            reply = await self.visit(str(n), step.title, command, change=change, following=following)
+            if getattr(self, 'path', None):
+                from experience_buttons import navigate
+                self.room.channel.buttons = self.pages[str(n - 1)]['keyboard']
+                await navigate(self.room, self.path)
+                self.path = []
+            pressed, self.pressed = getattr(self, 'pressed', ''), ''
+            reply = await self.visit(str(n), step.title, command, change=change, following=following, pressed=pressed)
         result = dict(id=self.actor.slug, name=self.actor.name, note=self.actor.note, pages=self.pages,
                       steps=len(self.actor.route))
         validate(result)
