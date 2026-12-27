@@ -88,3 +88,53 @@ def test_six_week_witnesses_stay_bounded_with_one_hundred_thousand_older_plays(w
         assert earlier_weeks(tx, grant, w.now, item, 5) == expected
     touched = [r[0] for p in plans for r in _touched(p['Plan']) if r[2] == 'practice_event']
     assert touched and max(touched) < 500, touched
+
+
+@pytest.mark.parametrize('source', ['wahlap', 'hiroba'])
+def test_partial_history_never_offers_a_pending_play_for_the_checklist(world, monkeypatch, source):
+    from test_makina_r2c_recovery import interrupt
+    from taiko_bot.makina.native import NativeGrant
+
+    # An open target may give a provisional endpoint while a missing parent
+    # on a self-only chart simply waits for recovery. Neither issues new goals.
+    w = _start(world, source=source, offer=True)
+    issued = sql(w, "SELECT id FROM practice_target ORDER BY id")
+    assert issued
+    _ask(w, ONE, 'makina', 'opened')
+    publish(w, 2)
+    _ask(w, ONE, 'makina 结算', 'known')
+    publish(w, 1, count=18)
+    missing = w.fx.publication['commitId']
+    publish(w, 1, count=14)
+    with monkeypatch.context() as hidden:
+        interrupt(hidden, missing)
+        hidden.setattr(NativeGrant, 'evidence_series', lambda *args, **kw: None)
+        first = _ask(w, ONE, 'makina 结算', 'unknown')
+        assert sql(w, 'SELECT COUNT(*) FROM practice_evidence_gap') == [(1,)]
+        if source == 'wahlap':
+            assert '部分练习记录待核实' in first.text
+        else:
+            # No dated endpoint. A missing publication is not a substitute for a receipt.
+            assert '还没核实到新的游玩记录' in first.text
+            assert not sql(w, 'SELECT id FROM practice_event WHERE chart=?', 'song:1:course:4')
+        publish(w, 1, count=15)
+        settle(w)
+        events = sql(w, "SELECT id FROM practice_event WHERE chart=? AND kind='play' ORDER BY id", 'song:1:course:4')
+        expected = {'wahlap': 2, 'hiroba': 1}[source]
+        assert len(events) == expected
+        paid = sql(w, 'SELECT id,exp,sand,bond FROM reward ORDER BY id')
+        for i, (event,) in enumerate(events):
+            _ask(w, ONE, f'makina 加入清单 自主 {event}', f'pending-{i}')
+        assert not sql(w, 'SELECT 1 FROM practice_checklist')
+        for cmd in ('makina 共同经历', 'makina 共同经历 明细'):
+            assert _ask(w, ONE, cmd, cmd).text.count('记录待核实') == expected
+        free = _ask(w, ONE, 'makina 自主练习', 'own')
+        assert '合成曲 1' not in free.text and '合成曲 2' in free.text
+        _ask(w, ONE, dict(free.controls)['加入第 1 首'], 'add')
+        assert sql(w, 'SELECT chart,target_id FROM practice_checklist') == [('song:2:course:4', None)]
+        assert sql(w, 'SELECT id,exp,sand,bond FROM reward ORDER BY id') == paid
+    publish(w)
+    settle(w)
+    assert not sql(w, 'SELECT 1 FROM practice_evidence_gap')
+    assert set(paid) <= set(sql(w, 'SELECT id,exp,sand,bond FROM reward'))
+    assert sql(w, "SELECT id FROM practice_target ORDER BY id") == issued
