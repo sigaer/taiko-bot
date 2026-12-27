@@ -78,14 +78,16 @@ def test_bad_calendar_even_at_recovery(tmp_path, interval):
             preflight(p, 'bot', p.BOT_VERSION)
 
 
-def test_preflight_and_last_moment_cutover(tmp_path):
-    p, _, calls = release(tmp_path, extra=CANDIDATE)
+@pytest.mark.parametrize('sunday,monday', [(SUNDAY, MONDAY), (date(2026, 12, 27), date(2026, 12, 28))])
+def test_preflight_and_last_moment_cutover(tmp_path, sunday, monday):
+    extra = {**CANDIDATE, SOURCE: CANDIDATE[SOURCE].replace(MONDAY.isoformat().encode(), monday.isoformat().encode())}
+    p, _, calls = release(tmp_path, extra=extra)
     day = Mock()
     with (patch.dict(os.environ, approval(p, 'first')),
           patch.dict(p.verify_transition.__globals__, _shanghai_today=day)):
-        day.return_value = SUNDAY
+        day.return_value = sunday
         verify_both(p)
-        day.return_value = MONDAY
+        day.return_value = monday
         with pytest.raises(RuntimeError, match='future'):
             preflight(p, 'bot', p.BOT_VERSION)
         with pytest.raises(RuntimeError, match='future'):
@@ -95,7 +97,7 @@ def test_preflight_and_last_moment_cutover(tmp_path):
             p.bot_units()
         assert calls == [('systemctl', 'daemon-reload')]
         calls.clear()
-        day.side_effect = [SUNDAY] * 4 + [MONDAY]
+        day.side_effect = [sunday] * 4 + [monday]
         with pytest.raises(RuntimeError, match='future'):
             p.bot_units()
         assert ('systemctl', 'restart', 'taiko-da2@sync') in calls

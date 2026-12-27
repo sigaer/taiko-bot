@@ -292,12 +292,24 @@ class Evidence(unittest.TestCase):
 
     def test_a_missing_receipt_then_a_late_reset_cannot_supply_a_sixth_week(self):
         c, w = parity.FinalParity.opened(self)
+
+        def latest_button():
+            actions = {}
+
+            async def receive(text, verify, *, controls):
+                verify()
+                actions.update(controls)
+
+            asyncio.run(w.command('makina 自主练习', send=receive))
+            return actions['加入第 1 首']
+
         w.fx.offer([parity.practice.action(1)])
         w.deliver()
         c.ask()
         for i in range(5):
             c.sync(1, seconds=WEEK if i else 300)
             self.assertFalse(_stage(c.ask()))
+        old_button = latest_button()
         c.sync(1, stage_cnt=18)
         c.sync(1, seconds=WEEK, stage_cnt=14)
         with parity.interrupted_history(w):
@@ -331,6 +343,15 @@ class Evidence(unittest.TestCase):
                 self.assertEqual(page.count('记录待核实'), 2)
                 self.assertIn('这张谱至少 5 周有记录', page)
                 self.assertNotRegex(page, r'[67] 周有记录|2027\.02\.(01|08)')
+            own = c.ask('makina 自主练习')
+            self.assertNotRegex(own, r'2027\.02\.(01|08)')
+            self.assertIn('2027.01.25', own)
+            self.assertEqual(latest_button(), old_button)
+            for number, in c.sql("SELECT id FROM practice_event WHERE kind='play' AND reward_week>=?", ANCHOR + 5 * WEEK):
+                self.assertIn('没有找到这一项', c.ask(f'makina 加入清单 自主 {number}'))
+            self.assertEqual(c.scalar('SELECT COUNT(*) FROM practice_checklist'), 0)
+            self.assertIn('合成曲 1', c.ask(old_button))
+            self.assertEqual(c.scalar('SELECT COUNT(*) FROM practice_checklist'), 1)
             paid = c.sql('SELECT id,exp,sand,bond FROM reward ORDER BY id')
         c.sync()
         self.assertFalse(_stage(c.ask()))
