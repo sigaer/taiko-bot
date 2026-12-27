@@ -78,10 +78,6 @@ def _prepare(engine, grant, command: Command, now, request_key=None):
         anonymous = command.verb in ('r2.share', 'r2.confirm', 'r2.cancel')
         name = '' if anonymous else player_name(getattr(grant, 'current', None))
         reply = replace(render(screen), player=name)
-        if command.verb == 'r2.share' and command.conversation:
-            reply = replace(reply, controls=sharing.controls(command, reply.controls))
-        if request_key is not None and command.conversation:
-            reply = replace(reply, controls=button_scope.bind(grant, command, reply.controls, state.get('feature')))
     receipt = visits.prepare(command, state, screen, now=now)
     if request_key and (command.conversation or visits.changes_state(command.verb)):
         receipt = replace(receipt, reserved=True)
@@ -109,7 +105,7 @@ def settle_for_sheet(reader, actor, player, engine, now):
 
 
 async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None, send_rendered=None,
-                      request_key=None, conversation='', open_runtime=None):
+                      request_key=None, conversation='', open_runtime=None, qq_buttons=False):
     """Use a prebuilt (reader, engine) or open both on admission via open_runtime.
 
     send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery.
@@ -117,9 +113,16 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     command = parse(text)
     if command is None:
         return False
-    command = replace(command, conversation=conversation, attempt=uuid4().hex)
+    from .interaction import navigation
+    # A type-2 press is indistinguishable from typed text. If this exact
+    # navigation would need to settle, require a separate explicit instruction.
+    browse = qq_buttons and navigation(command) and (command.page_name != '主页' or text.strip() == 'makina 主页')
+    command = replace(command, conversation=conversation, attempt=uuid4().hex, browse=browse)
     if command.page_name in ('用法', '帮助'):
-        reply = help_reply()
+        if command.verb == 'unknown' and ('~' in text or ' #' in text):
+            reply = RenderedReply(copy.STALE_BUTTON, (('查看帮助', 'makina 帮助'),))
+        else:
+            reply = help_reply()
         await send(reply.text, None, controls=reply.controls)
         return True
     # Queue bursts from a single QQ account before opening a score lease.
@@ -235,8 +238,6 @@ def _preflight(verify, prepared, grant, command, request_key):
 
         grant.verify()
         reply = share_notice(changed.outcome, prepared.reply.screen.feature.back)
-        if request_key and command.conversation:
-            reply = replace(reply, controls=button_scope.bind(grant, command, reply.controls, None))
         receipt = visits.Receipt(command.page_name, bond_level=prepared.receipt.bond_level,
                                  reserved=prepared.receipt.reserved)
         return PreparedReply(reply, prepared.diagnostics, receipt)
@@ -248,7 +249,9 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
     try:
         with phase('makina.native_grant'):
             grant = await _worker(stack.enter_context, reader.grant(actor, delivery=True))
-        if not button_scope.matches(grant, command):
+        # 0.52.0 tags bind a product number, not the revision of a quote.
+        # A later quote for the same bundle could otherwise authorize a different price.
+        if not button_scope.matches(grant, command) or (command.button_ref and command.verb == 'purchase'):
             raise button_scope.StaleButton()
         # The event loop serializes one player's celebration selection through
         # ACK. Other processes are held off by the persisted intent. No
@@ -303,10 +306,14 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
         return True
     except visits.Superseded:
         return True
-    except (button_scope.StaleButton, StaleEvaluation) as error:
+    except (button_scope.StaleButton, button_scope.NeedsSync, StaleEvaluation) as error:
         if await _worker(refuse, engine.ledger, request_key):
             notice = copy.STALE_EVALUATION if isinstance(error, StaleEvaluation) else copy.STALE_BUTTON
-            reply = RenderedReply(notice, (('打开真希奈', 'makina'),))
+            if command.button_ref and command.verb == 'purchase':
+                notice = '旧兑换按钮已失效，请发「makina 商店」重新选择并核对价格。'
+            if isinstance(error, button_scope.NeedsSync):
+                notice = '当前账号的练习进度待更新。请先发送「makina」核对并更新，再打开这一页。'
+            reply = RenderedReply(notice, (('查看帮助', 'makina 帮助'),))
             if send_rendered:
                 await send_rendered(reply, grant.verify)
             else:

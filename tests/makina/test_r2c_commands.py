@@ -44,9 +44,18 @@ def examples():
                 yield command.replace(' P', ' 2')
 
 
-def actions(reply):
+def keyboard_actions(reply):
     board = build_keyboard(reply.controls)
     return [(button.render_data.label, button.action.data) for row in board.content.rows for button in row.buttons]
+
+
+def actions(reply):
+    # Both navigation and the exact commands a player can type must work.
+    from taiko_bot.makina.interaction import plan
+    links, manual = plan(reply.controls)
+    assert keyboard_actions(reply) == list(links)
+    assert all(command in reply.text for _, command in manual)
+    return list(reply.controls)
 
 
 class EntryPoints(unittest.TestCase):
@@ -187,15 +196,18 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
         documented = set(examples())
         covered = {(parse(cmd).page_name, parse(cmd).verb) for cmd in documented}
         targets = set()
-        lines = ['入口\t命令\t页面\t动作\t首行\t按钮']
+        lines = ['入口\t命令\t页面\t动作\t首行\t按钮\t手输']
 
         def record(origin, text, reply):
             self.assertTrue(reply.text.strip(), text)
             self.assertTrue(reply.controls, text)
             buttons = actions(reply)
             parsed = parse(text)
+            from taiko_bot.makina.interaction import plan
+            links, manual = plan(reply.controls)
             lines.append('\t'.join((origin, text, parsed.page_name, parsed.verb, reply.text.splitlines()[0],
-                                    '｜'.join(f'{label} → {action}' for label, action in buttons))))
+                                    '｜'.join(f'{label} → {action}' for label, action in links),
+                                    '｜'.join(f'{label} → {action}' for label, action in manual) or '—')))
             for _, command in buttons:
                 if command in EXTERNAL:
                     continue
@@ -212,7 +224,7 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
             for text in sorted(targets - visited):
                 visited.add(text)
                 with self.subTest(button=text):
-                    record('按钮', text, await w.reply(text))
+                    record('页面操作', text, await w.reply(text))
         if directory := os.environ.get('QA_EVIDENCE_DIR'):
             (Path(directory) / 'r2c-commands.tsv').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
@@ -321,11 +333,11 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
             self.assertIn('当前聊天', pending)
             self.assertIn('makina 确认分享', pending)
             self.assertIn('makina 取消分享', pending)
-            ref = parse(dict(actions(preview))['确认分享']).share_ref
-            self.assertTrue(ref)
+            self.assertNotIn('确认分享', dict(keyboard_actions(preview)))
+            self.assertNotIn('取消分享', dict(keyboard_actions(preview)))
             sent, confirmed = await self.onebot('makina 确认分享', fallback=fallback)
             self.assertEqual(preview.screen.feature.card, sent.screen.feature.card)
-            for private in ('蓝小鼓', w.fx.player, w.fx.actor, ref):
+            for private in ('蓝小鼓', w.fx.player, w.fx.actor, '#', '~'):
                 self.assertNotIn(private, pending + confirmed)
             self.assertNotIn('makina', confirmed)
             _, cancelled = await self.onebot('makina 取消分享', fallback=True)

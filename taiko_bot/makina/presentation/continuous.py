@@ -112,7 +112,7 @@ def _chart_cards(screen):
 
 
 def render(screen):
-    from .render import _week, render as original
+    from .render import _week, _compose as original
     if screen.companion:
         from .companion import render as render_companion
         return render_companion(screen)

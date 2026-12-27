@@ -372,7 +372,10 @@ def render(screen):
         return RenderedReply('没找到这件收藏，回商店看看吧。', tuple(_links(d, HALL, SEASON, CLOSET, HOME)))
     reply = _TEXT[d.mode](d)
     text = '\n'.join(filter(None, (reply.text, reply.caption, d.line)))
-    return RenderedReply(text, reply.controls, reply.card, reply.caption, screen)
+    # The fitting draws the price, remaining balance and exact confirmation
+    # command on its own. Keep the full sentence in the text fallback only.
+    notice = '' if d.stage == 'quote' else reply.caption
+    return RenderedReply(text, reply.controls, reply.card, notice, screen)
 
 
 # ---- pictures -------------------------------------------------------------------------------------
@@ -503,7 +506,9 @@ def _grid(c, y, rows, *, priced=True):
 def _samples(c, y, screen, home, kinds):
     """The other places where a look is visible, drawn by the pages that own them."""
     if 'palette' in kinds:
-        y = companion_layout._weekly(c, y, replace(home, bonus=None), home=True)
+        y = parts.section(c, y + 28, '本周成长 · ' + str(home.week.growth) + '/100') + 14
+        c.bar(MARGIN, y, INNER, home.week.growth / 100, h=12)
+        y += 16
     if 'frame' in kinds:
         memories = screen.collection.memories
         row = memories[0] if memories else MemoryDisplay(
@@ -620,7 +625,7 @@ def _draw_rail(c, screen):
     y = parts.header(c, '衣橱 · ' + d.label, f'已收藏 {len(d.pieces)} 件 · {label}') + 36
     if not rows:
         return parts.note(c, y, f'还没有收藏{d.label}', '商店里可以先试穿，成长和羁绊也会送来礼物。') + MARGIN
-    return parts.footer(c, _grid(c, y, rows, priced=False), '点下方按钮换上，随时可以换回来。')
+    return parts.footer(c, _grid(c, y, rows, priced=False), '按下方指令换上，随时可以换回来。')
 
 
 def _draw_hall(c, screen):

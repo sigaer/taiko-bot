@@ -98,6 +98,8 @@ main {
 #totals strong { font: 600 15px/1.45 var(--mono); color: var(--ink); }
 #buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 #buttons a { display: grid; place-items: center; text-align: center; min-height: 43px; font-size: 14px; border-radius: 9px; padding: 7px; color: var(--teal); background: var(--white); border: 1px solid var(--rule); }
+#buttons a.manual::before {content: "手输"; font-size: 11px; color: #975117; }
+#buttons a.manual {background: #fff8ec; color: #723813; border-color: #eadbc6; }
 #buttons a:only-child { grid-column: 1 / -1; }
 #edge, #external { margin-top: 11px; }
 #edge:empty, #external:empty { display: none; }
@@ -186,3 +188,6 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+#actions details { margin: 16px 0; font-size: 14px; overflow-wrap: anywhere; }
+#actions summary { cursor: pointer; }
+#wire p { margin: 7px 0; }

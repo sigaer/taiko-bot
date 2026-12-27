@@ -13,8 +13,11 @@ from taiko_bot.makina.presentation.canvas import Canvas, WIDTH
 from taiko_bot.makina.presentation.image import available_font, render_text_image
 from taiko_bot.makina.presentation.safety import check_visible
 from taiko_bot.makina.qq import parse
+from taiko_bot.makina.interaction import plan
+from taiko_bot.runtime.player.makina_keyboard import build_keyboard
 
 EXTERNAL = {
+    '更新hiroba': '需要在线更新成绩。路线中使用合成成绩重放。',
     'taikoupdate': '需要在线更新成绩。路线中使用合成成绩重放。',
     '推荐歌曲': '需要在线生成推荐。这里保留已送达的合成目标。',
     '推荐歌曲 换一批': '需要在线换一批推荐。',
@@ -114,6 +117,12 @@ class Capture:
         page = dict(title=title, command=command, stamp=self.room.stamp, change=change, parent=parent,
                     text=reply.text, caption=reply.caption, buttons=[], external=[], totals=self.room.totals(),
                     **self.pictures(reply, f'{self.actor.slug}/{key} {command}', private))
+        keyboard = build_keyboard(reply.controls)
+        buttons = [(b.render_data.label, b.action.data) for row in keyboard.content.rows for b in row.buttons] if keyboard else []
+        links, manual = plan(reply.controls)
+        assert list(links) == buttons and not reply.caption
+        assert not re.search(r'~[a-f0-9]{16}|#[a-f0-9]{12}', (keyboard.model_dump_json() if keyboard else '') + reply.text)
+        page['keyboard'] = buttons
         self.pages[key] = page
         next_command = None
         if following and not following.songs and following.day is None:
@@ -133,7 +142,8 @@ class Capture:
                 target = f'{key}-{n}'
                 with self.room.branch():
                     await self.visit(target, label, action, parent=key)
-            page['buttons'].append(dict(label=label, command=action, to=target))
+            page['buttons'].append(dict(label=label, command=action, to=target,
+                                        manual=(label, action) in manual))
         if not parent and len(page['buttons']) + len(page['external']) != len(reply.controls):
             raise ValueError(f'{key} 路线未记录所有按钮')
         return reply

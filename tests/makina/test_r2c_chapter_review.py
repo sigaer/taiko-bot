@@ -128,7 +128,7 @@ def monthly_comparison(cases):
     cases.assertEqual(c.sql("SELECT revision FROM makina_review WHERE kind='month' ORDER BY start_at"),
                       [(2,), (2,)])
     with patch.object(correspondence, '_body', wraps=correspondence._body) as read:
-        cases.assertEqual(c.ask('makina 月报 2'), amended)
+        cases.assertEqual(c.ask('makina 月报 2'), amended.partition('\n本次收获\n')[0])
         cases.assertIn('不同谱面 6 张', c.ask('makina 月报 1'))
         read.assert_not_called()
 
@@ -274,7 +274,7 @@ def many_notes(cases, c):
     cases.assertEqual(letter.count('补记 ·'), 2)
     cases.assertIn('练习 6 张不同的谱面', c.ask('makina 分享 回信 1'))
     cases.assertEqual(len(json.loads(c.scalar("SELECT payload FROM makina_review WHERE kind='week'"))['notes']), 5)
-    cases.assertEqual(c.ask('makina 回信 1'), letter)
+    cases.assertEqual(c.ask('makina 回信 1'), letter.partition('\n本次收获\n')[0])
 
 
 class ChapterReview(unittest.TestCase):

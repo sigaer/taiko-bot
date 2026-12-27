@@ -26,6 +26,7 @@ class Command:
     # None means no eligible preview existed at the first snapshot.
     share_ref: str | None = ''
     button_ref: str = ''
+    browse: bool = False
 
 
 def parse(text):

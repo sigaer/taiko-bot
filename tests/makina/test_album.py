@@ -143,7 +143,7 @@ class AlbumPages(unittest.TestCase):
             self.assertIsNotNone(reply.card)
             self.assertFalse(any('下一页' == label for label,_ in reply.controls))
         self.assertIsNone(self.page('回忆详情 12',state()).card)
-        self.assertIn('还差 60 星砂',self.page('商品 1',state()).caption)
+        self.assertIn('还差 60 星砂',self.page('商品 1',state()).text)
 
     def test_card_guard_and_qq_caption_on_one_message(self):
         reply = self.page('商品 1',dict(state(), available_sand=80))
@@ -163,5 +163,7 @@ class AlbumPages(unittest.TestCase):
         self.assertEqual(len(sent),1)
         content = sent[0]['markdown'][0].data['markdown'].content
         self.assertIn('![img',content)
-        self.assertIn('确认请发送',content)
+        self.assertNotIn('确认请发送',content)
+        self.assertIn('确认请发送',reply.text)
+        self.assertIn('makina 兑换 1',''.join(reply.notices))
         self.assertTrue(sent[0]['keyboard'])

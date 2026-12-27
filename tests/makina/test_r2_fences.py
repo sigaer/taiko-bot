@@ -50,8 +50,16 @@ class FenceTests(unittest.IsolatedAsyncioTestCase):
             fx.state.records = [(2, fx.actor, '20002', 1, 1, fx.source, 0)]
         def merged():
             fx.state.virtual = True
+        def replace_shelf(data):
+            # Same-size rewrites can share a tmpfs clock tick. Use a distinct
+            # inode for both swaps so the fixture always changes its stamp.
+            staged = raw.with_suffix('.replacement')
+            staged.write_bytes(data)
+            staged.replace(raw)
         def catalog():
-            fx.set_offered(10, False)
+            rows = json.loads(shelf)
+            next(row for row in rows if row['id'] == 10)['shelf_status'] = 1
+            replace_shelf(json.dumps(rows).encode())
         def publication():
             head.write_text(json.dumps(dict(fx.publication, sequence=fx.publication['sequence'] + 1)))
         head = fx.userdata / '.taiko-publications' / fx.player / 'committed.json'
@@ -60,7 +68,7 @@ class FenceTests(unittest.IsolatedAsyncioTestCase):
             fx.state.records, fx.state.virtual = records, False
             head.write_text(json.dumps(fx.publication))
             if raw.read_bytes() != shelf:
-                raw.write_bytes(shelf)
+                replace_shelf(shelf)
         return dict(switch=switch, merged=merged, catalog=catalog, publication=publication), restore
 
     def facts(self):

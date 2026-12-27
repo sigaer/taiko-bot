@@ -112,6 +112,11 @@ def _render(screen):
 
 
 def render(screen):
+    from .inline import complete
+    return complete(_compose(screen), screen)
+
+
+def _compose(screen):
     if not isinstance(screen, ScreenDisplay):
         raise TypeError('Makina renderer requires a ScreenDisplay DTO')
     if screen.feature is not None:
@@ -171,4 +176,5 @@ def help_reply():
                 ('个人回忆', 'makina 个人回忆'), ('练习偏好', 'makina 偏好'),
                 ('更多', 'makina 更多'), collection.HOME)
     check_visible(copy.HELP, controls)
-    return RenderedReply(copy.HELP, controls)
+    from .inline import complete
+    return complete(RenderedReply(copy.HELP, controls))

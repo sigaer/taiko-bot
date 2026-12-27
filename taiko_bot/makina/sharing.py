@@ -41,15 +41,6 @@ def _reference(preview):
     return digest(['share', preview])[:12]
 
 
-def controls(command, buttons):
-    """Bind interactive buttons to this preview even after newer previews in the same chat."""
-    if command.conversation and command.verb == 'r2.share':
-        ref = _reference(command.attempt)
-        return tuple((label, text + ' #' + ref if text in ('makina 确认分享', 'makina 取消分享') else text)
-                     for label, text in buttons)
-    return buttons
-
-
 def parse(tail):
     match = re.fullmatch(r'分享\s+(?:(' + '|'.join(NUMBERED) + r')\s+#?([1-9][0-9]{0,8})|(周年))', tail)
     if match:

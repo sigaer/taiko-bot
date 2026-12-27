@@ -460,7 +460,7 @@ def project_list(data, catalog):
         links.append((f'先练编号 {movable.number}', f'makina 清单上移 {movable.number}'))
     links += [('查看练习进度', 'makina 结算'), ('清空清单', 'makina 清空清单'), SELF if own else RECOMMEND, collection.HOME]
     help_lines = ('从上往下练就好，编号只用来移出或提前，不会变。', '「makina 移出清单 编号」拿掉一首',
-                  '「makina 清单上移 编号」放到最前面', '练完更新成绩，再打开清单看结果。')
+                  '「makina 清单上移 编号」放到最前面', '练完更新成绩，发「makina 结算」看结果。')
     return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines, tuple(links))
 
 
@@ -468,7 +468,7 @@ def project_list(data, catalog):
 
 def _tap(rows):
     names = '或'.join(f'「{row.action[0]}」' for row in rows if row.action)
-    return f'点下面的{names}，就放进下次清单。' if names else ''
+    return f'按{names}的指令，放进下次清单。' if names else ''
 
 
 def _transcript(data, confirm):
@@ -536,22 +536,21 @@ def _para(c, x, y, text, size, color, weight='medium', width=INNER, line=42):
 
 
 def _chart(c, x, y, text, width, size=31, line=48):
-    """A long title may be shortened, but keep the difficulty and star rating together."""
+    """Wrap the full title and keep the difficulty and stars together."""
     pieces = text.rsplit(' · ', 2)
     if len(pieces) < 3 or not pieces[-1].endswith('★') or c.measure(text, size, 'bold') <= width:
-        return c.paragraph(x, y, text, size, INK, 'bold', width, line, 2)
+        return c.paragraph(x, y, text, size, INK, 'bold', width, line)
     title, difficulty, stars = pieces
-    names = c.wrap(title, size, 'bold', width, 2)
-    c.text(x, y, names[0], size, INK, 'bold', line=line)
+    names = c.wrap(title, size, 'bold', width)
     suffix = f'{difficulty} · {stars}'
-    if len(names) > 1:
-        suffix = ' · ' + suffix
-        free = width - c.measure(suffix, size, 'bold') - 6
-        name = c.wrap(names[1], size, 'bold', free, 1)[0]
-        c.text(x, y + line, name, size, INK, 'bold', line=line)
-        x += c.measure(name, size, 'bold')
-    c.text(x, y + line, suffix, size, TEAL, 'bold', line=line)
-    return 2 * line
+    if c.measure(names[-1] + ' · ' + suffix, size, 'bold') <= width:
+        names[-1] += ' · ' + suffix
+        suffix = ''
+    for i, name in enumerate(names):
+        c.text(x, y + i * line, name, size, INK, 'bold', line=line)
+    if suffix:
+        c.text(x, y + len(names) * line, suffix, size, TEAL, 'bold', line=line)
+    return (len(names) + bool(suffix)) * line
 
 
 def _written(c, y, text, size=33, color=INK, weight='medium'):

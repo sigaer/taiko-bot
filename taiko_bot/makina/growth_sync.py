@@ -137,7 +137,7 @@ def _new_credits(conn, player, after_id, week):
 
 
 @measured("makina.growth_sync")
-def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *, changes=None, feedback=False):
+def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *, changes=None, feedback=False, show_rewards=False):
     player = grant.player_id
     new = not conn.execute('SELECT 1 FROM player WHERE player=?', (player,)).fetchone()
     observe_player(conn, grant, now)
@@ -157,6 +157,7 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
     pending = {r[0] for r in conn.execute('SELECT target FROM practice_pending_goal WHERE player=?', (player,))}
     if feedback:
         before = conn.execute('SELECT COALESCE(MAX(id),0) FROM practice_event WHERE player=?', (player,)).fetchone()[0]
+    if feedback or show_rewards:
         paid = conn.execute('SELECT COALESCE(MAX(id),0) FROM reward WHERE player=?', (player,)).fetchone()[0]
     settled = settle(conn, grant, now, rules, policy, recovered=pending, restored=restored,
                      award_since=current['evaluated_at'] if current else None, prepared=prepared, changes=changes)
@@ -183,8 +184,12 @@ def synchronize(conn, grant, current, week, now, rules, policy, prepared=None, *
                  added=added, new_memories=new_memories, album_window=window)
     features.settle(conn, grant, now, state)
     state.pop('album_window').save()
-    if feedback:
+    if feedback or show_rewards:
         state['credits'] = _new_credits(conn, player, paid, week)
+        if prior_counts:
+            state['promotions'] = [key for key in ('makina_level', 'bond_level')
+                                   if key in prior_counts and counts[key] > prior_counts[key]]
+    if feedback:
         if settled['confirmed']:
             from .shared_experience import new_play_summary
             state['fresh_plays'], state['multiple_plays'] = new_play_summary(conn, grant, before, now)

@@ -2,7 +2,7 @@
 import re
 
 FORBIDDEN = re.compile(
-    r'song:|:course:|songcourse|Chart\s*ID|chartId|rawChart|publicationId|actionId|fingerprint|'
+    r'~[a-f0-9]{16}|#[a-f0-9]{12}|song:|:course:|songcourse|Chart\s*ID|chartId|rawChart|publicationId|actionId|fingerprint|'
     r'lifecycle|merge[_ ]topology|Evidence\s*Grade|Unknown|raw_cap|CompensationTier|MissionCompleted|'
     r'Publication|baseline|\bEXP\b|\bPB\b|\bFLAG\b|\bSpecialist\b|\bT[1-5]\b|'
     r'初始上限|同谱差额|原始成长值|沿用原推荐目标|原推荐动作|冻结.*Action|'

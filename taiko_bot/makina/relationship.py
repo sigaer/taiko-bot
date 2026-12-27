@@ -112,8 +112,10 @@ def settle(conn, grant, now, state):
     held = {row[0] for row in conn.execute('SELECT item_id FROM inventory_entitlement WHERE player=?', (player,))}
     for gift in due:
         if gift.item not in held:
-            conn.execute('INSERT INTO inventory_entitlement VALUES(?,?,?,?) ON CONFLICT(player,item_id) DO NOTHING',
-                         (player, gift.item, now, gift.source))
+            inserted = conn.execute('INSERT INTO inventory_entitlement VALUES(?,?,?,?) ON CONFLICT(player,item_id) DO NOTHING',
+                                    (player, gift.item, now, gift.source))
+            if inserted.rowcount:
+                state.setdefault('new_gifts', []).append(gift.name)
 
 
 # --- reading ----------------------------------------------------------------

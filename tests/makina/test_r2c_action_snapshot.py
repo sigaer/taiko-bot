@@ -52,11 +52,11 @@ def prepare(w):
         row.update(stage_cnt=row['stage_cnt'] + 1, high_score=923500, update_datetime=iso(w.now - 12))
     w.publish(w.now - 5)
     submit(w, '结算', 'begin')
-    card = submit(w, '个人回忆', 'cards').controls[0][1].split(' ~')[0]
+    card = submit(w, '个人回忆', 'cards').controls[0][1]
     assert card.startswith('makina 回忆卡 ')
     choices = submit(w, '自主练习', 'choices')
     names = re.findall(r'第 [12] 首\n(合成曲 \d+) ·', choices.text)
-    plays = [button.split(' ~')[0].removeprefix('makina ') for label, button in choices.controls
+    plays = [button.removeprefix('makina ') for label, button in choices.controls
              if label in ('加入第 1 首', '加入第 2 首')]
     assert len(plays) == len(names) == 2 and names[0] != names[1]
     return card.split()[-1], names, plays
@@ -181,7 +181,7 @@ def check_previews(w):
     with patch.object(service, '_prepare', replace_preview):
         replaced = submit(w, '确认分享', 'after-model')
     assert not replaced.card and not replaced.player and '重新预览' in replaced.text
-    assert dict(replaced.controls)['返回'].startswith('makina 个人回忆 ~')
+    assert dict(replaced.controls)['返回'] == 'makina 个人回忆'
     assert submit(w, '确认分享', 'after-model') is None
 
     def expire(*args, **kwargs):
@@ -220,7 +220,7 @@ def check_actions(w):
 
     def check(reply, text, label=None, command=None):
         checks.append((text, text in reply.text, reply.text[:120]))
-        controls = {k: v.split(' ~')[0] for k, v in reply.controls}
+        controls = {k: v for k, v in reply.controls}
         if label:
             checks.append((label, label in controls, controls))
         if command:

@@ -46,7 +46,10 @@ def test_existing_target_waits_for_original_scope_and_old_remove_button_expires(
     other = _ask(w, QQ, 'makina 清单', 'second')
     assert '暂不可用' in other.text
     assert not any(word in other.text for word in ('合成曲 1', '延续 ·', '899,590', '950,000', '最佳多了'))
-    remove = dict(other.controls)['移出编号 1']
+    from legacy_buttons import old_actions
+    from types import SimpleNamespace
+    assert dict(other.controls)['移出编号 1'] == 'makina 移出清单 1'
+    remove = old_actions(w, other, actor=QQ, event=SimpleNamespace(group_openid='lab'))['移出编号 1']
     assert ' ~' in remove
     _ask(w, QQ, 'makina 延续清单', 'keep')
     assert sql(w, 'SELECT * FROM practice_checklist') == original

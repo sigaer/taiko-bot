@@ -1,6 +1,6 @@
 """One confirmed six-week reply and the same raw timeline under growth RLS."""
 import json
-import re
+from types import SimpleNamespace
 
 import pytest
 from test_growth_postgres import db, world  # noqa: F401
@@ -43,20 +43,22 @@ def test_reopen_review_and_other_platform_keep_the_same_single_delivery(world, s
     summary = _ask(w, ONE, 'makina 共同经历', 'summary')
     assert '本页 3 条记录' in summary.text and summary.text.count('合成曲 2') == 1
     expand = dict(summary.controls)['查看明细']
-    assert re.fullmatch(r'makina 共同经历 明细 1 ~[0-9a-f]{16}', expand)
+    assert expand == 'makina 共同经历 明细 1'
     detail = _ask(w, ONE, expand, 'detail')
     assert detail.text.count('合成曲 2') == 3
     next_page = dict(detail.controls)['下一页']
-    assert re.fullmatch(r'makina 共同经历 明细 2 ~[0-9a-f]{16}', next_page)
+    assert next_page == 'makina 共同经历 明细 2'
+    from legacy_buttons import old_actions
+    legacy = old_actions(w, detail, actor=ONE, event=SimpleNamespace(group_id='lab'))['下一页']
     events = [json.loads(row[0])['events'] for row in sql(w, "SELECT reference FROM makina_visit WHERE page='共同经历'")]
     assert len(events) == 2 and events[0] == events[1] and len(events[0]) == 3
     page = _ask(w, ONE, next_page, 'page-two')
     assert '练习明细 · 第 2/3 页' in page.text and page.text.count('合成曲 2') == 3
-    assert re.fullmatch(r'makina 共同经历 2 ~[0-9a-f]{16}', dict(page.controls)['返回概览'])
-    altered = _ask(w, ONE, next_page.replace('明细 2', '明细 3'), 'altered')
+    assert dict(page.controls)['返回概览'] == 'makina 共同经历 2'
+    altered = _ask(w, ONE, legacy.replace('明细 2', '明细 3'), 'altered')
     assert '失效' in altered.text and not altered.card
     bind(w, QQ)
-    stale = _ask(w, QQ, next_page, 'foreign-button')
+    stale = _ask(w, QQ, legacy, 'foreign-button')
     assert '失效' in stale.text and '合成曲 2' not in stale.text and not stale.card
     assert '合成曲 2' not in _ask(w, QQ, 'makina 共同经历 明细', 'foreign').text
     assert sql(w, 'SELECT id,exp,sand,bond FROM reward ORDER BY id') == before

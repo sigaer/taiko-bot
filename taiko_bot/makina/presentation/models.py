@@ -304,3 +304,4 @@ class RenderedReply:
     screen: ScreenDisplay | AnonymousPage | None = None
     # The player's in-game name, printed on the picture's top line only.
     player: str = ''
+    notices: tuple[str, ...] = ()

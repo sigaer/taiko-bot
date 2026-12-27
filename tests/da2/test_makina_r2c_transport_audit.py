@@ -224,7 +224,9 @@ def test_stale_keyboard_and_delivered_list_use_their_original_context(world):  #
     added = _ask(w, ONE, 'makina 自主练习', 'songs')
     button = dict(added.controls)['加入第 1 首']
     assert '加好了' in _ask(w, ONE, button, 'pick').text
-    first = dict(_ask(w, ONE, command, 'first').controls)['确认清空']
+    from legacy_buttons import old_actions
+    first = old_actions(w, _ask(w, ONE, command, 'first'), actor=ONE,
+                        event=SimpleNamespace(group_id='lab'))['确认清空']
     for key, actor in (('wrong', QQ), ('list', ONE)):
         if actor == ONE:
             publish(w, 4, score=910000)

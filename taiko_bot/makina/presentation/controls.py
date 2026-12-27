@@ -65,4 +65,5 @@ def controls_for(screen):
         if screen.page_index * PRACTICE_PAGE_SIZE < total:
             result.append(('下一页', f'makina 委托 {screen.page_index + 1}'))
         return tuple(result) + (('查看本周计划', 'makina 周计划'), ('返回主页', 'makina'))
-    return HOME
+    here = {'growth': 'makina 成长', 'history': 'makina 历史', 'rewards': 'makina 奖励'}.get(screen.page)
+    return tuple(row for row in HOME if row[1] != here)

@@ -224,7 +224,8 @@ def _front(screen):
     home = screen.page == 'home'
     title = '真希奈 · 一起练习' if home else info.title
     lines = [info.fact, moment_text(info.moment) if info.moment else '', info.reaction,
-             notice(screen), info.credits]
+             '本次收获' if info.credits or screen.collection.announcement or screen.legacy.announcement else '',
+             notice(screen), info.credits, screen.collection.announcement, screen.legacy.announcement]
     if screen.page == 'settle':
         lines.append(full_notice(screen))
     if info.options:
@@ -254,10 +255,9 @@ def _front(screen):
 def render(screen):
     card, links = (_list(screen) if screen.page in ('experiences', 'suggestions') else _front(screen))
     controls = tuple(dict((link[1], link) for link in links if link).values())
-    additions = list(filter(None, (screen.collection.announcement, screen.legacy.announcement)))
+    caption = ''
     if screen.page in ('suggestions', 'experiences'):
-        additions.append(_join(copy.notice_text(screen.notice), screen.companion.credits))
-    caption = _join(*dict.fromkeys(additions))
+        caption = _join(copy.notice_text(screen.notice), screen.companion.credits)
     text = _join(card.transcript(), caption)
     check_visible(text, controls)
     check_visible(caption)

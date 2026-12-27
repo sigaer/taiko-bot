@@ -173,13 +173,13 @@ def _records(c, screen, title, rows, total, command, empty, body):
 def _chart(c, x, y, width, chart):
     if chart is None:
         return y
-    return y + c.paragraph(x, y, copy.chart_line(chart), 26, MUTED, width=width, line=38, max_lines=2)
+    return y + c.paragraph(x, y, copy.chart_line(chart), 26, MUTED, width=width, line=38)
 
 
 def history(c, screen):
     def body(c, x, y, width, row):
         if row.chart is not None:
-            y += c.paragraph(x, y, row.chart.name or copy.chart_line(row.chart), 34, INK, 'heavy', width, 48, 2)
+            y += c.paragraph(x, y, row.chart.name or copy.chart_line(row.chart), 34, INK, 'heavy', width, 48)
             if row.chart.name:
                 y += c.text(x, y, parts.meta(row.chart), 26, MUTED, line=38) + 4
         y += c.paragraph(x, y, row.description, 30, BODY if row.chart else INK, 'bold', width, line=44)

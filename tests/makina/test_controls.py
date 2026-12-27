@@ -73,4 +73,5 @@ class ControlsTests(unittest.TestCase):
         self.assertTrue(captured[0]['keyboard'])
         buttons = [button for row in keyboard.content.rows for button in row.buttons]
         self.assertTrue(all(button.action.enter and button.action.type == 2 for button in buttons))
-        self.assertEqual([button.action.data for button in buttons], [command for _, command in HOME])
+        self.assertEqual([button.action.data for button in buttons],
+                         ['makina 主页' if cmd == 'makina' else cmd for _, cmd in HOME if cmd != 'makina 结算'])

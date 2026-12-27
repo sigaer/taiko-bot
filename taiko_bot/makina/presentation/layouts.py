@@ -148,9 +148,9 @@ def _practice(c, y, row, badge_fill, badge_text):
     tx = x + 96
     width = right - side - 24 - tx
     y = top + 32
-    y += c.text(tx, y, c.wrap(row.chart.name or copy.MISSING_CHART, 40, 'bold', width, 1)[0], 40, INK, 'bold', line=52)
-    y += c.text(tx, y, c.wrap(_meta(row.chart, row.category), 26, 'medium', width, 1)[0], 26, MUTED, line=38) + 16
-    y += c.paragraph(tx, y, row.goal, 30, BODY, width=width, line=44, max_lines=2)
+    y += c.paragraph(tx, y, row.chart.name or copy.MISSING_CHART, 40, INK, 'bold', width, 52)
+    y += c.paragraph(tx, y, _meta(row.chart, row.category), 26, MUTED, width=width, line=38) + 16
+    y += c.paragraph(tx, y, row.goal, 30, BODY, width=width, line=44)
     y += 32
     _card(c, mark, top, y)
     return y

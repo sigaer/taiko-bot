@@ -78,6 +78,8 @@ def project_legacy(data):
     if state.get('new_milestones'):
         announcement = ('根据已经核实的太鼓成绩，为你整理好了此前的收藏履历。'
                         if state.get('adopted') else '太鼓履历有新的永久里程碑，已经为你记下了。')
+        if state['new_milestones'] > 1:
+            announcement += f"共 {state['new_milestones']} 项「makina 履历成就」"
     comparison = ('履历起点会永久保留；当前数量不代表历史游玩次数。' if state.get('comparable') else
                   '当前数据来源或覆盖范围与起点不同，分别展示，不计算增长差额。')
     source = SOURCES.get(latest.get('source'), '来源暂时无法核实（仅展示可确认记录）')

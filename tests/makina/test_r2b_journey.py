@@ -83,7 +83,10 @@ class Journey(unittest.TestCase):
         life.now = START + 5 * WEEK + 10 * 3600
         letter = self.say('makina 回信', '真希奈')
         life.now += 2 * DAY
-        self.assertEqual(self.say('makina 回信').text, letter.text)
+        again = self.say('makina 回信')
+        self.assertEqual(again.card.transcript(), letter.card.transcript())
+        self.assertIn('本次入账（含补记） · 羁绊 +3', again.text)
+        self.assertNotIn('本次入账', self.say('makina 回信').text)
         self.assertEqual(self.one("SELECT COUNT(*) FROM makina_review WHERE kind='week' AND start_at="
                                   f'{START + 4 * WEEK}'), 1)
         self.say('makina 清空清单')

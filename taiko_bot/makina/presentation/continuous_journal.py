@@ -110,7 +110,7 @@ def _practice(c, y, goals):
     y += 32
     done = sum(row.progress_label in (REACHED, GOLDEN) for row in goals)
     side = c.pill(right, y + 2, f'已达成 {done} 项', TEAL, TRACK, right=True, icon='check') + 20 if done else 0
-    y += c.paragraph(x, y, head.chart.name or copy.chart_line(head.chart), 38, INK, 'heavy', right - x - side, 52, 2)
+    y += c.paragraph(x, y, head.chart.name or copy.chart_line(head.chart), 38, INK, 'heavy', right - x - side, 52)
     if head.chart.name:
         y += c.text(x, y, parts.meta(head.chart), 26, MUTED, line=38)
     for index, row in enumerate(goals):

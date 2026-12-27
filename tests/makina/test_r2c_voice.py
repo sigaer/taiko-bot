@@ -123,7 +123,7 @@ class Delivered(BondCase):
                 line = self.copy(command)
                 self.assertEqual(line.scene if line else '', scene)
                 if line:
-                    self.both(reply, reply.text.splitlines()[-1])
+                    self.both(reply, reply.screen.feature.line)
                 if scene == 'shop_bought':
                     self.assertIn('还剩 220 星砂', reply.text)
                     twice = self.send('makina 兑换 301', key='twice')

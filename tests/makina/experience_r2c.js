@@ -121,11 +121,17 @@
       group.append(title, result);
       $("totals").append(group);
     }
+    $("wire").replaceChildren(...page.keyboard.map(([label, command]) => {
+      const row = document.createElement("p");
+      row.textContent = label + "　" + command;
+      return row;
+    }));
     $("buttons").replaceChildren();
     $("commands-title").hidden = !page.buttons.length;
     for (const button of page.buttons) {
       const link = selected(address(scene, button.to), button.label, false);
       link.title = button.command;
+      if (button.manual) link.classList.add("manual");
       $("buttons").append(link);
     }
     $("edge").textContent = page.parent && !page.buttons.length

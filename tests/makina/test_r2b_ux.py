@@ -263,12 +263,14 @@ class Wording(Room):
             facts = chapters._project_season(dict(view, payload=payload), catalog).facts
             self.assertEqual('一次练习可以同时达成几个目标。' in facts, shown)
 
-    async def test_letter_names_the_buttons_not_commands(self):
+    async def test_letter_names_the_correct_hand_entered_commands(self):
         w = self.room()
         self.practice_at(w.now + 3600, 10, high_score=898900)
         self.w.now += 7 * DAY
         letter = await w.reply('makina 回信')
-        self.assertNotIn('加入清单 目标', letter.text)
+        for label, command in letter.controls:
+            if '加入清单 目标' in command:
+                self.assertIn(f'{label}「{command}」', letter.text)
         labels = [label for label, command in letter.controls if '加入清单 目标' in command]
         self.assertTrue(labels)
         for label in labels:

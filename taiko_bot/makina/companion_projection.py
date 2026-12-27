@@ -269,7 +269,7 @@ def _primary(info, page, goals, update):
     return SUGGESTIONS, f'练完发「{update}」更新成绩，再发「makina 结算」。'
 
 
-def _credits(new, verified_growth=None):
+def reward_line(new, verified_growth=None):
     progress = f'本周阶段进度 {verified_growth}/100' if verified_growth is not None else ''
     if not new:
         return progress
@@ -312,6 +312,6 @@ def project(info, page, catalog, badges, directions):
     same = bool(current and goals and moment.record.chart == info['choices'][0].chart)
     return CompanionDisplay(title, _fact(moment, info.get('reaction') or '') if moment else '', info.get('reaction', ''),
                             action, instruction, goals, records, current, info['topic'] or '', update,
-                            _credits(info.get('credits'), info.get('verified_growth')), same,
+                            reward_line(info.get('credits'), info.get('verified_growth')), same,
                             self_only=bool(info.get('self_practice') and info.get('reason') == 'new'),
                             pending_history=bool(info.get('pending_history')))

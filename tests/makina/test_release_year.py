@@ -110,7 +110,7 @@ class Anniversary(unittest.IsolatedAsyncioTestCase):
             current = await room.say('makina 周年')
             share = await room.say('makina 分享 周年')
             select.assert_not_called()
-        self.assertEqual(current.text, original.text)
+        self.assertEqual(current.text, original.text.partition('\n本次收获\n')[0])
         self.assertEqual(current.screen.feature.moments, original.screen.feature.moments)
         self.assertEqual([item.date for item in share.screen.feature.card.moments], ['2026.12.28'] * 3)
 

@@ -34,6 +34,7 @@ async id => {
         await move(key);
         replies++;
         require($('#command').textContent === data.command, 'Mismatched command');
+        require(document.querySelectorAll('#wire p').length === data.keyboard.length, 'Missing QQ commands');
         require($('#transcript').textContent === data.text, 'Mismatched fallback');
         require($('#caption').textContent === (data.caption || ''), 'Mismatched caption');
         if (data.command === 'makina 帮助') {
@@ -84,7 +85,7 @@ def _weekly_choices(page, width):
                             ('上一封', 'makina 回信 '), ('分享这一周', 'makina 分享 回信 ')):
         page.goto(url)
         page.wait_for_function("document.body.dataset.page === 'mixed/1'")
-        button = page.locator('#buttons').get_by_role('link', name=label, exact=True)
+        button = page.locator('#buttons').get_by_role('link', name=label)
         if width <= 690:
             button.tap()
         else:
@@ -93,7 +94,7 @@ def _weekly_choices(page, width):
         assert page.locator('#command').text_content().startswith(expected)
         if label == '分享这一周':
             for choice in ('确认分享', '取消分享'):
-                assert page.locator('#buttons').get_by_role('link', name=choice, exact=True).is_visible()
+                assert page.locator('#buttons').get_by_role('link', name=choice).is_visible()
 
 
 def _gestures(page, actors, width):
@@ -168,7 +169,7 @@ def check(browser, url, width, height):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('index', type=Path)
-    parser.add_argument('--width', type=int, choices=(320, 390, 1280), help='only this viewport')
+    parser.add_argument('--width', type=int, choices=(320, 330, 375, 390, 1280), help='only this viewport')
     args = parser.parse_args()
     url = args.index.resolve(strict=True).as_uri()
     with sync_playwright() as p:
@@ -176,7 +177,7 @@ def main():
                                     args=['--disable-background-networking'])
         try:
             print('Chromium', browser.version, flush=True)
-            for width, height in ((1280, 900), (390, 844), (320, 640)):
+            for width, height in ((1280, 900), (390, 844), (375, 812), (330, 715), (320, 640)):
                 if not args.width or args.width == width:
                     check(browser, url, width, height)
         finally:

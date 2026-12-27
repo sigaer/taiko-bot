@@ -1,5 +1,6 @@
 """Portrait, one next action and two distinct reward tracks on the shared Makina canvas."""
 from . import art, companion, copy, parts
+from .inline import gains
 from .canvas import (BODY, CARD, CORAL, GROUND, HERO_MUTED, HERO_TEXT, INK, INNER, MARGIN, MINT,
                      MUTED, RULE, SAND_INK, SAND_TEXT, SAND_TINT, TEAL, TEAL_SOFT, WIDTH)
 
@@ -129,112 +130,105 @@ def _step(c, y, info, *, after_play=False):
 def _action(c, y, screen):
     info = screen.companion
     top, mark = y, len(c.ops)
-    y += 32
+    y += 24
     notice = companion.notice(screen)
-    if notice and (info.pending_history or not (screen.page == 'settle' and screen.notice.completed)):
-        y += c.paragraph(X, y, notice, 27, BODY, width=ROOM, line=41) + 20
+    if screen.page == 'settle' and screen.notice.completed and not info.pending_history:
+        notice = ''  # already in the heading
+    earned = gains(screen)
+    if earned or info.credits:
+        y += c.text(X, y, '本次收获', 34, TEAL, 'heavy', line=50)
+    if notice:
+        y += c.paragraph(X, y, notice, 28, BODY, width=ROOM, line=41)
     if info.credits:
-        y += c.paragraph(X, y, info.credits, 28, TEAL, 'bold', ROOM, 42) + 22
+        y += c.paragraph(X, y, info.credits, 29, TEAL, 'bold', ROOM, 42)
+    for line in earned:
+        y += c.paragraph(X, y, line, 30, INK, width=ROOM, line=44)
     if screen.page == 'settle' and (limit := companion.full_notice(screen)):
-        y += c.paragraph(X, y, limit, 28, BODY, width=ROOM, line=42) + 20
+        y += c.paragraph(X, y, limit, 28, BODY, width=ROOM, line=42)
     if info.options:
         row = info.options[0]
         same = info.continue_chart
         title = '接着练这张谱' if same else ('热身候选' if screen.page == 'chat' else '下一首 · 推荐目标')
-        y = _goal(c, y, row, title, same=same) + 16
-    y = _step(c, y, info, after_play=bool(info.options and info.topic == '热身')) + 32
+        if screen.page == 'home':
+            # The two thresholds, conditions and bonus details stay on 适用目标.
+            if earned or info.credits or notice:
+                c.rect(X, y + 13, ROOM, 2, RULE)
+                y += 26
+            y += c.paragraph(X, y, title + ' · ' + parts.meta(row.chart, row.level), 29, TEAL, 'bold', ROOM, 44)
+            if not same:
+                y += _song(c, X, y, row.chart.name, 40, INK, ROOM)
+        else:
+            y = _goal(c, y + 16, row, title, same=same)
+    if y > top + 24:
+        y += 18
+    y = _step(c, y, info, after_play=bool(info.options and info.topic == '热身')) + 24
     parts.card(c, mark, top, y, 30)
     return y
 
 
-def _hints(c, y, screen):
-    """At most two short things that are ready, each with the exact words to send."""
-    if not screen.hints:
-        return y
-    mark, top = len(c.ops), y + 24
-    y = top + 20
-    for index, (text, _, command) in enumerate(screen.hints):
-        if index:
-            c.rect(X, y, ROOM, 2, RULE)
-        y += 14
-        y += c.paragraph(X, y, text, 29, INK, 'bold', ROOM, 42)
-        y += c.text(X, y, '发送「' + command + '」', 26, TEAL, line=40) + 12
-    y += 14
-    parts.card(c, mark, top, y, 30)
-    return y
+def _dashboard(c, y, screen):
+    p = screen.profile
+    y += 18
+    for text, _, command in screen.hints:
+        hint = text + '  「' + command + '」'
+        y += c.paragraph(MARGIN, y, hint, 29, TEAL, 'bold', INNER, 43) + 4
+    if screen.hints:
+        y += 12
+    if companion.started(screen):
+        amount = screen.week.growth
+        budget = companion.allowance(screen)[0]
+        y += c.paragraph(MARGIN, y, f'本周成长 {amount}/100　{budget}', 30, INK, 'bold', INNER, 46)
+        c.bar(MARGIN, y + 6, INNER, amount / 100, h=12)
+        y += 28
+        if (warning := companion.full_notice(screen)):
+            y += c.paragraph(MARGIN, y, warning, 28, BODY, width=INNER, line=42)
+    if screen.bonus:
+        # The receipt can include these two events even when a different
+        # breakthrough led the page. Keep both completed awards visible.
+        completed = [f'{e.name} +{e.amount}' for e in screen.bonus.extras
+                     if e.done and e.name in ('三档齐鸣', '金色三重奏')]
+        if completed:
+            y += c.paragraph(MARGIN, y, '本周已得 · ' + '　'.join(completed), 28, SAND_TEXT, width=INNER, line=42)
+    stats = f'成长等级 {p.level}　羁绊等级 {p.bond_level}　可用星砂 {p.sand:,}'
+    y += c.paragraph(MARGIN, y, stats, 31, TEAL, 'bold', INNER, 48)
+    worn = next((t.name for t in screen.collection.titles if t.equipped), '')
+    if worn:
+        y += c.paragraph(MARGIN, y, '当前称号 · ' + worn, 29, INK, 'bold', INNER, 44)
+    return y + c.paragraph(MARGIN, y, '「makina 周计划」看加成　「makina 更多」看全部玩法',
+                           27, MUTED, width=INNER, line=42)
 
 
-def _weekly(c, y, screen, *, home, common=''):
-    if not screen.bonus and not home:
+def _weekly(c, y, screen, *, common=''):
+    if not screen.bonus:
         return y
     mark, top = len(c.ops), y + 24
     y = top + 28
-    c.text(X, y, '本周成长' if home else '本周加成', 32, INK, 'bold', line=46)
-    if home:
-        c.text(RIGHT, y, f'{screen.week.growth} / 100', 34, TEAL, 'heavy', anchor='r', line=46)
+    c.text(X, y, '本周加成', 32, INK, 'bold', line=46)
     y += 62
-    if home:
-        c.bar(X, y, ROOM, screen.week.growth / 100, h=12)
-        y += 28
-        for text in companion.allowance(screen):
-            y += c.paragraph(X, y, text, 28, BODY, width=ROOM, line=43)
-    if screen.bonus:
-        if home:
-            c.rect(X, y + 16, ROOM, 2, RULE)
-            y += 34
-        for extra in companion.featured_extras(screen):
-            color = TEAL if extra.done else BODY if screen.companion.self_only else SAND_TEXT
-            c.text(X, y, extra.name, 28, INK, 'bold', line=56)
-            c.text(X + 166, y, extra.progress, 31, color, 'heavy', line=56)
-            hint = companion.extra_hint(extra)
-            c.text(RIGHT, y, hint, 27, color, anchor='r', line=56)
-            y += 56
-        note = '周加成 · 经验和星砂同额'
-        if screen.companion.self_only:
-            note += ' · 推荐目标奖励另计'
-        y += 8 + c.text(X, y + 8, note, 28, MUTED, line=40)
-        if common:
-            y += 10 + c.paragraph(X, y + 10, common, 27, SAND_TEXT, 'bold', ROOM, 40)
+    for extra in companion.featured_extras(screen):
+        color = TEAL if extra.done else BODY if screen.companion.self_only else SAND_TEXT
+        c.text(X, y, extra.name, 28, INK, 'bold', line=56)
+        c.text(X + 166, y, extra.progress, 31, color, 'heavy', line=56)
+        hint = companion.extra_hint(extra)
+        c.text(RIGHT, y, hint, 27, color, anchor='r', line=56)
+        y += 56
+    note = '周加成 · 经验和星砂同额'
+    if screen.companion.self_only:
+        note += ' · 推荐目标奖励另计'
+    y += 8 + c.text(X, y + 8, note, 28, MUTED, line=40)
+    if common:
+        y += 10 + c.paragraph(X, y + 10, common, 27, SAND_TEXT, 'bold', ROOM, 40)
     y += 28
     parts.card(c, mark, top, y, 30)
     return y
 
 
-def _profile(c, y, screen):
-    p = screen.profile
-    titles = screen.collection.titles
-    equipped = next((t.name for t in titles if t.equipped), '')
-    y += 32
-    for i, (name, number, color) in enumerate((
-            ('成长等级', p.level, TEAL), ('羁绊等级', p.bond_level, CORAL), ('可用星砂', p.sand, SAND_TEXT))):
-        x = MARGIN + i * (INNER + 16) / 3
-        c.text(x, y, name, 26, MUTED, line=38)
-        c.text(x, y + 40, str(number), 46, color, 'heavy', line=62)
-    y += 116
-    earned = sum(s.unlocked for f in screen.collection.families for s in f.stages)
-    count = sum(bool(t.acquired) for t in titles)
-    items = [f'累计经验 {p.experience} · 成就 {earned} 项 · 称号 {count} 个']
-    if equipped:
-        items.append(f'当前称号 · {equipped}')
-    items.append(f'练习方向 · {screen.focus}　练习强度 · {screen.intensity}')
-    if not screen.companion.self_only:
-        items.append(copy.PREFERENCES_NOTE)
-    for value in items:
-        y += c.paragraph(MARGIN, y, value, 28, BODY, width=INNER, line=42)
-    y += 12
-    return y + c.text(MARGIN, y, companion.MORE, 27, TEAL, 'bold', line=42)
-
-
 def front(c, screen):
-    y = _hero(c, screen)
-    y = _action(c, y - 24, screen)
+    y = _action(c, _hero(c, screen) - 24, screen)
     if screen.page == 'home':
-        y = _hints(c, y, screen)
-    if screen.page != 'chat':
-        if screen.page != 'home' or companion.started(screen):
-            y = _weekly(c, y, screen, home=screen.page == 'home')
-    if screen.page == 'home':
-        y = _profile(c, y, screen)
+        y = _dashboard(c, y, screen)
+    elif screen.page != 'chat':
+        y = _weekly(c, y, screen)
     return y + MARGIN
 
 
@@ -244,7 +238,7 @@ def suggestions(c, screen):
     y = parts.header(c, info.title, heading) + 8
     if links:
         y += c.paragraph(MARGIN, y, companion.turn_page(links), 26, TEAL, width=INNER, line=39)
-    y = _weekly(c, y, screen, home=False, common=common)
+    y = _weekly(c, y, screen, common=common)
     for number, row in enumerate(rows, 1):
         mark, top = len(c.ops), y + 24
         y = _goal(c, top + 32, row, f'第 {number} 首 · 推荐目标') + 22

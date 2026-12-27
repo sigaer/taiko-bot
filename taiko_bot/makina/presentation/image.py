@@ -48,6 +48,8 @@ def render_text_image(reply, font_path):
     if reply.screen is not None and reply.screen.continuous and reply.screen.feature is None:
         layout = continuous_journal.PAGES.get(reply.screen.page, layout)
     height = layout(canvas, reply.screen) if layout else layouts.generic(canvas, card)
+    from .inline import finish_picture
+    height = finish_picture(canvas, height, reply)
     # Fail closed on exactly what was drawn, not only on the transcript.
     check_visible('\n'.join(canvas.strings))
     # Interactive scenes are opened repeatedly. Retain the same 2x

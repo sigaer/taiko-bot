@@ -48,7 +48,9 @@ def test_letter_list_practice_feedback_and_late_revision(world):  # noqa: F811
     assert '一起练了 2 张不同的谱面' in first and '还差 1,100 分' in first
     assert not send('makina 回信', 'letter')
     stored = rows('SELECT * FROM makina_review')
-    assert send('makina 回信') == first and rows('SELECT * FROM makina_review') == stored
+    assert first.count('回忆解锁 · 第一封回信') == 1
+    assert send('makina 回信') == first.removesuffix('\n本次收获\n回忆解锁 · 第一封回信')
+    assert rows('SELECT * FROM makina_review') == stored
     play(6, 830000, at=week_start(w.now) - 1800)
     assert '补记' in send('makina 回信')
     assert rows("SELECT revision FROM makina_review WHERE kind='week'") == [(2,)]

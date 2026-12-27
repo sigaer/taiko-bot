@@ -73,7 +73,7 @@ LIST = ('个人回忆', 'makina 个人回忆')
 ALBUM = ('固定纪念册', 'makina 回忆')
 EXPERIENCES = ('共同经历', 'makina 共同经历')
 EMPTY = {'全部': ('第一张，等下一次练习', '练喜欢的歌也可以。练完更新成绩，值得留念的时刻会收在这里。'),
-         '收藏': ('还没有放进收藏的回忆', '打开任意一张回忆卡，点「收藏」就会出现在这里。')}
+         '收藏': ('还没有放进收藏的回忆', '打开一张回忆卡，按提示收藏后就会出现在这里。')}
 NOTE = '以前的成绩在「makina 履历」，每一次小进步在「makina 共同经历」。'
 HIDDEN = '卡片只有上面这些内容。昵称、账号和其他记录都不会出现。'
 SHARE_COPY = {'share_none': '这次没有等待确认的预览。请在原会话操作，或从回忆卡、回信、季度、周年重新预览。',
@@ -312,13 +312,12 @@ def _row(c, y, row, label=''):
     date = c.wrap(row.date, 26, 'medium', right - side - 20 - x - used - 16, 1)[0]
     c.text(x + used + 16, y, date, 26, MUTED, line=40)
     y += 50
-    y += c.text(x, y, c.wrap(row.title, 38, 'heavy', right - x, 1)[0], 38, INK, 'heavy', line=54)
+    y += c.paragraph(x, y, row.title, 38, INK, 'heavy', right - x, 54)
     if row.song:
         tail = ' · ' + row.chart if row.chart else ''
-        room = right - x - c.measure(tail, 28)
-        y += c.text(x, y, c.wrap(row.song, 28, 'bold', room, 1)[0] + tail, 28, TEAL, 'bold', line=42)
+        y += c.paragraph(x, y, row.song + tail, 28, TEAL, 'bold', right - x, 42)
     if row.line:
-        y += c.text(x, y, c.wrap(row.line, 28, 'medium', right - x, 1)[0], 28, BODY, line=42)
+        y += c.paragraph(x, y, row.line, 28, BODY, width=right - x, line=42)
     y += 24
     parts.card(c, mark, top, y)
     c.rect(MARGIN, top + 28, 10, y - top - 56, accent, 5)

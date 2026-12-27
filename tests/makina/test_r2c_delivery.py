@@ -10,6 +10,7 @@ from unittest.mock import patch
 from weakref import WeakValueDictionary
 
 from experience_r2 import Room
+from legacy_buttons import old_actions
 from taiko_bot.makina import service, sharing, visits
 from taiko_bot.makina.native import NativeReadError
 from taiko_bot.makina.presentation.canvas import Canvas, Fonts
@@ -132,15 +133,16 @@ class Transport(unittest.TestCase):
     def test_old_buttons_cannot_confirm_or_cancel_a_replacement_preview_even_of_the_same_card(self):
         self.ready()
         original = self.ask('makina 分享 回忆 1')
-        buttons = dict(original.controls)
+        buttons = old_actions(self.w, original)
+        self.assertNotIn('#', str(original.controls))
         self.assertTrue(build_keyboard(original.controls))
         self.assertRegex(buttons['确认分享'], r'^makina 确认分享 #[0-9a-f]{12}$')
         replacement = self.ask('makina 分享 回忆 1')
-        self.assertNotEqual(dict(replacement.controls)['确认分享'], buttons['确认分享'])
+        self.assertNotEqual(old_actions(self.w, replacement)['确认分享'], buttons['确认分享'])
         self.assertIsNone(self.ask(buttons['确认分享']).card)
         cancel = next(value for value in buttons.values() if value.startswith('makina 取消分享'))
         self.assertIn('没有等待确认', self.ask(cancel).text)
-        sent = self.ask(dict(replacement.controls)['确认分享'])
+        sent = self.ask(old_actions(self.w, replacement)['确认分享'])
         self.assertEqual(sent.screen.feature.card, replacement.screen.feature.card)
 
     def test_replaced_preview_even_of_identical_content_cannot_pass_a_send_fence(self):
@@ -272,7 +274,7 @@ class Controls(unittest.TestCase):
         for label in ('[CQ:at,qq=all]', '<@everyone>', '内容\u202e', '第一行\n第二行'):
             with self.subTest(label=label), self.assertRaises(UnsafeCopy):
                 build_keyboard(((label, 'makina'),))
-        for command in ('推荐歌曲', '更新hiroba', 'taikoupdate', 'makina 自主练习', 'makina 加入清单 自主 5'):
+        for command in ('makina 自主练习', 'makina 主题', 'makina 清单', 'makina 羁绊', 'makina 偏好'):
             action = build_keyboard((('看看', command),)).content.rows[0].buttons[0].action
             self.assertEqual((action.type, action.permission.type, action.data), (2, 2, command))
 

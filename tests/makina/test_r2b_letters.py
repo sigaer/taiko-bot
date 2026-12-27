@@ -145,7 +145,9 @@ class LetterTests(Correspondence):
         self.assertIn(('查看推荐', '推荐歌曲'), empty.controls)
         self.assertIn(('上一封', 'makina 回信 1'), empty.controls)
         self.assertIn('以前的信都还在', empty.text)
-        self.assertEqual((await w.reply('makina 回信 1')).text.replace('下一封', ''), first.text)
+        older = await w.reply('makina 回信 1')
+        self.assertEqual(older.card.transcript().replace('下一封', ''), first.card.transcript())
+        self.assertIn('下一封', dict(older.controls))
         self.assertEqual(len(self.reviews()), 2)  # the second absent week is the last one, the first left no letter
 
     async def test_before_the_first_letter_and_unknown_numbers(self):
@@ -167,7 +169,8 @@ class LetterTests(Correspondence):
         row, = self.reviews()
         w.now += 3600
         again = await w.reply('makina 回信')
-        self.assertEqual((first.text, [row]), (again.text, self.reviews()))
+        self.assertIn('这次新记下了 1 次游玩', first.text)
+        self.assertEqual((first.text.partition('\n本次收获\n')[0], [row]), (again.text, self.reviews()))
         late = week_start(w.now) - 3600
         self.practice_at(late, 8, delay=9 * 3600, full_combo_cnt=1, crown='gold')
         revised = await w.reply('makina 回信')
@@ -176,7 +179,7 @@ class LetterTests(Correspondence):
         self.assertTrue(revised.text.startswith(first.text.split('下次想试的话')[0].rstrip()))
         self.assertIn('补记 · 又收到这一周的 1 条游玩记录，谱面 +1、达成目标 +1', revised.text)
         self.assertIn('《合成曲 8》：拿到全连皇冠', revised.text)
-        self.assertEqual((await w.reply('makina 回信')).text, revised.text)
+        self.assertEqual((await w.reply('makina 回信')).text, revised.text.partition('\n本次收获\n')[0])
         self.assertEqual(self.reviews(), [changed])
 
     async def test_an_empty_letter_filled_later_still_says_so(self):
@@ -389,7 +392,10 @@ class MonthTests(Correspondence):
             self.assertIn(words, full.text)
         self.assertNotIn('上个月', full.text)  # one side of the comparison is too small
         self.assertEqual(json.loads(self.reviews('month')[1][2])['total']['charts'], 5)
-        self.assertLessEqual(full.text.count('回忆卡'), 3)
+        links = [cmd for _, cmd in full.controls if cmd.startswith('makina 回忆卡 ')]
+        self.assertLessEqual(len(links), 3)
+        for command in links:
+            self.assertEqual(full.text.count('「' + command + '」'), 1)
 
     async def test_month_revision_and_empty_month(self):
         w = self.room()

@@ -17,6 +17,7 @@ from nonebot.matcher import Matcher
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.ledger import PublicationConflict
 from taiko_bot.makina.native import NativeReader, NativeReadError
+from taiko_bot.makina.interaction import plan
 from taiko_bot.makina.qq import ROUTE, parse
 from taiko_bot.makina.service import AlreadyRefused, handle_text
 from taiko_bot.makina.request_slots import pooled_bot
@@ -42,14 +43,10 @@ class DeliveryFailed(RuntimeError):
 
 def _plain_actions(text, controls):
     """Carry actionable parameters in the same reply when the adapter has no keyboard."""
-    from taiko_bot.makina.button_scope import split
     lines = []
     for label, command in controls:
-        command, _ = split(command)
         action = parse(command)
-        # The preview already says how to confirm in this conversation. The reference
-        # belongs to a particular QQ button and must stay out of a copyable message.
-        if not action or action.verb in ('r2.confirm', 'r2.cancel') or f'「{command}」' in text:
+        if not action or f'「{command}」' in text:
             continue
         # Plain navigation is in the menu. Numbers on screen can mean positions,
         # not the goal, play, memory or product number that the command requires.
@@ -100,6 +97,8 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
             image = False
     caption = reply.caption if image else text
     if keyboard and is_onebot_v11_event(event):
+        if image and getattr(reply.screen, 'page', '') == 'share_preview':
+            caption = '当前聊天可见，10 分钟内可确认或取消。'
         caption = _plain_actions(caption, controls)
     try:
         if image:
@@ -173,7 +172,7 @@ def install(entry):
             sent_as = await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
                                           image=use_image, reply=reply, trace=trace)
             logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=ui2.0 visible_sha256={}',
-                        actor_ref, page, len(reply.controls), sent_as,
+                        actor_ref, page, 0 if is_onebot_v11_event(event) else len(plan(reply.controls)[0]), sent_as,
                         sha256(reply.text.encode()).hexdigest())
 
         async def send(message, verify=None, *, controls=()):
@@ -201,7 +200,7 @@ def install(entry):
             logger.info('Makina received actor={} command={}', actor_ref, page)
             await handle_text(actor, text, None, None, send, open_runtime=partial(_open_runtime, entry),
                               diagnose=diagnose, send_rendered=send_rendered, request_key=request,
-                              conversation=conversation_key(event, actor))
+                              conversation=conversation_key(event, actor), qq_buttons=not is_onebot_v11_event(event))
         except DeliveryFailed:
             logger.warning('Makina reply had no delivery acknowledgement')
         except AlreadyRefused:

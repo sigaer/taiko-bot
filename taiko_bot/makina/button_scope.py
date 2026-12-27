@@ -13,6 +13,10 @@ _TAG = re.compile(r' ~([a-f0-9]{16}(?:-[a-f0-9]{12})?)$')
 EDIT_LIST = frozenset(('r2.list_clear', 'r2.list_keep', 'r2.list_remove', 'r2.list_top'))
 
 
+class NeedsSync(Exception):
+    """A text-only navigation button must never trigger a settlement."""
+
+
 class StaleButton(Exception):
     """No operation or player-specific reply is allowed in this context."""
 
@@ -47,22 +51,3 @@ def check_list(command, rows):
         context, _, content = command.button_ref.partition('-')
         if not compare_digest(content, digest([context, list_stamp(rows)])[:12]):
             raise StaleButton()
-
-
-def bind(grant, command, controls, feature):
-    from .qq import parse
-
-    def scoped(text):
-        # Anonymous cards deliberately end with a public entry point.
-        # Confirmation and cancellation already address a specific preview.
-        if command.verb == 'r2.confirm' and text == 'makina':
-            return text
-        action = parse(text)
-        if not action or action.share_ref or action.page_name in ('用法', '帮助'):
-            return text
-        tag = _tag(grant, command.conversation, action)
-        if action.verb in EDIT_LIST:
-            tag += '-' + digest([tag, feature['list_stamp']])[:12]
-        return text + ' ~' + tag
-
-    return tuple((label, scoped(text)) for label, text in controls)

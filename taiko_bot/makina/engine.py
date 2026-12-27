@@ -2,7 +2,7 @@
 from contextlib import nullcontext
 
 from taiko_bot.runtime.request_timing import measured
-from . import (collection, companion, delivery_retry, features, growth_sync, memories, practice_changes, sharing,
+from . import (button_scope, collection, companion, delivery_retry, features, growth_sync, memories, practice_changes, sharing,
                visits, wardrobe)
 from .settlement_inputs import prepare as prepare_evidence, select_inputs
 from .reward_policy import RewardPolicy
@@ -145,8 +145,11 @@ class GrowthEngine:
             if current and (current['week'] > week or current['evaluated_at'] > now):
                 raise growth_sync.StaleEvaluation()
             if growth_sync.due(conn, grant, current, now, week):
+                if command and command.browse:
+                    raise button_scope.NeedsSync()
                 state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy,
-                                                prepared=prepared, changes=changes, feedback=page_name in companion.PAGES)
+                                                prepared=prepared, changes=changes, feedback=page_name in companion.PAGES,
+                                                show_rewards=command is not None and page_name not in ('分享', '确认分享', '取消分享'))
             else:
                 state = growth_sync.cached(conn, player, current, page_name)
             action = visits.changes_state(verb)

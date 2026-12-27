@@ -52,7 +52,9 @@ def _delayed_quote(w, ready, finish, outcomes):
 
     w.engine.ledger.transaction = pause
     reply = submit(w, '商品 300', 'quote-first')
-    outcomes.put((reply.text, dict(reply.controls)['确认兑换']))
+    from legacy_buttons import old_actions
+    assert 'makina 兑换 300' in reply.text
+    outcomes.put((reply.text, old_actions(w, reply, conversation='first')['确认兑换']))
 
 
 def test_delayed_quote_after_a_purchase_in_another_process(world, db):
@@ -89,7 +91,7 @@ def test_delayed_quote_after_a_purchase_in_another_process(world, db):
     assert '已有 0/6 件' in text and '可用星砂\n5000' in text
     assert button.startswith('makina 兑换 300 ~')
     stale = submit(w, button.removeprefix('makina '), 'old-button')
-    assert '已经在收藏里' in stale.text and '还剩 2960 星砂' in stale.text
+    assert '失效' in stale.text and not stale.card
     assert submit(w, '商品 300', 'quote-first') is None
     assert query(w, 'SELECT count(*), sum(price) FROM purchase') == [(6, 2040)]
     assert not query(w, 'SELECT 1 FROM purchase_quote')
