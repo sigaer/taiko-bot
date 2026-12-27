@@ -3,7 +3,7 @@ from collections import Counter
 from itertools import groupby
 
 from . import collection, copy, legacy
-from .controls import PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
+from .controls import MAX_GROWTH, PRACTICE_PAGE_SIZE, controls_for, listed_practices, practice_page
 from .models import Card, Panel, RenderedReply, ScreenDisplay
 from .safety import check_visible
 
@@ -52,7 +52,8 @@ def _render(screen):
             lines.append(copy.INTENSITY_PROMPT)
         return '\n'.join(lines)
     if page == 'growth':
-        return '真希奈 · 成长档案\n' + _growth(p) + '\n' + collection.collection_summary(screen.collection)
+        lead = MAX_GROWTH + '\n' if p.needed is None else ''
+        return '真希奈 · 成长档案\n' + _growth(p) + '\n' + lead + collection.collection_summary(screen.collection)
     if page == 'bond':
         return '真希奈 · 我们的羁绊\n' + _bond(p) + '\n' + copy.BOND_LINE
     if page == 'week':

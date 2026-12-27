@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 from . import art, companion_layout, gallery, parts
 from .canvas import (BODY, CARD, GROUND, INK, INNER, MARGIN, MINT, MUTED, NEUTRAL, RULE, SAND_INK, SAND_TEXT,
                      SAND_TINT, TEAL, TRACK, WIDTH, Canvas)
-from .collection import HOME, paginate, picture
+from .collection import HOME, SHOP, TITLES, paginate, picture
 from .models import CompanionDisplay, MemoryDisplay, Panel, RenderedReply
 from .parts import WHITE
 from .theme import ThemeDisplay
@@ -16,6 +16,7 @@ PAGE_SIZE = 4
 CLOSET, HALL = ('我的衣橱', 'makina 衣橱'), ('装扮商店', 'makina 商店 装扮')
 SEASON, ARCHIVE, GOAL = ('本季主题', 'makina 主题'), ('档案商店', 'makina 档案商店'), ('收藏目标', 'makina 收藏目标')
 PHASES = {'upcoming': '即将开始', 'current': '本季主题', 'archive': '档案主题'}
+COMPLETE = '在售商品已全部集齐'
 LINES = {'palette': '换个颜色，心情也换一换？', 'background': '站在这里，好看吗？', 'frame': '以后的回忆卡，就用这一圈？',
          'expression': '这个表情，适合我吗？', 'outfit': '转一圈给你看。怎么样？', 'title': '这个名字，念起来很有节奏。',
          'bundle': '整套换上，是这个感觉。'}
@@ -67,10 +68,39 @@ class Season:
 
 
 @dataclass(frozen=True, slots=True)
+class ShopStatus:
+    current: bool
+    remaining: str  # First shelf with unowned items. Empty once every item currently on sale is owned.
+
+    @property
+    def next_stop(self):
+        return {'season': SEASON, 'archive': ARCHIVE, 'permanent': HALL, 'titles': SHOP, '': CLOSET}[self.remaining]
+
+    @property
+    def goal_link(self):
+        if self.remaining == 'titles':
+            return SHOP
+        return GOAL if self.remaining else TITLES
+
+    @property
+    def hall_note(self):
+        if not self.remaining:
+            return COMPLETE + ' · 去衣橱试试搭配'
+        if self.remaining == 'titles':
+            return '装扮已集齐 · 星砂商店还有常驻称号'
+        if self.remaining == 'archive':
+            return '本季已集齐 · 还可以逛逛档案商店' if self.current else '想看往季的主题，去档案商店吧。'
+        if self.current and self.remaining == 'permanent':
+            return '本季已集齐 · 看看整套搭配'
+        return ''
+
+
+@dataclass(frozen=True, slots=True)
 class WardrobeDisplay:
     mode: str
     look: ThemeDisplay
     sand: int
+    status: ShopStatus
     outcome: str = ''
     page: int = 1
     stage: str = ''
@@ -126,7 +156,7 @@ def _notice(d):
             return f'用 {piece.price} 星砂兑换「{piece.name}」？确认请发送「makina 兑换 {piece.number}」。'
         return ''
     return {'taken_off': f'已卸下{"全部装扮" if d.label == "全部" else d.label}，收藏还在衣橱里。', 'bare': '这里本来就是原来的样子。',
-            'goal_saved': '记下这件收藏目标了。', 'goal_cleared': '已取消收藏目标。', 'owned': '这件已经收藏了，换一件当目标吧。',
+            'goal_saved': '记下这件收藏目标了。', 'goal_cleared': '已取消收藏目标。', 'owned': '这件已经收藏了。',
             'gift': '礼物会随成长或羁绊送到，不用设为目标。', 'missing': '没找到这件收藏，目标没有改动。'}.get(d.outcome, '')
 
 
@@ -170,12 +200,18 @@ def _season_panel(season):
                  f'已收藏 {held}/{total}', held == total, (held, total))
 
 
+def _links(d, *buttons):
+    # When a season isn't running, the bare theme command opens the archive itself.
+    return list(dict.fromkeys(b for b in buttons if b and (b != SEASON or d.status.current)))
+
+
 def _closet(d):
     panels = [Panel(slot.name, slot.wearing or '原来的样子', f'已收藏 {slot.owned}/{slot.total} 件') for slot in d.slots]
-    buttons = [(slot.name, f'makina 衣橱 {slot.name}') for slot in d.slots] + [HALL, SEASON, GOAL]
+    buttons = [(slot.name, f'makina 衣橱 {slot.name}') for slot in d.slots]
+    buttons += [HALL, SEASON if d.status.current else ARCHIVE, d.status.goal_link]
     if any(slot.wearing for slot in d.slots):
         buttons.append(('全部卸下', 'makina 卸下 全部'))
-    return picture('我的衣橱', '装扮含礼物及各季主题 · 称号请发「makina 称号」', panels, buttons + [HOME], _notice(d))
+    return picture('我的衣橱', '含礼物和已开放的主题 · 称号请发「makina 称号」', panels, buttons + [HOME], _notice(d))
 
 
 def _rail(d):
@@ -190,18 +226,32 @@ def _rail(d):
                    buttons + nav + [(f'逛逛{d.label}', f'makina 商店 {d.label}'), CLOSET, HOME])
 
 
+def _category(slot):
+    if slot.owned == slot.total:
+        return f'在售款已集齐 {slot.total}/{slot.total}', '', f'makina 衣橱 {slot.name}'
+    return f'{slot.low}～{slot.high} 星砂', f'在售款已收藏 {slot.owned}/{slot.total}', f'makina 商店 {slot.name}'
+
+
 def _hall(d):
     panels = [_season_panel(season) for season in d.seasons]
-    panels += [Panel(slot.name, f'{slot.low}～{slot.high} 星砂', f'在售款已收藏 {slot.owned}/{slot.total} 件') for slot in d.slots]
-    buttons = [(slot.name, f'makina 商店 {slot.name}') for slot in d.slots]
-    return picture('装扮商店', f'可用星砂 {d.sand} · 先试穿，再决定', panels,
-                   buttons + [SEASON, ARCHIVE, GOAL, CLOSET, HOME])
+    buttons = []
+    for slot in d.slots:
+        label, count, action = _category(slot)
+        panels.append(Panel(slot.name, label, count or f'发「{action}」试试搭配'))
+        buttons.append((slot.name, action))
+    # A season can still have titles to collect after every cosmetic category is complete.
+    first = None
+    if d.status.hall_note or all(s.owned == s.total for s in d.slots):
+        first = d.status.next_stop if d.status.next_stop != HALL else SEASON
+    note = d.status.hall_note or '先试穿，再决定'
+    return picture('装扮商店', f'可用星砂 {d.sand} · {note}', panels,
+                   _links(d, first, *buttons, SEASON, ARCHIVE, d.status.goal_link, CLOSET, HOME))
 
 
 def _racks(d):
     rows, label, nav = _pages(d)
     return picture(f'装扮商店 · {d.label}', f'可用星砂 {d.sand} · {label}', [_panel(piece) for piece in rows],
-                   [(f'试穿{p.name}', f'makina 试穿 {p.number}') for p in rows] + nav + [HALL, CLOSET, GOAL, HOME])
+                   [(f'试穿{p.name}', f'makina 试穿 {p.number}') for p in rows] + nav + [HALL, CLOSET, d.status.goal_link, HOME])
 
 
 def _try(d):
@@ -230,29 +280,46 @@ def _try(d):
             buttons.append((f'更多{piece.category}', f'makina 商店 {piece.category}'))
     title = {'quote': '核对兑换' if d.outcome == 'confirm' else '查看收藏',
              'buy': '兑换结果', 'wear': '换装'}.get(d.stage, '试穿')
+    first = HOME if not several and piece.state == 'worn' else None
     return picture(title, '搭配预览' if several else '', panels,
-                   buttons + [CLOSET, HALL, HOME], notice)
+                   _links(d, first, *buttons, CLOSET, HALL, HOME), notice)
+
+
+def _empty_goal(d):
+    if not d.status.remaining:
+        return COMPLETE, '想试试新的搭配，发「makina 衣橱」。'
+    if d.status.remaining == 'titles':
+        return '装扮已集齐', '常驻称号还有新选择，发「makina 商店」看看。'
+    return '还没有选', '试穿喜欢的收藏时，可以把它设为目标。真希奈会帮你记着还差多少。'
+
+
+def _goal_body(d):
+    if d.piece.state not in ('owned', 'worn'):
+        return _balance(d, d.piece)
+    if not d.status.remaining:
+        return COMPLETE + '。可以去衣橱试试搭配。'
+    return '这件已经收藏好了。' + {'season': '本季主题还有别的选择。', 'archive': '也可以翻翻往季的主题。',
+                          'permanent': '还可以看看常驻装扮。', 'titles': '还可以看看常驻称号。'}[d.status.remaining]
 
 
 def _goal(d):
     piece, notice = d.piece, _notice(d)
+    links = _links(d, d.status.next_stop if d.status.hall_note else None, HALL, SEASON, CLOSET, HOME)
     if piece is None:
-        panels = [Panel('收藏目标', '还没有选', '试穿喜欢的收藏时，可以把它设为目标。真希奈会帮你记着还差多少。')]
-        return picture('收藏目标', f'可用星砂 {d.sand}', panels, [HALL, SEASON, CLOSET, HOME], notice)
+        return picture('收藏目标', f'可用星砂 {d.sand}', [Panel('收藏目标', *_empty_goal(d))], links, notice)
     have = min(d.sand, piece.price)
     done = piece.state in ('owned', 'worn')
-    body = '已经收藏好了，可以再选一件新的。' if done else _balance(d, piece)
-    panels = [Panel(f'{piece.category} · {_cost(piece)}', piece.name, body, _status(piece), done,
-                    None if done else (have, piece.price))]
+    panels = [Panel(f'{piece.category} · {_cost(piece)}', piece.name, _goal_body(d), _status(piece), done,
+                    (have, piece.price) if piece.state in ('open', 'short') else None)]
     if any(d.estimate):
         panels.append(Panel('等待时间', d.estimate[0] or '暂不估算', d.estimate[1]))
-    buttons = []
+    buttons = [d.status.next_stop] if done else []
     if piece.state == 'open':
         buttons.append(('核对价格', f'makina 商品 {piece.number}'))
     if piece.number > 200:
         buttons.append(('试穿目标', f'makina 试穿 {piece.number}'))
     return picture('收藏目标', f'可用星砂 {d.sand}', panels,
-                   buttons + [('取消目标', 'makina 取消收藏目标'), HALL, SEASON, CLOSET, HOME], notice)
+                   _links(d, *buttons, ('取消目标', 'makina 取消收藏目标'), *links), notice)
 
 
 def _theme(d):
@@ -263,8 +330,8 @@ def _theme(d):
     buttons = [(piece.name, f'makina 试穿 {piece.number}') for piece in season.pieces]
     if bundle.state in ('open', 'short'):
         buttons.append(_offer(bundle))
-    elif bundle.state == 'owned':
-        buttons.append(('整套换上', f'makina 装备 {bundle.number}'))
+    elif bundle.state in ('owned', 'worn'):
+        buttons.insert(0, _wear_set(bundle))
     return picture(f'主题 · {season.name}', f'第 {season.number} 季 · {PHASES[season.phase]}', panels,
                    buttons + [ARCHIVE, HALL, HOME])
 
@@ -274,10 +341,14 @@ def _offer(bundle):
     return name, f'makina 商品 {bundle.number}'
 
 
+def _wear_set(bundle):
+    return CLOSET if bundle.state == 'worn' else ('整套换上', f'makina 装备 {bundle.number}')
+
+
 def _set_line(season):
     bundle = season.bundle
     if bundle.held == bundle.total:
-        return '这一季的收藏已经齐了。'
+        return '这一季的收藏已经齐了。' + ('正在穿这套，去衣橱试试混搭？' if bundle.state == 'worn' else '可以整套换上。')
     line = f'其余 {bundle.total - bundle.held} 件共 {bundle.price} 星砂，已有的不会重复扣。' if bundle.held else '可以单件换，也可以一次收齐，价格一样。'
     return line + ('换季后转入档案商店，原价不变。' if season.phase != 'archive' else '已在档案商店常驻，原价不变。')
 
@@ -288,7 +359,7 @@ def _archive(d):
     if d.coming:
         panels.append(Panel('下一季', d.coming, '开始前也可以先试穿。'))
     buttons = [(season.name, f'makina 主题 {season.number}') for season in d.seasons]
-    return picture('档案商店', '过去的主题 · 原价常驻', panels, buttons + [SEASON, HALL, CLOSET, HOME])
+    return picture('档案商店', '过去的主题 · 原价常驻', panels, _links(d, *buttons, SEASON, HALL, CLOSET, HOME))
 
 
 _TEXT = {'closet': _closet, 'rail': _rail, 'hall': _hall, 'shelf': _racks, 'try': _try, 'goal': _goal,
@@ -298,7 +369,7 @@ _TEXT = {'closet': _closet, 'rail': _rail, 'hall': _hall, 'shelf': _racks, 'try'
 def render(screen):
     d = screen.feature
     if d.mode == 'missing':
-        return RenderedReply('没找到这件收藏，回商店看看吧。', (HALL, SEASON, CLOSET, HOME))
+        return RenderedReply('没找到这件收藏，回商店看看吧。', tuple(_links(d, HALL, SEASON, CLOSET, HOME)))
     reply = _TEXT[d.mode](d)
     text = '\n'.join(filter(None, (reply.text, reply.caption, d.line)))
     return RenderedReply(text, reply.controls, reply.card, reply.caption, screen)
@@ -508,7 +579,7 @@ def _draw_try(c, screen):
                               (d.estimate[0], 28, SAND_TEXT), (d.estimate[1], 26, MUTED)):
         if text:
             y += c.paragraph(x, y, text, size, color, 'medium' if color == MUTED else 'bold', inner, round(size * 1.5)) + 6
-    step = ('回主页看看', 'makina') if piece.state == 'worn' else _primary(d)
+    step = HOME if piece.state == 'worn' else _primary(d)
     if step:
         y = _step(c, y + 14, step)
     y += 32
@@ -537,7 +608,7 @@ def _draw_closet(c, screen):
     y += 16
     parts.card(c, mark, top, y, 30)
     y += 28
-    for line in ('衣橱含成长礼物和各季主题。商店只统计在售款。', '换配色发「makina 衣橱 配色」，换称号发「makina 称号」。',
+    for line in ('衣橱含礼物和已开放的主题。商店只统计在售款。', '换配色发「makina 衣橱 配色」，换称号发「makina 称号」。',
                  '一起试穿发「makina 试穿 221 231」，最多五件。'):
         y += c.paragraph(MARGIN, y, line, 26, TEAL, 'bold', INNER, 42)
     return y + MARGIN
@@ -554,7 +625,7 @@ def _draw_rail(c, screen):
 
 def _draw_hall(c, screen):
     d = screen.feature
-    y = parts.header(c, '装扮商店', d.line or '先试穿，再决定', '可用星砂', str(d.sand), icon=True) + 36
+    y = parts.header(c, '装扮商店', d.status.hall_note or d.line or '先试穿，再决定', '可用星砂', str(d.sand), icon=True) + 36
     for season in d.seasons:
         y = _season(c, y, season) + 24
     names = dict(zip(('配色', '背景', '边框', '表情', '服装'), ('palette', 'background', 'frame', 'expression', 'outfit')))
@@ -563,9 +634,11 @@ def _draw_hall(c, screen):
         c.image(MARGIN + 20, y + 20, 220, 108, _thumb(names[slot.name], slot.sample, c.theme.palette, 220, 108))
         left, right = MARGIN + 268, WIDTH - MARGIN - 32
         c.text(left, y + 28, slot.name, 36, INK, 'bold', line=48)
-        c.text(left, y + 82, f'{slot.low}～{slot.high} 星砂', 26, SAND_TEXT, 'bold', line=38)
-        c.text(right, y + 28, f'在售款已收藏 {slot.owned}/{slot.total}', 26, MUTED, anchor='r', line=48)
-        c.text(right, y + 82, f'发「makina 商店 {slot.name}」', 26, TEAL, anchor='r', line=38)
+        label, count, action = _category(slot)
+        c.text(left, y + 82, label, 26, SAND_TEXT, 'bold', line=38)
+        if count:
+            c.text(right, y + 28, count, 26, MUTED, anchor='r', line=48)
+        c.text(right, y + 82, f'发「{action}」', 26, TEAL, anchor='r', line=38)
         y += 164
     return y - 16 + MARGIN
 
@@ -594,16 +667,18 @@ def _draw_shelf(c, screen):
     d = screen.feature
     rows, label, _ = _pages(d)
     y = parts.header(c, d.label, f'装扮商店 · {label}', '可用星砂', str(d.sand), icon=True) + 36
-    return parts.footer(c, _grid(c, y, rows), '点下方按钮先试穿，确认后才会扣星砂。')
+    note = '这些都在衣橱里，点下方按钮试穿。' if all(p.state in ('worn', 'owned') for p in rows) else '点下方按钮先试穿，确认后才会扣星砂。'
+    return parts.footer(c, _grid(c, y, rows), note)
 
 
 def _draw_goal(c, screen):
     d, piece = screen.feature, screen.feature.piece
     if piece is None:
-        y = parts.header(c, '收藏目标', '选一件慢慢攒', '可用星砂', str(d.sand), icon=True) + 36
-        return parts.note(c, y, _notice(d) or d.line or '还没有选', '试穿喜欢的收藏时，可以把它设为目标。真希奈会帮你记着还差多少。') + MARGIN
+        title, body = _empty_goal(d)
+        y = parts.header(c, '收藏目标', _notice(d) or d.line, '可用星砂', str(d.sand), icon=True) + 36
+        return parts.note(c, y, title, body) + MARGIN
     done, ready = piece.state in ('owned', 'worn'), piece.state == 'open'
-    line = ('已经收好啦，再挑一件？' if done else '星砂攒够啦。要现在换吗？' if ready else '不着急，我帮你记着。')
+    line = ('已经收好啦。' if done else '星砂攒够啦。要现在换吗？' if ready else '不着急，我帮你记着。')
     y, _ = _hero(c, screen, '收藏目标 · ' + piece.name, d.line or _notice(d) or line)
     mark, top = len(c.ops), y - 24
     x, right = MARGIN + 36, WIDTH - MARGIN - 36
@@ -612,23 +687,25 @@ def _draw_goal(c, screen):
     _state(c, right, y, piece)
     y += 66
     if piece.kind == 'title':
-        parts.plate(c, x, y, right - x, 132, piece.name, 'open', 48)
+        parts.plate(c, x, y, right - x, 132, piece.name, 'owned' if done else 'open', 48)
         y += 152
     else:
         y += c.paragraph(x, y, piece.name, 48, INK, 'heavy', right - x, 64, 2) + 8
-    if not done:
+    if piece.state in ('open', 'short'):
         used = parts.sand(c, x, y, min(d.sand, piece.price), 48)
         c.text(x + used + 14, y + 4, f'/ {piece.price} 星砂', 30, MUTED, line=62)
         y += 76
         c.bar(x, y, right - x, d.sand / piece.price)
         y += 40
-    for text, size, color in ((_balance(d, piece) if not done else '已经收藏好了，可以再选一件新的。', 28, INK),
+    for text, size, color in ((_goal_body(d), 28, INK),
                               (d.estimate[0], 30, SAND_TEXT), (d.estimate[1], 26, MUTED)):
         if text:
             y += c.paragraph(x, y, text, size, color, 'medium' if color == MUTED else 'bold', right - x,
                              round(size * 1.5)) + 6
     if ready:
         y = _step(c, y + 14, ('核对价格', f'makina 商品 {piece.number}'))
+    elif done:
+        y = _step(c, y + 14, d.status.next_stop)
     y += 32
     parts.card(c, mark, top, y, 30)
     return y + MARGIN
@@ -650,8 +727,8 @@ def _draw_theme(c, screen):
     y += c.paragraph(x, y, _set_line(season), 26, BODY, width=right - x, line=40)
     if bundle.state in ('open', 'short'):
         y = _step(c, y + 16, _offer(bundle))
-    elif bundle.state == 'owned':
-        y = _step(c, y + 16, ('整套换上', f'makina 装备 {bundle.number}'))
+    elif bundle.state in ('owned', 'worn'):
+        y = _step(c, y + 16, _wear_set(bundle))
     y += 28
     parts.card(c, mark, top, y, 30)
     for piece in season.pieces:

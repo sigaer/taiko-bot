@@ -10,6 +10,7 @@ ACHIEVEMENTS = ('查看成就', 'makina 成就')
 MEMORIES = ('纪念册', 'makina 回忆')
 LEGACY = ('太鼓履历', 'makina 履历')
 PERSONAL = ('个人回忆', 'makina 个人回忆')
+TITLES_COLLECTED = '常驻称号已集齐'
 THEMES = ('探索', '成绩', '专项', '皇冠', '长期陪伴')
 CROWNS_SINCE = '从认识真希奈那天起算，以前的皇冠在「太鼓履历」。'
 
@@ -102,15 +103,25 @@ def shelf(screen):
                     screen.page_index, 4, '商店')
 
 
+def titles_complete(screen):
+    titles = [t for t in screen.collection.titles if t.price]
+    return bool(titles) and all(t.acquired for t in titles)
+
+
 def shop(screen):
     rows, label, nav = shelf(screen)
     panels = [Panel(f'商品 {t.number} · {t.price} 星砂', t.name, t.description,
                     '已收藏' if t.acquired else '未拥有', bool(t.acquired)) for t in rows]
     if not panels:
         panels.append(Panel('商店', '货架暂时空着'))
-    return picture('星砂商店', f'可用星砂 {screen.profile.sand}　·　{label}', panels,
-                   [(t.name, f'makina 商品 {t.number}') for t in rows] + nav +
-                   [('装扮商店', 'makina 商店 装扮'), ('我的衣橱', 'makina 衣橱'), BAG, HOME])
+    buttons = [(t.name, f'makina 商品 {t.number}') for t in rows] + nav
+    buttons += [('装扮商店', 'makina 商店 装扮'), ('我的衣橱', 'makina 衣橱')]
+    if titles_complete(screen):
+        label = TITLES_COLLECTED + ' · ' + label
+        buttons.insert(0, TITLES)
+    else:
+        buttons.append(BAG)
+    return picture('星砂商店', f'可用星砂 {screen.profile.sand}　·　{label}', panels, buttons + [HOME])
 
 
 def selected_product(screen):

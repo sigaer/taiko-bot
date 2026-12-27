@@ -118,7 +118,9 @@ def achievement(c, screen):
 def shop(c, screen):
     rows, label, _ = collection.shelf(screen)
     owned = screen.profile.sand
-    y = parts.header(c, '星砂商店', f'永久收藏 · {label}', '可用星砂', str(owned), icon=True) + 40
+    complete = collection.titles_complete(screen)
+    title = collection.TITLES_COLLECTED if complete else '永久收藏'
+    y = parts.header(c, '星砂商店', f'{title} · {label}', '可用星砂', str(owned), icon=True) + 40
     if not rows:
         return parts.note(c, y, '货架暂时空着') + MARGIN
     width, height = (INNER - 28) / 2, 380
@@ -140,7 +142,7 @@ def shop(c, screen):
                 short = '星砂不足'
             c.pill(right, base + 2, short, BODY, NEUTRAL, h=52, pad=22, right=True)
     y += (len(rows) + 1) // 2 * (height + 28) - 28
-    return parts.footer(c, y, copy.SHOP_HINT)
+    return parts.footer(c, y, '想换个称号，发「makina 称号」。' if complete else copy.SHOP_HINT)
 
 
 def product(c, screen):

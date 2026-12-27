@@ -131,7 +131,8 @@ class GiftPage:
 
 def _distance(info):
     if info.needed is None:
-        return '已经走到最后一个阶段，之后的练习仍会照常记录。'
+        story = f'\n翻开这段故事，发「makina 故事 {info.story}」。' if info.story else ''
+        return '已到最后一个阶段，练习照常记录。' + story
     return f'再攒 {info.needed - info.progress} 点，就到「{info.next_name}」'
 
 

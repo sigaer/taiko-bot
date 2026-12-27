@@ -238,7 +238,7 @@ def _next_step(data):
     return '，或'.join(routes) + '，就能多得 1 点。'
 
 
-def _week(data):
+def _week(data, *, maxed):
     facts, rules, value = data['facts'], data['rules'], data['value']
     rule = rules.get('weekly_bond')
     names = tuple(label for key, label in TRACKS.items()
@@ -259,7 +259,8 @@ def _week(data):
         ticks = [display.Tick(f'练过 {n} 种方向', f'{min(len(facts.credited), n)}/{n}', len(facts.credited) >= n)
                  for n, points in enumerate(values) if points]
         note, help_text = '', '方向按本周计入奖励的练习来数。'
-    return display.WeekBond(value, cap, tuple(ticks), names, note, _next_step(data) if value < cap else '本周 4 点已经满了。',
+    advice = '' if maxed else _next_step(data) if value < cap else f'本周 {cap} 点已经满了。'
+    return display.WeekBond(value, cap, tuple(ticks), names, note, advice,
                             help_text, _day(data['settles']),
                             f"上周的 {data['pending'][0]} 点，{_day(data['pending'][1])}起更新时记入。" if data['pending'] else '')
 
@@ -277,7 +278,7 @@ def _project_bond(data, profile):
         level, stage.name, line, profile['bond'], profile['bond_progress'], profile['bond_needed'],
         following.name if following else '', _changes(level + 1) if following else (),
         tuple(display.Step(s.level, s.name, points, s.level <= level) for s, points in zip(bond_catalog.STAGES, thresholds)),
-        _week(data), page, level >= bond_catalog.NICKNAME_LEVEL,
+        _week(data, maxed=following is None), page, level >= bond_catalog.NICKNAME_LEVEL,
         '羁绊阶段的门槛调低了。已有点数没有变，更早到了这个阶段。' if profile['bond_adjusted'] == level else '')
 
 

@@ -5,6 +5,7 @@ import re
 
 from . import collection, voice
 from . import wardrobe_catalog as shelf
+from .collection_catalog import TITLES
 from .features import Hint
 from .presentation import wardrobe as view
 from .presentation.theme import ThemeDisplay
@@ -109,6 +110,22 @@ def recent_income(conn, player, now):
     return (sum(rows), weeks) if weeks >= 2 and sum(value > 0 for value in rows) >= 2 else None
 
 
+def _shop_status(inventory, now):
+    """Look only at the pieces on sale today, including titles and permanently available past seasons."""
+    current = shelf.current(now)
+    if current and collection.missing(current.bundle, inventory):
+        remaining = 'season'
+    elif any(t.end <= now and collection.missing(t.bundle, inventory) for t in shelf.THEMES):
+        remaining = 'archive'
+    elif any(item.id not in inventory for item in shelf.PERMANENT):
+        remaining = 'permanent'
+    elif any(t.price and t.id not in inventory for t in TITLES):
+        remaining = 'titles'
+    else:
+        remaining = ''
+    return view.ShopStatus(current is not None, remaining)
+
+
 def attach(conn, grant, state, command, now):
     if command.page_name in PRODUCT_PAGES and (command.number or 0) < shelf.FIRST_NUMBER:
         return None
@@ -116,19 +133,22 @@ def attach(conn, grant, state, command, now):
     page = command.page_name
     goal = _goal(conn, player) if page in (*PRODUCT_PAGES, '试穿', '收藏目标', '取消收藏目标') else None
     product = collection.find(command.number) if page in (*PRODUCT_PAGES, '试穿') else goal
-    facts = dict(now=now, worn=state['theme'], goal=goal, command=command)
+    status = _shop_status(state['inventory'], now)
+    facts = dict(now=now, worn=state['theme'], goal=goal, command=command, status=status)
     rack = _Shelf(facts, state)
     piece = rack.piece(product) if product and (product.price is not None or product.number >= shelf.FIRST_NUMBER) else None
     income = recent_income(conn, player, now) if piece and piece.state == 'short' else None
-    line = _reaction(conn, player, state, now, command, product, piece, income)
+    line = _reaction(conn, player, state, now, command, product, piece, income, status)
     return dict(facts, income=income, line=line)
 
 
-def _reaction(conn, player, state, now, command, product, piece, income):
+def _reaction(conn, player, state, now, command, product, piece, income, status):
     """Only a successful trade or a verified current wish may sound like one."""
     outcome = state.get('collection_outcome')
     page = command.page_name
     if page == '装扮商店' and not command.preference:
+        if status.hall_note:
+            return ''
         return voice.page_line(conn, player, state, now, 'shop_browse')
     if outcome == 'purchased' and piece:
         partial = piece.kind == 'bundle' and any(
@@ -141,6 +161,8 @@ def _reaction(conn, player, state, now, command, product, piece, income):
     if page != '收藏目标' or outcome and outcome != 'goal_saved':
         return ''
     if not piece:
+        if status.remaining in ('', 'titles'):
+            return ''
         return voice.page_line(conn, player, state, now, 'collection_goal', unset=True)
     if piece.state in ('short', 'open'):
         weeks = _weeks(piece.short, income)
@@ -245,7 +267,8 @@ def project(facts, data, catalog):
     rack = _Shelf(facts, data)
     outcome = data.get('collection_outcome', '')
     page = command.page_name
-    fields = dict(look=worn, sand=rack.sand, outcome=outcome, page=command.page, line=facts['line'])
+    fields = dict(look=worn, sand=rack.sand, outcome=outcome, page=command.page, line=facts['line'],
+                  status=facts['status'])
     names = {item.id: item.name for item in shelf.ITEMS}
     if page in ('衣橱', '卸下'):
         kind = shelf.CATEGORIES.get(command.preference)
@@ -255,7 +278,8 @@ def project(facts, data, catalog):
                       pieces=tuple(map(rack.piece, rows)),
                       slots=tuple(view.Slot(shelf.KINDS[slot], names.get(getattr(worn, slot), ''),
                                             sum(i.kind == slot and i.id in rack.inventory for i in shelf.ITEMS),
-                                            sum(i.kind == slot for i in shelf.ITEMS)) for slot in shelf.SLOTS))
+                                            sum(i.kind == slot and (i.id in rack.inventory or shelf.started(i, now))
+                                                for i in shelf.ITEMS)) for slot in shelf.SLOTS))
     elif page == '装扮商店':
         kind = shelf.CATEGORIES.get(command.preference)
         season = shelf.current(now)

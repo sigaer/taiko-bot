@@ -3,7 +3,7 @@ from ..adaptive import CONFIG
 from . import copy, parts
 from .canvas import (BODY, CARD, CORAL, CORAL_TINT, INK, INNER, MARGIN, MINT, MUTED, SAND_INK, TEAL, TEAL_SOFT, TRACK,
                      WIDTH)
-from .controls import listed_practices
+from .controls import MAX_GROWTH, listed_practices
 from .parts import WHITE
 
 _SHARES = (TEAL_SOFT, TEAL, CORAL)
@@ -134,10 +134,11 @@ def settle(c, screen):
 
 def growth(c, screen):
     p, titles = screen.profile, screen.collection.titles
-    y = parts.header(c, '成长档案', '一路积累的成长', '可用星砂', str(p.sand), icon=True) + 40
+    subtitle = MAX_GROWTH if p.needed is None else '一路积累的成长'
+    y = parts.header(c, '成长档案', subtitle, '可用星砂', str(p.sand), icon=True) + 40
     y = _meter(c, y, '成长等级', p.level, p.progress, p.needed, '本级经验', '累计经验', p.experience) + 28
     unlocked = sum(s.unlocked for f in screen.collection.families for s in f.stages)
-    y = parts.tiles(c, y, (('已解锁成就', unlocked, '项'), ('我的收藏', sum(bool(t.acquired) for t in titles), '件'),
+    y = parts.tiles(c, y, (('已解锁成就', unlocked, '项'), ('已获称号', sum(bool(t.acquired) for t in titles), '个'),
                       ('羁绊等级', p.bond_level, ''))) + 28
     equipped = next((t.name for t in titles if t.equipped), '')
     mark, top = len(c.ops), y
