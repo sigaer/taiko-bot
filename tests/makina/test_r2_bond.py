@@ -12,6 +12,7 @@ from taiko_bot.makina import achievements, collection, memories
 from taiko_bot.makina.economy import load_rules
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.ledger import credit
+from taiko_bot.makina.release_calendar import ANCHOR
 from taiko_bot.makina.reward_weeks import WEEK, week_start
 from taiko_bot.makina.service import settle_for_sheet
 from taiko_bot.makina.views import level_progress
@@ -98,7 +99,9 @@ class BondReplay(unittest.TestCase):
         self.settle()
         after = self.observed(week)
         self.assertEqual(before.facts, after.facts)
-        self.assertEqual(before.current, after.paid)
+        # The simulator's current column always describes the historical rule.
+        due = before.current if before.week < ANCHOR else before.facts.proposed()
+        self.assertEqual(due, after.paid)
         return after
 
     def test_actual_engine_sparse_and_multidirectional_weeks(self):
@@ -180,26 +183,36 @@ class BondReplay(unittest.TestCase):
         self.assertEqual(w.engine.rebuild(w.fx.player)['bond'], 0)
 
     def test_true_delivery_age_late_observation_and_later_gold(self):
-        for offset, long in ((-1, False), (0, True)):
-            w = self.world()
-            at = self.start + 30 * DAY + offset
-            w.now = at + WEEK
-            self.play({2}, at=at, high_score=905000)
-            first = self.close_week(week_start(at))
-            self.assertEqual(first.facts, sim.Practice(1, 2, 2, long))
-            self.assertEqual(first.facts.proposed(), 1 + long)
-            self.play({2}, high_score=960000)
-            self.assertFalse(self.observed(week_start(w.now)).facts.long_challenge)
-            with w.engine.ledger.snapshot() as conn:
-                self.assertEqual(conn.execute("SELECT COUNT(*) FROM practice_event WHERE kind='gold'").fetchone()[0], 1)
+        for week in (ANCHOR - WEEK, ANCHOR):
+            for offset, long in ((-1, False), (0, True)):
+                with self.subTest(week=week, offset=offset):
+                    w = self.world(start=week - 27 * DAY + 10 * 3600)
+                    at = self.start + 30 * DAY + offset
+                    self.assertEqual(week_start(at), week)
+                    w.now = at + WEEK
+                    self.play({2}, at=at, high_score=905000)
+                    first = self.close_week(week)
+                    self.assertEqual(first.facts, sim.Practice(1, 2, 2, long))
+                    self.assertEqual(first.facts.proposed(), 1 + long)
+                    self.assertEqual(first.current, 1)
+                    self.assertEqual(first.paid, 1 + int(week == ANCHOR and long))
+                    self.play({2}, high_score=960000)
+                    self.assertFalse(self.observed(week_start(w.now)).facts.long_challenge)
+                    self.assertEqual(self.observed(week).paid, first.paid)
+                    with w.engine.ledger.snapshot() as conn:
+                        self.assertEqual(conn.execute("SELECT COUNT(*) FROM practice_event WHERE kind='gold'").fetchone()[0], 1)
 
     def test_several_long_targets_and_three_directions_share_one_point(self):
-        w = self.world()
-        w.now += 30 * DAY
-        self.play({1, 2, 3, 4, 5, 7}, **SCORE)
-        after = self.close_week(week_start(w.now))
-        self.assertEqual(after.facts, sim.Practice(6, 3, 3, True))
-        self.assertEqual(after.facts.proposed(), 4)
+        for week, paid in ((ANCHOR - WEEK, 2), (ANCHOR, 4)):
+            with self.subTest(week=week):
+                w = self.world(start=week - 27 * DAY + 10 * 3600)
+                w.now += 30 * DAY
+                self.play({1, 2, 3, 4, 5, 7}, **SCORE)
+                self.assertEqual(week_start(w.now), week)
+                after = self.close_week(week)
+                self.assertEqual(after.facts, sim.Practice(6, 3, 3, True))
+                self.assertEqual(after.facts.proposed(), 4)
+                self.assertEqual((after.current, after.paid), (2, paid))
 
     def test_undated_standing_and_cross_week_intervals_cannot_select_a_week(self):
         w = self.world()

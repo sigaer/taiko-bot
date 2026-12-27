@@ -21,11 +21,11 @@ def iso(seconds):
 
 
 class World:
-    def __init__(self, path, *, source='wahlap', veteran=False, empty=False, spare=False, delivered=True):
+    def __init__(self, path, *, source='wahlap', veteran=False, empty=False, spare=False, delivered=True, start=None):
         self.fx = NativeFixture(path, source=source)
         self.path = self.fx.root / 'makina' / 'growth.sqlite3'
         self.engine = GrowthEngine(self.path)
-        self.now = int(datetime.fromisoformat('2026-12-01T10:00:00+08:00').timestamp())
+        self.now = int(datetime.fromisoformat('2026-12-01T10:00:00+08:00').timestamp()) if start is None else start
         self.rows = []
         for i in range(1, 23 if not empty else 1):
             played = i <= 18 or veteran
