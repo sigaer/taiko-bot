@@ -69,6 +69,11 @@ def backfill(cases):
     original = json.loads(raw)
     cases.assertEqual(original['records'], 39)
     cases.assertEqual(len({item['chart'] for item in original['moments']}), 3)
+    for moment in original['moments']:
+        cases.assertNotIn('pending_history', moment)
+        restored = chapter_evidence.unpack(dict(moment, pending_history=True))
+        cases.assertFalse(restored.pending_history)
+        cases.assertNotIn('pending_history', chapter_evidence.pack(restored))
     cases.assertEqual([(item['occurred_at'] - start) // DAY for item in original['moments']], [0, 168, 336])
     _check_fresh(cases, c, original)
     bookmark = "SELECT number,occurred_at FROM personal_memory WHERE memory_key='year/1'"

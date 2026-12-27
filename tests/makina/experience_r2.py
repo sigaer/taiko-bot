@@ -21,12 +21,13 @@ DEFAULT = ['makina', 'makina 适用目标', '@合成普通达成', 'makina 结�
 
 class Room(World):
     """A challenge at 898,800 points. First reach 900,000, then 940,000 for gold."""
-    def __init__(self, root, *, delivered=True, name='', spare=False, source='wahlap', score=898800, **options):
+    def __init__(self, root, *, delivered=True, name='', spare=False, source='wahlap', score=898800,
+                 sheet_at=None, **options):
         if os.getenv('TAIKO_DA2_RUN_ID') or not Path(root).resolve().is_relative_to(
                 Path(os.environ['QA_RUN_TMPDIR']).resolve(strict=True)):
             raise ValueError('requires an isolated virtual score store')
         super().__init__(root, delivered=False, spare=spare, source=source, **options)
-        self.now = goal_rewards.TABLES[0][0] + DAY + 10*3600
+        self.now = sheet_at if sheet_at is not None else goal_rewards.TABLES[0][0] + DAY + 10*3600
         if options.get('empty'):
             return
         if name:

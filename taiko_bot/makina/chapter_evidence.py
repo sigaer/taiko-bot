@@ -15,7 +15,8 @@ from .shared_experience_query import _FACTS, _initial_passes, _published
 DAY = 86400
 # How many (chart, score version) pairs are rechecked in full to find the moments of one window.
 CANDIDATES = 12
-_FIELDS = tuple(field.name for field in fields(Experience))
+# A live timeline's unresolved flag can change between reads. It is not an archived letter fact.
+_FIELDS = tuple(field.name for field in fields(Experience) if field.name != 'pending_history')
 _CROWN_WEIGHT = dict(clear=3, full_combo=6, dondaful_combo=7)
 
 def play_key(chart, occurred_at, detail):
@@ -153,7 +154,9 @@ def _when(item):
 
 def pack(item):
     # Whether today is an anniversary of the moment is a property of the reader's day, not of the record.
-    return dict(asdict(item), labels=sorted(item.labels - {'历史上的今天'}))
+    row = asdict(item)
+    row['labels'] = sorted(item.labels - {'历史上的今天'})
+    return {key: row[key] for key in _FIELDS}
 
 
 def unpack(row):

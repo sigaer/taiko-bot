@@ -11,6 +11,7 @@ from PIL import Image
 from experience_r2 import DAY, Room, save
 from taiko_bot.makina.presentation.canvas import Canvas, WIDTH
 from taiko_bot.makina.presentation.safety import check_visible
+from taiko_bot.makina.release_calendar import ANCHOR
 from taiko_bot.makina.reward_weeks import WEEK
 
 
@@ -58,7 +59,8 @@ class R2Pictures(unittest.TestCase):
                 continue
             _, x, y, text, size, weight, _, anchor = op
             width = canvas.measure(text, size, weight)
-            start = x-width if anchor == 'r' else x
+            # Canvas renders at lm/mm/rm. Wardrobe title thumbnails use the centre anchor.
+            start = x - width * {'l': 0, 'm': .5, 'r': 1}[anchor]
             self.assertGreaterEqual(start, 20, (slug, text))
             self.assertLessEqual(start+width, WIDTH-20, (slug, text))
             self.assertNotIn(text.strip(), ('。', '！', '？', '，', '、', '分'), (slug, text))
@@ -228,7 +230,8 @@ class R2Pictures(unittest.TestCase):
         asyncio.run(w.reply('makina'))
         w.now += 365 * DAY
         self.assertIn('1 周年', self.sample('35-anniversary', w).text)
-        w = self.room()
+        # Keep the v1 level-up on the old calendar, then replay the actual crossing below.
+        w = self.room(sheet_at=ANCHOR - 3 * WEEK + DAY + 10 * 3600)
         asyncio.run(w.reply('makina'))
         w.play()
         asyncio.run(w.reply('makina'))
@@ -240,3 +243,38 @@ class R2Pictures(unittest.TestCase):
         self.assertEqual(change.screen.profile.bond, 5)
         self.assertIn('羁绊到 2 级', change.text)
         self.assertNotIn('羁绊到 2 级', asyncio.run(w.reply('makina')).text)
+
+    def test_first_week_reclassifies_and_then_pays_only_three_new_bond_points(self):
+        w = self.room(sheet_at=ANCHOR - WEEK + DAY + 10 * 3600)
+        asyncio.run(w.reply('makina'))
+        w.play()
+        asyncio.run(w.reply('makina'))
+        w.now += WEEK
+        w.play()
+        first = self.sample('39-first-week', w)
+        self.assertEqual(first.screen.profile.bond, 4)
+        self.assertIn('羁绊等级 2', first.text)
+        self.assertIn('羁绊到 2 级', first.text)
+        w.now += 9 * DAY
+        change = self.sample('40-first-bond', w)
+        self.assertEqual(change.screen.profile.bond, 7)
+        self.assertIn('羁绊 +3', change.text)
+        self.assertNotIn('羁绊到 2 级', change.text)
+        self.assertEqual(asyncio.run(w.reply('makina')).screen.profile.bond, 7)
+
+    def test_first_season_preview_at_midnight(self):
+        w = self.room(sheet_at=ANCHOR - 1)
+        archive = asyncio.run(w.reply('makina 档案商店'))
+        self.assertIn('2026-12-28 开始', archive.text)
+        early = self.sample('41-first-preview', w, 'makina 主题')
+        self.assertIn('即将开始', early.text)
+        self.assertIn('2026-12-28 至 2027-03-21', early.text)
+        self.assertIn('已收藏 0/6', early.text)
+        self.assertTrue(any(cmd.startswith('makina 试穿 ') for _, cmd in early.controls))
+        self.assertFalse(any('兑换' in cmd or '商品' in cmd for _, cmd in early.controls))
+        self.assertIn('还没开始', asyncio.run(w.reply('makina 兑换 300')).text)
+        w.now = ANCHOR
+        first = self.sample('42-first-open', w, 'makina 主题')
+        self.assertIn('第 1 季 · 本季主题', first.text)
+        self.assertEqual(first.screen.feature.sand, early.screen.feature.sand)
+        self.assertIn('已收藏 0/6', first.text)

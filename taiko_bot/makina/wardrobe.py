@@ -297,6 +297,9 @@ def project(facts, data, catalog):
             fields.update(mode='hall', slots=tuple(slots), seasons=(rack.season(season),) if season else ())
     elif page == '主题':
         theme = shelf.THEME.get(command.number) if command.number else shelf.current(now)
+        if not command.number and not theme:
+            # Before opening day, the normal entrance can already preview the next collection.
+            theme = next((t for t in shelf.THEMES if t.start > now), None)
         if theme:
             fields.update(mode='theme', seasons=(rack.season(theme),), look=_look(worn, (theme.bundle,)))
         else:
