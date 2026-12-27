@@ -1392,23 +1392,10 @@ def render_my_don_image(user_id, *, userdata, title_overrides=(), showcase_layou
 
 ACH_BOX = (81, 1182, 418, 1367)
 
-# Crown centers sit at y=234/286 (235/287 on the level 3 panel).
-ACH_ROW_Y_FRAC = [0.15, 0.39, 0.62, 0.82]
+# Icon and count centers on the boarding pass panel.
+ACH_PANEL_SIZE = (352, 204)
+ACH_COLUMNS = ((31, 80), (144, 193), (256, 306))
 
-ACH_COL_X_FRAC = [0.23, 0.55, 0.87]
-
-ACH_NUM_W_FRAC = 0.22
-
-ACH_NUM_H_FRAC = 0.18
-
-ACH_ROW1_X_FRAC = 0.87
-
-def _pick_achievement_bg(count_level: int) -> Optional[Path]:
-    level = max(1, min(5, int(count_level)))
-    path = TEMPLATES_DIR / f"bg_level_{level}_panel.png"
-    if path.exists():
-        return path
-    return None
 
 def draw_achievement_overview(
     base: Image.Image,
@@ -1432,45 +1419,36 @@ def draw_achievement_overview(
     ax1, ay1, ax2, ay2 = ach_box_s
     aw, ah = (ax2 - ax1), (ay2 - ay1)
 
-    bg_path = _pick_achievement_bg(count_level)
-    if bg_path:
-        bg = Image.open(bg_path).convert("RGBA")
-        bg = bg.resize((aw, ah), Image.LANCZOS)
-        base.alpha_composite(bg, (ax1, ay1))
+    # The precomposed panels bake in uneven row spacing. Lay out each icon
+    # and its count together on the matching blank difficulty background.
+    level = max(1, min(5, count_level))
+    bg = _load_image(TEMPLATES_DIR / f"bg_level_{level}.png")
+    if bg is not None:
+        _paste_resize(base, bg, ach_box_s)
 
-    num_w = int(aw * ACH_NUM_W_FRAC)
-    num_h = int(ah * ACH_NUM_H_FRAC)
-
-    y = ay1 + int(ah * ACH_ROW_Y_FRAC[0])
-    x = ax1 + int(aw * ACH_ROW1_X_FRAC)
-    box = (x - num_w // 2, y - num_h // 2, x + num_w // 2, y + num_h // 2)
-    _draw_text_center(
-        draw, box, str(_safe_int(ary_rank[6])), font, fill, stroke_fill, stroke_width
+    scale_x, scale_y = aw / ACH_PANEL_SIZE[0], ah / ACH_PANEL_SIZE[1]
+    row_step = round(44 * scale_y)
+    crown_y = ay1 + round(167 * scale_y)
+    radius = round(17 * scale_y)
+    rows = (
+        (("rank/8",), ary_rank[6:7]),
+        (("rank/5", "rank/6", "rank/7"), ary_rank[3:6]),
+        (("rank/2", "rank/3", "rank/4"), ary_rank[:3]),
+        (("crown/clear", "crown/full", "crown/dondaful"), ary_crown[:3]),
     )
+    for row, (icons, counts) in enumerate(reversed(rows)):
+        y = crown_y - row * row_step
+        # The difficulty badge occupies the first two cells of the top row.
+        columns = ACH_COLUMNS[-len(icons):]
+        for (icon_x, count_x), name, count in zip(columns, icons, counts):
+            icon = _load_image(ICONS_DIR / f"{name}.png")
+            if icon is not None:
+                x = ax1 + round(icon_x * scale_x)
+                _paste_contain(base, icon, (x - radius, y - radius, x + radius, y + radius))
 
-    y = ay1 + int(ah * ACH_ROW_Y_FRAC[1])
-    for i, v in enumerate(ary_rank[3:6]):
-        cx = ax1 + int(aw * ACH_COL_X_FRAC[i])
-        box = (cx - num_w // 2, y - num_h // 2, cx + num_w // 2, y + num_h // 2)
-        _draw_text_center(
-            draw, box, str(_safe_int(v)), font, fill, stroke_fill, stroke_width
-        )
-
-    y = ay1 + int(ah * ACH_ROW_Y_FRAC[2])
-    for i, v in enumerate(ary_rank[0:3]):
-        cx = ax1 + int(aw * ACH_COL_X_FRAC[i])
-        box = (cx - num_w // 2, y - num_h // 2, cx + num_w // 2, y + num_h // 2)
-        _draw_text_center(
-            draw, box, str(_safe_int(v)), font, fill, stroke_fill, stroke_width
-        )
-
-    y = ay1 + int(ah * ACH_ROW_Y_FRAC[3])
-    for i, v in enumerate(ary_crown[0:3]):
-        cx = ax1 + int(aw * ACH_COL_X_FRAC[i])
-        box = (cx - num_w // 2, y - num_h // 2, cx + num_w // 2, y + num_h // 2)
-        _draw_text_center(
-            draw, box, str(_safe_int(v)), font, fill, stroke_fill, stroke_width
-        )
+            x = ax1 + round(count_x * scale_x)
+            box = (x - radius, y - radius, x + radius, y + radius)
+            _draw_text_center(draw, box, str(_safe_int(count)), font, fill, stroke_fill, stroke_width)
 
     return ach_box_s
 

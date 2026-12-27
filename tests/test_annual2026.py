@@ -85,22 +85,34 @@ def test_gate_center_and_nickname_fit():
     assert canvas.getbbox()[2] <= 595
 
 
-def test_crown_counts_align_with_ticket_icons(monkeypatch):
-    # Leave only the numbers on a transparent page so we can measure the ink.
+def test_ticket_panel_uses_even_rows_for_icons_and_counts(monkeypatch, tmp_path):
     monkeypatch.setattr(image.don, "FONT_PATH", "DejaVuSans.ttf")
     monkeypatch.setattr(image.don, "draw_player_info", lambda **kwargs: None)
     monkeypatch.setattr(image.don, "build_dress_image", lambda _: Image.new("RGBA", (1, 1), "white"))
-    monkeypatch.setattr(image.don, "_pick_achievement_bg", lambda _: None)
+    monkeypatch.setattr(image.don, "TEMPLATES_DIR", tmp_path)
+    monkeypatch.setattr(image.don, "ICONS_DIR", tmp_path)
+    for group, names in (("rank", range(2, 9)), ("crown", ("clear", "full", "dondaful"))):
+        (tmp_path / group).mkdir()
+        for name in names:
+            Image.new("RGBA", (32, 32), "blue").save(tmp_path / group / f"{name}.png")
     page = Image.new("RGBA", (1600, 900))
-    data = dict(player(16), achievement={"ary_crown_count": [917, 186, 0]})
+    data = player(16)
+    data["achievement"] = {
+        "ary_score_rank_count": [6, 78, 268, 672, 167, 5, 0],
+        "ary_crown_count": [917, 186, 0],
+    }
     image._draw_stub(page, data, "Don")
 
-    # The crown centers are 167 px down the 204 px panel in all five templates.
-    crown_y = 585 + 167
-    for x in (1133 + 80, 1133 + 193, 1133 + 306):
-        digits = page.crop((x - 35, crown_y - 22, x + 35, crown_y + 22))
-        _, top, _, bottom = digits.getbbox()
-        assert abs((top + bottom) / 2 - digits.height / 2) <= 1
+    panel = page.crop((1133, 585, 1485, 789))
+    for row, y in enumerate((35, 79, 123, 167)):
+        for col, (icon, count) in enumerate(((31, 80), (144, 193), (256, 306))):
+            for x, radius in ((count, 28), (icon, 19)):
+                cell = panel.crop((x - radius, y - 22, x + radius, y + 22))
+                if row == 0 and col < 2:  # Reserved for the difficulty badge.
+                    assert cell.getbbox() is None
+                    continue
+                _, top, _, bottom = cell.getbbox()
+                assert abs((top + bottom) / 2 - cell.height / 2) <= 1
 
 
 @pytest.fixture

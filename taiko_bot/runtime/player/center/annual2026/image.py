@@ -85,7 +85,8 @@ def _draw_stub(page, data, name):
     page.alpha_composite(dress.resize((w, h), LANCZOS), (1309 - w // 2, 448 - h // 2))
 
     x, y, right, bottom = don.ACH_BOX
-    sx, sy = 352 / (right - x), 204 / (bottom - y)
+    panel_w, panel_h = don.ACH_PANEL_SIZE
+    sx, sy = panel_w / (right - x), panel_h / (bottom - y)
     don.draw_achievement_overview(**style, sx=sx, sy=sy, font=ImageFont.truetype(str(don.FONT_PATH), 22),
                                   offset_xy=(1133 - round(x * sx), 585 - round(y * sy)))
 
