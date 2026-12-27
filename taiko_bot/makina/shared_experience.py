@@ -383,7 +383,8 @@ def for_receipt(conn, grant, now, chart, publication, number):
     return None
 
 
-def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False, known=None, archive=False):
+def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=False, known=None, archive=False,
+           check_gaps=False):
     """Newest observation first. Seek with the last .cursor, never use query time as play time."""
     if type(limit) is not int or not 1 <= limit <= 48 or (before is not None and type(before) is not int):
         raise ValueError('Invalid shared experience page')
@@ -403,7 +404,7 @@ def recent(conn, grant, now, *, limit=12, before=None, enrich=False, unseen=Fals
     if enrich and entries:
         from .shared_experience_history import enrich_page
         return enrich_page(conn, grant, now, entries, known, archive=archive)
-    if entries and not archive:
+    if check_gaps and entries and not archive:
         pending = unresolved(conn, grant.player_id, (f for _, facts in entries for f in facts))
         if pending:
             return tuple(replace(item, pending_history=not pending.isdisjoint(item.event_ids))

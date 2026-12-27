@@ -244,7 +244,8 @@ def attach(conn, grant, state, page, topic, now):
         detailed = page == '共同经历'
         # One sync can record many repairs after today's plays, so the newest play needs more than the last few rows.
         records = shared_experience.newest_first(row for row in shared_experience.recent(
-            conn, grant, now, limit=8 if front else 48, enrich=detailed, unseen=front) if row.chart in catalog)
+            conn, grant, now, limit=8 if front else 48, enrich=detailed, unseen=front,
+            check_gaps=True) if row.chart in catalog)
     # Withhold even the clock, practice shortcut and celebration aliases
     # until the missing publication can rule out a reset. Confirmed credits
     # are still shown, and the timeline retains the individual references.

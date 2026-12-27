@@ -40,7 +40,7 @@ def choices(conn, grant, now, catalog, page):
     result = dict(self_page=page, active=now >= ANCHOR, update=update, rows=[])
     if not result['active'] or not update:
         return result
-    recent = [item for item in shared_experience.recent(conn, grant, now, limit=24)
+    recent = [item for item in shared_experience.recent(conn, grant, now, limit=24, check_gaps=True)
               if item.play_id and not item.pending_history and item.chart in catalog]
     if not recent:
         result['has_history'] = bool(conn.execute(
