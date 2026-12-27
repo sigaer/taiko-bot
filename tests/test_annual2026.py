@@ -45,14 +45,20 @@ def test_all_seat_boundaries():
     assert fields.seat_for(99.99) == "99T"
 
 
-def test_viewer_percentile_ties_and_rounding():
+def test_viewer_top_percent_ties_and_rounding():
     ratings = [12] * 4 + [10] * 2 + [5] * 14
-    assert fields.annual_percentile(10.00001, ratings) == Decimal("72.50")
-    assert fields.annual_percentile(9.5, ratings) == 65
-    assert fields.annual_percentile(1, ratings) == 0
-    assert fields.annual_percentile(15, [1] * 32) == Decimal("96.87")
+    assert fields.annual_top_percent(10.00001, ratings) == Decimal("27.50")
+    assert fields.annual_top_percent(9.5, ratings) == 35
+    assert fields.annual_top_percent(1, ratings) == 100
+    assert fields.annual_top_percent(15, [1] * 32) == Decimal("3.13")
     with pytest.raises(ValueError):
-        fields.annual_percentile(10, ratings[1:])
+        fields.annual_top_percent(10, ratings[1:])
+
+
+def test_higher_rating_moves_toward_front_rows():
+    ratings = list(range(1, 101))
+    seats = [fields.seat_for(fields.annual_top_percent(rt, ratings)) for rt in (100, 90, 37, 1)]
+    assert seats == ["1A", "11A", "64A", "100A"]
 
 
 def test_seat_uses_b20_and_anonymous_distribution(monkeypatch, tmp_path):
@@ -63,7 +69,7 @@ def test_seat_uses_b20_and_anonymous_distribution(monkeypatch, tmp_path):
     compute, aggregate = Mock(return_value=[1]), Mock(return_value=7.5)
     monkeypatch.setattr(calc, "compute_all_from_userdata_records", compute)
     monkeypatch.setattr(calc, "aggregate_topN_value", aggregate)
-    assert fields.player_seat([{"level": 4}]) == "99T"
+    assert fields.player_seat([{"level": 4}]) == "0A"
     aggregate.assert_called_once_with([1], "AI_rating", 20)
 
 

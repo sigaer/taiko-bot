@@ -18,9 +18,14 @@ from unittest.mock import AsyncMock, Mock, patch
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--source', type=Path)
+parser.add_argument('--enable-annual-2026', action='store_true')
 parser.add_argument('--profile', choices=('center', 'client'), default='center')
 parser.add_argument('--template', type=Path, help='Optional staged public summary template; never player images')
 args = parser.parse_args()
+if args.enable_annual_2026:
+    os.environ['TAIKO_2026_ENABLED'] = '1'
+else:
+    os.environ.pop('TAIKO_2026_ENABLED', None)
 if args.source:
     sys.path.insert(0, str(args.source))
 workspace = tempfile.TemporaryDirectory(prefix='summary-official-', dir=os.getenv('QA_RUN_TMPDIR'))
@@ -253,6 +258,13 @@ class SummaryTests(unittest.TestCase):
         from sakura_command_routing.registry import collect
         from sakura_command_routing.policy import choose
         rows = collect('taiko', all_matchers)
+        if not args.enable_annual_2026:
+            self.assertFalse(hasattr(query, 'boarding_pass'))
+            for platform in ('qq', 'onebot'):
+                for context in ('group', 'private'):
+                    for text in ('taiko2026', '/TAIKO2026', 'taiko2026 u0', '/taiko2026 U1'):
+                        self.assertFalse(choose(text, rows, {'taiko'}, platform, context).targets)
+            return
         route = query.boarding_pass
         matchers[route.priority].append(route)
         with patch.dict(os.environ, STATE_DIRECTORY=str(root / "annual")), \

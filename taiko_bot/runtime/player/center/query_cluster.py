@@ -3,7 +3,7 @@ from taiko_application.song_choices import song_choice_message
 from .. import entry
 from .. import query_access
 from ..arcade_reply import CITY_ARCADE_QUERY_REGEX
-from . import account_selector, annual2026
+from . import account_selector
 from ..summary_command import SUMMARY_PATTERN, handle_summary
 from taiko_application.private_input import thaw
 from nonebot.matcher import Matcher
@@ -37,6 +37,7 @@ import json
 from nonebot import logger
 from nonebot.plugin import on_regex
 from .arcade_map import query_taiko_shops_by_city
+import os
 import re
 from .messages import send_onebot_forward_messages
 taiko_rule = entry.feature_on("taiko")
@@ -601,8 +602,6 @@ _ACCOUNT_TOKEN = r'[uU](?:0|[1-9]\d*)'
 CENTER_SUMMARY_PATTERN = rf"^/?taiko2025(?:\s+{_ACCOUNT_TOKEN})?\s*$"
 CENTER_TWSO_PATTERN = rf"^/?查分(?:\s+{_ACCOUNT_TOKEN})?\s*$"
 summary = on_regex(CENTER_SUMMARY_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
-BOARDING_PATTERN = rf"^/?taiko2026(?:\s+({_ACCOUNT_TOKEN}))?\s*$"
-boarding_pass = on_regex(BOARDING_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
 
 twso = on_regex(CENTER_TWSO_PATTERN, rule=taiko_rule)
 
@@ -696,18 +695,23 @@ async def song_rank_handle(event: MessageEvent):
     else:
         await _finish_image_reply(song_rank, event, img_jpg)
 
-@boarding_pass.handle()
-async def boarding_pass_handle(event: MessageEvent, matcher: Matcher):
-    match = re.match(BOARDING_PATTERN, extract_plain_text(event), re.I)
-    if match and match.group(1):
-        account_selector.set_slot(event, int(match.group(1)[1:]))
-    await annual2026.handle(matcher, event)
+# Keep the entire matcher out of the routing registry until public launch.
+if os.getenv("TAIKO_2026_ENABLED") == "1":
+    from . import annual2026
+
+    BOARDING_PATTERN = rf"^/?taiko2026(?:\s+({_ACCOUNT_TOKEN}))?\s*$"
+    boarding_pass = on_regex(BOARDING_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
+
+    @boarding_pass.handle()
+    async def boarding_pass_handle(event: MessageEvent, matcher: Matcher):
+        match = re.match(BOARDING_PATTERN, extract_plain_text(event), re.I)
+        if match and match.group(1):
+            account_selector.set_slot(event, int(match.group(1)[1:]))
+        await annual2026.handle(matcher, event)
 
 
 @summary.handle()
 async def summary_handle(event: MessageEvent, matcher: Matcher):
-    import os
-
     record_summary_account(event)
     if "TAIKO_DA2_RUN_ID" in os.environ:
         await _finish_text_reply(matcher, event, "虹2025报告已下线。")

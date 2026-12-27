@@ -33,7 +33,7 @@ def gate_for(data):
     return GATES[grade - 6] if grade else "待定"
 
 
-def annual_percentile(rating: float, ratings: list[float]) -> Decimal:
+def annual_top_percent(rating: float, ratings: list[float]) -> Decimal:
     """Mirror annual-summary/ratings.ts, including mid-ranks and topPercent.toFixed(2)."""
     if len(ratings) < 20 or any(not isfinite(r) or r <= 0 for r in ratings):
         raise ValueError("Unavailable annual rating distribution")
@@ -42,12 +42,12 @@ def annual_percentile(rating: float, ratings: list[float]) -> Decimal:
     tied = ratings.count(rounded)
     mid_rank = higher + 1 + max(0, tied - 1) / 2
     top = Decimal.from_float(mid_rank / len(ratings) * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return max(Decimal(0), Decimal(100) - top)
+    return min(Decimal(100), top)
 
 
-def seat_for(percentile) -> str:
+def seat_for(top_percent) -> str:
     # Integer hundredths keep .05, .10, ... on their exact boundaries.
-    whole, fraction = divmod(int(Decimal(str(percentile)) * 100), 100)
+    whole, fraction = divmod(int(Decimal(str(top_percent)) * 100), 100)
     return f"{whole}{'ABCDEFGHIJKLMNOPQRST'[fraction // 5]}"
 
 
@@ -63,7 +63,7 @@ def player_seat(songs):
     if not isfinite(rating) or rating <= 0:
         return "待定"
     distribution = json.loads((root() / "annual-ratings/distribution.json").read_bytes())
-    return seat_for(annual_percentile(rating, distribution["ratings"]))
+    return seat_for(annual_top_percent(rating, distribution["ratings"]))
 
 
 def ticket(data, number: int, now: datetime) -> Ticket:
