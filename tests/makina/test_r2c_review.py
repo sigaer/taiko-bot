@@ -186,6 +186,17 @@ class Offline(unittest.TestCase):
         self.assertEqual((stuck['没有刷新最佳']['plays'], stuck['没有刷新最佳']['slots']), (7, 1))
         self.assertNotIn('个人最佳', stuck['没有刷新最佳']['text'])
         self.assertIn('青空快车', stuck['下一封周信']['text'])
+        self.assertIn('查看明细', stuck['没有刷新最佳']['text'])
+        self.assertIn('挑战目标达成', stuck['终于过线']['text'])
+        self.assertEqual(stuck['刷新最佳并全连']['slots'], 1)
+        for field in ('exp', 'sand'):
+            self.assertEqual(stuck['终于过线'][field] - stuck['下一封周信'][field], 22)
+            self.assertEqual(stuck['刷新最佳并全连'][field] - stuck['终于过线'][field], 8)
+        detail = stuck['两次突破分开看']['text']
+        self.assertIn('全连', detail)
+        self.assertIn('金合格', detail)
+        self.assertIn('898,800 → 901,200', detail)
+        self.assertIn('901,200 → 951,000', detail)
         self.assertGreater(stuck['下一封周信']['bond'], stuck['换一首也可以']['bond'])
         back = asyncio.run(_journey('return'))
         self.assertIn('距上次打开 46 天', back['再次打开']['text'])

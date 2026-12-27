@@ -100,7 +100,9 @@ class BondReplay(unittest.TestCase):
         after = self.observed(week)
         self.assertEqual(before.facts, after.facts)
         # The simulator's current column always describes the historical rule.
-        due = before.current if before.week < ANCHOR else before.facts.proposed()
+        due = before.current
+        if before.week >= ANCHOR:
+            due = min(4, max(due, before.facts.proposed()))
         self.assertEqual(due, after.paid)
         return after
 

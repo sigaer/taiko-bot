@@ -48,8 +48,13 @@ def exercise(bot, runtime, fixtures):
         os.environ.update(QA_RUN_TMPDIR=scratch, QA_EVIDENCE_DIR=scratch)
         sys.addaudithook(_scratch_only(Path(scratch).resolve()))
         suite = unittest.TestSuite()
-        for name in MODULES:
-            checks = unittest.defaultTestLoader.loadTestsFromName("test_r2c_" + name)
+        modules = ["test_r2c_" + name for name in MODULES]
+        modules.append("test_r2b_chapters")
+        release_cases = {p.stem for p in (fixtures / "tests/makina").glob("test_release_*.py")}
+        assert {"test_release_calendar", "test_release_stuck", "test_release_max", "test_release_year"} <= release_cases
+        modules.extend(sorted(release_cases))
+        for name in modules:
+            checks = unittest.defaultTestLoader.loadTestsFromName(name)
             assert checks.countTestCases() > 0, name
             suite.addTests(checks)
         result = unittest.TextTestRunner(verbosity=2).run(suite)

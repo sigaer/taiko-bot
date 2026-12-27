@@ -74,6 +74,8 @@ class Pictures:
 
 def _follow(command, action):
     """A branch can complete an operation. Returning to its parent always restores the actual earlier state."""
+    if command.startswith('makina 共同经历 明细 '):
+        return action == command.replace(' 明细 ', ' ')
     for start, choices in (
             ('makina 分享 ', ('makina 确认分享', 'makina 取消分享')),
             ('makina 收藏回忆 ', ('makina 取消收藏 ',)),

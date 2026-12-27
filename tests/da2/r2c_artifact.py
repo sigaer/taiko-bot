@@ -68,7 +68,7 @@ def verify(bot, runtime, *, first_rollout=False):
         assert path in files and (name.split(".")[0] in ("taiko_application", "sakura_command_routing")
                                   or path in entries), path
     from da2.ops import growth_upgrade as growth
-    from taiko_bot.makina import bond_catalog, chapters, economy, release_calendar, wardrobe_catalog
+    from taiko_bot.makina import bond_catalog, chapters, economy, goal_rewards, release_calendar, wardrobe_catalog
     from taiko_bot.makina.presentation.image import available_font, render_text_image
     from taiko_bot.makina.presentation.models import RenderedReply
     from PIL import Image
@@ -78,7 +78,18 @@ def verify(bot, runtime, *, first_rollout=False):
     assert economy.load_rules()["normalized_scale"] == 100
     if first_rollout:
         release_calendar.preflight(time.time())
-    assert bond_catalog.table(release_calendar.ANCHOR)["starts"] == release_calendar.STARTS
+    anchor = release_calendar.ANCHOR
+    assert release_calendar.preflight(anchor - 1) == release_calendar.STARTS
+    for tick in (anchor, anchor + 1):
+        try:
+            release_calendar.preflight(tick)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("late first rollout was not rejected")
+    assert goal_rewards.TABLES[0][0] == release_calendar.monday("2026-12-21")
+    assert bond_catalog.table(anchor - release_calendar.WEEK) is None
+    assert bond_catalog.table(anchor)["starts"] == release_calendar.STARTS
     assert len(wardrobe_catalog.THEMES) == 5
     for index, theme in enumerate(wardrobe_catalog.THEMES, 1):
         assert (theme.start, theme.end) == chapters.season_bounds(index)
@@ -92,6 +103,7 @@ def verify(bot, runtime, *, first_rollout=False):
     print(json.dumps(dict(files=len(files), record=len(entries), modules=len(modules),
                           font=font.name, png_bytes=length,
                           growth=len(scripts), anchor=release_calendar.STARTS, first_rollout=first_rollout,
+                          seasons=[t.start for t in wardrobe_catalog.THEMES],
                           version=record.parent.name, uid=os.geteuid()), sort_keys=True))
 
 
