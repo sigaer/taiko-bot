@@ -55,10 +55,10 @@ class Periods(unittest.TestCase):
             asyncio.run(room.say('makina 结算'))
         room.day(365)
         reply = asyncio.run(room.say('makina 周年'))
-        self.assertIn('2027年1月 2 条、2028年1月 2 条', reply.text)
+        self.assertIn('2026年12月 2 条、2027年12月 2 条', reply.text)
         beats = reply.screen.feature.beats
         self.assertEqual(len(beats), 13)
-        self.assertEqual([(v.year, v.label) for v in beats if v.size], [(2027, '1月'), (2028, '1月')])
+        self.assertEqual([(v.year, v.label) for v in beats if v.size], [(2026, '12月'), (2027, '12月')])
         path = Path(os.environ['QA_EVIDENCE_DIR']) / 'r2c-year'
         self.assertEqual(Pictures(path)(reply, 'same-month')['width'], 1040)
 
@@ -68,7 +68,7 @@ class Periods(unittest.TestCase):
         asyncio.run(room.say('makina 结算'))
         room.day(365)
         reply = asyncio.run(room.say('makina 周年'))
-        self.assertIn('2027年1月 4 条、2028年1月 0 条', reply.text)
+        self.assertIn('2026年12月 4 条、2027年12月 0 条', reply.text)
         self.assertEqual(len(reply.screen.feature.beats), 13)
         path = Path(os.environ['QA_EVIDENCE_DIR']) / 'r2c-year-blank'
         printed, render = [], Canvas.render
@@ -79,7 +79,7 @@ class Periods(unittest.TestCase):
         with patch.object(Canvas, 'render', capture):
             self.assertEqual(Pictures(path)(reply, 'empty-final-month')['width'], 1040)
         self.assertIn('2027', printed)
-        self.assertIn('2028', printed)
+        self.assertIn('2026', printed)
 
     def test_an_earlier_delivery_is_not_called_a_visit_on_the_anniversary(self):
         directory = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
@@ -147,7 +147,7 @@ class Periods(unittest.TestCase):
         for kind in ('季度 1', '周年'):
             for cmd in ('分享 ' + kind, '确认分享'):
                 reply = asyncio.run(room.say('makina ' + cmd))
-                self.assertIn('2027.01.04', reply.text)
+                self.assertIn('2026.12.28', reply.text)
                 for secret in private:
                     self.assertNotIn(secret, reply.text)
                 self.assertEqual(draw(reply, kind + cmd, private)['width'], 1040)
@@ -172,7 +172,7 @@ class Periods(unittest.TestCase):
         self.assertIn('目标达成', asyncio.run(room.say('makina 结算')).text)
         text = asyncio.run(room.say('makina 周年')).text
         self.assertIn('第一份推荐里有 2 项目标，这一年达成了其中 1 项。', text)
-        self.assertNotIn('2028.01.05', text)
+        self.assertNotIn('2027.12.29', text)
         self.assertNotIn('之间没有新的练习记录', text)
 
     def test_quarter_counts_dated_play_without_claiming_cross_boundary_pb_or_crown(self):

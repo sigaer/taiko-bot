@@ -46,10 +46,13 @@ def stable(c):
         c.assertTrue(progress_index.audit(tx, c.w.fx.player, c.w.engine.rules, deep=True))
 
 
-def replay(c, mode):
+def replay(c, mode, *, paid=False):
     # All three had a PB. Only the first and third were on the original
     # sheet. The first earns gold and is played again before the handoff.
-    w = begin(c, ANCHOR - WEEK - 3600)
+    # With the official dates, the two preceding weeks straddle the original
+    # goal table. Check both real histories without moving its 21 Dec start.
+    opened = ANCHOR - WEEK if paid else ANCHOR - 2 * WEEK
+    w = begin(c, ANCHOR - WEEK + (3600 if paid else -3600))
     deliver(w, score(1), score(3))
     c.sync()
     c.sync(1, 2, 3, high_score=954000, best_score_rank=5)
@@ -81,23 +84,25 @@ def replay(c, mode):
     if mode in ('gold', 'new-target'):
         c.assertNotIn('a3', checked)
     c.ask('makina 季度 序章')
-    after = c.sql("SELECT chart,reward_week,spec FROM practice_event WHERE kind='play' ORDER BY reward_week,chart")
+    after = c.sql("SELECT chart,reward_week,spec FROM practice_event WHERE kind='play' ORDER BY reward_week,chart,id")
     c.assertEqual([(chart, week, (s.get('action') or {}).get('actionId'), s.get('origin'))
                    for chart, week, raw in after for s in [json.loads(raw)]],
-                  [(FIRST, ANCHOR - 2 * WEEK, 'a1', None), (OTHER, ANCHOR - 2 * WEEK, 'a3', None),
-                   (FIRST, ANCHOR - WEEK, 'a1', None),
-                   (FIRST, ANCHOR, 'higher', None) if mode == 'new-target' else (FIRST, ANCHOR, None, 'self'),
-                   (SECOND, ANCHOR, None, 'self')])
+                  sorted([(FIRST, opened, 'a1', None), (OTHER, opened, 'a3', None),
+                          (FIRST, ANCHOR - WEEK, 'a1', None),
+                          (FIRST, ANCHOR, 'higher', None) if mode == 'new-target' else (FIRST, ANCHOR, None, 'self'),
+                          (SECOND, ANCHOR, None, 'self')], key=lambda row: (row[1], row[0])))
     c.assertEqual(c.count("kind='growth-pb'"), 5)
     c.assertEqual(c.sql('SELECT week,COUNT(slot),SUM(growth) FROM weekly_reward_opportunity GROUP BY week ORDER BY week'),
+                  [(ANCHOR - WEEK, 2, 16), (ANCHOR, 2, 16)] if paid else
                   [(ANCHOR - 2 * WEEK, 2, 16), (ANCHOR - WEEK, 1, 8), (ANCHOR, 2, 16)])
     c.assertEqual(c.sql("SELECT week,SUM(exp),SUM(sand) FROM reward WHERE kind='GoalReward' GROUP BY week"),
-                  [(ANCHOR - 2 * WEEK, 20, 20)])
+                  [(ANCHOR - WEEK, 20, 20)] if paid else [])
     c.assertEqual(c.sql("SELECT week,SUM(exp),SUM(sand) FROM reward WHERE kind='WeeklyExtra' GROUP BY week ORDER BY week"),
-                  [(ANCHOR - 2 * WEEK, 5, 5), (ANCHOR - WEEK, 10, 10), (ANCHOR, 10, 10)])
+                  [(ANCHOR - WEEK, 5, 5), (ANCHOR, 10, 10)] if paid else
+                  [(ANCHOR - WEEK, 10, 10), (ANCHOR, 10, 10)])
     w.now += WEEK + 2 * DAY
     c.ask()
-    c.assertEqual(c.sql('SELECT exp,sand,bond FROM profile'), [(45, 45, 3)])
+    c.assertEqual(c.sql('SELECT exp,sand,bond FROM profile'), [(35, 35, 2)] if paid else [(20, 20, 3)])
     c.assertTrue(set(prior) <= set(c.sql("SELECT * FROM reward WHERE week<?", ANCHOR)))
     rules = c.sql("SELECT week,rules FROM cycle ORDER BY week")
     c.assertTrue(set(frozen) <= set(rules))
@@ -324,8 +329,9 @@ class Cutover(unittest.TestCase):
     def test_early_play_handover_is_the_same_on_each_route(self):
         for source in ('wahlap', 'hiroba'):
             for mode in ('live', 'batch', 'gold', 'new-target'):
-                with self.subTest(source=source, mode=mode):
-                    replay(self.room(source), mode)
+                for paid in (False, True):
+                    with self.subTest(source=source, mode=mode, paid=paid):
+                        replay(self.room(source), mode, paid=paid)
 
     def test_a_late_delivery_redates_existing_bookmarks_and_invalidates_old_previews(self):
         for whole_year in (False, True):

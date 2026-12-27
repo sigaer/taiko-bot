@@ -47,7 +47,7 @@ def test_finished_periods_are_kept_revised_and_shared(world):  # noqa: F811
         chapters.SEASON_ANCHOR - chapters.SEASON, chapters.SEASON_ANCHOR, 1)
     assert json.loads(first['payload'])['records'] == 2
     assert '练习记录 2 条' in ask('makina 季度 1')
-    play(12, 830000, '2027-03-24 19:00', '2027-04-06 10:00')
+    play(12, 830000, '2027-03-17 19:00', '2027-04-06 10:00')
     updated = rows('season')[1]
     assert (updated['revision'], json.loads(updated['payload'])['records']) == (2, 3)
     assert '补进了晚到的练习记录' in ask('makina 季度 1')

@@ -6,7 +6,7 @@ from experience import iso
 import test_r2c_practice as practice
 from taiko_bot.makina import chapter_evidence, continuous_history, memories
 from taiko_bot.makina import achievements, memory_projection, memory_window, progress_buckets, progress_index
-from taiko_bot.makina.release_calendar import ANCHOR, WEEK
+from taiko_bot.makina.release_calendar import ANCHOR, WEEK, monday
 
 DAY = 86400
 
@@ -155,7 +155,7 @@ class ColdHistory(unittest.TestCase):
                 self.assertTrue(progress_index.audit(conn, w.fx.player, w.engine.rules, deep=True))
 
     def test_a_repeated_action_keeps_separate_plays_and_months(self):
-        february = ANCHOR + 28 * DAY
+        february = monday('2027-02-01')
         w = self.setup_world(rows=2, now=february - 585)
         self.ask()
         self.sync(1)
@@ -167,7 +167,7 @@ class ColdHistory(unittest.TestCase):
             result = chapter_evidence.summarize(conn, grant, ANCHOR, february + DAY, w.now)
             self.assertEqual(label.call_count, 2)
             self.assertEqual((result['records'], result['charts']), (4, 2))
-            self.assertEqual(result['months'], [[chapter_evidence.month_of(ANCHOR), 1],
+            self.assertEqual(result['months'], [[chapter_evidence.month_of(february - 1), 1],
                                                 [chapter_evidence.month_of(february), 3]])
             self.assertEqual(result['weeks'], [[february - WEEK, 1, 1], [february, 3, 2]])
             self.assertEqual(result['directions'], [])
@@ -191,4 +191,4 @@ class ColdHistory(unittest.TestCase):
                                             "WHERE player=? AND kind='checklist'", (w.fx.player,)).fetchone()
                 day = w.now - 15 if mode == 'single' else ANCHOR
                 self.assertEqual((at, item), (None, f'day/{day}'))
-                self.assertEqual(memory_projection.when(at, item), '2027-01-04')
+                self.assertEqual(memory_projection.when(at, item), '2026-12-28')

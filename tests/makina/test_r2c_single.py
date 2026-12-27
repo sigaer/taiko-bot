@@ -133,15 +133,15 @@ class SingleChart(unittest.TestCase):
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM practice_event WHERE occurred_at IS NULL"), 2)
         page = self.ask('makina 回忆详情 40')
         self.assertIn('清单上的歌都练过了', page)
-        self.assertNotIn('2027-01-05', page)
-        self.assertIn('2027-01-04', page)
+        self.assertNotIn('2026-12-29', page)
+        self.assertIn('2026-12-28', page)
 
     def test_later_last_song_dates_the_page_despite_the_other_songs_interval(self):
         self.pair()
         self.sync(1, update_datetime=None)
         self.sync(2, seconds=86400)
         self.ask()
-        self.assertIn('2027-01-05', self.ask('makina 回忆详情 40'))
+        self.assertIn('2026-12-29', self.ask('makina 回忆详情 40'))
 
     def test_cross_midnight_interval_and_later_exact_attempt_cannot_date_first_completion(self):
         self.pair()
@@ -167,7 +167,7 @@ class SingleChart(unittest.TestCase):
         self.assertEqual(self.sql("SELECT occurred_at,item_id FROM growth_memory WHERE kind='checklist'"),
                          [(None, f'day/{ANCHOR}')])
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM practice_event WHERE occurred_at IS NOT NULL"), 0)
-        self.assertIn('2027-01-04', self.ask('makina 回忆详情 40'))
+        self.assertIn('2026-12-28', self.ask('makina 回忆详情 40'))
 
     def test_two_attempts_cannot_both_be_assigned_the_time_of_the_last(self):
         self.pair()

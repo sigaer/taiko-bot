@@ -53,7 +53,7 @@ class Practice(unittest.TestCase):
         value, = result
         return value
 
-    def count(self, where='1'):
+    def count(self, where='1=1'):
         return self.scalar('SELECT COUNT(*) FROM practice_event WHERE ' + where)
 
     def experiences(self):

@@ -125,7 +125,7 @@ def full_year(w):
         if week in (3, 7, 9):
             w.on(day + ' 20:30', {3: 12, 7: 14, 9: 4}[week], 951000, **SPECIAL)
     for number, day in enumerate(('2027-04-07', '2027-04-21', '2027-05-12', '2027-06-09', '2027-07-14', '2027-08-18',
-                                  '2027-09-15', '2027-10-13', '2027-11-10', '2027-12-08')):
+                                  '2027-09-15', '2027-10-13', '2027-11-10', '2027-12-01')):
         w.on(day + ' 19:00', 10, 920000 + number * 4000)
         w.on(day + ' 19:30', (16, 18, 1, 3, 5, 7, 9, 11, 13, 15)[number], 860000 + number * 5000, **(
             dict(full_combo_cnt=1, crown='gold') if number == 5 else {}))
@@ -134,7 +134,7 @@ def full_year(w):
 
 class Calendar(unittest.TestCase):
     def test_shared_twelve_week_calendar(self):
-        self.assertEqual(datetime.fromtimestamp(chapters.SEASON_ANCHOR, SHANGHAI).isoformat(), '2027-01-04T00:00:00+08:00')
+        self.assertEqual(datetime.fromtimestamp(chapters.SEASON_ANCHOR, SHANGHAI).isoformat(), '2026-12-28T00:00:00+08:00')
         self.assertEqual(chapters.SEASON_ANCHOR, week_start(chapters.SEASON_ANCHOR))
         self.assertEqual(chapters.season_at(chapters.SEASON_ANCHOR - 1), 0)
         for number in range(1, 40):
@@ -185,7 +185,7 @@ class Lifecycle(Base):
         w = full_year(self.room())
         self.sample('01-prologue', w, 'makina 季度 序章')
         chapter = self.sample('02-chapter-full', w, 'makina 季度 1')
-        self.assertIn('2027.01.04 至 2027.03.28', chapter.text)
+        self.assertIn('2026.12.28 至 2027.03.21', chapter.text)
         self.assertIn('复合之章', chapter.text)
         self.assertIn('全连', chapter.text)
         self.assertIn('至少隔了', chapter.text)
@@ -353,7 +353,7 @@ class Lifecycle(Base):
         w.ask('makina 季度 1')
         w.on('2027-04-07 19:00', 12, 830000)
         self.assertEqual(w.reviews('season'), first)
-        w.on('2027-03-26 19:00', 14, 905000, synced='2027-04-12 10:00')
+        w.on('2027-03-19 19:00', 14, 905000, synced='2027-04-12 10:00')
         prologue, second = w.reviews('season')
         self.assertEqual(prologue, first[0])
         self.assertEqual((second['revision'], second['created_at']), (2, first[1]['created_at']))
@@ -367,17 +367,17 @@ class Lifecycle(Base):
 
     def test_a_play_on_each_side_of_the_boundary(self):
         w = self.room()
-        w.on('2027-03-28 23:59:59', 2, 830000)
-        w.on('2027-03-29 00:00:00', 10, 900000)
+        w.on('2027-03-21 23:59:59', 2, 830000)
+        w.on('2027-03-22 00:00:00', 10, 900000)
         w.ask('makina', '2027-04-06 10:00')
         self.assertEqual(self.payload(w, '季度', 1)['records'], 1)
         self.assertEqual(self.payload(w, '季度', 2)['records'], 1)
         # Two plays seen only as an interval over the boundary belong to neither chapter.
         w = self.room()
-        w.now = stamp('2027-03-28 12:00')
+        w.now = stamp('2027-03-21 12:00')
         w.publish(w.now - 5)
         w.ask('makina')
-        w.on('2027-03-29 12:00', 2, 830000, plays=2)
+        w.on('2027-03-22 12:00', 2, 830000, plays=2)
         w.ask('makina', '2027-04-06 10:00')
         for number in (1, 2):
             self.assertEqual(self.payload(w, '季度', number)['bests'], 0)
@@ -471,16 +471,16 @@ class Hints(Base):
         w.on('2027-02-03 19:00', 2, 905000)
         def shown():
             return [row[2] for row in w.ask('makina').screen.hints]
-        w.now = stamp('2027-03-29 08:00')
+        w.now = stamp('2027-03-22 08:00')
         self.assertIn('makina 季度 1', shown())
         w.ask('makina 季度 1')
         self.assertNotIn('makina 季度 1', shown())
         w = self.room()
         w.on('2027-02-03 19:00', 2, 905000)
-        w.now = stamp('2027-04-12 00:00')
+        w.now = stamp('2027-04-05 00:00')
         self.assertNotIn('makina 季度 1', shown())
         w = self.room()
-        w.now = stamp('2027-03-29 08:00')
+        w.now = stamp('2027-03-22 08:00')
         self.assertFalse([command for command in shown() if '季度' in command])
 
     def test_an_unreadable_row_does_not_hide_the_rest(self):

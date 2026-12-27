@@ -39,14 +39,14 @@ class ResetAlbum(unittest.TestCase):
                 self.assertTrue(set(paid) <= set(c.sql('SELECT * FROM reward ORDER BY id')))
                 self.assertTrue(set(earned) <= set(c.sql('SELECT * FROM inventory_entitlement ORDER BY item_id')))
                 self.assertIn('已收藏', page)
-                self.assertIn('2027.01.04', page)
+                self.assertIn('2026.12.28', page)
                 self.assertIn('第一次一起练习', page)
                 if earlier > 820000:
                     self.assertIn('个人最佳 835,000 分', page)
                 else:
                     self.assertNotIn('最佳', page)
                 for text in (page, c.ask('makina 个人回忆 收藏'), c.ask('makina 分享 回忆 1')):
-                    for stale in ('2027.01.11', f'{endpoint:,} 分', '金合格', '全连皇冠', '目标「'):
+                    for stale in ('2027.01.04', f'{endpoint:,} 分', '金合格', '全连皇冠', '目标「'):
                         self.assertNotIn(stale, text)
                 card = json.loads(c.scalar('SELECT detail FROM personal_memory WHERE number=1'))
                 self.assertEqual(set(card['tags']), {'first_practice', 'pb'} if earlier > 820000 else {'first_practice'})

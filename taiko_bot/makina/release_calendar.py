@@ -8,7 +8,7 @@ from datetime import date, datetime, time
 
 from .reward_weeks import SHANGHAI, WEEK
 
-STARTS = '2027-01-04'
+STARTS = '2026-12-28'
 SEASON_WEEKS = 12
 SEASON = SEASON_WEEKS * WEEK
 

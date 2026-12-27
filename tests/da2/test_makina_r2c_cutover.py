@@ -8,12 +8,13 @@ pytestmark = pytest.mark.usefixtures("score_contracts", "empty_score_database")
 
 @pytest.mark.parametrize('source', ['wahlap', 'hiroba'])
 @pytest.mark.parametrize('mode', ['batch', 'gold', 'new-target'])
-def test_early_and_current_practice_on_the_same_score(world, source, mode):
+@pytest.mark.parametrize('paid', [False, True])
+def test_early_and_current_practice_on_the_same_score(world, source, mode, paid):
     from test_r2c_cutover import replay
     from test_r2c_practice import Practice
     c = Practice()
     c.w = world(source, self_selected=True)
-    replay(c, mode)
+    replay(c, mode, paid=paid)
 
 
 @pytest.mark.parametrize('whole_year', [False, True])
