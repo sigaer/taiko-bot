@@ -195,7 +195,7 @@ class PersonalList(unittest.IsolatedAsyncioTestCase):
         official, = buttons(await w.reply('makina 适用目标'))
         self.assertIn('加入清单 目标', official)
         before = self.frozen()
-        self.assertIn('编号 1 换成了这个目标', (await w.reply(official)).text)
+        self.assertIn('已换成这个目标', (await w.reply(official)).text)
         self.assertIn('已经在清单里', (await w.reply(original)).text)
         self.assertEqual(self.frozen(), before)
         target = int(official.split()[-1])

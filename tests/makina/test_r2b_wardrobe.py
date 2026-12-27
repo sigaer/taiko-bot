@@ -336,7 +336,7 @@ class Pages(unittest.TestCase):
         self.assertEqual(shown.screen.feature.look, ThemeDisplay(outfit='winter_outfit'))
         self.check('makina 收藏目标 304', '记下这件收藏目标了')
         self.assertIn(('makina 收藏目标'), str(self.reply('makina').screen.hints))
-        quote = self.check('makina 商品 301', '兑换后还剩 220 星砂', '确认请发送「makina 兑换 301」')
+        quote = self.check('makina 商品 301', '兑换后还剩 220 星砂', '请核对后再确认')
         self.assertIn(('确认兑换', 'makina 兑换 301'), quote.controls)
         self.check('makina 兑换 301', '兑换成功')
         self.check('makina 兑换 301', '没有重复扣款')

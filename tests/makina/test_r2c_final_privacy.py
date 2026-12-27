@@ -79,12 +79,12 @@ class FinalPrivacy(unittest.TestCase):
 
     def test_rebinding_the_same_account_requires_a_new_album_button(self):
         self.ready()
-        old = old_actions(self.w, self.ask('makina 个人回忆'))['回忆 1']
+        old = old_actions(self.w, self.ask('makina 个人回忆'))['翻开第1张回忆']
         fx = self.w.fx
         fx.state.records = [(2, *fx.state.records[0][1:])]
         self.assert_expired(self.ask(old, key='old-button'))
         self.assertIsNone(self.ask(old, key='old-button'))
-        new = old_actions(self.w, self.ask('makina 个人回忆'))['回忆 1']
+        new = old_actions(self.w, self.ask('makina 个人回忆'))['翻开第1张回忆']
         self.assertIn('逆风纸飞机', self.ask(new).text)
 
     def test_button_context_cannot_be_reused_for_another_numbered_command(self):
@@ -137,7 +137,7 @@ class FinalPrivacy(unittest.TestCase):
             self.w.play((number,), score=871000)
             self.ask('makina 结算')
             self.add_first()
-            button = old_actions(self.w, self.ask('makina 清单'))['先练编号 2']
+            button = old_actions(self.w, self.ask('makina 清单'))['置顶第2首']
             if number == 14:
                 original = button
                 self.ask('makina 移出清单 2')
@@ -153,7 +153,7 @@ class FinalPrivacy(unittest.TestCase):
         self.add_first()
         fx = self.w.fx
         fx.state.records.append((2, 'qq_official:another_member', *fx.state.records[0][2:]))
-        bot = adapter._OfficialBot()
+        bot = adapter.WireBot()
         with adapter._registered(self.w) as dispatch:
             def press(actor, group, text, key):
                 event = adapter._event('group', openid=actor, user=actor, group=group, text=text, key=key)
@@ -162,7 +162,7 @@ class FinalPrivacy(unittest.TestCase):
             press('album_owner', 'A', 'makina 清空清单', 'start')
             packet = bot.sent[-1][2]
             button = dict(adapter._controls(packet))['确认清空']
-            self.assertRegex(button, r'^makina 清单第[0-9]+版 确认清空清单$')
+            self.assertEqual(button, 'makina 确认清空')
             for row in packet['keyboard'].content.rows:
                 for item in row.buttons:
                     self.assertNotIn('~', item.action.unsupport_tips)
@@ -177,7 +177,7 @@ class FinalPrivacy(unittest.TestCase):
 
     def test_qq_missing_message_id_never_produces_reusable_account_controls(self):
         self.ready()
-        bot = adapter._OfficialBot()
+        bot = adapter.WireBot()
         with adapter._registered(self.w) as dispatch:
             def press(text, key):
                 event = adapter._event('group', openid='album_owner', user='album_owner', text=text, key=key)
@@ -188,7 +188,7 @@ class FinalPrivacy(unittest.TestCase):
             self.assertFalse(self.rows("SELECT 1 FROM makina_visit WHERE page='回忆卡'"))
             press('makina 回忆卡 1', 'new')
             button = dict(adapter._controls(bot.sent[-1][2]))['分享预览']
-            self.assertRegex(button, r'^makina 回忆册第[0-9]+页 预览回忆$')
+            self.assertEqual(button, 'makina 预览回忆分享')
             press(button, '')
             self.assertEqual(len(bot.sent), 1)
             self.assertFalse(self.rows("SELECT 1 FROM makina_setting WHERE name='share'"))

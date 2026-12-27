@@ -147,7 +147,7 @@ def shop(c, screen):
 
 def product(c, screen):
     t, owned = collection.selected_product(screen), screen.profile.sand
-    y = parts.crumb(c, f'星砂商店 · 商品 {t.number}')
+    y = parts.crumb(c, '星砂商店 · 称号')
     mark, top = len(c.ops), y
     x, right = MARGIN + 48, WIDTH - MARGIN - 48
     inner = right - x

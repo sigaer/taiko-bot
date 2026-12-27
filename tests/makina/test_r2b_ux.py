@@ -128,9 +128,9 @@ class Listed(Room):
         self.assertIn('当前最佳 898,800 分 · 离普通目标还差 1,200 分', text)
         self.assertNotIn('起点', text)
         moved = await w.reply('makina 清单上移 2')
-        self.assertIn('编号 2 放到最前面', moved.text)
+        self.assertIn('这首放到最前面', moved.text)
         self.assertEqual(self.numbers()[0], (2, chart(2)))
-        self.assertIn(('先练编号 1', 'makina 清单上移 1'), moved.controls)
+        self.assertIn(('置顶第2首', 'makina 清单上移 1'), moved.controls)
         await w.reply('makina 移出清单 2')
         self.assertEqual(self.numbers(), [(1, chart(10))])
 
@@ -270,7 +270,7 @@ class Wording(Room):
         letter = await w.reply('makina 回信')
         for label, command in letter.controls:
             if '加入清单 目标' in command:
-                self.assertIn(f'{label}「{command}」', letter.text)
+                self.assertNotIn(command, letter.text)
         labels = [label for label, command in letter.controls if '加入清单 目标' in command]
         self.assertTrue(labels)
         for label in labels:

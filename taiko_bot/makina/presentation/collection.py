@@ -110,7 +110,7 @@ def titles_complete(screen):
 
 def shop(screen):
     rows, label, nav = shelf(screen)
-    panels = [Panel(f'商品 {t.number} · {t.price} 星砂', t.name, t.description,
+    panels = [Panel(f'称号 · {t.price} 星砂', t.name, t.description,
                     '已收藏' if t.acquired else '未拥有', bool(t.acquired)) for t in rows]
     if not panels:
         panels.append(Panel('商店', '货架暂时空着'))
@@ -154,12 +154,12 @@ def product(screen):
             caption = '请重新核对商品价格后再确认兑换。'
             buttons.append(('核对商品', f'makina 商品 {t.number}'))
         else:
-            caption = f'用 {t.price} 星砂兑换「{t.name}」？确认请发送「makina 兑换 {t.number}」。'
+            caption = f'用 {t.price} 星砂兑换「{t.name}」？请核对后再确认。'
             buttons.append(('确认兑换', f'makina 兑换 {t.number}'))
     panels = [Panel('永久称号', t.name, t.description, '已收藏' if t.acquired else '未拥有', bool(t.acquired)),
               Panel('兑换价格', f'{t.price} 星砂', f'当前余额 · {sand} 星砂\n{balance}'),
               Panel('收藏说明', '永久保留，可随时装备')]
-    return picture('称号详情', f'商品 {t.number}', panels, buttons + [SHOP, BAG, HOME], caption)
+    return picture('称号详情', '星砂商店', panels, buttons + [SHOP, BAG, HOME], caption)
 
 
 def origin(t):

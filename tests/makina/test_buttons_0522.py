@@ -1,17 +1,16 @@
 """End-to-end synthetic QQ choices and negative tests. No real endpoints or balances."""
 import asyncio
 import os
-import re
 import tempfile
 import unittest
-from uuid import uuid4
 
 from nonebot.adapters.qq.config import Intents
 from nonebot.adapters.qq.event import InteractionCreateEvent
 from experience_r2 import Room
 from experience_wardrobe import savings_more
 from test_hotfix_0521 import packet
-from test_r2c_transport_audit import _OfficialBot, _event
+from test_r2c_transport_audit import _OfficialBot
+from qq_roundtrip import WireBot, event as dispatched, args, Press
 from taiko_bot.makina import service, visits
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.release_calendar import ANCHOR
@@ -24,24 +23,28 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
         temp = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
         self.addCleanup(temp.cleanup)
         self.w = w = Room(temp.name, sheet_at=ANCHOR + 900)
+        self.messages = {}
         await self.ask('makina')
         w.practice(3, 5, high_score=885000)
         await self.ask('makina 结算')
 
-    async def ask(self, command, *, kind='group', room='one', actor='me', bot='2', key=None, send=None, rotate=None):
+    async def ask(self, command, *, kind='group', room='one', actor='me', bot='2', key=None, send=None, rotate=None, wire=None, ext=None, quoted=None):
         w, replies = self.w, []
-        event = _event(kind, group=room, openid=actor, user=actor, key=key or uuid4().hex, text=command)
+        event = dispatched(kind, command, key, actor, room, ext=ext, quoted=quoted)
+        wire = wire or WireBot()
 
         async def post(reply, verify):
             if verify:
                 verify()
             replies.append(reply)
+            result = await wire.deliver(event, reply, verify)
+            self.messages[id(reply)] = dict(wire.keys)
             if send:
                 return await send(reply)
+            return result
 
         await service.handle_text(w.fx.actor, command, w.fx.reader, w.engine, None, clock=lambda: w.now,
-            send_rendered=post, request_key=visits.platform_key(event, actor, command),
-            qq_buttons=True, bot_id=bot, conversation=visits.conversation_key(event, actor), rotate=rotate)
+            send_rendered=post, rotate=rotate, **args(event, bot))
         self.assertLessEqual(len(replies), 1)
         return replies[0] if replies else None
 
@@ -53,15 +56,162 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(node.action.enter)
             self.assertEqual(node.action.type, 2)
             self.assertNotRegex(str(node), r'[~#]|[a-f0-9]{12}|[\u200b-\u200f\u2060-\u206f\ufeff]')
-        return next(node.action.data for node in nodes if node.render_data.label == key)
+        choice = self.messages[id(reply)][key]
+        self.assertEqual(choice, next(node.action.data for node in nodes if node.render_data.label == key))
+        return choice
 
     def rows(self, query):
         with self.w.engine.ledger.snapshot() as db:
             return [tuple(row) for row in db.execute(query)]
 
+    def balance(self):
+        from taiko_bot.makina.collection import available_sand
+        with self.w.engine.ledger.snapshot() as db:
+            return available_sand(db, self.w.fx.player)
+
+    async def test_same_words_same_price_original_receipt_only(self):
+        savings_more(self.w)
+        for kind, a, b, expected, cost in (('group', 223, 241, 'frame_gold', 200),
+                                           ('c2c', 231, 251, 'expression_focus', 300)):
+            before = self.balance()
+            purchases = self.rows('SELECT item_id,price FROM purchase ORDER BY id')
+            inventory = set(self.rows('SELECT item_id FROM inventory_entitlement'))
+            first = self.pick(await self.ask(f'makina 商品 {a}', kind=kind), '确认兑换')
+            self.assertEqual(self.rows('SELECT price FROM purchase_quote'), [(cost,)])
+            second = self.pick(await self.ask(f'makina 商品 {b}', kind=kind), '确认兑换')
+            self.assertEqual(str(first), 'makina 确认兑换')
+            self.assertEqual(first, second)
+            self.assertNotEqual(first.reference, second.reference)
+            index = second.reference
+            self.assertTrue(index.endswith('=='))
+            for text, fields in (
+                (first, {}), (str(second), {}), (Press(second, index.rstrip('=')), {}),
+                (Press('makina 确认分享', index), {}), (Press('makina 兑换 ' + str(b), index), {}),
+                (second, dict(ext=['msg_idx=' + index])), (second, dict(ext=['ref_msg_idx=' + index] * 2)),
+                (second, dict(ext=['ref_msg_idx=' + index, 'ref_msg_idx=' + first.reference])),
+                (second, dict(ext=['ref_msg_idx=' + index, 'msg_idx=' + index])),
+                (second, dict(quoted=[dict(message_type=1, msg_idx=first.reference)])),
+            ):
+                failure = await self.ask(text, kind=kind, **fields)
+                self.assertIn('没有执行', failure.text)
+                self.assertEqual(self.pick(failure, '重新选商品'), 'makina 商店')
+                self.assertEqual(self.balance(), before)
+                self.assertEqual(self.rows('SELECT item_id,price FROM purchase ORDER BY id'), purchases)
+                self.assertEqual(set(self.rows('SELECT item_id FROM inventory_entitlement')), inventory)
+            success = await self.ask(second, kind=kind, key='tap-' + kind, quoted=[
+                dict(content='makina 取消兑换', message_type=1, msg_idx=index)])
+            self.assertIn('兑换成功', success.text)
+            self.assertIsNone(await self.ask(second, kind=kind, key='tap-' + kind))
+            self.assertIn('已失效', (await self.ask(second, kind=kind)).text)
+            self.assertEqual(self.balance(), before - cost)
+            self.assertEqual(self.rows('SELECT item_id,price FROM purchase ORDER BY id'), purchases + [(expected, cost)])
+            self.assertEqual(set(self.rows('SELECT item_id FROM inventory_entitlement')), inventory | {(expected,)})
+
+    async def test_no_index_late_ack_collision_and_expiration(self):
+        from unittest.mock import patch
+        from taiko_bot.runtime.qq_reference import _index
+        from taiko_bot.makina import editions
+        before = self.rows('SELECT count(*) FROM makina_visit')[0][0]
+        for opaque in ('', ' ', 'bad\n'):
+            wire = WireBot(index=opaque)
+            reply = await self.ask('makina 自主练习', wire=wire)
+            self.assertEqual(len(wire.posts), 1)
+            self.assertIn('没有执行', (await self.ask(self.pick(reply, '加入第 1 首'))).text)
+        self.assertEqual(self.rows('SELECT count(*) FROM makina_visit'), [(before + 3,)])
+        late = WireBot()
+        original = late.deliver
+
+        async def delayed(*args):
+            result = await original(*args)
+            self.w.now += visits.LEASE + 1
+            return result
+
+        with patch.object(late, 'deliver', delayed):
+            page = await self.ask('makina 自主练习', wire=late)
+        self.assertIn('已失效', (await self.ask(self.pick(page, '加入第 1 首'))).text)
+        for _ in range(2):
+            page = await self.ask('makina 自主练习', wire=WireBot(index='collision=='))
+        self.assertIn('已失效', (await self.ask(self.pick(page, '加入第 1 首'))).text)
+        wire = WireBot()
+        page = await self.ask('makina 自主练习', wire=wire)
+        key = editions.PREFIX + 'q' + _index(wire.index)
+        self.assertIn((key,), self.rows('SELECT name FROM makina_setting'))
+        self.w.now += editions.TTL + 1
+        self.assertIn('已失效', (await self.ask(self.pick(page, '加入第 1 首'))).text)
+        await self.ask('makina')
+        await self.ask('makina 自主练习')
+        self.assertNotIn((key,), self.rows('SELECT name FROM makina_setting'))
+        self.assertFalse(self.rows('SELECT * FROM practice_checklist'))
+
+    async def test_reversed_http_responses_stay_with_each_awaiting_send(self):
+        from taiko_bot.runtime.qq_reference import _index
+        page = await self.ask('makina 自主练习')
+        slow, fast = WireBot(), WireBot()
+        ready, release = asyncio.Event(), asyncio.Event()
+
+        async def pause(request):
+            ready.set()
+            await asyncio.wait_for(release.wait(), timeout=10)
+            return await slow.http(request)
+
+        slow.adapter.driver.request = pause
+        message = dispatched('group', 'makina 自主练习')
+        pending = asyncio.create_task(slow.deliver(message, page, None))
+        await asyncio.wait_for(ready.wait(), timeout=10)
+        second = await fast.deliver(dispatched('group', 'makina 自主练习'), page, None)
+        release.set()
+        first = await pending
+        self.assertNotEqual(first.reference, second.reference)
+        self.assertEqual(first.reference, _index(slow.index))
+        self.assertEqual(second.reference, _index(fast.index))
+
+    async def test_proactive_transport_captures_the_successful_post_only(self):
+        for kind in ('group', 'c2c'):
+            wire = WireBot(reject=True)
+            page = await self.ask('makina 自主练习', kind=kind, wire=wire)
+            self.assertEqual(len(wire.posts), 1)
+            self.assertNotIn('msg_id', wire.posts[0][1])
+            click = self.pick(page, '加入第 1 首' if kind == 'group' else '加入第 2 首')
+            self.assertIn('加好了', (await self.ask(click, kind=kind)).text)
+        self.assertEqual(len(set(self.rows('SELECT chart FROM practice_checklist'))), 2)
+
+    async def test_two_letters_same_position_and_no_unquoted_share(self):
+        from taiko_bot.makina.reward_weeks import WEEK
+        self.w.now += WEEK
+        await self.ask('makina')
+        earlier = await self.ask('makina 回信')
+        self.w.practice(7, 9, high_score=890000)
+        await self.ask('makina 结算')
+        self.w.now += WEEK
+        await self.ask('makina')
+        recent = await self.ask('makina 回信')
+
+        def target(letter):
+            command = dict(letter.controls)['加入第 2 首']
+            return self.rows('SELECT chart FROM practice_event WHERE id=' + command.split()[-1])[0]
+        a, b = target(earlier), target(recent)
+        self.assertNotEqual(a, b)
+        old = self.pick(earlier, '加入第 2 首')
+        new = self.pick(recent, '加入第 2 首')
+        self.assertEqual(str(old), 'makina 加入第2首')
+        self.assertEqual(str(new), str(old))
+        self.assertIn('已失效', (await self.ask(old)).text)
+        self.assertFalse(self.rows('SELECT chart FROM practice_checklist'))
+        self.assertIn('加好了', (await self.ask(new)).text)
+        self.assertEqual(self.rows('SELECT chart FROM practice_checklist'), [b])
+        await self.ask(self.pick(recent, '加入第 1 首'))
+        self.assertEqual(len(set(self.rows('SELECT chart FROM practice_checklist'))), 2)
+        preview = await self.ask('makina 分享 回忆 1')
+        for phrase in ('确认分享', '取消分享', '确认清空清单'):
+            self.assertIn('没有执行', (await self.ask('makina ' + phrase)).text)
+        self.assertFalse(self.rows("SELECT 1 FROM makina_visit WHERE subject='shared'"))
+        self.assertEqual(len(self.rows('SELECT chart FROM practice_checklist')), 2)
+        await self.ask(self.pick(preview, '确认分享'))
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE subject='shared'"), [(1,)])
+
     async def test_unknown_delivery_scope_legacy_replay_and_same_second_rebuild(self):
         stale = self.pick(await self.ask('makina 自主练习'), '加入第 1 首')
-        self.assertRegex(stale, '练习册第[0-9]+页 加入第1首')
+        self.assertEqual(stale, 'makina 加入第1首')
         for args in (dict(kind='c2c'), dict(room='two'), dict(actor='peer'), dict(bot='another')):
             self.assertIn('已失效', (await self.ask(stale, **args)).text)
         self.assertFalse(self.rows('SELECT * FROM practice_checklist'))
@@ -77,7 +227,7 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
         self.assertIn('已失效', (await self.ask(clear)).text)
         old = self.pick(await self.ask('makina 清空清单'), '确认清空')
         before = self.rows('SELECT * FROM practice_checklist')
-        await self.ask('makina 确认清空清单')
+        await self.ask(self.pick(await self.ask('makina 清空清单'), '确认清空'))
         await self.ask(self.pick(await self.ask('makina 自主练习'), '加入第 1 首'))
         self.assertEqual(before, self.rows('SELECT * FROM practice_checklist'))
         self.assertIn('已失效', (await self.ask(old)).text)
@@ -91,12 +241,12 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(set(before)), 2)
         remove = await self.ask(self.pick(added, '选择移出'))
         top = await self.ask(self.pick(added, '选择置顶'))
-        result = await self.ask(self.pick(top, '先练编号 2'))
+        result = await self.ask(self.pick(top, '置顶第2首'))
         self.assertEqual(self.rows('SELECT chart FROM practice_checklist ORDER BY position'), before[::-1])
-        self.assertIn('已失效', (await self.ask(self.pick(remove, '移出编号 1'))).text)
+        self.assertIn('已失效', (await self.ask(self.pick(remove, '移出第1首'))).text)
         remove = await self.ask(self.pick(result, '选择移出'))
-        await self.ask(self.pick(remove, '移出编号 1'))
-        self.assertEqual(self.rows('SELECT chart FROM practice_checklist'), before[1:])
+        await self.ask(self.pick(remove, '移出第1首'))
+        self.assertEqual(self.rows('SELECT chart FROM practice_checklist'), before[:1])
 
     async def test_preview_timeout_replacement_expiry_cancel_and_concurrent_confirmation(self):
         captured = []
@@ -152,14 +302,13 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
             fallback, _ = await packet(self.w, reply, kind, None, 'cache')
             self.assertEqual(normal['keyboard'], fallback['keyboard'])
             self.assertNotIn('发送指令', ink)
-            self.assertIn(reply.heading, ink)
-            self.assertIn(reply.heading, fallback['markdown'])
+            self.assertNotRegex(ink + fallback['markdown'], '练习册第|编号|信册第')
             self.assertNotIn('加入清单 自主', fallback['markdown'])
             self.assertNotIn('加入清单 自主', ink)
         menu = await self.ask('makina 偏好')
         for key in ('练习方向', '练习强度'):
             options = await self.ask(self.pick(menu, key))
-            click = next(cmd for label, cmd in options.keyboard if '已选' not in label and '第' in cmd and '换一批' not in cmd)
+            click = next(self.pick(options, label) for label, cmd in options.keyboard if '已选' not in label and '选择' in cmd)
             self.assertNotIn('失效', (await self.ask(click)).text)
             self.assertIn('失效', (await self.ask(click)).text)
 

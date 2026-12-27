@@ -164,6 +164,6 @@ class AlbumPages(unittest.TestCase):
         content = sent[0]['markdown'][0].data['markdown'].content
         self.assertIn('![img',content)
         self.assertNotIn('确认请发送',content)
-        self.assertIn('确认请发送',reply.text)
-        self.assertIn('makina 兑换 1',''.join(reply.notices))
+        self.assertIn('请核对后再确认',reply.text)
+        self.assertNotIn('makina 兑换 1',''.join(reply.notices))
         self.assertTrue(sent[0]['keyboard'])

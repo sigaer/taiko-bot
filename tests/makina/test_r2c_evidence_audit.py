@@ -949,7 +949,7 @@ class PersonalBestEvidence(unittest.TestCase):
                 goal, = row['next']
                 self.assertEqual(goal['chart'], FIRST)
                 self.assertEqual(goal['line'], '金合格线')
-                self.assertIn('加好了，编号 1', c.ask(f"makina 加入清单 目标 {goal['target']}"))
+                self.assertIn('加好了，已放进下次清单', c.ask(f"makina 加入清单 目标 {goal['target']}"))
                 self.assertIn('已在清单里', c.ask('makina 回信'))
                 amount = {'specialist': 6, 'crown': 12}[card['module']]
                 self.assertEqual(c.sql("SELECT exp,sand FROM reward WHERE kind='GoalReward'"), [(amount, amount)])

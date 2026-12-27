@@ -67,22 +67,15 @@ def finish_picture(c, height, reply):
 
 def clickable(text, controls):
     """Keep receipts and fallback facts, remove only redundant instructions."""
-    import re
     lines = []
     for line in text.splitlines():
         if any(line == f'{label}「{cmd}」' for label, cmd in controls):
             continue
-        line = re.sub(r'「makina 加入清单 (?:自主|目标|回忆) [0-9]+」', '', line)
-        line = re.sub(r'「makina 回忆卡 [0-9]+」', '', line)
-        if line.startswith(('「makina 移出清单 编号」', '「makina 清单上移 编号」')):
-            continue
-        line = line.replace('发送「makina 故事 编号」阅读', '点下方按钮阅读')
         line = line.replace('发「makina 清单」就能打开清单，其他入口也一样。', '从下方选择分类或打开常用页面。')
         line = line.replace('发「taikoupdate」', '点「更新成绩」').replace('发「更新hiroba」', '点「更新成绩」')
         line = line.replace('发「推荐歌曲 换一批」', '点「换一批」')
         if line.startswith('预览在当前聊天里可见。'):
             line = '预览在当前聊天里可见。10 分钟内可确认或取消，确认后只在这里分享。'
-        line = re.sub('确认请发送「makina 兑换 [0-9]+」。', '请核对后再确认。', line)
         line = line.replace('发「makina 结算」', '点「查看练习进度」').replace('的指令，放进', '，放进')
         lines.append(line)
     return '\n'.join(lines)

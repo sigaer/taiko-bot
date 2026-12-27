@@ -22,7 +22,7 @@ class ExistingList(unittest.TestCase):
         w = c.setup_world(rows=2)
         c.ask()
         c.sync(1, high_score=850000)
-        self.assertIn('自选 · 编号 1', c.ask('makina 加入清单 自主 1'))
+        self.assertIn('自选 · 第1首', c.ask('makina 加入清单 自主 1'))
         return c, w
 
     def test_foreign_list_keeps_its_number_and_only_its_issuer_can_confirm_gold(self):
@@ -36,7 +36,7 @@ class ExistingList(unittest.TestCase):
                 c.sync(1, high_score=950000)
                 for cmd in ('清单', '加入清单 延续', '延续清单'):
                     result = c.ask('makina ' + cmd)
-                    self.assertIn('暂不可用 · 编号 1', result)
+                    self.assertIn('暂不可用 · 第1首', result)
                     for token in ('普通目标', '合成曲 1', '899,500', '950,000', '最佳多了', '延续 · 编号', '已经在清单里'):
                         self.assertNotIn(token, result)
                 with o.fx.reader.grant(o.fx.actor) as grant, o.w.engine.ledger.snapshot() as conn:
@@ -87,7 +87,7 @@ class ExistingList(unittest.TestCase):
         c.sync(1, 2, high_score=900000)
         c.ask()
         text = c.ask('makina 加入清单 目标 1')
-        self.assertIn('挑战 · 编号 1', text)
+        self.assertIn('挑战 · 第1首', text)
         self.assertIn('离金合格线还差 40,000 分', text)
         with o.w.engine.ledger.transaction() as conn:
             conn.execute("UPDATE practice_checklist SET origin='goal/1',role='continue'")
@@ -96,8 +96,8 @@ class ExistingList(unittest.TestCase):
         c.sync(2, high_score=900590)
         c.ask()
         result = c.ask('makina 加入清单 延续')
-        self.assertIn('挑战 · 编号 1', result)
-        self.assertIn('延续 · 编号 2', result)
+        self.assertIn('挑战 · 第1首', result)
+        self.assertIn('延续 · 第2首', result)
         self.assertIn('还差 410 分', result)
         self.assertEqual(c.sql('SELECT origin FROM practice_checklist WHERE position=101'), [('goal/1',)])
         self.assertEqual(o.paid(), [(6, 6)])

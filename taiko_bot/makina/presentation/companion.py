@@ -103,7 +103,8 @@ def action_text(info):
     if not info.primary:
         return ''
     label, command = info.primary
-    return f'下一步 · {label}「{command}」' if command != label else f'下一步 · 发送「{command}」'
+    from ..interaction import portable
+    return f'下一步 · {label}「{command}」' if portable(command) else f'下一步 · {label}'
 
 
 PAGE_SIZE = 3
@@ -232,7 +233,7 @@ def _front(screen):
         lines.append(goal_text(info.options[0], info.continue_chart))
     lines.extend((action_text(info) if info.topic != '热身' or not info.options else '', info.instruction))
     if home:
-        lines.extend(f'{text}「{command}」' for text, _, command in screen.hints)
+        lines.extend(text for text, _, _ in screen.hints)
     if screen.page == 'chat':
         if info.topic == '休息':
             lines.append('想回来时，发「makina」就好。')

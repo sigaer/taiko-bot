@@ -20,6 +20,7 @@ from nonebot.exception import FinishedException
 from nonebot.rule import Rule
 
 import test_r2c_delivery as transport
+from qq_roundtrip import WireBot, event as dispatch_event
 from test_qq_route import InProcessBot
 import test_r2c_redelivery as redelivery
 from taiko_bot.makina import service, visits
@@ -33,6 +34,8 @@ def _rejection(code=40034128, message='synthetic passive limit'):
 
 
 def _event(kind, *, openid='bound', user='bound', group='room', text='makina', key='inbound'):
+    if hasattr(text, 'reference'):
+        return dispatch_event(kind, text, key, openid, group)
     common = dict(id=key, content=text, timestamp='2027-01-11T08:00:00+08:00')
     if kind in ('channel', 'plain-channel'):
         event = AtMessageCreateEvent if kind == 'channel' else MessageCreateEvent
@@ -152,6 +155,8 @@ class _OfficialBot(QQBot):
 
 
 def _controls(packet):
+    if 'actions' in packet:
+        return packet['actions']
     return [(item.render_data.label, item.action.data)
             for row in packet['keyboard'].content.rows for item in row.buttons]
 
@@ -274,11 +279,33 @@ class ConfirmedReplies(unittest.TestCase):
         first, second = _event('group'), _event('group', group='other')
         self.assertNotEqual(visits.platform_key(first, actor, 'makina'), visits.platform_key(second, actor, 'makina'))
 
+    def test_registered_matcher_sends_only_the_card_referenced_by_the_click(self):
+        self.ready()
+        w = self.w
+        w.fx.state.records.append((2, 'qq_official:100000', *w.fx.state.records[0][2:]))
+        qq = WireBot()
+        with _registered(w) as dispatch:
+            for ordinal, kind in enumerate(('group', 'c2c'), 1):
+                def send(text):
+                    asyncio.run(dispatch(qq, dispatch_event(kind, text, actor='100000')))
+                    return qq.sent[-1][2]
+
+                first = send('makina 分享 回忆 1')
+                original = dict(first['actions'])['确认分享']
+                preview = send('makina 分享 回忆 1')
+                current = dict(preview['actions'])['确认分享']
+                self.assertNotEqual(original.reference, current.reference)
+                self.assertIn('没有执行', send(str(current))['markdown'].content)
+                self.assertIn('已失效', send(original)['markdown'].content)
+                self.assertIn('![img#', send(current)['markdown'].content)
+                self.assertIn('已失效', send(current)['markdown'].content)
+                self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE subject='shared'"), [(ordinal,)])
+
     def test_same_numeric_id_two_platforms_and_a_real_qq_keyboard(self):
         self.ready()
         w = self.w
         w.fx.state.records.append((2, 'qq_official:100000', *w.fx.state.records[0][2:]))
-        one, qq = InProcessBot(), _OfficialBot()
+        one, qq = InProcessBot(), WireBot()
 
         def event(kind, key, command, group='A'):
             return _event(kind, openid='100000', user='100000', key=key, text=command, group=group)
@@ -288,9 +315,9 @@ class ConfirmedReplies(unittest.TestCase):
             destination, room, preview = qq.sent[-1]
             self.assertEqual((destination, room), ('group', 'A'))
             button = dict(_controls(preview))['确认分享']
-            self.assertRegex(button, r'^makina 确认第[0-9]+次分享$')
+            self.assertEqual(button, 'makina 确认分享')
             asyncio.run(dispatch(one, _onebot(w, button, key=2)))
-            self.assertIn('已失效', one.sent[-1])
+            self.assertIn('没有等待确认的预览', one.sent[-1])
             for kind in ('c2c', 'group'):
                 asyncio.run(dispatch(qq, event(kind, '2', button, 'B')))
                 self.assertIn('已失效', qq.sent[-1][2]['markdown'].content)
@@ -304,7 +331,7 @@ class ConfirmedReplies(unittest.TestCase):
             self.assertEqual(_controls(accepted), [('打开真希奈', 'makina 主页')])
             self.assertNotIn('100000', str(accepted))
         self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE subject='shared'"), [(1,)])
-        self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE page='确认分享'"), [(1,)])
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM makina_visit WHERE page='确认分享'"), [(2,)])
 
     def test_unbound_redelivery_has_only_one_rejection_notice_even_after_binding(self):
         self.ready()
@@ -339,7 +366,7 @@ class ConfirmedReplies(unittest.TestCase):
         self.assertFalse(bot.sent)
         self.assertEqual(before, self.rows("SELECT player,name,value FROM makina_setting ORDER BY player,name"))
 
-    def test_cache_failure_keeps_the_original_words_and_numbered_actions_in_one_post(self):
+    def test_cache_failure_keeps_the_original_words_and_referenced_actions_in_one_post(self):
         w = self.w
         w.fx.actor = 'qq_official:bound'
         w.fx.state.records.append((2, w.fx.actor, *w.fx.state.records[0][2:]))
@@ -350,7 +377,7 @@ class ConfirmedReplies(unittest.TestCase):
         self.ask('makina')
         w.practice(3, 5, high_score=884000)
         self.ask('makina 结算')
-        qq = _OfficialBot()
+        qq = WireBot()
 
         def fallback(command):
             count = len(qq.sent)
@@ -380,7 +407,7 @@ class ConfirmedReplies(unittest.TestCase):
                            if command.startswith('makina 加入清单 ')]
                 for action, press in choices:
                     self.assertNotIn(action, packet['markdown'].content)
-                    self.assertRegex(press, r'^makina (练习册|信册)第[0-9]+页 加入第[0-9]+首$')
+                    self.assertRegex(press, r'^makina 加入第[0-9]+首$')
                 self.assertGreaterEqual(len(choices), 2)
             self.assertTrue(any(action.startswith('makina 加入清单 目标') for action, _ in choices))
             self.assertTrue(any(action.startswith('makina 加入清单 自主') for action, _ in choices))
@@ -405,14 +432,14 @@ class ConfirmedReplies(unittest.TestCase):
                 messages, 'cache_markdown_image_url', side_effect=OSError('unavailable synthetic cache')):
             for kind, address in (('group', 'room'), ('c2c', 'bound')):
                 with self.subTest(kind=kind):
-                    bot = _OfficialBot(revoke_on_upload=revoke)
+                    bot = WireBot()
                     asyncio.run(dispatch(bot, _event(kind, key='1', text='makina 分享 回忆 1')))
                     self.assertFalse(bot.uploads)
                     self.assertEqual(len(bot.sent), 1)
                     preview = bot.sent[0][2]
                     self.assertIn('还没有分享', preview['markdown'].content)
                     button = dict(_controls(preview))['确认分享']
-                    self.assertRegex(button, r'^makina 确认第[0-9]+次分享$')
+                    self.assertEqual(button, 'makina 确认分享')
                     asyncio.run(dispatch(bot, _event(kind, key='2', text=button)))
                     self.assertEqual(len(bot.sent), 2)
                     self.assertFalse(bot.uploads)

@@ -104,7 +104,7 @@ class LetterTests(Correspondence):
         self.assertEqual(add, f'makina 加入清单 目标 {self.target(10)}')
         before = self.frozen()
         listed = await w.reply(add)
-        self.assertIn('加好了，编号 1', listed.text)
+        self.assertIn('加好了，已放进下次清单', listed.text)
         self.assertIn('加入清单后还没有新成绩', listed.text)
         self.assertEqual(before, self.frozen())
         self.assertIn('已在清单里', (await w.reply('makina 回信')).text)
@@ -229,7 +229,7 @@ class LetterTests(Correspondence):
         self.assertNotIn(f'目标 {self.target(10)}', str(later.controls))
         gone = await w.reply('makina 清单')
         self.assertIn('这首歌目前不能选，可以移出后换一首', gone.text)
-        self.assertIn(('移出编号 1', 'makina 移出清单 1'), gone.controls)
+        self.assertIn(('移出第1首', 'makina 移出清单 1'), gone.controls)
         self.assertIn('不能选', (await w.reply(f'makina 加入清单 目标 {self.target(10)}')).text)
         self.assertEqual(json.loads(self.reviews()[0][2])['counts']['charts'], 1)
 
@@ -395,7 +395,7 @@ class MonthTests(Correspondence):
         links = [cmd for _, cmd in full.controls if cmd.startswith('makina 回忆卡 ')]
         self.assertLessEqual(len(links), 3)
         for command in links:
-            self.assertEqual(full.text.count('「' + command + '」'), 1)
+            self.assertEqual(full.text.count('「' + command + '」'), 0)
 
     async def test_month_revision_and_empty_month(self):
         w = self.room()
@@ -433,7 +433,7 @@ class MonthTests(Correspondence):
         w.now = stamp('2027-01-05T10:00:00')
         month = await w.reply('makina 月报')
         number = self.sql('SELECT number FROM personal_memory WHERE chart=?', chart(10))[0][0]
-        self.assertIn((f'回忆卡 {number}', f'makina 回忆卡 {number}'), month.controls)
+        self.assertIn(('翻开第1张回忆', f'makina 回忆卡 {number}'), month.controls)
         stored = json.loads(self.reviews('month')[0][2])['moments']
         self.assertEqual([(item['chart'], item['number']) for item in stored], [(chart(10), number)])
         self.assertIn(stored[0]['title'], month.text)
@@ -484,7 +484,7 @@ class ListTests(Correspondence):
         for song in songs:
             await w.reply(f'makina 加入清单 目标 {self.target(song)}')
         self.assertEqual([name for _, name in self.numbers()], [chart(song) for song in songs])
-        self.assertIn('已经在清单里，编号 2', (await w.reply(f'makina 加入清单 目标 {self.target(2)}')).text)
+        self.assertIn('已经在清单里了', (await w.reply(f'makina 加入清单 目标 {self.target(2)}')).text)
         full = await w.reply(f'makina 加入清单 目标 {self.target(10)}')
         self.assertIn('清单已经有 8 项', full.text)
         self.assertEqual(len(self.numbers()), checklist.LIMIT)

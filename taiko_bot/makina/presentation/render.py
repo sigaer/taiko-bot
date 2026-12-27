@@ -36,7 +36,7 @@ _pages, _chart = copy.pages_label, copy.chart_line
 
 
 def _practice(row):
-    return '\n'.join((f'练习 {row.number} · {row.level} · {row.category} · {row.status}', _chart(row.chart), row.goal))
+    return '\n'.join((f'练习 · {row.level} · {row.category} · {row.status}', _chart(row.chart), row.goal))
 
 
 def _render(screen):
@@ -70,10 +70,10 @@ def _render(screen):
     if page == 'practices':
         rows = practice_page(screen)
         blocks = [f'本周练习 · {len(rows)} 项']
-        for label, group in groupby(rows, key=lambda row: row.level):
+        for label, group in groupby(enumerate(rows, 1), key=lambda pair: pair[1].level):
             blocks.append(label)
-            for row in group:
-                blocks.append(f'练习 {row.number} · {row.category} · {row.status}\n{_chart(row.chart)}\n{row.goal}')
+            for position, row in group:
+                blocks.append(f'练习 {position} · {row.category} · {row.status}\n{_chart(row.chart)}\n{row.goal}')
         if not rows:
             blocks.append(copy.EMPTY_PRACTICES)
         return '\n\n'.join(blocks)

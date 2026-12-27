@@ -9,6 +9,7 @@ import re
 from unittest.mock import patch
 
 from PIL import Image
+from qq_roundtrip import assert_public
 from taiko_bot.makina.presentation.canvas import Canvas, WIDTH
 from taiko_bot.makina.presentation.image import available_font, render_text_image
 from taiko_bot.makina.presentation.safety import check_visible
@@ -27,6 +28,7 @@ EXTERNAL = {
 def _inspect(key, canvas, height):
     """Check the text that reached the painting layer, including sections missing from a fallback transcript."""
     check_visible('\n'.join(canvas.strings))
+    assert_public('\n'.join(canvas.strings))
     boxes = []
     for op in canvas.ops:
         if op[0] in ('rect', 'ellipse') and (op[3] <= op[1] or op[4] <= op[2]):
@@ -116,6 +118,7 @@ class Capture:
         if channel:
             assert '没有执行' not in reply.text, (self.actor.slug, key, command, pressed, reply.text)
         check_visible(reply.text, reply.controls)
+        assert_public('\n'.join((reply.text, reply.caption, *reply.notices)))
         if not reply.text or len(reply.controls) > 10:
             raise ValueError(f'{self.actor.slug}/{key} 收到空回复或过多按钮')
         private = ()
@@ -133,15 +136,19 @@ class Capture:
         links, manual = plan(reply.controls)
         if channel:
             assert buttons == channel.buttons, (self.actor.slug, key, command, buttons, channel.buttons)
+            buttons = channel.buttons
             page['pressed'] = pressed or command
+            page['quoted'] = bool(getattr(pressed, 'reference', None))
         else:
             assert list(links) == buttons and not reply.caption
         assert not re.search(r'~[a-f0-9]{16}|#[a-f0-9]{12}', (keyboard.model_dump_json() if keyboard else '') + reply.text)
         if one:
             assert not self.room.channel.buttons
             for _, text in manual:
-                assert text in self.room.channel.body, (key, text, self.room.channel.body)
+                if text in EXTERNAL:
+                    assert text in self.room.channel.body, (key, text, self.room.channel.body)
             page['onebot'] = self.room.channel.body
+            assert_public(page['onebot'])
             buttons = []
         page['keyboard'] = buttons
         self.pages[key] = page

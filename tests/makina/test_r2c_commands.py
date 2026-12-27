@@ -30,7 +30,12 @@ GUIDE = Path(__file__).resolve().parents[2] / 'docs/makina/r2-commands.md'
 
 
 def examples():
-    """Run the templates printed in the player guide, including each documented list filter."""
+    """Check current guide templates and keep every historical command under test."""
+    import csv
+    with (GUIDE.parents[2] / 'reports/makina/release-0521-commands.tsv').open() as archive:
+        for row in csv.DictReader(archive, delimiter='\t'):
+            if row['入口'] == '速查':
+                yield row['命令']
     guide = GUIDE.read_text(encoding='utf-8')
     for text in re.findall(r'`(/?makina(?: [^`\n]+)?)`', guide):
         group = ('配色', '背景', '边框', '表情', '服装') if ' 配色' in text else ('',)
@@ -54,7 +59,12 @@ def actions(reply):
     from taiko_bot.makina.interaction import plan
     links, manual = plan(reply.controls)
     assert keyboard_actions(reply) == list(links)
-    assert all(command in reply.text for _, command in manual)
+    from taiko_bot.makina.interaction import portable
+    for _, command in manual:
+        if portable(command):
+            assert command in reply.text
+        elif any(v.isdigit() for v in command.split()):
+            assert f'「{command}」' not in reply.text
     return list(reply.controls)
 
 
@@ -298,11 +308,11 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(commands), 3)
             self.assertTrue(any(parse(command).number != i for i, (_, command) in enumerate(commands, 1)))
             for label, command in commands:
-                self.assertIn(f'{label}「{command}」', text)
+                self.assertNotIn(command, text)
         w.now += WEEK
         letter, text = await self.onebot('makina 回信')
         label, command = next(row for row in actions(letter) if '加入清单 自主' in row[1])
-        self.assertIn(f'{label}「{command}」', text)
+        self.assertNotIn(command, text)
         self.assertIn('加好了', (await w.reply(command)).text)
         self.assertIn('已经在清单里', (await w.reply(command)).text)
         with w.engine.ledger.snapshot() as conn:
@@ -321,7 +331,7 @@ class Conversation(unittest.IsolatedAsyncioTestCase):
             commands = [(name, cmd) for name, cmd in actions(reply) if '加入清单 目标' in cmd]
             self.assertTrue(commands)
             for label, cmd in commands:
-                self.assertIn(f'{label}「{cmd}」', text)
+                self.assertNotIn(cmd, text)
         self.assertIn('加好了', (await w.reply(commands[0][1])).text)
 
     async def test_preview_and_anonymous_card_never_include_opaque_button_data_or_name(self):

@@ -14,6 +14,12 @@ def group_cards(data):
 
 
 class Adapter(BaseAdapter):
+    async def request(self, setup):
+        from .qq_reference import observe
+        response = await super().request(setup)
+        observe(setup, response)
+        return response
+
     @staticmethod
     def payload_to_event(payload):
         event = Adapter._payload_to_event(payload)

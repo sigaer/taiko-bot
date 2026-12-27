@@ -141,7 +141,7 @@ def test_unproven_play_newest_headline_and_named_history(world):  # noqa: F811
     with w.engine.ledger.snapshot() as tx:
         number = tx.execute("SELECT id FROM practice_target WHERE json_extract(spec,'$.chart')=? ORDER BY id",
                             ('song:10:course:4',)).fetchone()[0]
-    assert '编号 1' in send(f'makina 加入清单 目标 {number}')
+    assert '第1首' in send(f'makina 加入清单 目标 {number}')
     w.now += day
     play(10, 900500, None)
     settle()

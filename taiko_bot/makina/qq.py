@@ -28,7 +28,7 @@ class Command:
     button_ref: str = ''
     browse: bool = False
     bot: str = ''
-    edition: int = 0
+    edition: int | str = 0
     selection: str = ''
     back: str = ''
 

@@ -110,7 +110,9 @@ def _step(c, y, info, *, after_play=False):
     if not info.primary:
         return y + c.paragraph(X, y, '想回来时，发「makina」就好。', 28, TEAL, width=ROOM)
     label, command = info.primary
-    title, action = '下一步 · ' + label, '发送「' + command + '」'
+    from ..interaction import portable
+    title = '下一步 · ' + label
+    action = '发送「' + command + '」' if portable(command) else '请查看当前选项'
     if c.clickable:
         action = '点下方按钮'
     if c.measure(title, 31, 'bold') + c.measure(action, 29) > ROOM - 84:
@@ -175,7 +177,7 @@ def _dashboard(c, y, screen):
     p = screen.profile
     y += 18
     for text, _, command in screen.hints:
-        hint = text if c.clickable else text + '  「' + command + '」'
+        hint = text
         y += c.paragraph(MARGIN, y, hint, 29, TEAL, 'bold', INNER, 43) + 4
     if screen.hints:
         y += 12

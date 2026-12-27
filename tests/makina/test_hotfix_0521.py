@@ -47,7 +47,8 @@ async def packet(w, reply, kind, directory, fail=''):
         return original(canvas, *args, **kwargs)
 
     one = kind == 'onebot'
-    bot = _OfficialBot()
+    from qq_roundtrip import WireBot
+    bot = WireBot()
     event = _onebot(w, 'makina') if one else _event(kind)
 
     async def send(message):
@@ -71,6 +72,7 @@ async def packet(w, reply, kind, directory, fail=''):
             body = dict(text=message.extract_plain_text(), images=len(message['image']))
         else:
             (_, _, data), = bot.sent
+            assert result.reference or not data['keyboard']
             markdown = data['markdown'].content
             body = dict(markdown=markdown, keyboard=json.loads(data['keyboard'].model_dump_json(exclude_none=True)))
             if result == 'image':

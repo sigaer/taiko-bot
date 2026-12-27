@@ -299,7 +299,7 @@ def exchange_at_boundary(c):
         c.ask()
     c.assertEqual(c.scalar('SELECT sand FROM profile'), 355)
     w.now = THEMES[0].end - 1
-    c.assertIn('确认请发送', c.ask('makina 商品 301'))
+    c.assertIn('请核对后再确认', c.ask('makina 商品 301'))
     c.assertIn('主题还没开始', c.ask('makina 试穿 311'))
     w.now += 1
     c.assertIn('兑换成功', c.ask('makina 兑换 301'))
@@ -308,7 +308,7 @@ def exchange_at_boundary(c):
     c.assertEqual(len(chapter), 1)
     w.now = THEMES[-1].end + 1
     c.assertIn('档案商店常驻', c.ask('makina 主题 1'))
-    c.assertIn('确认请发送', c.ask('makina 商品 345'))
+    c.assertIn('请核对后再确认', c.ask('makina 商品 345'))
     c.assertIn('兑换成功', c.ask('makina 兑换 345'))
     c.assertIn('没有重复扣款', c.ask('makina 兑换 301'))
     c.assertEqual(c.sql('SELECT item_id FROM equipped_item'), [('winter_palette',)])

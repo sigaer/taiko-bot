@@ -11,6 +11,7 @@ from weakref import WeakValueDictionary
 from taiko_bot.runtime.request_timing import phase, record_queue
 
 from .qq import Command, PAGE_SIZE, parse
+from .button_metrics import mark
 from .diagnostics import command_diagnostics
 from .presentation import copy, render
 from .display_projection import player_name, project
@@ -106,7 +107,7 @@ def settle_for_sheet(reader, actor, player, engine, now):
 
 
 async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None, send_rendered=None,
-                      request_key=None, conversation='', open_runtime=None, qq_buttons=False, bot_id='', rotate=None):
+                      request_key=None, conversation='', open_runtime=None, qq_buttons=False, bot_id='', rotate=None, reference=None):
     """Use a prebuilt (reader, engine) or open both on admission via open_runtime.
 
     send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery.
@@ -114,6 +115,9 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     command = parse(text)
     if command is None:
         return False
+    if qq_buttons:
+        from .card_choices import incoming
+        command = incoming(text, command, reference)
     from .interaction import direct
     # A type-2 press is indistinguishable from typed text. If this exact
     # navigation would need to settle, require a separate explicit instruction.
@@ -165,7 +169,8 @@ def _record(ledger, grant, receipt, request, now, attempt):
     key, score = (str(ledger.path), grant.player_id), visits.score_key(grant, now)
     for retry in (False, True):
         try:
-            visits.acknowledge(ledger, grant, receipt, request, now, attempt=attempt, score=score, defer=retry)
+            saved = visits.acknowledge(ledger, grant, receipt, request, now, attempt=attempt, score=score, defer=retry)
+            mark(ack=int(bool(saved)))
             return
         except Exception as error:
             if not _transient(error):
@@ -272,9 +277,12 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     # This process already observed the successful transport.
                     # A retry of its receipt must not repeat the send.
                     return True
+            if command.verb == 'select' and not command.edition:
+                raise button_scope.StaleButton()
             if command.edition:
                 from .editions import resolve
                 command = await _worker(resolve, engine.ledger, grant, command, int(clock()), request_key)
+                mark(matched=1)
             if command.verb == 'rotate':
                 from functools import partial
                 from .editions import claim_rotation
@@ -284,6 +292,8 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                 return True
             attempt = command.attempt
             prepared = await _worker(_prepare, engine, grant, command, int(clock()), request_key)
+            if prepared and command.edition and visits.changes_state(command.verb):
+                mark(committed=1)
             prepared, claim = await _reserve(engine, grant, command, prepared, clock, request_key, attempt)
             if prepared is None:
                 return True
@@ -310,6 +320,7 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                     from .quick_actions import bind
                     prepared = await _worker(bind, engine.ledger, grant, command, prepared)
                 reply = prepared.reply
+                started = int(clock()), monotonic()
                 if send_rendered:
                     result = await send_rendered(reply, verify)
                 else:
@@ -320,13 +331,24 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                 raise
             if result is not False:
                 with phase('makina.acknowledge'):
-                    await _worker(_record, engine.ledger, grant, prepared.receipt, request_key, int(clock()), attempt)
+                    from .editions import signed
+                    now = int(clock())
+                    receipt = prepared.receipt
+                    if receipt.edition:
+                        timely = 0 <= now - started[0] < visits.LEASE and monotonic() - started[1] < visits.LEASE
+                        reference = getattr(result, 'reference', '') if timely else ''
+                        receipt = replace(receipt, edition=signed(receipt.edition, reference, now))
+                        mark(contextual=1, late=int(not timely))
+                    await _worker(_record, engine.ledger, grant, receipt, request_key, now, attempt)
             elif reserved:
                 await _worker(_release, engine.ledger, grant.player_id, attempt, False)
         return True
     except visits.Superseded:
         return True
     except (button_scope.StaleButton, button_scope.NeedsSync, StaleEvaluation) as error:
+        mark(reject=('sync' if isinstance(error, button_scope.NeedsSync) else
+                     'missing' if command.verb == 'select' and not command.edition else
+                     'unmatched' if command.verb == 'select' else 'stale'))
         if await _worker(refuse, engine.ledger, request_key):
             notice = copy.STALE_EVALUATION if isinstance(error, StaleEvaluation) else copy.STALE_BUTTON
             if command.button_ref and command.verb == 'purchase':

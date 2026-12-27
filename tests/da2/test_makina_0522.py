@@ -11,18 +11,21 @@ pytestmark = [pytest.mark.usefixtures('score_contracts'), pytest.mark.skipif(
     not os.getenv('DA2_TEST_SOCKET'), reason='requires private DA2 test cluster')]
 
 
-def reply(w, text, *, room='same', bot='test', sent=True, key=None):
+def reply(w, text, *, room='same', bot='test', sent=True, key=None, kind='group'):
     from taiko_bot.makina.service import handle_text
-    received = []
+    from qq_roundtrip import WireBot, args, event
+    from dataclasses import replace
+    wire, received = WireBot(), []
+    incoming = event(kind, text, key, QQ.split(':')[1], room)
 
     async def send(message, verify):
         verify()
-        received.append(message)
-        return sent
+        delivery = await wire.deliver(incoming, message, verify)
+        received.append(replace(message, keyboard=tuple(wire.keys)))
+        return delivery if sent else False
 
     asyncio.run(handle_text(QQ, text, w.fx.reader, w.engine, None, send_rendered=send,
-                            clock=lambda: w.now, request_key=key or uuid4().hex,
-                            conversation=room, qq_buttons=True, bot_id=bot))
+                            clock=lambda: w.now, **args(incoming, bot)))
     return received[0] if received else None
 
 
@@ -93,3 +96,42 @@ def test_trade_revision_ack_and_restart(world):
     assert '失效' not in reply(w, click).text
     assert '失效' in reply(w, click).text
     assert sql(w, 'SELECT COUNT(*) FROM purchase') == [(1,)]
+
+
+@pytest.mark.parametrize('kind', ('group', 'c2c'))
+def test_equal_price_distinct_receipts_and_storage(world, kind):
+    from experience_wardrobe import savings_more
+    from taiko_bot.makina.engine import GrowthEngine
+    from taiko_bot.makina.collection import available_sand
+    w = begin(world)
+    savings_more(w)
+    bind(w, QQ)
+
+    def ask(text, key=None):
+        return reply(w, text, kind=kind, key=key)
+
+    def balance():
+        with w.engine.ledger.snapshot() as db:
+            return available_sand(db, w.fx.player)
+
+    ask('makina')
+    initial = balance()
+    rewards = sql(w, 'SELECT count(*),sum(sand) FROM reward')
+    a = pick(ask('makina 商品 223'), '确认兑换')
+    b = pick(ask('makina 商品 241'), '确认兑换')
+    assert a == b == 'makina 确认兑换' and a.reference != b.reference
+    assert '已失效' in ask(a).text
+    assert '没有执行' in ask(str(b)).text
+    assert not sql(w, 'SELECT 1 FROM purchase')
+    assert balance() == initial
+    assert sql(w, 'SELECT item_id,price FROM purchase_quote') == [('frame_gold', 200)]
+    assert not sql(w, "SELECT 1 FROM makina_setting WHERE value LIKE ? OR name LIKE ?", '%REFIDX_%', '%REFIDX_%')
+    w.engine = GrowthEngine(w.engine.ledger.path)
+    assert '兑换成功' in ask(b, 'once').text
+    assert ask(b, 'once') is None
+    assert '已失效' in ask(b).text
+    assert balance() == initial - 200
+    assert sql(w, 'SELECT item_id,price FROM purchase') == [('frame_gold', 200)]
+    assert sql(w, "SELECT item_id FROM inventory_entitlement WHERE item_id IN ('frame_gold','palette_tea')") == [
+        ('frame_gold',)]
+    assert sql(w, 'SELECT count(*),sum(sand) FROM reward') == rewards

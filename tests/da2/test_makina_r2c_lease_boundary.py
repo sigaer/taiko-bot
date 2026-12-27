@@ -53,7 +53,7 @@ def _delayed_quote(w, ready, finish, outcomes):
     w.engine.ledger.transaction = pause
     reply = submit(w, '商品 300', 'quote-first')
     from legacy_buttons import old_actions
-    assert 'makina 兑换 300' in reply.text
+    assert 'makina 兑换 300' not in reply.text and '核对' in reply.text
     outcomes.put((reply.text, old_actions(w, reply, conversation='first')['确认兑换']))
 
 

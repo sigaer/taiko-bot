@@ -1,6 +1,6 @@
 """QQ type-2 delivers plain text. Resolve choices against one delivered business page.
 
-A public page number belongs to a snapshot, never to a player or a ledger row.
+New pages are looked up exclusively by the digest of the opaque QQ receipt.
 Only contextual choices survive, without button labels, images or chat identities.
 Nothing is actionable before the original delivery ACK. A restart needs no cache.
 """
@@ -16,7 +16,6 @@ from .qq import Command, parse
 
 TTL = 86400
 PREFIX = 'book.page.'
-COUNTER = 'book.last'
 REVISION = 'book.revision.'
 GROUPS = {
     'quote': 'trade', 'purchase': 'trade', 'discard': 'trade',
@@ -98,19 +97,7 @@ def snapshot(conn, grant, cmd, state, now):
     return basis
 
 
-def reserve(ledger, grant, basis):
-    # The growth writer is serialized across the entire run. Keep one permanent
-    # high-water mark per issuing player, independent of the short lived pages.
-    # A page from another player must never collide even if both chose "第一首".
-    with ledger.transaction(receipt=True, recheck=grant.verify) as conn:
-        grant.verify()
-        number = conn.execute('SELECT COALESCE(MAX(CAST(value AS BIGINT)),0)+1 FROM makina_setting WHERE name=?',
-                              (COUNTER,)).fetchone()[0]
-        _save(conn, grant.player_id, COUNTER, str(number), basis['at'])
-        return number
-
-
-def record(basis, number, choices):
+def record(basis, choices):
     # Store only the original facts needed by this page's actual choices.
     selected = {key: basis[key] for key in ('at', 'scope')}
     groups = set()
@@ -141,14 +128,34 @@ def record(basis, number, choices):
         if key in basis:
             selected[key] = basis[key]
     versions = {key: v for key, v in basis['revisions'].items() if key in groups}
-    return encode(dict(selected, revisions=versions, number=number, choices=choices))
+    return encode(dict(selected, revisions=versions, choices=choices))
+
+
+def signed(edition, reference, now):
+    """Preserve transport ACK even when the response carried no usable card index."""
+    if not edition or not reference:
+        return ''
+    data = json.loads(edition)
+    if not data['at'] <= now <= data['at'] + TTL:
+        return ''
+    return encode(dict(data, number='q' + reference))
 
 
 def acknowledge(conn, player, encoded, now):
+    from .button_metrics import mark
     data = json.loads(encoded)
     conn.execute('DELETE FROM makina_setting WHERE player=? AND name LIKE ? AND updated_at<?',
                  (player, PREFIX + '%', now - TTL))
-    _save(conn, player, PREFIX + str(data['number']), encoded, now)
+    name = PREFIX + str(data['number'])
+    # Never reassign an index, even after the first choice was consumed. Ambiguous
+    # cards fail closed. This check and the delivery ACK share the growth writer.
+    if isinstance(data['number'], str) and conn.execute(
+            'SELECT 1 FROM makina_setting WHERE player=? AND name=?', (player, name)).fetchone():
+        mark(collision=1, bound=0)
+        _save(conn, player, name, '{}', now)
+        return
+    _save(conn, player, name, encoded, now)
+    mark(bound=1)
 
 
 def _read(conn, grant, cmd, now):
@@ -159,7 +166,7 @@ def _read(conn, grant, cmd, now):
     if not row or row[1] > now:
         raise StaleButton()
     data = json.loads(row[0])
-    if (data['scope'] != _scope(grant, cmd) or not data['at'] <= now <= data['at'] + TTL
+    if (not data or data['scope'] != _scope(grant, cmd) or not data['at'] <= now <= data['at'] + TTL
             or cmd.selection not in data['choices']):
         raise StaleButton()
     return data
@@ -255,7 +262,7 @@ def consume(conn, grant, cmd, now):
         data['choices'].clear()
     else:
         del data['choices'][cmd.selection]
-    if data['choices']:
+    if data['choices'] or isinstance(cmd.edition, str):
         _save(conn, grant.player_id, PREFIX + str(cmd.edition), encode(data), data['at'])
     else:
         conn.execute('DELETE FROM makina_setting WHERE player=? AND name=?', (grant.player_id, PREFIX + str(cmd.edition)))

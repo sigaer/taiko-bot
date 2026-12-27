@@ -46,7 +46,7 @@ class MobileFeedback(unittest.TestCase):
         self.assertIn('makina 自主练习', text)
         self.assertIn('makina 自主练习', dict(reply.controls).values())
         self.room.practice(2)
-        self.assertIn('回忆卡 编号', self.picture(self.ask('makina 个人回忆')))
+        self.assertIn('翻开回忆', self.picture(self.ask('makina 个人回忆')))
 
     def test_every_locked_gift_matches_the_gift_page_and_leads_to_it(self):
         from taiko_bot.makina import bond_catalog, wardrobe_catalog

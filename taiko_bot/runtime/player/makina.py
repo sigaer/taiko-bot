@@ -4,7 +4,6 @@ import asyncio
 import json
 from contextlib import nullcontext
 from functools import partial
-from hashlib import sha256
 from pathlib import Path
 import sqlite3
 from types import SimpleNamespace
@@ -17,7 +16,7 @@ from nonebot.matcher import Matcher
 from taiko_bot.makina.engine import GrowthEngine
 from taiko_bot.makina.ledger import PublicationConflict
 from taiko_bot.makina.native import NativeReader, NativeReadError
-from taiko_bot.makina.interaction import EXTERNAL, plan
+from taiko_bot.makina.interaction import EXTERNAL, plan, portable
 from taiko_bot.makina.qq import ROUTE, parse
 from taiko_bot.makina.service import AlreadyRefused, handle_text
 from taiko_bot.makina.request_slots import pooled_bot
@@ -30,6 +29,8 @@ from taiko_bot.makina.presentation.image import available_font, render_text_imag
 from taiko_bot.makina.presentation.models import RenderedReply
 from taiko_store.publication import PublicationError
 from ..qq_images import ImageNotPublished
+from ..qq_reference import capture, inbound
+from taiko_bot.makina.button_metrics import measure, mark
 from .authority import AuthorizedDelivery, TinfoDenied, TinfoUnavailable
 from .center.messages import is_onebot_v11_event, qq_reply_address_valid
 from .makina_keyboard import build_keyboard
@@ -45,6 +46,8 @@ def _plain_actions(text, controls):
     """Carry actionable parameters in the same reply when the adapter has no keyboard."""
     lines = []
     for label, command in controls:
+        if not portable(command) and command not in ('makina 确认分享', 'makina 取消分享'):
+            continue
         if command in EXTERNAL or command == 'makina 结算':
             if command not in text:
                 lines.append(f'{label}「{command}」')
@@ -80,6 +83,13 @@ async def _picture(reply, center, trace):
     return await executor.run(draw, timeout=LEASE / 2)
 
 
+class Delivery(str):
+    def __new__(cls, kind, reference):
+        result = super().__new__(cls, kind)
+        result.reference = reference
+        return result
+
+
 async def send_verified(helpers, matcher, event, text, verify, *, controls=(), image=False, reply=None, trace=None):
     if not qq_reply_address_valid(event):
         raise DeliveryFailed()
@@ -105,29 +115,32 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
         if image and getattr(reply.screen, 'page', '') == 'share_preview':
             caption = '当前聊天可见，10 分钟内可确认或取消。'
         caption = _plain_actions(caption, controls)
-    try:
-        if image:
-            try:
-                # QQ direct media would upload and then post without a chance
-                # to reauthorize between requests. Keep the keyboard on text.
-                await helpers._finish_image_reply(matcher, event, card, prefix_text=caption, quick_actions=False,
-                    markdown_image_name='makina', keyboard=keyboard, allow_media=False)
-            except ImageNotPublished:
-                logger.warning('Makina image cache unavailable, replying with text')
-                image, caption = False, text
-        if not image:
-            await helpers._finish_text_reply(matcher, event, caption, quick_actions=False, keyboard=keyboard)
-    except FinishedException:
-        # The existing helper calls matcher.finish only after a successful send
-        # (or with the primary OneBot message). Preserve its delivery semantics.
-        pass
-    except (NativeReadError, TinfoDenied, TinfoUnavailable):
-        raise
-    except Exception as error:
-        # A transport timeout can have an unknown result. Do not retry the
-        # reply or record an exposure on this request.
-        raise DeliveryFailed() from error
-    return 'image' if image else 'text'
+    with capture(event, keyboard) as slot:
+        try:
+            if image:
+                try:
+                    # QQ direct media would upload and then post without a chance
+                    # to reauthorize between requests. Keep the keyboard on text.
+                    await helpers._finish_image_reply(matcher, event, card, prefix_text=caption, quick_actions=False,
+                        markdown_image_name='makina', keyboard=keyboard, allow_media=False)
+                except ImageNotPublished:
+                    logger.warning('Makina image cache unavailable, replying with text')
+                    image, caption = False, text
+            if not image:
+                await helpers._finish_text_reply(matcher, event, caption, quick_actions=False, keyboard=keyboard)
+        except FinishedException:
+            # The existing helper calls matcher.finish only after a successful send
+            # (or with the primary OneBot message). Preserve its delivery semantics.
+            pass
+        except (NativeReadError, TinfoDenied, TinfoUnavailable):
+            raise
+        except Exception as error:
+            # A transport timeout can have an unknown result. Do not retry the
+            # reply or record an exposure on this request.
+            raise DeliveryFailed() from error
+    reference = slot.key if slot else ''
+    mark(keyboard=int(slot is not None), indexed=int(bool(reference)), sent=1, image=int(image))
+    return Delivery('image' if image else 'text', reference)
 
 
 def _open_runtime(entry):
@@ -152,12 +165,13 @@ def install(entry):
             return
         command = parse(entry.helpers.extract_plain_text(event))
         page = command.page_name if command else 'unparsed'
-        with player_trace(entry.helpers.get_platform_kind(event=event), page) as trace:
-            await handle(matcher, event, page, trace, bot.self_id)
+        ref = inbound(event)
+        channel = 'onebot' if is_onebot_v11_event(event) else ('group' if getattr(event, 'group_openid', None) else 'private')
+        with measure(channel, ref), player_trace(entry.helpers.get_platform_kind(event=event), page) as trace:
+            await handle(matcher, event, page, trace, bot.self_id, ref)
 
-    async def handle(matcher, event, page, trace, bot_id):
+    async def handle(matcher, event, page, trace, bot_id, ref):
         helpers = entry.helpers
-        actor_ref = 'unresolved'
         attempted = False
 
         async def send_rendered(reply, verify):
@@ -176,12 +190,12 @@ def install(entry):
             use_image = verify is not None and reply.card is not None
             sent_as = await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
                                           image=use_image, reply=reply, trace=trace)
-            logger.info('Makina reply acknowledged actor={} command={} buttons={} format={} copy=ui2.0 visible_sha256={}',
-                        actor_ref, page, 0 if is_onebot_v11_event(event) else len(reply.keyboard or plan(reply.controls)[0]), sent_as,
-                        sha256(reply.text.encode()).hexdigest())
+            logger.info('Makina reply acknowledged command={} buttons={} format={}', page,
+                        0 if is_onebot_v11_event(event) else len(reply.keyboard or plan(reply.controls)[0]), sent_as)
+            return sent_as
 
         async def send(message, verify=None, *, controls=()):
-            await send_rendered(RenderedReply(message, controls), verify)
+            return await send_rendered(RenderedReply(message, controls), verify)
 
         async def rotate(grant, claim):
             nonlocal attempted
@@ -206,10 +220,11 @@ def install(entry):
                 'rotate', private, provider, matcher, event, recommendation.UNIFIED, reserve=reserve_once)
 
         def diagnose(payload):
-            logger.info('Makina diagnostics actor={} {}', actor_ref, json.dumps(payload, ensure_ascii=False))
+            logger.info('Makina diagnostics {}', json.dumps(payload, ensure_ascii=False))
 
         async def failure(error, code):
-            logger.warning('Makina diagnostic actor={} {}', actor_ref,
+            mark(reject='authorization' if isinstance(error, NativeReadError) else 'error')
+            logger.warning('Makina diagnostic {}',
                            json.dumps(error_diagnostics(error, code), ensure_ascii=False))
             await send(copy.feedback(code))
 
@@ -223,13 +238,13 @@ def install(entry):
                 # No attributable inbound delivery means no safe replay key
                 # or passive QQ reply. Numeric zero is a valid OneBot id.
                 return
-            actor_ref = sha256(actor.encode()).hexdigest()[:16]
-            logger.info('Makina received actor={} command={}', actor_ref, page)
+            logger.info('Makina received command={}', page)
             await handle_text(actor, text, None, None, send, open_runtime=partial(_open_runtime, entry),
                               diagnose=diagnose, send_rendered=send_rendered, request_key=request,
-                              conversation=conversation_key(event, actor), bot_id=bot_id, rotate=rotate,
+                              conversation=conversation_key(event, actor), bot_id=bot_id, rotate=rotate, reference=ref,
                               qq_buttons=not is_onebot_v11_event(event))
         except DeliveryFailed:
+            mark(unknown=1)
             logger.warning('Makina reply had no delivery acknowledgement')
         except AlreadyRefused:
             return

@@ -108,10 +108,18 @@ def _panels(card):
     return panels
 
 
+def _ordinals(info):
+    positions = {}
+    for row in (*(row for _, row in info.today), *info.rows):
+        positions.setdefault(row.number, len(positions) + 1)
+    return positions
+
+
 def _list(screen, info):
+    positions = _ordinals(info)
     counts = dict(info.counts)
-    panels = [Panel(f'{label} · 回忆 {row.number}', row.title, _join(_song(row), row.line)) for label, row in info.today]
-    panels += [Panel(f'回忆 {row.number} · {row.date}' + (' · 已收藏' if row.favorite else ''), row.title,
+    panels = [Panel(f'{label} · 第{positions[row.number]}张', row.title, _join(_song(row), row.line)) for label, row in info.today]
+    panels += [Panel(f'第{positions[row.number]}张 · {row.date}' + (' · 已收藏' if row.favorite else ''), row.title,
                      _join(_song(row), row.line)) for row in info.rows]
     if not info.rows:
         panels.append(Panel('', *EMPTY.get(info.filter, (f'「{info.filter}」里还没有回忆', '换个分类看看吧。'))))
@@ -123,7 +131,7 @@ def _list(screen, info):
     for row in (*(row for _, row in info.today), *info.rows):
         if row.number not in seen and len(links) < 4:
             seen.add(row.number)
-            links.append((f'回忆 {row.number}', f'makina 回忆卡 {row.number}'))
+            links.append((f'翻开第{positions[row.number]}张回忆', f'makina 回忆卡 {row.number}'))
     if info.page > 1:
         links.append(('上一页', f'makina 个人回忆{suffix} {info.page - 1}'))
     if info.page < info.pages:
@@ -149,7 +157,7 @@ def _detail(info):
         links.append(('更近的一张', f'makina 回忆卡 {info.newer}'))
     if info.older:
         links.append(('更早的一张', f'makina 回忆卡 {info.older}'))
-    subtitle = f'回忆 {n} · {info.card.tag}' + (' · 已收藏' if info.favorite else '')
+    subtitle = info.card.tag + (' · 已收藏' if info.favorite else '')
     return Card('个人回忆', subtitle, tuple(_panels(info.card))), [*links, LIST, collection.HOME]
 
 
@@ -181,8 +189,7 @@ def _share(screen, info):
         card = Card('真希奈的纪念卡', '', panels)
         return RenderedReply(card.transcript(), (('打开真希奈', 'makina'),), card, '', screen)
     card = Card('分享预览', '还没有分享。', (*panels, Panel('', '', HIDDEN)))
-    caption = ('预览在当前聊天里可见。10 分钟内发「makina 确认分享」，我会把卡片发在这里。'
-               '发「makina 取消分享」可取消。文字命令只对最近一次预览有效。')
+    caption = '预览在当前聊天里可见。10 分钟内可确认或取消，确认后只在这里分享。'
     return RenderedReply(_join(card.transcript(), caption),
                          (('确认分享', 'makina 确认分享'), ('取消分享', 'makina 取消分享'), back), card, caption, screen)
 
@@ -299,13 +306,13 @@ def draw_card(c, y, card):
     return y
 
 
-def _row(c, y, row, label=''):
+def _row(c, y, row, position, label=''):
     accent, tint, ink = look(row.kind)
     mark, top = len(c.ops), y
     x, right = MARGIN + 44, WIDTH - MARGIN - 32
     y += 26
-    side = c.measure(f'回忆 {row.number}', 26) + (44 if row.favorite else 0)
-    c.text(right, y, f'回忆 {row.number}', 26, MUTED, anchor='r', line=40)
+    side = c.measure(f'第{position}张', 26) + (44 if row.favorite else 0)
+    c.text(right, y, f'第{position}张', 26, MUTED, anchor='r', line=40)
     if row.favorite:
         _heart(c, right - side + 16, y + 20, 24)
     used = c.pill(x, y, label or row.tag, ink, tint, h=40, pad=16, weight='bold')
@@ -340,16 +347,17 @@ def memories(c, screen):
     info = screen.feature
     y = parts.header(c, '个人回忆', '我们一起练习以后，值得留下的时刻', '已收下', str(dict(info.counts)['全部']), '张') + 24
     y = _tabs(c, y, info) + 28
+    positions = _ordinals(info)
     for label, row in info.today:
-        y = _row(c, y, row, label) + 18
+        y = _row(c, y, row, positions[row.number], label) + 18
     for row in info.rows:
-        y = _row(c, y, row) + 18
+        y = _row(c, y, row, positions[row.number]) + 18
     if not info.rows:
         y = parts.note(c, y, *EMPTY.get(info.filter, (f'「{info.filter}」里还没有回忆', '换个分类看看吧。'))) + 18
     if info.pending:
         y = parts.note(c, y, '更早的共同记录还在整理', '发「makina 整理回忆」可以继续，也会在以后慢慢补上。') + 18
     if info.rows or info.today:
-        prompt = f'第 {info.page}/{info.pages} 页 · ' + ('点下方按钮翻开一张' if c.clickable else '发「makina 回忆卡 编号」翻开一张')
+        prompt = f'第 {info.page}/{info.pages} 页 · ' + ('点下方按钮翻开一张' if c.clickable else '翻开回忆，看看那天的记录')
     elif info.filter == '全部':
         prompt = '发「makina 自主练习」看看最近的记录'
     else:
@@ -364,7 +372,7 @@ def memories(c, screen):
 
 def memory(c, screen):
     info = screen.feature
-    y = parts.crumb(c, f'个人回忆 · {info.number}' + ('　　' if info.favorite else ''))
+    y = parts.crumb(c, '个人回忆' + ('　　' if info.favorite else ''))
     if info.favorite:
         _heart(c, WIDTH - MARGIN - 18, MARGIN + 19, 30)
     return draw_card(c, y + 8, info.card) + MARGIN

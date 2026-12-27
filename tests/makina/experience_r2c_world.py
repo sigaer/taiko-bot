@@ -109,24 +109,28 @@ class Studio(Room):
 
     async def say(self, command):
         parsed = parse(command)
-        if parsed is None or parsed.page_name == '用法':
+        if (parsed is None or parsed.page_name == '用法') and not getattr(command, 'reference', None):
             raise ValueError(f'没有接通的指令 {command!r}')
         replies = []
 
         async def receive(reply, verify):
+            result = None
             if self.channel:
-                await self.channel.post(reply, verify)
+                result = await self.channel.post(reply, verify)
             else:
                 verify()
             replies.append(reply)
+            return result
 
         async def text_only(text, verify, *, controls):
             if verify:
                 verify()
             reply = RenderedReply(text, controls)
+            result = None
             if self.channel:
-                await self.channel.post(reply, verify)
+                result = await self.channel.post(reply, verify)
             replies.append(reply)
+            return result
         self.serial += 1
         self.now += 15
         await handle_text(self.fx.actor, command, self.fx.reader, self.engine, text_only, clock=lambda: self.now,

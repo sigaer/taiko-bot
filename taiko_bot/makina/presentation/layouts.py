@@ -137,10 +137,10 @@ def home(c, screen):
     return _footer(c, y, copy.HOME_HINT.replace('本周练习', '持续练习') if screen.continuous else copy.HOME_HINT)
 
 
-def _practice(c, y, row, badge_fill, badge_text):
+def _practice(c, y, row, badge_fill, badge_text, position):
     mark, top = len(c.ops), y
     x, right = MARGIN + 32, WIDTH - MARGIN - 32
-    number = str(row.number)
+    number = str(position)
     c.circle(x + 36, top + 68, 36, badge_fill)
     c.text(x + 36, top + 32, number, 34 if len(number) < 3 else 28 if len(number) == 3 else 22, badge_text, 'heavy',
            anchor='m', line=72)
@@ -159,12 +159,14 @@ def _practice(c, y, row, badge_fill, badge_text):
 def _practice_list(c, y, rows, empty):
     if not rows:
         y = _note(c, y + 40, '', empty)
+    position = 0
     for label, group in groupby(rows, key=lambda row: row.level):
         group = list(group)
         dot, badge_fill, badge_text = LEVELS.get(label, LEVELS[copy.LEVELS['growth']])[:3]
         y = _section(c, y + 40, label, f'{len(group)} 项', dot)
         for row in group:
-            y = _practice(c, y + 20, row, badge_fill, badge_text)
+            position += 1
+            y = _practice(c, y + 20, row, badge_fill, badge_text, position)
     return y
 
 

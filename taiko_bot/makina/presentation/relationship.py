@@ -206,7 +206,7 @@ def _stories_card(info):
               for track, label in GROUPS]
     unread = [r for r in info.rows if r.open and not r.read][:4]
     controls = [(f'{r.number} · {r.title}', f'makina 故事 {r.number}') for r in unread]
-    return (Card('故事', f'可以翻开 {sum(r.open for r in info.rows)}/{len(info.rows)} 篇 · 发送「makina 故事 编号」阅读', tuple(panels)),
+    return (Card('故事', f'可以翻开 {sum(r.open for r in info.rows)}/{len(info.rows)} 篇 · 选择已解锁的故事阅读', tuple(panels)),
             [*controls, BOND, GIFTS, HOME])
 
 
@@ -359,7 +359,7 @@ def bond(c, screen):
 
 
 def _story_list(c, screen, info):
-    y = parts.header(c, '故事', '从下方选择已解锁的故事' if c.clickable else '发送「makina 故事 编号」阅读', '可以翻开', str(sum(r.open for r in info.rows)),
+    y = parts.header(c, '故事', '从下方选择已解锁的故事' if c.clickable else '选择已解锁的故事阅读', '可以翻开', str(sum(r.open for r in info.rows)),
                      f'/ {len(info.rows)}') + 32
     for track, label in GROUPS:
         rows = [r for r in info.rows if r.track == track]

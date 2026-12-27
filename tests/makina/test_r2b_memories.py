@@ -588,7 +588,7 @@ class Pages(Keepsakes):
         self.fill(5000)
         first = self.reply('makina 个人回忆')
         self.assertIn('第 1/1250 页', first.text)
-        self.assertEqual(self.reply('makina 个人回忆 999999').text.count('回忆 1 · '), 1)
+        self.assertEqual(self.reply('makina 个人回忆 999999').text.count('第1张 · '), 1)
         self.assertIn('「重逢」里还没有回忆', self.reply('makina 个人回忆 重逢 9').text)
         with self.w.engine.ledger.snapshot() as conn:
             steps = []

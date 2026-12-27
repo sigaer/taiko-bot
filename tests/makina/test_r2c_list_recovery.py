@@ -33,7 +33,7 @@ class Recovery(unittest.TestCase):
             original = json.loads(c.scalar("SELECT payload FROM makina_review WHERE kind='week'"))['next']
             self.assertEqual([(i['play'], i['chart']) for i in original], [(1, CHART)])
             w.now += 20
-            self.assertIn('加好了，编号 1', c.ask('makina 加入清单 自主 1'))
+            self.assertIn('加好了，已放进下次清单', c.ask('makina 加入清单 自主 1'))
             self.assertEqual(self.metrics(w)['hits'], 1)
         w.now = START + 6 * WEEK
         c.sync()
@@ -66,7 +66,7 @@ class Recovery(unittest.TestCase):
                     self.assertEqual(practice_choices.shortcut(tx, g, item, w.now), new)
                 self.assertIn('没有找到这一项', c.ask('makina 加入清单 自主 1'))
                 page = c.ask(f'makina 加入清单 自主 {new}')
-                self.assertIn('编号 1', page)
+                self.assertIn('第1首', page)
                 self.assertIn('加入清单后还没有新成绩', page)
                 self.assertNotIn('暂不可用', page)
                 self.assertEqual(c.sql('SELECT position,target_id,role FROM practice_checklist'),
@@ -106,7 +106,7 @@ class Recovery(unittest.TestCase):
                 with w.fx.reader.grant(w.fx.actor) as g, w.engine.ledger.snapshot() as tx:
                     item = next(r for r in shared_experience.recent(tx, g, w.now, limit=24) if r.play_id == restored)
                     self.assertEqual(practice_choices.shortcut(tx, g, item, w.now), restored)
-                self.assertIn('还是编号 1', c.ask(f'makina 加入清单 自主 {restored}'))
+                self.assertIn('重新选好了', c.ask(f'makina 加入清单 自主 {restored}'))
                 self.assertEqual(c.sql(snapshot), before)
 
     def test_open_letter_between_list_edit_and_ack_cannot_cause_that_edit(self):

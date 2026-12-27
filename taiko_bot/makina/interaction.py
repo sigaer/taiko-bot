@@ -1,10 +1,10 @@
-"""QQ text buttons have no trusted return channel. Separate portable controls from bound choices."""
+"""Separate portable controls from choices requiring a signed delivery and an exact QQ reference."""
 from .presentation.safety import UnsafeCopy, check_visible, safe_name
 from .qq import parse
 
 EXTERNAL = frozenset(('推荐歌曲', '推荐歌曲 换一批', 'taikoupdate', '更新hiroba'))
 # Page numbers and category filters select a window of the *current* account.
-# Stable public catalog numbers can preview an outfit without creating a quote.
+# A theme number denotes its published season. Item and memory numbers stay private.
 PAGES = frozenset((
     '主页', '帮助', '更多', '羁绊', '回信', '月报', '清单', '清空清单', '自主练习', '适用目标',
     '共同经历', '聊聊', '偏好', '方向', '强度', '成长', '共同成长', '成长礼物', '周计划', '状态',
@@ -12,7 +12,7 @@ PAGES = frozenset((
     '履历详情', '履历成就', '成就', '成就主题', '故事', '称呼', '成长对照', '季度', '周年',
     '习惯提示', '衣橱', '装扮商店', '商店', '主题', '档案商店', '背包', '称号', '收藏目标', '准备卸下',
 ))
-CATALOG = frozenset(('试穿', '主题', '成就详情'))
+CATALOG = frozenset(('主题',))
 
 
 def navigation(action):
@@ -49,16 +49,25 @@ def plan(controls):
     return tuple((label, text) for text, label in links.items()), tuple(manual)
 
 
+def portable(text):
+    if text in EXTERNAL:
+        return text != '推荐歌曲 换一批'
+    action = parse(text)
+    return bool(action and not action.button_ref and not action.share_ref and
+                (direct(action) or (action.number is None and action.verb in (
+                    'focus', 'intensity', 'r2.habits', 'r2.nickname', 'r2.tidy', 'r2.list_keep'))))
+
+
 def instructions(controls, shown=''):
     """Positions like 第 1 首 are not necessarily the ids accepted by the command."""
-    return tuple(f'{label}「{text}」' for label, text in plan(controls)[1] if f'「{text}」' not in shown)
+    return tuple(f'{label}「{text}」' for label, text in plan(controls)[1] if portable(text) and f'「{text}」' not in shown)
 
 
 def contextual(action):
     if action.verb == 'r2.nickname':
         return action.preference == '默认'
     if action.verb == 'view':
-        return action.page_name in ('回忆卡', '季度')
+        return action.page_name in ('回忆卡', '季度', '回忆详情', '试穿', '成就详情', '试戴')
     return action.verb in ('focus', 'intensity', 'quote', 'purchase', 'equip', 'unequip', 'r2.takeoff',
                            'r2.list_clear', 'r2.list_keep', 'r2.list_remove', 'r2.list_top', 'r2.list_add',
                            'r2.review', 'r2.share', 'r2.confirm', 'r2.cancel', 'r2.habits', 'r2.favorite',
@@ -68,7 +77,7 @@ def contextual(action):
 def direct(action):
     # No implicit settlement on ordinary navigation. 结算 explicitly asks for it.
     return (navigation(action) or action.verb == 'settle' or
-            action.verb == 'view' and action.page_name in ('故事', '试戴', '回忆详情'))
+            action.verb == 'view' and action.page_name == '故事')
 
 
 def wire(controls):
@@ -79,8 +88,11 @@ def wire(controls):
             raise UnsafeCopy('invalid action')
         if text in EXTERNAL and text != '推荐歌曲 换一批':
             continue
+        from .card_choices import requires_reply
+        if requires_reply(text):
+            continue
         action = parse(text)
         if (not action or action.button_ref or action.share_ref or any(c in text for c in '@<>[]~#')
-                or not (direct(action) or action.verb == 'select')):
+                or not direct(action)):
             raise UnsafeCopy('unbound action')
     return controls

@@ -294,7 +294,7 @@ def _month(data, catalog):
             number = item.get('number') or next(
                 (data['memories'][key] for key in item['keys'] if key in data['memories']), None)
             if number:
-                links.append((f'回忆卡 {number}', f'makina 回忆卡 {number}'))
+                links.append((f'翻开第{len(links) + 1}张回忆', f'makina 回忆卡 {number}'))
             rows.append((_line(item['chart'], catalog), f'{_when(item)} · ' + (
                 f"{item['title']}。{item['text']}" if 'title' in item else _what(item))))
         sections.append(('想留下的瞬间', tuple(rows)))
@@ -405,14 +405,14 @@ def project_self(data, catalog):
 
 def _message(outcome, count):
     code, _, number = outcome.partition('/')
-    return {'added': f'加好了，编号 {number}。', 'already': f'它已经在清单里，编号 {number}。',
-            'changed': f'编号 {number} 换成了这个目标。', 'arranged': '清单排好了。',
-            'renewed': f'重新选好了，还是编号 {number}。从这次选曲开始记录。',
-            'reserved': f'编号 {number} 还留着原目标。想改成自选，先把这一项移出清单吧。',
-            'full': f'清单已经有 {count} 项。先移出一项，再加新的。', 'missing': '没有找到这一项，回列表里看看编号吧。',
+    return {'added': '加好了，已放进下次清单。', 'already': '它已经在清单里了。',
+            'changed': '已换成这个目标。', 'arranged': '清单排好了。',
+            'renewed': '重新选好了，从这次选曲开始记录。',
+            'reserved': '这首还留着原目标。想改成自选，先把这一项移出清单吧。',
+            'full': f'清单已经有 {count} 项。先移出一项，再加新的。', 'missing': '没有找到这一项，请再打开清单看看。',
             'gone': '这张谱面现在不能选，换一首吧。', 'finished': '这项目标已经拿到金合格，换一项吧。',
             'none': '暂时没有适合这样练的推荐目标。也可以自己选歌。', 'absent': '这一项已经不在清单里。',
-            'removed': '移出来了，原来的目标和进度都还在。', 'first': f'编号 {number} 放到最前面了。',
+            'removed': '移出来了，原来的目标和进度都还在。', 'first': '这首放到最前面了。',
             'kept': '没完成的留到下次，已完成的收起来了。', 'cleared': '清单已经清空，原来的目标和进度都还在。'}.get(code, '')
 
 
@@ -449,7 +449,7 @@ def project_list(data, catalog):
     links = []
     first_gone = next((item for item in items if item.tone == 'gone'), None)
     if first_gone:
-        links.append((f'移出编号 {first_gone.number}', f'makina 移出清单 {first_gone.number}'))
+        links.append((f'移出第{items.index(first_gone) + 1}首', f'makina 移出清单 {first_gone.number}'))
     if 'done' in tones or 'new' in tones:
         links.append(('没完成的留到下次', 'makina 延续清单'))
     held = {row['role'] for row, item in zip(rows, items) if item.tone in ('open', 'new')}
@@ -457,10 +457,9 @@ def project_list(data, catalog):
         links += [add for add, role in zip(adds, ROLES) if role not in held]
     movable = next((item for item in reversed(items[1:]) if item.tone in ('open', 'new')), None)
     if movable:
-        links.append((f'先练编号 {movable.number}', f'makina 清单上移 {movable.number}'))
+        links.append((f'置顶第{items.index(movable) + 1}首', f'makina 清单上移 {movable.number}'))
     links += [('查看练习进度', 'makina 结算'), ('清空清单', 'makina 清空清单'), SELF if own else RECOMMEND, collection.HOME]
-    help_lines = ('从上往下练就好，编号只用来移出或提前，不会变。', '「makina 移出清单 编号」拿掉一首',
-                  '「makina 清单上移 编号」放到最前面', '练完更新成绩，发「makina 结算」看结果。')
+    help_lines = ('从上往下练就好，也可以把想先练的歌放到最前面。', '练完更新成绩，发「makina 结算」看结果。')
     return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines, tuple(links))
 
 
@@ -499,8 +498,8 @@ def _transcript(data, confirm):
         return Card(data.title, data.period, tuple(panels))
     head = CLEAR if confirm else '\n'.join(filter(None, (data.message, data.line)))
     panels = [Panel('', '', head)] if head else []
-    panels += [Panel(' · '.join(filter(None, (item.role, item.number and f'编号 {item.number}'))), item.chart,
-                     '\n'.join(filter(None, (item.goal, item.feedback)))) for item in data.items]
+    panels += [Panel(' · '.join(filter(None, (item.role, item.number and f'第{pos}首'))), item.chart,
+                     '\n'.join(filter(None, (item.goal, item.feedback)))) for pos, item in enumerate(data.items, 1)]
     if not confirm:
         panels.append(Panel('', '', '\n'.join(data.help)))
     return Card('清空清单' if confirm else data.title, '', tuple(panels))
@@ -705,14 +704,14 @@ def checklist(c, screen):
     line = CLEAR if confirm else '\n'.join(filter(None, (data.message, data.line)))
     if line:
         y = parts.bubble(c, y, line) + 28
-    for item in data.items:
+    for pos, item in enumerate(data.items, 1):
         mark, top = len(c.ops), y
         color, fill, icon = _TONES[item.tone]
         y += 28
         side = c.pill(RIGHT, y, item.role, TEAL, MINT, right=True, size=26, weight='bold')
         if item.number:
-            c.text(RIGHT - side - 16, y, '编号 ' + item.number, 26, MUTED, anchor='r', line=48)
-            side += 16 + c.measure('编号 ' + item.number, 26)
+            c.text(RIGHT - side - 16, y, f'第{pos}首', 26, MUTED, anchor='r', line=48)
+            side += 16 + c.measure(f'第{pos}首', 26)
         left, room = X, ROOM
         first = _chart(c, left, y, item.chart, room - side - 24, 33, 50)
         y += max(52, first) + 4

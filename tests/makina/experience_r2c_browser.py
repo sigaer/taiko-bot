@@ -90,7 +90,9 @@ def _weekly_choices(page, width):
         wire = button.get_attribute('title')
         original = page.evaluate('''name => JSON.parse(document.querySelector('#data').textContent)
             .find(s => s.id === 'mixed').pages['1'].buttons.find(b => b.label === name).command''', label)
-        assert original.startswith(expected) and wire.startswith('makina 信册第')
+        phrase = {'加入第 1 首': '加入第1首', '加入第 2 首': '加入第2首',
+                  '上一封': '上一封', '分享这一周': '预览回信分享'}[label]
+        assert original.startswith(expected) and wire == 'makina ' + phrase
         if width <= 690:
             button.tap()
         else:

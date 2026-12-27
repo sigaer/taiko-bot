@@ -153,7 +153,7 @@ def _notice(d):
         return '已经换上了。' if d.outcome in ('worn', 'equipped') else '还没有收藏，先试穿看看吧。'
     if d.stage == 'quote':
         if d.outcome == 'confirm':
-            return f'用 {piece.price} 星砂兑换「{piece.name}」？确认请发送「makina 兑换 {piece.number}」。'
+            return f'用 {piece.price} 星砂兑换「{piece.name}」？请核对后再确认。'
         return ''
     return {'taken_off': f'已卸下{"全部装扮" if d.label == "全部" else d.label}，收藏还在衣橱里。', 'bare': '这里本来就是原来的样子。',
             'goal_saved': '记下这件收藏目标了。', 'goal_cleared': '已取消收藏目标。', 'owned': '这件已经收藏了。',
@@ -189,7 +189,7 @@ def _pages(d):
 
 
 def _panel(piece):
-    return Panel(f'{piece.category} {piece.number} · {_cost(piece)}', piece.name, piece.description, _status(piece),
+    return Panel(f'{piece.category} · {_cost(piece)}', piece.name, piece.description, _status(piece),
                  piece.state in ('worn', 'owned'))
 
 
@@ -469,7 +469,9 @@ def _step(c, y, step):
     x, room = MARGIN + 36, INNER - 72
     c.rect(x, y, room, 84, TEAL, 20)
     c.text(x + 28, y, '下一步 · ' + step[0], 30, CARD, 'bold', line=84)
-    c.text(x + room - 28, y, '点下方按钮' if c.clickable else f'发送「{step[1]}」', 28, CARD, anchor='r', line=84)
+    from ..interaction import portable
+    hint = step[1] if portable(step[1]) else '请核对当前选择'
+    c.text(x + room - 28, y, '点下方按钮' if c.clickable else hint, 28, CARD, anchor='r', line=84)
     return y + 84
 
 
@@ -480,7 +482,7 @@ def _row(c, y, piece):
     side = _state(c, right, y + 50, piece)
     width = right - side - 24 - left
     c.text(left, y + 28, c.wrap(piece.name, 34, 'bold', width, 1)[0], 34, INK, 'bold', line=46)
-    c.text(left, y + 80, f'{piece.category} {piece.number} · {_cost(piece) if piece.price else piece.origin}', 26, MUTED,
+    c.text(left, y + 80, f'{piece.category} · {_cost(piece) if piece.price else piece.origin}', 26, MUTED,
            line=38)
     return y + 148
 
@@ -497,7 +499,7 @@ def _grid(c, y, rows, *, priced=True):
         if priced and piece.price:
             used = parts.sand(c, x + 28, base - 2, piece.price, 36)
         else:
-            c.text(x + 28, base, piece.category + f' {piece.number}', 26, MUTED, line=48)
+            c.text(x + 28, base, piece.category, 26, MUTED, line=48)
             used = 140
         _state(c, x + width - 24, base, piece, width - 76 - used)
     return y + (len(rows) + 1) // 2 * (height + 28) - 28
@@ -557,7 +559,7 @@ def _draw_try(c, screen):
     x, right = MARGIN + 36, WIDTH - MARGIN - 36
     inner = right - x
     y = top + 32
-    c.pill(x, y, f'{piece.category} {piece.number}', TEAL, MINT)
+    c.pill(x, y, f'{piece.category}', TEAL, MINT)
     _state(c, right, y, piece)
     y += 66
     if piece.kind == 'title':
@@ -616,7 +618,7 @@ def _draw_closet(c, screen):
     if c.clickable:
         return parts.footer(c, y, '选择一类装扮或称号，看看已经拥有的搭配。')
     for line in ('衣橱含礼物和已开放的主题。商店只统计在售款。', '换配色发「makina 衣橱 配色」，换称号发「makina 称号」。',
-                 '一起试穿发「makina 试穿 221 231」，最多五件。'):
+                 '试穿不扣星砂，确认兑换时才会扣除。'):
         y += c.paragraph(MARGIN, y, line, 26, TEAL, 'bold', INNER, 42)
     return y + MARGIN
 
@@ -627,7 +629,7 @@ def _draw_rail(c, screen):
     y = parts.header(c, '衣橱 · ' + d.label, f'已收藏 {len(d.pieces)} 件 · {label}') + 36
     if not rows:
         return parts.note(c, y, f'还没有收藏{d.label}', '商店里可以先试穿，成长和羁绊也会送来礼物。') + MARGIN
-    return parts.footer(c, _grid(c, y, rows, priced=False), '按下方指令换上，随时可以换回来。')
+    return parts.footer(c, _grid(c, y, rows, priced=False), '换上喜欢的装扮，随时可以换回来。')
 
 
 def _draw_hall(c, screen):
@@ -690,7 +692,7 @@ def _draw_goal(c, screen):
     mark, top = len(c.ops), y - 24
     x, right = MARGIN + 36, WIDTH - MARGIN - 36
     y = top + 32
-    c.pill(x, y, f'{piece.category} {piece.number}', TEAL, MINT)
+    c.pill(x, y, f'{piece.category}', TEAL, MINT)
     _state(c, right, y, piece)
     y += 66
     if piece.kind == 'title':

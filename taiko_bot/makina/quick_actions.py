@@ -1,8 +1,9 @@
 """Compose a QQ keyboard from verified display choices and the channel's capabilities."""
 from dataclasses import replace
 import re
+from unicodedata import normalize
 
-from . import checklist, editions, interaction
+from . import card_choices, editions, interaction
 from .presentation.safety import UnsafeCopy, check_visible
 from .qq import parse
 
@@ -71,7 +72,8 @@ def _links(cmd, reply, basis):
         if cmd.preference in ('清单置顶', '清单移出'):
             top = cmd.preference == '清单置顶'
             label, action = ('先练', '清单上移') if top else ('移出', '移出清单')
-            return [(f'{label}编号 {n}', f'makina {action} {n}') for n in basis['rows'][int(top):]] + [
+            return [(f'{label}第{i}首', f'makina {action} {n}')
+                    for i, n in enumerate(basis['rows'], 1) if not top or i > 1] + [
                 ('回到清单', 'makina 清单'), HOME]
         edit = [('选择移出', 'makina 清单移出')]
         if len(basis['rows']) > 1:
@@ -92,67 +94,23 @@ def _links(cmd, reply, basis):
     return links
 
 
-def _book(cmd, basis):
-    if basis.get('quote'):
-        return '笔兑换'
-    if basis.get('preview'):
-        return '次分享'
-    page = cmd.page_name
-    if page in ('清单', '清空清单'):
-        return '清单'
-    if page in ('月报', '回信'):
-        return '信册'
-    if page in ('个人回忆', '回忆卡', '收藏回忆', '取消收藏', '整理回忆'):
-        return '回忆册'
-    if page in ('称呼', '习惯提示', '方向', '强度', '偏好'):
-        return '偏好'
-    if page in ('主页', '结算') and any('加入清单' in t for t in basis.get('offered', ())):
-        return '练习册'
-    if page in ('季度', '周年', '取消分享', '主页'):
-        return '纪念册'
-    return '练习册' if page in ('结算', '适用目标', '自主练习', '任务', '委托', '历史练习') else '衣橱'
-
-
-def _phrasing(label, text, basis):
-    if text in ('取消兑换', '保留清单'):
-        return label, text
-    action = parse(text)
-    if not action or not interaction.contextual(action) or action.button_ref or action.share_ref:
-        raise UnsafeCopy('unrecognized page choice')
-    if action.verb == 'r2.list_add':
-        if action.number:
-            if action.preference == '目标' and action.number in basis.get('listed', ()):
-                label = label.replace('加入', '已在清单 · ')
-                return label, '查看' + re.sub(r'[^第首0-9]', '', label)
-            if basis.get('full'):
-                return '清单已满 · 查看', '查看清单'
-            return label, label.replace(' ', '')
-        role = checklist.WORDS.get(action.preference)
-        if role and role not in basis.get('ideas', {}):
-            return '查' + action.preference + '候选', '查' + action.preference + '候选'
-    if action.verb == 'r2.share':
-        return label, '预览' + action.preference
-    if action.verb == 'purchase':
-        return label, '确认兑换'
-    return label, text.removeprefix('makina ')
-
-
 def _choices(cmd, reply, basis):
     # Retain only the parameters a contextual operation needs. No directory,
     # ordinary navigation, captions, names or media are stored in the receipt.
     rows = []
     for label, text in _unique(_links(cmd, reply, basis)):
-        if text == '推荐歌曲 换一批':
-            rows.append((label, text, '换一批'))
-        elif text in interaction.EXTERNAL or ((a := parse(text)) and interaction.direct(a)):
-            rows.append((label, text, ''))
-        else:
-            label, phrase = _phrasing(label, text, basis)
-            if phrase == '查看清单':
+        special = text in ('推荐歌曲 换一批', '保留清单', '取消兑换')
+        action = parse(text)
+        if special or (action and interaction.contextual(action) and not interaction.direct(action) and not action.button_ref and not action.share_ref):
+            if action and action.verb == 'r2.list_add' and action.number and basis.get('full'):
                 if not any(t == 'makina 清单' for _, t, _ in rows):
-                    rows.append((label, 'makina 清单', ''))
+                    rows.append(('清单已满 · 查看', 'makina 清单', False))
             else:
-                rows.append((label, text, phrase))
+                rows.append((label, text, True))
+        elif text in interaction.EXTERNAL or (action and interaction.direct(action)):
+            rows.append((label, text, False))
+        else:
+            raise UnsafeCopy('unknown card action')
     while len(rows) > LIMIT:
         # These are also in the directory or on the main page.
         removable = next((i for i in reversed(range(len(rows))) if rows[i][1] in
@@ -169,24 +127,21 @@ def bind(ledger, grant, cmd, prepared):
     reply, receipt = prepared.reply, prepared.receipt
     rows = _choices(cmd, reply, basis)
     heading, buttons, choices = '', [], {}
-    if any(phrase for _, _, phrase in rows):
-        number = editions.reserve(ledger, grant, basis)
-        book = _book(cmd, dict(basis, offered=tuple(t for _, t, _ in rows)))
-        heading = (f'第{number}{book}' if book in ('笔兑换', '次分享')
-                   else f'{book}第{number}' + ('版' if book in ('清单', '偏好') else '页'))
-    for label, text, phrase in rows:
-        if phrase:
-            if book in ('笔兑换', '次分享') and phrase in ('确认兑换', '取消兑换', '确认分享', '取消分享'):
-                key = phrase[:2] + heading
-            else:
-                key = heading + ' ' + phrase
-            if key in choices:
-                raise UnsafeCopy('ambiguous page choice')
-            choices[key] = '查看清单' if phrase.startswith(('查看第', '查看清单')) else text
+    counts, order = card_choices.positions(rows)
+    for label, text, bound in rows:
+        if bound:
+            key = card_choices.phrase(label, text, basis, counts, order)
+            if not card_choices.natural(key) or key in choices:
+                raise UnsafeCopy('ambiguous or unknown card choice')
+            choices[key] = '查看清单' if key.startswith('查看已加入') else text
+            if key.startswith('查看已加入'):
+                label = label.replace('加入', '已在清单 · ')
+            elif key.startswith(('查热身', '查延续', '查挑战', '移出第', '置顶第')) or re.fullmatch(r'回忆卡? [0-9]+', label):
+                label = key
             text = 'makina ' + key
         buttons.append((label, text))
     if choices:
-        receipt = replace(receipt, edition=editions.record(basis, number, choices))
+        receipt = replace(receipt, edition=editions.record(basis, choices))
     if cmd.verb == 'discard':
         heading = '已取消兑换，星砂未扣除。' + heading
     return replace(prepared, reply=with_keyboard(reply, buttons, heading), receipt=receipt)
@@ -194,7 +149,10 @@ def bind(ledger, grant, cmd, prepared):
 
 def with_keyboard(reply, buttons, heading=''):
     from .presentation.inline import clickable
-    buttons = interaction.wire(tuple(_unique(buttons)))
+    buttons = interaction.wire(tuple((label, 'makina 主页' if cmd == 'makina' else cmd) for label, cmd in buttons))
+    for col in (0, 1):
+        if len({''.join(normalize('NFKC', row[col]).split()).casefold() for row in buttons}) != len(buttons):
+            raise UnsafeCopy('duplicate keyboard action')
     text = clickable(reply.text, reply.controls)
     notes = tuple(filter(None, (clickable(n, reply.controls) for n in reply.notices)))
     text = '\n'.join(filter(None, (text, heading)))
@@ -209,7 +167,7 @@ def recovery(cmd, error):
         text = '当前账号的练习进度待更新。点「更新进度」结算已有成绩，再点下方入口返回。'
         links = [('更新进度', 'makina 结算')]
         if cmd.selection:
-            links.append(('返回原页', 'makina ' + cmd.selection))
+            links.append(('重新选择', 'makina 更多'))
         elif cmd.page_name != '主页':
             parts = [cmd.page_name] + ([cmd.preference] if cmd.preference else [])
             if cmd.page > 1 or cmd.number:
@@ -218,8 +176,9 @@ def recovery(cmd, error):
             if (a := parse(value)) and interaction.direct(a):
                 links.append(('返回原页', value))
     else:
-        text = '按钮已失效，这次操作没有执行。请重新打开页面，核对当前内容。'
-        links = [('下次清单', 'makina 清单'), ('回信', 'makina 回信'), ('商店', 'makina 商店'),
+        text = ('未能核对原卡，这次操作没有执行。请从下方重新选择。若仍无法关联原卡，请更新 QQ 后再试。'
+                if cmd.verb == 'select' and not cmd.edition else '按钮已失效，这次操作没有执行。请从下方重新选择。')
+        links = [('下次清单', 'makina 清单'), ('回信', 'makina 回信'), ('重新选商品', 'makina 商店'),
                  ('个人回忆', 'makina 个人回忆')]
     links.append(('返回原页', 'makina 主页') if isinstance(error, NeedsSync) and cmd.page_name == '主页' else HOME)
     return with_keyboard(RenderedReply(text, tuple(links)), links)

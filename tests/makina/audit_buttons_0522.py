@@ -1,4 +1,4 @@
-"""Compare the fixed 0.52.1 branches and the adapter-captured --audit recordings."""
+"""Compare the rebuilt pre-reference branches, the historical 0.52.1 cases and the adapter-captured --audit recordings."""
 import argparse
 import asyncio
 from collections import Counter
@@ -17,6 +17,11 @@ def load(path):
 
 def compare(base, group, c2c, onebot, output):
     old, group, private, one = (load(p) for p in (base, group, c2c, onebot))
+    from taiko_bot.makina.card_choices import requires_reply
+    from qq_roundtrip import assert_public
+    with Path('reports/makina/release-0522-actions.tsv').open() as archive:
+        origins = {(r['旅程'], r['页'], r['去向'], r['原指令']): r['0.52.1']
+                   for r in csv.DictReader(archive, delimiter='\t')}
     stats, differences, rows = Counter(), Counter(), []
     assert list(old) == list(group) == list(private) == list(one)
     for slug, pages in old.items():
@@ -31,6 +36,10 @@ def compare(base, group, c2c, onebot, output):
             assert g['text'] == c['text']
             assert len(g['keyboard']) <= 10
             stats['新键盘'] += len(g['keyboard'])
+            stats['需引用键盘项'] += sum(requires_reply(text) for _, text in g['keyboard'])
+            assert_public(plain['onebot'])
+            for label, text in g['keyboard']:
+                assert_public(label + '\n' + text)
             assert not re.search(r'~[a-z0-9]+|#[a-f0-9]{12}|[\u200b-\u200f\u2060-\u206f\ufeff]|'
                                  r'加入清单 (?:目标|自主) [0-9]+', g['text'] + str(g['keyboard']))
             for current in (g, c, plain):
@@ -41,21 +50,30 @@ def compare(base, group, c2c, onebot, output):
             if g['totals'].get('visits') != before['totals'].get('visits'):
                 differences['分层或结算产生额外送达的回复'] += 1
             for index, b in enumerate(before['buttons']):
-                stats['原手输' if b['manual'] else '原可点'] += 1
+                origin = origins.pop((slug, key, b['to'], b['command']))
+                manual = origin == '手输'
+                stats['原手输' if manual else '原可点'] += 1
                 paths = []
                 for page, scene in ((g, group[slug]), (c, private[slug])):
                     after = page['buttons'][index]
-                    assert all(b[k] == after[k] for k in ('command', 'to', 'label'))
+                    assert all(b[k] == after[k] for k in ('command', 'to'))
                     assert not after['manual'] and after['wire']
                     path = [*after['via'], after['wire']]
                     assert path[0] in {k[1] for k in page['keyboard']}
                     dest = scene[after['to']]
                     assert dest['pressed'] == path[-1], (slug, key, dest['pressed'], path)
                     assert '已失效' not in dest['text'] and '没有执行' not in dest['text']
+                    assert dest['quoted'] == requires_reply(path[-1])
                     paths.append(' → '.join(path))
                 assert paths[0] == paths[1]
-                if b['manual']:
-                    assert b['command'] in plain['onebot']
+                original = ' → '.join([*b['via'], b['wire']])
+                stats['正文改变'] += original != paths[0]
+                stats['标签改变'] += b['shown'] != after['shown']
+                stats['引用操作'] += dest['quoted']
+                if manual:
+                    assert len(path) == 1
+                    stats['原手输现引用'] += dest['quoted']
+                legacy = b['command'] if b['command'] in plain['onebot'] else '无键盘，保留文字解析'
                 result = dest['text'].replace('\n\n', '\n').splitlines()
                 summary = ' · '.join(result[:2])[:90]
                 if '加入清单 ' in b['command']:
@@ -71,19 +89,21 @@ def compare(base, group, c2c, onebot, output):
                 if '分享' in b['command']:
                     stats['分享'] += 1
                 stats[f'{len(path)}击'] += 1
-                rows.append((slug, key, b['to'], '手输' if b['manual'] else '按钮', b['label'], b['command'],
-                             after['shown'], *paths, len(path), b['command'], summary))
+                rows.append((slug, key, b['to'], origin, b['command'], b['shown'], original,
+                             after['shown'], *paths, '原卡' if dest['quoted'] else '直达', len(path), legacy, summary))
             for label, value, _ in before['external']:
                 stats['外部'] += 1
                 assert value in {t for _, t in g['keyboard']} and value in plain['onebot']
-                rows.append((slug, key, '外部', '外部指令', label, value, label, value, value, 1, value,
-                             '适配器出口和路由核验，未请求真实上游'))
+                assert origins.pop((slug, key, '外部', value)) == '外部指令'
+                rows.append((slug, key, '外部', '外部指令', value, label, value, label, value, value,
+                             '外部', 1, value, '检查出口及路由，未请求真实上游'))
+    assert not origins
     assert [stats[k] for k in ('回复', '原键盘', '原可点', '原手输', '加入清单', '分享', '外部')] == [
-        1295, 6178, 738, 470, 157, 122, 179]
+        1295, 8691, 738, 470, 157, 122, 179]
     with output.open('w', encoding='utf-8', newline='') as stream:
         writer = csv.writer(stream, delimiter='\t', lineterminator='\n')
-        writer.writerow(('旅程', '页', '去向', '0.52.1', '原操作', '原指令', '0.52.2 操作', '群聊', '私聊',
-                         '点击数', 'OneBot 文字', '合成回复摘要'))
+        writer.writerow(('旅程', '页', '去向', '0.52.1', '内部动作（仅核查）', '原标签', '0.54.1 正文',
+                         '当前标签', '群聊', '私聊', '定位', '点击数', 'OneBot 文字', '合成回复摘要'))
         writer.writerows(rows)
     print(dict(stats + differences))
 
@@ -107,8 +127,8 @@ async def commands(source, destination):
         async def ask(text, key):
             received = []
             async def send(reply, verify):
-                await channel.post(reply, verify)
                 received.append(reply)
+                return await channel.post(reply, verify)
             await service.handle_text(w.fx.actor, text, w.fx.reader, w.engine, None, clock=lambda: w.now,
                                       send_rendered=send, **channel.event(text, key))
             reply, = received
@@ -126,7 +146,7 @@ async def commands(source, destination):
         assert len(lines) == 405
         with destination.open('w', newline='') as stream:
             writer = csv.writer(stream, delimiter='\t', lineterminator='\n')
-            writer.writerow(('原指令', '页面', '回复首行', '0.52.2 实际 QQ 键盘'))
+            writer.writerow(('原指令', '页面', '回复首行', '0.54.2 实际 QQ 键盘'))
             writer.writerows(lines)
         print(len(lines), 'commands')
     finally:

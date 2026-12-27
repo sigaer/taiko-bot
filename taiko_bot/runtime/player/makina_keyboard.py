@@ -8,10 +8,12 @@ from taiko_bot.makina.presentation.safety import check_visible
 
 
 def _button(index, label, command):
-    tip = unsupported_button(command)
+    from taiko_bot.makina.card_choices import requires_reply
+    bound = requires_reply(command)
+    tip = '请使用支持引用按钮的新版 QQ 操作原卡。' if bound else unsupported_button(command)
     check_visible(tip)
     return Button(id=f'makina_{index}', render_data=RenderData(label=label, visited_label=label, style=1),
-        action=Action(type=2, permission=Permission(type=2), data=command, enter=True, unsupport_tips=tip))
+        action=Action(type=2, permission=Permission(type=2), data=command, reply=bound, enter=True, unsupport_tips=tip))
 
 
 def build_keyboard(controls, *, issued=None):

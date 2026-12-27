@@ -37,7 +37,7 @@ def _button(w, key):
 def test_existing_target_waits_for_original_scope_and_old_remove_button_expires(world):  # noqa: F811
     w = _start(world, offer=True)
     added = _ask(w, ONE, _button(w, 'choices'), 'add')
-    assert '延续 · 编号 1' in added.text and '还差 410 分' in added.text
+    assert '延续 · 第1首' in added.text and '还差 410 分' in added.text
     original = sql(w, 'SELECT * FROM practice_checklist')
     bind(w, QQ)
     publish(w)
@@ -48,8 +48,8 @@ def test_existing_target_waits_for_original_scope_and_old_remove_button_expires(
     assert not any(word in other.text for word in ('合成曲 1', '延续 ·', '899,590', '950,000', '最佳多了'))
     from legacy_buttons import old_actions
     from types import SimpleNamespace
-    assert dict(other.controls)['移出编号 1'] == 'makina 移出清单 1'
-    remove = old_actions(w, other, actor=QQ, event=SimpleNamespace(group_openid='lab'))['移出编号 1']
+    assert dict(other.controls)['移出第1首'] == 'makina 移出清单 1'
+    remove = old_actions(w, other, actor=QQ, event=SimpleNamespace(group_openid='lab'))['移出第1首']
     assert ' ~' in remove
     _ask(w, QQ, 'makina 延续清单', 'keep')
     assert sql(w, 'SELECT * FROM practice_checklist') == original
@@ -70,7 +70,7 @@ def test_self_selected_gain_ignores_metadata_edits_and_cannot_sign_goals(world, 
     publish(w, 2, score=850000)
     entry = dict(_ask(w, ONE, 'makina 自主练习', 'choose').controls)['加入第 1 首']
     assert '加入清单 自主' in entry
-    assert '自选 · 编号 1' in _ask(w, ONE, entry, 'add').text
+    assert '自选 · 第1首' in _ask(w, ONE, entry, 'add').text
     assert _ask(w, ONE, entry, 'add') is None
     publish(w)
     settle(w)
@@ -94,14 +94,14 @@ def test_remote_gold_is_a_challenge_even_on_an_old_continue_entry(world):  # noq
     publish(w, 1, score=900000)
     settle(w)
     manual = _ask(w, ONE, _button(w, 'choices'), 'manual')
-    assert '挑战 · 编号 1' in manual.text and '还差 40,000 分' in manual.text
+    assert '挑战 · 第1首' in manual.text and '还差 40,000 分' in manual.text
     with w.engine.ledger.transaction() as tx:
         tx.execute("UPDATE practice_checklist SET role='continue', origin='goal/1' WHERE player=?", (w.fx.player,))
     old = sql(w, 'SELECT * FROM practice_checklist')
     paid = sql(w, 'SELECT * FROM reward ORDER BY id')
     for command in ('延续', '热身'):
         page = _ask(w, ONE, 'makina 加入清单 ' + command, command)
-        assert '暂时没有适合这样练的推荐目标' in page.text and '挑战 · 编号 1' in page.text
+        assert '暂时没有适合这样练的推荐目标' in page.text and '挑战 · 第1首' in page.text
     assert sql(w, 'SELECT * FROM practice_checklist') == old
     assert sql(w, 'SELECT * FROM reward ORDER BY id') == paid
     assert not w.path.exists()

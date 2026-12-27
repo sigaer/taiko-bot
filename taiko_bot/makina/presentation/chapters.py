@@ -150,7 +150,7 @@ def _join(*values):
 
 
 def _moment_panel(row):
-    link = f'回忆卡 {row.number}「makina 回忆卡 {row.number}」' if row.number else ''
+    link = '已收进个人回忆' if row.number else ''
     return Panel(row.date, copy.chart_line(row.chart), _join(row.result, row.detail, row.labels, link))
 
 
@@ -338,7 +338,7 @@ def _moments(c, y, rows, *, edge=None, inset=0):
         mark, top = len(c.ops), y
         y += 28
         if row.number:
-            used = c.pill(left + width - 32, y - 2, f'回忆卡 {row.number}', TEAL, MINT, h=44, size=28, right=True)
+            used = c.pill(left + width - 32, y - 2, '已收进回忆', TEAL, MINT, h=44, size=28, right=True)
             if c.measure(row.date, 30) + used + 16 > width - 80:
                 y += 48
         y = _write(c, x, y, row.date, 30, MUTED, width=width - 80, line=44) + 4
