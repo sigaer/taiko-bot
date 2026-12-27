@@ -1392,7 +1392,8 @@ def render_my_don_image(user_id, *, userdata, title_overrides=(), showcase_layou
 
 ACH_BOX = (81, 1182, 418, 1367)
 
-ACH_ROW_Y_FRAC = [0.15, 0.39, 0.62, 0.87]
+# Crown centers sit at y=234/286 (235/287 on the level 3 panel).
+ACH_ROW_Y_FRAC = [0.15, 0.39, 0.62, 0.82]
 
 ACH_COL_X_FRAC = [0.23, 0.55, 0.87]
 

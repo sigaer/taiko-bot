@@ -85,6 +85,24 @@ def test_gate_center_and_nickname_fit():
     assert canvas.getbbox()[2] <= 595
 
 
+def test_crown_counts_align_with_ticket_icons(monkeypatch):
+    # Leave only the numbers on a transparent page so we can measure the ink.
+    monkeypatch.setattr(image.don, "FONT_PATH", "DejaVuSans.ttf")
+    monkeypatch.setattr(image.don, "draw_player_info", lambda **kwargs: None)
+    monkeypatch.setattr(image.don, "build_dress_image", lambda _: Image.new("RGBA", (1, 1), "white"))
+    monkeypatch.setattr(image.don, "_pick_achievement_bg", lambda _: None)
+    page = Image.new("RGBA", (1600, 900))
+    data = dict(player(16), achievement={"ary_crown_count": [917, 186, 0]})
+    image._draw_stub(page, data, "Don")
+
+    # The crown centers are 167 px down the 204 px panel in all five templates.
+    crown_y = 585 + 167
+    for x in (1133 + 80, 1133 + 193, 1133 + 306):
+        digits = page.crop((x - 35, crown_y - 22, x + 35, crown_y + 22))
+        _, top, _, bottom = digits.getbbox()
+        assert abs((top + bottom) / 2 - digits.height / 2) <= 1
+
+
 @pytest.fixture
 def folder(monkeypatch, tmp_path):
     monkeypatch.setenv("STATE_DIRECTORY", str(tmp_path))
