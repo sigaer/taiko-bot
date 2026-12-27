@@ -1069,6 +1069,7 @@ def _build_bind_auto_update_result(
             "ok": True,
             "message": with_dan_promotion("首次绑定已自动执行一次 taikoupdate。", update_result),
             "image": update_result.get("image"),
+            "celebration": update_result.get("celebration"),
         }
     logger.warning(
         "首次绑定自动 taikoupdate 失败，qq=%s taiko_id=%s msg=%s",
@@ -1096,6 +1097,9 @@ async def _finish_bind_success_reply(
         if tail_message:
             final_message = f"{final_message}\n{tail_message}" if final_message else tail_message
 
+    if auto_update_result and auto_update_result.get("ok") and auto_update_result.get("celebration"):
+        from ..promotion import send_celebration
+        await send_celebration(matcher, event, auto_update_result["celebration"], send_image_reply)
     image = auto_update_result.get("image") if auto_update_result else None
     if auto_update_result and auto_update_result.get("ok") and image is not None:
         try:

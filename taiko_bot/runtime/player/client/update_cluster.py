@@ -65,6 +65,9 @@ async def update_handle(event: MessageEvent):
         return
 
     img_buf = update_result.get("image")
+    if update_result.get("celebration"):
+        from ..promotion import send_celebration
+        await send_celebration(update, event, update_result["celebration"], host.send_image_reply)
     success_message = with_dan_promotion("更新成功！", update_result)
     if show_all_changes:
         success_message += "\n已展示全部变更。"

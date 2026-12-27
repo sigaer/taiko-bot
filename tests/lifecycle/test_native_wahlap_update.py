@@ -2,6 +2,7 @@
 import ast
 import asyncio
 import json
+import os
 from pathlib import Path
 import re
 import types
@@ -24,6 +25,7 @@ def test_native_admission_refusal_happens_before_sql(monkeypatch):
 
 def namespace(names,values,ns=None):
     if ns is None:ns={}
+    ns.setdefault('os',os)
     from taiko_bot.runtime.player.lifecycle_authority import delivery_for
     from taiko_bot.dan_grades import with_dan_promotion
     ns['with_dan_promotion']=with_dan_promotion
@@ -92,7 +94,7 @@ def test_selected_retained_official_and_cooldown_commands(monkeypatch):
     class Segment:
         def __init__(self,*args):pass
     tree=ast.parse((Path(__file__).parent/'test_official_update_behavior.py').read_text())
-    nodes=[node for node in tree.body if getattr(node,'name','') in {'test_update_handle_ignores_mentioned_user_for_official_group','test_update_handle_stays_silent_and_skips_fetch_during_id_cooldown'}]
+    nodes=[node for node in tree.body if getattr(node,'name','') in {'test_update_handle_ignores_mentioned_user_for_official_group','test_update_handle_reports_cooldown_and_skips_fetch'}]
     ns={'asyncio':asyncio,'_load_taiko_module':lambda:module,'FakeQQGroupEvent':Group,'FakeSegment':Segment}
     exec(compile(ast.fix_missing_locations(ast.Module(body=nodes,type_ignores=[])),'<retained-official-update-tests>','exec'),ns)
     for node in nodes:ns[node.name](monkeypatch)
@@ -117,3 +119,72 @@ def test_actual_owned_upstream_rejects_fuzzy_profile_before_writer(monkeypatch,t
     monkeypatch.setattr(update,'save_userdata',lambda *a,**kw:pytest.fail('Foreign profile reached writer'))
     with pytest.raises(PublicationError):update.getUserData('12345',publication_store=object())
     assert update._select_search_player([{'userid':'foreign'}],'12345')=={'userid':'foreign'}
+
+
+@pytest.mark.parametrize("platform", ["qq", "onebot"])
+@pytest.mark.parametrize("first_bind", [False, True])
+def test_celebration_precedes_original_reply(monkeypatch, platform, first_bind):
+    from unittest.mock import AsyncMock
+    from taiko_bot.runtime.player.center import messages
+
+    calls = []
+
+    async def send(msg, **kwargs):
+        calls.append(("send", msg, kwargs))
+
+    async def finish(*args, **kwargs):
+        calls.append(("finish", args, kwargs))
+
+    matcher = types.SimpleNamespace(send=send, finish=finish)
+    event = types.SimpleNamespace(text="更新广场")
+    if platform == "qq":
+        event.group_openid = "synthetic-group"
+    published = []
+    def cache(image, prefix):
+        published.append((prefix, image))
+        return "https://fixture.invalid/" + prefix + ".png"
+    monkeypatch.setattr(messages, "cache_markdown_image_url", cache)
+    result = dict(ok=True, message="更新成功！", image=b"changes", celebration=b"party",
+                  danPromotion={"grade":15,"gold":True})
+    fallback = AsyncMock()
+    env = {**values(), "host":messages, "send_image_reply":messages.send_image_reply,
+           "update":matcher, "_execute_taiko_update":lambda *a,**k:result,
+           "_finish_text_reply":fallback, "_is_qq_official_event":messages.is_qq_official_event}
+    ns = namespace({"update_handle","_finish_image_reply","_build_bind_auto_update_result",
+                    "_finish_bind_success_reply"}, env)
+    if first_bind:
+        auto = ns["_build_bind_auto_update_result"]("qq_official:Sender_", "111", True)
+        asyncio.run(ns["_finish_bind_success_reply"](matcher,event,"绑定成功！",auto))
+    else:
+        asyncio.run(ns["update_handle"](event))
+    fallback.assert_not_awaited()
+    if platform == "qq":
+        assert published == [("dan-promotion",b"party"),("taikoupdate",b"changes")]
+        assert [row[0] for row in calls] == ["send","send","finish"]
+        assert [s.type for s in calls[0][1]] == ["markdown"]
+        assert [s.type for s in calls[1][1]] == ["markdown","keyboard"]
+        assert "十段金合格" in calls[1][1][0].data["markdown"].content
+    else:
+        assert not published and [row[0] for row in calls]==["send","finish"]
+        assert calls[0][1].type=="image" and calls[0][2]["reply_message"]
+        assert "十段金合格" in str(calls[1][1][0])
+        assert calls[1][1][0][-1].type=="image"
+
+
+def test_failed_celebration_does_not_repeat_update_or_drop_reply():
+    from unittest.mock import AsyncMock, Mock
+    from taiko_bot.runtime.player.authority import TinfoDenied
+    result = dict(ok=True, image=b"changes", celebration=b"party")
+    update = Mock(return_value=result)
+    send = AsyncMock(side_effect=TimeoutError())
+    finish = AsyncMock()
+    ns = namespace({"update_handle"},{**values(), "host":types.SimpleNamespace(send_image_reply=send),
+        "_execute_taiko_update":update, "_finish_image_reply":finish})
+    asyncio.run(ns["update_handle"](object()))
+    update.assert_called_once()
+    send.assert_awaited_once()
+    finish.assert_awaited_once()
+    send.side_effect = TinfoDenied()
+    with pytest.raises(TinfoDenied):
+        asyncio.run(ns["update_handle"](object()))
+    finish.assert_awaited_once()

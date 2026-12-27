@@ -5,7 +5,7 @@ import importlib
 
 import nonebot
 
-from tests.test_taiko_runtime import FakeQQGroupEvent, FakeSegment
+from tests.test_taiko_parity import FakeQQGroupEvent, FakeSegment
 
 
 def _load_taiko_module():
@@ -80,7 +80,7 @@ def test_update_handle_ignores_mentioned_user_for_official_group(monkeypatch):
     assert replies[-1].startswith("更新成功！")
 
 
-def test_update_handle_stays_silent_and_skips_fetch_during_id_cooldown(monkeypatch):
+def test_update_handle_reports_cooldown_and_skips_fetch(monkeypatch):
     taiko = _load_taiko_module()
     event = FakeQQGroupEvent(
         user_id="member_openid_self",
@@ -126,4 +126,4 @@ def test_update_handle_stays_silent_and_skips_fetch_during_id_cooldown(monkeypat
     asyncio.run(taiko.update_handle(event))
 
     assert executed is False
-    assert replies == []
+    assert replies == ["成绩正在更新或处于 3 分钟冷却期，请稍后重试。"]

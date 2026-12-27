@@ -505,12 +505,16 @@ def _execute_taiko_update(
             }
         return {"ok": False, "message": str(exc), "image": None}
     img_buf = _apply_center_sync_result(payload, fallback_source="viewer-cache", expected_identity=taiko_id)
-    return {
+    result = {
         "ok": True,
         "message": str(payload.get("message") or "更新成功！"),
         "danPromotion": payload.get("danPromotion"),
         "image": img_buf,
     }
+    if include_changes_image:
+        from ..promotion import add_celebration
+        add_celebration(result, payload.get("userdata"))
+    return result
 
 def _get_current_bind_entry(identity_key: str) -> Optional[Dict[str, Any]]:
     identity_key = _normalize_identity_key(identity_key)

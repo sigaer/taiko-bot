@@ -453,6 +453,7 @@ async def _send_reply(
     text: str = "",
     image_bytes: bytes | BytesIO | Path | None = None,
     quick_actions: bool = False,
+    finish: bool = True,
     prefer_markdown_image: bool = False,
     markdown_image_name: str = "taiko",
 ) -> Any:
@@ -478,7 +479,9 @@ async def _send_reply(
             await matcher_or_bot.send(message)
             if quick_actions and not should_use_markdown_reply:
                 await _send_qq_quick_action_message(matcher_or_bot, event)
-            return await matcher_or_bot.finish()
+            if finish:
+                return await matcher_or_bot.finish()
+            return None
         result = await matcher_or_bot.send(event, message)
         if quick_actions and not should_use_markdown_reply:
             await _send_qq_quick_action_message(matcher_or_bot, event)
@@ -486,7 +489,8 @@ async def _send_reply(
 
     message = _build_onebot_reply_message(text=text, image_bytes=image_bytes)
     if is_matcher_like:
-        return await matcher_or_bot.finish(message, reply_message=True)
+        method = matcher_or_bot.finish if finish else matcher_or_bot.send
+        return await method(message, reply_message=True)
     return await matcher_or_bot.send(event, message, reply_message=True)
 
 
@@ -546,6 +550,7 @@ async def send_image_reply(
     image_bytes: bytes | BytesIO | Path,
     prefix_text: str = "",
     *,
+    finish: bool = True,
     quick_actions: bool = False,
     prefer_markdown_image: bool = False,
     markdown_image_name: str = "taiko",
@@ -555,6 +560,7 @@ async def send_image_reply(
         event,
         text=prefix_text,
         image_bytes=image_bytes,
+        finish=finish,
         quick_actions=quick_actions,
         prefer_markdown_image=prefer_markdown_image,
         markdown_image_name=markdown_image_name,

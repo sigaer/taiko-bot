@@ -11,6 +11,7 @@ from .bot_binding_authority import normalize_bot_principal
 
 from .bot_binding_mutation import _read, principal_lock_name
 
+from ..promotion import add_celebration
 from .source_mutation import AuthorizedPublicationStore
 from .update_comparison import capture_previous_userdata, changes_image, dan_promotion
 
@@ -89,7 +90,7 @@ def update_native_wahlap(
                 if not result["ok"] and store.repository.wahlap_actor:
                     raise UpstreamError(result["message"])
             if result["ok"] and include_image:
-                _add_image(result, identity, show_all, previous, render, current_userdata=current)
+                _add_image(result, identity, show_all, previous, current, render)
                 with runtime.session("score", readonly=True) as cur:
                     if current_wahlap(cur, principal, identity) != expected:
                         raise NativeWahlapDenied()
@@ -116,9 +117,9 @@ def update_native_wahlap(
                 if active_virtual or current != expected:
                     raise NativeWahlapDenied()
 
-            response, previous, _ = _acquire(store, prove, sync)
+            response, previous, current = _acquire(store, prove, sync)
             if response["ok"] and include_image:
-                _add_image(response, identity, show_all, previous, render, score_view=store.reader())
+                _add_image(response, identity, show_all, previous, current, render, score_view=store.reader())
                 prove()
             connection.commit()
             store._require_lock(write=True)
@@ -157,7 +158,9 @@ def update_native_wahlap(
         _admission.release()
 
 
-def _add_image(result, identity, show_all, previous, render, **scores):
+def _add_image(result, identity, show_all, previous, current, render, *, score_view=None):
+    add_celebration(result, current)
+    scores = {"score_view": score_view} if score_view is not None else {"current_userdata": current}
     result["image"] = changes_image(identity, show_all, previous, render=render, **scores)
     if result["image"] is None:
         result["message"] += " 成绩变化图生成失败，请检查曲库和图片资源。"

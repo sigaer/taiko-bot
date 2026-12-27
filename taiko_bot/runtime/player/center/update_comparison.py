@@ -1,5 +1,5 @@
 """Compare the authoritative scores captured under one update lease."""
-from taiko_bot.dan_grades import DAN_GRADE_NAMES
+from taiko_bot.dan_grades import dojo_marks
 from taiko_store import PublicationError
 
 from .dojo_version import dojo_payload_version
@@ -35,39 +35,6 @@ def capture_previous_userdata(store):
     return previous if isinstance(previous, dict) else None
 
 
-def _dojo_number(value) -> int:
-    if type(value) is int:
-        return value
-    if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 2:
-        return int(value)
-    return -1
-
-
-def _dojo_marks(dojo: dict) -> dict[int, int]:
-    """Use the level list first, then normalized score rows for missing slots."""
-    marks = {}
-    scores = dojo.get("scores")
-    if not isinstance(scores, list):
-        scores = []
-    for row in scores:
-        if not isinstance(row, dict):
-            continue
-        grade = _dojo_number(row.get("dan_id"))
-        mark = _dojo_number(row.get("level_mark"))
-        if mark not in range(7):
-            mark = _dojo_number(row.get("highscore_dan_result"))
-        if grade in DAN_GRADE_NAMES and mark in range(7):
-            marks[grade] = max(mark, marks.get(grade, 0))
-
-    levels = dojo.get("levelList")
-    if isinstance(levels, list):
-        for grade, raw in enumerate(levels[:len(DAN_GRADE_NAMES)], start=1):
-            mark = _dojo_number(raw)
-            if mark in range(7):
-                marks[grade] = mark
-    return marks
-
-
 def dan_promotion(previous, current):
     """Return a new highest grade or a gold upgrade of the highest passed grade."""
     dojo = current.get("dojo") if isinstance(current, dict) else None
@@ -77,9 +44,9 @@ def dan_promotion(previous, current):
     if version is None:
         return None
     old_dojo = previous.get("dojo") if isinstance(previous, dict) else None
-    old = _dojo_marks(old_dojo) if dojo_payload_version(old_dojo) == version else {}
+    old = dojo_marks(old_dojo) if dojo_payload_version(old_dojo) == version else {}
     highest = max((grade for grade, mark in old.items() if mark > 0), default=0)
-    for grade, mark in sorted(_dojo_marks(dojo).items(), reverse=True):
+    for grade, mark in sorted(dojo_marks(dojo).items(), reverse=True):
         new_highest = mark > 0 and grade > highest
         upgraded_to_gold = grade == highest and old.get(grade) in (1, 2, 3) and mark >= 4
         if new_highest or upgraded_to_gold:
