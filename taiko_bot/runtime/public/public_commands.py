@@ -8,6 +8,7 @@ from nonebot.params import RegexMatched
 from feature_handler.feature_handler import feature_on
 from taiko_application.commands import CommandResult
 from taiko_application.song_choices import MAX_SONG_CANDIDATES, song_choice_message
+from taiko_bot.song_positions import PositionIndexUnavailable
 from .config import profile, root
 from . import provider
 from .delivery import reply, deliver, transport
@@ -135,11 +136,10 @@ async def _(matcher: Matcher, event: MessageEvent):
         await _finish_image_reply(matcher, event, img_buf)
 
 async def _finish_song_position_by_id(
-    matcher: Matcher, event: MessageEvent, song_id: int, prefix_text: str = ""
+    matcher: Matcher, event: MessageEvent, song_id: int, prefix_text: str = "", *, payload=None
 ) -> None:
-    from taiko_bot.song_positions import PositionIndexUnavailable
     try:
-        result = provider.position(song_id)
+        result = provider.position(song_id, payload=payload)
     except PositionIndexUnavailable:
         await _finish_text_reply(matcher, event, '国行曲表暂不可用，请稍后再试。')
         return
@@ -155,7 +155,10 @@ async def _finish_song_position_by_name(
 ) -> None:
     stripped_q = _strip_song_query_diff_prefix(raw_q)
     try:
-        results = provider.resolve(raw_q, stripped_q, for_chart=False)
+        results, payload = provider.resolve_position(raw_q, stripped_q)
+    except PositionIndexUnavailable:
+        await _finish_text_reply(matcher, event, '国行曲表暂不可用，请稍后再试。')
+        return
     except Exception as e:
         await matcher.finish(f"查询歌曲失败：{e}")
 
@@ -169,13 +172,14 @@ async def _finish_song_position_by_name(
             event,
             int(results[0][0]),
             prefix_text=_build_fuzzy_query_hint(results),
+            payload=payload,
         )
         return
     if len(results) > 1:
         await matcher.finish(song_choice_message(results))
 
     song_id = int(results[0][0])
-    await _finish_song_position_by_id(matcher, event, song_id)
+    await _finish_song_position_by_id(matcher, event, song_id, payload=payload)
 
 song_where = on_regex(
     SONG_WHERE_REGEX.pattern, priority=10, rule=taiko_rule, block=True

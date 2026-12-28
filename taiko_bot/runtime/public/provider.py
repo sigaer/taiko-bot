@@ -68,10 +68,26 @@ def aliases(song_id):
     return title, list(values)
 
 
-def position(song_id):
+def _position_index():
+    from taiko_bot.song_positions import INDEX_NAME, load_index
+    return load_index(root() / 'songs' / INDEX_NAME)
+
+
+def resolve_position(raw, stripped):
+    if profile() != 'center':
+        return resolve(raw, stripped, for_chart=False), None
+    from .position_search import resolve_national_position
+    with catalog_request():
+        payload = _position_index()
+        rows = resolve_national_position(raw, stripped, get_snapshot(), payload, query_with_mode)
+        return rows, payload
+
+
+def position(song_id, *, payload=None):
     if profile() == 'center':
-        from taiko_bot.song_positions import INDEX_NAME, find_position, load_index
-        payload = load_index(root() / 'songs' / INDEX_NAME)
+        from taiko_bot.song_positions import find_position
+        if payload is None:
+            payload = _position_index()
         from da2 import catalog as pg
         if pg.run_id():
             row = pg.song(song_id)

@@ -424,3 +424,51 @@ def test_inner_oni_filter_tracks_catalog_and_leaves_positions_alone(host):
     assert provider.resolve('里Old', 'Old', for_chart=False) == [[1, 'Old']]
     publish(rows=[dict(id=1, song_name_jp='Old', level_5=9)])
     assert provider.resolve('里Old', 'Old') == [[1, 'Old']]
+
+
+def publish_positions(directory, ordered, pending=()):
+    from taiko_bot.song_positions import GENRES, INDEX_NAME
+    categories = {genre: dict(ordered=[], pending=[]) for genre in GENRES.values()}
+    categories['南梦宫原创音乐'] = dict(ordered=ordered, pending=pending)
+    atomic(directory/INDEX_NAME, dict(version=1, updated_at='2026-12-28T08:00:00+08:00',
+                                      categories=categories))
+
+
+def test_position_alias_fragment_precedes_non_national_homophones_only_for_positions(host):
+    _, provider, _, publish, directory = host
+    publish([dict(id=693, song_name='Yuuwaku', song_name_jp='誘惑'),
+             dict(id=101191, song_name='誘惑', song_name_jp='誘惑'),
+             dict(id=716, song_name='KAHATAREDOKI NO YUUWAKU', song_name_jp='彼は誰時の誘惑')],
+            [dict(id=716, aliases=['黎明诱惑', '彼时的诱惑', '回家的诱惑'])])
+    publish_positions(directory, [716])
+    original = [[693, '誘惑', 90], [101191, '誘惑', 90]]
+    assert provider.resolve('诱惑', '诱惑') == original
+    for term in ('诱惑', '誘惑', '黎明', '彼时的', 'ＹＵＵＷＡＫＵ'):
+        rows, payload = provider.resolve_position(term, term)
+        assert rows == [[716, '彼は誰時の誘惑']]
+        assert provider.position(716, payload=payload).categories[0].rank == 1
+    assert provider.resolve_position('里诱惑', '诱惑')[0] == [[716, '彼は誰時の誘惑']]
+    assert provider.query_with_mode('诱惑') == (original, 'fuzzy')
+    assert provider.query_with_mode('誘惑')[1] == 'exact_name'
+    assert provider.resolve('诱惑', '诱惑', for_chart=False) == original
+
+
+def test_position_pending_versions_ambiguity_and_explicit_ids(host):
+    _, provider, _, publish, directory = host
+    publish([dict(id=1, song_name_jp='Same', legacy_ids=[900]),
+             dict(id=2, song_name_jp='Same'), dict(id=3, song_name_jp='Other')],
+            [dict(id=1, aliases=['海外专属', '片段']),
+             dict(id=2, aliases=['共享片段', '另一片段', 'Exact']),
+             dict(id=3, aliases=['还有片段', 'ＥＸＡＣＴ扩展'])])
+    publish_positions(directory, [3], [2])
+    assert provider.resolve_position('Same', 'Same')[0] == [[2, 'Same']]
+    assert provider.resolve_position('片段', '片段')[0] == [[2, 'Same'], [3, 'Other']]
+    assert provider.resolve_position('ＥＸＡＣＴ', 'ＥＸＡＣＴ')[0] == [[2, 'Same']]
+    for term in ('id1', 'ＩＤ ９００', '1', '海外专属'):
+        rows, payload = provider.resolve_position(term, term)
+        assert rows == [[1, 'Same']]
+        assert not provider.position(1, payload=payload).categories
+    assert provider.resolve_position('id999', 'id999')[0] == []
+    publish_positions(directory, [1])
+    assert provider.resolve_position('片段', '片段')[0] == [[1, 'Same']]
+    assert provider.position(2, payload=payload).categories[0].rank is None
