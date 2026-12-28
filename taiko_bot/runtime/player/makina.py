@@ -224,8 +224,12 @@ def install(entry):
                 claim()
                 attempted = True
 
-            await recommendation.unified_recommendation.handle(
-                'rotate', private, provider, matcher, event, recommendation.UNIFIED, reserve=reserve_once)
+            try:
+                await recommendation.unified_recommendation.handle(
+                    'rotate', private, provider, matcher, event, recommendation.UNIFIED, reserve=reserve_once)
+            except FinishedException:
+                # A final image or status has already been sent by the recommendation matcher.
+                return
 
         def diagnose(payload):
             logger.info('Makina diagnostics {}', json.dumps(payload, ensure_ascii=False))

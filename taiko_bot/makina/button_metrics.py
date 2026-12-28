@@ -20,7 +20,10 @@ def invocation(command):
     if page in ('更多', '回信') and command.preference:
         page = command.preference
     if command.verb == 'select':
-        mark(call='legacy_try' if command.selection.startswith(('试穿', '试戴')) else 'selection')
+        if command.selection in ('换一批', '确认换批'):
+            mark(call='rotate' if command.selection == '换一批' else 'rotate_confirm')
+        else:
+            mark(call='legacy_try' if command.selection.startswith(('试穿', '试戴')) else 'selection')
     elif page in _CALLS:
         mark(call=_CALLS[page])
 

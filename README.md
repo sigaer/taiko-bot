@@ -15,7 +15,7 @@ Center 的 MY MAKINA 提供双轨成长：`makina 履历` 查看已核实的成�
 已有收藏不发放经验、羁绊、星砂或周成长。口径和阈值见 [R1.3 校准说明](docs/makina/r1.3-calibration.md)。
 角色互动、共同回忆与成长规划见 [MY MAKINA 长期策划](docs/makina/long-term-design.md)。
 
-**MY MAKINA · 0.54.6**　[玩家速查](docs/makina/r2-commands.md) · [运行和复核](docs/makina/0546-operations.md)
+**MY MAKINA · 0.54.7**　[玩家速查](docs/makina/r2-commands.md) · [运行和复核](docs/makina/0546-operations.md)
 
 在 QQ 群聊或私聊发送 `makina`，从主页挑歌、看本周成长、试穿或读回信。练完点「更新并结算」，即可同步当前绑定账号并查看练习收获。只想核对已保存的成绩，打开「更多玩法 → 只结算已有成绩」。预览按商品名直达，核价、兑换、清单编辑和分享确认由 QQ 自动引用原卡。
 

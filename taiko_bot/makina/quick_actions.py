@@ -158,7 +158,7 @@ def with_keyboard(reply, buttons, heading=''):
     return replace(reply, keyboard=buttons, heading=heading, text=text, notices=notes)
 
 
-def recovery(cmd, error):
+def recovery(cmd, error, *, confirm_rotation=False):
     from .button_scope import NeedsSync
     from .presentation.models import RenderedReply
     if isinstance(error, NeedsSync):
@@ -180,7 +180,14 @@ def recovery(cmd, error):
         text = ('未能核对原卡，这次操作没有执行。请从下方重新选择。'
                 if cmd.verb == 'select' and not cmd.edition else '按钮已失效，这次操作没有执行。请从下方重新选择。')
         choice = cmd.selection
-        if choice.startswith(('试穿', '试戴', '换上', '卸下', '摘下')):
+        if choice in ('换一批', '确认换批'):
+            links = [('查看当前推荐', '推荐歌曲'), ('换批与偏好', 'makina 偏好')]
+            if confirm_rotation:
+                text = '没有核对到原推荐，这次没有换批。要结算并更换你当前账号的推荐，请点「确认换批」。'
+                links.insert(0, ('确认换批', 'makina 确认换批'))
+            else:
+                text += '请先查看当前推荐，再从「换批与偏好」操作。'
+        elif choice.startswith(('试穿', '试戴', '换上', '卸下', '摘下')):
             links = [('重新选装扮', 'makina 商店 配色'), ('其他装扮', 'makina 商店 装扮'),
                      ('星砂商店', 'makina 商店'), ('我的衣橱', 'makina 衣橱')]
         elif '兑换' in choice or choice.startswith(('核价', '核对价格')):

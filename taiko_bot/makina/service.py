@@ -163,7 +163,7 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
         stack = ExitStack()
         held.push_async_exit(lambda *exc: _worker(stack.__exit__, *exc))
         return await _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered,
-                                      request_key, stack, rotate)
+                                      request_key, stack, rotate if reference != '' else None)
 
 
 def _remember(key, item):
@@ -264,6 +264,16 @@ def _preflight(verify, prepared, grant, command, request_key):
     return prepared
 
 
+def _signed_receipt(receipt, result, started, now):
+    from .editions import signed
+    if not receipt.edition:
+        return receipt
+    timely = 0 <= now - started[0] < visits.LEASE and monotonic() - started[1] < visits.LEASE
+    reference = getattr(result, 'reference', '') if timely else ''
+    mark(contextual=1, late=int(not timely))
+    return replace(receipt, edition=signed(receipt.edition, reference, now))
+
+
 async def _authorized_text(actor, command, reader, engine, send, clock, diagnose, send_rendered, request_key, stack, rotate):
     reserved = False
     try:
@@ -339,14 +349,8 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                 raise
             if result is not False:
                 with phase('makina.acknowledge'):
-                    from .editions import signed
                     now = int(clock())
-                    receipt = prepared.receipt
-                    if receipt.edition:
-                        timely = 0 <= now - started[0] < visits.LEASE and monotonic() - started[1] < visits.LEASE
-                        reference = getattr(result, 'reference', '') if timely else ''
-                        receipt = replace(receipt, edition=signed(receipt.edition, reference, now))
-                        mark(contextual=1, late=int(not timely))
+                    receipt = _signed_receipt(prepared.receipt, result, started, now)
                     await _worker(_record, engine.ledger, grant, receipt, request_key, now, attempt)
             elif reserved:
                 await _worker(_release, engine.ledger, grant.player_id, attempt, False)
@@ -364,13 +368,25 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
             if isinstance(error, button_scope.NeedsSync):
                 notice = '当前账号的练习进度待更新。请先发送「makina」核对并更新，再打开这一页。'
             reply = RenderedReply(notice, (('查看帮助', 'makina 帮助'),))
+            offer = ''
             if command.bot:
+                from .editions import MissingReceipt, rotation_offer
                 from .quick_actions import recovery
-                reply = recovery(command, error)
+                # Never reuse this failed request. Only a second, independently
+                # acknowledged QQ message may authorize the new choice.
+                if (rotate and command.selection == '换一批' and
+                        (not command.edition or isinstance(error, MissingReceipt))):
+                    offer = await _worker(rotation_offer, engine.ledger, grant, command, int(clock()))
+                reply = recovery(command, error, confirm_rotation=bool(offer))
+            started = int(clock()), monotonic()
             if send_rendered:
-                await send_rendered(reply, grant.verify)
+                result = await send_rendered(reply, grant.verify)
             else:
-                await send(reply.text, grant.verify, controls=reply.controls)
+                result = await send(reply.text, grant.verify, controls=reply.keyboard or reply.controls)
+            if offer and result is not False:
+                now = int(clock())
+                receipt = _signed_receipt(visits.Receipt('换批确认', edition=offer), result, started, now)
+                await _worker(_record, engine.ledger, grant, receipt, request_key, now, command.attempt)
         return True
     except NativeReadError as error:
         # Before a player has claimed this id, even a read could replay

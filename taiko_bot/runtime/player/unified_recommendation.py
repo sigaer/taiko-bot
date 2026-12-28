@@ -292,6 +292,9 @@ async def _handle(operation, private, provider, matcher, event, monitor):
     def acknowledge(*, timestamp):
         # Persist the transport fact first. Recovery retries domain synchronization.
         batches.deliver(batch_id, sheet.action_ids, record_sheet=True, growth=context, timestamp=timestamp)
+        if operation == 'rotate':
+            from taiko_bot.makina.button_metrics import mark
+            mark(rotation='delivered', sent=1, committed=1)
         verify()
         if context is not None:
             try:

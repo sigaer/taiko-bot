@@ -441,6 +441,66 @@ class Buttons(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('失效', (await self.ask(click)).text)
             self.assertIn('失效', (await self.ask(click)).text)
 
+    async def test_rotation_reissues_a_fresh_scoped_confirmation_without_guessing(self):
+        from unittest.mock import patch
+        seen = []
+
+        async def rotate(grant, claim):
+            await asyncio.to_thread(claim)
+            seen.append(True)
+
+        for kind in ('group', 'c2c'):
+            with self.subTest(kind=kind), patch('taiko_bot.makina.editions.sheet', return_value='original'):
+                seen.clear()
+                original = await self.ask('makina 偏好', kind=kind)
+                button = self.pick(original, '换一批')
+                lost = Press(str(button), 'not-the-delivered-index==')
+                notice = await self.ask(lost, kind=kind, rotate=rotate, key='lost-'+kind)
+                self.assertIn('没有换批', notice.text)
+                self.assertIsNone(await self.ask(lost, kind=kind, rotate=rotate, key='lost-'+kind))
+                confirm = self.pick(notice, '确认换批')
+                self.assertNotEqual(confirm.reference, button.reference)
+                self.assertIn('查看当前推荐', dict(notice.keyboard))
+                self.assertFalse(seen)
+                for invalid in (str(confirm), Press(str(confirm), button.reference),
+                                Press(str(confirm), 'unknown==')):
+                    failed = await self.ask(invalid, kind=kind, rotate=rotate)
+                    self.assertNotIn('确认换批', dict(failed.keyboard))
+                    self.assertIn('换批与偏好', dict(failed.keyboard))
+                if kind == 'group':
+                    await self.ask(confirm, room='other', rotate=rotate)
+                with patch('taiko_bot.makina.editions.sheet', return_value='newer'):
+                    stale = await self.ask(confirm, kind=kind, rotate=rotate)
+                    self.assertIn('换批与偏好', dict(stale.keyboard))
+                self.assertFalse(seen)
+                self.w.engine = GrowthEngine(self.w.engine.ledger.path)
+                await asyncio.gather(*(self.ask(confirm, kind=kind, rotate=rotate) for _ in range(2)))
+                self.assertEqual(seen, [True])
+
+    async def test_unquoted_rotation_does_not_act_and_recovery_needs_a_real_ack(self):
+        from unittest.mock import patch
+        seen = []
+
+        async def rotate(grant, claim):
+            await asyncio.to_thread(claim)
+            seen.append(True)
+
+        with patch('taiko_bot.makina.editions.sheet', return_value='held'):
+            for wire in (WireBot(index=''), WireBot()):
+                notice = await self.ask('makina 换一批', kind='c2c', rotate=rotate, wire=wire,
+                                        send=(lambda _: asyncio.sleep(0, result=False)) if wire.index else None)
+                choice = self.pick(notice, '确认换批')
+                await self.ask(choice, kind='c2c', rotate=rotate)
+            self.assertFalse(seen)
+            malformed = await self.ask('makina 换一批', ext=['ref_msg_idx=a', 'ref_msg_idx=b'], rotate=rotate)
+            self.assertNotIn('确认换批', dict(malformed.keyboard))
+            self.assertIn('换批与偏好', dict(malformed.keyboard))
+        with patch('taiko_bot.makina.editions.sheet', return_value=''):
+            empty = await self.ask('makina 换一批', rotate=rotate)
+            self.assertNotIn('确认换批', dict(empty.keyboard))
+            self.assertIn('推荐歌曲', dict(empty.keyboard).values())
+        self.assertFalse(seen)
+
     async def test_rotation_claimed_only_once(self):
         from unittest.mock import patch
         seen = []

@@ -158,7 +158,7 @@ def acknowledge(conn, player, encoded, now):
     mark(bound=1)
 
 
-class _MissingReceipt(StaleButton):
+class MissingReceipt(StaleButton):
     """A different process may still be committing the delivery."""
 
 
@@ -170,7 +170,7 @@ def _read(conn, grant, cmd, now):
                        (grant.player_id, PREFIX + str(cmd.edition))).fetchone()
     if not row:
         mark(lookup='absent')
-        raise _MissingReceipt()
+        raise MissingReceipt()
     data = json.loads(row[0])
     if not data:
         mark(lookup='collision')
@@ -206,7 +206,7 @@ def resolve(ledger, grant, cmd, clock, request):
                         raise visits.Superseded()
                 data = _read(conn, grant, cmd, int(clock()))
             break
-        except _MissingReceipt:
+        except MissingReceipt:
             if delay == delays[-1]:
                 raise
     value = data['choices'][cmd.selection]
@@ -303,6 +303,24 @@ def sheet(grant):
     return digest(current) if current else ''
 
 
+def rotation_offer(ledger, grant, cmd, now):
+    """A new, independent choice. The failed press cannot authorize any rotation."""
+    from . import visits
+    if not grant._batch:
+        return ''
+    current = sheet(grant)
+    if not current:
+        return ''
+    with ledger.snapshot() as conn:
+        if not (conn and visits.ready(conn) and conn.execute(
+                'SELECT 1 FROM player WHERE player=?', (grant.player_id,)).fetchone()):
+            return ''
+    grant.verify()
+    basis = dict(at=now, scope=_scope(grant, cmd), scores=digest(publication(grant)),
+                 sheet=current, revisions={})
+    return record(basis, {'确认换批': '推荐歌曲 换一批'})
+
+
 def claim_rotation(ledger, grant, cmd, request, clock):
     """Called inside the recommendation owner's existing lock, before the first send."""
     from . import visits
@@ -316,7 +334,11 @@ def claim_rotation(ledger, grant, cmd, request, clock):
                 or not visits.claim_action(conn, player, request, cmd.attempt, now)):
             raise visits.Superseded()
         data = _read(conn, grant, cmd, now)
-        if not current or current != data.get('sheet') or data['scores'] != digest(publication(grant)):
+        if not current or current != data.get('sheet'):
+            mark(validation='sheet_changed')
+            raise StaleButton()
+        if data['scores'] != digest(publication(grant)):
+            mark(validation='scores_changed')
             raise StaleButton()
         consume(conn, grant, cmd, now)
         grant.verify()
