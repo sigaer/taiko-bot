@@ -23,6 +23,7 @@ from taiko_application.query import SongQueryContext, query_music
 from taiko_application.query.song_index import SongIndex, build_song_index
 from taiko_application.query.song_matching import normalize_song_query
 from taiko_bot.catalog_identity import identity_map
+from .version_labels import build_version_labels
 
 _logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ class CatalogSnapshot:
     legacy: MappingProxyType
     aliases: MappingProxyType
     inner_oni_ids: frozenset[int]
+    version_labels: MappingProxyType
 
     def inner_oni_matches(self, rows, mode):
         """Filter the winning results without triggering another fuzzy search."""
@@ -110,7 +112,8 @@ def _search_snapshot(key, revision, signature, songs, aliases, profile):
     index = build_song_index(songs, aligned, collapse_versions=profile == 'center')
     inner_oni_ids = frozenset(int(row['id']) for row in songs if is_chart_level_available(row, 5))
     return CatalogSnapshot(key, revision, signature, index, MappingProxyType(legacy),
-                           MappingProxyType(lookup), inner_oni_ids)
+                           MappingProxyType(lookup), inner_oni_ids,
+                           MappingProxyType(build_version_labels(songs, index.id_to_title)))
 
 
 def _validate(songs, aliases):

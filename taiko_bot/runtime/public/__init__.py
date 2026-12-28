@@ -49,7 +49,7 @@ async def handle(matcher: Matcher, event: Event):
         result = commands.execute_song(commands.CommandContext(profile=profile(), text=t.extract_plain_text(event)),
             commands.SongPorts(_extract_what_song_query=lambda text: extract(text, t.is_qq_official_event(event)),
                 _is_rejected_fuzzy_query_result=provider.rejected_fuzzy,
-                _resolve_what_song_query=provider.resolve))
+                _resolve_what_song_query=provider.resolve_song_choices))
         await deliver(matcher, event, result)
 
 

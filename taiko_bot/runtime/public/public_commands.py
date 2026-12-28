@@ -108,7 +108,7 @@ async def _(matcher: Matcher, event: MessageEvent):
     if provider.rejected_fuzzy(results):
         fuzzy_hint = _build_fuzzy_query_hint(results)
     if len(results) > 1:
-        await matcher.finish(song_choice_message(results))
+        await matcher.finish(song_choice_message(provider.choice_rows(results)))
 
     song_id = str(results[0][0])
     song_title = results[0][1]
@@ -176,7 +176,7 @@ async def _finish_song_position_by_name(
         )
         return
     if len(results) > 1:
-        await matcher.finish(song_choice_message(results))
+        await matcher.finish(song_choice_message(provider.choice_rows(results)))
 
     song_id = int(results[0][0])
     await _finish_song_position_by_id(matcher, event, song_id, payload=payload)

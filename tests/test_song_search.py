@@ -171,7 +171,7 @@ def run_what_song(profile, query, monkeypatch):
         SongPorts(
             _extract_what_song_query=lambda text: text.removesuffix("是什么歌"),
             _is_rejected_fuzzy_query_result=provider.rejected_fuzzy,
-            _resolve_what_song_query=provider.resolve,
+            _resolve_what_song_query=provider.resolve_song_choices,
         ),
     )
 
@@ -243,3 +243,41 @@ def test_what_song_inner_oni_version_and_id(profile, client_provider, monkeypatc
     (songs_dir / "song_data.json").write_text(json.dumps(songs), encoding="utf-8")
     assert run_what_song(profile, "里同名", monkeypatch).payload == ("InnerOni", "2")
     assert run_what_song(profile, "里id1", monkeypatch).payload == "未找到匹配的里谱。"
+
+
+@pytest.mark.parametrize("profile", ["center", "client"])
+def test_version_labels_only_on_colliding_choices(profile, client_provider, monkeypatch):
+    _, directory = client_provider
+    songs = [
+        dict(id=693, song_name="Yuuwaku", song_name_jp="誘惑", subtitle="--GLAY",
+             tja_path="Pop/Yuuwaku/Yuuwaku.tja", level_4=7, max_combo=[144, 203, 415, 569]),
+        dict(id=101191, song_name="誘惑", song_name_jp="誘惑", subtitle="--GLAY",
+             tja_path="Pop/Yuuwaku/Yuuwaku Kanjani no Shiwake Eight Chart.tja",
+             level_4=6, max_combo=[407] * 4),
+        dict(id=716, song_name_jp="彼は誰時の誘惑", level_4=9),
+    ]
+    (directory / "song_data.json").write_text(json.dumps(songs))
+    (directory / "song_alias.json").write_text(json.dumps([dict(id=s["id"], aliases=["共通"]) for s in songs]))
+    versions = ["id693 誘惑（常规版 · 鬼★7 569连）", "id101191 誘惑（関ジャニの仕分け∞版 · 鬼★6 407连）"]
+    for query in ("诱惑", "誘惑"):
+        assert run_what_song(profile, query, monkeypatch).payload.splitlines()[1:] == versions
+    assert run_what_song(profile, "共通", monkeypatch).payload.splitlines()[1:] == [
+        *versions, "id716 彼は誰時の誘惑"]
+    assert run_what_song(profile, "id693", monkeypatch).payload == ("Oni", "693")
+    provider = sys.modules["_song_search_test_public.provider"]
+    assert provider.resolve("诱惑", "诱惑") == [[693, "誘惑", 90], [101191, "誘惑", 90]]
+
+
+def test_version_labels_use_artist_and_selected_chart(client_provider, monkeypatch):
+    _, directory = client_provider
+    songs = [
+        dict(id=10, song_name="Rainbow", song_name_jp="虹", subtitle="--Aqua Timez/Gokusen",
+             level_4=6, level_5=9, max_combo=[0, 0, 0, 327, 550]),
+        dict(id=11, song_name="Niji", song_name_jp="虹", subtitle="Fischer's", level_4=6,
+             level_5=10, max_combo=None, tja_path="private/path/unknown.tja"),
+    ]
+    (directory / "song_data.json").write_text(json.dumps(songs))
+    assert run_what_song("center", "里虹", monkeypatch).payload.splitlines()[1:] == [
+        "id10 虹（Aqua Timez · 里★9 550连）", "id11 虹（Fischer's · 里★10）"]
+    assert run_what_song("center", "虹", monkeypatch).payload.splitlines()[1:] == [
+        "id10 虹（Aqua Timez · 鬼★6 327连）", "id11 虹（Fischer's · 鬼★6）"]

@@ -1,4 +1,8 @@
+from collections import Counter
+
 from fuzzywuzzy import fuzz
+from taiko_application.query.song_matching import normalize_song_query
+from taiko_application.song_choices import MAX_SONG_CANDIDATES
 from sakura_taiko_core.chart import identity
 from .config import profile, root
 from .resolve import resolve_query
@@ -23,6 +27,28 @@ def resolve(raw, stripped, *, for_chart=True):
         if for_chart and raw.startswith('里') and raw != stripped:
             return get_snapshot().inner_oni_matches(rows, mode)
         return rows
+
+
+def choice_rows(rows, *, inner=False):
+    if not 1 < len(rows) <= MAX_SONG_CANDIDATES:
+        return rows
+    keys = [normalize_song_query(row[1]) for row in rows]
+    counts = Counter(keys)
+    if len(counts) == len(rows):
+        return rows
+    labels = get_snapshot().version_labels
+    choices = []
+    for row, key in zip(rows, keys):
+        pair = labels.get(int(row[0])) if counts[key] > 1 and str(row[0]).isdecimal() else None
+        label = pair[int(inner)] if pair else ''
+        choices.append([row[0], f'{row[1]}（{label}）', *row[2:]] if label else row)
+    return choices
+
+
+def resolve_song_choices(raw, stripped):
+    with catalog_request():
+        rows = resolve(raw, stripped)
+        return choice_rows(rows, inner=raw.startswith('里') and raw != stripped)
 
 
 def rejected_fuzzy(rows):
