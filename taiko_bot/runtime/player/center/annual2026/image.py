@@ -1,4 +1,4 @@
-"""Page one of taiko2026. Coordinates are in the PSD's 1600 × 900 canvas."""
+"""Assemble taiko2026 tickets on the original 1600 × 900 PSD canvases."""
 from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
@@ -30,13 +30,17 @@ def _field(page, text, font, box, *, centered=False, stretch=False):
                          (x + ((width - w) // 2 if centered else 0), y + (height - h) // 2))
 
 
-def _draw_fields(page, info, assets):
+def _fonts(assets):
     original = assets / "taiko2026/FZCQK.TTF"
     if original.is_file():
         digits = chinese = ImageFont.truetype(str(original), 90)
     else:
         digits = ImageFont.truetype(str(assets / "fonts/FOT-RodinNTLG_Pro_DB.otf"), 90)
         chinese = ImageFont.truetype("/usr/share/fonts/NotoSerifCJKSC-Black.ttf", 90)
+    return digits, chinese
+
+
+def _draw_fields(page, info, digits, chinese):
     _field(page, info.name, chinese, (320, 231, 275, 44))
     _field(page, info.number, digits, (774, 237, 152, 31), stretch=True)
     _field(page, info.date, digits, (771, 382, 243, 30), stretch=True)
@@ -93,10 +97,26 @@ def _draw_stub(page, data, name):
 
 def render(data, info: Ticket) -> bytes:
     assets = root() / "assets"
+    digits, chinese = _fonts(assets)
     with Image.open(assets / "taiko2026/boarding.png") as template:
         page = template.convert("RGBA")
-    _draw_fields(page, info, assets)
+    _draw_fields(page, info, digits, chinese)
     _draw_stub(page, data, info.name)
+    pages = [page]
+    if info.qualification:
+        from .dojo import dojo_page
+
+        grade, mark = info.qualification
+        second = dojo_page(assets, data["profile"], grade, mark)
+        _field(second, info.time, digits, (1274, 608, 86, 20), stretch=True)
+        _field(second, info.gate, chinese, (1274, 669, 86, 26), centered=True)
+        pages.append(second)
+
+    report = Image.new("RGB", (page.width, sum(item.height for item in pages)))
+    y = 0
+    for item in pages:
+        report.paste(item, (0, y))
+        y += item.height
     buf = BytesIO()
-    page.convert("RGB").save(buf, "PNG")
+    report.save(buf, "PNG")
     return buf.getvalue()

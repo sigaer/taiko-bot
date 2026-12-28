@@ -1,4 +1,4 @@
-"""Center-only 2026 annual report. Page one is frozen at first issue."""
+"""Center-only 2026 annual report. All pages are frozen at first issue."""
 import asyncio
 from datetime import datetime
 from zoneinfo import ZoneInfo

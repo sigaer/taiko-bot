@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from decimal import Decimal
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -34,6 +35,72 @@ def test_badge_and_passed_dojo_fallbacks():
     assert fields.gate_for(data) == "十一"
     with pytest.raises(fields.MissingProfile):
         fields.ticket({}, 1, datetime.now())
+
+
+def test_ticket_uses_the_mark_for_the_gate_only():
+    data = player(16)
+    costume = data["profile"]["gameCostume"]
+    costume.update(dan_name={"grade": 15, "level": 6}, is_disp_dan_on=False)
+    data["dojo"] = {"levelList": [0] * 14 + [6]}
+    assert fields.ticket(data, 1, datetime.now()).qualification is None
+    costume["dan_name"] = {"grade": "16", "level": "04"}
+    assert fields.ticket(data, 1, datetime.now()).qualification == (16, 4)
+    data["dojo"]["scores"] = [{"dan_id": "16", "highscore_dan_result": "02"}]
+    assert fields.ticket(data, 1, datetime.now()).qualification == (16, 2)
+    data["dojo"]["levelList"].append(0)
+    assert fields.ticket(data, 1, datetime.now()).qualification is None
+    data["dojo"]["levelList"].extend([1, 3])
+    info = fields.ticket(data, 1, datetime.now())
+    assert (info.gate, info.qualification) == ("十三", (18, 3))
+
+
+@pytest.mark.parametrize("mark,icon", [(1, 2), (2, 4), (3, 6), (4, 3), (5, 5), (6, 7)])
+def test_dojo_frame_and_stamp_share_the_same_mark(monkeypatch, tmp_path, mark, icon):
+    from taiko_bot.runtime.player.center.annual2026 import dojo
+
+    layers = tmp_path / "taiko2026"
+    layers.mkdir()
+    icons = tmp_path / "icons/dani"
+    icons.mkdir(parents=True)
+    Image.new("RGB", (1600, 900), "white").save(layers / "dojo.png")
+    Image.new("RGBA", (799, 590), "white").save(layers / "photo-mask.png")
+    Image.new("L", (123, 123), 0).save(layers / "dojo-qr.png")
+    Image.new("RGBA", (250, 220), "red").save(icons / f"{icon}.png")
+    frame = Mock(return_value=Image.new("RGBA", (320, 180), "blue"))
+    monkeypatch.setattr(dojo, "render_frame", frame)
+    profile = player(19)["profile"]
+    page = dojo.dojo_page(tmp_path, profile, 19, mark)
+    frame.assert_called_once_with(profile, 19, mark, tmp_path)
+    assert page.getpixel((580, 500))[:3] == (0, 0, 255)
+    assert page.getpixel((1306, 454))[:3] == (255, 0, 0)
+    assert page.getpixel((1437, 660))[:3] == (0, 0, 0)
+
+
+def test_dojo_page_is_optional_and_reuses_ticket_fields(monkeypatch, tmp_path):
+    from taiko_bot.runtime.player.center.annual2026 import dojo
+
+    layers = tmp_path / "assets/taiko2026"
+    layers.mkdir(parents=True)
+    Image.new("RGB", (1600, 900), "blue").save(layers / "boarding.png")
+    monkeypatch.setattr(image, "root", lambda: tmp_path)
+    monkeypatch.setattr(image, "_fonts", lambda _: ("digits", "chinese"))
+    monkeypatch.setattr(image, "_draw_stub", Mock())
+    field = Mock()
+    monkeypatch.setattr(image, "_field", field)
+    second = Mock(return_value=Image.new("RGBA", (1600, 900), "red"))
+    monkeypatch.setattr(dojo, "dojo_page", second)
+    data = player(0)
+    when = datetime(2026, 12, 1, 8, 32)
+    first = image.render(data, fields.ticket(data, 1, when))
+    assert Image.open(BytesIO(first)).size == (1600, 900)
+    second.assert_not_called()
+    data["dojo"] = {"levelList": [0] * 15 + [5]}
+    report = Image.open(BytesIO(image.render(data, fields.ticket(data, 1, when))))
+    assert report.size == (1600, 1800)
+    assert report.getpixel((0, 899)) == (0, 0, 255)
+    assert report.getpixel((0, 900)) == (255, 0, 0)
+    second.assert_called_once_with(tmp_path / "assets", data["profile"], 16, 5)
+    assert [c.args[1] for c in field.call_args_list if c.args[0] is second.return_value] == ["08.32", "十一"]
 
 
 def test_all_seat_boundaries():

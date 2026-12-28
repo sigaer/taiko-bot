@@ -19,18 +19,36 @@ class Ticket:
     time: str
     gate: str
     seat: str
+    qualification: tuple[int, int] | None = None
+
+
+def _number(raw):
+    if isinstance(raw, (int, str)) and str(raw).isdecimal() and len(str(raw)) <= 2:
+        return int(raw)
+    return 0
+
+
+def _dan(data):
+    costume = (data.get("profile") or {}).get("gameCostume") or {}
+    badge = costume.get("dan_name")
+    badge = badge if isinstance(badge, dict) else {}
+    highest = _number(costume.get("got_dan_max"))
+    displayed = _number(badge.get("grade")) or highest
+    # The highest earned grade is independent of the badge display switch.
+    marks = dojo_marks(data.get("dojo") or {})
+    earned = [highest, displayed, *(g for g, mark in marks.items() if mark > 0)]
+    grade = max((g for g in earned if 6 <= g <= 19), default=0)
+    if not grade:
+        return "待定", None
+    # Never borrow a mark from a lower grade, or override an explicit failed attempt.
+    mark = marks.get(grade)
+    if mark is None and displayed == grade:
+        mark = _number(badge.get("level"))
+    return GATES[grade - 6], (grade, mark) if mark in range(1, 7) else None
 
 
 def gate_for(data):
-    costume = (data.get("profile") or {}).get("gameCostume") or {}
-    badge = costume.get("dan_name") or {}
-    # The highest earned grade is independent of the badge display switch.
-    earned = [g for g, mark in dojo_marks(data.get("dojo") or {}).items() if mark > 0]
-    for raw in (costume.get("got_dan_max"), badge.get("grade") if isinstance(badge, dict) else None):
-        if isinstance(raw, (int, str)) and str(raw).isdecimal() and len(str(raw)) <= 2:
-            earned.append(int(raw))
-    grade = max((g for g in earned if 6 <= g <= 19), default=0)
-    return GATES[grade - 6] if grade else "待定"
+    return _dan(data)[0]
 
 
 def annual_top_percent(rating: float, ratings: list[float]) -> Decimal:
@@ -73,8 +91,9 @@ def ticket(data, number: int, now: datetime) -> Ticket:
     if not isinstance(name, str) or not name.strip():
         raise MissingProfile
     name = " ".join(name.split())
+    gate, qualification = _dan(data)
     return Ticket(name, f"{number:05d}", now.strftime("%Y%m%d"), now.strftime("%H.%M"),
-                  gate_for(data), player_seat(data.get("songs")))
+                  gate, player_seat(data.get("songs")), qualification)
 
 
 class MissingProfile(Exception):

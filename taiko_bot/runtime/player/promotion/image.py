@@ -40,7 +40,7 @@ def _draw_don(stage, assets, costume, grade):
     stage.alpha_composite(don.resize(size, Image.Resampling.LANCZOS), (960 - size[0] // 2, 925 - size[1]))
 
 
-def render(profile, grade, mark, assets):
+def render_frame(profile, grade, mark, assets):
     parts = assets / "dani_shoudan"
     font = assets / "fonts" / "FZPW_GBK.ttf"
     background, glyphs = layers(grade, mark)
@@ -54,6 +54,11 @@ def render(profile, grade, mark, assets):
     stamp(stage, font, f"段位提升至“{DAN_GRADE_NAMES[grade]}”", (960, 620), 42, 1100, 4)
     _draw_don(stage, assets, profile.get("gameCostume") or {}, grade)
     draw_plate(stage, assets, parts, font, profile, grade, mark)
+    return stage
+
+
+def render(profile, grade, mark, assets):
+    stage = render_frame(profile, grade, mark, assets)
     output = BytesIO()
     stage.convert("RGB").save(output, format="PNG", compress_level=3)
     return output.getvalue()
