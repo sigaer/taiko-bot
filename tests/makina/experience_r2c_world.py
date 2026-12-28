@@ -107,6 +107,17 @@ class Studio(Room):
             raise ValueError('合成时钟不能倒退')
         self.now = target
 
+    async def start_step(self, command):
+        # A standalone legacy goal request now opens a preview on QQ. Follow
+        # its delivered choice, exactly as we do for a goal in a branch.
+        if self.channel and self.channel.kind != 'onebot' and parse(command).verb == 'r2.goal':
+            preview = await self.say(command)
+            assert preview.screen.feature.piece.number == parse(command).number
+            button = dict(self.channel.buttons)['设为收藏目标']
+            assert button.reference
+            return button
+        return command
+
     async def say(self, command):
         parsed = parse(command)
         if (parsed is None or parsed.page_name == '用法') and not getattr(command, 'reference', None):

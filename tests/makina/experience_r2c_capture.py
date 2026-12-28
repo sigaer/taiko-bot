@@ -220,6 +220,8 @@ class Capture:
                 assert self.pressed in {cmd for _, cmd in self.room.channel.buttons}
                 self.path = []
             pressed, self.pressed = getattr(self, 'pressed', ''), ''
+            if not pressed:
+                pressed = await self.room.start_step(command)
             reply = await self.visit(str(n), step.title, command, change=change, following=following, pressed=pressed)
         result = dict(id=self.actor.slug, name=self.actor.name, note=self.actor.note, pages=self.pages,
                       steps=len(self.actor.route))

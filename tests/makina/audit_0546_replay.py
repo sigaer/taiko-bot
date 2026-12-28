@@ -203,7 +203,7 @@ class Walk:
             assert not via and not src['parent'], (key, wire)
             await self.ask(dict(self.channel.buttons)['更新进度'])
             reply = await self.ask(wire)
-        if not self.plain and (src['parent'] or key in self.forward):
+        if not self.plain and (src['parent'] or key in self.forward or getattr(wire, 'reference', '')):
             verify_target(src['command'], self.resolved, wire)
         page = self.pages[key] = await self.inspect(key, reply)
         page.update(pressed=wire, links=[], external=[])
@@ -231,7 +231,7 @@ class Walk:
         for n, step in enumerate(actor.route, 1):
             key = str(n)
             step.apply(self.room)
-            via, wire = pending or ([], self.old[key]['command'])
+            via, wire = pending or ([], await self.room.start_step(self.old[key]['command']))
             pending = await self.visit(key, wire, via=via)
         assert self.old.keys() == self.pages.keys()
         return dict(pages=self.pages, menus=self.menus, sweep=self.sweep)
