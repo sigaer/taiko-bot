@@ -37,8 +37,8 @@ async def update_handle(event: MessageEvent):
     parsed_command = _parse_update_command(extract_plain_text(event))
     if parsed_command is None:
         return
-    from da2.wahlap import enabled
-    if "TAIKO_DA2_RUN_ID" in os.environ and not enabled():
+    from .update_flow import update_scores, wahlap_open
+    if not wahlap_open():
         await _finish_text_reply(
             update, event, "Wahlap 上游同步暂未开放，本次未更新。仍可查询已同步的成绩和 Rating。",
             quick_actions=False,
@@ -64,16 +64,8 @@ async def update_handle(event: MessageEvent):
     if _infer_bind_source(taiko_id,entry.get('sources') or {}) != 'wahlap':
         await _finish_text_reply(update,event,_build_update_command_hint(identity_key,expected_source='wahlap'))
         return
-    try:
-        reserved = try_acquire_taiko_update_slot(taiko_id)
-    except Exception:
-        await _finish_text_reply(update, event, "更新服务暂不可用，请稍后重试。")
-        return
-    if not reserved:
-        await _finish_text_reply(update, event, "成绩正在更新或处于 3 分钟冷却期，请稍后重试。")
-        return
-    update_result = await asyncio.to_thread(_execute_taiko_update,taiko_id,identity_key=identity_key,
-        show_all_changes=show_all_changes,include_changes_image=True)
+    update_result = await update_scores(taiko_id, identity_key, _execute_taiko_update,
+                                        reserve=try_acquire_taiko_update_slot, show_all=show_all_changes)
     if not update_result.get('ok'):
         await _finish_text_reply(update,event,str(update_result.get('message') or '更新失败，怎么回事呢？'))
         return

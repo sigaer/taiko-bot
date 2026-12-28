@@ -66,7 +66,7 @@ class Visible(unittest.TestCase):
                 ('habit', dict(practised='连打', weeks=2), r'练得多|练得最多|最喜欢'),
                 ('month_open', dict(quiet=True), r'没打|没敲|没有新成绩'),
                 ('week_letter_open', dict(quiet=True), r'没打|没敲|没有新成绩'),
-                ('week_letter_close', dict(next_title='风铃邮局', gap='410'), r'放进下次清单')):
+                ('week_letter_close', dict(next_title='风铃邮局', gap='410'), r'放进(?:练习|下次)清单')):
             lines = voice.options(scene, facts, 10)
             self.assertTrue(lines)
             for line in lines:

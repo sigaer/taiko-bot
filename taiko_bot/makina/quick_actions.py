@@ -3,18 +3,13 @@ from dataclasses import replace
 import re
 from unicodedata import normalize
 
-from . import card_choices, editions, interaction
+from . import card_choices, editions, interaction, public_preview
+from .button_metrics import mark
+from .presentation.menu import MENUS as MENUS
 from .presentation.safety import UnsafeCopy, check_visible
 from .qq import parse
 
 HOME = ('返回主页', 'makina 主页')
-MORE = ('更多', 'makina 更多')
-MENUS = {
-    '练习菜单': ('自主练习', '清单', '适用目标', '任务', '历史练习', '偏好', '结算', '奖励'),
-    '成长菜单': ('成长', '成长礼物', '周计划', '共同经历', '成长对照', '履历', '成就', '历史'),
-    '收藏菜单': ('商店', '衣橱', '主题', '档案商店', '收藏目标', '称号', '背包', '回忆'),
-    '往来菜单': ('回信', '月报', '季度', '周年', '故事', '称呼', '习惯提示', '聊聊', '羁绊'),
-}
 RECOMMEND = (('查看推荐', '推荐歌曲'), ('换一批', '推荐歌曲 换一批'))
 LIMIT = 10
 
@@ -42,20 +37,6 @@ def _links(cmd, reply, basis):
         if start + 6 < len(stories):
             links.append(('下一页', f'makina 故事目录 第{step + 1}页'))
         return links + [('成长礼物', 'makina 成长礼物'), HOME]
-    if page in ('衣橱', '卸下') and not cmd.preference and len(links) < LIMIT:
-        links.insert(0, ('称号', 'makina 称号'))
-    if page == '更多':
-        if cmd.preference in MENUS:
-            return [(name, 'makina ' + name) for name in MENUS[cmd.preference]] + ([MORE] if cmd.preference == '往来菜单' else [MORE, HOME])
-        return links[:5] + [(name, 'makina ' + name) for name in MENUS] + [HOME]
-    if page == '主页':
-        first = [row for row in links if row[1] in interaction.EXTERNAL or
-                 row[1].startswith(('makina 故事', 'makina 回忆卡', 'makina 回忆详情'))]
-        if basis['update']:
-            first.append(('更新成绩', basis['update']))
-        first += [('查看练习进度', 'makina 结算'), ('自主练习', 'makina 自主练习'),
-                  ('下次清单', 'makina 清单'), ('回信', 'makina 回信'), MORE]
-        links = first + links
     if page in ('任务', '委托', '历史练习', '偏好', '方向', '强度', '适用目标'):
         recommend = RECOMMEND if basis.get('sheet') else RECOMMEND[:1]
         if page == '适用目标':
@@ -85,12 +66,18 @@ def _links(cmd, reply, basis):
         links = [('取消清空', '保留清单') if text == 'makina 清单' else (label, text) for label, text in links]
     if cmd.back and cmd.verb == 'r2.list_add':
         links.insert(0, ('返回原信', cmd.back))
+    if page == '清单' and len(links) > LIMIT:
+        # The two named edit menus already contain every eligible row. Preserve
+        # both navigation paths when a letter contributes a return button.
+        for prefix in ('makina 清单上移 ', 'makina 移出清单 '):
+            if len(links) > LIMIT:
+                links = [row for row in links if not row[1].startswith(prefix)]
     if cmd.verb == 'r2.cancel' and basis.get('again'):
         links.insert(0, ('重新预览', basis['again']))
     if basis.get('quote') and any(t.startswith('makina 兑换 ') for _, t in links):
         links.insert(1, ('取消兑换', '取消兑换'))
     if page == '结算':
-        links.append(('下次清单', 'makina 清单'))
+        links.append(('练习清单', 'makina 清单'))
     return links
 
 
@@ -101,7 +88,10 @@ def _choices(cmd, reply, basis):
     for label, text in _unique(_links(cmd, reply, basis)):
         special = text in ('推荐歌曲 换一批', '保留清单', '取消兑换')
         action = parse(text)
-        if special or (action and interaction.contextual(action) and not interaction.direct(action) and not action.button_ref and not action.share_ref):
+        if action and (action.page_name in ('试穿', '试戴') or
+                       action.verb == 'quote' and (cmd.page_name == '商店' or label == '看看整套')):
+            rows.append(public_preview.button(label, action.number))
+        elif special or (action and interaction.contextual(action) and not interaction.direct(action) and not action.button_ref and not action.share_ref):
             if action and action.verb == 'r2.list_add' and action.number and basis.get('full'):
                 if not any(t == 'makina 清单' for _, t, _ in rows):
                     rows.append(('清单已满 · 查看', 'makina 清单', False))
@@ -111,10 +101,12 @@ def _choices(cmd, reply, basis):
             rows.append((label, text, False))
         else:
             raise UnsafeCopy('unknown card action')
+    if len(rows) > LIMIT:
+        mark(overflow=len(rows) - LIMIT)
     while len(rows) > LIMIT:
         # These are also in the directory or on the main page.
         removable = next((i for i in reversed(range(len(rows))) if rows[i][1] in
-                          ('makina 主页', 'makina 周计划', 'makina 聊聊', 'makina 商店', 'makina 羁绊',
+                          ('makina 周计划', 'makina 聊聊', 'makina 商店', 'makina 羁绊',
                            'makina 偏好', 'makina 个人回忆', 'makina 自主练习', '推荐歌曲')), None)
         if removable is None:
             raise UnsafeCopy('too many choices')
@@ -127,6 +119,12 @@ def bind(ledger, grant, cmd, prepared):
     reply, receipt = prepared.reply, prepared.receipt
     rows = _choices(cmd, reply, basis)
     heading, buttons, choices = '', [], {}
+    if cmd.page_name == '主页':
+        mark(home='unread' if reply.screen.companion.unread else 'normal')
+    if cmd.page_name in ('试穿', '试戴') and reply.card:
+        mark(preview=1)
+    if any(text.startswith(('makina 试穿 ', 'makina 试戴 ')) for _, text, _ in rows):
+        mark(products=1)
     counts, order = card_choices.positions(rows)
     for label, text, bound in rows:
         if bound:
@@ -168,6 +166,9 @@ def recovery(cmd, error):
         links = [('更新进度', 'makina 结算')]
         if cmd.selection:
             links.append(('重新选择', 'makina 更多'))
+        elif cmd.preference and cmd.page_name in ('更多', '回信'):
+            # Submenus and unread mail are standalone commands.
+            links.append(('返回原页', 'makina ' + cmd.preference))
         elif cmd.page_name != '主页':
             parts = [cmd.page_name] + ([cmd.preference] if cmd.preference else [])
             if cmd.page > 1 or cmd.number:
@@ -176,9 +177,22 @@ def recovery(cmd, error):
             if (a := parse(value)) and interaction.direct(a):
                 links.append(('返回原页', value))
     else:
-        text = ('未能核对原卡，这次操作没有执行。请从下方重新选择。若仍无法关联原卡，请更新 QQ 后再试。'
+        text = ('未能核对原卡，这次操作没有执行。请从下方重新选择。'
                 if cmd.verb == 'select' and not cmd.edition else '按钮已失效，这次操作没有执行。请从下方重新选择。')
-        links = [('下次清单', 'makina 清单'), ('回信', 'makina 回信'), ('重新选商品', 'makina 商店'),
-                 ('个人回忆', 'makina 个人回忆')]
+        choice = cmd.selection
+        if choice.startswith(('试穿', '试戴', '换上', '卸下', '摘下')):
+            links = [('重新选装扮', 'makina 商店 配色'), ('其他装扮', 'makina 商店 装扮'),
+                     ('星砂商店', 'makina 商店'), ('我的衣橱', 'makina 衣橱')]
+        elif '兑换' in choice or choice.startswith(('核价', '核对价格')):
+            # Only offer the precise public preview after a scoped match. Never infer a
+            # product from the current quote or create another quote during recovery.
+            target = (public_preview.command(cmd.number) if cmd.number in public_preview.BY_NUMBER
+                      and cmd.verb in ('purchase', 'quote') else 'makina 商店 装扮')
+            links = [('重新核价', target), ('重新选商品', 'makina 商店')]
+        elif '分享' in choice or choice == '重新预览':
+            links = [('重新预览', 'makina 回忆相册'), ('回信', 'makina 回信'), ('重新选商品', 'makina 商店')]
+        else:
+            links = [('打开最新清单', 'makina 清单'), ('回信', 'makina 回信'), ('重新选商品', 'makina 商店'),
+                     ('个人回忆', 'makina 个人回忆')]
     links.append(('返回原页', 'makina 主页') if isinstance(error, NeedsSync) and cmd.page_name == '主页' else HOME)
     return with_keyboard(RenderedReply(text, tuple(links)), links)

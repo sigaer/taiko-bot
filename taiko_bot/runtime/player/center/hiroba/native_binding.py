@@ -136,7 +136,7 @@ def bind_native_hiroba(principal, email, password, *, target="", connection_fact
         _close(connection, cursor, principal)
 
 def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root,
-        current_only=True, include_image=False, show_all=False, progress=None, sync=None, render=None):
+        current_only=True, include_image=False, show_all=False, progress=None, sync=None, render=None, summary=None):
     principal = _principal(principal)
     if (not isinstance(identity, str) or not re.fullmatch(r"[0-9]{1,25}", identity)
             or re.fullmatch(r"98[0-9]{16}", identity)):
@@ -146,7 +146,7 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
         if "TAIKO_DA2_RUN_ID" in os.environ:
             from da2.hiroba import synchronize
             return synchronize(principal, identity, userdata_root, current_only, include_image,
-                               show_all, progress, sync, render)
+                               show_all, progress, sync, render, summary=summary)
         connection = connection_factory(); cursor = connection.cursor()
         rows, virtual = _read(cursor, principal, locked=False)
         expected = next((row for row in rows if row.identity == identity and row.source == "hiroba"), None)
@@ -167,7 +167,7 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
                         or _credentials(cursor, identity, locked=True) != credentials):
                     raise NativeHirobaDenied()
             store.authorize = prove; prove()
-            previous = capture_previous_userdata(store) if include_image else None
+            previous = capture_previous_userdata(store) if include_image or summary is not None else None
             # The already verified card binding authorizes both Bot channels.
             email, password = None, None
             if credentials:
@@ -182,6 +182,8 @@ def sync_native_hiroba(principal, identity, *, connection_factory, userdata_root
             if sync(identity, email=email, password=password, progress=progress, publication_store=store) != identity:
                 raise NativeHirobaUnavailable()
             prove(); image = None
+            if summary is not None:
+                summary.capture(store, previous, store.reader().decoded())
             if include_image:
                 try:
                     if render is None:

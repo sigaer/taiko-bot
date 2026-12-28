@@ -26,6 +26,9 @@ RECENT_WEEKS = 4
 
 
 def parse(tail):
+    from . import public_preview
+    if preview := public_preview.parse(tail):
+        return preview
     match = re.fullmatch(rf'衣橱(?:\s+({_KINDS}))?{_PAGE}', tail)
     if match:
         return Command('衣橱', page=int(match[2] or 1), preference=match[1])
@@ -127,7 +130,7 @@ def _shop_status(inventory, now):
 
 
 def attach(conn, grant, state, command, now):
-    if command.page_name in PRODUCT_PAGES and (command.number or 0) < shelf.FIRST_NUMBER:
+    if not command.public_preview and command.page_name in PRODUCT_PAGES and (command.number or 0) < shelf.FIRST_NUMBER:
         return None
     player = grant.player_id
     page = command.page_name
@@ -216,7 +219,7 @@ def _look(worn, products):
     look = {slot: getattr(worn, slot) for slot in shelf.SLOTS}
     for product in products:
         for part in shelf.parts(product):
-            if part.kind in look:
+            if getattr(part, 'kind', 'title') in look:
                 look[part.kind] = part.id
     return ThemeDisplay(**look)
 
@@ -236,7 +239,8 @@ class _Shelf:
             return None
         kind = getattr(item, 'kind', 'title')
         if item.number < shelf.FIRST_NUMBER:
-            state = 'owned' if item.id in self.inventory else 'open' if self.sand >= item.price else 'short'
+            state = ('worn' if self.title == item.id else 'owned' if item.id in self.inventory
+                     else 'open' if self.sand >= item.price else 'short')
             return view.Piece(item.number, item.id, kind, shelf.KINDS[kind], item.name, item.description, item.price,
                               state, max(0, item.price - self.sand), '星砂商店')
         left = collection.missing(item, self.inventory)
@@ -316,7 +320,7 @@ def project(facts, data, catalog):
     else:
         numbers = [int(n) for n in command.preference.split()] if page == '试穿' else [command.number]
         products = [collection.find(n) for n in numbers]
-        if None in products or any(p.number < shelf.FIRST_NUMBER for p in products):
+        if None in products or not command.public_preview and any(p.number < shelf.FIRST_NUMBER for p in products):
             fields.update(mode='missing')
         else:
             piece = rack.piece(products[0])

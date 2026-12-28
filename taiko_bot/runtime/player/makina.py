@@ -6,6 +6,7 @@ from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 import sqlite3
+from time import monotonic
 from types import SimpleNamespace
 
 from nonebot import logger, on_regex
@@ -101,6 +102,7 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
     if image:
         center = Path(os.getenv('TAIKO_CENTER_ROOT', '/home/sigaer/taiko'))
         reply = reply or RenderedReply(text, controls)
+        started = monotonic()
         try:
             with phase("render.worker_total"):
                 card = await _picture(reply, center, trace)
@@ -110,11 +112,14 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
             # Nothing has been sent yet, so the already-guarded text can safely take the picture's place.
             logger.warning('Makina picture unavailable, replying with text: {}', type(error).__name__)
             image = False
+        finally:
+            mark(render_ms=int(1000 * (monotonic() - started)))
     caption = reply.caption if image else text
     if keyboard and is_onebot_v11_event(event):
         if image and getattr(reply.screen, 'page', '') == 'share_preview':
             caption = '当前聊天可见，10 分钟内可确认或取消。'
         caption = _plain_actions(caption, controls)
+    started = monotonic()
     with capture(event, keyboard) as slot:
         try:
             if image:
@@ -138,6 +143,8 @@ async def send_verified(helpers, matcher, event, text, verify, *, controls=(), i
             # A transport timeout can have an unknown result. Do not retry the
             # reply or record an exposure on this request.
             raise DeliveryFailed() from error
+        finally:
+            mark(send_ms=int(1000 * (monotonic() - started)))
     reference = slot.key if slot else ''
     mark(keyboard=int(slot is not None), indexed=int(bool(reference)), sent=1, image=int(image))
     return Delivery('image' if image else 'text', reference)
@@ -187,7 +194,8 @@ def install(entry):
             # the final authorization check cannot prove nothing reached
             # the network, so never follow it with a second reply.
             attempted = True
-            use_image = verify is not None and reply.card is not None
+            # Update errors are public, fixed status cards. Private results always carry a grant fence.
+            use_image = reply.card is not None and (verify is not None or page == '更新并结算')
             sent_as = await send_verified(helpers, matcher, event, reply.text, verify, controls=reply.controls,
                                           image=use_image, reply=reply, trace=trace)
             logger.info('Makina reply acknowledged command={} buttons={} format={}', page,
@@ -226,7 +234,14 @@ def install(entry):
             mark(reject='authorization' if isinstance(error, NativeReadError) else 'error')
             logger.warning('Makina diagnostic {}',
                            json.dumps(error_diagnostics(error, code), ensure_ascii=False))
-            await send(copy.feedback(code))
+            from taiko_bot.makina.presentation.update import HELP, HOME
+            if code == ReasonCode.SCORE_UNAVAILABLE:
+                controls = (('更新并结算', 'makina 更新并结算'), HELP)
+            elif code in (ReasonCode.UNBOUND, ReasonCode.SINGLE_ACCOUNT_REQUIRED):
+                controls = (HELP,)
+            else:
+                controls = (HOME, HELP)
+            await send(copy.feedback(code), controls=controls)
 
         try:
             if not qq_reply_address_valid(event):
@@ -239,7 +254,10 @@ def install(entry):
                 # or passive QQ reply. Numeric zero is a valid OneBot id.
                 return
             logger.info('Makina received command={}', page)
+            from .center.update_flow import for_makina, celebrate_makina
             await handle_text(actor, text, None, None, send, open_runtime=partial(_open_runtime, entry),
+                              sync=partial(for_makina, entry, matcher, event, actor),
+                              celebrate=partial(celebrate_makina, matcher, event),
                               diagnose=diagnose, send_rendered=send_rendered, request_key=request,
                               conversation=conversation_key(event, actor), bot_id=bot_id, rotate=rotate, reference=ref,
                               qq_buttons=not is_onebot_v11_event(event))

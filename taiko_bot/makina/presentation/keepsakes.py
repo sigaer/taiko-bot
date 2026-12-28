@@ -124,7 +124,7 @@ def _list(screen, info):
     if not info.rows:
         panels.append(Panel('', *EMPTY.get(info.filter, (f'「{info.filter}」里还没有回忆', '换个分类看看吧。'))))
     if info.pending:
-        panels.append(Panel('', '更早的共同记录还在整理', '发「makina 整理回忆」可以继续，也会在以后慢慢补上。'))
+        panels.append(Panel('', '更早的共同记录还在整理', '选择「继续整理」可以接着看，其他记录也会慢慢补上。'))
     panels.append(Panel('', '', _join('分类 · ' + '　'.join(f'{name} {count}' for name, count in info.counts), NOTE)))
     suffix = '' if info.filter == '全部' else ' ' + info.filter
     seen, links = set(), []
@@ -146,7 +146,10 @@ def _list(screen, info):
     links += [ALBUM, EXPERIENCES, collection.HOME]
     title = '个人回忆' + ('' if info.filter == '全部' else ' · ' + info.filter)
     subtitle = f"共 {counts[info.filter]} 张 · 第 {info.page}/{info.pages} 页"
-    return Card(title, subtitle, tuple(panels)), links[:10]
+    if len(links) > 10:
+        # The fixed album is also in the home album menu. Keep page and return controls.
+        links.remove(ALBUM)
+    return Card(title, subtitle, tuple(panels)), links
 
 
 def _detail(info):
@@ -355,15 +358,15 @@ def memories(c, screen):
     if not info.rows:
         y = parts.note(c, y, *EMPTY.get(info.filter, (f'「{info.filter}」里还没有回忆', '换个分类看看吧。'))) + 18
     if info.pending:
-        y = parts.note(c, y, '更早的共同记录还在整理', '发「makina 整理回忆」可以继续，也会在以后慢慢补上。') + 18
+        y = parts.note(c, y, '更早的共同记录还在整理', '选择「继续整理」可以接着看，其他记录也会慢慢补上。') + 18
     if info.rows or info.today:
         prompt = f'第 {info.page}/{info.pages} 页 · ' + ('点下方按钮翻开一张' if c.clickable else '翻开回忆，看看那天的记录')
     elif info.filter == '全部':
-        prompt = '发「makina 自主练习」看看最近的记录'
+        prompt = '去「自主练习」看看最近的记录' if c.clickable else '发「makina 自主练习」看看最近的记录'
     else:
-        prompt = '发「makina 个人回忆」返回全部分类'
+        prompt = '选择其他分类，看看更多回忆' if c.clickable else '发「makina 个人回忆」返回全部分类'
     c.text(WIDTH / 2, y + 10, prompt, 28, BODY, 'bold', 'm', 40)
-    if dict(info.counts).get('皇冠') and info.filter != '皇冠':
+    if not c.clickable and dict(info.counts).get('皇冠') and info.filter != '皇冠':
         c.text(WIDTH / 2, y + 54, '「makina 个人回忆 皇冠」可以只看一类', 26, MUTED, anchor='m', line=38)
         y += 38
     c.text(WIDTH / 2, y + 54, NOTE, 26, MUTED, anchor='m', line=38)

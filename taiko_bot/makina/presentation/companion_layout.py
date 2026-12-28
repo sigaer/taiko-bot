@@ -108,7 +108,8 @@ def _goal(c, y, row, title, *, same=False):
 
 def _step(c, y, info, *, after_play=False):
     if not info.primary:
-        return y + c.paragraph(X, y, '想回来时，发「makina」就好。', 28, TEAL, width=ROOM)
+        back = '想回来时，点「返回主页」就好。' if c.clickable else '想回来时，发「makina」就好。'
+        return y + c.paragraph(X, y, back, 28, TEAL, width=ROOM)
     label, command = info.primary
     from ..interaction import portable
     title = '下一步 · ' + label
@@ -201,8 +202,8 @@ def _dashboard(c, y, screen):
     worn = next((t.name for t in screen.collection.titles if t.equipped), '')
     if worn:
         y += c.paragraph(MARGIN, y, '当前称号 · ' + worn, 29, INK, 'bold', INNER, 44)
-    return y + c.paragraph(MARGIN, y, '「makina 周计划」看加成　「makina 更多」看全部玩法',
-                           27, MUTED, width=INNER, line=42)
+    footer = '本周成长里可以看加成，更多玩法里可以看全部分类。' if c.clickable else '「makina 周计划」看加成　「makina 更多」看全部玩法'
+    return y + c.paragraph(MARGIN, y, footer, 27, MUTED, width=INNER, line=42)
 
 
 def _weekly(c, y, screen, *, common=''):

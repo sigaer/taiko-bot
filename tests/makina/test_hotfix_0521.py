@@ -111,8 +111,9 @@ class ClientReport(unittest.TestCase):
                     self.assertRegex(body['markdown'], r'^!\[img#\d+px #\d+px\]\(https://[^)]+\)$')
                     keys = {b['render_data']['label']: b['action'] for r in body['keyboard']['content']['rows']
                             for b in r['buttons']}
-                    for word in ('羁绊', '更多', '回信'):
-                        self.assertEqual(keys[word]['data'], 'makina ' + word)
+                    for word, command in (('羁绊故事', '羁绊故事'), ('更多玩法', '更多'), ('回忆相册', '回忆相册'),
+                                          ('更新并结算', '更新并结算')):
+                        self.assertEqual(keys[word]['data'], 'makina ' + command)
                         self.assertTrue(keys[word]['enter'])
 
     def test_before_first_send(self):
@@ -140,7 +141,8 @@ class ClientReport(unittest.TestCase):
                 return qq.sent[-1][2]
 
             home = send('makina', 'open')
-            command = dict(_controls(home))['羁绊']
+            menu = send(dict(_controls(home))['羁绊故事'], 'bond')
+            command = dict(_controls(menu))['羁绊进度']
             self.assertEqual(command, 'makina 羁绊')
             self.assertIn('![img#', send(command, 'first')['markdown'].content)
             lookup = 'SELECT COUNT(*) FROM practice_event'
@@ -153,7 +155,7 @@ class ClientReport(unittest.TestCase):
                 keys = dict(_controls(qq.sent[-1][2]))
                 self.assertEqual(keys['返回原页'], command)
                 self.assertNotRegex(prompt, LEAK)
-            self.assertEqual(len(qq.sent), 4)
+            self.assertEqual(len(qq.sent), 5)
             self.assertEqual(self.rows(lookup), before)
             self.assertEqual(self.rows('SELECT * FROM reward'), paid)
             self.assertIn('![img#', send(keys['更新进度'], 'update')['markdown'].content)

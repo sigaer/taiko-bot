@@ -83,3 +83,40 @@ def refused(conn, request):
                                  (_PRODUCER, operation)).fetchone())
     return bool(_local_inbox(conn) and conn.execute(
         'SELECT 1 FROM makina_refused WHERE operation_id=?', (operation,)).fetchone())
+
+
+def update_claim(ledger, request, now, *, committed=False):
+    """Reserve one pull even for an account with no player FK yet.
+
+    Only the inbox owns the network boundary. Its second marker means that
+    the upstream writer returned successfully. Neither marker proves rewards.
+    """
+    producer = 'makina.updated' if committed else 'makina.update'
+    with ledger.transaction() as conn:
+        operation = _operation(conn, request)
+        if getattr(conn, 'postgres', False):
+            result = conn.execute('INSERT INTO inbox(producer,operation_id,aggregate_id,sequence,digest) '
+                                  'VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING',
+                                  (producer, operation, operation, sha256(producer.encode()).hexdigest()))
+        else:
+            # SQLite's isolated simulations have no DA2 foundation schema.
+            conn.execute('CREATE TABLE IF NOT EXISTS makina_update_inbox (producer TEXT, operation_id TEXT, '
+                         'applied_at INTEGER, PRIMARY KEY(producer,operation_id))')
+            result = conn.execute('INSERT INTO makina_update_inbox VALUES(?,?,?) ON CONFLICT DO NOTHING',
+                                  (producer, operation, now))
+        return bool(result.rowcount)
+
+
+def interrupted(conn, request, now):
+    """An in-flight duplicate must not answer the first worker's message."""
+    operation = _operation(conn, request)
+    if getattr(conn, 'postgres', False):
+        rows = conn.execute('SELECT producer,EXTRACT(EPOCH FROM applied_at)::bigint FROM inbox '
+                            'WHERE producer IN (?,?) AND operation_id=?',
+                            ('makina.update', 'makina.updated', operation))
+    else:
+        rows = conn.execute('SELECT producer,applied_at FROM makina_update_inbox WHERE operation_id=?', (operation,))
+    times = dict(rows)
+    if 'makina.updated' in times:
+        return 'settle' if now - times['makina.updated'] >= 60 else ''
+    return 'unknown' if now - times['makina.update'] >= 900 else ''

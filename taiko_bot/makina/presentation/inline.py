@@ -1,5 +1,6 @@
 """One set of notices and hand-entered commands for the card and its text fallback."""
 from dataclasses import replace
+import re
 
 from ..interaction import instructions
 from . import copy, parts
@@ -71,11 +72,16 @@ def clickable(text, controls):
     for line in text.splitlines():
         if any(line == f'{label}「{cmd}」' for label, cmd in controls):
             continue
-        line = line.replace('发「makina 清单」就能打开清单，其他入口也一样。', '从下方选择分类或打开常用页面。')
-        line = line.replace('发「taikoupdate」', '点「更新成绩」').replace('发「更新hiroba」', '点「更新成绩」')
-        line = line.replace('发「推荐歌曲 换一批」', '点「换一批」')
+        if line.startswith('下一步 · ') and '「' in line:
+            line = line.partition('「')[0]
+        line = line.replace('发「makina」', '点「返回主页」')
+        line = line.replace('发「推荐歌曲」', '到「挑首歌」里选「推荐歌曲」')
+        line = line.replace('发「推荐歌曲 换一批」', '到「练习偏好」里选「换一批」')
+        line = re.sub(r'(?:先)?发「(?:taikoupdate|更新hiroba)」(?:更新成绩)?(?:，?再发「makina 结算」)?',
+                      '回主页点「更新并结算」', line)
+        line = line.replace('打完更新成绩，再发「makina 结算」', '打完回主页点「更新并结算」')
         if line.startswith('预览在当前聊天里可见。'):
             line = '预览在当前聊天里可见。10 分钟内可确认或取消，确认后只在这里分享。'
-        line = line.replace('发「makina 结算」', '点「查看练习进度」').replace('的指令，放进', '，放进')
+        line = line.replace('发「makina 结算」', '到「更多玩法」里点「只结算已有成绩」').replace('的指令，放进', '，放进')
         lines.append(line)
     return '\n'.join(lines)

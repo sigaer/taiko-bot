@@ -237,9 +237,11 @@ class PreferenceExperienceTests(unittest.TestCase):
         with world.fx.reader.grant(world.fx.actor) as grant:
             sync_sheet_delivery(world.fx.reader, world.fx.actor, world.fx.player, world.engine, world.now)
             reply = _prepare(world.engine, grant, parse('makina'), world.now).reply
-            settings = _prepare(world.engine, grant, parse('makina 偏好'), world.now).reply
-        self.assertIn(('练习偏好', 'makina 偏好'), reply.controls)
-        # Home has one entry for both settings; the settings page offers each of them.
+            pick = _prepare(world.engine, grant, parse(dict(reply.controls)['挑首歌']), world.now).reply
+            settings = _prepare(world.engine, grant, parse(dict(pick.controls)['练习偏好']), world.now).reply
+        self.assertIn(('挑首歌', 'makina 挑首歌'), reply.controls)
+        self.assertIn(('练习偏好', 'makina 偏好'), pick.controls)
+        # Both settings remain reachable through the song menu.
         self.assertIn('makina 强度', str(settings.controls))
         self.assertIn('makina 方向', str(settings.controls))
         self.assertLessEqual(len(reply.controls), 10)

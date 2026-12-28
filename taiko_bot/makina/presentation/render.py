@@ -170,11 +170,11 @@ def _compose(screen):
 
 
 def help_reply():
-    controls = (('自主练习', 'makina 自主练习'), ('查看进度', 'makina 结算'),
+    controls = (('自主练习', 'makina 自主练习'), ('更新并结算', 'makina 更新并结算'),
                 copy.CURRENT_BUTTON, ('适用目标', 'makina 适用目标'),
-                ('下次清单', 'makina 清单'), ('本周成长', 'makina 周计划'),
+                ('练习清单', 'makina 清单'), ('本周成长', 'makina 周计划'),
                 ('个人回忆', 'makina 个人回忆'), ('练习偏好', 'makina 偏好'),
-                ('更多', 'makina 更多'), collection.HOME)
+                ('更多玩法', 'makina 更多'), collection.HOME)
     check_visible(copy.HELP, controls)
     from .inline import complete
     return complete(RenderedReply(copy.HELP, controls))

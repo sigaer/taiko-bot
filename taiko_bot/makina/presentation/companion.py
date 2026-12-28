@@ -14,11 +14,37 @@ OWN = ('自主练习', 'makina 自主练习')
 SETTLE = ('查看练习进度', 'makina 结算')
 CHAT_CHOICES = (('选首热身', 'makina 聊聊 热身'), ('聊聊回忆', 'makina 聊聊 回忆'),
                 ('歇一会儿', 'makina 聊聊 休息'))
-HOME_LINKS = (('下次清单', 'makina 清单'), CHAT, ('回信', 'makina 回信'), ('个人回忆', 'makina 个人回忆'),
-              ('羁绊', 'makina 羁绊'), ('商店', 'makina 商店'), ('练习偏好', 'makina 偏好'), WEEK, ('更多', 'makina 更多'))
-# These step aside first when something new needs its own button. 更多 still lists them.
-YIELD = ('makina 周计划', 'makina 商店', 'makina 个人回忆', 'makina 偏好')
-MORE = '发「makina 更多」看全部玩法'
+PICK = ('挑首歌', 'makina 挑首歌')
+LIST = ('练习清单', 'makina 清单')
+ALBUM = ('回忆相册', 'makina 回忆相册')
+LETTER = ('新回信', 'makina 新回信')
+SYNC = ('更新并结算', 'makina 更新并结算')
+HELP = ('查看帮助', 'makina 帮助')
+MORE = '更多玩法里可以查看成就、履历和全部分类。'
+
+
+def home_links(info):
+    return (CHAT, WEEK, PICK, LIST, ('星砂商店', 'makina 商店'), ('我的衣橱', 'makina 衣橱'),
+            ('羁绊故事', 'makina 羁绊故事'), LETTER if info.unread else ALBUM,
+            SYNC if info.update else HELP, ('更多玩法', 'makina 更多'))
+
+
+def home_step(info, goals, update):
+    if not update:
+        return HELP, '当前来源无法核实新练习。请切到已绑定的广场或 Hiroba 账号。'
+    if not info['has_scores']:
+        return SYNC, '先记下成绩起点。以后可以自主练习，也可以从「挑首歌」查看推荐歌曲。'
+    if info.get('pending_history') and not goals:
+        return WEEK, '等练习记录补全，再看本周的变化。'
+    if info.get('quick_play') in ('listed', 'full'):
+        return LIST, '从练习清单查看进度，也可以调整下次练习的顺序。'
+    if goals:
+        return PICK, '挑首歌 → 推荐目标。练喜欢的歌也能成长，推荐目标另有奖励。'
+    if info.get('quick_play'):
+        return PICK, '挑首歌 → 最近练过。加入清单只记下练习计划，不会新增推荐目标。'
+    if info.get('practised'):
+        return PICK, '暂时没有适用目标。挑首歌 → 最近练过。自主练习时，练喜欢的歌也能成长。'
+    return PICK, '暂时没有适用目标。自主练习时，练喜欢的歌也能成长。也可以从「挑首歌」查看推荐歌曲。'
 
 
 def _join(*parts):
@@ -168,7 +194,7 @@ def _list(screen):
             toggle = (('返回概览', f'makina 共同经历 {index}') if expanded else
                       ('查看明细', f'makina 共同经历 明细 {index}'))
         if not items:
-            start = (f'挑一首想练的歌，练完发「{info.update}」更新成绩。'
+            start = ('挑一首想练的歌，练完可以回主页「更新并结算」。'
                      if info.update else '使用已绑定的广场或 Hiroba 账号，可核实练习经历。')
             if info.update and (screen.profile.experience or screen.opportunities_used):
                 start = _join(copy.BINDING_SCOPE, start)
@@ -203,16 +229,7 @@ def _navigation(screen):
         return (info.primary, *(link for link in CHAT_CHOICES if link[1] != here), MOMENTS, collection.MEMORIES, CHOICES, collection.HOME)
     if screen.page == 'settle':
         return (info.primary, MOMENTS, ('本周收获', 'makina 奖励'), WEEK, copy.CURRENT_BUTTON, OWN, CHAT, collection.HOME)
-    # QQ fits five rows of two. Everything else is one step away on the directory page.
-    first = {}
-    for link in (info.primary, OWN if info.self_only else None, *((label, command) for _, label, command in screen.hints)):
-        if link:
-            first.setdefault(link[1], link)  # the button label must match the primary step in the picture
-    links = [link for link in HOME_LINKS if link[1] not in first]
-    for command in YIELD:
-        if len(first) + len(links) > 10:
-            links = [link for link in links if link[1] != command]
-    return (*first.values(), *links)
+    return home_links(info)
 
 
 def started(screen):

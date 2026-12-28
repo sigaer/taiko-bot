@@ -36,7 +36,8 @@ class HomeTests(unittest.IsolatedAsyncioTestCase):
         w = self.room()
         await w.two_gold()
         suggestions = await w.reply('我的真希奈')
-        self.assertEqual(suggestions.controls[0], ('查看适用目标', 'makina 适用目标'))
+        self.assertEqual(suggestions.controls[2], ('挑首歌', 'makina 挑首歌'))
+        self.assertIn('挑首歌 → 推荐目标', suggestions.text)
         self.assertIn('还差一张不同谱面的金合格', suggestions.text)
         self.assertIn('三档齐鸣 2/3 · 还差挑战档', suggestions.text)
         for word in ('合成曲 10', '当前最佳 898,800 分', '普通目标 · 900,000 分 · 还差 1,200 分',
@@ -45,7 +46,9 @@ class HomeTests(unittest.IsolatedAsyncioTestCase):
         old = self.paid()
         held = w.fx.store.held_receipt()
         before = self.sql('SELECT id,baseline,status,started_at FROM practice_target ORDER BY id')
-        eligible = await w.reply(suggestions.controls[0][1])
+        pick = await w.reply(suggestions.controls[2][1])
+        self.assertEqual(dict(pick.controls)['推荐目标'], 'makina 适用目标')
+        eligible = await w.reply(dict(pick.controls)['推荐目标'])
         self.assertLess(eligible.text.index('合成曲 10'), eligible.text.index('合成曲 8'))
         self.assertIn('全连并取得紫雅以上，或全良', eligible.text)
         self.assertIn('刷新当前最佳', eligible.text)
@@ -121,7 +124,8 @@ class HomeTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('同时补齐', reply.text)
             self.assertNotIn('当前最佳', reply.text)
             self.assertIn('暂时没有', reply.text)
-            self.assertIn('推荐歌曲', [command for _, command in reply.controls])
+            menu = await w.reply(dict(reply.controls)['挑首歌']) if command == 'makina' else reply
+            self.assertIn('推荐歌曲', dict(menu.controls).values())
             self.assertFalse(reply.screen.companion.options)
 
     async def test_home_never_depends_on_a_fresh_display_or_signs_a_card(self):
@@ -140,7 +144,9 @@ class HomeTests(unittest.IsolatedAsyncioTestCase):
         reply = await w.reply('makina')
         self.assertIn('你好，我是真希奈', reply.text)
         self.assertIn('推荐歌曲', reply.text)
-        self.assertIn('taikoupdate', reply.text)
+        self.assertIn('下一步 · 更新并结算', reply.text)
+        self.assertEqual(reply.screen.companion.update, 'taikoupdate')
+        self.assertEqual(dict(reply.controls)['更新并结算'], 'makina 更新并结算')
         self.assertNotIn('履历起点', reply.text)
         self.assertIsNone(reply.screen.companion.moment)
         w = self.room(delivered=False)

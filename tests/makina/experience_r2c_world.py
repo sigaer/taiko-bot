@@ -117,8 +117,11 @@ class Studio(Room):
             result = None
             if self.channel:
                 result = await self.channel.post(reply, verify)
-            else:
+            elif verify:
                 verify()
+            else:
+                # Public help is rendered without a bound user's authorization grant.
+                assert parsed.page_name in ('帮助', '用法')
             replies.append(reply)
             return result
 

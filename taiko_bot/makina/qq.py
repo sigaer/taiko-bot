@@ -31,6 +31,7 @@ class Command:
     edition: int | str = 0
     selection: str = ''
     back: str = ''
+    public_preview: bool = False
 
 
 def parse(text):
@@ -52,8 +53,6 @@ def _parse(text):
         return Command('故事', page=int(match[1]))
     if tail in ('清单置顶', '清单移出'):
         return Command('清单', preference=tail)
-    if tail in ('练习菜单', '成长菜单', '收藏菜单', '往来菜单'):
-        return Command('更多', preference=tail)
     if tail in ('', '主页', '成长', '共同成长', '履历', '履历详情', '羁绊', '周计划', '帮助', '用法', '状态', '偏好', '方向', '强度'):
         return Command(tail or '主页')
     for label, verb, key in [('方向', 'focus', 'focus'), ('强度', 'intensity', 'intensities')]:
@@ -69,6 +68,8 @@ def _parse(text):
     if match:
         verb = {'商品': 'quote', '兑换': 'purchase', '确认兑换': 'purchase', '装备': 'equip'}.get(match[1], 'view')
         return Command(match[1], verb, int(match[2]))
+    if tail == '更新并结算':
+        return Command(tail, 'sync_settle')
     if tail == '结算':
         return Command(tail, 'settle')
     chat = re.fullmatch(r'聊聊(?:\s+(热身|休息|回忆))?', tail)

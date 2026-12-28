@@ -11,6 +11,7 @@ import json
 from taiko_bot.portfolio.acceptance import digest
 from . import button_scope, checklist, collection, sharing
 from .button_scope import StaleButton
+from .button_metrics import correlate, mark
 from .ledger import encode, publication
 from .qq import Command, parse
 
@@ -67,15 +68,14 @@ def snapshot(conn, grant, cmd, state, now):
     """Capture basis in the very snapshot used to render the picture, before releasing the writer."""
     player = grant.player_id
     basis = dict(scope=_scope(grant, cmd), revisions=_versions(conn, player), at=now,
-                 scores=digest(publication(grant)),
-                 update={'wahlap': 'taikoupdate', 'hiroba': '更新hiroba'}.get(grant.source))
+                 scores=digest(publication(grant)))
     feature = state.get('feature')
     if cmd.page_name in ('任务', '委托', '历史练习', '偏好', '适用目标', '方向', '强度') and grant._batch:
         basis['sheet'] = sheet(grant)
     if cmd.page_name in ('回忆卡', '收藏回忆', '取消收藏') and feature.get('memory'):
         memory = feature['memory']
         basis['memory'] = [memory.number, memory.revision]
-    if cmd.page_name in ('适用目标', '回信', '自主练习', '主页', '结算'):
+    if cmd.page_name in ('适用目标', '回信', '自主练习', '结算') or cmd.preference == '挑首歌':
         rows = checklist.entries(conn, player)
         basis['listed'] = [r['target_id'] for r in rows]
         basis['full'] = len(rows) >= checklist.LIMIT
@@ -135,6 +135,7 @@ def signed(edition, reference, now):
     """Preserve transport ACK even when the response carried no usable card index."""
     if not edition or not reference:
         return ''
+    correlate('to_card', reference)
     data = json.loads(edition)
     if not data['at'] <= now <= data['at'] + TTL:
         return ''
@@ -142,7 +143,6 @@ def signed(edition, reference, now):
 
 
 def acknowledge(conn, player, encoded, now):
-    from .button_metrics import mark
     data = json.loads(encoded)
     conn.execute('DELETE FROM makina_setting WHERE player=? AND name LIKE ? AND updated_at<?',
                  (player, PREFIX + '%', now - TTL))
@@ -158,32 +158,57 @@ def acknowledge(conn, player, encoded, now):
     mark(bound=1)
 
 
+class _MissingReceipt(StaleButton):
+    """A different process may still be committing the delivery."""
+
+
 def _read(conn, grant, cmd, now):
     if not (conn and cmd.bot and cmd.conversation and cmd.edition and not cmd.button_ref):
+        mark(lookup='invalid')
         raise StaleButton()
     row = conn.execute('SELECT value,updated_at FROM makina_setting WHERE player=? AND name=?',
                        (grant.player_id, PREFIX + str(cmd.edition))).fetchone()
-    if not row or row[1] > now:
-        raise StaleButton()
+    if not row:
+        mark(lookup='absent')
+        raise _MissingReceipt()
     data = json.loads(row[0])
-    if (not data or data['scope'] != _scope(grant, cmd) or not data['at'] <= now <= data['at'] + TTL
-            or cmd.selection not in data['choices']):
-        raise StaleButton()
-    return data
+    if not data:
+        mark(lookup='collision')
+    elif data['scope'] != _scope(grant, cmd):
+        mark(lookup='scope')
+    elif row[1] > now or not data['at'] <= now <= data['at'] + TTL:
+        mark(lookup='time')
+    elif cmd.selection not in data['choices']:
+        mark(lookup='choice')
+    else:
+        mark(lookup='found')
+        return data
+    raise StaleButton()
 
 
-def resolve(ledger, grant, cmd, now, request):
-    """Only an exact issued choice may select one of the closed set of operations."""
+def resolve(ledger, grant, cmd, clock, request):
+    """Retry only a missing ACK, outside any snapshot. Never use a different card."""
+    from time import sleep
     from .interaction import contextual
     from . import visits
-    with ledger.snapshot() as conn:
-        if conn and request:
-            key = 'action/' + sha256(request.encode()).hexdigest()
-            if (visits.delivered(conn, grant.player_id, request) or conn.execute(
-                    'SELECT 1 FROM makina_send_intent WHERE player=? AND event_key=?',
-                    (grant.player_id, key)).fetchone()):
-                raise visits.Superseded()
-        data = _read(conn, grant, cmd, now)
+    delays = (0, .06, .18) if isinstance(cmd.edition, str) else (0,)
+    for delay in delays:
+        if delay:
+            sleep(delay)
+            mark(rechecked=1)
+        try:
+            with ledger.snapshot() as conn:
+                if conn and request:
+                    key = 'action/' + sha256(request.encode()).hexdigest()
+                    if (visits.delivered(conn, grant.player_id, request) or conn.execute(
+                            'SELECT 1 FROM makina_send_intent WHERE player=? AND event_key=?',
+                            (grant.player_id, key)).fetchone()):
+                        raise visits.Superseded()
+                data = _read(conn, grant, cmd, int(clock()))
+            break
+        except _MissingReceipt:
+            if delay == delays[-1]:
+                raise
     value = data['choices'][cmd.selection]
     if value == '查看清单':
         action = Command('清单')
@@ -255,7 +280,12 @@ def _check(conn, grant, cmd, now, data):
 def consume(conn, grant, cmd, now):
     """Compare and consume under the business writer. Different QQ ids may be double taps."""
     data = _read(conn, grant, cmd, now)
-    _check(conn, grant, cmd, now, data)
+    try:
+        _check(conn, grant, cmd, now, data)
+    except StaleButton:
+        mark(validation='changed')
+        raise
+    mark(validation='ok')
     if cmd.verb in ('view', 'r2.review'):
         return
     if cmd.verb in ('purchase', 'discard', 'retain', 'r2.cancel', 'r2.confirm', 'r2.list_clear'):

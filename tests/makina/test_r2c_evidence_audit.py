@@ -672,7 +672,12 @@ class PersonalBestEvidence(unittest.TestCase):
                         held = presentation.project_held(sheet, facts)
                         song, = (song for section in held.sections for song in section.cards)
                         self.assertEqual((song.done, song.golden), (bool(amount), False))
-                        self.assertNotIn('已达成 · 金合格', song.progress)
+                        if card['module'] == 'pb' and checkpoint != 'none':
+                            # Since 0.54.5 an unverified score has no status label.
+                            self.assertTrue(song.reference)
+                            self.assertIsNone(song.progress)
+                        else:
+                            self.assertNotIn('已达成 · 金合格', song.progress)
                     self.assertIn('金色三重奏 0/3', c.ask('makina 适用目标'))
                     self.assertNotIn('金合格', c.ask('makina 共同经历'))
                     self.assertEqual(c.scalar("SELECT count(*) FROM growth_memory WHERE kind='gold'"), 0)
@@ -949,7 +954,7 @@ class PersonalBestEvidence(unittest.TestCase):
                 goal, = row['next']
                 self.assertEqual(goal['chart'], FIRST)
                 self.assertEqual(goal['line'], '金合格线')
-                self.assertIn('加好了，已放进下次清单', c.ask(f"makina 加入清单 目标 {goal['target']}"))
+                self.assertIn('加好了，已放进练习清单', c.ask(f"makina 加入清单 目标 {goal['target']}"))
                 self.assertIn('已在清单里', c.ask('makina 回信'))
                 amount = {'specialist': 6, 'crown': 12}[card['module']]
                 self.assertEqual(c.sql("SELECT exp,sand FROM reward WHERE kind='GoalReward'"), [(amount, amount)])

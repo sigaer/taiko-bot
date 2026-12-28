@@ -129,9 +129,9 @@ class GiftPage:
 
 # --- shared wording: each sentence is written once and used by text and picture ---
 
-def _distance(info):
+def _distance(info, *, clickable=False):
     if info.needed is None:
-        story = f'\n翻开这段故事，发「makina 故事 {info.story}」。' if info.story else ''
+        story = f'\n这段故事已开放「makina 故事 {info.story}」。' if info.story and not clickable else ''
         return '已到最后一个阶段，练习照常记录。' + story
     return f'再攒 {info.needed - info.progress} 点，就到「{info.next_name}」'
 
@@ -221,7 +221,7 @@ def _story_card(info):
 
 def _name_card(info):
     body = _join(_name_reply(info), NAME_RULE.format(info.limit),
-                 '发送「makina 称呼 名字」设置，「makina 称呼 默认」恢复。')
+                 '发送「makina 称呼 名字」设置称呼。')
     # A game nickname must never become an executable command on someone else's keyboard.
     controls = [RESET if info.name else None, BOND, HOME]
     return Card('怎么称呼你', '', (Panel('', _name_state(info), body),)), controls
@@ -280,7 +280,7 @@ def _bond_hero(c, info):
     c.bar(MARGIN, y, 580, 1 if info.needed is None else info.progress / info.needed, CORAL, CARD, 20)
     y += 36
     y += c.paragraph(MARGIN, y, f'累计 {info.points} 点', 28, CORAL_INK, 'bold', 580, 42)
-    y += c.paragraph(MARGIN, y, _distance(info), 28, BODY, width=580, line=42)
+    y += c.paragraph(MARGIN, y, _distance(info, clickable=c.clickable), 28, BODY, width=580, line=42)
     if info.adjusted:
         y += 6 + c.paragraph(MARGIN, y + 6, info.adjusted, 26, CORAL_INK, width=580, line=39)
     bottom = max(420, y + 48)
@@ -431,6 +431,8 @@ def nickname(c, screen):
     y += c.paragraph(X, y, _name_state(info), 42 if info.unlocked else 34, CORAL_INK, 'heavy', ROOM, 58) + 16
     y += c.paragraph(X, y, NAME_RULE.format(info.limit), 28, BODY, width=ROOM, line=43) + 20
     for command, label in (('makina 称呼 名字', '设置'), ('makina 称呼 默认', '恢复')):
+        if c.clickable and label == '恢复':
+            continue
         c.rect(X, y, ROOM, 72, MINT, 18)
         c.text(X + 24, y, label, 28, MUTED, line=72)
         c.text(X + 104, y, command, 30, TEAL, 'bold', line=72)

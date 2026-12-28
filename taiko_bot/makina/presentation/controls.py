@@ -4,7 +4,7 @@ from . import collection, copy
 from .models import ScreenDisplay
 
 PRACTICE_PAGE_SIZE = 3
-MAX_GROWTH = '练习照常记录。回看礼物，发「makina 成长礼物」。'
+MAX_GROWTH = '练习照常记录。礼物收录在「makina 成长礼物」。'
 
 HOME = (('查看本周练习', 'makina 任务'), ('查看本周计划', 'makina 周计划'),
         ('查看本周委托', 'makina 委托'), ('刷新进度', 'makina 结算'),
@@ -33,7 +33,7 @@ def controls_for(screen):
         raise TypeError('Makina controls require a ScreenDisplay DTO')
     if screen.page == 'growth' and screen.profile.needed is None:
         return (('成长礼物', 'makina 成长礼物'), ('我的衣橱', 'makina 衣橱'), collection.PERSONAL,
-                ('下次清单', 'makina 清单'), ('查看羁绊', 'makina 羁绊'), collection.HOME)
+                ('练习清单', 'makina 清单'), ('查看羁绊', 'makina 羁绊'), collection.HOME)
     if screen.page == 'home':
         return (HOME[0], ('共同成长', 'makina 共同成长'), ('太鼓履历', 'makina 履历'),
                 collection.ACHIEVEMENTS, collection.BAG, collection.SHOP, collection.MEMORIES,

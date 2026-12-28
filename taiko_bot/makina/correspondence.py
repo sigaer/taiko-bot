@@ -18,6 +18,7 @@ from .ledger import encode
 from .presentation import correspondence as view
 from .presentation.safety import safe_name
 from .qq import Command
+from .release_calendar import ANCHOR
 from .reward_weeks import SHANGHAI, WEEK, week_start
 from .shared_experience_evidence import crown_change
 
@@ -52,7 +53,9 @@ def parse(tail):
     match = re.fullmatch(r'(回信|月报)(?:\s+(?:第)?([1-9][0-9]{0,3})(?:封)?)?', tail)
     if match:
         return Command(match[1], 'r2.review', int(match[2]) if match[2] else None)
-    if tail in ('清单', '加入清单'):
+    if tail == '新回信':
+        return Command('回信', 'r2.review', preference=tail)
+    if tail in ('清单', '练习清单', '加入清单'):
         return Command('清单')
     if tail == '清空清单':
         return Command('清空清单')
@@ -538,8 +541,8 @@ def _candidate_periods(conn, player, kind, current):
             yield span
 
 
-def _catch_up(conn, grant, kind, now, catalog):
-    player = grant.player_id
+def _missing_periods(conn, player, kind, now):
+    """Read-only eligibility shared by the home indicator and the review writer."""
     current = _span(kind, now)[0]
     last = _span(kind, current - 1)
     created = conn.execute('SELECT created_at FROM player WHERE player=?', (player,)).fetchone()[0]
@@ -549,20 +552,45 @@ def _catch_up(conn, grant, kind, now, catalog):
     # existing buttons and previews. Revisions still run on every request.
     if held and max(held.values()) >= now:
         return
-    spans = set(_candidate_periods(conn, player, kind, current))
-    if created < last[1]:
-        spans.add(last)
-    missing = []
-    for start, end in sorted(spans, reverse=True):
-        if start in held or end > current:
+    # Even a quiet week receives a letter when the player has joined by its end.
+    # Decide this common case without inspecting any practice records on home.
+    if created < last[1] and last[0] not in held:
+        yield (*last, None)
+    for start, end in sorted(set(_candidate_periods(conn, player, kind, current)), reverse=True):
+        if start in held or end > current or ((start, end) == last and created < last[1]):
             continue
         readings = _collect(conn, player, start, end)
         if (start, end) == last or readings[0]:
-            missing.append((start, end, readings))
-            if len(missing) == CATCH_UP:
-                break
+            yield start, end, readings
+
+
+def _catch_up(conn, grant, kind, now, catalog):
+    from itertools import islice
+    last = _span(kind, now)[0]
+    missing = list(islice(_missing_periods(conn, grant.player_id, kind, now), CATCH_UP))
     for start, end, readings in reversed(missing):
-        _write(conn, grant, kind, start, end, now, catalog, readings, latest=(start, end) == last)
+        readings = readings or _collect(conn, grant.player_id, start, end)
+        _write(conn, grant, kind, start, end, now, catalog, readings, latest=end == last)
+
+
+def unread_week(conn, player, now, *, include_unwritten=True):
+    """An acknowledged letter is read. Pre-launch weeks never light the new-letter button."""
+    current = week_start(now)
+    if current <= ANCHOR:
+        return None
+    # A review may exist after failed delivery or because another week was opened.
+    held = [row[0] for row in conn.execute(
+        "SELECT start_at FROM makina_review WHERE player=? AND kind='week' AND start_at>=? AND end_at<=? "
+        "ORDER BY start_at DESC", (player, ANCHOR, current))]
+    opened = {row[0] for row in conn.execute(
+        "SELECT DISTINCT subject FROM makina_visit WHERE player=? AND page='回信' AND kind IN ('visit','unidentified') "
+        "AND delivered_at>=? AND subject LIKE ?", (player, ANCHOR + WEEK, 'week/%'))}
+    newest = next((week for week in held if f'week/{week}' not in opened), None)
+    if include_unwritten and newest != current - WEEK:
+        pending = next(_missing_periods(conn, player, 'week', now), None)
+        if pending and pending[0] >= ANCHOR and (not newest or pending[0] > newest):
+            return pending[0]
+    return newest
 
 
 def act(conn, grant, command, now, *, receipt=None):
@@ -572,7 +600,15 @@ def act(conn, grant, command, now, *, receipt=None):
         raise ValueError('未知回信操作')
     kind, player = KINDS[command.page_name], grant.player_id
     catalog = grant.display_charts
+    if command.preference == '新回信' and now < ANCHOR + WEEK:
+        return 'all_read'
     _catch_up(conn, grant, kind, now, catalog)
+    if command.preference == '新回信':
+        start = unread_week(conn, player, now, include_unwritten=False)
+        if start is None:
+            return 'all_read'
+        _revise(conn, grant, kind, start, now, catalog)
+        return f'review/{start}'
     order = _order(conn, player, kind)
     if not order:
         return 'unwritten'
@@ -743,9 +779,13 @@ def hints(conn, grant, state, now):
     player = grant.player_id
     count, unfinished, newest = checklist.status(conn, grant, now)
     if newest and not _opened(conn, player, '清单', newest):
-        yield Hint(70, '下次清单里的歌有新成绩了。', '看看清单', 'makina 清单')
+        yield Hint(70, '练习清单里的歌有新成绩了。', '看看清单', 'makina 清单')
     start = week_start(now)
-    if _practised(conn, player, start - WEEK, start) and not _opened(
+    if 'companion' in state:
+        if state['companion'].get('unread'):
+            # The unread key is always visible. Keep the date-specific memory above this hint.
+            yield Hint(59, '有一封回信等你拆开。', '新回信', 'makina 新回信')
+    elif _practised(conn, player, start - WEEK, start) and not _opened(
             conn, player, '回信', start, f'week/{start - WEEK}'):
         yield Hint(65, '上周的回信已经准备好了。', '打开回信', 'makina 回信')
     month = _month(now)[0]
@@ -754,4 +794,4 @@ def hints(conn, grant, state, now):
             conn, player, '月报', month, f'month/{last[0]}'):
         yield Hint(55, f'{datetime.fromtimestamp(last[0], SHANGHAI).month} 月的月报可以看了。', '打开月报', 'makina 月报')
     if count and unfinished and not newest:
-        yield Hint(45, f'下次出勤清单里还有 {unfinished} 首。', '查看清单', 'makina 清单')
+        yield Hint(45, f'练习清单里还有 {unfinished} 首。', '查看清单', 'makina 清单')

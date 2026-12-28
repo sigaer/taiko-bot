@@ -4,6 +4,8 @@ from taiko_bot.runtime.paths import root as _runtime_root
 
 
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 
 import os
@@ -19,6 +21,30 @@ from typing import Dict, Optional
 HIROBA_SYNC_COOLDOWN_PATH = Path(os.getenv("TAIKO_HIROBA_COOLDOWN_PATH") or str(_runtime_root() / 'data/hiroba_sync_cooldown.json'))
 
 _lock = threading.Lock()
+_reserved = ContextVar('hiroba_reserved_account', default=None)
+
+
+@contextmanager
+def reserved_account(identity):
+    """One PG slot spans login, optional public fallback and publication.
+
+    Nested checks in both readers belong to this exact acquisition only.
+    Readers without a pre-authorized account still acquire after login.
+    """
+    cooldown = acquire_hiroba_sync_slot(identity)
+    if cooldown:
+        yield cooldown
+        return
+    token = _reserved.set(identity)
+    try:
+        try:
+            yield None
+        finally:
+            _reserved.reset(token)
+    except Exception:
+        release_hiroba_sync_slot(identity)
+        raise
+
 
 HIROBA_SYNC_COOLDOWN = timedelta(hours=1)
 
@@ -97,7 +123,7 @@ def _format_cooldown_message(
 
 def peek_hiroba_sync_cooldown(taiko_no: str) -> Optional[str]:
     taiko_no = str(taiko_no or "").strip()
-    if not taiko_no:
+    if not taiko_no or taiko_no == _reserved.get():
         return None
     now = datetime.now()
     if "TAIKO_DA2_RUN_ID" in os.environ:
@@ -114,7 +140,7 @@ def peek_hiroba_sync_cooldown(taiko_no: str) -> Optional[str]:
 
 def acquire_hiroba_sync_slot(taiko_no: str) -> Optional[str]:
     taiko_no = str(taiko_no or "").strip()
-    if not taiko_no:
+    if not taiko_no or taiko_no == _reserved.get():
         return None
     now = datetime.now()
     if "TAIKO_DA2_RUN_ID" in os.environ:
@@ -139,7 +165,7 @@ def acquire_hiroba_sync_slot(taiko_no: str) -> Optional[str]:
 
 def release_hiroba_sync_slot(taiko_no: str) -> None:
     taiko_no = str(taiko_no or "").strip()
-    if not taiko_no:
+    if not taiko_no or taiko_no == _reserved.get():
         return
     if "TAIKO_DA2_RUN_ID" in os.environ:
         from da2.runtime_score import hiroba_cooldown

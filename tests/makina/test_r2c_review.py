@@ -89,7 +89,7 @@ class Offline(unittest.TestCase):
         self.assertEqual(again['rewards'], regular['rewards'])
         self.assertGreater(gold['exp'], again['exp'])
         self.assertEqual(_totals(route['重复结算']), _totals(route['从普通升到金合格']))
-        self.assertEqual(route['整理下次清单']['totals']['checklist'], 0)
+        self.assertEqual(route['整理练习清单']['totals']['checklist'], 0)
         upgraded = route['核对后来的金合格']
         self.assertEqual(upgraded['totals']['memories'], regular['memories'])
         achievement, notes = upgraded['text'].split('备注', 1)
@@ -106,14 +106,19 @@ class Offline(unittest.TestCase):
         scene = asyncio.run(_scene('solo'))
         route = _route(scene)
         self.assertEqual(route['建立成绩起点']['totals']['rewards'], 0)
-        album = next(page for page in scene['pages'].values()
-                     if page['parent'] == '1' and page['command'] == 'makina 个人回忆')
+        def open_page(parent, command):
+            button, = [b for b in scene['pages'][parent]['buttons'] if b['command'] == command]
+            return button['to']
+        album_menu = open_page('1', 'makina 回忆相册')
+        album = scene['pages'][open_page(album_menu, 'makina 个人回忆')]
+        picker = open_page('2', 'makina 挑首歌')
+        self.assertIn('自主练习', scene['pages'][open_page(picker, 'makina 自主练习')]['text'])
         self.assertIn('共 0 张', album['text'])
         practice = next(button for button in album['buttons'] if button['command'] == 'makina 自主练习')
         self.assertIn('自主练习', scene['pages'][practice['to']]['text'])
         self.assertEqual(scene['pages'][practice['to']]['totals']['plays'], 0)
         self.assertTrue(all(p['totals']['targets'] == 0 for p in scene['pages'].values()))
-        self.assertEqual(route['放进下次清单']['totals']['checklist'], 1)
+        self.assertEqual(route['放进练习清单']['totals']['checklist'], 1)
         self.assertEqual(_totals(route['同谱进步']), _totals(route['再次查看']))
         self.assertEqual(route['放进收藏']['totals']['favorites'], 1)
         self.assertEqual(route['移出收藏']['totals']['favorites'], 0)
@@ -142,7 +147,7 @@ class Offline(unittest.TestCase):
             self.assertEqual(extra[field], full[field])
         self.assertGreater(extra['memories'], full['memories'])
         self.assertEqual(route['收藏回忆']['totals']['favorites'], 1)
-        self.assertEqual(route['核对下次清单']['totals']['checklist'], 1)
+        self.assertEqual(route['核对练习清单']['totals']['checklist'], 1)
         before = route['核对价格']['totals']['sand']
         self.assertEqual(route['设为收藏目标']['totals']['sand'], before)
         for title in ('确认兑换', '装备新配色', '卸下配色', '取消分享'):

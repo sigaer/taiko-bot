@@ -318,7 +318,7 @@ class Evidence(unittest.TestCase):
             for page in (settled, c.ask('makina')):
                 self.assertFalse(_stage(page))
                 self.assertIn('部分练习记录待核实', page)
-                self.assertNotRegex(page, r'2027\.02\.01|记下一次练习|新记下了|放进下次清单')
+                self.assertNotRegex(page, r'2027\.02\.01|记下一次练习|新记下了|放进(?:下次|练习)清单')
             self.assertEqual(c.scalar('SELECT COUNT(*) FROM practice_evidence_gap'), 1)
             self.assertEqual(c.count("kind='play' AND reward_week IS NOT NULL"), 6)
             paid = c.sql('SELECT id,exp,sand,bond FROM reward ORDER BY id')
@@ -335,7 +335,7 @@ class Evidence(unittest.TestCase):
             again = c.ask()
             self.assertEqual(c.scalar('SELECT COUNT(*) FROM practice_evidence_gap'), 1)
             self.assertIn('部分练习记录待核实', again)
-            self.assertNotRegex(again, r'2027\.02\.08|记下一次练习|新记下了|放进下次清单')
+            self.assertNotRegex(again, r'2027\.02\.08|记下一次练习|新记下了|放进(?:下次|练习)清单')
             self.assertFalse(_stage(again))
             self.assertEqual(c.scalar("SELECT COUNT(*) FROM makina_visit_event WHERE event_key LIKE 'practice-weeks/%'"), 0)
             for command in ('makina 共同经历', 'makina 共同经历 明细'):

@@ -19,6 +19,135 @@ from taiko_bot.runtime.player.makina_keyboard import build_keyboard
 
 
 class Buttons(unittest.IsolatedAsyncioTestCase):
+    async def test_unquoted_legacy_numbers_cannot_authorize_a_write(self):
+        savings_more(self.w)
+        quote = await self.ask('makina 商品 301')
+        for old in ('makina 确认兑换 301', 'makina 兑换 301'):
+            self.assertEqual((await self.ask(old)).screen.feature.piece.art, 'winter_palette')
+            self.assertFalse(self.rows('SELECT * FROM purchase'))
+        paid = await self.ask(self.pick(quote, '确认兑换'))
+        await self.ask('makina 装备 301')
+        self.assertFalse(self.rows('SELECT * FROM equipped_item'))
+        await self.ask(self.pick(paid, '换上'))
+        await self.ask('makina 卸下 配色')
+        self.assertEqual(self.rows('SELECT item_id FROM equipped_item'), [('winter_palette',)])
+        await self.ask('makina 加入清单 推荐')
+        practice = await self.ask('makina 加入清单 自主 1')
+        self.assertFalse(self.rows('SELECT * FROM practice_checklist'))
+        added = await self.ask(self.pick(practice, '加入第 1 首'))
+        before = self.rows('SELECT * FROM practice_checklist')
+        menu = await self.ask('makina 移出清单 1')
+        self.assertTrue(before)
+        self.assertEqual(before, self.rows('SELECT * FROM practice_checklist'))
+        self.assertIn('选择移出', dict(added.keyboard))
+        await self.ask(self.pick(menu, '移出第1首'))
+        self.assertFalse(self.rows('SELECT * FROM practice_checklist'))
+
+    async def test_short_ack_race_uses_only_the_delivered_card(self):
+        from unittest.mock import patch
+        from taiko_bot.makina import editions
+        from taiko_bot.runtime.qq_reference import _index
+        wire = WireBot()
+        shelf = await self.ask('makina 自主练习', wire=wire)
+        click = self.pick(shelf, '加入第 1 首')
+        key = editions.PREFIX + 'q' + _index(wire.index)
+        with self.w.engine.ledger.transaction() as conn:
+            record = conn.execute('SELECT value FROM makina_setting WHERE name=?', (key,)).fetchone()[0]
+            conn.execute('DELETE FROM makina_setting WHERE name=?', (key,))
+
+        def complete(delay):
+            self.w.now += 1
+            with self.w.engine.ledger.transaction() as conn:
+                editions.acknowledge(conn, self.w.fx.player, record, self.w.now)
+
+        with patch('time.sleep', side_effect=complete) as wait:
+            self.assertIn('加好了', (await self.ask(click)).text)
+            wait.assert_called_once()
+        self.assertIn('已失效', (await self.ask(click)).text)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM practice_checklist'), [(1,)])
+
+    async def test_titles_legacy_recovery_and_preview_with_pending_score(self):
+        savings_more(self.w)
+        titles = await self.ask('makina 商店')
+        name, trial = titles.keyboard[0]
+        self.assertEqual(trial, 'makina 试戴 ' + name)
+        preview = await self.ask(self.pick(titles, name))
+        self.assertEqual(preview.screen.feature.piece.name, name)
+        self.assertFalse(self.rows('SELECT * FROM purchase_quote'))
+        quote = await self.ask(self.pick(preview, '核对价格'))
+        price = self.rows('SELECT * FROM purchase_quote')
+        self.assertTrue(price)
+        self.w.practice(10, high_score=945000)
+        practice = self.rows('SELECT * FROM practice_event')
+        before = self.balance()
+        page = await self.ask('makina 试穿 初雪蓝')
+        self.assertEqual(page.screen.feature.look.palette, 'winter_palette')
+        self.assertEqual(self.rows('SELECT * FROM practice_event'), practice)
+        self.assertEqual(self.balance(), before)
+        self.assertEqual(self.rows('SELECT * FROM purchase_quote'), price)
+        self.assertIn('没有执行', (await self.ask('makina 取消兑换')).text)
+        self.assertEqual(self.rows('SELECT * FROM purchase_quote'), price)
+        stale = await self.ask(self.pick(quote, '取消兑换'))
+        self.assertIn('已失效', stale.text)
+        self.assertEqual(self.rows('SELECT * FROM purchase_quote'), price)
+        self.assertEqual(self.balance(), before)
+        await self.ask('makina 结算')
+        fresh = await self.ask(trial)
+        updated = await self.ask(self.pick(fresh, '核对价格'))
+        await self.ask(self.pick(updated, '取消兑换'))
+        self.assertFalse(self.rows('SELECT * FROM purchase_quote'))
+
+    def test_ambiguous_catalogue_needs_category_or_theme(self):
+        from dataclasses import replace
+        from taiko_bot.makina import public_preview, wardrobe_catalog
+        products = [replace(wardrobe_catalog.BY_NUMBER[n], name='同名') for n in (301, 302, 311)]
+        index = public_preview.names(products)
+        self.assertEqual(index['冬日暖雪 配色 同名'], products[0])
+        self.assertEqual(index['背景 同名'], products[1])
+        self.assertEqual(index['樱色鼓点 配色 同名'], products[2])
+        self.assertNotIn('同名', index)
+        for number in public_preview.BY_NUMBER:
+            command = service.parse(public_preview.command(number))
+            self.assertTrue(command.public_preview)
+            self.assertEqual(command.number, number)
+            self.assertEqual(command.verb, 'view')
+
+    async def test_public_preview_wire_and_trade(self):
+        savings_more(self.w)
+        for kind in ('group', 'c2c'):
+            before = self.balance()
+            items = self.rows('SELECT item_id FROM inventory_entitlement')
+            for category in ('配色', '背景'):
+                shop = await self.ask('makina 商店 ' + category, kind=kind, wire=WireBot(index=''))
+                normal, _ = await packet(self.w, shop, kind, None)
+                fallback, _ = await packet(self.w, shop, kind, None, 'cache')
+                self.assertEqual(normal['keyboard'], fallback['keyboard'])
+                for index in (0, 1, 0):
+                    label, text = shop.keyboard[index]
+                    name = label.removeprefix('试穿')
+                    click = self.pick(shop, label)
+                    self.assertEqual(text, 'makina 试穿 ' + name)
+                    self.assertFalse(hasattr(click, 'reference'))
+                    preview = await self.ask(click, kind=kind)
+                    self.assertEqual(preview.screen.feature.piece.name, name)
+                    self.assertEqual(getattr(preview.screen.feature.look, preview.screen.feature.piece.kind),
+                                     preview.screen.feature.piece.art)
+                    self.assertEqual(self.rows('SELECT * FROM purchase_quote'), [])
+                    quote = await self.ask(self.pick(preview, '核对价格'), kind=kind)
+                    self.assertEqual(self.rows('SELECT item_id FROM purchase_quote'), [(preview.screen.feature.piece.art,)])
+                    await self.ask(self.pick(quote, '取消兑换'), kind=kind)
+            self.assertEqual(self.balance(), before)
+            self.assertEqual(self.rows('SELECT item_id FROM inventory_entitlement'), items)
+            self.assertFalse(self.rows('SELECT * FROM purchase_quote'))
+
+    async def test_preview_rejects_conflicts_and_unknown_objects(self):
+        for text in ('makina 试穿第1件', 'makina 试穿 初雪', Press('makina 试穿 初雪蓝', 'wrong==')):
+            notice = await self.ask(text)
+            self.assertIn('没有执行', notice.text)
+            fresh = await self.ask(self.pick(notice, '重新选装扮'))
+            self.assertTrue(any(t.startswith('makina 试穿 ') for _, t in fresh.keyboard))
+        self.assertFalse(self.rows('SELECT * FROM purchase_quote'))
+
     async def asyncSetUp(self):
         temp = tempfile.TemporaryDirectory(dir=os.environ['QA_RUN_TMPDIR'])
         self.addCleanup(temp.cleanup)

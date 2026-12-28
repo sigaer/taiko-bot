@@ -18,6 +18,7 @@ from taiko_bot.makina.interaction import plan
 from taiko_bot.runtime.player.makina_keyboard import build_keyboard
 
 EXTERNAL = {
+    'makina 更新并结算': '需要连接绑定的成绩来源。此处展示合成成绩的结算结果。',
     '更新hiroba': '需要在线更新成绩。路线中使用合成成绩重放。',
     'taikoupdate': '需要在线更新成绩。路线中使用合成成绩重放。',
     '推荐歌曲': '需要在线生成推荐。这里保留已送达的合成目标。',
@@ -82,6 +83,9 @@ def _follow(command, action):
     if command.startswith('makina 共同经历 明细 '):
         return action == command.replace(' 明细 ', ' ')
     for start, choices in (
+            ('makina 挑首歌', ('makina 自主练习', 'makina 适用目标', 'makina 加入清单 自主', 'makina 偏好')),
+            ('makina 羁绊故事', ('makina 羁绊', 'makina 故事', 'makina 成长礼物')),
+            ('makina 回忆相册', ('makina 个人回忆', 'makina 回忆', 'makina 月报', 'makina 季度', 'makina 周年', 'makina 回信')),
             ('makina 分享 ', ('makina 确认分享', 'makina 取消分享')),
             ('makina 收藏回忆 ', ('makina 取消收藏 ',)),
             ('makina 清空清单', ('makina 确认清空清单',)),
@@ -192,6 +196,15 @@ class Capture:
                                         wire=pressed_key, via=path, shown=shown, manual=(label, action) in manual and not pressed_key))
         if not parent and len(page['buttons']) + len(page['external']) != len(reply.controls):
             raise ValueError(f'{key} 路线未记录所有按钮')
+        # The new home opens the picker before the existing page. Replay both actual presses.
+        if not parent and channel and command == 'makina' and next_command in (
+                'makina 自主练习', 'makina 适用目标', 'makina 周年'):
+            self.path = (['makina 挑首歌'] if next_command != 'makina 周年' else
+                         ['makina 回忆相册'] if 'makina 回忆相册' in {cmd for _, cmd in buttons} else
+                         ['makina 更多', 'makina 回忆相册'])
+            self.pressed = next_command
+            page['buttons'].append(dict(label=following.title, command=next_command, to=str(int(key) + 1),
+                                        wire=next_command, via=self.path, shown=following.title, manual=False))
         return reply
 
     async def walk(self):
@@ -204,6 +217,7 @@ class Capture:
                 from experience_buttons import navigate
                 self.room.channel.buttons = self.pages[str(n - 1)]['keyboard']
                 await navigate(self.room, self.path)
+                assert self.pressed in {cmd for _, cmd in self.room.channel.buttons}
                 self.path = []
             pressed, self.pressed = getattr(self, 'pressed', ''), ''
             reply = await self.visit(str(n), step.title, command, change=change, following=following, pressed=pressed)

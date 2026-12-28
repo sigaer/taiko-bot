@@ -108,7 +108,10 @@ class MobileFeedback(unittest.TestCase):
         closet = self.ask('makina 衣橱')
         for copy in (self.picture(closet), closet.text):
             self.assertIn('makina 称号', copy)
-        self.assertEqual(parse('makina 称号').page_name, '称号')
+        self.assertIn('选择装扮或称号', closet.text)
+        self.assertNotIn('称号请发', closet.text)
+        self.assertIn(('称号', 'makina 称号'), closet.controls)
+        self.assertEqual(parse(dict(closet.controls)['称号']).page_name, '称号')
 
     def test_frequent_practice_over_six_months_does_not_imply_an_absence(self):
         for weeks in (0, 12, 13, 2):

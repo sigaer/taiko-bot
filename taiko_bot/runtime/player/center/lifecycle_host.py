@@ -599,7 +599,7 @@ def _get_taiko_db_connection():
 
 def _execute_taiko_update(
     taiko_id: str, *, identity_key: Optional[str] = None,
-    show_all_changes: bool = False, include_changes_image: bool = True,
+    show_all_changes: bool = False, include_changes_image: bool = True, summary=None,
 ) -> Dict[str, Any]:
     if not identity_key:
         return {'ok':False,'message':'请使用自己的当前国服实账号更新。','image':None}
@@ -607,7 +607,7 @@ def _execute_taiko_update(
     try:
         return update_native_wahlap(identity_key,taiko_id,connection_factory=_get_taiko_db_connection,
             userdata_root=Path(os.getenv('TAIKO_USERDATA_DIR') or str(_runtime_root() / 'userdata')),
-            include_image=include_changes_image,show_all=show_all_changes)
+            include_image=include_changes_image,show_all=show_all_changes, summary=summary)
     except UpstreamError as error:
         return {'ok':False,'message':str(error),'image':None}
     except NativeWahlapDenied:
@@ -740,7 +740,7 @@ def _execute_hiroba_update(
     identity_key: Optional[str] = None,
     show_all_changes: bool = False,
     include_changes_image: bool = True,
-    progress=None,
+    progress=None, summary=None,
 ) -> Dict[str, Any]:
     from .hiroba.completeness import IncompleteScores
     from .hiroba.native_binding import sync_native_hiroba, NativeHirobaCredentialUnavailable, log_hiroba_failure
@@ -748,18 +748,18 @@ def _execute_hiroba_update(
         return {"ok": False, "message": "请使用自己的 Hiroba 实账号更新。", "image": None}
     cooldown_msg = peek_hiroba_sync_cooldown(taiko_id)
     if cooldown_msg:
-        return {"ok": False, "message": cooldown_msg, "image": None}
+        return {"ok": False, "message": cooldown_msg, "image": None, "reason": "cooldown"}
     try:
         return sync_native_hiroba(identity_key, taiko_id,
             connection_factory=_get_taiko_db_connection,
             userdata_root=Path(os.getenv("TAIKO_USERDATA_DIR") or str(_runtime_root() / 'userdata')),
-            include_image=include_changes_image, show_all=show_all_changes, progress=progress)
+            include_image=include_changes_image, show_all=show_all_changes, progress=progress, summary=summary)
     except IncompleteScores as error:
         log_hiroba_failure("update", error)
-        return {"ok": False, "message": str(error), "image": None}
+        return {"ok": False, "message": str(error), "image": None, "reason": "incomplete"}
     except NativeHirobaCredentialUnavailable as error:
         log_hiroba_failure("credential", error)
-        return {"ok": False, "message": f"Hiroba 凭据无法读取，请发送“绑定hiroba 邮箱 密码 {taiko_id}”重新绑定后重试。", "image": None}
+        return {"ok": False, "reason": "credential", "message": f"Hiroba 凭据无法读取，请发送“绑定hiroba 邮箱 密码 {taiko_id}”重新绑定后重试。", "image": None}
     except Exception as error:
         log_hiroba_failure("update", error)
         return {"ok": False, "message": "Hiroba 更新暂不可用，请稍后重试。", "image": None}

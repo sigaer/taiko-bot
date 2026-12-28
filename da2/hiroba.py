@@ -132,7 +132,7 @@ def fetch(identity, credentials):
     return result
 
 
-def synchronize(actor, identity, root, current_only, include_image, show_all, progress, sync, render):
+def synchronize(actor, identity, root, current_only, include_image, show_all, progress, sync, render, summary=None):
     """Acquire outside the transaction and prove the same card again under Source EX."""
     from taiko_bot.runtime.player.center.hiroba.native_binding import NativeHirobaDenied, NativeHirobaUnavailable
     from taiko_bot.runtime.player.center.hiroba.sync import sync_bound_hiroba_userdata
@@ -166,10 +166,13 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
             store.authorize = prove
             prove()
             store.repository.check_observation(digest)
-            previous = capture_previous_userdata(store) if include_image else None
+            previous = capture_previous_userdata(store) if include_image or summary is not None else None
             save_userdata(card, data, source=source, publication_store=store, on_commit=on_commit)
             prove()
-            current = store.reader().decoded() if include_image else None
+            current = store.reader().decoded() if include_image or summary is not None else None
+            if summary is not None:
+                summary.capture(store, previous, current)
+                summary.public_fallback = route == "public_after_otp"
         committed = True
         print("hiroba sync committed", channel, route, flush=True)
         if include_image:
@@ -183,8 +186,13 @@ def synchronize(actor, identity, root, current_only, include_image, show_all, pr
 
     try:
         if sync is None:
-            sync_bound_hiroba_userdata(identity, email=email, password=password, progress=progress,
-                                       publish=publish, on_otp=public_after_otp)
+            from contextlib import nullcontext
+            from taiko_bot.runtime.player.center.hiroba.cooldown import reserved_account
+            with reserved_account(identity) if current_only else nullcontext() as cooldown:
+                if cooldown:
+                    return dict(ok=False, reason='cooldown', message=cooldown, image=None)
+                sync_bound_hiroba_userdata(identity, email=email, password=password, progress=progress,
+                                           publish=publish, on_otp=public_after_otp)
         else:
             sync(identity, email=email, password=password, progress=progress, publish=publish)
     except IncompleteScores:

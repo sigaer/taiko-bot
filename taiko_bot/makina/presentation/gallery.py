@@ -142,7 +142,8 @@ def shop(c, screen):
                 short = '星砂不足'
             c.pill(right, base + 2, short, BODY, NEUTRAL, h=52, pad=22, right=True)
     y += (len(rows) + 1) // 2 * (height + 28) - 28
-    return parts.footer(c, y, '想换个称号，发「makina 称号」。' if complete else copy.SHOP_HINT)
+    hint = '选择「查看称号」就能更换。' if c.clickable else '想换个称号，发「makina 称号」。'
+    return parts.footer(c, y, hint if complete else copy.SHOP_HINT)
 
 
 def product(c, screen):

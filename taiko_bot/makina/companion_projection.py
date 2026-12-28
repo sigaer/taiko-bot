@@ -214,17 +214,20 @@ def _fact(moment, reaction):
 def _primary(info, page, goals, update):
     topic = info['topic']
     own = info.get('self_practice')
+    if page == 'home':
+        from .presentation.companion import home_step
+        return home_step(info, goals, update)
     if page == 'experiences':
         if not info['records']:
             return (SELF_PRACTICE if own else RECOMMEND), ''
-        return ('查看回忆', 'makina 回忆'), '发「makina 回忆」翻看纪念册'
+        return ('查看回忆', 'makina 回忆'), '从回忆里翻看固定纪念册。'
     if page == 'chat':
         if topic == '休息':
             return None, ''
         if topic == '回忆' and info['records']:
             return EXPERIENCES, '翻到最近记下的几页'
         if topic != '热身':
-            return WARMUP, '也可以说「makina 聊聊 休息」或「makina 聊聊 回忆」'
+            return WARMUP, '也可以选「歇一会儿」或「聊聊回忆」。'
     if not update:
         return ('查看帮助', 'makina 帮助'), '当前来源无法核实新练习。请切到已绑定的广场或 Hiroba 账号。'
     if info.get('pending_history') and not goals and not info.get('quick_play'):
@@ -233,12 +236,12 @@ def _primary(info, page, goals, update):
         if own:
             return ('更新成绩', update), '先更新成绩记下起点。以后练喜欢的歌也能成长，想找目标可以发「推荐歌曲」。'
         return ('更新成绩', update), '先更新成绩，再发「推荐歌曲」挑第一首。'
-    if own and page in ('home', 'settle') and (quick := info.get('quick_play')):
+    if own and page == 'settle' and (quick := info.get('quick_play')):
         if quick == 'listed':
-            return ('查看下次清单', 'makina 清单'), '这张谱已经在清单里，可以看看加入后有什么变化。'
+            return ('查看练习清单', 'makina 清单'), '这张谱已经在清单里，可以看看加入后有什么变化。'
         if quick == 'full':
-            return ('整理下次清单', 'makina 清单'), '清单已经满了。想留这张谱的话，先移出一项吧。'
-        return ('放进下次清单', f'makina 加入清单 自主 {quick}'), '加入清单只记下练习计划，不会新增推荐目标。'
+            return ('整理练习清单', 'makina 清单'), '清单已经满了。想留这张谱的话，先移出一项吧。'
+        return ('放进练习清单', f'makina 加入清单 自主 {quick}'), '加入清单只记下练习计划，不会新增推荐目标。'
     far = info.get('reason') == 'far'
     if info.get('reason') == 'rest':
         return (SELF_PRACTICE if own else RECOMMEND), '这几首可以先歇一歇。想继续时，「makina 适用目标」里还找得到。'
@@ -254,7 +257,7 @@ def _primary(info, page, goals, update):
         if own:
             if info.get('practised'):
                 return SELF_PRACTICE, f'练喜欢的歌也能成长。玩完发「{update}」就好。'
-            if page in ('home', 'settle') and info.get('reason') == 'new':
+            if page == 'settle' and info.get('reason') == 'new':
                 return ('自主练习后更新', update), '练喜欢的歌也能成长。打完更新成绩，再发「makina 结算」。想挑个目标就发「推荐歌曲」。'
             return SELF_PRACTICE, f'练喜欢的歌也能成长。玩完发「{update}」，想多一个目标再看推荐。'
         if info.get('reason') == 'basic':
@@ -314,4 +317,4 @@ def project(info, page, catalog, badges, directions):
                             action, instruction, goals, records, current, info['topic'] or '', update,
                             reward_line(info.get('credits'), info.get('verified_growth')), same,
                             self_only=bool(info.get('self_practice') and info.get('reason') == 'new'),
-                            pending_history=bool(info.get('pending_history')))
+                            unread=bool(info.get('unread')), pending_history=bool(info.get('pending_history')))

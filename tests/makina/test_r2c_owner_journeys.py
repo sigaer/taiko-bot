@@ -118,7 +118,8 @@ class OwnerJourneys(unittest.TestCase):
             self.ask()
         w.fx.state.records = records
         home = self.ask()
-        self.assertIn('更新hiroba', dict(home.controls).values())
+        self.assertEqual(home.screen.companion.update, '更新hiroba')
+        self.assertEqual(dict(home.controls)['更新并结算'], 'makina 更新并结算')
         self.balance(plays=0, exp=0, sand=0, bond=0, rewards=0, visits=1)
         anchor, = self.rows("SELECT value FROM makina_setting WHERE name LIKE 'practice.anchor.%'")
         self.assertEqual(json.loads(anchor[0])['first'], w.fx.publication['commitId'])

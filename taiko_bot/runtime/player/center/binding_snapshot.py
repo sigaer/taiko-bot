@@ -62,6 +62,7 @@ class NativeBinding:
     source: str
     observation: str
     revision: str = ''
+    current: bool = True
 
 
 def native_binding(connection_factory, actor):
@@ -88,4 +89,4 @@ def native_binding(connection_factory, actor):
     if virtual:
         raise NativeReadError("merged")
     selected = rows[_entry(rows, virtual)["current_index"]]
-    return NativeBinding(selected.identity, selected.source, observation, revision)
+    return NativeBinding(selected.identity, selected.source, observation, revision, bool(selected.current))

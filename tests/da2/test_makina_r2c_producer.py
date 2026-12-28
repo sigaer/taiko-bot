@@ -157,10 +157,12 @@ def hiroba_pull(player, monkeypatch):
     monkeypatch.setattr(normalize, "datetime", SimpleNamespace(now=lambda: local(w.now - 2)))
     monkeypatch.setattr(observation, "datetime", SimpleNamespace(now=lambda: datetime.fromtimestamp(w.start, ZONE)))
 
-    def pull(documents, *, start=None):
+    def pull(documents, *, start=None, stage_only=False):
         pages.clear()
         pages.update({(key, 4) if isinstance(key, int) else key: html for key, html in documents.items()})
         w.start = w.now - 20 if start is None else start
+        if stage_only:
+            return
         sync_now = partial(sync.sync_bound_hiroba_userdata, max_workers=1, request_delay=0)
         result = hiroba.synchronize(w.fx.actor, w.fx.player, w.fx.userdata, True, False, False, None, sync_now, None)
         assert result["ok"]
@@ -389,13 +391,15 @@ def wahlap_pull(player, monkeypatch):
     monkeypatch.setattr(wahlap, "fetch_for_bot", lambda identity: wahlap.fetch(identity, "synthetic"))
     monkeypatch.setattr(update_user, "requests", SimpleNamespace(post=respond, get=respond))
 
-    def pull(scores, *, owner=card):
+    def pull(scores, *, owner=card, stage_only=False):
         responses.update({
             "user/all/songs": dict(message="ok", data=dict(playedRecords=dict(userid=owner, scoreInfo=scores))),
             "user/search/player": dict(data=dict(players=[dict(userid="10002"), dict(userid=card, name="QA")])),
             f"game/player/achievement/{card}": dict(data={}),
             f"game/dojo/score/{card}": dict(scores=[]),
         })
+        if stage_only:
+            return
         result = update_native_wahlap(w.fx.actor, card, connection_factory=_reject_legacy,
                                      userdata_root=w.fx.userdata, include_image=False)
         assert result["ok"]

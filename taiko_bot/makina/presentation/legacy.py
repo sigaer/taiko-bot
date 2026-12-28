@@ -21,11 +21,12 @@ def _journey(screen):
 
 
 def unread(data):
-    return '还没有读到你的成绩。', f'发「{data.update}」更新后，这里会列出你的谱面和皇冠。'
+    return '还没有读到你的成绩。', '更新后，这里会列出你的谱面和皇冠。'
 
 
 def _unread(screen, title):
-    return picture(title, '', [Panel('', *unread(screen.legacy)), _journey(screen)], [JOURNEY, MEMORIES, HOME])
+    return picture(title, '', [Panel('', *unread(screen.legacy)), _journey(screen)],
+                   [('更新成绩', screen.legacy.update), JOURNEY, MEMORIES, HOME])
 
 
 def overview(screen):

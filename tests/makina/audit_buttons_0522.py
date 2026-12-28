@@ -108,7 +108,7 @@ def compare(base, group, c2c, onebot, output):
     print(dict(stats + differences))
 
 
-async def commands(source, destination):
+async def commands(source, destination, kind='group'):
     from test_r2c_commands import Conversation, WEEK
     from experience_buttons import Channel
     from taiko_bot.makina import service
@@ -122,31 +122,45 @@ async def commands(source, destination):
         w.practice(1, 2, 10, high_score=945000)
         await w.reply('makina 结算')
         w.now += 53 * WEEK
-        channel = Channel('group')
+        channel = Channel(kind)
         lines = []
         async def ask(text, key):
             received = []
             async def send(reply, verify):
                 received.append(reply)
                 return await channel.post(reply, verify)
-            await service.handle_text(w.fx.actor, text, w.fx.reader, w.engine, None, clock=lambda: w.now,
+            async def plain(text, verify, *, controls):
+                from taiko_bot.makina.presentation.models import RenderedReply
+                return await send(RenderedReply(text, controls), verify)
+            await service.handle_text(w.fx.actor, text, w.fx.reader, w.engine, plain, clock=lambda: w.now,
                                       send_rendered=send, **channel.event(text, key))
             reply, = received
             return reply
         with source.open() as f:
             for n, row in enumerate(csv.DictReader(f, delimiter='\t'), 1):
-                text = row['命令']
+                text = row.get('命令') or row['原指令']
+                assert service.parse(text).page_name == row['页面'], text
                 reply = await ask(text, n)
                 if '进度待更新' in reply.text:
                     await ask(dict(channel.buttons)['更新进度'], 'sync' + str(n))
                     reply = await ask(text, 'back' + str(n))
-                assert reply.text.strip() and channel.buttons, text
-                links = '｜'.join(f'{a} → {b}' for a, b in channel.buttons)
+                from qq_roundtrip import assert_public
+                assert_public(reply.text)
+                assert reply.text.strip(), text
+                if kind == 'onebot':
+                    assert not channel.buttons and channel.body
+                    assert_public(channel.body)
+                    links = '文字'
+                else:
+                    assert channel.buttons, text
+                    assert ('没有执行' in reply.text) == (text in (
+                        'makina 加入清单', 'makina 取消分享', 'makina 确认分享', 'makina 确认清空清单')), text
+                    links = '｜'.join(f'{a} → {b}' for a, b in channel.buttons)
                 lines.append((text, row['页面'], reply.text.splitlines()[0], links))
         assert len(lines) == 405
         with destination.open('w', newline='') as stream:
             writer = csv.writer(stream, delimiter='\t', lineterminator='\n')
-            writer.writerow(('原指令', '页面', '回复首行', '0.54.2 实际 QQ 键盘'))
+            writer.writerow(('原指令', '页面', '回复首行', kind))
             writer.writerows(lines)
         print(len(lines), 'commands')
     finally:
@@ -157,8 +171,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--compare', nargs=5, type=Path)
     parser.add_argument('--commands', nargs=2, type=Path)
+    parser.add_argument('--channel', choices=('group', 'c2c', 'onebot'), default='group')
     args = parser.parse_args()
     if args.compare:
         compare(*args.compare)
     if args.commands:
-        asyncio.run(commands(*args.commands))
+        asyncio.run(commands(*args.commands, args.channel))

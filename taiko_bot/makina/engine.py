@@ -74,6 +74,9 @@ class GrowthEngine:
         if page_name in companion.PAGES:
             companion.attach(conn, grant, result, page_name, topic, now)
         if page_name == '主页':
+            from .correspondence import unread_week
+            # The fourth row must not depend on which two hints win the picture.
+            result['companion']['unread'] = unread_week(conn, player, now) is not None
             result['hints'] = features.hints(conn, grant, result, now)
         module = features.owner(page_name)
         if module and command:
@@ -83,7 +86,7 @@ class GrowthEngine:
         return result
 
     def execute(self, grant, verb='view', mission_id=None, *, now, validate, preference=None, page=1, page_size=8,
-                page_name=None, request_key=None, command=None):
+                page_name=None, request_key=None, command=None, sync_result=None):
         if verb not in ('discard', 'retain', 'view', 'settle', 'focus', 'intensity', 'quote', 'purchase', 'equip', 'unequip') and not (
                 command and verb.startswith('r2.') and features.owner(page_name)):
             raise ValueError('未知养成操作')
@@ -95,14 +98,14 @@ class GrowthEngine:
         # aside, and no write leaves without a complete check of the live grant.
         with grant.fenced() if hasattr(grant, 'fenced') else nullcontext():
             return self._execute(grant, verb, mission_id, now, validate, preference, page, page_size, page_name,
-                                 request_key, command)
+                                 request_key, command, sync_result)
 
     def _execute(self, grant, verb, mission_id, now, validate, preference, page, page_size, page_name, request_key,
-                 command):
+                 command, sync_result):
         week, player = week_start(now), grant.player_id
         # Static collection views can browse committed state while new score
         # evidence is pending. The first visit in a new week creates its budget.
-        browse = page_name in ('商店','背包','称号','成就','成就主题','成就详情','试戴','准备卸下','回忆','回忆详情')
+        browse = page_name in ('试穿','商店','背包','称号','成就','成就主题','成就详情','试戴','准备卸下','回忆','回忆详情')
         plan = anchor = None
         recover = False
         with self.ledger.snapshot() as conn:
@@ -148,8 +151,17 @@ class GrowthEngine:
             # back. Advancing its clock would also change what it authorized.
             if current and (current['week'] > week or current['evaluated_at'] > now):
                 raise growth_sync.StaleEvaluation()
-            if growth_sync.due(conn, grant, current, now, week):
-                if command and command.browse:
+            if (command and command.browse and page_name in ('主页', '回信', '更多')
+                    and current and current['week'] < week
+                    and not growth_sync.due(conn, grant, current, now, current['week'])):
+                # Monday alone can make an otherwise current page need a budget.
+                # Keep the old settlement cursor so the next explicit settlement
+                # still processes the week boundary and any deferred rewards.
+                from .weekly_budget import ensure_week
+                ensure_week(conn, grant, week, now, self.rules, self.policy)
+                state = growth_sync.cached(conn, player, current, page_name)
+            elif growth_sync.due(conn, grant, current, now, week):
+                if command and (command.browse or command.public_preview):
                     raise button_scope.NeedsSync()
                 state = growth_sync.synchronize(conn, grant, current, week, now, self.rules, self.policy,
                                                 prepared=prepared, changes=changes, feedback=page_name in companion.PAGES,
@@ -187,6 +199,12 @@ class GrowthEngine:
                 state['new_memories'].extend(memories.reconcile(conn, player, state['achievement_counts'], self.rules))
             if previously_worn or (outcome == 'equipped' and memories.remember_equipped(conn, player, now)):
                 state['new_memories'].append('equip')
+            if sync_result is not None:
+                if verb != 'settle' or not request_key:
+                    raise ValueError('Missing synchronization receipt')
+                facts = sync_result.record(conn, grant, request_key, state, current is None, now)
+                validate()
+                return facts
             page_args = (grant, now, page, page_size, page_name, state, notice, outcome, preference, command)
             # Another worker can replace a selection, quote or nickname as
             # soon as we commit. Bind the confirmation to this exact write.

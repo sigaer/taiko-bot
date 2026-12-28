@@ -104,7 +104,7 @@ class LetterTests(Correspondence):
         self.assertEqual(add, f'makina 加入清单 目标 {self.target(10)}')
         before = self.frozen()
         listed = await w.reply(add)
-        self.assertIn('加好了，已放进下次清单', listed.text)
+        self.assertIn('加好了，已放进练习清单', listed.text)
         self.assertIn('加入清单后还没有新成绩', listed.text)
         self.assertEqual(before, self.frozen())
         self.assertIn('已在清单里', (await w.reply('makina 回信')).text)

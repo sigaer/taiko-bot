@@ -33,7 +33,7 @@ class Recovery(unittest.TestCase):
             original = json.loads(c.scalar("SELECT payload FROM makina_review WHERE kind='week'"))['next']
             self.assertEqual([(i['play'], i['chart']) for i in original], [(1, CHART)])
             w.now += 20
-            self.assertIn('加好了，已放进下次清单', c.ask('makina 加入清单 自主 1'))
+            self.assertIn('加好了，已放进练习清单', c.ask('makina 加入清单 自主 1'))
             self.assertEqual(self.metrics(w)['hits'], 1)
         w.now = START + 6 * WEEK
         c.sync()

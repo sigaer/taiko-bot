@@ -80,7 +80,7 @@ class EntryPoints(unittest.TestCase):
             action = parse(text)
             self.assertEqual(action.page_name == '用法', text == 'makina 用法', text)
             pages.add(action.page_name)
-        self.assertEqual(pages, set(copy.PAGES) | set(features.slugs()) | {'帮助', '用法'})
+        self.assertEqual(pages, set(copy.PAGES) | set(features.slugs()) | {'帮助', '用法', '更新并结算'})
 
     def test_help_is_actionable_even_before_binding(self):
         reply = help_reply()
@@ -90,7 +90,7 @@ class EntryPoints(unittest.TestCase):
         for text in re.findall('「([^」]+)」', reply.text):
             if text.startswith('makina') or text in EXTERNAL:
                 self.assertTrue(text in EXTERNAL or parse(text).page_name != '用法', text)
-        for label in ('自主练习', '当前推荐', '适用目标', '下次清单', '更多'):
+        for label in ('自主练习', '当前推荐', '适用目标', '练习清单', '更多玩法', '更新并结算'):
             self.assertIn(label, dict(reply.controls))
         for _, rows in menu.GROUPS:
             for name, _ in rows:

@@ -11,7 +11,7 @@ from weakref import WeakValueDictionary
 from taiko_bot.runtime.request_timing import phase, record_queue
 
 from .qq import Command, PAGE_SIZE, parse
-from .button_metrics import mark
+from .button_metrics import invocation, mark
 from .diagnostics import command_diagnostics
 from .presentation import copy, render
 from .display_projection import player_name, project
@@ -107,7 +107,8 @@ def settle_for_sheet(reader, actor, player, engine, now):
 
 
 async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose=None, send_rendered=None,
-                      request_key=None, conversation='', open_runtime=None, qq_buttons=False, bot_id='', rotate=None, reference=None):
+                      request_key=None, conversation='', open_runtime=None, qq_buttons=False, bot_id='', rotate=None, reference=None,
+                      sync=None, celebrate=None):
     """Use a prebuilt (reader, engine) or open both on admission via open_runtime.
 
     send(text, verify) returns only on confirmed delivery, raises on failed/unknown delivery.
@@ -118,21 +119,28 @@ async def handle_text(actor, text, reader, engine, send, *, clock=time, diagnose
     if qq_buttons:
         from .card_choices import incoming
         command = incoming(text, command, reference)
+    invocation(command)
     from .interaction import direct
     # A type-2 press is indistinguishable from typed text. If this exact
     # navigation would need to settle, require a separate explicit instruction.
     browse = qq_buttons and command.verb != 'settle' and direct(command) and (command.page_name != '主页' or text.strip() == 'makina 主页')
     command = replace(command, conversation=conversation, attempt=uuid4().hex, browse=browse,
                       bot=str(bot_id) if qq_buttons and request_key and conversation and bot_id else '')
+    if command.verb == 'sync_settle':
+        from .sync_settle import run
+        return await run(actor, command, reader, engine, send, clock, send_rendered, request_key,
+                         open_runtime, sync, celebrate)
     if command.page_name in ('用法', '帮助'):
         if command.verb == 'unknown' and ('~' in text or ' #' in text):
             reply = (RenderedReply('旧按钮已失效，请重新选择。', (('返回主页', 'makina 主页'), ('查看帮助', 'makina 帮助')))
                      if command.bot else RenderedReply(copy.STALE_BUTTON, (('查看帮助', 'makina 帮助'),)))
         else:
             reply = help_reply()
-        if command.bot and send_rendered:
-            from .quick_actions import with_keyboard
-            await send_rendered(with_keyboard(reply, reply.controls), None)
+        if send_rendered:
+            if command.bot:
+                from .quick_actions import with_keyboard
+                reply = with_keyboard(reply, reply.controls)
+            await send_rendered(reply, None)
         else:
             await send(reply.text, None, controls=reply.controls)
         return True
@@ -281,7 +289,7 @@ async def _authorized_text(actor, command, reader, engine, send, clock, diagnose
                 raise button_scope.StaleButton()
             if command.edition:
                 from .editions import resolve
-                command = await _worker(resolve, engine.ledger, grant, command, int(clock()), request_key)
+                command = await _worker(resolve, engine.ledger, grant, command, clock, request_key)
                 mark(matched=1)
             if command.verb == 'rotate':
                 from functools import partial

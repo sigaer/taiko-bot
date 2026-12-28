@@ -208,10 +208,13 @@ def _links(d, *buttons):
 def _closet(d):
     panels = [Panel(slot.name, slot.wearing or '原来的样子', f'已收藏 {slot.owned}/{slot.total} 件') for slot in d.slots]
     buttons = [(slot.name, f'makina 衣橱 {slot.name}') for slot in d.slots]
-    buttons += [HALL, SEASON if d.status.current else ARCHIVE, d.status.goal_link]
+    buttons += [('称号', 'makina 称号'), HALL]
     if any(slot.wearing for slot in d.slots):
-        buttons.append(('全部卸下', 'makina 卸下 全部'))
-    return picture('我的衣橱', '含礼物和已开放的主题 · 称号请发「makina 称号」', panels, buttons + [HOME], _notice(d))
+        buttons += [('主题与收藏', 'makina 收藏菜单'), ('全部卸下', 'makina 卸下 全部')]
+    else:
+        buttons += [SEASON if d.status.current else ARCHIVE, GOAL]
+    subtitle = '含礼物和已开放的主题 · 选择装扮或称号\n称号「makina 称号」'
+    return picture('我的衣橱', subtitle, panels, buttons + [HOME], _notice(d))
 
 
 def _rail(d):
@@ -237,7 +240,7 @@ def _hall(d):
     buttons = []
     for slot in d.slots:
         label, count, action = _category(slot)
-        panels.append(Panel(slot.name, label, count or f'发「{action}」试试搭配'))
+        panels.append(Panel(slot.name, label, count or '去衣橱试试搭配'))
         buttons.append((slot.name, action))
     # A season can still have titles to collect after every cosmetic category is complete.
     first = None
@@ -287,9 +290,9 @@ def _try(d):
 
 def _empty_goal(d):
     if not d.status.remaining:
-        return COMPLETE, '想试试新的搭配，发「makina 衣橱」。'
+        return COMPLETE, '去衣橱试试新的搭配吧。'
     if d.status.remaining == 'titles':
-        return '装扮已集齐', '常驻称号还有新选择，发「makina 商店」看看。'
+        return '装扮已集齐', '星砂商店还有常驻称号可选。'
     return '还没有选', '试穿喜欢的收藏时，可以把它设为目标。真希奈会帮你记着还差多少。'
 
 

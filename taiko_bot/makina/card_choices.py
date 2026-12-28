@@ -40,8 +40,34 @@ def requires_reply(text):
 def incoming(text, command, reference):
     # Even a malformed quoted command must not fall through to a typed write.
     phrase = PREFIX.sub('', text.strip(), count=1).strip()
-    if reference is not None or natural(phrase) or phrase in _EXPLICIT:
+    if (reference is not None or natural(phrase) or phrase in _EXPLICIT
+            or command.verb == 'unknown' and phrase.startswith(('试穿', '试戴'))):
         return Command('选取', 'select', selection=phrase, edition='q' + reference if reference else '')
+    # Legacy QQ shortcuts can open a fresh confirmation, but cannot take a
+    # mutable quote, row or outfit as authorization. Never strip an old tag.
+    if command.button_ref:
+        return command
+    if command.verb in ('purchase', 'equip', 'r2.goal'):
+        from . import public_preview
+        if command.number in public_preview.BY_NUMBER:
+            return parse(public_preview.command(command.number))
+        return Command('试戴', number=command.number) if command.verb == 'equip' else Command('商店')
+    if command.verb == 'r2.list_add':
+        if command.preference == '回忆':
+            return Command('回忆卡', number=command.number)
+        if command.preference in ('自主', '目标'):
+            return Command('自主练习' if command.preference == '自主' else '适用目标')
+        return Command('清单')
+    if command.verb in ('r2.list_top', 'r2.list_remove', 'r2.list_keep'):
+        return Command('清单', preference={'r2.list_top': '清单置顶', 'r2.list_remove': '清单移出'}.get(command.verb))
+    if command.verb in ('r2.favorite', 'r2.unfavorite'):
+        return Command('回忆卡', number=command.number)
+    if command.verb == 'r2.takeoff':
+        return Command('衣橱', preference=None if command.preference == '全部' else command.preference)
+    if command.verb == 'unequip':
+        return Command('准备卸下')
+    if command.verb == 'r2.goal_clear':
+        return Command('收藏目标')
     return command
 
 

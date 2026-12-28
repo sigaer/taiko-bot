@@ -39,7 +39,7 @@ def plan(controls):
                 or any(c in text for c in '@<>[]~')
                 or action.verb == 'r2.nickname' and action.preference != '默认'):
             raise UnsafeCopy('invalid keyboard command')
-        if navigation(action):
+        if navigation(action) or action.verb == 'sync_settle':
             # Bare makina remains the explicit start/sync command.
             links.setdefault('makina 主页' if action.page_name == '主页' else text, label)
         else:
@@ -76,7 +76,7 @@ def contextual(action):
 
 def direct(action):
     # No implicit settlement on ordinary navigation. 结算 explicitly asks for it.
-    return (navigation(action) or action.verb == 'settle' or
+    return (navigation(action) or action.public_preview or action.verb in ('settle', 'sync_settle') or
             action.verb == 'view' and action.page_name == '故事')
 
 

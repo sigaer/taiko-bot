@@ -163,7 +163,7 @@ async def _send_sheet(transport, event, image, receipt):
                 if is_qq_official_event(event):
                     from .makina_keyboard import build_keyboard
                     options['keyboard'] = build_keyboard((('查看原目标', 'makina 适用目标'),
-                        ('换批与偏好', 'makina 偏好'), ('下次清单', 'makina 清单'), ('返回主页', 'makina 主页')))
+                        ('换批与偏好', 'makina 偏好'), ('练习清单', 'makina 清单'), ('返回主页', 'makina 主页')))
             await entry.helpers._finish_image_reply(transport, event, image, markdown_image_name='recommendation', **options)
     except FinishedException:
         # NoneBot raises this after a successful matcher.finish().

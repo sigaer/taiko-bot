@@ -190,7 +190,10 @@ class Life(World):
         replies, begun = [], time.perf_counter()
 
         async def send(reply, verify):
-            verify()
+            if text in ('makina 更新并结算', 'makina 帮助'):
+                assert verify is None and not reply.player
+            else:
+                verify()
             replies.append(reply)
         self.now += 30
         await handle_text(self.fx.actor, text, self.fx.reader, self.engine, None, send_rendered=send,

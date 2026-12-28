@@ -12,7 +12,7 @@ from .keepsakes import KeepsakeCard
 from .models import Card, Panel, RenderedReply
 
 X, RIGHT, ROOM = MARGIN + 44, WIDTH - MARGIN - 44, INNER - 88
-LIST = ('下次清单', 'makina 清单')
+LIST = ('练习清单', 'makina 清单')
 LETTERS = ('回信', 'makina 回信')
 MONTHLY = ('月报', 'makina 月报')
 RECOMMEND = ('查看推荐', '推荐歌曲')
@@ -186,7 +186,10 @@ def _turns(data, page, unit):
 def _missing(data):
     week = data['kind'] == 'week'
     title, page = ('真希奈的回信', '回信') if week else ('真希奈的月报', '月报')
-    if data['outcome'] == 'missing':
+    if data['outcome'] == 'all_read':
+        words = ('暂时没有未读回信。',)
+        links = (('回忆相册', 'makina 回忆相册'), LETTERS, collection.HOME)
+    elif data['outcome'] == 'missing':
         words = (f"还没有这么多封，现在一共有 {data['count']} 封。" if week else
                  f"还没有这么多份，现在一共有 {data['count']} 份。",)
         links = ((f'打开最近一{"封" if week else "份"}', f'makina {page}'), LIST, collection.HOME)
@@ -240,8 +243,11 @@ def _week(data, catalog):
         rows.append(NextDisplay(_line(item['chart'], catalog), note, action))
         links.append(action)
     share = ('分享这一周', f"makina 分享 回信 {data['number']}") if body['total']['charts'] else None
-    controls = (*links, LIST, *_turns(data, '回信', '封'), share, SELF if data.get('now', 0) >= ANCHOR else None,
-                RECOMMEND, MONTHLY, collection.HOME)
+    controls = tuple(filter(None, (*links, LIST, *_turns(data, '回信', '封'), share,
+                                   SELF if data.get('now', 0) >= ANCHOR else None, RECOMMEND,
+                                   ('回忆相册', 'makina 回忆相册'), collection.HOME)))
+    if len(controls) < 10:
+        controls = (*controls[:-1], MONTHLY, collection.HOME)
     story = data['story']
     name = data['nickname']
     return LetterDisplay('真希奈的回信', period, (name if name else '给你') + '：', tuple(filter(None, words)), tuple(rows),
@@ -390,11 +396,11 @@ def project_self(data, catalog):
         if not row['listed']:
             links.append((f'加入第 {number} 首', f"makina 加入清单 自主 {row['play']}"))
     if links:
-        line = '从最近的记录里挑一首还想练的，放进下次清单吧。'
+        line = '从最近的记录里挑一首还想练的，放进练习清单吧。'
     elif items:
-        line = '这页的歌都在清单里了。发「makina 清单」就能看到。'
+        line = '这页的歌都在清单里了。打开「练习清单」就能看到。'
     else:
-        line = f'想练的歌都可以选。下次玩完发「{update}」，再来看看新记录吧。'
+        line = '想练的歌都可以选。下次玩完更新成绩，再来看看新记录吧。'
     history = copy.BINDING_SCOPE if data.get('has_history') else '以前的成绩只作起点。'
     help_lines = ('加入清单只记选曲，原来的目标和奖励不变。' if items else history,
                   '每周前 12 张有效谱面有基础名额。满了也会继续记录新进步。',
@@ -405,7 +411,7 @@ def project_self(data, catalog):
 
 def _message(outcome, count):
     code, _, number = outcome.partition('/')
-    return {'added': '加好了，已放进下次清单。', 'already': '它已经在清单里了。',
+    return {'added': '加好了，已放进练习清单。', 'already': '它已经在清单里了。',
             'changed': '已换成这个目标。', 'arranged': '清单排好了。',
             'renewed': '重新选好了，从这次选曲开始记录。',
             'reserved': '这首还留着原目标。想改成自选，先把这一项移出清单吧。',
@@ -443,7 +449,7 @@ def project_list(data, catalog):
             message = '\n'.join(filter(None, (message, preview + '，还没有加入清单。')))
         help_lines = (('只选一首也很好。',) if items else
                       ('暂时没有合适的推荐目标。', '从「自主练习」里选一首练过的歌，也可以放进清单。' if own else '想找目标可以再看一批推荐。'))
-        return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines,
+        return ListDisplay('练习清单', message, data.get('line', ''), tuple(items), help_lines,
                            (*links, *own, ('适用目标', 'makina 适用目标'), RECOMMEND, LETTERS, collection.HOME))
     tones = [item.tone for item in items]
     links = []
@@ -458,16 +464,16 @@ def project_list(data, catalog):
     movable = next((item for item in reversed(items[1:]) if item.tone in ('open', 'new')), None)
     if movable:
         links.append((f'置顶第{items.index(movable) + 1}首', f'makina 清单上移 {movable.number}'))
-    links += [('查看练习进度', 'makina 结算'), ('清空清单', 'makina 清空清单'), SELF if own else RECOMMEND, collection.HOME]
-    help_lines = ('从上往下练就好，也可以把想先练的歌放到最前面。', '练完更新成绩，发「makina 结算」看结果。')
-    return ListDisplay('下次出勤清单', message, data.get('line', ''), tuple(items), help_lines, tuple(links))
+    links += [('只结算已有成绩', 'makina 结算'), ('清空清单', 'makina 清空清单'), SELF if own else RECOMMEND, collection.HOME]
+    help_lines = ('从上往下练就好，也可以把想先练的歌放到最前面。', '练完可回主页选择「更新并结算」。')
+    return ListDisplay('练习清单', message, data.get('line', ''), tuple(items), help_lines, tuple(links))
 
 
 # Transcript
 
 def _tap(rows):
     names = '或'.join(f'「{row.action[0]}」' for row in rows if row.action)
-    return f'按{names}的指令，放进下次清单。' if names else ''
+    return f'选择{names}，放进练习清单。' if names else ''
 
 
 def _transcript(data, confirm):

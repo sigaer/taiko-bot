@@ -38,6 +38,7 @@ def update_native_wahlap(
     show_all=False,
     sync=None,
     render=None,
+    summary=None,
 ):
     if (
         not isinstance(principal, str)
@@ -87,6 +88,8 @@ def update_native_wahlap(
             with store.exclusive():
                 prove = authorize_native(store, principal)
                 result, previous, current = _acquire(store, prove, sync)
+                if result["ok"] and summary is not None:
+                    summary.capture(store, previous, current)
                 if not result["ok"] and store.repository.wahlap_actor:
                     raise UpstreamError(result["message"])
             if result["ok"] and include_image:
@@ -118,6 +121,8 @@ def update_native_wahlap(
                     raise NativeWahlapDenied()
 
             response, previous, current = _acquire(store, prove, sync)
+            if response["ok"] and summary is not None:
+                summary.capture(store, previous, current)
             if response["ok"] and include_image:
                 _add_image(response, identity, show_all, previous, current, render, score_view=store.reader())
                 prove()
@@ -137,7 +142,7 @@ def update_native_wahlap(
         if "TAIKO_DA2_RUN_ID" in os.environ:
             import traceback
             frames = traceback.extract_tb(error.__traceback__)[-5:]
-            print("wahlap failed", type(error).__name__, str(error)[:300],
+            print("wahlap failed", type(error).__name__,
                   [(os.path.basename(f.filename), f.lineno) for f in frames])
         raise NativeWahlapUnavailable() from None
     finally:

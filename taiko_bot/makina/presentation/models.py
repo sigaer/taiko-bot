@@ -227,6 +227,7 @@ class CompanionDisplay:
     credits: str = ''
     continue_chart: bool = False
     self_only: bool = False
+    unread: bool = False
     pending_history: bool = False
 
 

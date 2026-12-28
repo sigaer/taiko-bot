@@ -7,6 +7,7 @@ class Step:
     title: str
     command: str = 'makina'
     button: str = ''
+    via: str = ''
     first_of: str = ''
     day: int | None = None
     songs: tuple[int, ...] = ()
@@ -28,6 +29,8 @@ class Step:
         return '，'.join(changes)
 
     def resolve(self, reply):
+        if self.via and self.via not in {action for label, action in reply.controls}:
+            raise ValueError(f'缺少菜单 {self.via}')
         if self.first_of:
             return next(action for _, action in reply.controls if action.startswith(self.first_of))
         if not self.button:
@@ -79,15 +82,15 @@ ACTORS = (
         show('重复结算', '结算'),
         show('查看本周奖励', '奖励'),
         show('回看清单成绩', '清单'),
-        show('整理下次清单', '延续清单'),
+        show('整理练习清单', '延续清单'),
         show('达成和升金记在哪', '个人回忆'),
         Step('核对后来的金合格', first_of='makina 回忆卡 '),
     )),
     Actor('solo', '只练自选曲', '青禾', '不使用推荐。从历史起点到第一次周信、月报和周年。', (
         show('建立成绩起点'),
         show('第一次自己选曲', songs=(13,)),
-        tap('找刚练过的歌', '自主练习'),
-        tap('放进下次清单', '加入第 1 首'),
+        show('找刚练过的歌', '自主练习', via='makina 挑首歌'),
+        tap('放进练习清单', '加入第 1 首'),
         show('同谱进步', '结算', songs=(13,), score=849_500),
         show('再次查看', '结算'),
         show('对照清单', '清单'),
@@ -104,7 +107,7 @@ ACTORS = (
     )),
     Actor('new', '全新账号', '晴子', '从没有游玩记录的绑定账号开始，第一次打鼓后更新。', (
         show('第一次见面'),
-        tap('看看起点', '自主练习'),
+        show('看看起点', '自主练习', via='makina 挑首歌'),
         show('第一次通关', songs=(19,), score=680_000),
         show('第一份成长', '成长'),
         show('第一项成就', '成就'),
@@ -143,7 +146,7 @@ ACTORS = (
         tap('收藏回忆', '收藏'),
         show('读上周的回信', '回信'),
         tap('放进出勤清单', '加入第 1 首'),
-        show('核对下次清单', '清单'),
+        show('核对练习清单', '清单'),
         show('查看成长礼物', '成长礼物'),
         show('逛装扮商店', '商店 装扮'),
         tap('看本季主题', '本季主题'),

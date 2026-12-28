@@ -70,7 +70,10 @@ class Room(World):
     async def reply(self, command, *, key=None, receive=None):
         replies = []
         async def send(reply, verify):
-            verify()
+            if command in ('makina 更新并结算', 'makina 帮助'):
+                assert verify is None and not reply.player
+            else:
+                verify()
             if receive:
                 await receive(reply, verify)
             replies.append(reply)

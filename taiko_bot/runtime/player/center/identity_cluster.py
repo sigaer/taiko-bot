@@ -407,21 +407,13 @@ async def hiroba_update_handle(event: MessageEvent):
         )
         return
 
-    cooldown_msg = peek_hiroba_sync_cooldown(taiko_id)
-    if cooldown_msg:
-        await _finish_text_reply(hiroba_update, event, cooldown_msg)
-        return
+    from .update_flow import update_scores
 
-    await _send_text_reply_without_finish(
-        hiroba_update, event, f"开始更新 Hiroba 账号 {taiko_id}",
-    )
-    update_result = await asyncio.to_thread(
-        _execute_hiroba_update,
-        taiko_id,
-        identity_key=identity_key,
-        show_all_changes=show_all_changes,
-        include_changes_image=True,
-    )
+    async def start():
+        await _send_text_reply_without_finish(hiroba_update, event, f"开始更新 Hiroba 账号 {taiko_id}")
+
+    update_result = await update_scores(taiko_id, identity_key, _execute_hiroba_update,
+                                        peek=peek_hiroba_sync_cooldown, start=start, show_all=show_all_changes)
     if not update_result.get("ok"):
         await _finish_text_reply(
             hiroba_update,
