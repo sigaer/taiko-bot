@@ -14,6 +14,7 @@ from urllib.parse import quote, urljoin
 
 from taiko_bot.offline.paths import root
 from taiko_bot.offline.catalog_chart_policy import is_double_song
+from taiko_bot.offline.ourtaiko_catalog import arcade_number
 from taiko_bot.offline.song_positions import refresh_positions_safely
 from taiko_bot.offline.wahlap_catalog import fetch_catalog as fetch_wahlap_catalog
 from taiko_bot.offline.catalog_availability import apply_mainland_snapshot, annotate_availability
@@ -949,6 +950,10 @@ def _format_balloon_num_value(song, diff_level):
         return "-"
 
 
+def _rating_url(song, level):
+    return FUMEN_DB_SONG_URL_TMPL.format(song_id=arcade_number(song), diff_level=level)
+
+
 def _build_rating_entry(song, diff_level, chart_datas, score_value):
     song_id = int(song.get("id"))
     base_title = song.get("song_name_jp") or song.get("song_name") or f"ID{song_id}"
@@ -985,7 +990,7 @@ def _build_rating_entry(song, diff_level, chart_datas, score_value):
         "高速处理": radar_density_inst,
         "节奏处理": rhythm,
         "平均": avg,
-        "url": FUMEN_DB_SONG_URL_TMPL.format(song_id=song_id, diff_level=diff_level),
+        "url": _rating_url(song, diff_level),
         "bpm": song.get("bpm", "-"),
         "roll_time": _format_roll_time_value(song, diff_level),
         "balloon_num": _format_balloon_num_value(song, diff_level),
@@ -1153,7 +1158,7 @@ def _collect_rating_target_pairs(song_data, score_confirmed_levels_by_id=None):
             sid = int(song.get("id"))
         except Exception:
             continue
-        if sid >= OTHER_SONG_ID_START:
+        if arcade_number(song) is None:
             continue
         candidate_levels = {
             lvl
@@ -1179,7 +1184,7 @@ def _remove_rating_entry_by_pair(rating_songs, pair_to_key, pair):
 
 
 def _fetch_remote_rating_entry(session, song, sid, lvl):
-    url = FUMEN_DB_SONG_URL_TMPL.format(song_id=sid, diff_level=lvl)
+    url = _rating_url(song, lvl)
     resp = session.get(url, timeout=30)
     if resp.status_code == 404:
         raise RatingPageNotFoundError("HTTP 404")
@@ -1311,14 +1316,14 @@ def refresh_rating_entries(song_data, payload, score_confirmed_levels_by_id):
                     )
                 else:
                     print(
-                        f"[RATING][SKIPPED] id={sid} level={lvl} url={FUMEN_DB_SONG_URL_TMPL.format(song_id=sid, diff_level=lvl)} "
+                        f"[RATING][SKIPPED] id={sid} level={lvl} url={_rating_url(song, lvl)} "
                         f"reason={e}"
                     )
             except Exception as e:
                 failed += 1
                 print(
                     f"[RATING][FAILED] id={sid} level={lvl} "
-                    f"url={FUMEN_DB_SONG_URL_TMPL.format(song_id=sid, diff_level=lvl)} err={e}"
+                    f"url={_rating_url(song, lvl)} err={e}"
                 )
 
     for pair in stale_local_pairs:

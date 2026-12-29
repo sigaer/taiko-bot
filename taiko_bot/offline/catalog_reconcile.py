@@ -97,7 +97,8 @@ def reconcile_catalog(songs, charts, assignments, *, mapping=None, provenance=No
             song.setdefault("nijiiro_id", sid)
         if chart:
             rainbow = chart.get("nijiiroId")
-            song["nijiiro_id"] = int(rainbow) if rainbow is not None else None
+            # A missing upstream number may change availability, never identity.
+            song["nijiiro_id"] = int(rainbow) if rainbow is not None else song.get("nijiiro_id")
             if rainbow is None:
                 song["shelf_status"] = 2
             else:

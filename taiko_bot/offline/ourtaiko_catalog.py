@@ -10,10 +10,12 @@ from collections import defaultdict
 import json
 import logging
 from pathlib import Path
-from taiko_bot.offline.paths import ESE
 import unicodedata
 
 import requests
+
+from taiko_bot.catalog_identity import identity_map
+from taiko_bot.offline.paths import ESE
 
 from .song_tja_mapping import normalize_song_tja_mapping, write_song_tja_mapping
 
@@ -145,15 +147,63 @@ def new_song(chart, sid, status):
     }
 
 
-def merge_catalog(songs, charts, *, mainland_ids=None):
-    merged = [dict(song) for song in songs]
-    by_id = {int(song["id"]): song for song in merged}
-    if len(by_id) != len(merged):
+def arcade_number(song):
+    number = positive_id(song.get("nijiiro_id")) or positive_id(song["id"])
+    return number if number and number < OTHER_ID_START else None
+
+
+def bind_arcade_numbers(songs, charts):
+    """Reserve numbers before regional sources can create a second song.
+
+    Only a stable submission ID or a published number establishes ownership.
+    Keep the historical song key for scores, even on a first arcade release.
+    """
+    aliases = identity_map(songs)
+    by_id = {int(song["id"]): dict(song) for song in songs}
+    if len(by_id) != len(songs):
         raise ValueError("Duplicate local song IDs")
+    sources = {}
+    for sid, song in by_id.items():
+        for key in song.get("ourtaiko_ids", ()):
+            if sources.setdefault(key, sid) != sid:
+                raise ValueError("Ambiguous OurTaiko submission")
+    claimed = set()
+    for chart in charts:
+        if chart.get("nijiiroId") is None:
+            continue
+        number = positive_id(chart["nijiiroId"])
+        if number is None or number >= OTHER_ID_START:
+            raise ValueError("Invalid arcade number")
+        if number in claimed:
+            raise ValueError(f"Duplicate arcade number {number}")
+        claimed.add(number)
+        owner = aliases.get(number, number if number in by_id else None)
+        sid = sources.get(chart["id"])
+        if sid is None:
+            if owner is None:
+                continue
+            if by_id[owner].get("ourtaiko_ids"):
+                raise ValueError(f"Arcade number {number} belongs to another submission on song {owner}")
+            sid = owner
+        song = by_id[sid]
+        pinned = arcade_number(song)
+        if (owner is not None and owner != sid) or (pinned is not None and pinned != number):
+            raise ValueError(f"Arcade number conflict: song {sid}, pinned {pinned}, incoming {number}, owner {owner}")
+        song["nijiiro_id"] = number
+        if owner is None:
+            song["legacy_ids"] = sorted([*song.get("legacy_ids", ()), number])
+            aliases[number] = sid
+    return list(by_id.values())
+
+
+def merge_catalog(songs, charts, *, mainland_ids=None):
+    merged = bind_arcade_numbers(songs, charts)
+    by_id = {int(song["id"]): song for song in merged}
+    aliases = identity_map(merged)
     by_source = {source: song for song in merged for source in song.get("ourtaiko_ids", [])}
     other_titles = defaultdict(list)
     for song in merged:
-        if int(song["id"]) >= OTHER_ID_START:
+        if int(song["id"]) >= OTHER_ID_START and not song.get("nijiiro_id"):
             for title in {title_key(song.get("song_name")), title_key(song.get("song_name_jp"))} - {""}:
                 other_titles[title].append(song)
     # Merged IDs remain reserved forever: reusing a former platform ID would
@@ -164,11 +214,9 @@ def merge_catalog(songs, charts, *, mainland_ids=None):
     assignments = {}
     for chart in sorted(charts, key=lambda row: (int(row.get("numberId") or 0), row["id"])):
         rainbow = positive_id(chart.get("nijiiroId"))
-        if rainbow is not None and rainbow >= OTHER_ID_START:
-            report["issues"].append({"source": chart["id"], "reason": "invalid_nijiiro_id"})
-            continue
-        song = by_id.get(rainbow) if rainbow else by_source.get(chart["id"])
-        if rainbow is None and song is not None and int(song["id"]) < OTHER_ID_START:
+        song = by_id.get(aliases.get(rainbow, rainbow)) if rainbow else by_source.get(chart["id"])
+        if (rainbow is None and song is not None and int(song["id"]) < OTHER_ID_START
+                and not song.get("nijiiro_id")):
             song = None
         if song is None and rainbow is None:
             levels = chart_levels(chart)
@@ -184,6 +232,8 @@ def merge_catalog(songs, charts, *, mainland_ids=None):
                 next_id += 1
                 sid = next_id
             song = new_song(chart, sid, 1 if rainbow else 2)
+            if rainbow:
+                song["nijiiro_id"] = rainbow
             by_id[sid] = song
             merged.append(song)
             report["added"] += 1

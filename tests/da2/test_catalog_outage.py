@@ -106,3 +106,26 @@ def test_a_number_the_catalogue_never_had_becomes_a_legacy_id_of_its_song():
     with pytest.raises(ValueError, match='catalog entry'):
         validate_projection(before, [dict(id=1, level_4=7, legacy_ids=[100137]), before[1]], base)
 
+
+
+def test_first_arcade_release_is_reserved_before_wahlap_and_wiki():
+    import pytest
+    from da2.catalog_daily import mainland, validate_projection
+    from taiko_bot.offline.ourtaiko_catalog import bind_arcade_numbers, merge_catalog
+    from taiko_bot.offline.song_update_task import merge_wiki_songs
+    previous = [dict(id=100137, level_4=9, ourtaiko_ids=['stable'], shelf_status=2)]
+    charts = [dict(id='stable', nijiiroId=1551)]
+    bound = bind_arcade_numbers(previous, charts)
+    assert 'legacy_ids' not in previous[0]
+    rows, national = mainland(bound, roster(1551))
+    assert len(rows) == 1 and national[0]['id'] == 100137
+    wiki = [dict(songNo='1551', title='Arcade')]
+    merged, _ = merge_wiki_songs(rows, wiki, wiki, rows)
+    songs, assigned, _ = merge_catalog(merged, charts)
+    assert len(songs) == 1 and assigned == {'stable': 100137}
+    assert songs[0]['legacy_ids'] == [1551] and songs[0]['nijiiro_id'] == 1551
+    constants = 'id,difficulty\n100137,oni\n'
+    validate_projection(previous, songs, constants)
+    for number in (None, 1552):
+        with pytest.raises(ValueError, match='arcade identity'):
+            validate_projection(songs, [dict(songs[0], nijiiro_id=number)], constants)

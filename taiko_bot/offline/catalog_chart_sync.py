@@ -11,7 +11,7 @@ import re
 from .catalog_chart_policy import is_double_song, single_profiles, version_rank
 from .catalog_downloads import catalog_resource_root
 from .catalog_resources import safe_resource
-from .ourtaiko_catalog import positive_id, title_key
+from .ourtaiko_catalog import arcade_number, positive_id, title_key
 from .tja_roll_parser import read_tja_text, parse_tja_roll_metadata
 
 
@@ -57,7 +57,8 @@ def reconcile_charts(songs, *, database, root, ese_root, mapping):
             if not positive_id(song.get(f'level_{i}')):
                 song[f'level_{i}'] = '-'
         sid = int(song['id'])
-        db = wiki.get(str(sid)) if sid < 100000 else None
+        number = arcade_number(song)
+        db = wiki.get(str(number)) if number else None
         if db is None:
             records = [wiki[k] for k in song.get('wiki_song_nos', []) if k in wiki]
             if len(records) == 1: db = records[0]
@@ -68,6 +69,8 @@ def reconcile_charts(songs, *, database, root, ese_root, mapping):
         source_root = catalog_resource_root(song, ese_root, runtime_root=root)
         current = safe_resource(source_root, song.get('tja_path'))
         mapped = safe_resource(ese_root, mapping.get(sid) or mapping.get(str(sid)))
+        if not mapped and number and number != sid:
+            mapped = safe_resource(ese_root, mapping.get(number) or mapping.get(str(number)))
         if not expected and not current and not mapped:
             expected = {i:(positive_id(song.get(f'level_{i}')), (song.get('max_combo') or [None]*5)[i-1])
                         for i in range(1,6) if positive_id(song.get(f'level_{i}'))}

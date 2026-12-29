@@ -120,3 +120,53 @@ def test_publication_decoding_resolves_ids_without_changing_verified_bytes(tmp_p
         assert view.decoded('history/data_20261112_100000.json')['songs'][0]['song_no']==1530
         assert view.history_raw('data_20261112_100000.json')==raw
         assert view.publication['commitId']==original
+
+
+def test_arcade_numbers_preserve_existing_songs_scores_and_aliases_on_repeat_import():
+    expected = {1551: 100137, 1552: 100192, 1553: 101599, 1554: 101627}
+    before = [dict(id=sid, legacy_ids=[number], ourtaiko_ids=[str(sid)], level_4=9)
+              for number, sid in expected.items()]
+    before[1]['legacy_ids'].append(101626)
+    charts = [dict(id=str(sid), nijiiroId=number) for number, sid in expected.items()]
+    songs = deepcopy(before)
+    for batch in (charts, [dict(c, nijiiroId=None) for c in charts], charts):
+        merged, assignments, report = merge_catalog(songs, batch)
+        assert not report['added'] and not report['issues']
+        songs, result = reconcile_catalog(merged, batch, assignments)
+        assert not result['redirects']
+        assert {song['nijiiro_id']: song['id'] for song in songs} == expected
+        assert identity_map(songs) == identity_map(before)
+    payload = {'songs': [dict(song_no=key, level=4, high_score=i)
+                         for i, key in enumerate([1552, 100192, 101626])]}
+    assert normalize_score_payload(payload, identity_map(songs))['songs'] == [
+        dict(song_no=100192, level=4, high_score=2)]
+
+
+def test_arcade_number_cannot_be_reassigned_or_claimed_twice():
+    songs = [dict(id=7, nijiiro_id=7, ourtaiko_ids=['first']),
+             dict(id=100137, legacy_ids=[1551], ourtaiko_ids=['second'])]
+    for batch in ([('first', 8)], [('first', 1551)], [('second', 7)],
+                  [('new', 1551)], [('a', 9), ('b', 9)], [('new', 0)]):
+        with pytest.raises(ValueError, match='[Aa]rcade number'):
+            merge_catalog(songs, [dict(id=key, nijiiroId=number) for key, number in batch])
+    missing = [dict(id='first', nijiiroId=None)]
+    merged, assignments, _ = merge_catalog(songs, missing)
+    assert assignments == {'first': 7}
+    assert reconcile_catalog(merged, missing, assignments)[0][0]['nijiiro_id'] == 7
+
+
+def test_rating_uses_arcade_number_but_keeps_score_identity():
+    from taiko_bot.offline.song_update_task import _build_rating_entry, _collect_rating_target_pairs
+    song = dict(id=100137, nijiiro_id=1551, level_4=9)
+    assert _collect_rating_target_pairs([song]) == [(100137, 4)]
+    _, entry = _build_rating_entry(song, 4, {}, 9)
+    assert entry['id'] == 100137 and entry['url'].endswith('/1551-4/')
+
+
+def test_same_title_cannot_take_an_arcade_song_with_a_platform_key():
+    songs = [dict(id=100137, nijiiro_id=1551, legacy_ids=[1551], song_name='Test', level_4=9)]
+    charts = [dict(id='new', title='Test', difficulties=[dict(course='oni', level=9)]),
+              dict(id='arcade', nijiiroId=1552)]
+    merged, assigned, _ = merge_catalog(songs, charts)
+    assert assigned == {'new': 100138, 'arcade': 1552}
+    assert merge_catalog(merged, charts)[0] == merged

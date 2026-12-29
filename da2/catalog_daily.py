@@ -13,7 +13,7 @@ from taiko_bot.catalog_identity import canonical_song_id, identity_map
 from taiko_bot.offline.catalog_availability import (
     apply_mainland_snapshot, annotate_availability, chart_levels, retain_mainland,
 )
-from taiko_bot.offline.ourtaiko_catalog import merge_catalog
+from taiko_bot.offline.ourtaiko_catalog import bind_arcade_numbers, merge_catalog
 
 BASE = Path('/opt/taiko-da2/runtime/charts').resolve()
 CALCULATOR = Path('/opt/taiko-da2/tja-runtime/calculate.py')
@@ -260,6 +260,9 @@ def validate_projection(previous, songs, constants_csv):
     # identity_map rejects a legacy ID that is still an entry, so with every
     # previous entry present a new legacy ID is a number the catalogue never had.
     aliases = identity_map(songs)
+    numbers = {int(row['id']): row.get('nijiiro_id') for row in songs}
+    if any(row.get('nijiiro_id') and numbers.get(int(row['id'])) != row['nijiiro_id'] for row in previous):
+        raise ValueError('Reassigned arcade identity')
     if (len(by_id) != len(songs) or any(int(s['id']) not in by_id for s in previous)
             or any(aliases.get(old) != target for old, target in identity_map(previous).items())):
         raise ValueError('Ambiguous or reassigned song identity')
@@ -277,7 +280,7 @@ def validate_projection(previous, songs, constants_csv):
 def update_songs(previous, inputs, charts, documents):
     from taiko_bot.offline import song_update_task as task
     from taiko_bot.offline.song_positions import position_snapshot
-    current = previous[SONGS]
+    current = bind_arcade_numbers(previous[SONGS], charts)
     inputs = with_wiki_cache(previous, inputs)
     snapshot = inputs.get('wahlap')
     observation = isolated('Wahlap', lambda: mainland(current, snapshot)) if snapshot else None
@@ -309,7 +312,7 @@ def update_songs(previous, inputs, charts, documents):
         v2 = isolated('V2', calculate)
         if v2:
             documents[V2] = v2
-    validate_projection(current, songs, documents.get(V2, previous[V2]))
+    validate_projection(previous[SONGS], songs, documents.get(V2, previous[V2]))
     documents.update({SONGS: songs, RAW: raw, 'ourtaiko_charts.json': charts})
     mapping.update({int(s['id']): s['tja_path'] for s in songs
                     if s.get('tja_path') and s.get('resource_source') != 'ourtaiko'})

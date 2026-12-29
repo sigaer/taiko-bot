@@ -178,3 +178,12 @@ LEVEL:6
     assert chart['notes'] == 6
     assert chart['branch'] == 'master'
     assert single_profiles('LEVEL:6\n' + chart['text'].replace('COURSE:hard', 'COURSE:hard\nLEVEL:6'))[3]['notes'] == 6
+
+
+def test_arcade_number_resolves_wiki_and_file_without_changing_song_id(tmp_path):
+    tja(tmp_path/'arcade.tja')
+    row = song(id=100137, nijiiro_id=1551, song_name='Local')
+    wiki = [dict(songNo='1551', courses={'oni': {'level': 9, 'maxCombo': 4}})]
+    mapping = {1551: 'arcade.tja'}
+    reconcile_charts([row], database=wiki, root=tmp_path, ese_root=tmp_path, mapping=mapping)
+    assert row['level_4'] == 9 and mapping[100137] == 'arcade.tja'
