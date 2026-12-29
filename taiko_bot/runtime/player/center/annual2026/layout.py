@@ -47,3 +47,10 @@ def qr_code(text):
 def paste_qr(page, code):
     origin = (1437 - code.width // 2, 660 - code.height // 2)
     page.paste("black", origin, ImageOps.invert(code.convert("L")))
+
+
+def linked_page(assets, number, target):
+    with Image.open(assets / f"taiko2026/page-{number}.png") as template:
+        page = template.convert("RGBA")
+    paste_qr(page, qr_code(f"https://viewer.sakura-bot.cn/qqbot-cache/taiko/26/{target}"))
+    return page

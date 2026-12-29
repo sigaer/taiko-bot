@@ -8,7 +8,7 @@ import pytest
 from PIL import ImageFont
 
 from taiko_bot.runtime.player.authority import TinfoUnavailable
-from taiko_bot.runtime.player.center.annual2026 import favorite, radar, song
+from taiko_bot.runtime.player.center.annual2026 import favorite, performance, radar, song
 from taiko_bot.runtime.player.center.tinfo_provider import TinfoHostProvider, _digest
 
 
@@ -24,7 +24,10 @@ def snapshot(when, *rows, full=True):
 
 
 @pytest.fixture(autouse=True)
-def synthetic_catalog(monkeypatch):
+def synthetic_catalog(monkeypatch, tmp_path):
+    monkeypatch.setattr(performance, "root", lambda: tmp_path)
+    monkeypatch.setattr(performance, "song_index", lambda _: {})
+    monkeypatch.setattr(favorite, "performance", lambda *args: performance.Performance())
     monkeypatch.setattr("taiko_bot.catalog_identity.load_identity_map", lambda _: {})
 
 

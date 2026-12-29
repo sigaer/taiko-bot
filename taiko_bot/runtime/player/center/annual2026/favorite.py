@@ -3,13 +3,14 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from math import isfinite
 
-from taiko_bot.offline.annual_summary.aggregates import build_favorite_song, build_monthly_and_daily_activity
+from taiko_bot.offline.annual_summary.aggregates import build_monthly_and_daily_activity
 from taiko_bot.offline.annual_summary.corrections import reconcile_manual_corrections
 from taiko_bot.offline.annual_summary.events import build_observation_events
 from taiko_bot.offline.annual_summary.helpers import build_song_map, parse_datetime, safe_int
 from taiko_bot.offline.annual_summary.snapshots import rebuild_captured_history, select_window
 from taiko_bot.public_catalog_cache import load_public_json
 from taiko_bot.runtime.paths import root
+from .performance import Finale, Performance, annual_results, performance
 
 START = date(2026, 1, 1)
 END = date(2026, 12, 31)
@@ -35,34 +36,43 @@ class Activity:
     favorite: Favorite | None = None
     months: tuple[Month, ...] = ()
     calendar: dict | None = None
+    ability: Performance = Performance()
+    finale: Finale | None = None
 
 
 def select_activity(inputs, current, account, now) -> Activity:
-    """Replay history once for the annual song, monthly flights and daily calendar."""
+    """Replay one authorized history for all calendar-year pages."""
     if not inputs:
-        return Activity()
+        return Activity(ability=performance(current))
     history = rebuild_captured_history(inputs, current, account)
     if not any(START <= row.observed_at.date() <= min(END, now.date()) for row in history.snapshots):
-        return Activity()
+        return Activity(ability=performance(current))
     window = select_window(history.snapshots, start_date=START, end_date=END, generated_at=now)
     events, _ = build_observation_events(window, start_date=START, effective_end_date=window.effective_end_date)
     events, window, _ = reconcile_manual_corrections(events, window, history)
-    # An archive total alone cannot establish how many plays took place in 2026.
-    favorite = build_favorite_song("version_observed", events, window.end_state, {},
-                                   partial_start=window.partial_start)["data"]
+    ability = performance(current, window)
+    # A lifetime total cannot establish plays in the reporting year.
+    if not any(event["type"] == "play_delta" for event in events):
+        return Activity(ability=ability)
+    sections, finale = annual_results(window, events, START)
+    favorite = sections["favoriteSong"]["data"]
     if not favorite:
-        return Activity()
+        return Activity(ability=ability)
     song_no, level = favorite["songNo"], favorite["favoriteLevel"]
     record = build_song_map(window.end_state).get((song_no, level), {})
     pick = Favorite(song_no, level, favorite["playCount"], safe_int(record.get("high_score"), None),
                     parse_datetime(record.get("highscore_datetime")))
-    monthly, calendar = build_monthly_and_daily_activity(events, {})
+    monthly = sections["monthlyFavorites"]["data"]
+    calendar = sections["calendarActivity"]["data"]
+    if monthly is None:
+        # Retain sparse but dated observations on the flights and calendar pages.
+        monthly, calendar = build_monthly_and_daily_activity(events, {})
     if not monthly:
-        return Activity(pick)
+        return Activity(pick, ability=ability, finale=finale)
     months = [Month()] * 12
     for row in monthly:
         months[int(row["month"][-2:]) - 1] = Month(row["playCount"], row["song"]["songNo"])
-    return Activity(pick, tuple(months), calendar)
+    return Activity(pick, tuple(months), calendar, ability, finale)
 
 
 def duration_seconds(song):

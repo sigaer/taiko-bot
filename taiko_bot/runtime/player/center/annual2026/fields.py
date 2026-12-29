@@ -28,7 +28,7 @@ def _number(raw):
     return 0
 
 
-def _dan(data):
+def grade_and_mark(data):
     costume = (data.get("profile") or {}).get("gameCostume") or {}
     badge = costume.get("dan_name")
     badge = badge if isinstance(badge, dict) else {}
@@ -39,12 +39,18 @@ def _dan(data):
     earned = [highest, displayed, *(g for g, mark in marks.items() if mark > 0)]
     grade = max((g for g in earned if 6 <= g <= 19), default=0)
     if not grade:
-        return "待定", None
+        return 0, None
     # Never borrow a mark from a lower grade, or override an explicit failed attempt.
     mark = marks.get(grade)
     if mark is None and displayed == grade:
         mark = _number(badge.get("level"))
-    return GATES[grade - 6], (grade, mark) if mark in range(1, 7) else None
+    return grade, mark if mark in range(1, 7) else None
+
+
+def _dan(data):
+    grade, mark = grade_and_mark(data)
+    gate = GATES[grade - 6] if grade else "待定"
+    return gate, (grade, mark) if mark else None
 
 
 def gate_for(data):

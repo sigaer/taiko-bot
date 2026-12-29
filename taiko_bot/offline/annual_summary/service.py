@@ -126,6 +126,57 @@ def _time_coverage(events: list[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+def build_annual_sections(mode, events, selection, song_meta, rating_path, start_date, time_coverage):
+    """Build the shared Viewer and boarding-pass sections from an authorized window."""
+    play_events = [item for item in events if item.get("type") == "play_delta"]
+    favorite = build_favorite_song(mode, events, selection.end_state, song_meta, partial_start=selection.partial_start)
+    # The preference shift compares the player with their own history, so both the
+    # section windows and the reported span use the observed play span rather than
+    # the fixed season window.
+    observed_moments = sorted(
+        moment
+        for moment in (
+            parse_datetime(item.get("representativeAt"))
+            for item in play_events
+            if item.get("timePrecision") == "batch_last_play_proxy"
+        )
+        if moment is not None
+    )
+    time_sections = build_time_sections(
+        events,
+        song_meta,
+        start_date=start_date,
+        effective_end_date=selection.effective_end_date,
+        time_eligible=time_coverage["eligible"],
+        observed_first_date=observed_moments[0].date() if observed_moments else None,
+        observed_last_date=observed_moments[-1].date() if observed_moments else None,
+    )
+    keyword, rating, rating_end = build_keyword_and_rating(
+        mode,
+        events,
+        selection.end_state,
+        rating_path=rating_path,
+    )
+    personality = build_static_personality_sections(mode, events, selection.end_state, song_meta)
+    achievements, breakthrough = build_achievements_and_breakthrough(
+        events,
+        selection.start_state,
+        selection.end_state,
+        song_meta,
+        rating_end=rating_end,
+    )
+    sections = {
+        "favoriteSong": favorite,
+        **time_sections,
+        "keyword": keyword,
+        "ratingRank": rating,
+        **personality,
+        "milestones": metric("observed", achievements["highlights"]) if achievements["highlights"] else metric("unavailable", None, "no_observed_unlocks"),
+        "breakthrough": breakthrough,
+    }
+    return sections, achievements
+
+
 def _source_breakdown(selection: Any) -> list[Dict[str, Any]]:
     counts = Counter(item.source for item in selection.window_snapshots)
     return [{"source": source, "snapshotCount": count} for source, count in sorted(counts.items())]
@@ -230,51 +281,9 @@ def build_annual_result(
         seed=str(taiko_id),
         cover_dir=Path(song_data_path).parent.parent / "assets" / "cover",
     )
-    favorite = build_favorite_song(mode, events, selection.end_state, song_meta, partial_start=selection.partial_start)
-    # The preference shift compares the player with their own history, so both the
-    # section windows and the reported span use the observed play span rather than
-    # the fixed season window.
-    observed_moments = sorted(
-        moment
-        for moment in (
-            parse_datetime(item.get("representativeAt"))
-            for item in play_events
-            if item.get("timePrecision") == "batch_last_play_proxy"
-        )
-        if moment is not None
+    sections, achievements = build_annual_sections(
+        mode, events, selection, song_meta, rating_path, start_date, time_coverage
     )
-    time_sections = build_time_sections(
-        events,
-        song_meta,
-        start_date=start_date,
-        effective_end_date=selection.effective_end_date,
-        time_eligible=time_coverage["eligible"],
-        observed_first_date=observed_moments[0].date() if observed_moments else None,
-        observed_last_date=observed_moments[-1].date() if observed_moments else None,
-    )
-    keyword, rating, rating_end = build_keyword_and_rating(
-        mode,
-        events,
-        selection.end_state,
-        rating_path=rating_path,
-    )
-    personality = build_static_personality_sections(mode, events, selection.end_state, song_meta)
-    achievements, breakthrough = build_achievements_and_breakthrough(
-        events,
-        selection.start_state,
-        selection.end_state,
-        song_meta,
-        rating_end=rating_end,
-    )
-    sections = {
-        "favoriteSong": favorite,
-        **time_sections,
-        "keyword": keyword,
-        "ratingRank": rating,
-        **personality,
-        "milestones": metric("observed", achievements["highlights"]) if achievements["highlights"] else metric("unavailable", None, "no_observed_unlocks"),
-        "breakthrough": breakthrough,
-    }
     # The legacy FinalTitle waterfall (newcomer -> breakthrough -> speed -> keyword ->
     # archive_keeper/encouragement) is superseded by the Copy-3B personality model below;
     # `choose_final_title` is kept for reference tooling only.

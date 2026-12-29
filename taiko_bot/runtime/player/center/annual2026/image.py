@@ -63,6 +63,37 @@ def _draw_stub(page, data, name):
     sx, sy = panel_w / (right - x), panel_h / (bottom - y)
     don.draw_achievement_overview(**style, sx=sx, sy=sy, font=ImageFont.truetype(str(don.FONT_PATH), 22),
                                   offset_xy=(1133 - round(x * sx), 585 - round(y * sy)))
+    return dress
+
+
+def _activity_pages(assets, data, info, activity, dress, digits, chinese):
+    if activity.favorite:
+        from .song import song_page
+
+        yield song_page(assets, activity.favorite, digits, chinese)
+    if activity.months:
+        from .monthly import monthly_page
+
+        yield monthly_page(assets, activity.months, chinese)
+    if activity.calendar:
+        from .calendar import calendar_page
+
+        yield calendar_page(assets, activity.calendar, digits, chinese)
+    if not (activity.ability.trend or activity.ability.dimensions or activity.finale):
+        return
+    labels = ImageFont.truetype("/usr/share/fonts/NotoSansCJKSC-Black.ttf", 80)
+    if activity.ability.trend:
+        from .charts import trend_page
+
+        yield trend_page(assets, activity.ability.trend, labels)
+    if activity.ability.dimensions:
+        from .charts import ability_page
+
+        yield ability_page(assets, activity.ability.dimensions, labels, chinese)
+    if activity.finale:
+        from .poster import poster_page
+
+        yield poster_page(assets, data, info, activity, dress, labels, chinese)
 
 
 def render(data, info: Ticket, activity=None) -> bytes:
@@ -71,25 +102,15 @@ def render(data, info: Ticket, activity=None) -> bytes:
     with Image.open(assets / "taiko2026/boarding.png") as template:
         page = template.convert("RGBA")
     _draw_fields(page, info, digits, chinese)
-    _draw_stub(page, data, info.name)
+    dress = _draw_stub(page, data, info.name)
     pages = [page]
     if info.qualification:
         from .dojo import dojo_page
 
         grade, mark = info.qualification
         pages.append(dojo_page(assets, data["profile"], grade, mark))
-    if activity and activity.favorite:
-        from .song import song_page
-
-        pages.append(song_page(assets, activity.favorite, digits, chinese))
-    if activity and activity.months:
-        from .monthly import monthly_page
-
-        pages.append(monthly_page(assets, activity.months, chinese))
-    if activity and activity.calendar:
-        from .calendar import calendar_page
-
-        pages.append(calendar_page(assets, activity.calendar, digits, chinese))
+    if activity:
+        pages.extend(_activity_pages(assets, data, info, activity, dress, digits, chinese))
     for stub in pages[1:]:
         _field(stub, info.time, digits, (1274, 608, 86, 20), stretch=True)
         _field(stub, info.gate, chinese, (1274, 669, 86, 26), centered=True)
