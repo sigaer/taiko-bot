@@ -2,12 +2,15 @@
 from . import entry
 from taiko_application.private_input import thaw
 
-async def prepare(matcher, event, *, summary=False):
+async def prepare(matcher, event, *, summary=False, merged_denial=None):
     actor = entry.helpers._normalize_identity_key(entry.helpers.get_identity_key(event=event))
     principal, _ = entry.helpers._resolve_requested_identity_key(event)
     provider = entry.create_provider()
     try:
-        private = provider.prepare(actor, principal, **({"summary_command": True} if summary and entry.profile()=="center" else {}))
+        options = {"summary_command": True} if summary and entry.profile() == "center" else {}
+        if merged_denial:
+            options["merged_denial"] = merged_denial
+        private = provider.prepare(actor, principal, **options)
         if summary and entry.profile()=="client":
             from datetime import datetime
             provider.summary_utime = str(datetime.now().replace(microsecond=0))

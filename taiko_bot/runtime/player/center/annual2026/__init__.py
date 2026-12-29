@@ -37,7 +37,10 @@ async def handle(matcher, event):
     from ... import entry, query_access
 
     try:
-        prepared = await query_access.prepare(matcher, event)
+        prepared = await query_access.prepare(
+            matcher, event,
+            merged_denial="taiko2026 不支持 u0 合并账号，请用 taiko2026 u1 或 taiko2026 u2 选择单个账号。",
+        )
         if prepared is None:
             return
         provider, private, delivery = prepared

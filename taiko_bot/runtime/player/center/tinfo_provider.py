@@ -82,7 +82,7 @@ class TinfoHostProvider:
             options["max_file_bytes"] = MAX_BYTES
         return PublicationStore(self._root, identity, **options)
 
-    def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False, recommendation_command=False, held_recommendation=None):
+    def prepare(self, actor, principal, *, include_history=False, history_dan_id=None, history_dan_version="2025", b30_command=None, trend_command=None, summary_command=False, recommendation_command=False, held_recommendation=None, merged_denial=None):
         rows, entry, observation = self._snapshot(actor, principal)
         self._initial = (actor, principal, observation)
         if getattr(self, "_selection_error", None):
@@ -90,6 +90,9 @@ class TinfoHostProvider:
                 self._selection_error if actor == principal else "查不到呢，可能不给看哦~"
             )
         virtual = entry["current_slot"] == 0
+        if virtual and merged_denial:
+            # Check the resolved slot before reading or building a merged publication.
+            raise MergedBindError(merged_denial)
         ids = tuple(entry["ids"]) if virtual else (entry["ids"][entry["current_index"]],)
         profile = entry["ids"][entry["current_index"]]
         # Captured with the same binding observation verified before delivery.

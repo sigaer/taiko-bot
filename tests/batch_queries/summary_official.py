@@ -285,6 +285,49 @@ class SummaryTests(unittest.TestCase):
             self.assertEqual(entry.helpers.send_image_reply.await_count, 3)
             self.assertEqual(generate.call_count, 1)
 
+    @unittest.skipUnless(args.profile == 'center' and args.enable_annual_2026, 'Requires taiko2026')
+    def test_2026_rejects_explicit_and_default_merged_before_read_or_issue(self):
+        from taiko_bot.runtime.player.center import tinfo_provider
+        from taiko_bot.runtime.player.center.bot_binding_mutation import _Row
+
+        route = query.boarding_pass
+        matchers[route.priority].append(route)
+        provider = tinfo_provider.TinfoHostProvider(connection_factory=None, userdata_root=root / 'userdata')
+
+        def selection(_, actor):
+            rows = [_Row(i, actor, str(i), i, int(i == 1), 'wahlap', 1) for i in (1, 2)]
+            return rows, default_merged, 'fixture'
+
+        with patch.object(entry, 'create_provider', return_value=provider), \
+                patch.object(tinfo_provider, 'read_selection', side_effect=selection), \
+                patch.object(tinfo_provider, 'materialize_merged_bind_userdata') as merge, \
+                patch.object(provider, '_store') as store, \
+                patch.object(query.annual2026.store, 'get_or_issue', return_value=self.image) as issue:
+            for platform, command, default_merged in (
+                ('qq', 'taiko2026 u0', False), ('qq-private', '/TAIKO2026 U0', False),
+                ('onebot', 'taiko2026', True),
+            ):
+                self.send.reset_mock()
+                message = str(self.dispatch(platform, command))
+                self.assertIn('不支持 u0', message)
+                self.assertIn('taiko2026 u1', message)
+            merge.assert_not_called()
+            store.assert_not_called()
+            issue.assert_not_called()
+            entry.helpers.send_image_reply.assert_not_awaited()
+
+            # An explicit real slot overrides the merged default for this request only.
+            view = store.return_value.reader.return_value
+            view.publication = {'id': 'fixture'}
+            view.current_only = None
+            view.decoded.return_value = {'songs': []}
+            for slot in ('1', '2'):
+                self.send.reset_mock()
+                self.dispatch('onebot', 'taiko2026 u' + slot)
+                self.assertEqual(issue.call_args.args[0].members, (slot,))
+            self.assertEqual(issue.call_count, 2)
+            merge.assert_not_called()
+
     def test_old_or_missing_current_shows_update_hint(self):
         if args.profile == 'client':
             self.skipTest('Client captures request time rather than native file time')
