@@ -324,6 +324,47 @@ class PostgresScoreRepository:
             return _copy(state.document)
         return slim.document_by_digest(self.cursor, self.identity, digest, key=state.keys.get(digest))
 
+    def history_documents(self, references):
+        """Read one ordered manifest under its shared lease, in bounded batches."""
+        state = self._state()
+        start = 0
+        while start < len(references):
+            end, size = start, 0
+            while end < min(len(references), start + 64):
+                length = references[end]["bytes"]
+                if end > start and size + length > 4 * 1024**2:
+                    break
+                size += length
+                end += 1
+            digests = [ref["sha256"] for ref in references[start:end]]
+            keys = {}
+            for digest in digests:
+                if not self._is_current(state, digest):
+                    key = state.keys.get(digest)
+                    if key is None:
+                        raise PublicationError("Missing history snapshot")
+                    keys[key] = digest
+            documents = {}
+            if keys:
+                self.cursor.execute(
+                    """SELECT snapshot_key, payload->'origin'->>'content_sha256', payload->'data'
+                       FROM da2_slim.score_snapshot
+                       WHERE source_id=%s AND snapshot_key=ANY(%s)""",
+                    (self.identity, list(keys)),
+                )
+                for key, digest, document in self.cursor:
+                    if keys.get(key) != digest:
+                        raise PublicationError("History snapshot changed during read")
+                    documents[digest] = document
+                if len(documents) != len(keys):
+                    raise PublicationError("Missing history snapshot")
+            for digest in digests:
+                if self._is_current(state, digest):
+                    yield _copy(state.document)
+                else:
+                    yield documents[digest]
+            start = end
+
     def activate(self, origin):
         # Source existence is handled by admission.  The new model has no
         # publication baseline, origin or head promotion step.

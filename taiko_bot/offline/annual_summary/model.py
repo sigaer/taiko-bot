@@ -38,6 +38,14 @@ class RebuiltSnapshot:
     # Actual rows supplied by this observation, excluding inherited delta rows.
     # None preserves compatibility with callers constructing full states.
     observed_keys: Optional[Tuple[ChartKey, ...]] = None
+    # Aligned with state["songs"]. Shared until the set of charts changes.
+    song_keys: Optional[Tuple[ChartKey, ...]] = field(default=None, repr=False, compare=False)
+
+    def song_map(self):
+        if self.song_keys is not None:
+            return dict(zip(self.song_keys, self.state["songs"], strict=True))
+        from .helpers import build_song_map
+        return build_song_map(self.state)
 
 
 @dataclass(frozen=True)

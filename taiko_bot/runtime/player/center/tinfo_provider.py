@@ -232,7 +232,7 @@ class TinfoHostProvider:
                 digest = sha256(view.current_raw()).hexdigest()
             if digest != prepared.provenance.current_view:
                 raise TinfoUnavailable()
-            return list(_history_snapshot_inputs(view))
+            return list(_history_snapshot_inputs(view, batch=True))
 
     def prepare_b30(self, actor, principal, command):
         return self.prepare(actor,principal,b30_command=command)

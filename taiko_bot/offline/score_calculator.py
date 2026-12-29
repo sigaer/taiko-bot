@@ -40,13 +40,6 @@ from typing import Callable, Dict, Iterable, List, Optional, Any, Literal, Tuple
 from io import BytesIO
 import datetime
 
-if os.environ.get("TAIKO_COMPUTE_ONLY") != "1":
-    import matplotlib.pyplot as plt
-    import numpy as np
-    import pandas as pd
-    from matplotlib import font_manager
-    from matplotlib.transforms import offset_copy
-
 from .chart_availability import (
     load_cn_available_chart_keys,
     load_on_shelf_song_ids,
@@ -174,6 +167,8 @@ def get_top_N(results: List[RatingResult], sort_by: str, N: int = 20) -> pd.Data
     根据给定的指标（如 AI_rating），返回前 N 排名的结果。
     """
     # 将计算结果转换为 DataFrame
+    import pandas as pd
+
     df = pd.DataFrame(
         [
             {
@@ -208,6 +203,10 @@ def plot_radar_from_values(
     dim_values: {'大歌力': x1, '体力': x2, ...}  每个维度已经是最终要画的值（比如各自 topN 的均值）
     返回 (fig, ax)
     """
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib import font_manager
+
     # 固定顺序，保持和你表格一致
     categories = ["大歌力", "体力", "高速处理", "精度力", "节奏处理", "复合处理"]
     values = [dim_values[c] for c in categories]
@@ -276,6 +275,8 @@ def get_topN_by_rating(results: List[RatingResult], N: int = 20) -> pd.DataFrame
             if current is None or float(result.AI_rating) > float(current.AI_rating):
                 deduped[identity] = result
         results = list(deduped.values())
+    import pandas as pd
+
     df = pd.DataFrame(
         [
             {

@@ -1545,3 +1545,36 @@ def test_previous_projectors_conflicts_survive_a_live_current_only_view(isolated
                        WHERE source_id=%s AND snapshot_key=%s""", (ID, head["lastSnapshotKey"]))
         with pytest.raises(slim.SlimConflict, match="invalid stored current observation"):
             slim.state(cur, ID, include_history=False)
+
+
+def test_annual_history_batches_stay_in_captured_view(isolated, monkeypatch):
+    from datetime import datetime, timedelta
+    from taiko_store import PublicationError, PublicationStore
+    from taiko_bot.runtime.player.center.b30_history import _history_snapshot_inputs
+    from da2.slim import repository as slim
+
+    start = datetime(2026, 1, 1)
+    changes = {"current": canonical(example())}
+    for i in range(131):
+        name = (start + timedelta(minutes=i)).strftime("history/data_%Y%m%d_%H%M%S_000000.json")
+        changes[name] = canonical(example(500 + i % 100))
+    changes["history/data_27650101_000000_000000.json"] = canonical(example(9999))
+    with PublicationStore(isolated, ID).exclusive() as store:
+        store.commit(changes)
+    with PublicationStore(isolated, ID).shared() as store:
+        view = store.reader()
+        expected = list(_history_snapshot_inputs(view))
+        tokens = []
+        token = slim.state_token
+
+        def counted(*args):
+            tokens.append(1)
+            return token(*args)
+
+        monkeypatch.setattr(slim, "state_token", counted)
+        assert list(_history_snapshot_inputs(view, batch=True)) == expected
+        assert len(expected) == 131 and len(tokens) == 1
+        pending = view.history_documents(view.history_names())
+        next(pending)
+    with pytest.raises(PublicationError):
+        next(pending)

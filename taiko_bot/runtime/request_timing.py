@@ -169,6 +169,19 @@ def phase(name):
             yield
 
 
+def submit_timed(pool, name, function, *args):
+    """Forward the numeric trace to a render task without copying request context."""
+    trace = _current.get()
+    if trace is None:
+        return pool.submit(function, *args)
+
+    def run():
+        with trace.activate(), phase(name):
+            return function(*args)
+
+    return pool.submit(run)
+
+
 def record_queue(name, started_ns):
     trace = _current.get()
     if trace is not None:

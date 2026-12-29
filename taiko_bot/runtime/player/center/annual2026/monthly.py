@@ -5,7 +5,7 @@ from taiko_bot.offline.annual_summary.aggregates import song_name
 from taiko_bot.public_catalog_cache import song_index
 from taiko_bot.runtime.paths import root
 from .artwork import cover_image
-from .layout import LANCZOS, QR_BASE, _field, fitted_label, paste_qr, qr_code
+from .layout import LANCZOS, background, QR_BASE, _field, fitted_label, paste_qr, qr_code
 
 
 COVER_Y = 721
@@ -66,7 +66,7 @@ def monthly_page(assets, months, chinese):
         with Image.open(layers / f"{name}.png") as source:
             return source.convert("RGBA")
 
-    page, plane, trail = load("monthly"), load("plane"), load("cloud-trail-long")
+    page, plane, trail = background(assets, "monthly"), load("plane"), load("cloud-trail-long")
     ring, mask, circle = load("cover-ring"), load("cover-mask").getchannel("A"), load("month-circle")
     small = ImageFont.truetype("/usr/share/fonts/SourceHanSansCN-Medium.otf", 72)
     catalog = song_index(root() / "songs/song_data.json")

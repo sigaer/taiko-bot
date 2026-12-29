@@ -9,7 +9,7 @@ from .constants import (
     MANUAL_SOURCES,
     TRUSTED_PLAY_TIME_SOURCES,
 )
-from .helpers import build_song_map, content_sha256, iso_datetime, parse_datetime, safe_int
+from .helpers import content_sha256, iso_datetime, parse_datetime, safe_int
 from .model import CounterEpoch, RebuiltSnapshot, WindowSelection
 
 
@@ -188,7 +188,7 @@ def build_observation_events(
     skipped_source_transitions = 0
 
     if snapshots:
-        initial_map = build_song_map(snapshots[0].state)
+        initial_map = snapshots[0].song_map()
         identity = _identity(snapshots[0])
         for key, song in initial_map.items():
             chart_identity = selection.baseline_chart_identities.get(key, identity)
@@ -197,7 +197,7 @@ def build_observation_events(
             stage_epochs[key] = CounterEpoch(chart_identity, stage, stage)
             score_epochs[key] = CounterEpoch(chart_identity, score, score)
 
-    previous_map = build_song_map(snapshots[0].state) if snapshots else {}
+    previous_map = initial_map if snapshots else {}
     # A full-snapshot absence or explicit delta removal starts a new baseline
     # on reappearance, not a first-seen play. Retain this knowledge across
     # source/account/topology boundaries: those boundaries do not prove play.
@@ -207,10 +207,10 @@ def build_observation_events(
         previous = snapshots[index - 1]
         current = snapshots[index]
         if not (reporting_start_at <= current.observed_at < reporting_end_exclusive_at):
-            previous_map = build_song_map(current.state)
+            previous_map = current.song_map()
             ever_seen.update(previous_map)
             continue
-        current_map = build_song_map(current.state)
+        current_map = current.song_map()
         identity = _identity(current)
         same_identity = identity == _identity(previous)
         source_allows_diff = current.source not in ARCHIVE_ONLY_SOURCES

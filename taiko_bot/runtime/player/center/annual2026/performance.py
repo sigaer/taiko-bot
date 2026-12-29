@@ -12,7 +12,8 @@ from taiko_bot.runtime.paths import root
 from taiko_bot.runtime.request_timing import measured
 from ..b30_support import taikob_v2 as v2
 from ..taikob_v2_data import V2DataSourceError, load_v2_snapshot
-from ..trend_support.score_calculator import _filter_unchanged_trend_points
+from ..trend_support.points import _filter_unchanged_trend_points
+from .daily import daily_results
 from .titles import TITLES
 
 
@@ -30,29 +31,46 @@ def performance(current, window=None):
     except (OSError, V2DataSourceError):
         return Performance()
 
-    def dimensions(state):
+    def scores(state):
         records = state.get("songs") or []
-        results = v2.compute_all_v2_from_userdata_records(records, song_map=snapshot.song_map)
+        return v2.compute_all_v2_from_userdata_records(records, song_map=snapshot.song_map)
+
+    refs = None
+
+    def dimensions(results, *, incremental=False):
+        nonlocal refs
         if not results:
             return None
-        values = v2.compute_dim_topN_means_v2(results, 20, snapshot=snapshot)
+        if incremental:
+            # The snapshot cannot change during replay. Avoid repeatedly hashing
+            # the entire catalog to recover its six full-score references.
+            if refs is None:
+                refs = v2._calc_full_score_refs(snapshot)
+            values = v2.domain_v2.compute_dim_topN_means_v2(results, 20, full_score_refs=refs)
+        else:
+            values = v2.compute_dim_topN_means_v2(results, 20, snapshot=snapshot)
         if all(isinstance(values.get(k), (float, int)) and isfinite(values[k]) and values[k] >= 0
                for k in v2.V2_DIM_COLUMNS):
             return values
         return None
 
-    daily = {}
-    if window:
-        for row in window.window_snapshots:
-            daily[row.observed_at.date()] = row
     points = []
-    for row in daily.values():
-        state = window.end_state if row is window.window_snapshots[-1] else row.state
-        values = dimensions(state)
-        if values:
-            points.append((row.observed_at, values, 0.0))
+    if window and window.window_snapshots:
+        rows = window.window_snapshots
+        incremental = all(getattr(row, "song_keys", None) is not None for row in rows)
+        if incremental:
+            days = daily_results(window, snapshot)
+        else:
+            # Older in-memory callers can supply complete states without change hints.
+            daily = {row.observed_at.date(): row for row in rows}
+            days = ((row.observed_at, scores(window.end_state if row is rows[-1] else row.state))
+                    for row in daily.values())
+        for observed_at, results in days:
+            values = dimensions(results, incremental=incremental)
+            if values:
+                points.append((observed_at, values, 0.0))
     kept = _filter_unchanged_trend_points(points, v2.V2_DIM_COLUMNS)
-    return Performance(tuple((dt.date(), values) for dt, values, _ in kept), dimensions(current))
+    return Performance(tuple((dt.date(), values) for dt, values, _ in kept), dimensions(scores(current)))
 
 
 @dataclass(frozen=True)

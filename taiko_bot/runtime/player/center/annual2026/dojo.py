@@ -4,13 +4,12 @@ from sakura_taiko_core.score.dojo import level_mark_to_icon
 
 from ...promotion.image import render_frame
 
-from .layout import LANCZOS, paste_qr
+from .layout import LANCZOS, background, paste_qr
 
 
 def dojo_page(assets, profile, grade, mark):
     layers = assets / "taiko2026"
-    with Image.open(layers / "dojo.png") as template:
-        page = template.convert("RGBA")
+    page = background(assets, "dojo")
 
     # The PSD window is narrower than the arcade frame. Crop only the sides.
     frame = render_frame(profile, grade, mark, assets)

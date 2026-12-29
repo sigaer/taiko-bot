@@ -82,8 +82,20 @@ def paste_qr(page, code):
     page.paste("black", origin, ImageOps.invert(code.convert("L")))
 
 
+@lru_cache(maxsize=8)
+def _template(path, revision):
+    with Image.open(path) as source:
+        return source.convert("RGBA")
+
+
+def background(assets, name):
+    """Cache only the blank PSD layers. Every ticket gets a writable copy."""
+    path = assets / "taiko2026" / (name + ".png")
+    stat = path.stat()
+    return _template(path, (stat.st_ino, stat.st_mtime_ns, stat.st_size)).copy()
+
+
 def linked_page(assets, number, target):
-    with Image.open(assets / f"taiko2026/page-{number}.png") as template:
-        page = template.convert("RGBA")
+    page = background(assets, f"page-{number}")
     paste_qr(page, qr_code(QR_BASE + target))
     return page

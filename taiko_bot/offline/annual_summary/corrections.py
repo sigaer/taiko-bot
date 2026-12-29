@@ -17,12 +17,12 @@ FLAGS = {'clear_cnt': 'clearUnlocked', 'full_combo_cnt': 'fullComboUnlocked',
 
 def reconcile_manual_corrections(events, selection, history):
     corrections = {}
-    previous = {}
     post_window = []
     selected_end = selection.window_snapshots[-1].observed_at
-    for snapshot in history.snapshots:
-        current = build_song_map(snapshot.state)
+    for index, snapshot in enumerate(history.snapshots):
         if snapshot.source in MANUAL_SOURCES:
+            previous = history.snapshots[index - 1].song_map() if index else {}
+            current = snapshot.song_map()
             for key in snapshot.changed_keys:
                 before, after = previous.get(key), current.get(key)
                 if before is None:
@@ -39,7 +39,8 @@ def reconcile_manual_corrections(events, selection, history):
                     corrections.setdefault(key, []).append((snapshot.observed_at, lowered))
                 if changed and snapshot.observed_at > selected_end:
                     post_window.append((key, changed))
-        previous = current
+    if not corrections and not post_window:
+        return events, selection, []
     result, removed, corrected = [], 0, 0
     for event in events:
         moment = parse_datetime((event.get('observedBetween') or {}).get('to'))

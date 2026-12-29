@@ -1,5 +1,6 @@
 """Center-only 2026 annual report. All pages are frozen at first issue."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from time import perf_counter_ns
 from zoneinfo import ZoneInfo
@@ -7,14 +8,14 @@ from zoneinfo import ZoneInfo
 from nonebot import logger
 from taiko_application.private_input import thaw
 
-from taiko_bot.runtime.request_timing import count, phase, player_trace, record_queue
+from taiko_bot.runtime.request_timing import count, phase, player_trace, record_queue, submit_timed
 from ...authority import TinfoDenied, TinfoUnavailable
-from ...summary_delivery import prepare_summary_image
+from ...summary_delivery import MAX_SUMMARY_DELIVERY_BYTES, encode_summary_jpeg, prepare_summary_image
 from . import fields, store
 from .player import clean_record, profile_fields
 
 
-def generate(provider, private, number):
+def generate(provider, private, number, *, on_report=None):
     from .image import render
 
     if private.current_failure:
@@ -34,18 +35,30 @@ def generate(provider, private, number):
         count("snapshots", len(history))
         activity = select_activity(history, data, private.authorized_target.user_id, now)
         del history
-    png = render(dict(data, profile=profile_fields(data)), info, activity)
+    png = render(dict(data, profile=profile_fields(data)), info, activity, on_report)
     provider.verify(private)
     return png
 
 
 def _prepare_image(provider, private, official, queued_at):
     record_queue("worker.wait", queued_at)
-    png = store.get_or_issue(
-        private.authorized_target, lambda number: generate(provider, private, number),
-    )
-    with phase("delivery.encode"):
-        return prepare_summary_image(png, official=official)
+    # Pillow mutates encoder settings on save. Use an independent RGB copy while
+    # the PNG is encoded; only the committed PNG persists after this request.
+    jpeg = None
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        def on_report(report):
+            nonlocal jpeg
+            if official and report.height > 900:
+                jpeg = submit_timed(pool, "delivery.encode", encode_summary_jpeg, report.copy())
+
+        png = store.get_or_issue(
+            private.authorized_target,
+            lambda number: generate(provider, private, number, on_report=on_report),
+        )
+        if jpeg is not None and len(png) > MAX_SUMMARY_DELIVERY_BYTES:
+            return jpeg.result()
+        with phase("delivery.encode"):
+            return prepare_summary_image(png, official=official)
 
 
 async def handle(matcher, event):

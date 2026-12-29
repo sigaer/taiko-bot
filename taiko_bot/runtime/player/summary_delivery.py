@@ -12,15 +12,20 @@ def prepare_summary_image(image: bytes, *, official: bool) -> bytes:
     if not official or len(image) <= MAX_SUMMARY_DELIVERY_BYTES:
         return image
     with Image.open(BytesIO(image)) as source:
+        if source.mode == 'RGB':
+            return encode_summary_jpeg(source)
         rgba = source.convert('RGBA')
         rgb = Image.new('RGB', source.size, 'white')
         rgb.paste(rgba, mask=rgba.getchannel('A'))
-        # Keep the long image's exact dimensions and use 4:4:4 chroma so small
-        # colored text remains readable. No network or cache mutations here.
-        for quality in (92, 88, 84, 80, 76, 72, 68, 64, 60):
-            output = BytesIO()
-            rgb.save(output, format='JPEG', quality=quality, optimize=True, subsampling=0)
-            payload = output.getvalue()
-            if len(payload) <= MAX_SUMMARY_DELIVERY_BYTES:
-                return payload
+        return encode_summary_jpeg(rgb)
+
+
+def encode_summary_jpeg(rgb: Image.Image) -> bytes:
+    """Use the same full-resolution 4:4:4 quality ladder for fresh and cached reports."""
+    for quality in (92, 88, 84, 80, 76, 72, 68, 64, 60):
+        output = BytesIO()
+        rgb.save(output, format='JPEG', quality=quality, optimize=True, subsampling=0)
+        payload = output.getvalue()
+        if len(payload) <= MAX_SUMMARY_DELIVERY_BYTES:
+            return payload
     raise ValueError('Summary image exceeds the delivery budget')

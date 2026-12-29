@@ -9,7 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from taiko_bot.runtime.player.center.snapshot_history import list_snapshot_files, parse_snapshot_time
 from .cache import read_normalized_snapshot, write_normalized_snapshot
-from .constants import FULL_SNAPSHOT_MIN_SONGS, MANUAL_SOURCES, SONG_DATA_PATH, USERDATA_DIR
+from .constants import FULL_SNAPSHOT_MIN_SONGS, MANUAL_SOURCES, USERDATA_DIR
 from .helpers import canonical_json_bytes, file_sha256, load_json, parse_datetime, safe_int, song_key, canonical_score_payload
 from .model import RebuiltSnapshot, SnapshotHistory, SnapshotPlanEntry, WindowSelection
 from .profiling import mark_profile_stage, observe_profile_objects, profiling_enabled
@@ -234,14 +234,14 @@ def load_snapshot_history(
 
 
 def rebuild_captured_history(inputs, current, account):
-    """Replay an authorized in-memory stream without reading or caching player files."""
-    from taiko_bot.catalog_identity import load_identity_map, normalize_score_payload
+    """Replay the authorized stream already normalized by ScoreReadView.
+
+    Preserve that view's catalog identities throughout the replay.
+    """
     from .helpers import content_sha256
 
-    aliases = load_identity_map(SONG_DATA_PATH)
     candidates, payloads = [], {}
-    for i, (timestamp, raw) in enumerate(inputs):
-        payload = normalize_score_payload(raw, aliases)
+    for i, (timestamp, payload) in enumerate(inputs):
         key = content_sha256(payload)
         item = _plan_entry(Path(f"observation-{i:09d}"), payload, key, 0, timestamp=timestamp)
         candidates.append(item)
@@ -321,9 +321,7 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
     del candidates
 
     snapshots: List[RebuiltSnapshot] = []
-    profile: Dict[str, Any] = {}
-    achievement: Dict[str, Any] = {}
-    dojo: Dict[str, Any] = {}
+    sections = {"profile": {}, "achievement": {}, "dojo": {}}
     songs: Dict[tuple[int, int], Dict[str, Any]] = {}
     current_source = "unknown"
     current_source_account: Optional[str] = None
@@ -334,16 +332,13 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
     # not serialize the complete retained state for every snapshot.  The
     # canonical JSON bytes preserve the old hash's distinctions (for example,
     # key order is ignored while JSON number spelling remains significant).
-    profile_signature: Optional[bytes] = None
-    achievement_signature: Optional[bytes] = None
-    dojo_signature: Optional[bytes] = None
+    signatures: Dict[str, bytes] = {}
     song_signatures: Dict[tuple[int, int], bytes] = {}
-    profile_fast_signature: Optional[bytes] = None
-    achievement_fast_signature: Optional[bytes] = None
-    dojo_fast_signature: Optional[bytes] = None
+    fast_signatures: Dict[str, bytes] = {}
     song_fast_signatures: Dict[tuple[int, int], bytes] = {}
     has_previous_state = False
     chart_identities = {}
+    ordered_keys = ()
     # Short histories rarely repeat enough objects to repay a second, fast
     # serialization pass. The threshold comes from the Phase 4 fixture matrix;
     # it affects only the equality strategy, never replay semantics.
@@ -362,49 +357,36 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
             continue
         state_changed = not has_previous_state
         changed_keys: set[tuple[int, int]] = set()
-        previous_profile_signature = profile_signature
-        previous_achievement_signature = achievement_signature
-        previous_dojo_signature = dojo_signature
-        previous_song_signatures = song_signatures
-        previous_profile_fast_signature = profile_fast_signature
-        previous_achievement_fast_signature = achievement_fast_signature
-        previous_dojo_fast_signature = dojo_fast_signature
-        previous_song_fast_signatures = song_fast_signatures
+        supplied = set()
+        keys_changed = False
+        if not item.is_full and not has_base:
+            warnings.append(f"delta_without_base:{item.path.name}")
+            del payload
+            observe_profile_objects(raw_payload_count=0, raw_payload_estimated_bytes=0)
+            continue
+
+        # Absent fields clear a full snapshot, but are inherited on a delta.
+        # Share the previous immutable branch when its signature is unchanged.
+        for field in sections:
+            raw = payload.get(field)
+            if not item.is_full and not isinstance(raw, dict):
+                continue
+            raw = raw or {}
+            if reuse_fast_signatures:
+                fast = _fast_json_signature(raw)
+                if fast_signatures.get(field) == fast:
+                    continue
+                fast_signatures[field] = fast
+            signature = canonical_json_bytes(raw)
+            if signature != signatures.get(field):
+                state_changed = True
+                signatures[field] = signature
+                sections[field] = copy.deepcopy(raw)
+
         if item.is_full:
             previous_songs = songs
-            raw_profile = payload.get("profile") or {}
-            raw_achievement = payload.get("achievement") or {}
-            raw_dojo = payload.get("dojo") or {}
-            profile_fast_signature = _fast_json_signature(raw_profile) if reuse_fast_signatures else None
-            achievement_fast_signature = _fast_json_signature(raw_achievement) if reuse_fast_signatures else None
-            dojo_fast_signature = _fast_json_signature(raw_dojo) if reuse_fast_signatures else None
-            if (
-                reuse_fast_signatures
-                and previous_profile_signature is not None
-                and profile_fast_signature == previous_profile_fast_signature
-            ):
-                profile_signature = previous_profile_signature
-            else:
-                profile_signature = canonical_json_bytes(raw_profile)
-            if (
-                reuse_fast_signatures
-                and previous_achievement_signature is not None
-                and achievement_fast_signature == previous_achievement_fast_signature
-            ):
-                achievement_signature = previous_achievement_signature
-            else:
-                achievement_signature = canonical_json_bytes(raw_achievement)
-            if (
-                reuse_fast_signatures
-                and previous_dojo_signature is not None
-                and dojo_fast_signature == previous_dojo_fast_signature
-            ):
-                dojo_signature = previous_dojo_signature
-            else:
-                dojo_signature = canonical_json_bytes(raw_dojo)
-            profile = copy.deepcopy(raw_profile)
-            achievement = copy.deepcopy(raw_achievement)
-            dojo = copy.deepcopy(raw_dojo)
+            previous_song_signatures = song_signatures
+            previous_song_fast_signatures = song_fast_signatures
             songs = {}
             song_signatures = {}
             song_fast_signatures = {}
@@ -436,63 +418,18 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
             current_source_account = item.source_account
             current_topology = list(item.merge_topology)
             has_base = True
-            state_changed = (
-                not has_previous_state
-                or profile_signature != previous_profile_signature
-                or achievement_signature != previous_achievement_signature
-                or dojo_signature != previous_dojo_signature
-                or song_signatures != previous_song_signatures
-            )
+            state_changed = state_changed or song_signatures != previous_song_signatures
             # New and modified keys were recorded while rebuilding the map;
             # only removals still need to be added here.
             changed_keys.update(previous_song_signatures.keys() - song_signatures.keys())
+            keys_changed = previous_song_signatures.keys() != song_signatures.keys()
         else:
-            if not has_base:
-                warnings.append(f"delta_without_base:{item.path.name}")
-                del payload
-                observe_profile_objects(raw_payload_count=0, raw_payload_estimated_bytes=0)
-                continue
-            if isinstance(payload.get("profile"), dict):
-                candidate = copy.deepcopy(payload["profile"])
-                candidate_fast_signature = (
-                    _fast_json_signature(candidate) if reuse_fast_signatures else None
-                )
-                candidate_signature = profile_signature
-                if not reuse_fast_signatures or candidate_fast_signature != profile_fast_signature:
-                    candidate_signature = canonical_json_bytes(candidate)
-                state_changed = state_changed or candidate_signature != profile_signature
-                profile = candidate
-                profile_signature = candidate_signature
-                profile_fast_signature = candidate_fast_signature
-            if isinstance(payload.get("achievement"), dict):
-                candidate = copy.deepcopy(payload["achievement"])
-                candidate_fast_signature = (
-                    _fast_json_signature(candidate) if reuse_fast_signatures else None
-                )
-                candidate_signature = achievement_signature
-                if not reuse_fast_signatures or candidate_fast_signature != achievement_fast_signature:
-                    candidate_signature = canonical_json_bytes(candidate)
-                state_changed = state_changed or candidate_signature != achievement_signature
-                achievement = candidate
-                achievement_signature = candidate_signature
-                achievement_fast_signature = candidate_fast_signature
-            if isinstance(payload.get("dojo"), dict):
-                candidate = copy.deepcopy(payload["dojo"])
-                candidate_fast_signature = (
-                    _fast_json_signature(candidate) if reuse_fast_signatures else None
-                )
-                candidate_signature = dojo_signature
-                if not reuse_fast_signatures or candidate_fast_signature != dojo_fast_signature:
-                    candidate_signature = canonical_json_bytes(candidate)
-                state_changed = state_changed or candidate_signature != dojo_signature
-                dojo = candidate
-                dojo_signature = candidate_signature
-                dojo_fast_signature = candidate_fast_signature
             for raw_song in payload.get("songs") or []:
                 if not isinstance(raw_song, dict):
                     continue
                 key = song_key(raw_song)
                 if key[0] > 0 and key[1] > 0:
+                    supplied.add(key)
                     candidate_fast_signature = (
                         _fast_json_signature(raw_song) if reuse_fast_signatures else None
                     )
@@ -503,6 +440,7 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
                     ):
                         candidate_signature = canonical_json_bytes(raw_song)
                     if song_signatures.get(key) != candidate_signature:
+                        keys_changed = keys_changed or key not in songs
                         songs[key] = copy.deepcopy(raw_song)
                         song_signatures[key] = candidate_signature
                         changed_keys.add(key)
@@ -513,6 +451,7 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
                 if isinstance(raw_key, (list, tuple)) and len(raw_key) >= 2:
                     key = (safe_int(raw_key[0], -1), safe_int(raw_key[1], -1))
                     if key in songs:
+                        keys_changed = True
                         songs.pop(key, None)
                         song_signatures.pop(key, None)
                         song_fast_signatures.pop(key, None)
@@ -525,16 +464,9 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
             if item.merge_topology:
                 current_topology = list(item.merge_topology)
 
-        state = {
-            "profile": copy.deepcopy(profile),
-            "achievement": copy.deepcopy(achievement),
-            "dojo": copy.deepcopy(dojo),
-            # Song dictionaries are replaced, never mutated, while applying later deltas.
-            # Sharing unchanged chart objects avoids copying the entire archive per snapshot.
-            "songs": [songs[key] for key in sorted(songs)],
-        }
-        observed_keys = tuple(sorted({song_key(song) for song in (payload.get("songs") or [])
-                                      if isinstance(song, dict) and song_key(song) in songs}))
+        if keys_changed:
+            ordered_keys = tuple(sorted(songs))
+        observed_keys = ordered_keys if item.is_full else tuple(sorted(key for key in supplied if key in songs))
         identity = (current_source, current_source_account, tuple(current_topology))
         # An unchanged row can still establish its first baseline under a new
         # source/account/topology. Do not discard that evidence as a duplicate.
@@ -553,6 +485,11 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
             del payload
             observe_profile_objects(raw_payload_count=0, raw_payload_estimated_bytes=0)
             continue
+        # Each branch is replaced, never mutated, when applying later deltas.
+        state = {
+            **sections,
+            "songs": [songs[key] for key in ordered_keys],
+        }
         snapshots.append(
             RebuiltSnapshot(
                 path=item.path,
@@ -565,6 +502,7 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
                 warnings=item.warnings,
                 changed_keys=tuple(sorted(changed_keys)),
                 observed_keys=observed_keys,
+                song_keys=ordered_keys,
             )
         )
         has_previous_state = True
@@ -572,12 +510,12 @@ def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_
         del payload
         observe_profile_objects(raw_payload_count=0, raw_payload_estimated_bytes=0)
         if profiling_enabled():
-            signature_values = [profile_signature, achievement_signature, dojo_signature]
+            signature_values = signatures.values()
             observe_profile_objects(
                 rebuilt_state_count=len(snapshots),
-                signature_count=len(song_signatures) + sum(value is not None for value in signature_values),
+                signature_count=len(song_signatures) + len(signatures),
                 signature_bytes=sum(len(value) for value in song_signatures.values())
-                + sum(len(value) for value in signature_values if value is not None),
+                + sum(map(len, signature_values)),
             )
 
     observe_profile_objects(rebuilt_state_count=len(snapshots))
@@ -626,9 +564,10 @@ def select_window(
     # An empty pre-window baseline must not erase knowledge that a chart was
     # already observed earlier in this account archive. Keep keys, not states.
     prior_chart_keys = frozenset(
-        song_key(song)
+        key
         for snapshot in ordered[:baseline_index]
-        for song in snapshot.state.get("songs", [])
+        for key in (snapshot.song_keys if snapshot.song_keys is not None else
+                    (song_key(song) for song in snapshot.state.get("songs", [])))
     )
     baseline_chart_identities = {}
     for snapshot in ordered[:baseline_index + 1]:

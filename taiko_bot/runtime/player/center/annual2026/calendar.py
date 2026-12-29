@@ -4,7 +4,7 @@ from calendar import monthrange
 from PIL import Image, ImageDraw
 
 from .favorite import START
-from .layout import LANCZOS, _field, paste_qr, qr_code
+from .layout import LANCZOS, background, _field, paste_qr, qr_code
 
 
 QR_TEXT = "感谢Rating组365天日日夜夜的无私奉献\nhttps://net.ourtaiko.org/"
@@ -30,8 +30,7 @@ def _month_grid(year, month, plays, peak):
 
 
 def calendar_page(assets, calendar, digits, chinese):
-    with Image.open(assets / "taiko2026/calendar.png") as template:
-        page = template.convert("RGBA")
+    page = background(assets, "calendar")
 
     plays = {day["date"]: day["playCount"] for day in calendar["days"]}
     for month in range(1, 13):

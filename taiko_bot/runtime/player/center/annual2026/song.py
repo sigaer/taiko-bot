@@ -6,7 +6,7 @@ from taiko_bot.runtime.paths import root
 from ..display_support.font_fallback import text_length
 from .artwork import cover_image
 from .favorite import details, duration_seconds
-from .layout import LANCZOS, _field, paste_qr, qr_code
+from .layout import LANCZOS, background, _field, paste_qr, qr_code
 from .radar import draw_radars
 
 QR_TEXT = '"听说有人打到了110万..."\n"是真的吗？"'
@@ -35,8 +35,7 @@ def song_page(assets, favorite, digits, chinese):
     sid, level = favorite.song_no, favorite.level
     song = song_index(root() / "songs/song_data.json").get(sid, {})
     title = song.get("song_name") or song.get("song_name_jp") or f"ID {sid}"
-    with Image.open(assets / "taiko2026/song.png") as template:
-        page = template.convert("RGBA")
+    page = background(assets, "song")
 
     page.alpha_composite(cover_image(assets, sid, 268), (212, 227))
 

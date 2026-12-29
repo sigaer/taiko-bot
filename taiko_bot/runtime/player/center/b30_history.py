@@ -18,15 +18,17 @@ TrendImageStatus = str
 def _song_key(song: Dict[str, Any]) -> tuple:
     return (song.get("song_no"), song.get("level"))
 
-def _history_snapshot_inputs(view):
+def _history_snapshot_inputs(view, *, batch=False):
     ceiling = history_time_ceiling()
     timed = [(parse_snapshot_time(Path(name), fallback_mtime=lambda name=name: view.file_times("history/" + name)["mtime"]), name)
              for name in view.history_names()]
-    for timestamp, name in sorted(timed):
-        if is_future_history_time(timestamp, ceiling):
-            continue
+    admitted = [(ts, name) for ts, name in sorted(timed) if not is_future_history_time(ts, ceiling)]
+    documents = None
+    if batch and view.manifest and view.store.repository is not None and not view.recovered:
+        documents = view.history_documents(name for _, name in admitted)
+    for timestamp, name in admitted:
         try:
-            snapshot = view.decoded("history/" + name)
+            snapshot = view.normalize(next(documents)) if documents is not None else view.decoded("history/" + name)
         except (OSError, UnicodeError):
             if view.manifest is not None:
                 raise PublicationError("Canonical history is unavailable") from None

@@ -93,11 +93,11 @@ def _build_result_from_entry(entry, song_map):
     return domain_score_v2.result_from_entry(entry, song_map, profile="v2-center-20261010",
         calculate=_calculate_v2_from_chart_cached)
 
-def compute_all_v2_from_userdata_records(userdata_records, *, song_map):
-    active_song_map = song_map
-    default_ids, _ = identity_inputs()
+def compute_all_v2_from_userdata_records(userdata_records, *, song_map, default_ids=None):
+    if default_ids is None:
+        default_ids, _ = identity_inputs()
     return domain_score_v2.compute_all_v2_from_userdata_records(userdata_records,
-        song_map=active_song_map, profile="v2-center-20261010", default_ids=default_ids,
+        song_map=song_map, profile="v2-center-20261010", default_ids=default_ids,
         calculate=_calculate_v2_from_chart_cached)
 
 def _extract_userdata_records(payload: Any) -> List[Dict[str, Any]]:

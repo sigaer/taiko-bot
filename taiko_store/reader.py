@@ -131,6 +131,21 @@ class ScoreReadView:
             return normalize_score_payload(document, self._catalog_aliases)
         return _normalize(self.store, document)
 
+    def history_documents(self, names):
+        """Batch only the visible history of this captured PostgreSQL view."""
+        self._check()
+        if self.store.repository is None or self.manifest is None or self.recovered:
+            raise PublicationError("Batch requires a managed history view")
+        files = self.manifest["files"]
+        try:
+            references = [files["history/" + _history_name(name)] for name in names]
+        except KeyError:
+            raise PublicationError("History absent from committed view") from None
+        documents = self.store.repository.history_documents(references)
+        for _ in references:
+            self._check()
+            yield next(documents)
+
     def history_raw(self, name):
         return self.raw("history/" + _history_name(name))
 
