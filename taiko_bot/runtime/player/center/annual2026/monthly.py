@@ -1,10 +1,11 @@
 """Page five: monthly flights and the peak month's seasonal dragon."""
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
 
 from taiko_bot.offline.annual_summary.aggregates import song_name
 from taiko_bot.public_catalog_cache import song_index
 from taiko_bot.runtime.paths import root
-from .layout import LANCZOS, _field, paste_qr, qr_code
+from .artwork import cover_image
+from .layout import LANCZOS, _field, fitted_label, paste_qr, qr_code
 
 
 COVER_Y = 721
@@ -46,16 +47,14 @@ def _route(page, points):
 
 def _song(page, assets, x, y, title, sid, font, ring, mask):
     # Keep the entire upright text inside the cloud before rotating it bottom-to-top.
-    width = 620 - y
-    label = Image.new("RGBA", (width, 16))
-    _field(label, f"《{title}》", font, (0, 0, width, 15), fill="#34507f")
-    page.alpha_composite(label.transpose(Image.Transpose.ROTATE_90), (x - 5, 28 + y))
-    cover = assets / "cover" / f"{sid}.png"
-    if cover.is_file():
-        page.alpha_composite(ring, (x - ring.width // 2, COVER_Y - ring.height // 2))
-        with Image.open(cover) as source:
-            tile = ImageOps.fit(source.convert("RGB"), mask.size, LANCZOS)
-        page.paste(tile, (x - mask.width // 2, COVER_Y - mask.height // 2), mask)
+    width = 656 - y
+    label = Image.new("RGBA", (width, 32))
+    fitted_label(label, f"《{title}》", font, (0, 0, width, 32), line_height=16,
+                 centered=True, fill="#214877")
+    page.alpha_composite(label.transpose(Image.Transpose.ROTATE_90), (x - 16, 22 + y))
+    page.alpha_composite(ring, (x - ring.width // 2, COVER_Y - ring.height // 2))
+    art = cover_image(assets, sid, mask.width)
+    page.paste(art, (x - mask.width // 2, COVER_Y - mask.height // 2), mask)
 
 
 def monthly_page(assets, months, chinese):
@@ -67,7 +66,7 @@ def monthly_page(assets, months, chinese):
 
     page, plane, trail = load("monthly"), load("plane"), load("cloud-trail-long")
     ring, mask, circle = load("cover-ring"), load("cover-mask").getchannel("A"), load("month-circle")
-    small = ImageFont.truetype(str(assets / "fonts/FOT-RodinNTLG_Pro_DB.otf"), 72)
+    small = ImageFont.truetype("/usr/share/fonts/SourceHanSansCN-Medium.otf", 72)
     catalog = song_index(root() / "songs/song_data.json")
     peak, points = flight_plan(months)
     _route(page, points)

@@ -3,8 +3,9 @@ from PIL import Image, ImageOps
 
 from taiko_bot.public_catalog_cache import song_index
 from taiko_bot.runtime.paths import root
+from .artwork import cover_image
 from .favorite import details, duration_seconds
-from .layout import LANCZOS, _field, paste_qr, qr_code
+from .layout import LANCZOS, _field, fitted_label, paste_qr, qr_code
 from .radar import draw_radars
 
 QR_TEXT = '"听说有人打到了110万..."\n"是真的吗？"'
@@ -17,17 +18,17 @@ def song_page(assets, favorite, digits, chinese):
     with Image.open(assets / "taiko2026/song.png") as template:
         page = template.convert("RGBA")
 
-    cover = assets / "cover" / f"{sid}.png"
-    if cover.is_file():
-        with Image.open(cover) as source:
-            page.alpha_composite(ImageOps.fit(source.convert("RGBA"), (268, 268), LANCZOS), (212, 227))
-    else:
-        _field(page, title, chinese, (220, 300, 250, 120), centered=True, fill="white")
+    page.alpha_composite(cover_image(assets, sid, 268), (212, 227))
 
-    title_width = _field(page, title, chinese, (500, 242, 394, 43), fill="white")
-    with Image.open(assets / "icons/diff" / f"{level}.png") as source:
-        icon = ImageOps.contain(source.convert("RGBA"), (55, 55), LANCZOS)
-    page.alpha_composite(icon, (500 + title_width + 26, 264 - icon.height // 2))
+    # The icon owns a fixed slot. Even the longest title stays to its right.
+    icon_path = assets / "icons/diff" / f"{level}.png"
+    if icon_path.is_file():
+        with Image.open(icon_path) as source:
+            icon = ImageOps.contain(source.convert("RGBA"), (50, 50), LANCZOS)
+        page.alpha_composite(icon, (525 - icon.width // 2, 264 - icon.height // 2))
+    else:
+        _field(page, f"Lv{level}", digits, (500, 252, 50, 24), centered=True, fill="white")
+    fitted_label(page, title, chinese, (566, 241, 391, 46), line_height=43, fill="white")
 
     rows = details(favorite, duration_seconds(song))
     for i, value in enumerate(rows):

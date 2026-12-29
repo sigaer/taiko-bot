@@ -7,20 +7,21 @@ from taiko_bot.runtime.paths import root
 from ..display_support import draw_dress as don
 from ..display_support.font_fallback import text_length
 from .fields import Ticket
-from .layout import LANCZOS, _field, _fonts
+from .layout import LANCZOS, _field, _fonts, fitted_label, label_font
+from .player import profile_fields
 
 
 def _draw_fields(page, info, digits, chinese):
-    _field(page, info.name, chinese, (320, 231, 275, 44))
+    fitted_label(page, info.name, chinese, (320, 224, 275, 58), line_height=44)
     _field(page, info.number, digits, (774, 237, 152, 31), stretch=True)
     _field(page, info.date, digits, (771, 382, 243, 30), stretch=True)
-    _field(page, info.time, digits, (347, 544, 135, 30), stretch=True)
+    _field(page, info.time, digits, (347, 542, 135, 30), stretch=True)
     _field(page, info.gate, chinese, (626, 536, 118, 42), centered=True)
     if info.seat == "待定":
         _field(page, info.seat, chinese, (902, 536, 104, 42), centered=True)
     else:
         width = min(104, 35 * len(info.seat))
-        _field(page, info.seat, digits, (954 - width // 2, 541, width, 31), stretch=True)
+        _field(page, info.seat, digits, (954 - width // 2, 542, width, 31), stretch=True)
 
 
 def _plate_font(draw, text, width):
@@ -32,15 +33,16 @@ def _plate_font(draw, text, width):
 
 
 def _draw_stub(page, data, name):
-    profile = data["profile"]
+    profile = profile_fields(data)
     costume = dict(profile.get("gameCostume") or {}, mydon_name=name)
     plate = str(costume.get("titleplate_id"))
     if not (plate.isascii() and plate.isdecimal() and len(plate) <= 5
             and (don.NAME_PLATE_DIR / f"name_plate_{plate}.png").is_file()):
         costume["titleplate_id"] = 0
-    ach = dict(data.get("achievement") or {})
+    ach = dict(data["achievement"]) if isinstance(data.get("achievement"), dict) else {}
     for field, length in (("ary_score_rank_count", 7), ("ary_crown_count", 3)):
-        values = list(ach.get(field) or [])
+        values = ach.get(field)
+        values = list(values[:length]) if isinstance(values, (list, tuple)) else []
         ach[field] = values + [0] * max(0, length - len(values))
     player = dict(data, profile=dict(profile, gameCostume=costume), achievement=ach)
     draw = ImageDraw.Draw(page)
@@ -81,7 +83,7 @@ def _activity_pages(assets, data, info, activity, dress, digits, chinese):
         yield calendar_page(assets, activity.calendar, digits, chinese)
     if not (activity.ability.trend or activity.ability.dimensions or activity.finale):
         return
-    labels = ImageFont.truetype("/usr/share/fonts/NotoSansCJKSC-Black.ttf", 80)
+    labels = label_font()
     if activity.ability.trend:
         from .charts import trend_page
 
@@ -108,12 +110,12 @@ def render(data, info: Ticket, activity=None) -> bytes:
         from .dojo import dojo_page
 
         grade, mark = info.qualification
-        pages.append(dojo_page(assets, data["profile"], grade, mark))
+        pages.append(dojo_page(assets, data.get("profile") or {}, grade, mark))
     if activity:
         pages.extend(_activity_pages(assets, data, info, activity, dress, digits, chinese))
     for stub in pages[1:]:
-        _field(stub, info.time, digits, (1274, 608, 86, 20), stretch=True)
-        _field(stub, info.gate, chinese, (1274, 669, 86, 26), centered=True)
+        _field(stub, info.time, digits, (1274, 611, 86, 20), stretch=True)
+        _field(stub, info.gate, chinese, (1274, 670, 86, 26), centered=True)
 
     report = Image.new("RGB", (page.width, sum(item.height for item in pages)))
     y = 0

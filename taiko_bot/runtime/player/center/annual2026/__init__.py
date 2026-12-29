@@ -9,6 +9,7 @@ from taiko_application.private_input import thaw
 from ...authority import TinfoDenied, TinfoUnavailable
 from ...summary_delivery import prepare_summary_image
 from . import fields, store
+from .player import clean_record, profile_fields
 
 
 def generate(provider, private, number):
@@ -18,7 +19,7 @@ def generate(provider, private, number):
         if private.current_failure.missing:
             raise fields.MissingProfile
         raise TinfoUnavailable
-    data = thaw(private.current)
+    data = clean_record(thaw(private.current))
     now = datetime.now(ZoneInfo("Asia/Shanghai"))
     info = fields.ticket(data, number, now)
     activity = None
@@ -27,7 +28,7 @@ def generate(provider, private, number):
         activity = select_activity(
             provider.annual_history(private), data, private.authorized_target.user_id, now
         )
-    png = render(data, info, activity)
+    png = render(dict(data, profile=profile_fields(data)), info, activity)
     provider.verify(private)
     return png
 

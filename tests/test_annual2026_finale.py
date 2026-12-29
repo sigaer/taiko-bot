@@ -57,7 +57,8 @@ def test_transparent_charts_only_use_six_axes_and_link_to_fixed_pages(tmp_path, 
     day = datetime(2026, 10, 1).date()
     trend = charts.trend_page(tmp_path, [(day, values)], font)
     assert not any("Rating" in item for item in labels)
-    assert labels[-6:] == list(charts.DIMS)
+    assert labels[-12::2] == [f"{values[key]:.2f}" for key in charts.DIMS]
+    assert labels[-11::2] == list(charts.DIMS)
     assert trend.getpixel((240, 264)) == trend.getpixel((0, 0))
     radar = charts.ability_page(tmp_path, values, font, font)
     assert labels[-2:] == ["最擅长的维度", "复合"]

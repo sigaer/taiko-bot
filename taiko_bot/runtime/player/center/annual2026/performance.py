@@ -1,6 +1,7 @@
 """B20 and Viewer calculations from the same annual history as the ticket."""
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from math import isfinite
 
 from taiko_bot.offline.annual_summary.aggregates import build_overview
 from taiko_bot.offline.annual_summary.dan_state import read_dan_state
@@ -9,7 +10,7 @@ from taiko_bot.offline.annual_summary.service import _profile_card, _time_covera
 from taiko_bot.public_catalog_cache import song_index
 from taiko_bot.runtime.paths import root
 from ..b30_support import taikob_v2 as v2
-from ..taikob_v2_data import load_v2_snapshot
+from ..taikob_v2_data import V2DataSourceError, load_v2_snapshot
 from ..trend_support.score_calculator import _filter_unchanged_trend_points
 from .titles import TITLES
 
@@ -22,12 +23,21 @@ class Performance:
 
 def performance(current, window=None):
     """One V2 catalog revision for every daily Top20 and the current radar."""
-    snapshot = load_v2_snapshot()
+    try:
+        snapshot = load_v2_snapshot()
+    except (OSError, V2DataSourceError):
+        return Performance()
 
     def dimensions(state):
         records = state.get("songs") or []
         results = v2.compute_all_v2_from_userdata_records(records, song_map=snapshot.song_map)
-        return v2.compute_dim_topN_means_v2(results, 20, snapshot=snapshot) if results else None
+        if not results:
+            return None
+        values = v2.compute_dim_topN_means_v2(results, 20, snapshot=snapshot)
+        if all(isinstance(values.get(k), (float, int)) and isfinite(values[k]) and values[k] >= 0
+               for k in v2.V2_DIM_COLUMNS):
+            return values
+        return None
 
     daily = {}
     if window:

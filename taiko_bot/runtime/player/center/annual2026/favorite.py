@@ -10,6 +10,7 @@ from taiko_bot.offline.annual_summary.helpers import build_song_map, parse_datet
 from taiko_bot.offline.annual_summary.snapshots import rebuild_captured_history, select_window
 from taiko_bot.public_catalog_cache import load_public_json
 from taiko_bot.runtime.paths import root
+from .player import clean_record
 from .performance import Finale, Performance, annual_results, performance
 
 START = date(2026, 1, 1)
@@ -44,7 +45,7 @@ def select_activity(inputs, current, account, now) -> Activity:
     """Replay one authorized history for all calendar-year pages."""
     if not inputs:
         return Activity(ability=performance(current))
-    history = rebuild_captured_history(inputs, current, account)
+    history = rebuild_captured_history(((t, clean_record(row)) for t, row in inputs), current, account)
     if not any(START <= row.observed_at.date() <= min(END, now.date()) for row in history.snapshots):
         return Activity(ability=performance(current))
     window = select_window(history.snapshots, start_date=START, end_date=END, generated_at=now)

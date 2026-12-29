@@ -41,8 +41,10 @@ def trend_page(assets, trend, font):
         draw.line((x(i), 30, x(i), 1170), GRID, 2)
         _field(page, trend[i][0].strftime("%m-%d"), font,
                (184 + x(i) // 3, 679, 80, 17), centered=True, fill=INK)
-    for key in DIMS:
-        points = [(x(i), round(30 + 1140 * (high - row[key]) / (high - low)))
+    for axis, key in enumerate(DIMS):
+        # A single date has no connecting lines. Separate equal-valued dots.
+        offset = (2 * axis - 5) * 21 if n == 1 else 0
+        points = [(x(i) + offset, round(30 + 1140 * (high - row[key]) / (high - low)))
                   for i, (_, row) in enumerate(trend)]
         draw.line(points, COLORS[key], 8, joint="curve")
         for point in points:
@@ -54,7 +56,9 @@ def trend_page(assets, trend, font):
         x0, y0 = 244 + 277 * (i // 2), 738 + 38 * (i % 2)
         legend.line((x0, y0, x0 + 54, y0), COLORS[key], 4)
         _dot(legend, (x0 + 27, y0), 6, COLORS[key])
-        _field(page, key, font, (x0 + 70, y0 - 11, 95, 22), fill=INK)
+        if n == 1:
+            _field(page, f"{trend[0][1][key]:.2f}", font, (x0 + 135, y0 - 10, 74, 20), fill=INK)
+        _field(page, key, font, (x0 + 70, y0 - 11, 60, 22), fill=INK)
     return page
 
 
@@ -91,7 +95,8 @@ def ability_page(assets, dimensions, font, chinese):
         _field(page, key, font, (cx-62, cy-25, 124, 23), centered=True, fill=INK)
         _field(page, f"{values[i]:.2f}", font, (cx-62, cy+6, 124, 21), centered=True, fill="#115b9d")
 
-    strongest = max(DIMS, key=dimensions.get)
+    leaders = [key for key in DIMS if dimensions[key] == max(values)]
+    strongest = "六维并列" if len(leaders) == len(DIMS) else "、".join(leaders)
     _field(page, "最擅长的维度", chinese, (1150, 411, 334, 30), centered=True, fill="black")
     _field(page, strongest, chinese, (1150, 458, 334, 37), centered=True, fill="#2367ce")
     return page

@@ -5,8 +5,9 @@ from taiko_bot.dan_grades import DAN_GRADE_NAMES
 from taiko_bot.offline.annual_summary.aggregates import song_name
 from taiko_bot.public_catalog_cache import song_index
 from taiko_bot.runtime.paths import root
+from .artwork import cover_image
 from .fields import grade_and_mark
-from .layout import LANCZOS, _field, linked_page
+from .layout import LANCZOS, _field, fitted_label, linked_page
 
 INK = "#102846"
 BLUE = "#225da0"
@@ -28,17 +29,6 @@ def _stats(data, activity):
         ("鼓点记录", f"{final.overview['uniqueSongs']:,}"),
         ("已经通关", f"{final.overview['currentClearCharts']:,}"),
     )
-
-
-def _art(page, assets, sid, x, y, font, catalog):
-    cover = assets / "cover" / f"{sid}.png"
-    if cover.is_file():
-        with Image.open(cover) as src:
-            art = ImageOps.fit(src.convert("RGBA"), (184, 184), LANCZOS)
-        page.alpha_composite(art, (x - 92, y - 92))
-    else:
-        value = song_name(sid, catalog)
-        _field(page, value, font, (x-142, y-12, 284, 24), centered=True, fill=BLUE)
 
 
 def poster_page(assets, data, ticket, activity, dress, font, chinese):
@@ -64,13 +54,22 @@ def poster_page(assets, data, ticket, activity, dress, font, chinese):
         x = 425 + (i % 2) * 344
         y = 221 if i < 2 else 713
         _field(page, label, chinese, (x-154, y, 308, 30), centered=True, fill=INK)
-        _field(page, value, font, (x-154, y+39, 308, 22), centered=True, fill=BLUE)
+        if i == 0:
+            fitted_label(page, value, font, (x-154, y+31, 308, 38), line_height=22,
+                         centered=True, fill=BLUE)
+        else:
+            _field(page, value, font, (x-154, y+39, 308, 22), centered=True, fill=BLUE)
         if i == 2:
             don = ImageOps.contain(dress, (215, 150), LANCZOS)
             page.alpha_composite(don, (x - don.width // 2, 593 - don.height // 2))
             _field(page, ticket.name, font, (x-132, 677, 264, 18), centered=True, fill=INK)
         elif sid:
-            _art(page, assets, sid, x, 391 if i < 2 else 606, font, catalog)
+            center = 391 if i < 2 else 606
+            if i == 0 or (assets / "cover" / f"{sid}.png").is_file():
+                page.alpha_composite(cover_image(assets, sid, 184), (x-92, center-92))
+            else:
+                fitted_label(page, song_name(sid, catalog), font, (x-142, center-32, 284, 64),
+                             line_height=24, centered=True, fill=BLUE)
         else:
             _field(page, "—", font, (x-42, 376 if i < 2 else 591, 84, 30), centered=True, fill=BLUE)
 

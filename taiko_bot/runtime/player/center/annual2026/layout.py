@@ -1,7 +1,9 @@
 """Shared PSD typography and stub coordinates."""
+from functools import lru_cache
+
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from ..display_support.font_fallback import draw_text, text_bbox
+from ..display_support.font_fallback import draw_text, text_bbox, text_length
 
 
 INK = "#4d4e51"
@@ -25,6 +27,36 @@ def _field(page, text, font, box, *, centered=False, stretch=False, fill=INK):
     page.alpha_composite(tile.resize((w, h), LANCZOS),
                          (x + ((width - w) // 2 if centered else 0), y + (height - h) // 2))
     return w
+
+
+@lru_cache(maxsize=4)
+def label_font(size=80):
+    return ImageFont.truetype("/usr/share/fonts/NotoSansCJKSC-Black.ttf", size)
+
+
+def fitted_label(page, text, font, box, *, line_height, centered=False, fill=INK):
+    """Give long names two balanced lines before scaling down to the slot."""
+    x, y, width, height = box
+    draw = ImageDraw.Draw(page)
+    label = " ".join(text.split())[:128]
+    length = text_length(draw, label, font)
+    if length * min(line_height, 21) <= width * font.size or len(label) < 2:
+        _field(page, label, font, (x, y + (height-line_height)//2, width, line_height),
+               centered=centered, fill=fill)
+        return
+    # Prefer word boundaries near the middle, including on mixed CJK/Latin titles.
+    split = len(label) // 2
+    gap = length
+    for i in range(1, len(label)):
+        imbalance = abs(text_length(draw, label[:i], font) * 2 - length)
+        if label[i-1:i+1].isascii() and label[i-1:i+1].isalnum():
+            imbalance += length * .24
+        if imbalance < gap:
+            split, gap = i, imbalance
+    step = height // 2
+    for i, part in enumerate((label[:split], label[split:])):
+        _field(page, part.strip(), font, (x, y + i * step, width, step - 2),
+               centered=centered, fill=fill)
 
 
 def _fonts(assets):

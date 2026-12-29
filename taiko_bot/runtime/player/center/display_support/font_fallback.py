@@ -18,6 +18,7 @@ FALLBACK_FONT_PATHS = (
     Path("/usr/share/fonts/truetype/unifont/unifont.ttf"),
     Path("/usr/share/fonts/truetype/unifont/unifont_sample.ttf"),
     Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+    Path("/usr/share/fonts/truetype/unifont/unifont_upper.ttf"),
 )
 
 @lru_cache(maxsize=64)

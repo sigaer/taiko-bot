@@ -87,6 +87,7 @@ def test_dojo_page_is_optional_and_reuses_ticket_fields(monkeypatch, tmp_path):
     monkeypatch.setattr(image, "_draw_stub", Mock())
     field = Mock()
     monkeypatch.setattr(image, "_field", field)
+    monkeypatch.setattr(image, "fitted_label", field)
     second = Mock(return_value=Image.new("RGBA", (1600, 900), "red"))
     monkeypatch.setattr(dojo, "dojo_page", second)
     data = player(0)

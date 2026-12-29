@@ -6,7 +6,7 @@ from taiko_application.score.drawinfo import RAW_DIM_KEYS, RAW_DIM_VALUE_ALIASES
 
 from taiko_bot.public_catalog_cache import rating_resources
 from taiko_bot.runtime.paths import root
-from ..taikob_v2_data import load_v2_snapshot
+from ..taikob_v2_data import V2DataSourceError, load_v2_snapshot
 
 V2_LABELS = ("体力", "手速", "爆发", "节奏", "复合")
 
@@ -16,7 +16,10 @@ def attributes(song_no, level):
     chart = rating_resources(root() / "songs/rating_structured_with_ids.json")[1].get(key) or {}
     v1 = [next((chart[k] for k in RAW_DIM_VALUE_ALIASES[label] if chart.get(k) is not None), None)
           for label in RAW_DIM_KEYS]
-    v2 = load_v2_snapshot().song_map.get(key) if level in (3, 4, 5) else None
+    try:
+        v2 = load_v2_snapshot().song_map.get(key) if level in (3, 4, 5) else None
+    except (OSError, V2DataSourceError):
+        v2 = None
     return v1, [v2.stamina, v2.handspeed, v2.burst, v2.rhythm, v2.complex] if v2 else None
 
 

@@ -7,6 +7,7 @@ from math import isfinite
 
 from taiko_bot.dan_grades import dojo_marks
 from taiko_bot.runtime.paths import root
+from .player import profile_fields
 
 GATES = ("一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四")
 
@@ -29,13 +30,13 @@ def _number(raw):
 
 
 def grade_and_mark(data):
-    costume = (data.get("profile") or {}).get("gameCostume") or {}
+    costume = profile_fields(data)["gameCostume"]
     badge = costume.get("dan_name")
     badge = badge if isinstance(badge, dict) else {}
     highest = _number(costume.get("got_dan_max"))
     displayed = _number(badge.get("grade")) or highest
     # The highest earned grade is independent of the badge display switch.
-    marks = dojo_marks(data.get("dojo") or {})
+    marks = dojo_marks(data["dojo"] if isinstance(data.get("dojo"), dict) else {})
     earned = [highest, displayed, *(g for g, mark in marks.items() if mark > 0)]
     grade = max((g for g in earned if 6 <= g <= 19), default=0)
     if not grade:
@@ -86,17 +87,18 @@ def player_seat(songs):
     rating = calculator.aggregate_topN_value(results, "AI_rating", 20) if results else 0
     if not isfinite(rating) or rating <= 0:
         return "待定"
-    distribution = json.loads((root() / "annual-ratings/distribution.json").read_bytes())
-    return seat_for(annual_top_percent(rating, distribution["ratings"]))
+    try:
+        distribution = json.loads((root() / "annual-ratings/distribution.json").read_bytes())
+        return seat_for(annual_top_percent(rating, distribution["ratings"]))
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        # A missing or invalid distribution gives no defensible percentile.
+        return "待定"
 
 
 def ticket(data, number: int, now: datetime) -> Ticket:
-    profile = data.get("profile") or {}
-    costume = profile.get("gameCostume") or {}
-    name = costume.get("mydon_name") or profile.get("mydon_name")
-    if not isinstance(name, str) or not name.strip():
+    name = profile_fields(data)["gameCostume"]["mydon_name"]
+    if not name:
         raise MissingProfile
-    name = " ".join(name.split())
     gate, qualification = _dan(data)
     return Ticket(name, f"{number:05d}", now.strftime("%Y%m%d"), now.strftime("%H.%M"),
                   gate, player_seat(data.get("songs")), qualification)
