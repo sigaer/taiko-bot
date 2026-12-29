@@ -2,12 +2,13 @@
 import re
 from .binding_mutation_client import post_center_binding_operation,binding_from_payload
 from .settings import get_settings
+from .qq_binding import PROMPT, accepts_qq_number
 from .viewer_client import ViewerClientError
 
 def _failure(status):
-    messages={400:'请按“绑定QQ QQ号 验证码”输入。',401:'中心访问凭据已失效。',
-        403:'没有迁移该绑定的权限，请核对中心授权或重新申请验证码。',404:'未找到该 QQ 的历史绑定。',
-        409:'迁移状态已变化，请查询当前绑定或重新申请验证码。',429:'请求过于频繁，请稍后重试。'}
+    messages={400:PROMPT,401:'中心访问凭据已失效。',
+        403:'没有迁移该绑定的权限，请核对中心授权。',404:'未找到该 QQ 的历史绑定。',
+        409:'迁移状态已变化，请查询当前绑定后重试。',429:'请求过于频繁，请稍后重试。'}
     return ViewerClientError(messages.get(status,'QQ 迁移结果暂无法确认，请查询当前绑定后再重试。'),status_code=status)
 
 def _principal(value):
@@ -27,8 +28,8 @@ def migrate_center_qq_bindings(qq, principal, *, code='', settings=None):
     principal=_principal(principal)
     if (not isinstance(qq,str) or not re.fullmatch(r'[1-9][0-9]{4,14}',qq) or not isinstance(code,str)
             or (code and not re.fullmatch(r'[a-f0-9]{32}',code))):raise _failure(400)
-    if principal!='onebot_v11:'+qq and not code:
-        raise ViewerClientError('请用原 QQ 私聊旧 bot 发送“迁移验证码”，再发送“绑定QQ QQ号 验证码”。',status_code=403)
+    if not code and not accepts_qq_number(qq, principal):
+        raise ViewerClientError('请使用当前登录的 QQ 号。',status_code=403)
     result=post_center_binding_operation('qq-migrate',{'identityKey':principal,'qq':qq,'code':code},settings=settings or get_settings(),
         attempts=2 if code and principal!='onebot_v11:'+qq else 1,error_for_status=_failure)
     operation=result.get('operation')

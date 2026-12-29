@@ -1,6 +1,8 @@
 # Phase 6 QQ 验证迁移 SDK
 
-6.3e.8.6g，客户端0.2.7。原QQ私聊旧bot申请“迁移验证码”，目标私聊输入“绑定QQ QQ号 验证码”。SDK走private `/api/taiko/proxy/bind/qq-code`与`qq-migrate`；中心Developer token另需bind_migrate、canonical principal和原绑定/目标已有全部Source。普通token只能用当前active、已验证Viewer QQ owner访问对应OneBot principal；official身份需要明确service subject，不能根据输入QQ号推断所属。
+自 Bot 0.59.3 和 Viewer 1.30.1 起，QQ 官方机器人支持在群聊或私聊发送 `绑定QQ QQ号`。目标身份取自消息发送者，输入的 QQ 号仅用于查找历史账号，不证明归属。OneBot 直接绑定时使用发送者本人的号码。SDK 对 `qq-migrate` 发送空 code，单次请求，不申请验证码。普通绑定不转移私人 Hiroba 登录凭据，已配置私人登录的卡片需单独绑定，其余可直接合并。手动账号仍走认领流程。中心 API 原有授权要求不变。
+
+涉及登录凭据的私聊验证迁移沿用 0.2.7 的流程。原QQ私聊旧bot申请“迁移验证码”，目标私聊输入“绑定QQ QQ号 验证码”。SDK走private `/api/taiko/proxy/bind/qq-code`与`qq-migrate`；中心Developer token另需bind_migrate、canonical principal和原绑定/目标已有全部Source。普通token只能用当前active、已验证Viewer QQ owner访问对应OneBot principal；official身份需要明确service subject，不能根据输入QQ号推断所属。
 
 本地SQLite/JSON QQ迁移读取和逐次upsert已移除，无local authority fallback。中心私有任务调用同一原生SQL事务，凭据转移、绑定、当前选择和code消费一个COMMIT。源记录/顺序、canonical优先/bare fallback、SQL真实current、目标visibility（含0）保持；origin manual仍用专用认领，target manual保留。码仅存hash、十分钟TTL/一分钟申请间隔。申请一次请求；消费code同target最多两次网络/503 retry，self migration一次。返回当前target绑定，重试不重置选择、复活解绑或重复首次自动更新。摘要/自动更新出错不把已经提交的绑定误报回滚。
 

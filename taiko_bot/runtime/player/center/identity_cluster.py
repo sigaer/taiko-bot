@@ -65,17 +65,21 @@ async def qq_migration_code_handle(event: MessageEvent):
 @bind_qq.handle()
 @lifecycle_boundary("bind_qq", host)
 async def bind_qq_handle(event: MessageEvent, match=RegexMatched()):
-    if not _is_private_message_event(event):
-        await _finish_text_reply(bind_qq,event,"请私聊 bot 完成 QQ 绑定迁移。")
+    private = _is_private_message_event(event)
+    code = str(match.group(2) or "").lower()
+    if code and not private:
+        await _finish_text_reply(bind_qq, event, "请勿在群里发送验证码。直接发送“绑定QQ 你的QQ号”即可。")
         return
     identity_key = _normalize_identity_key(get_identity_key(event=event))
     legacy_qq = _extract_bind_qq_input(str(match.string or ""))
-    code = str(match.group(2) or "").lower()
     try:
         success, reply_msg, auto_update_result = await asyncio.to_thread(
             _migrate_bind_from_legacy_qq_detail,legacy_qq,identity_key,code=code)
     except Exception:
         await _finish_text_reply(bind_qq,event,"迁移结果暂无法确认，请查询当前绑定后再重试。")
+        return
+    if success and not private:
+        await _finish_text_reply(bind_qq, event, "QQ 绑定成功，已合并历史绑定。", quick_actions=True)
         return
     if success:
         await _finish_bind_success_reply(bind_qq,event,reply_msg,auto_update_result)
@@ -84,8 +88,8 @@ async def bind_qq_handle(event: MessageEvent, match=RegexMatched()):
 
 @bind_qq_prompt.handle()
 async def bind_qq_prompt_handle(event: MessageEvent):
-    await _finish_text_reply(bind_qq_prompt,event,
-        "请用原 QQ 私聊旧 bot 发送“迁移验证码”，再私聊这里发送“绑定QQ QQ号 验证码”。")
+    from taiko_bot.qq_binding import PROMPT
+    await _finish_text_reply(bind_qq_prompt, event, PROMPT)
 
 @bind.handle()
 @lifecycle_boundary("bind", host)

@@ -536,7 +536,7 @@ async def main():
    ('manual_detach','解绑空白账号','已从当前 bot 身份解绑'),
    ('manual_score_upsert','录入成绩 wrong','格式：')]:
    await compare(name,command,platform,required,manual_account=True)
-  for name,command,required in [('bind_switch','u0','u0'),('bind_switch','u2','u2'),('show_bind','给看',None),('unshow_bind','不给看',None),('bind_qq_prompt','绑定QQ','迁移验证码'),('bind_remove','删除绑定 u2',None),('bind_confirm','确认绑定',None),('bind_remove_confirm','确认删除绑定',None),('update_typo','taikoupdat',None),('public_score_token','网页成绩token','请私聊'),('qq_migration_code','迁移验证码','请私聊')]:
+  for name,command,required in [('bind_switch','u0','u0'),('bind_switch','u2','u2'),('show_bind','给看',None),('unshow_bind','不给看',None),('bind_qq_prompt','绑定QQ','绑定QQ 你的QQ号'),('bind_remove','删除绑定 u2',None),('bind_confirm','确认绑定',None),('bind_remove_confirm','确认删除绑定',None),('update_typo','taikoupdat',None),('public_score_token','网页成绩token','请私聊'),('qq_migration_code','迁移验证码','请私聊')]:
    await compare(name,command,platform,required)
  assert not violations,violations
  (a.work/'parity.json').write_text(json.dumps(results,ensure_ascii=False,indent=2))

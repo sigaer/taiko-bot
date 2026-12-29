@@ -383,7 +383,7 @@ def _build_qq_quick_action_keyboard():
                         _build_button("bind", "绑定", "绑定 你的鼓众广场id"),
                         _build_button(
                             "bind_qq",
-                            "旧绑定迁移",
+                            "绑定QQ",
                             "绑定QQ",
                         ),
                     ]

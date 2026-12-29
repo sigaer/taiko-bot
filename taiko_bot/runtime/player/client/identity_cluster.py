@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_bot.qq_binding import BIND_QQ_INPUT_REGEX
 from . import lifecycle_host as host
 from ..lifecycle_authority import lifecycle_boundary, delivery_for
 
@@ -6,7 +7,7 @@ from .lifecycle_host import (BIND_VERIFY_SESSIONS, BIND_VERIFY_TIMEOUT_SECONDS, 
 
 qq_migration_code = on_fullmatch("迁移验证码", rule=taiko_rule)
 
-bind_qq = on_regex(r"(?i)^/?绑定\s*qq\s*([1-9]\d{4,14})(?:\s+([a-f0-9]{32}))?$", rule=taiko_rule)
+bind_qq = on_regex(BIND_QQ_INPUT_REGEX, rule=taiko_rule)
 
 bind_qq_prompt = on_fullmatch("绑定QQ", rule=taiko_rule)
 
@@ -64,24 +65,28 @@ async def qq_migration_code_handle(event: MessageEvent):
 @bind_qq.handle()
 @lifecycle_boundary("bind_qq", host)
 async def bind_qq_handle(event: MessageEvent, match=RegexMatched()):
-    if not _is_private_message_event(event):
-        await _finish_text_reply(bind_qq,event,"请私聊 bot 完成 QQ 绑定迁移。")
+    private = _is_private_message_event(event)
+    code = str(match.group(2) or "").lower()
+    if code and not private:
+        await _finish_text_reply(bind_qq, event, "请勿在群里发送验证码。直接发送“绑定QQ 你的QQ号”即可。")
         return
     principal = _normalize_identity_key(get_identity_key(event=event))
     try:
-        success,reply = await asyncio.to_thread(_migrate_bind_from_legacy_qq,str(match.group(1)),principal,code=str(match.group(2) or '').lower())
+        success,reply = await asyncio.to_thread(_migrate_bind_from_legacy_qq,str(match.group(1)),principal,code=code)
     except ViewerClientError as error:
         await _finish_text_reply(bind_qq,event,str(error))
         return
     except Exception:
         await _finish_text_reply(bind_qq,event,"迁移结果暂无法确认，请查询当前绑定后再重试。")
         return
+    if success and not private:
+        reply = "QQ 绑定成功，已合并历史绑定。"
     await _finish_text_reply(bind_qq,event,reply,quick_actions=success)
 
 @bind_qq_prompt.handle()
 async def bind_qq_prompt_handle(event: MessageEvent):
-    await _finish_text_reply(bind_qq_prompt,event,
-        "请用原 QQ 私聊旧 bot 发送“迁移验证码”，再私聊这里发送“绑定QQ QQ号 验证码”。")
+    from taiko_bot.qq_binding import PROMPT
+    await _finish_text_reply(bind_qq_prompt, event, PROMPT)
 
 @bind.handle()
 @lifecycle_boundary("bind", host)

@@ -28,7 +28,7 @@ source/visible/u0 变化。手动操作按执行者串行，创建使用已有 A
 真实 NoneBot OneBot/QQ 分派；冻结旧 handler/helper 与新实现比较文字、SQL/API 结果、图片。
 正常成功路径要求真实结果，不能以双方报错通过。
 
-- 双端绑定称号验证、完整目标变化、QQ 私聊迁移验证码/合并/幂等回执、Hiroba 绑定与更新。
+- 双端绑定称号验证、完整目标变化、QQ 群聊和私聊按号码合并历史绑定、私聊凭据迁移与幂等回执、Hiroba 绑定与更新。
 - 双端手动创建、改名、认领码、认领及重放、解绑、确认删除、成绩录入/查看/删除；过期、
   跨执行者确认、u0、撤权、失败发送、重复事件、合成服务事务失败。
 - 中心实际 native update → getUserData → save_userdata → PublicationStore，验证首次 current/

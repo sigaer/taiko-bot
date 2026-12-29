@@ -21,12 +21,11 @@ class _FakeQQOfficialEvent:
         return "user-openid"
 
 
-def test_bind_usage_message_explains_private_verified_qq_migration():
+def test_bind_usage_message_explains_direct_qq_binding():
     taiko = _load_taiko_module()
     text = taiko._taiko_bind_usage_message(_FakeQQOfficialEvent())
 
     assert "Sakura Taiko 模块" in text
-    assert "私聊旧 bot 发送“迁移验证码”" in text
-    assert "绑定QQ QQ号 验证码" in text
-    assert "十分钟内有效" in text
+    assert "绑定QQ 你的QQ号" in text
+    assert "验证码" not in text
     assert "绑定hiroba 邮箱 密码 [太鼓番]" in text

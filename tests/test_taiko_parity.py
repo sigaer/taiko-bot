@@ -182,7 +182,7 @@ def test_bind_qq_prompt_handle_returns_instruction(monkeypatch):
         asyncio.run(taiko.bind_qq_prompt_handle(FakeOneBotGroupEvent(text="绑定QQ")))
 
     assert replies == [
-        "请用原 QQ 私聊旧 bot 发送“迁移验证码”，再私聊这里发送“绑定QQ QQ号 验证码”。"
+        "请发送“绑定QQ 你的QQ号”，例如“绑定QQ 12345678”。"
     ]
 
 

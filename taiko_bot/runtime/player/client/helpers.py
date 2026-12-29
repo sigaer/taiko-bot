@@ -79,10 +79,8 @@ def _resolve_requested_identity_key(event: MessageEvent) -> Tuple[str, bool]:
 def _taiko_bind_usage_message(event: Optional[MessageEvent] = None) -> str:
     base = "请先绑定账号，发送“绑定+你的鼓众广场ID”进行绑定。"
     if event is not None and is_qq_official_event(event):
-        return (
-            f"{base}\n"
-            "旧绑定迁移：请用原 QQ 私聊旧 bot 发送“迁移验证码”，再私聊这里发送“绑定QQ QQ号 验证码”。"
-        )
+        from taiko_bot.qq_binding import USAGE
+        return f"{base}\n{USAGE}"
     return base
 
 

@@ -13,12 +13,13 @@ import re
 
 import secrets
 
+from taiko_bot.qq_binding import accepts_qq_number
 from .bot_binding_authority import normalize_bot_principal
 
 from .bot_binding_mutation import _read, _entry, _state, principal_lock_name
 
 class QqMigrationDenied(ValueError):
-    def __init__(self, message="请先用原 QQ 私聊旧 bot 发送“迁移验证码”，再发送“绑定QQ QQ号 验证码”。", *, code="qq_proof_required", status=403):
+    def __init__(self, message="请核对 QQ 号和当前绑定后重试。", *, code="qq_proof_required", status=403):
         self.code, self.status = code, status
         super().__init__(message)
 
@@ -147,11 +148,39 @@ def issue_qq_migration_code(principal, *, connection_factory, authorize=None):
         return code
 
 
+def _select_migration_rows(cursor, rows, target_rows, target, source, qq, *, verified):
+    """Keep the card lock order and never grant a personal sync by number alone."""
+    existing = {row.identity for row in target_rows if row.source == "hiroba"}
+    skipped, transfers = set(), []
+    for row in sorted(rows, key=lambda row: row.identity):
+        if row.source != "hiroba":
+            continue
+        cursor.execute("SELECT configured_by_qq FROM web_hiroba_credentials WHERE taiko_no=%s FOR UPDATE",
+                       (row.identity,))
+        credential = cursor.fetchone()
+        if not credential or credential[0] == target:
+            continue
+        if verified:
+            if credential[0] in {source, qq}:
+                transfers.append(row.identity)
+        elif row.identity not in existing:
+            skipped.add(row.identity)
+    selected = [row for row in rows if row.identity not in skipped]
+    if not selected:
+        raise QqMigrationDenied(
+            "该 QQ 的历史账号需要 Hiroba 登录，请私聊使用“绑定hiroba 邮箱 密码 太鼓番”绑定。",
+            code="qq_hiroba_login_required",
+        )
+    return selected, transfers
+
+
 def migrate_qq_bindings(qq, target, *, code="", connection_factory, authorize=None):
     qq=_qq(qq);target=_principal(target);source="onebot_v11:"+qq;principals=[source,qq,target]
     self_owned=target==source
-    if (not isinstance(code,str) or (code and not re.fullmatch(r"[a-f0-9]{32}",code)) or (not self_owned and not code)):
+    if not isinstance(code, str) or (code and not re.fullmatch(r"[a-f0-9]{32}", code)):
         raise QqMigrationDenied()
+    if not code and not accepts_qq_number(qq, target):
+        raise QqMigrationDenied("请使用当前登录的 QQ 号。")
     with _locked(principals, connection_factory) as (cursor, postgres):
         codes = "identity.taiko_qq_migration_codes" if postgres else "taiko_qq_migration_codes"
         now = "timezone('UTC',now())" if postgres else "UTC_TIMESTAMP()"
@@ -160,7 +189,7 @@ def migrate_qq_bindings(qq, target, *, code="", connection_factory, authorize=No
         if authorize:authorize(cursor,data)
         proof_hash=_fingerprint(data,source,qq)
         proof=None
-        if not self_owned:
+        if code and not self_owned:
             cursor.execute(f"""SELECT source_principal,code_hash,source_hash,target_principal,consumed_at,
                 expires_at>{now},effect_json,effect_hash FROM {codes} WHERE source_principal=%s FOR UPDATE""",(source,))
             proof=cursor.fetchone()
@@ -181,7 +210,11 @@ def migrate_qq_bindings(qq, target, *, code="", connection_factory, authorize=No
                 return QqMigrationResult(_entry(*data[target]),tuple(effect["sourceIds"]),effect["sourceCurrentId"],effect["firstBinding"],True)
             if proof[3] is not None or proof[5]!=1 or proof[2]!=proof_hash:
                 raise QqMigrationDenied("验证码已过期或历史绑定已改变，请重新申请迁移验证码。",code="qq_proof_expired",status=409)
-        rows=_origin(data,source,qq);target_rows=data[target][0]
+        target_rows = data[target][0]
+        rows, credentials = _select_migration_rows(
+            cursor, _origin(data, source, qq), target_rows, target, source, qq,
+            verified=self_owned or proof is not None,
+        )
         selected=next((row for row in rows if row.current),rows[0])
         merged={row.identity:row for row in rows}
         for row in target_rows:
@@ -192,14 +225,6 @@ def migrate_qq_bindings(qq, target, *, code="", connection_factory, authorize=No
         if any(row.identity in merged and merged[row.identity].source!=row.source for row in target_rows):
             raise QqMigrationDenied("两边绑定的账号来源不一致，请先检查当前绑定。",code="qq_source_conflict",status=409)
         visible=target_rows[0].visible if target_rows else rows[0].visible
-        # Credential lock order matches native Hiroba and center adapters.
-        credentials=[]
-        for row in sorted(rows,key=lambda row:row.identity):
-            if row.source!="hiroba":continue
-            cursor.execute("SELECT configured_by_qq FROM web_hiroba_credentials WHERE taiko_no=%s FOR UPDATE",(row.identity,))
-            credential=cursor.fetchone()
-            if credential and credential[0] in {source,qq}:
-                credentials.append(row.identity)
         if postgres:
             cursor.execute("DELETE FROM bind WHERE qq=%s", (target,))
         else:

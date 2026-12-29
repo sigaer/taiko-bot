@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from taiko_bot.qq_binding import BIND_QQ_INPUT_REGEX
 from taiko_bot.dan_grades import with_dan_promotion
 from taiko_bot.runtime.paths import root as _runtime_root
 
@@ -204,7 +205,6 @@ def _normalize_update_command_text(text: str) -> str:
     normalized = str(text or "").lstrip().lower()
     return normalized[1:] if normalized.startswith("/") else normalized
 
-BIND_QQ_INPUT_REGEX = r"(?i)^/?绑定\s*qq(?:\s*你的qq号)?\s*([1-9]\d{4,14})(?:\s+([a-f0-9]{32}))?$"
 
 BIND_INPUT_REGEX = (
     r"(?i)^/?绑定(?:(?:\s+|\+)?你的鼓众广场id)?(?:\s+|\+)?([0-9]{0,12})$"
@@ -554,12 +554,8 @@ def _taiko_bind_usage_message(event: Optional[MessageEvent] = None) -> str:
         "若账号设为非公开，可再发送“绑定hiroba 邮箱 密码 [太鼓番]”。"
     )
     if event is not None and is_qq_official_event(event):
-        return (
-            f"{base}\n"
-            "如果您以前在其他搭建了 Sakura Taiko 模块的 bot 上绑定过数据，"
-            "可用原 QQ 私聊旧 bot 发送“迁移验证码”，再私聊这里发送“绑定QQ QQ号 验证码”。\n"
-            "验证码十分钟内有效。"
-        )
+        from taiko_bot.qq_binding import USAGE
+        return f"{base}\n{USAGE}"
     return base
 
 def _taiko_bind_usage_markdown_message(
@@ -583,15 +579,8 @@ def _taiko_bind_usage_markdown_message(
         "3. 绑定完成后点击 `更新广场` 拉取成绩数据",
     ]
     if event is not None and is_qq_official_event(event):
-        lines.extend(
-            [
-                "",
-                "## 旧绑定迁移",
-                "- 如果你以前在其他 Sakura Taiko bot 上绑定过，可点击下方 `旧绑定迁移`",
-                "- 用原 QQ 私聊旧 bot 发送 `迁移验证码`，再私聊这里发送 `绑定QQ QQ号 验证码`",
-                "> 验证码十分钟内有效。",
-            ]
-        )
+        from taiko_bot.qq_binding import MARKDOWN
+        lines.extend(("", *MARKDOWN))
     return "\n".join(lines)
 
 def _get_taiko_db_connection():

@@ -51,7 +51,7 @@ def test_direct_self_migration_has_no_automatic_retry(tmp_path,monkeypatch):
     with pytest.raises(ViewerClientError):client.migrate_center_qq_bindings('12345',PRINCIPAL,settings=cfg(tmp_path))
     assert len(calls)==1
 
-@pytest.mark.parametrize('principal,qq,code',[(TARGET,'12345',''),('12345','12345',CODE),(TARGET,'01234',CODE),(TARGET,'12345','bad'),(TARGET,'12345',None)])
+@pytest.mark.parametrize('principal,qq,code',[('onebot_v11:54321','12345',''),('12345','12345',CODE),(TARGET,'01234',CODE),(TARGET,'12345','bad'),(TARGET,'12345',None)])
 def test_invalid_identity_or_proof_cannot_perform_http(tmp_path,monkeypatch,principal,qq,code):
     calls=transport(monkeypatch,lambda request:pytest.fail('Invalid QQ request performed HTTP'))
     with pytest.raises(ViewerClientError):client.migrate_center_qq_bindings(qq,principal,code=code,settings=cfg(tmp_path))
@@ -87,7 +87,9 @@ def test_group_message_is_denied_before_sender_or_http(handler):
     async def finish(*args,**kwargs):replies.append(args[2])
     ns=namespace({handler},{'_is_private_message_event':lambda event:False,'_finish_text_reply':finish,
         'bind_qq':object(),'qq_migration_code':object(),'get_identity_key':lambda **kw:pytest.fail('Group probed sender')})
-    asyncio.run(ns[handler](object()));assert len(replies)==1 and '私聊' in replies[0]
+    kwargs = {'match': SimpleNamespace(group=lambda _: CODE)} if handler == 'bind_qq_handle' else {}
+    asyncio.run(ns[handler](object(), **kwargs))
+    assert len(replies)==1 and ('私聊' in replies[0] or '请勿在群里' in replies[0])
 
 def test_actual_command_uses_authenticated_private_sender_and_code():
     calls=[];replies=[]
@@ -113,3 +115,29 @@ def test_actual_migration_adapter_replay_does_not_restart_update_or_local_io(mon
 def test_dead_local_binding_reader_is_removed_from_actual_plugin():
     names={getattr(node,'name','') for node in ast.parse('\n'.join((SOURCE/'taiko_bot/runtime/player/client'/name).read_text().replace('from __future__ import annotations', '') for name in ('lifecycle_host.py','identity_cluster.py'))).body}
     assert '_load_multi_bind_store' not in names and '_ensure_multi_bind_entry' not in names
+
+
+def test_official_number_only_request_uses_existing_center_endpoint(tmp_path, monkeypatch):
+    calls = transport(monkeypatch, lambda request: httpx.Response(200, json=migrated()))
+    client.migrate_center_qq_bindings('12345', TARGET, settings=cfg(tmp_path))
+    assert len(calls) == 1 and calls[0].url.path.endswith('/bind/qq-migrate')
+    assert json.loads(calls[0].content) == {'identityKey': TARGET, 'qq': '12345', 'code': ''}
+
+
+@pytest.mark.parametrize('private', [False, True])
+def test_direct_command_uses_event_sender(private):
+    replies = []
+    def migrate(qq, target, *, code):
+        assert (qq, target, code) == ('12345', TARGET, '')
+        return True, '已迁移，当前绑定：11111'
+    async def finish(*args, **kwargs):
+        replies.append(args[2])
+    ns = namespace({'bind_qq_handle'}, {
+        'asyncio': asyncio, '_is_private_message_event': lambda e: private,
+        '_normalize_identity_key': lambda p: p, 'get_identity_key': lambda **kw: TARGET,
+        '_migrate_bind_from_legacy_qq': migrate, '_finish_text_reply': finish,
+        'bind_qq': object(), 'ViewerClientError': ViewerClientError,
+    })
+    match = SimpleNamespace(group=lambda i: {1: '12345', 2: None}[i])
+    asyncio.run(ns['bind_qq_handle'](object(), match=match))
+    assert replies == (['已迁移，当前绑定：11111'] if private else ['QQ 绑定成功，已合并历史绑定。'])

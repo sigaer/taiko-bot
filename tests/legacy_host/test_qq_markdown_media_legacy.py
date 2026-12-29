@@ -104,9 +104,9 @@ def test_build_qq_markdown_reply_message_with_quick_actions():
     rows = keyboard.content.rows
     assert len(rows) == 5
     assert len(rows[0].buttons) == 2
-    assert rows[0].buttons[0].action.data == "绑定 你的鼓众广场id"
-    assert rows[0].buttons[1].action.data == "绑定QQ"
-    assert rows[0].buttons[1].render_data.label == "旧绑定迁移"
+    assert rows[0].buttons[0].action.data == "taiko 绑定 你的鼓众广场id"
+    assert rows[0].buttons[1].action.data == "taiko 绑定QQ"
+    assert rows[0].buttons[1].render_data.label == "绑定QQ"
     assert rows[1].buttons[0].action.data == "taikoupdate"
     assert rows[2].buttons[0].action.data == "我的小咚"
     assert rows[2].buttons[1].action.data == "太鼓词云"
