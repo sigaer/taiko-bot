@@ -5,7 +5,7 @@ import json
 import sys
 
 from . import catalog_store, runtime
-from .catalog_daily import SONGS, V1, dump, write_catalog
+from .catalog_daily import SONGS, V1, WIKI, dump, write_catalog
 from .slim import catalog as slim_catalog
 
 BRANCH = 'branch_audio_manifest.json'
@@ -15,7 +15,7 @@ LINES = 'taiko_goku_onis.json'
 
 
 def project(task):
-    names = {'rating': [SONGS, V1, SCORES], 'scores': [SONGS, SCORES, STREAM], 'images': [SONGS],
+    names = {'rating': [SONGS, V1, SCORES], 'scores': [SONGS, SCORES, STREAM], 'images': [SONGS, WIKI],
              'audio': [SONGS], 'song-mirror': [SONGS], 'branch-mirror': [BRANCH], 'v1-mirror': [V1]}[task]
     with runtime.session('catalog', readonly=True) as cur:
         run = runtime.run_id()

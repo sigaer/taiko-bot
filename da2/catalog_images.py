@@ -1,6 +1,7 @@
 """Materialize only catalog PNGs. The collector has no credentials and no live write access."""
 import base64
 from contextlib import redirect_stdout
+from functools import partial
 from io import BytesIO, StringIO
 import json
 from pathlib import Path
@@ -10,8 +11,9 @@ from urllib.parse import urlsplit
 
 from PIL import Image
 
-from .catalog_daily import BASE, SONGS
+from .catalog_daily import BASE, SONGS, WIKI
 from taiko_bot.offline.catalog_images import FOLDERS, backfill_images
+from taiko_bot.offline.ourtaiko_catalog import arcade_number
 
 EXISTING = Path('/run/taiko-daily/fumens')
 ROOT = Path('/tmp/daily')
@@ -35,10 +37,18 @@ def prepare(songs):
     return root
 
 
-def download(songs):
+def arcade_image_rows(songs, wiki):
+    """Look up the published arcade number, but name each PNG by its stable song key."""
+    keys = {number: str(song['id']) for song in songs if (number := arcade_number(song))}
+    for item in wiki:
+        number = str(item.get('songNo'))
+        if number.isdecimal() and int(number) in keys:
+            yield dict(item, songNo=keys[int(number)])
+
+
+def download(songs, *, wiki):
     import requests
     from taiko_bot.offline import song_update_task as old
-    from taiko_bot.offline.catalog_availability import WIKI_URL
 
     class WikiSession(requests.Session):
         def send(self, request, **kwargs):
@@ -47,17 +57,12 @@ def download(songs):
                 raise ValueError('unexpected Wiki resource')
             return super().send(request, **kwargs)
 
-    response = WikiSession().get(WIKI_URL, timeout=30)
-    response.raise_for_status()
-    wiki = response.json()
-    ids = {int(s['id']) for s in songs}
     by_name = {str(no): int(song['id']) for song in songs
                for no in [*song.get('wiki_song_nos', []), song.get('songNo')] if no is not None}
     original = requests.Session
     try:
         requests.Session = WikiSession
-        numeric = [item for item in wiki if str(item.get('songNo')).isdigit() and int(item['songNo']) in ids]
-        old.download_missing_fumen_images(numeric)
+        old.download_missing_fumen_images(arcade_image_rows(songs, wiki))
         old.download_other_song_fumen_images(old._extract_other_db_songs(wiki), by_name)
     finally:
         requests.Session = original
@@ -87,5 +92,15 @@ def stream(songs, operation):
             print(folder, path.stem, base64.b64encode(data).decode())
 
 
+def run(source, operation):
+    # Use the same published Wiki snapshot as the catalog, including on outage days.
+    if operation == 'wiki':
+        stream(source[SONGS], partial(download, wiki=source[WIKI]))
+    elif operation == 'render':
+        stream(source[SONGS], generate)
+    else:
+        raise ValueError('unknown image operation')
+
+
 if __name__ == '__main__':
-    stream(json.load(sys.stdin)['source'][SONGS], {'wiki': download, 'render': generate}[sys.argv[1]])
+    run(json.load(sys.stdin)['source'], sys.argv[1])

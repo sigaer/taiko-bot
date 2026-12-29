@@ -23,6 +23,7 @@ TITLES = 'title_catalog_cache.json'
 MAPPING = 'song_id2tjapath.json'
 INDEX = 'analyze_result_filtered.json'
 PARAMETERS = 'catalog_constants.json'
+WIKI = 'taiko_song_database.json'
 
 
 def dump(value):
@@ -37,7 +38,7 @@ def read_catalog():
         merged, raw = slim_catalog.catalogue_rows(cur)
         documents = {SONGS: merged, RAW: raw}
         documents.update(catalog_store.read_shared_documents(cur, [
-            TITLES, MAPPING, INDEX, PARAMETERS, 'taiko_song_database.json',
+            TITLES, MAPPING, INDEX, PARAMETERS, WIKI,
             'title_wikitable.json', 'title_song_relations.json', 'cn_song_positions.json',
             'ourtaiko_charts.json',
         ]))
@@ -210,7 +211,7 @@ def with_wiki_cache(previous, inputs):
     """Keep the last complete PG input distinct from a successful network read."""
     current = previous[SONGS]
     if not inputs.get('wiki'):
-        cached = previous.get('taiko_song_database.json')
+        cached = previous.get(WIKI)
         if isinstance(cached, list) and cached and all(isinstance(row, dict) for row in cached):
             records = (song.get('arcade_availability', {}).get('overseas', {}) for song in current)
             stamp = next((r.get('observed_at') or r.get('cache_mtime') for r in records
@@ -318,7 +319,7 @@ def update_songs(previous, inputs, charts, documents):
                     if s.get('tja_path') and s.get('resource_source') != 'ourtaiko'})
     documents[MAPPING] = {str(k): v for k, v in sorted(mapping.items())}
     if inputs.get('wiki'):
-        documents['taiko_song_database.json'] = inputs['wiki']
+        documents[WIKI] = inputs['wiki']
     from taiko_bot.offline.merge_index import compute_pattern_index
     patterns = isolated('patterns', lambda: compute_pattern_index(
         songs, BASE / 'ese', mapping, previous[INDEX], allow_partial=True))

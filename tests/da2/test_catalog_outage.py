@@ -129,3 +129,24 @@ def test_first_arcade_release_is_reserved_before_wahlap_and_wiki():
     for number in (None, 1552):
         with pytest.raises(ValueError, match='arcade identity'):
             validate_projection(songs, [dict(songs[0], nijiiro_id=number)], constants)
+
+
+def test_image_download_uses_published_wiki_and_writes_stable_song_keys(monkeypatch):
+    from da2 import catalog_images as images
+    from da2.catalog_daily import WIKI
+    from taiko_bot.offline import song_update_task as task
+    songs = [dict(id=100137, nijiiro_id=1551, wiki_song_nos=['temp']),
+             dict(id=100192), dict(id=7)]
+    wiki = [dict(songNo=n) for n in ('1551', 'temp', 7, '100192', '1552')]
+    numeric, other = [], {}
+    monkeypatch.setattr(images, 'stream', lambda songs, action: action(songs))
+    monkeypatch.setattr(task, 'download_missing_fumen_images', numeric.extend)
+    monkeypatch.setattr(task, 'download_other_song_fumen_images',
+                        lambda rows, keys: other.update({row['songNo']: keys[row['songNo']] for row in rows}))
+    images.run({SONGS: songs, WIKI: wiki}, 'wiki')
+    assert numeric == [dict(songNo='100137'), dict(songNo='7')]
+    assert other == {'temp': 100137}
+    assert wiki[0]['songNo'] == '1551'
+    monkeypatch.setattr(images, 'generate', lambda rows: other.update(rendered=len(rows)))
+    images.run({SONGS: songs}, 'render')
+    assert other['rendered'] == 3
