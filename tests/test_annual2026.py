@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from decimal import Decimal
 from io import BytesIO
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -224,3 +225,48 @@ def test_publication_and_authorization_failure_dont_consume_numbers(folder, monk
 
 def str_bytes(value):
     return str(value).encode()
+
+
+def test_already_issued_ticket_does_not_wait_for_another_render(folder):
+    started, release = Event(), Event()
+
+    def slow_render(number):
+        started.set()
+        assert release.wait(8)
+        return str_bytes(number)
+
+    assert store.get_or_issue(target("existing"), str_bytes) == b"1"
+    with ThreadPoolExecutor(2) as pool:
+        pending = pool.submit(store.get_or_issue, target("new"), slow_render)
+        try:
+            assert started.wait(3)
+            repeat = pool.submit(store.get_or_issue, target("existing"), None)
+            assert repeat.result(timeout=3) == b"1"
+        finally:
+            release.set()
+        assert pending.result(timeout=3) == b"2"
+
+
+def test_annual_worker_trace_distinguishes_cached_issue_without_identity(folder, monkeypatch):
+    import asyncio
+    import json
+    from time import perf_counter_ns
+    from taiko_bot.runtime.request_timing import RequestTrace
+
+    private = SimpleNamespace(authorized_target=target("secret-account"))
+    render = Mock(return_value=b"png")
+    monkeypatch.setattr(annual2026, "generate", render)
+    rows = []
+
+    async def request():
+        with RequestTrace(platform="qq_official", profile="center", emit=rows.append).scope():
+            return await asyncio.to_thread(annual2026._prepare_image, None, private, True, perf_counter_ns())
+
+    assert asyncio.run(request()) == asyncio.run(request()) == b"png"
+    render.assert_called_once()
+    first, repeat = rows
+    assert first["counts"] == {"cache.miss": 1}
+    assert repeat["counts"] == {"cache.hit": 1}
+    assert "secret-account" not in json.dumps(rows)
+    for row, stage in [(first, "ticket.save"), (repeat, "ticket.read")]:
+        assert {stage, "worker.wait", "delivery.encode", "ticket.lookup"} <= {s["name"] for s in row["spans"]}

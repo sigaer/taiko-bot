@@ -4,6 +4,7 @@ from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
 
 from taiko_bot.runtime.paths import root
+from taiko_bot.runtime.request_timing import count, phase
 from ..display_support import draw_dress as don
 from ..display_support.font_fallback import text_length
 from .fields import Ticket
@@ -70,58 +71,69 @@ def _draw_stub(page, data, name):
 
 def _activity_pages(assets, data, info, activity, dress, digits, chinese):
     if activity.favorite:
-        from .song import song_page
+        with phase("page.3"):
+            from .song import song_page
 
-        yield song_page(assets, activity.favorite, digits, chinese)
+            yield song_page(assets, activity.favorite, digits, chinese)
     if activity.months:
-        from .monthly import monthly_page
+        with phase("page.5"):
+            from .monthly import monthly_page
 
-        yield monthly_page(assets, activity.months, chinese)
+            yield monthly_page(assets, activity.months, chinese)
     if activity.calendar:
-        from .calendar import calendar_page
+        with phase("page.6"):
+            from .calendar import calendar_page
 
-        yield calendar_page(assets, activity.calendar, digits, chinese)
+            yield calendar_page(assets, activity.calendar, digits, chinese)
     if not (activity.ability.trend or activity.ability.dimensions or activity.finale):
         return
     labels = label_font()
     if activity.ability.trend:
-        from .charts import trend_page
+        with phase("page.7"):
+            from .charts import trend_page
 
-        yield trend_page(assets, activity.ability.trend, labels)
+            yield trend_page(assets, activity.ability.trend, labels)
     if activity.ability.dimensions:
-        from .charts import ability_page
+        with phase("page.8"):
+            from .charts import ability_page
 
-        yield ability_page(assets, activity.ability.dimensions, labels, chinese)
+            yield ability_page(assets, activity.ability.dimensions, labels, chinese)
     if activity.finale:
-        from .poster import poster_page
+        with phase("page.9"):
+            from .poster import poster_page
 
-        yield poster_page(assets, data, info, activity, dress, labels, chinese)
+            yield poster_page(assets, data, info, activity, dress, labels, chinese)
 
 
 def render(data, info: Ticket, activity=None) -> bytes:
     assets = root() / "assets"
-    digits, chinese = _fonts(assets)
-    with Image.open(assets / "taiko2026/boarding.png") as template:
-        page = template.convert("RGBA")
-    _draw_fields(page, info, digits, chinese)
-    dress = _draw_stub(page, data, info.name)
+    with phase("page.1"):
+        digits, chinese = _fonts(assets)
+        with Image.open(assets / "taiko2026/boarding.png") as template:
+            page = template.convert("RGBA")
+        _draw_fields(page, info, digits, chinese)
+        dress = _draw_stub(page, data, info.name)
     pages = [page]
     if info.qualification:
-        from .dojo import dojo_page
+        with phase("page.2"):
+            from .dojo import dojo_page
 
-        grade, mark = info.qualification
-        pages.append(dojo_page(assets, data.get("profile") or {}, grade, mark))
+            grade, mark = info.qualification
+            pages.append(dojo_page(assets, data.get("profile") or {}, grade, mark))
     if activity:
         pages.extend(_activity_pages(assets, data, info, activity, dress, digits, chinese))
-    for stub in pages[1:]:
-        _field(stub, info.time, digits, (1274, 611, 86, 20), stretch=True)
-        _field(stub, info.gate, chinese, (1274, 670, 86, 26), centered=True)
+    count("pages", len(pages))
+    with phase("pages.join"):
+        for stub in pages[1:]:
+            _field(stub, info.time, digits, (1274, 611, 86, 20), stretch=True)
+            _field(stub, info.gate, chinese, (1274, 670, 86, 26), centered=True)
 
-    report = Image.new("RGB", (page.width, sum(item.height for item in pages)))
-    y = 0
-    for item in pages:
-        report.paste(item, (0, y))
-        y += item.height
+        report = Image.new("RGB", (page.width, sum(item.height for item in pages)))
+        y = 0
+        for item in pages:
+            report.paste(item, (0, y))
+            y += item.height
     buf = BytesIO()
-    report.save(buf, "PNG")
+    with phase("png.encode"):
+        report.save(buf, "PNG", compress_level=1)
     return buf.getvalue()

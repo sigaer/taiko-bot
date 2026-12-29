@@ -45,6 +45,8 @@ def observe(driver):
             line = event.get_message().extract_plain_text().strip().lower().lstrip("/")
             if line.startswith(("taikoupdate", "更新广场")):
                 command = "taikoupdate"
+            elif line.split(maxsplit=1)[:1] == ["taiko2026"]:
+                command = "taiko2026"
             elif line.startswith(("hirobaupdate", "更新hiroba", "更新ひろば")):
                 command = "hiroba_update"
             elif line.startswith("绑定hiroba"):

@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from functools import wraps
 from importlib.metadata import PackageNotFoundError, version
 import json
+import re
 from threading import Lock
 from time import perf_counter_ns
 from uuid import uuid4
@@ -194,13 +195,17 @@ def label(page):
         trace.command = {"page": page}
 
 
-def journal_summary(row):
-    """One short line per request: phase names and milliseconds only."""
+def journal_summary(row, *, transport_id=None):
+    """Only timing data, fixed labels and the optional random transport trace."""
     phases = {}
     for span in row["spans"]:
         phases[span["name"]] = round(phases.get(span["name"], 0) + span["duration_ms"])
     ack = row["dispatch_to_send_ack_ms"]
-    return json.dumps(dict(page=row["command"].get("page"), status=row["status"],
+    # Only the random trace assigned by message_channels, never adapter or account IDs.
+    extra = {}
+    if isinstance(transport_id, str) and re.fullmatch("[0-9a-f]{12}", transport_id):
+        extra["transport_id"] = transport_id
+    return json.dumps(dict(page=row["command"].get("page"), status=row["status"], **extra,
                            total_ms=round(row["dispatch_to_finish_ms"]),
                            queue_ms=round(row["dispatch_to_handler_ms"]),
                            send_ack_ms=None if ack is None else round(ack),
@@ -209,7 +214,7 @@ def journal_summary(row):
 
 
 @contextmanager
-def player_trace(platform, command, *, journal=False):
+def player_trace(platform, command, *, journal=False, transport_id=None):
     from nonebot.log import logger
 
     def emit(row):
@@ -217,7 +222,7 @@ def player_trace(platform, command, *, journal=False):
         if journal:
             # The live service logs at WARNING and drops the row above. Phases
             # overlap (spans nest), so the line is for reading, not for adding up.
-            print("timing", journal_summary(row), flush=True)
+            print("timing", journal_summary(row, transport_id=transport_id), flush=True)
 
     trace = RequestTrace(platform=platform, profile="center", emit=emit)
     if trace.boundary == "b30_handler":

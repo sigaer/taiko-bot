@@ -7,6 +7,7 @@ from math import isfinite
 
 from taiko_bot.dan_grades import dojo_marks
 from taiko_bot.runtime.paths import root
+from taiko_bot.runtime.request_timing import measured
 from .player import profile_fields
 
 GATES = ("一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四")
@@ -76,6 +77,7 @@ def seat_for(top_percent) -> str:
     return f"{whole}{'ABCDEFGHIJKLMNOPQRST'[fraction // 5]}"
 
 
+@measured("rating.b20")
 def player_seat(songs):
     from ..b30_support import score_calculator as calculator
 

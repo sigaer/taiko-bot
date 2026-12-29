@@ -1,11 +1,13 @@
 """Center-only 2026 annual report. All pages are frozen at first issue."""
 import asyncio
 from datetime import datetime
+from time import perf_counter_ns
 from zoneinfo import ZoneInfo
 
 from nonebot import logger
 from taiko_application.private_input import thaw
 
+from taiko_bot.runtime.request_timing import count, phase, player_trace, record_queue
 from ...authority import TinfoDenied, TinfoUnavailable
 from ...summary_delivery import prepare_summary_image
 from . import fields, store
@@ -19,47 +21,69 @@ def generate(provider, private, number):
         if private.current_failure.missing:
             raise fields.MissingProfile
         raise TinfoUnavailable
-    data = clean_record(thaw(private.current))
+    with phase("profile.decode"):
+        data = clean_record(thaw(private.current))
     now = datetime.now(ZoneInfo("Asia/Shanghai"))
     info = fields.ticket(data, number, now)
     activity = None
     if data.get("songs"):
         from .favorite import select_activity
-        activity = select_activity(
-            provider.annual_history(private), data, private.authorized_target.user_id, now
-        )
+
+        with phase("history.read"):
+            history = provider.annual_history(private)
+        count("snapshots", len(history))
+        activity = select_activity(history, data, private.authorized_target.user_id, now)
+        del history
     png = render(dict(data, profile=profile_fields(data)), info, activity)
     provider.verify(private)
     return png
 
 
+def _prepare_image(provider, private, official, queued_at):
+    record_queue("worker.wait", queued_at)
+    png = store.get_or_issue(
+        private.authorized_target, lambda number: generate(provider, private, number),
+    )
+    with phase("delivery.encode"):
+        return prepare_summary_image(png, official=official)
+
+
 async def handle(matcher, event):
+    from ... import entry
+
+    platform = entry.helpers.get_platform_kind(event=event)
+    with player_trace(platform, "taiko2026", journal=True, transport_id=getattr(event, "_taiko_trace", None)):
+        await _handle(matcher, event)
+
+
+async def _handle(matcher, event):
     from ... import entry, query_access
 
     try:
-        prepared = await query_access.prepare(
-            matcher, event,
-            merged_denial="taiko2026 不支持 u0 合并账号，请用 taiko2026 u1 或 taiko2026 u2 选择单个账号。",
-        )
+        with phase("access.prepare"):
+            prepared = await query_access.prepare(
+                matcher, event,
+                merged_denial="taiko2026 不支持 u0 合并账号，请用 taiko2026 u1 或 taiko2026 u2 选择单个账号。",
+            )
         if prepared is None:
             return
         provider, private, delivery = prepared
         try:
-            png = await asyncio.to_thread(
-                store.get_or_issue, private.authorized_target,
-                lambda number: generate(provider, private, number),
+            image = await asyncio.to_thread(
+                _prepare_image, provider, private, entry.helpers.is_qq_official_event(event), perf_counter_ns(),
             )
-            image = prepare_summary_image(png, official=entry.helpers.is_qq_official_event(event))
         except fields.MissingProfile:
             await entry.helpers._finish_text_reply(delivery, event, "请更新数据后使用~")
             return
         except (TinfoDenied, TinfoUnavailable):
             raise
         except Exception:
+            count("generation.failed")
             logger.exception("taiko2026 boarding pass unavailable")
             await entry.helpers._finish_text_reply(delivery, event, "登机牌生成失败，请稍后再试。")
             return
         provider.verify(private)
-        await entry.helpers._finish_image_reply(delivery, event, image)
+        with phase("delivery.send"):
+            await entry.helpers._finish_image_reply(delivery, event, image)
     except (TinfoDenied, TinfoUnavailable):
         await entry.helpers._finish_text_reply(matcher, event, "查不到呢，可能不给看哦~")

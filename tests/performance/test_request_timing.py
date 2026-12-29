@@ -152,3 +152,13 @@ def test_journal_line_is_opt_in_and_holds_only_phase_names_and_numbers(capsys):
     assert row['counts'] == {'sqlite.statements': 3}
     assert all(type(row[key]) is int for key in ('total_ms', 'queue_ms'))
 
+
+
+def test_journal_links_transport_trace_without_logging_arbitrary_input(capsys):
+    for value in ("ab013456789f", "private name"):
+        with timing.player_trace("qq_official", "taiko2026", journal=True, transport_id=value):
+            pass
+    rows = [json.loads(line.removeprefix("timing ")) for line in capsys.readouterr().out.splitlines()
+            if line.startswith("timing ")]
+    assert rows[0]["transport_id"] == "ab013456789f"
+    assert "transport_id" not in rows[1] and "private name" not in json.dumps(rows)

@@ -9,6 +9,7 @@ from taiko_bot.offline.annual_summary.finaltitle import compute_final_title
 from taiko_bot.offline.annual_summary.service import _profile_card, _time_coverage, build_annual_sections
 from taiko_bot.public_catalog_cache import song_index
 from taiko_bot.runtime.paths import root
+from taiko_bot.runtime.request_timing import measured
 from ..b30_support import taikob_v2 as v2
 from ..taikob_v2_data import V2DataSourceError, load_v2_snapshot
 from ..trend_support.score_calculator import _filter_unchanged_trend_points
@@ -21,6 +22,7 @@ class Performance:
     dimensions: dict | None = None
 
 
+@measured("rating.v2")
 def performance(current, window=None):
     """One V2 catalog revision for every daily Top20 and the current radar."""
     try:

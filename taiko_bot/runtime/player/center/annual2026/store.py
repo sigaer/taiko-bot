@@ -1,5 +1,5 @@
 """The committed PNG is both the issued ticket and its number allocation."""
-from fcntl import LOCK_EX, flock
+from fcntl import LOCK_EX, LOCK_NB, flock
 from hashlib import sha256
 import json
 import os
@@ -8,6 +8,7 @@ import re
 from tempfile import NamedTemporaryFile
 
 from taiko_bot.runtime.paths import root
+from taiko_bot.runtime.request_timing import count, measured, phase
 
 _ISSUED = re.compile(r"([0-9]{5,})-([a-f0-9]{64})\.png")
 
@@ -15,6 +16,25 @@ _ISSUED = re.compile(r"([0-9]{5,})-([a-f0-9]{64})\.png")
 def directory() -> Path:
     state = os.environ.get("STATE_DIRECTORY")
     return (Path(state) if state else root()) / "storage" / "taiko2026"
+
+
+@measured("ticket.lookup")
+def _lookup(folder, key):
+    last = 0
+    for name in os.listdir(folder):
+        match = _ISSUED.fullmatch(name)
+        if not match:
+            continue
+        if match[2] == key:
+            return folder / name, None
+        last = max(last, int(match[1]))
+    return None, last + 1
+
+
+@measured("ticket.read")
+def _read(path):
+    count("cache.hit")
+    return path.read_bytes()
 
 
 def get_or_issue(target, generate) -> bytes:
@@ -25,19 +45,23 @@ def get_or_issue(target, generate) -> bytes:
     folder.mkdir(parents=True, mode=0o700, exist_ok=True)
     lock = os.open(folder, os.O_DIRECTORY | os.O_RDONLY)
     try:
-        flock(lock, LOCK_EX)
-        last = 0
-        for name in os.listdir(lock):
-            match = _ISSUED.fullmatch(name)
-            if not match:
-                continue
-            if match[2] == key:
-                return (folder / name).read_bytes()
-            last = max(last, int(match[1]))
-
-        number = last + 1
+        try:
+            flock(lock, LOCK_EX | LOCK_NB)
+        except BlockingIOError:
+            # Published files are immutable and appear atomically. A repeat
+            # reader need not queue behind another player's first render.
+            existing, _ = _lookup(folder, key)
+            if existing:
+                return _read(existing)
+            with phase("issue.lock_wait"):
+                flock(lock, LOCK_EX)
+        # Always recheck after waiting: another request may have issued ours.
+        existing, number = _lookup(folder, key)
+        if existing:
+            return _read(existing)
+        count("cache.miss")
         png = generate(number)
-        with NamedTemporaryFile(dir=folder, delete=False) as temp:
+        with phase("ticket.save"), NamedTemporaryFile(dir=folder, delete=False) as temp:
             try:
                 temp.write(png)
                 temp.flush()
