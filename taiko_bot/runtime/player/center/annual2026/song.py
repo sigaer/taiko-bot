@@ -1,14 +1,34 @@
 """Annual song card and the two-line plain text QR on page three."""
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 from taiko_bot.public_catalog_cache import song_index
 from taiko_bot.runtime.paths import root
+from ..display_support.font_fallback import text_length
 from .artwork import cover_image
 from .favorite import details, duration_seconds
-from .layout import LANCZOS, _field, fitted_label, paste_qr, qr_code
+from .layout import LANCZOS, _field, paste_qr, qr_code
 from .radar import draw_radars
 
 QR_TEXT = '"听说有人打到了110万..."\n"是真的吗？"'
+
+TITLE_BOX = (566, 242, 391, 43)
+
+
+def _single_line_title(page, title, font):
+    text = " ".join(title.split())
+    draw = ImageDraw.Draw(page)
+    # _field renders at double resolution before fitting the ink to the ticket.
+    width = TITLE_BOX[2] * 2
+    if text_length(draw, text, font) <= width:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if text_length(draw, text[:mid].rstrip() + "…", font) <= width:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + "…"
 
 
 def song_page(assets, favorite, digits, chinese):
@@ -28,7 +48,7 @@ def song_page(assets, favorite, digits, chinese):
         page.alpha_composite(icon, (525 - icon.width // 2, 264 - icon.height // 2))
     else:
         _field(page, f"Lv{level}", digits, (500, 252, 50, 24), centered=True, fill="white")
-    fitted_label(page, title, chinese, (566, 241, 391, 46), line_height=43, fill="white")
+    _field(page, _single_line_title(page, title, chinese), chinese, TITLE_BOX, fill="white")
 
     rows = details(favorite, duration_seconds(song))
     for i, value in enumerate(rows):

@@ -63,7 +63,10 @@ def test_difficulty_stays_on_left_for_both_short_and_long_titles(tmp_path, monke
     monkeypatch.setattr(song, "duration_seconds", lambda _: None)
     monkeypatch.setattr(song, "draw_radars", Mock())
     favorite = SimpleNamespace(song_no=1, level=4, score=None, plays=1, scored_at=None)
-    for title in ("A", "Dragon Ball Heroes Evil Dragon Mission Series Theme Song"):
+    draw_field = Mock(wraps=song._field)
+    monkeypatch.setattr(song, "_field", draw_field)
+    for title in ("A", "Short\nTitle", "Dragon Ball Heroes Evil Dragon Mission Series Theme Song", "长歌名" * 12):
+        draw_field.reset_mock()
         monkeypatch.setattr(song, "song_index", lambda _: {1: {"song_name": title}})
         page = song.song_page(tmp_path, favorite, font, font).convert("RGB")
         assert page.crop((500, 239, 550, 289)).getcolors() == [(2500, (255, 0, 0))]
@@ -71,8 +74,13 @@ def test_difficulty_stays_on_left_for_both_short_and_long_titles(tmp_path, monke
         assert not page.crop((957, 225, 1000, 295)).getbbox()
         x, y, right, bottom = page.crop((566, 225, 957, 295)).getbbox()
         assert x <= 1 and y >= 16 and bottom <= 62
+        titles = [call for call in draw_field.call_args_list if call.args[3] == song.TITLE_BOX]
+        assert len(titles) == 1
+        label = titles[0].args[1]
         if len(title) > 30:
-            assert bottom - y >= 32
+            assert label.endswith("…") and title.startswith(label[:-1]) and len(label) < len(title)
+        else:
+            assert label == " ".join(title.split())
 
 
 def test_long_nickname_fits_two_lines():
