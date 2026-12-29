@@ -7,6 +7,7 @@ from taiko_bot.runtime.paths import root
 from .layout import LANCZOS, _field, paste_qr, qr_code
 
 
+COVER_Y = 721
 MONTHS = ("壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖", "拾", "拾壹", "拾贰")
 # Winter (Dec–Feb), spring, summer and autumn, in the same ID space as Viewer covers.
 DRAGONS = (150, 178, 221, 519)
@@ -21,14 +22,17 @@ def dragon_payload(assets, month):
 
 def flight_plan(months):
     peak = max(range(12), key=lambda i: months[i].plays)
-    points = [(174 + 78 * i, 474 - round(240 * month.plays / months[peak].plays))
-              for i, month in enumerate(months)]
+    points = []
+    for i, month in enumerate(months):
+        y = 474 - round(240 * month.plays / months[peak].plays) if month.plays else COVER_Y
+        points.append((174 + 78 * i, y))
     return peak + 1, points
 
 
 def _route(page, points):
     # Ease between adjacent planes without overshooting the peaks. Draw at 3x for AA.
-    line = Image.new("RGBA", (2700, 840))
+    height_px = max(y for _, y in points) - 210 + 10
+    line = Image.new("RGBA", (2700, 3 * height_px))
     draw = ImageDraw.Draw(line)
     for (x, y), (right, end) in zip(points, points[1:]):
         path = []
@@ -37,7 +41,7 @@ def _route(page, points):
             height = y + (end - y) * t * t * (3 - 2 * t)
             path.append((round(3 * (x - 160 + t * (right - x))), round(3 * (height - 210))))
         draw.line(path, fill="#73d4ef", width=6)
-    page.alpha_composite(line.resize((900, 280), LANCZOS), (160, 210))
+    page.alpha_composite(line.resize((900, height_px), LANCZOS), (160, 210))
 
 
 def _song(page, assets, x, y, title, sid, font, ring, mask):
@@ -48,10 +52,10 @@ def _song(page, assets, x, y, title, sid, font, ring, mask):
     page.alpha_composite(label.transpose(Image.Transpose.ROTATE_90), (x - 5, 28 + y))
     cover = assets / "cover" / f"{sid}.png"
     if cover.is_file():
-        page.alpha_composite(ring, (x - ring.width // 2, 721 - ring.height // 2))
+        page.alpha_composite(ring, (x - ring.width // 2, COVER_Y - ring.height // 2))
         with Image.open(cover) as source:
             tile = ImageOps.fit(source.convert("RGB"), mask.size, LANCZOS)
-        page.paste(tile, (x - mask.width // 2, 721 - mask.height // 2), mask)
+        page.paste(tile, (x - mask.width // 2, COVER_Y - mask.height // 2), mask)
 
 
 def monthly_page(assets, months, chinese):
@@ -68,7 +72,9 @@ def monthly_page(assets, months, chinese):
     peak, points = flight_plan(months)
     _route(page, points)
     for i, (x, y) in enumerate(points):
-        page.alpha_composite(trail.resize((trail.width, 692 - y - 9), LANCZOS), (x - trail.width // 2, y + 9))
+        if months[i].plays:
+            cloud = trail.resize((trail.width, 692 - y - 9), LANCZOS)
+            page.alpha_composite(cloud, (x - trail.width // 2, y + 9))
         page.alpha_composite(plane, (x - plane.width // 2, y - plane.height // 2))
         page.alpha_composite(circle, (x - circle.width // 2, 769 - circle.height // 2))
         _field(page, f"{i + 1}月", small, (x - 16, 762, 32, 14), centered=True, fill="#316ae4")

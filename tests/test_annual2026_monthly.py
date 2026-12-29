@@ -11,11 +11,12 @@ from taiko_bot.runtime.player.center.annual2026.favorite import Month
 
 
 def test_equal_spacing_linear_height_and_earliest_tie():
-    peak, points = monthly.flight_plan([Month(n) for n in (0, 7, 14, 14) + (0,) * 8])
-    assert peak == 3
+    peak, points = monthly.flight_plan([Month(n) for n in (0, 7, 14, 14, 21, 21) + (0,) * 6])
+    assert peak == 5
     assert len({b[0] - a[0] for a, b in zip(points, points[1:])}) == 1
     assert points[0][1] > points[1][1] > points[2][1] == points[3][1]
-    assert points[0][1] + points[2][1] == 2 * points[1][1]
+    assert points[0][1] == points[-1][1] == 721
+    assert points[1][1] + points[4][1] == 2 * points[2][1]
     assert points[-1][0] + 32 < 1075
 
 
@@ -35,7 +36,8 @@ def test_monthly_page_empty_month_and_scannable_qr(monkeypatch, tmp_path, cover)
     layers = tmp_path / "taiko2026"
     layers.mkdir()
     Image.new("RGB", (1600, 900), "#c5dfff").save(layers / "monthly.png")
-    for name in ("plane", "cloud-trail-long", "cover-ring", "cover-mask", "month-circle"):
+    Image.new("RGBA", (40, 24), "blue").save(layers / "plane.png")
+    for name in ("cloud-trail-long", "cover-ring", "cover-mask", "month-circle"):
         Image.new("RGBA", (40, 40), "white").save(layers / f"{name}.png")
     (tmp_path / "cover").mkdir()
     Image.new("RGB", (64, 64), "red").save(tmp_path / "cover/1.png")
@@ -48,7 +50,11 @@ def test_monthly_page_empty_month_and_scannable_qr(monkeypatch, tmp_path, cover)
     months[6] = Month(80, 1)
     page = monthly.monthly_page(tmp_path, months, font).convert("RGB")
     _, points = monthly.flight_plan(months)
-    assert page.getpixel((points[0][0], 721)) == page.getpixel((0, 0))
+    x = points[0][0]
+    assert page.getpixel((x, 721)) == (0, 0, 255)
+    assert page.crop((x - 15, 460, x + 15, 700)).getcolors() == [(30 * 240, page.getpixel((0, 0)))]
+    assert page.getpixel((x + 39, 721)) != page.getpixel((0, 0))  # route between empty months
+    assert page.getpixel((points[6][0], 300)) == (255, 255, 255)
     assert page.getpixel((points[6][0], 721)) == (255, 0, 0)
     buf = BytesIO()
     page.save(buf, "JPEG", quality=75)
