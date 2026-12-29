@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from math import isfinite
 
-from taiko_bot.offline.annual_summary.aggregates import build_favorite_song, build_monthly_favorites
+from taiko_bot.offline.annual_summary.aggregates import build_favorite_song, build_monthly_and_daily_activity
 from taiko_bot.offline.annual_summary.corrections import reconcile_manual_corrections
 from taiko_bot.offline.annual_summary.events import build_observation_events
 from taiko_bot.offline.annual_summary.helpers import build_song_map, parse_datetime, safe_int
@@ -30,13 +30,20 @@ class Month:
     song_no: int | None = None
 
 
-def select_activity(inputs, current, account, now) -> tuple[Favorite | None, tuple[Month, ...]]:
-    """Replay history once for both the annual song and the monthly chart."""
+@dataclass(frozen=True)
+class Activity:
+    favorite: Favorite | None = None
+    months: tuple[Month, ...] = ()
+    calendar: dict | None = None
+
+
+def select_activity(inputs, current, account, now) -> Activity:
+    """Replay history once for the annual song, monthly flights and daily calendar."""
     if not inputs:
-        return None, ()
+        return Activity()
     history = rebuild_captured_history(inputs, current, account)
     if not any(START <= row.observed_at.date() <= min(END, now.date()) for row in history.snapshots):
-        return None, ()
+        return Activity()
     window = select_window(history.snapshots, start_date=START, end_date=END, generated_at=now)
     events, _ = build_observation_events(window, start_date=START, effective_end_date=window.effective_end_date)
     events, window, _ = reconcile_manual_corrections(events, window, history)
@@ -44,18 +51,18 @@ def select_activity(inputs, current, account, now) -> tuple[Favorite | None, tup
     favorite = build_favorite_song("version_observed", events, window.end_state, {},
                                    partial_start=window.partial_start)["data"]
     if not favorite:
-        return None, ()
+        return Activity()
     song_no, level = favorite["songNo"], favorite["favoriteLevel"]
     record = build_song_map(window.end_state).get((song_no, level), {})
     pick = Favorite(song_no, level, favorite["playCount"], safe_int(record.get("high_score"), None),
                     parse_datetime(record.get("highscore_datetime")))
-    monthly = build_monthly_favorites(events, {})
+    monthly, calendar = build_monthly_and_daily_activity(events, {})
     if not monthly:
-        return pick, ()
+        return Activity(pick)
     months = [Month()] * 12
     for row in monthly:
         months[int(row["month"][-2:]) - 1] = Month(row["playCount"], row["song"]["songNo"])
-    return pick, tuple(months)
+    return Activity(pick, tuple(months), calendar)
 
 
 def duration_seconds(song):

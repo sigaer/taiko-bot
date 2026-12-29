@@ -21,13 +21,13 @@ def generate(provider, private, number):
     data = thaw(private.current)
     now = datetime.now(ZoneInfo("Asia/Shanghai"))
     info = fields.ticket(data, number, now)
-    favorite, months = None, ()
+    activity = None
     if data.get("songs"):
         from .favorite import select_activity
-        favorite, months = select_activity(
+        activity = select_activity(
             provider.annual_history(private), data, private.authorized_target.user_id, now
         )
-    png = render(data, info, favorite, months)
+    png = render(data, info, activity)
     provider.verify(private)
     return png
 

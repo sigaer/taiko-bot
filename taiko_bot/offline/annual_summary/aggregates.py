@@ -273,16 +273,47 @@ def _top_song_from_events(
     return {**song_payload(song_no, level, song_meta), "playCount": row["playCount"]}
 
 
-def build_monthly_favorites(
+def build_monthly_and_daily_activity(
     events: Iterable[Dict[str, Any]], song_meta: Dict[int, Dict[str, Any]]
-) -> List[Dict[str, Any]]:
-    """Group observed plays by their trusted last-play month, across difficulties."""
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Use the same trusted observation dates for monthly totals and the calendar."""
+    dates: Counter[str] = Counter()
     months: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for event in _timed_play_events(events):
         moment = _event_moment(event)
         if moment is not None:
             months[moment.strftime("%Y-%m")].append(event)
-    return _monthly_rows(months, song_meta)
+            dates[moment.date().isoformat()] += _event_plays(event)
+    return _monthly_rows(months, song_meta), _calendar_activity(dates)
+
+
+def _calendar_activity(dates: Counter[str]) -> Dict[str, Any]:
+    longest = 0
+    longest_start: Optional[date] = None
+    longest_end: Optional[date] = None
+    streak_start: Optional[date] = None
+    previous_date: Optional[date] = None
+    current = 0
+    for active_date in [date.fromisoformat(value) for value in sorted(dates)]:
+        if previous_date and active_date == previous_date + timedelta(days=1):
+            current += 1
+        else:
+            current = 1
+            streak_start = active_date
+        if current > longest:
+            longest = current
+            longest_start = streak_start
+            longest_end = active_date
+        previous_date = active_date
+
+    return {
+        "days": [{"date": key, "playCount": value} for key, value in sorted(dates.items())],
+        "maxPlayCount": max(dates.values(), default=0),
+        "activeDays": len(dates),
+        "longestStreak": longest,
+        "streakStart": longest_start.isoformat() if longest_start else None,
+        "streakEnd": longest_end.isoformat() if longest_end else None,
+    }
 
 
 def _monthly_rows(months, song_meta):
@@ -395,24 +426,6 @@ def build_time_sections(
     top_weekday = max(active_weekdays, key=lambda index: (weekday[index], -index)) if active_weekdays else 0
     bottom_weekday = min(active_weekdays, key=lambda index: (weekday[index], index)) if active_weekdays else 0
 
-    longest = 0
-    longest_start: Optional[date] = None
-    longest_end: Optional[date] = None
-    streak_start: Optional[date] = None
-    previous_date: Optional[date] = None
-    current = 0
-    for active_date in [date.fromisoformat(value) for value in sorted(dates)]:
-        if previous_date and active_date == previous_date + timedelta(days=1):
-            current += 1
-        else:
-            current = 1
-            streak_start = active_date
-        if current > longest:
-            longest = current
-            longest_start = streak_start
-            longest_end = active_date
-        previous_date = active_date
-
     top_period = max(periods, key=periods.get)
     favorite_hour = max(range(24), key=lambda hour: (hourly[hour], -hour))
     latest_late = max(
@@ -428,7 +441,7 @@ def build_time_sections(
         "favoriteShift": metric("proxy", shift) if shift else metric("unavailable", None, "no_favorite_change"),
         "monthlyFavorites": metric("proxy", _monthly_rows(months, song_meta)),
         "weekdayActivity": metric("proxy", {"counts": weekday, "topWeekday": top_weekday, "bottomWeekday": bottom_weekday, "totalPlays": sum(weekday)}),
-        "calendarActivity": metric("proxy", {"days": [{"date": key, "playCount": value} for key, value in sorted(dates.items())], "maxPlayCount": max(dates.values(), default=0), "activeDays": len(dates), "longestStreak": longest, "streakStart": longest_start.isoformat() if longest_start else None, "streakEnd": longest_end.isoformat() if longest_end else None}),
+        "calendarActivity": metric("proxy", _calendar_activity(dates)),
         "timeOfDay": metric("proxy", {"periods": periods, "hourlyCounts": hourly, "topPeriod": top_period, "favoriteHour": favorite_hour, "favoriteSong": _top_song_from_events(by_period[top_period], song_meta), "totalPlays": sum(periods.values())}),
         "lateNight": metric("proxy", {"playCount": sum(_event_plays(event) for event in late_events), "activeDays": len(night_dates), "latestAt": latest_late.get("representativeAt") if latest_late else None, "song": song_payload(safe_int(latest_late.get("songNo")), safe_int(latest_late.get("level")), song_meta) if latest_late else None}) if latest_late else metric("unavailable", None, "no_late_night_records"),
     }

@@ -65,7 +65,7 @@ def _draw_stub(page, data, name):
                                   offset_xy=(1133 - round(x * sx), 585 - round(y * sy)))
 
 
-def render(data, info: Ticket, favorite=None, months=()) -> bytes:
+def render(data, info: Ticket, activity=None) -> bytes:
     assets = root() / "assets"
     digits, chinese = _fonts(assets)
     with Image.open(assets / "taiko2026/boarding.png") as template:
@@ -78,14 +78,18 @@ def render(data, info: Ticket, favorite=None, months=()) -> bytes:
 
         grade, mark = info.qualification
         pages.append(dojo_page(assets, data["profile"], grade, mark))
-    if favorite is not None:
+    if activity and activity.favorite:
         from .song import song_page
 
-        pages.append(song_page(assets, favorite, digits, chinese))
-    if months:
+        pages.append(song_page(assets, activity.favorite, digits, chinese))
+    if activity and activity.months:
         from .monthly import monthly_page
 
-        pages.append(monthly_page(assets, months, chinese))
+        pages.append(monthly_page(assets, activity.months, chinese))
+    if activity and activity.calendar:
+        from .calendar import calendar_page
+
+        pages.append(calendar_page(assets, activity.calendar, digits, chinese))
     for stub in pages[1:]:
         _field(stub, info.time, digits, (1274, 608, 86, 20), stretch=True)
         _field(stub, info.gate, chinese, (1274, 669, 86, 26), centered=True)

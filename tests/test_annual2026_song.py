@@ -29,7 +29,7 @@ def synthetic_catalog(monkeypatch):
 
 
 def select(*rows):
-    return favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2027, 1, 2))[0]
+    return favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2027, 1, 2)).favorite
 
 
 def test_natural_year_adds_all_levels_but_score_and_date_come_from_favorite_level():
@@ -114,12 +114,15 @@ def test_monthly_plays_use_trusted_dates_and_combine_levels():
         snapshot("2026-12-31", dict(chart(2, 4, 27), update_datetime="2026-12-30 23:00:00"), full=False),
         snapshot("2027-01-02", dict(chart(2, 4, 99), update_datetime="2027-01-01 23:00:00"), full=False),
     ]
-    annual, months = favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2027, 1, 3))
-    assert (annual.song_no, annual.plays) == (2, 24)
-    assert months == (favorite.Month(11, 1),) + (favorite.Month(),) * 10 + (favorite.Month(11, 2),)
+    activity = favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2027, 1, 3))
+    assert (activity.favorite.song_no, activity.favorite.plays) == (2, 24)
+    assert activity.calendar["days"] == [
+        {"date": "2026-01-31", "playCount": 11}, {"date": "2026-12-30", "playCount": 11},
+    ]
+    assert activity.months == (favorite.Month(11, 1),) + (favorite.Month(),) * 10 + (favorite.Month(11, 2),)
 
 
 def test_no_month_inferred_from_sync_time():
     rows = [snapshot("2025-12-31", chart(1, 4, 1)), snapshot("2026-07-01", chart(1, 4, 99))]
-    annual, months = favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2026, 12, 31))
-    assert annual.plays == 98 and months == ()
+    activity = favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2026, 12, 31))
+    assert activity.favorite.plays == 98 and activity.months == () and activity.calendar is None
