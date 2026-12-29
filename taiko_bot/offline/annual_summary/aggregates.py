@@ -273,6 +273,34 @@ def _top_song_from_events(
     return {**song_payload(song_no, level, song_meta), "playCount": row["playCount"]}
 
 
+def build_monthly_favorites(
+    events: Iterable[Dict[str, Any]], song_meta: Dict[int, Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    """Group observed plays by their trusted last-play month, across difficulties."""
+    months: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for event in _timed_play_events(events):
+        moment = _event_moment(event)
+        if moment is not None:
+            months[moment.strftime("%Y-%m")].append(event)
+    return _monthly_rows(months, song_meta)
+
+
+def _monthly_rows(months, song_meta):
+    monthly = []
+    for month, rows in sorted(months.items()):
+        top = _top_song_from_events(rows, song_meta)
+        count = sum(_event_plays(row) for row in rows)
+        monthly.append(
+            {
+                "month": month,
+                "playCount": count,
+                "estimatedSeconds": count * 180,
+                "song": top,
+            }
+        )
+    return monthly
+
+
 def build_time_sections(
     events: List[Dict[str, Any]],
     song_meta: Dict[int, Dict[str, Any]],
@@ -363,17 +391,6 @@ def build_time_sections(
         periods[period] += plays
         by_period[period].append(event)
 
-    monthly = []
-    for month, rows in sorted(months.items()):
-        top = _top_song_from_events(rows, song_meta)
-        monthly.append(
-            {
-                "month": month,
-                "playCount": sum(_event_plays(row) for row in rows),
-                "estimatedSeconds": sum(_event_plays(row) for row in rows) * 180,
-                "song": top,
-            }
-        )
     active_weekdays = [index for index, value in enumerate(weekday) if value > 0]
     top_weekday = max(active_weekdays, key=lambda index: (weekday[index], -index)) if active_weekdays else 0
     bottom_weekday = min(active_weekdays, key=lambda index: (weekday[index], index)) if active_weekdays else 0
@@ -409,7 +426,7 @@ def build_time_sections(
     return {
         "obsessionSong": metric("proxy", obsession) if obsession else metric("unavailable", None, "no_timed_records"),
         "favoriteShift": metric("proxy", shift) if shift else metric("unavailable", None, "no_favorite_change"),
-        "monthlyFavorites": metric("proxy", monthly),
+        "monthlyFavorites": metric("proxy", _monthly_rows(months, song_meta)),
         "weekdayActivity": metric("proxy", {"counts": weekday, "topWeekday": top_weekday, "bottomWeekday": bottom_weekday, "totalPlays": sum(weekday)}),
         "calendarActivity": metric("proxy", {"days": [{"date": key, "playCount": value} for key, value in sorted(dates.items())], "maxPlayCount": max(dates.values(), default=0), "activeDays": len(dates), "longestStreak": longest, "streakStart": longest_start.isoformat() if longest_start else None, "streakEnd": longest_end.isoformat() if longest_end else None}),
         "timeOfDay": metric("proxy", {"periods": periods, "hourlyCounts": hourly, "topPeriod": top_period, "favoriteHour": favorite_hour, "favoriteSong": _top_song_from_events(by_period[top_period], song_meta), "totalPlays": sum(periods.values())}),

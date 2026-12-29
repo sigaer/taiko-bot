@@ -65,7 +65,7 @@ def _draw_stub(page, data, name):
                                   offset_xy=(1133 - round(x * sx), 585 - round(y * sy)))
 
 
-def render(data, info: Ticket, favorite=None) -> bytes:
+def render(data, info: Ticket, favorite=None, months=()) -> bytes:
     assets = root() / "assets"
     digits, chinese = _fonts(assets)
     with Image.open(assets / "taiko2026/boarding.png") as template:
@@ -82,6 +82,10 @@ def render(data, info: Ticket, favorite=None) -> bytes:
         from .song import song_page
 
         pages.append(song_page(assets, favorite, digits, chinese))
+    if months:
+        from .monthly import monthly_page
+
+        pages.append(monthly_page(assets, months, chinese))
     for stub in pages[1:]:
         _field(stub, info.time, digits, (1274, 608, 86, 20), stretch=True)
         _field(stub, info.gate, chinese, (1274, 669, 86, 26), centered=True)

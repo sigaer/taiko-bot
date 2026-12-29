@@ -1,0 +1,81 @@
+"""Page five: monthly flights and the peak month's seasonal dragon."""
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+from taiko_bot.offline.annual_summary.aggregates import song_name
+from taiko_bot.public_catalog_cache import song_index
+from taiko_bot.runtime.paths import root
+from .layout import LANCZOS, _field, paste_qr, qr_code
+
+
+MONTHS = ("壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖", "拾", "拾壹", "拾贰")
+# Winter (Dec–Feb), spring, summer and autumn, in the same ID space as Viewer covers.
+DRAGONS = (150, 178, 221, 519)
+
+
+def dragon_payload(assets, month):
+    sid = DRAGONS[month % 12 // 3]
+    if (assets / "cover" / f"{sid}.png").is_file():
+        return f"https://static.sakura-bot.cn/cover/{sid}.png"
+    return "画师还没画完"
+
+
+def flight_plan(months):
+    peak = max(range(12), key=lambda i: months[i].plays)
+    points = [(174 + 78 * i, 474 - round(240 * month.plays / months[peak].plays))
+              for i, month in enumerate(months)]
+    return peak + 1, points
+
+
+def _route(page, points):
+    # Ease between adjacent planes without overshooting the peaks. Draw at 3x for AA.
+    line = Image.new("RGBA", (2700, 840))
+    draw = ImageDraw.Draw(line)
+    for (x, y), (right, end) in zip(points, points[1:]):
+        path = []
+        for step in range(81):
+            t = step / 80
+            height = y + (end - y) * t * t * (3 - 2 * t)
+            path.append((round(3 * (x - 160 + t * (right - x))), round(3 * (height - 210))))
+        draw.line(path, fill="#73d4ef", width=6)
+    page.alpha_composite(line.resize((900, 280), LANCZOS), (160, 210))
+
+
+def _song(page, assets, x, y, title, sid, font, ring, mask):
+    # Keep the entire upright text inside the cloud before rotating it bottom-to-top.
+    width = 620 - y
+    label = Image.new("RGBA", (width, 16))
+    _field(label, f"《{title}》", font, (0, 0, width, 15), fill="#34507f")
+    page.alpha_composite(label.transpose(Image.Transpose.ROTATE_90), (x - 5, 28 + y))
+    cover = assets / "cover" / f"{sid}.png"
+    if cover.is_file():
+        page.alpha_composite(ring, (x - ring.width // 2, 721 - ring.height // 2))
+        with Image.open(cover) as source:
+            tile = ImageOps.fit(source.convert("RGB"), mask.size, LANCZOS)
+        page.paste(tile, (x - mask.width // 2, 721 - mask.height // 2), mask)
+
+
+def monthly_page(assets, months, chinese):
+    layers = assets / "taiko2026"
+
+    def load(name):
+        with Image.open(layers / f"{name}.png") as source:
+            return source.convert("RGBA")
+
+    page, plane, trail = load("monthly"), load("plane"), load("cloud-trail-long")
+    ring, mask, circle = load("cover-ring"), load("cover-mask").getchannel("A"), load("month-circle")
+    small = ImageFont.truetype(str(assets / "fonts/FOT-RodinNTLG_Pro_DB.otf"), 72)
+    catalog = song_index(root() / "songs/song_data.json")
+    peak, points = flight_plan(months)
+    _route(page, points)
+    for i, (x, y) in enumerate(points):
+        page.alpha_composite(trail.resize((trail.width, 692 - y - 9), LANCZOS), (x - trail.width // 2, y + 9))
+        page.alpha_composite(plane, (x - plane.width // 2, y - plane.height // 2))
+        page.alpha_composite(circle, (x - circle.width // 2, 769 - circle.height // 2))
+        _field(page, f"{i + 1}月", small, (x - 16, 762, 32, 14), centered=True, fill="#316ae4")
+        sid = months[i].song_no
+        if sid is not None:
+            _song(page, assets, x, y, song_name(sid, catalog), sid, small, ring, mask)
+
+    _field(page, MONTHS[peak - 1] + "月", chinese, (1200, 371, 244, 50), centered=True, fill="#2372f5")
+    paste_qr(page, qr_code(dragon_payload(assets, peak)))
+    return page

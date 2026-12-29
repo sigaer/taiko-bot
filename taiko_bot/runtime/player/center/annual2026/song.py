@@ -4,17 +4,10 @@ from PIL import Image, ImageOps
 from taiko_bot.public_catalog_cache import song_index
 from taiko_bot.runtime.paths import root
 from .favorite import details, duration_seconds
-from .layout import LANCZOS, _field, paste_qr
+from .layout import LANCZOS, _field, paste_qr, qr_code
 from .radar import draw_radars
 
 QR_TEXT = '"听说有人打到了110万..."\n"是真的吗？"'
-
-
-def _qr():
-    import cv2
-
-    modules = Image.fromarray(cv2.QRCodeEncoder_create().encode(QR_TEXT))
-    return modules.resize((modules.width * 3, modules.height * 3), Image.Resampling.NEAREST)
 
 
 def song_page(assets, favorite, digits, chinese):
@@ -42,5 +35,5 @@ def song_page(assets, favorite, digits, chinese):
         _field(page, value, font, (582, 310 + i * 44, 383, 23), fill="white")
 
     draw_radars(page, sid, level)
-    paste_qr(page, _qr())
+    paste_qr(page, qr_code(QR_TEXT))
     return page

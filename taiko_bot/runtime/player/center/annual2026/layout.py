@@ -37,6 +37,13 @@ def _fonts(assets):
     return digits, chinese
 
 
+def qr_code(text):
+    import cv2
+
+    modules = Image.fromarray(cv2.QRCodeEncoder_create().encode(text))
+    return modules.resize((modules.width * 3, modules.height * 3), Image.Resampling.NEAREST)
+
+
 def paste_qr(page, code):
     origin = (1437 - code.width // 2, 660 - code.height // 2)
     page.paste("black", origin, ImageOps.invert(code.convert("L")))

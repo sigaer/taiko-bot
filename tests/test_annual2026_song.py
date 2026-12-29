@@ -29,7 +29,7 @@ def synthetic_catalog(monkeypatch):
 
 
 def select(*rows):
-    return favorite.select_favorite(rows, rows[-1][1], "fixture", datetime(2027, 1, 2))
+    return favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2027, 1, 2))[0]
 
 
 def test_natural_year_adds_all_levels_but_score_and_date_come_from_favorite_level():
@@ -100,5 +100,26 @@ def test_qr_decodes_as_two_quoted_lines():
     import cv2
     import numpy as np
 
-    decoded = cv2.QRCodeDetector().detectAndDecode(np.array(song._qr()))[0]
+    decoded = cv2.QRCodeDetector().detectAndDecode(np.array(song.qr_code(song.QR_TEXT)))[0]
     assert decoded == '"听说有人打到了110万..."\n"是真的吗？"'
+
+
+def test_monthly_plays_use_trusted_dates_and_combine_levels():
+    rows = [
+        snapshot("2025-12-31", chart(1, 4, 10), chart(1, 5, 5), chart(2, 4, 3)),
+        snapshot("2026-02-01", dict(chart(1, 4, 13), update_datetime="2026-01-31 20:05:00"),
+                 dict(chart(1, 5, 8), update_datetime="2026-01-31 21:00:00"),
+                 dict(chart(2, 4, 8), update_datetime="2026-01-31 21:10:00"), full=False),
+        snapshot("2026-04-23", chart(2, 4, 16), full=False),
+        snapshot("2026-12-31", dict(chart(2, 4, 27), update_datetime="2026-12-30 23:00:00"), full=False),
+        snapshot("2027-01-02", dict(chart(2, 4, 99), update_datetime="2027-01-01 23:00:00"), full=False),
+    ]
+    annual, months = favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2027, 1, 3))
+    assert (annual.song_no, annual.plays) == (2, 24)
+    assert months == (favorite.Month(11, 1),) + (favorite.Month(),) * 10 + (favorite.Month(11, 2),)
+
+
+def test_no_month_inferred_from_sync_time():
+    rows = [snapshot("2025-12-31", chart(1, 4, 1)), snapshot("2026-07-01", chart(1, 4, 99))]
+    annual, months = favorite.select_activity(rows, rows[-1][1], "fixture", datetime(2026, 12, 31))
+    assert annual.plays == 98 and months == ()
