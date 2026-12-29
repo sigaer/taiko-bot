@@ -8,6 +8,7 @@ from ..display_support.font_fallback import draw_text, text_bbox, text_length
 
 INK = "#4d4e51"
 LANCZOS = Image.Resampling.LANCZOS
+QR_BASE = "https://viewer.sakura-bot.cn/qqbot-cache/taiko/26/"
 
 
 def _field(page, text, font, box, *, centered=False, stretch=False, fill=INK):
@@ -84,5 +85,5 @@ def paste_qr(page, code):
 def linked_page(assets, number, target):
     with Image.open(assets / f"taiko2026/page-{number}.png") as template:
         page = template.convert("RGBA")
-    paste_qr(page, qr_code(f"https://viewer.sakura-bot.cn/qqbot-cache/taiko/26/{target}"))
+    paste_qr(page, qr_code(QR_BASE + target))
     return page

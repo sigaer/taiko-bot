@@ -1,5 +1,6 @@
 """Monthly boarding pass checks with mock covers and synthetic play counts."""
 from io import BytesIO
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -8,6 +9,14 @@ import pytest
 
 from taiko_bot.runtime.player.center.annual2026 import monthly
 from taiko_bot.runtime.player.center.annual2026.favorite import Month
+
+
+SUMMER_URL = "https://viewer.sakura-bot.cn/qqbot-cache/taiko/26/karyu.html"
+
+
+def test_summer_scan_page_credits_artist_below_original_cover():
+    html = Path(monthly.__file__).with_name("karyu.html").read_text(encoding="utf-8")
+    assert html.index("https://static.sakura-bot.cn/cover/221.png") < html.index("Bug_Shama")
 
 
 def test_equal_spacing_linear_height_and_earliest_tie():
@@ -25,12 +34,11 @@ def test_equal_spacing_linear_height_and_earliest_tie():
 def test_dragon_seasons_and_absent_artwork(tmp_path, season, sid):
     (tmp_path / "cover").mkdir()
     for month in season:
-        assert monthly.dragon_details(tmp_path, month) == ("画师还没画完", "")
+        assert monthly.dragon_payload(tmp_path, month) == "画师还没画完"
     (tmp_path / "cover" / f"{sid}.png").touch()
+    expected = SUMMER_URL if sid == 221 else f"https://static.sakura-bot.cn/cover/{sid}.png"
     for month in season:
-        assert monthly.dragon_details(tmp_path, month) == (
-            f"https://static.sakura-bot.cn/cover/{sid}.png", "夏龙曲绘：Bug_Shama" if sid == 221 else ""
-        )
+        assert monthly.dragon_payload(tmp_path, month) == expected
 
 
 @pytest.mark.parametrize("cover", [True, False])
@@ -58,10 +66,10 @@ def test_monthly_page_empty_month_and_scannable_qr(monkeypatch, tmp_path, cover)
     assert page.getpixel((x + 39, 721)) != page.getpixel((0, 0))  # route between empty months
     assert page.getpixel((points[6][0], 300)) == (255, 255, 255)
     assert page.getpixel((points[6][0], 721)) == (255, 0, 0)
-    credit = page.crop((1142, 544, 1488, 567))
-    assert (len(credit.getcolors(credit.width * credit.height)) > 1) == cover
+    # The artist credit belongs only on the scan destination, never on the ticket.
+    assert page.crop((1142, 520, 1488, 580)).getcolors(1) == [(346 * 60, page.getpixel((0, 0)))]
     buf = BytesIO()
     page.save(buf, "JPEG", quality=75)
     qr = Image.open(buf).crop((1360, 582, 1515, 738))
     decoded = cv2.QRCodeDetector().detectAndDecode(np.array(qr))[0]
-    assert decoded == ("https://static.sakura-bot.cn/cover/221.png" if cover else "画师还没画完")
+    assert decoded == (SUMMER_URL if cover else "画师还没画完")
