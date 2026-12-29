@@ -19,8 +19,14 @@ def generate(provider, private, number):
             raise fields.MissingProfile
         raise TinfoUnavailable
     data = thaw(private.current)
-    info = fields.ticket(data, number, datetime.now(ZoneInfo("Asia/Shanghai")))
-    png = render(data, info)
+    now = datetime.now(ZoneInfo("Asia/Shanghai"))
+    info = fields.ticket(data, number, now)
+    favorite = None
+    if data.get("songs"):
+        from .favorite import select_favorite
+        favorite = select_favorite(provider.annual_history(private), data,
+                                   private.authorized_target.user_id, now)
+    png = render(data, info, favorite)
     provider.verify(private)
     return png
 

@@ -214,6 +214,23 @@ class TinfoHostProvider:
             return prepared
         raise TinfoUnavailable()
 
+    def annual_history(self, prepared):
+        """Capture once, only on first issue, against the authorized publication."""
+        from .b30_history import _history_snapshot_inputs
+
+        self.verify(prepared)
+        target = prepared.authorized_target
+        store = self._store(target.user_id, merged=prepared.provenance.dependency_hash is not None)
+        with store.shared():
+            view = store.reader()
+            if view.publication:
+                digest = _digest(view.publication)
+            else:
+                digest = sha256(view.current_raw()).hexdigest()
+            if digest != prepared.provenance.current_view:
+                raise TinfoUnavailable()
+            return list(_history_snapshot_inputs(view))
+
     def prepare_b30(self, actor, principal, command):
         return self.prepare(actor,principal,b30_command=command)
 

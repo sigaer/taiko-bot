@@ -9,7 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from taiko_bot.runtime.player.center.snapshot_history import list_snapshot_files, parse_snapshot_time
 from .cache import read_normalized_snapshot, write_normalized_snapshot
-from .constants import FULL_SNAPSHOT_MIN_SONGS, MANUAL_SOURCES, USERDATA_DIR
+from .constants import FULL_SNAPSHOT_MIN_SONGS, MANUAL_SOURCES, SONG_DATA_PATH, USERDATA_DIR
 from .helpers import canonical_json_bytes, file_sha256, load_json, parse_datetime, safe_int, song_key, canonical_score_payload
 from .model import RebuiltSnapshot, SnapshotHistory, SnapshotPlanEntry, WindowSelection
 from .profiling import mark_profile_stage, observe_profile_objects, profiling_enabled
@@ -112,13 +112,21 @@ def _read_snapshot_plan_entry(path: Path) -> Optional[SnapshotPlanEntry]:
         return None
     payload = canonical_score_payload(payload)
     observe_profile_objects(raw_payload_count=1, raw_payload_estimated_bytes=size)
+    cached_warnings = normalized.get("warnings") if isinstance(normalized, dict) else None
+    item = _plan_entry(path, payload, content_hash, size, cached_warnings=cached_warnings)
+    if item is not None and not isinstance(cached_warnings, list):
+        write_normalized_snapshot(content_hash, {"payload": payload, "warnings": item.warnings})
+    return item
+
+
+def _plan_entry(path, payload, content_hash, size, *, cached_warnings=None, timestamp=None):
     meta = payload.get("_meta") if isinstance(payload.get("_meta"), dict) else {}
     # Web edits inherit the last sync metadata; their own timestamp is authoritative.
     source = _infer_source(payload, path)
     observed_at = (parse_datetime(meta.get("ts")) if source in MANUAL_SOURCES else
                    parse_datetime(meta.get("observed_at") or meta.get("observedAt") or meta.get("synced_at")))
     if observed_at is None:
-        observed_at = parse_snapshot_time(path)
+        observed_at = timestamp or parse_snapshot_time(path)
     if observed_at == datetime.min:
         try:
             observed_at = datetime.fromtimestamp(path.stat().st_mtime)
@@ -138,7 +146,6 @@ def _read_snapshot_plan_entry(path: Path) -> Optional[SnapshotPlanEntry]:
         if profile_userid:
             source_account = profile_userid
             account_inferred = True
-    cached_warnings = normalized.get("warnings") if isinstance(normalized, dict) else None
     warnings: List[str] = [str(item) for item in cached_warnings] if isinstance(cached_warnings, list) else []
     if account_inferred:
         warnings.append("lineage_source_account_inferred")
@@ -151,13 +158,6 @@ def _read_snapshot_plan_entry(path: Path) -> Optional[SnapshotPlanEntry]:
             if key in seen:
                 warnings.append(f"duplicate_chart:{key[0]}:{key[1]}")
             seen.add(key)
-        write_normalized_snapshot(
-            content_hash,
-            {
-                "payload": payload,
-                "warnings": sorted(set(warnings)),
-            },
-        )
     return SnapshotPlanEntry(
         path=path,
         observed_at=observed_at,
@@ -229,6 +229,30 @@ def load_snapshot_history(
             if current_input.source_account == str(taiko_id):
                 lineage_account_hint = current_input.source_account
         observe_profile_objects(raw_payload_count=0, raw_payload_estimated_bytes=0)
+    return _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_account_hint,
+                            _load_snapshot_payload)
+
+
+def rebuild_captured_history(inputs, current, account):
+    """Replay an authorized in-memory stream without reading or caching player files."""
+    from taiko_bot.catalog_identity import load_identity_map, normalize_score_payload
+    from .helpers import content_sha256
+
+    aliases = load_identity_map(SONG_DATA_PATH)
+    candidates, payloads = [], {}
+    for i, (timestamp, raw) in enumerate(inputs):
+        payload = normalize_score_payload(raw, aliases)
+        key = content_sha256(payload)
+        item = _plan_entry(Path(f"observation-{i:09d}"), payload, key, 0, timestamp=timestamp)
+        candidates.append(item)
+        payloads[key] = payload
+    hint = _plan_entry(Path("current"), current, "", 0, timestamp=datetime.max)
+    account_hint = hint.source_account if hint.source_account == str(account) else None
+    return _rebuild_history(candidates, [], 0, hint.source, account_hint,
+                            lambda item: payloads.pop(item.content_hash))
+
+
+def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_account_hint, load_payload):
     known_history_sources = {
         item.source
         for item in candidates
@@ -330,7 +354,7 @@ def load_snapshot_history(
             warnings.append(f"out_of_order_snapshot:{item.path.name}")
         previous_observed_at = item.observed_at
 
-        payload = _load_snapshot_payload(item)
+        payload = load_payload(item)
         if payload is None:
             ignored_files += 1
             warnings.append(f"invalid_snapshot:{item.path.name}")

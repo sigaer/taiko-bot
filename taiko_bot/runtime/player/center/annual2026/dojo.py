@@ -4,7 +4,7 @@ from sakura_taiko_core.score.dojo import level_mark_to_icon
 
 from ...promotion.image import render_frame
 
-LANCZOS = Image.Resampling.LANCZOS
+from .layout import LANCZOS, paste_qr
 
 
 def dojo_page(assets, profile, grade, mark):
@@ -26,6 +26,5 @@ def dojo_page(assets, profile, grade, mark):
 
     # Only ink the black modules of the fixed reference QR, as on the PSD stub.
     with Image.open(layers / "dojo-qr.png") as code:
-        origin = (1437 - code.width // 2, 660 - code.height // 2)
-        page.paste("black", origin, ImageOps.invert(code.convert("L")))
+        paste_qr(page, code)
     return page

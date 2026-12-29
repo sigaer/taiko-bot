@@ -5,39 +5,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from taiko_bot.runtime.paths import root
 from ..display_support import draw_dress as don
-from ..display_support.font_fallback import draw_text, text_bbox, text_length
+from ..display_support.font_fallback import text_length
 from .fields import Ticket
-
-INK = "#4d4e51"
-LANCZOS = Image.Resampling.LANCZOS
-
-
-def _field(page, text, font, box, *, centered=False, stretch=False):
-    """Place the ink itself so one- and two-character gates have the same center."""
-    x, y, width, height = box
-    left, top, right, bottom = text_bbox(ImageDraw.Draw(page), text, font)
-    tile = Image.new("RGBA", (round(right - left) + 8, round(bottom - top) + 8))
-    draw_text(ImageDraw.Draw(tile), (4 - left, 4 - top), text, font, INK, stroke_width=int(stretch))
-    bounds = tile.getbbox()
-    if not bounds:
-        return
-    tile = tile.crop(bounds)
-    w, h = width, height
-    if not stretch:
-        scale = min(0.5, width / tile.width, height / tile.height)
-        w, h = max(1, round(tile.width * scale)), max(1, round(tile.height * scale))
-    page.alpha_composite(tile.resize((w, h), LANCZOS),
-                         (x + ((width - w) // 2 if centered else 0), y + (height - h) // 2))
-
-
-def _fonts(assets):
-    original = assets / "taiko2026/FZCQK.TTF"
-    if original.is_file():
-        digits = chinese = ImageFont.truetype(str(original), 90)
-    else:
-        digits = ImageFont.truetype(str(assets / "fonts/FOT-RodinNTLG_Pro_DB.otf"), 90)
-        chinese = ImageFont.truetype("/usr/share/fonts/NotoSerifCJKSC-Black.ttf", 90)
-    return digits, chinese
+from .layout import LANCZOS, _field, _fonts
 
 
 def _draw_fields(page, info, digits, chinese):
@@ -95,7 +65,7 @@ def _draw_stub(page, data, name):
                                   offset_xy=(1133 - round(x * sx), 585 - round(y * sy)))
 
 
-def render(data, info: Ticket) -> bytes:
+def render(data, info: Ticket, favorite=None) -> bytes:
     assets = root() / "assets"
     digits, chinese = _fonts(assets)
     with Image.open(assets / "taiko2026/boarding.png") as template:
@@ -107,10 +77,14 @@ def render(data, info: Ticket) -> bytes:
         from .dojo import dojo_page
 
         grade, mark = info.qualification
-        second = dojo_page(assets, data["profile"], grade, mark)
-        _field(second, info.time, digits, (1274, 608, 86, 20), stretch=True)
-        _field(second, info.gate, chinese, (1274, 669, 86, 26), centered=True)
-        pages.append(second)
+        pages.append(dojo_page(assets, data["profile"], grade, mark))
+    if favorite is not None:
+        from .song import song_page
+
+        pages.append(song_page(assets, favorite, digits, chinese))
+    for stub in pages[1:]:
+        _field(stub, info.time, digits, (1274, 608, 86, 20), stretch=True)
+        _field(stub, info.gate, chinese, (1274, 669, 86, 26), centered=True)
 
     report = Image.new("RGB", (page.width, sum(item.height for item in pages)))
     y = 0
