@@ -11,14 +11,14 @@ from .layout import LANCZOS, _field, fitted_label, paste_qr, qr_code
 COVER_Y = 721
 MONTHS = ("壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖", "拾", "拾壹", "拾贰")
 # Winter (Dec–Feb), spring, summer and autumn, in the same ID space as Viewer covers.
-DRAGONS = (150, 178, 221, 519)
+DRAGONS = ((150, ""), (178, ""), (221, "夏龙曲绘：Bug_Shama"), (519, ""))
 
 
-def dragon_payload(assets, month):
-    sid = DRAGONS[month % 12 // 3]
+def dragon_details(assets, month):
+    sid, credit = DRAGONS[month % 12 // 3]
     if (assets / "cover" / f"{sid}.png").is_file():
-        return f"https://static.sakura-bot.cn/cover/{sid}.png"
-    return "画师还没画完"
+        return f"https://static.sakura-bot.cn/cover/{sid}.png", credit
+    return "画师还没画完", ""
 
 
 def flight_plan(months):
@@ -82,5 +82,8 @@ def monthly_page(assets, months, chinese):
             _song(page, assets, x, y, song_name(sid, catalog), sid, small, ring, mask)
 
     _field(page, MONTHS[peak - 1] + "月", chinese, (1200, 371, 244, 50), centered=True, fill="#2372f5")
-    paste_qr(page, qr_code(dragon_payload(assets, peak)))
+    payload, credit = dragon_details(assets, peak)
+    if credit:
+        _field(page, credit, small, (1142, 544, 346, 23), centered=True, fill="#214877")
+    paste_qr(page, qr_code(payload))
     return page

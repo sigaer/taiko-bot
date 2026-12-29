@@ -25,10 +25,12 @@ def test_equal_spacing_linear_height_and_earliest_tie():
 def test_dragon_seasons_and_absent_artwork(tmp_path, season, sid):
     (tmp_path / "cover").mkdir()
     for month in season:
-        assert monthly.dragon_payload(tmp_path, month) == "画师还没画完"
+        assert monthly.dragon_details(tmp_path, month) == ("画师还没画完", "")
     (tmp_path / "cover" / f"{sid}.png").touch()
     for month in season:
-        assert monthly.dragon_payload(tmp_path, month) == f"https://static.sakura-bot.cn/cover/{sid}.png"
+        assert monthly.dragon_details(tmp_path, month) == (
+            f"https://static.sakura-bot.cn/cover/{sid}.png", "夏龙曲绘：Bug_Shama" if sid == 221 else ""
+        )
 
 
 @pytest.mark.parametrize("cover", [True, False])
@@ -56,6 +58,8 @@ def test_monthly_page_empty_month_and_scannable_qr(monkeypatch, tmp_path, cover)
     assert page.getpixel((x + 39, 721)) != page.getpixel((0, 0))  # route between empty months
     assert page.getpixel((points[6][0], 300)) == (255, 255, 255)
     assert page.getpixel((points[6][0], 721)) == (255, 0, 0)
+    credit = page.crop((1142, 544, 1488, 567))
+    assert (len(credit.getcolors(credit.width * credit.height)) > 1) == cover
     buf = BytesIO()
     page.save(buf, "JPEG", quality=75)
     qr = Image.open(buf).crop((1360, 582, 1515, 738))
