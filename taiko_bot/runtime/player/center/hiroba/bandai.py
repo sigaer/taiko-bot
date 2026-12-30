@@ -1,6 +1,8 @@
 """Portal-only Bandai login. It never contacts Donder Hiroba or a score store."""
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
+from bs4 import BeautifulSoup
+
 from .client import (HirobaClient, HirobaError, _apply_login_response_cookies,
                      _check_login_redirect, _cookie_json_from_session,
                      _resolve_passkey_oauth_url)
@@ -65,7 +67,6 @@ class BandaiClient(HirobaClient):
         return redirect_url
 
     def login(self, email, password):
-        self.expected_email = email
         redirect = self._login_to_bandainamco(email, password)
         return self.complete_login(redirect)
 
@@ -95,20 +96,16 @@ class BandaiClient(HirobaClient):
         raise HirobaError('Too many portal redirects')
 
     def verify_account(self):
-        response = self.session.get(API + 'user/index',
-            params=dict(client_id='idportal', customize_id='', language='zh-cn', backto='',
-                        cookie=_cookie_json_from_session(self.session)),
-            headers={'Referer': 'https://account.bandainamcoid.com/user.html?client_id=idportal',
-                     'X-Requested-With': 'XMLHttpRequest'},
-            timeout=self.timeout, allow_redirects=False)
+        # user/index is a sensitive profile page: even an authenticated account
+        # can be sent to reauth.html. Confirm the ordinary signed-in portal.
+        response = self.session.get('https://www.bandainamcoid.com/portal/accountPortal',
+                                    timeout=self.timeout, allow_redirects=False)
         response.raise_for_status()
-        value = response.json()
-        if (not isinstance(value, dict) or str(value.get('result', '')).upper() != 'OK'
-                or value.get('input_error') or value.get('redirect') or value.get('redirect_no-cache')):
+        if response.status_code != 200:
             raise HirobaError('Portal account is not authenticated')
-        data = value.get('data') or {}
-        email = data.get('mail')
-        if not isinstance(email, str) or email.casefold() != self.expected_email.casefold():
-            raise HirobaError('Portal account does not match')
-        _apply_login_response_cookies(self.session, value.get('cookie') or {})
-        return email
+        dom = BeautifulSoup(response.text, 'html.parser')
+        nickname = dom.select_one('.headerPortal-userNickname #index-nickname-d')
+        logout = dom.select_one('.headerPortal-logoutSetting form[action="/v2/oauth2/logout"]')
+        if not nickname or not nickname.get_text(strip=True) or not logout:
+            raise HirobaError('Portal account is not authenticated')
+        return True

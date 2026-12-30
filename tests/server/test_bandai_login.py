@@ -11,6 +11,8 @@ EMAIL = 'qa@example.invalid'
 PASSWORD = 'MiXeD_SYNTHETIC_123!'
 URL = 'https://account.bandainamcoid.com/loginOtp.html?client_id=idportal&redirect_uri=https%3A%2F%2Fwww.bandainamcoid.com%2Fportal%2FaccountPortal'
 PORTAL = 'https://www.bandainamcoid.com/portal/accountPortal'
+SIGNED_IN = ('<div class="headerPortal-userNickname"><span id="index-nickname-d">BNID_SYNTHETIC</span></div>'
+             '<div class="headerPortal-logoutSetting"><form action="/v2/oauth2/logout"></form></div>')
 
 
 class Session:
@@ -21,13 +23,15 @@ class Session:
 
     def request(self, method, url, **kwargs):
         assert 'donderhiroba' not in url and 'nbgi_taiko' not in str(kwargs)
+        assert not url.endswith('/user/index'), 'Sensitive profile forces reauthentication after a successful login'
         self.calls.append((method, url, kwargs))
         value = self.responses.pop(0)
         if isinstance(value, Exception):
             raise value
         status = value.pop('_status', 200)
         headers = value.pop('_headers', {})
-        return SimpleNamespace(status_code=status, headers=headers,
+        text = value.pop('_text', '')
+        return SimpleNamespace(status_code=status, headers=headers, text=text,
             raise_for_status=lambda: None, json=lambda: value)
 
     def get(self, url, **kwargs):
@@ -44,8 +48,8 @@ def init():
     return {'result': 'OK', 'data': {'redirect_uri': bandai.PORTAL_OAUTH_URL}}
 
 
-def identity(email=EMAIL):
-    return {'result': 'OK', 'data': {'mail': email}}
+def identity():
+    return {'_text': SIGNED_IN}
 
 
 def setup_flow(responses):
@@ -85,16 +89,18 @@ def test_otp_continues_original_portal_session_and_closes():
     assert session.closed and not flow.pending
 
 
-def test_wrong_email_is_not_reported_as_success():
-    flow, client, session, _ = setup_flow([init(), {'result':'OK','redirect':PORTAL}, {}, identity('other@example.invalid')])
-    with pytest.raises(HirobaError, match='does not match'):
+def test_guest_portal_is_not_reported_as_success():
+    flow, client, session, _ = setup_flow([init(), {'result':'OK','redirect':PORTAL}, {}, {'_text':'<html>Sign In</html>'}])
+    with pytest.raises(HirobaError, match='not authenticated'):
         flow.start('a', EMAIL, PASSWORD)
     assert session.closed and not flow.pending
 
 
 @pytest.mark.parametrize('response', [
-    {'result':'NG'}, {'result':'OK','redirect':'https://account.bandainamcoid.com/login.html'},
-    {'result':'OK','data':{}}, {'result':'OK','input_error':{'mail':'secret'}}])
+    {'_status':302, '_headers':{'Location':'https://account.bandainamcoid.com/reauth.html'}},
+    {'_text':SIGNED_IN.replace('BNID_SYNTHETIC','')},
+    {'_text':SIGNED_IN.replace('/v2/oauth2/logout','/not-logout')},
+    {'_text':'<span id="index-nickname-d">BNID_SYNTHETIC</span>'}])
 def test_unauthenticated_profile_is_not_success(response):
     flow, _, session, _ = setup_flow([init(), {'result':'OK','redirect':PORTAL}, {}, response])
     with pytest.raises(HirobaError):

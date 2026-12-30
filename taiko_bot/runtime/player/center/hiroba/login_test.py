@@ -179,5 +179,5 @@ class BandaiLoginTests(LoginTests):
         pending.client.login(*credentials)
 
     def _success(self, pending, *, otp=False):
-        return ('万代邮箱验证码登录测试成功，已核对登录账号。' if otp else
-                '万代账号登录测试成功，已核对登录账号，本次无需邮箱验证码。')
+        return ('万代邮箱验证码登录测试成功，已确认官网登录状态。' if otp else
+                '万代账号登录测试成功，已确认官网登录状态，本次无需邮箱验证码。')
