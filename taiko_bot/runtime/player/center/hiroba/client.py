@@ -388,6 +388,12 @@ def _check_score_response(response, endpoint, params):
 
 
 class HirobaClient:
+    LOGIN_CLIENT_ID = "nbgi_taiko"
+    OAUTH_URL = BN_OAUTH_URL
+    LOGIN_FIELDS = {}
+    LOGIN_ORIGIN = "https://www.bandainamcoid.com"
+    LOGIN_REFERER = None
+
     def __init__(self, token: Optional[str] = None, *, timeout: int = 30):
         if "TAIKO_DA2_RUN_ID" in os.environ:
             from da2.hiroba import live_bot
@@ -451,7 +457,7 @@ class HirobaClient:
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         }
         self.session.get(
-            BN_OAUTH_URL,
+            self.OAUTH_URL,
             headers=headers,
             timeout=self.timeout,
             allow_redirects=True,
@@ -461,23 +467,24 @@ class HirobaClient:
         self._warmup_bandainamco_session()
 
         form = {
-            "client_id": "nbgi_taiko",
-            "redirect_uri": BN_OAUTH_URL,
+            "client_id": self.LOGIN_CLIENT_ID,
+            "redirect_uri": self.OAUTH_URL,
             "backto": "",
             "customize_id": "",
             "login_id": email,
             "password": password,
             "retention": "1",
             "language": "zh-cn",
-            "cookie": _cookie_json_for_login(self.session),
+            "cookie": self._login_cookies(),
             "prompt": "login",
         }
+        form.update(self.LOGIN_FIELDS)
         headers = {
             "User-Agent": DEFAULT_UA,
             "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
             "Accept": "application/json, text/javascript, */*; q=0.01",
-            "Origin": "https://www.bandainamcoid.com",
-            "Referer": BN_OAUTH_URL,
+            "Origin": self.LOGIN_ORIGIN,
+            "Referer": self.LOGIN_REFERER or self.OAUTH_URL,
             "X-Requested-With": "XMLHttpRequest",
         }
         resp = self.session.post(
@@ -490,7 +497,7 @@ class HirobaClient:
         data = resp.json()
 
         result = str(data.get("result") or "").upper()
-        if result != "OK":
+        if result != "OK" or data.get("input_error"):
             detail = data.get("data")
             if isinstance(detail, dict):
                 msg = detail.get("msg") or detail.get("message")
@@ -505,7 +512,13 @@ class HirobaClient:
         redirect_url = data.get("redirect")
         if not redirect_url or "error.html" in redirect_url:
             raise HirobaError("Bandai Namco login returned no valid redirect URL")
+        return self._resolve_login_redirect(redirect_url)
+
+    def _resolve_login_redirect(self, redirect_url):
         return _resolve_oauth_start_url(self.session, redirect_url)
+
+    def _login_cookies(self):
+        return _cookie_json_for_login(self.session)
 
     def _login_to_bandainamco(self, email: str, password: str) -> str:
         last_transport_error: Optional[BaseException] = None

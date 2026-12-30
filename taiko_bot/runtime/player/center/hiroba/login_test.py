@@ -34,6 +34,12 @@ def authorization(actor):
 
 
 class LoginTests:
+    label = 'Hiroba'
+    start_command = '测试hiroba登录'
+    otp_command = 'hiroba验证码'
+    cancel_command = '取消hiroba登录'
+    challenge_type = EmailChallenge
+
     def __init__(self, authorize=authorization, factory=HirobaClient, clock=monotonic):
         self.authorize, self.factory, self.clock = authorize, factory, clock
         self.pending, self.last = {}, {}
@@ -63,14 +69,27 @@ class LoginTests:
         if observation != pending.observation or identity != pending.identity:
             raise ValueError('绑定已变化，请重新开始测试。')
 
-    def start(self, actor):
+    def _setup(self, actor):
+        return self.authorize(actor)
+
+    def _login(self, pending, credentials):
+        pending.client.login(*credentials, taiko_no=pending.identity)
+        profile = parse_profile(pending.client.fetch_mypage())
+        if profile.taiko_no != pending.identity:
+            raise ValueError('登录后的卡号不匹配。')
+
+    def _success(self, pending, *, otp=False):
+        return (f'{self.label} 验证码登录测试成功，太鼓番 {pending.identity}。' if otp else
+                f'{self.label} 登录测试成功，太鼓番 {pending.identity}，本次无需验证码。')
+
+    def start(self, actor, *args):
         self.cleanup()
         with self.lock:
             if actor in self.pending or self.last.get(actor, -600) + 60 > self.clock():
                 return '已有测试正在进行或请求过于频繁，请稍后再试。'
             if len(self.pending) >= 32 or len(self.last) >= 1024:
                 return '登录测试繁忙，请稍后重试。'
-            observation, identity, read = self.authorize(actor)
+            observation, identity, read = self._setup(actor, *args)
             pending = Pending(self.factory(timeout=20), observation, identity, self.clock() + 600)
             self.pending[actor] = pending
             self.last[actor] = self.clock()
@@ -80,20 +99,17 @@ class LoginTests:
             if not credentials:
                 return '该账号没有个人登录凭据，请先绑定 Hiroba 账号。'
             try:
-                pending.client.login(*credentials, taiko_no=identity)
+                self._login(pending, credentials)
             except HirobaOtpRequired as error:
-                pending.challenge = EmailChallenge(pending.client, error.challenge_url, identity)
+                pending.challenge = self.challenge_type(pending.client, error.challenge_url, identity)
                 pending.challenge.prepare()
                 self._verify(actor, pending)
                 keep = True
                 return ('万代要求邮箱验证码，请查看该账号邮箱。\n'
-                        '请在 10 分钟内私聊发送“hiroba验证码 6位数字”。\n'
-                        '可发送“取消hiroba登录”结束测试。')
-            profile = parse_profile(pending.client.fetch_mypage())
+                        f'请在 10 分钟内私聊发送“{self.otp_command} 6位数字”。\n'
+                        f'可发送“{self.cancel_command}”结束测试。')
             self._verify(actor, pending)
-            if profile.taiko_no != identity:
-                raise ValueError('登录后的卡号不匹配。')
-            return f'Hiroba 登录测试成功，太鼓番 {identity}，本次无需验证码。'
+            return self._success(pending)
         finally:
             with self.lock:
                 pending.busy = False
@@ -105,7 +121,7 @@ class LoginTests:
         with self.lock:
             pending = self.pending.get(actor)
             if not pending:
-                return '没有有效的验证码会话，请先发送“测试hiroba登录”。'
+                return f'没有有效的验证码会话，请先发送“{self.start_command}”。'
             if pending.busy:
                 return '上一次请求仍在处理中，请稍后重试。'
             pending.busy = True
@@ -120,7 +136,7 @@ class LoginTests:
                 return ('验证码未通过，请核对后重试。' if keep else
                         '验证码尝试次数已用完或会话过期，请重新开始测试。')
             self._verify(actor, pending)
-            return f'Hiroba 验证码登录测试成功，太鼓番 {pending.identity}。'
+            return self._success(pending, otp=True)
         finally:
             with self.lock:
                 pending.busy = False
@@ -132,4 +148,36 @@ class LoginTests:
             if actor in self.pending and self.pending[actor].busy:
                 return '请求仍在处理中，请稍后再取消。'
             self._close(actor)
-        return 'Hiroba 登录测试已结束。'
+        return f'{self.label} 登录测试已结束。'
+
+
+class BandaiLoginTests(LoginTests):
+    label = '万代'
+    start_command = '测试万代登录 邮箱 密码'
+    otp_command = '万代验证码'
+    cancel_command = '取消万代登录'
+
+    def __init__(self, factory=None, clock=monotonic):
+        from .bandai import BandaiClient, BandaiEmailChallenge
+        super().__init__(factory=factory or BandaiClient, clock=clock)
+        self.challenge_type = BandaiEmailChallenge
+
+    def _setup(self, actor, email, password):
+        import re
+        if (not isinstance(email, str) or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email)
+                or len(email.encode()) > 255 or not isinstance(password, str)
+                or not password or len(password.encode()) > 4096
+                or any(c.isspace() for c in password)):
+            raise ValueError('Invalid portal credentials')
+        return None, email, lambda: (email, password)
+
+    def _verify(self, actor, pending):
+        if self.clock() >= pending.expires:
+            raise ValueError('登录测试已过期，请重新开始。')
+
+    def _login(self, pending, credentials):
+        pending.client.login(*credentials)
+
+    def _success(self, pending, *, otp=False):
+        return ('万代邮箱验证码登录测试成功，已核对登录账号。' if otp else
+                '万代账号登录测试成功，已核对登录账号，本次无需邮箱验证码。')

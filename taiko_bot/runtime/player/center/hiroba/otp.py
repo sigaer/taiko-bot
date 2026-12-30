@@ -11,7 +11,7 @@ class InvalidOtp(HirobaError):
 
 
 class EmailChallenge:
-    def __init__(self, client, url, identity):
+    def __init__(self, client, url, identity=None):
         parsed = urlparse(url)
         if (parsed.scheme != 'https' or parsed.hostname != 'account.bandainamcoid.com'
                 or parsed.path != '/loginOtp.html' or parsed.port not in (None, 443)
@@ -23,7 +23,7 @@ class EmailChallenge:
         self.client, self.url, self.identity = client, url, identity
         self.params = {key: query.get(key, [''])[0] for key in
                        ('client_id', 'redirect_uri', 'backto', 'customize_id', 'already', 'shortcut', 'prompt')}
-        if self.params['client_id'] != 'nbgi_taiko':
+        if self.params['client_id'] != getattr(client, 'LOGIN_CLIENT_ID', 'nbgi_taiko'):
             raise HirobaError('Unexpected verification client')
 
     def _request(self, endpoint, *, otp=None):
@@ -55,7 +55,7 @@ class EmailChallenge:
         if not isinstance(code, str) or not code.isascii() or not code.isdecimal() or len(code) != 6:
             raise InvalidOtp('验证码应为 6 位数字。')
         data = self._request('otp_input', otp=code)
-        if data.get('input_error'):
+        if data.get('input_error') or str(data.get('result', 'OK')).upper() != 'OK':
             raise InvalidOtp('验证码未通过，请核对后重试。')
         redirect = data.get('redirect') or data.get('redirect_no-cache')
         if not isinstance(redirect, str) or not redirect:
@@ -65,6 +65,9 @@ class EmailChallenge:
             'account.bandainamcoid.com', 'www.bandainamcoid.com', 'donderhiroba.jp'
         ) or parsed.port not in (None, 443) or parsed.username or parsed.password:
             raise HirobaError('Unexpected verification redirect')
+        return self.complete(redirect)
+
+    def complete(self, redirect):
         oauth = _resolve_oauth_start_url(self.client.session, redirect)
         token = _complete_hiroba_oauth(self.client.session, oauth, taiko_no=self.identity)
         self.client.set_token(token)
