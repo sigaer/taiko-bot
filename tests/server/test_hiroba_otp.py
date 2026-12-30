@@ -66,6 +66,7 @@ def test_real_challenge_continues_same_session(flow):
     assert session.calls[1][1].endswith('/v3/login/otp_input')
     assert session.calls[1][2]['data']['otp'] == '123456'
     assert session.calls[1][2]['data']['skip_check'] == '0'
+    assert session.calls[1][2]['data']['env_info'] == '{"mobile":false,"platform":"Windows"}'
     assert session.closed and not tests.pending
     assert set(state['reads']) == {'onebot_v11:a'}
 

@@ -35,7 +35,8 @@ class EmailChallenge:
             response = self.client.session.get(url, params=params, headers=headers,
                                                timeout=self.client.timeout, allow_redirects=False)
         else:
-            params.update(otp=otp, skip_check='0', env_info='{}')
+            # Match getEnvInfo() for the existing DEFAULT_UA sent above.
+            params.update(otp=otp, skip_check='0', env_info='{"mobile":false,"platform":"Windows"}')
             response = self.client.session.post(url, data=params, headers=headers,
                                                 timeout=self.client.timeout, allow_redirects=False)
         response.raise_for_status()
