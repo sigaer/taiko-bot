@@ -46,10 +46,14 @@ class HirobaError(Exception):
 class HirobaOtpRequired(HirobaError):
     """Only the account holder can complete the interactive login."""
 
+    def __init__(self, message, *, challenge_url=""):
+        super().__init__(message)
+        self.challenge_url = challenge_url
+
 
 def _check_login_redirect(url: str) -> None:
     if urlparse(url).path.endswith("/loginOtp.html"):
-        raise HirobaOtpRequired("Hiroba 登录需要本人完成一次性验证。")
+        raise HirobaOtpRequired("Hiroba 登录需要本人完成一次性验证。", challenge_url=url)
 
 
 class HirobaSessionExpiredError(HirobaError):

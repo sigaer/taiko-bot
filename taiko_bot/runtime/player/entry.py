@@ -154,6 +154,9 @@ identity_cluster = import_module(f".{profile()}.identity_cluster", __package__)
 manual_cluster = import_module(f".{profile()}.manual_cluster", __package__)
 update_cluster = import_module(f".{profile()}.update_cluster", __package__)
 
+if profile() == 'center':
+    from .center import hiroba_login_cluster
+
 if profile() == 'center' and os.getenv('TAIKO_MAKINA_STATE'):
     from . import makina
     makina_matcher = makina.install(import_module(__name__))
