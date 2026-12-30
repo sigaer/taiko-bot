@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from . import catalog_store, runtime
+from .catalog_titles import rename_ratings, rename_shared_titles, sync_wiki_titles
 from .slim import catalog as slim_catalog
 from taiko_bot.catalog_identity import canonical_song_id, identity_map
 from taiko_bot.offline.catalog_availability import (
@@ -47,7 +48,7 @@ def read_catalog():
         return parent, documents
 
 
-def write_catalog(parent, documents):
+def write_catalog(parent, documents, *, renames=None):
     if not documents:
         return
     if (SONGS in documents) != (RAW in documents):
@@ -78,8 +79,14 @@ def write_catalog(parent, documents):
             cur, songs, constants=constants, raw_songs=raw,
             ourtaiko_charts=charts, aliases=identity_map(songs),
         )
-        if V1 in documents:
-            catalog_store.write_rating(cur, documents[V1])
+        rating = documents.get(V1)
+        if renames:
+            other.update(rename_shared_titles(cur, renames))
+            if rating is None:
+                rating = catalog_store.rating_document(cur)
+            rename_ratings(rating['songs'], renames)
+        if rating is not None:
+            catalog_store.write_rating(cur, rating)
         catalog_store.write_shared_documents(
             cur, {name: value for name, value in other.items() if name not in (V1, V2)}
         )
@@ -296,12 +303,16 @@ def update_songs(previous, inputs, charts, documents):
         inputs = dict(inputs, wahlap=None)
         rows = deepcopy(current)
         retain_mainland(rows, current)
+    renames = sync_wiki_titles(rows, previous[RAW], previous.get(WIKI), inputs.get('wiki'))
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         (root / 'assets/catalog_sources').mkdir(parents=True)
         (root / 'assets/catalog_sources/ourtaiko').symlink_to(BASE / 'ourtaiko')
         songs, mapping = chart_data(current, rows, charts, inputs, root, previous[MAPPING])
         raw = maintained_fields(previous, rows, songs, inputs.get('wahlap'))
+        for source in raw:
+            if source['id'] in renames:
+                renames[source['id']].apply(source, 'song_name_jp', 'song_name')
         payload = deepcopy(previous[PARAMETERS])
 
         def calculate():
@@ -333,6 +344,7 @@ def update_songs(previous, inputs, charts, documents):
     changed += task._refresh_rating_song_local_metadata(rating['songs'], songs)
     if changed:
         documents[V1] = rating
+    return renames
 
 
 def update_title_documents(previous, inputs, documents):
@@ -351,11 +363,11 @@ def update_title_documents(previous, inputs, documents):
 def publish(inputs, charts):
     parent, previous = read_catalog()
     documents = {}
-    update_songs(previous, inputs, charts, documents)
+    renames = update_songs(previous, inputs, charts, documents)
     update_title_documents(previous, inputs, documents)
     # Skip unchanged large datasets instead of rewriting their rows and history.
     changed = {name: value for name, value in documents.items() if value != previous.get(name)}
     # PG compares the ID order of the maintained catalog and its raw input.
     if SONGS in changed or RAW in changed:
         changed.update({SONGS: documents[SONGS], RAW: documents[RAW]})
-    write_catalog(parent, changed)
+    write_catalog(parent, changed, renames=renames)
