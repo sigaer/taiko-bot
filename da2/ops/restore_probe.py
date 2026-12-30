@@ -1,6 +1,7 @@
 """Verify a physical backup and post-backup archived WAL on a separate local recovery cluster."""
 import argparse
 from contextlib import closing
+import gzip
 import hashlib
 import json
 import os
@@ -66,7 +67,10 @@ def verify_viewer(cur):
           AND status='verified' AND split_part(source_snapshot,'/',1)=%s""", (table,))
         for run, key, count, digest in cur.fetchall():
             cur.execute(f'SELECT * FROM {domain}.{table} WHERE run_id=%s AND partition_key=%s', (run,key))
-            check(fingerprint({table: (row[2:] for row in cur)}) == (count,digest))
+            # Extension imports also predate fields added by the live Viewer.
+            rows = imported_rows(cur, SOURCE[table]['fields'])
+            if fingerprint({table: rows}) != (count, digest):
+                raise RuntimeError(f"Restored Viewer extension fingerprint mismatch in {domain}.{table}")
             total += count
             batches += 1
     nodes = skipped = 0
@@ -231,16 +235,24 @@ def connect(directory, port):
                                    connect_timeout=4, user='taiko_db_admin', options='-c search_path=pg_catalog'))
 
 
+def verify_segment(path):
+    """Read the full gzip stream including its CRC, bounding decompression."""
+    check(path.resolve(strict=True) == path and path.is_file())
+    with gzip.open(path, 'rb') as stream:
+        check(len(stream.read(2**24 + 1)) == 2**24)
+
+
 def archive_point(conn, marker):
     conn.autocommit = True
     with conn.cursor() as cur:
         cur.execute("SELECT pg_walfile_name(pg_create_restore_point(%s))", (marker,))
-        segment = SPOOL / cur.fetchone()[0]
+        name = cur.fetchone()[0]
+        segment = SPOOL / (name + '.gz')
         cur.execute('SELECT pg_switch_wal()')
     for _ in range(150):
         if segment.is_file():
-            check(segment.resolve() == segment and segment.stat().st_size == 2**24)
-            return segment.name
+            verify_segment(segment)
+            return name
         time.sleep(0.2)
     raise RuntimeError("archive not ready")
 
@@ -260,7 +272,7 @@ max_wal_size='256MB'
 archive_mode=off
 hba_file='/etc/taiko-da2/pg_hba.conf'
 ident_file='/etc/taiko-da2/pg_ident.conf'
-restore_command='/bin/cp {SPOOL}/%f %p'
+restore_command='test -f "{SPOOL}/%f.gz" && /usr/bin/gzip -dc -- "{SPOOL}/%f.gz" > "%p"'
 recovery_target_name='{marker}'
 recovery_target_action='pause'
 hot_standby=on

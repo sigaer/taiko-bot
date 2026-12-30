@@ -1,5 +1,6 @@
 """Atomic local WAL spool. No network or expiration. PostgreSQL retries on nonzero exit."""
 import argparse
+import gzip
 import hashlib
 import os
 from pathlib import Path
@@ -10,27 +11,42 @@ import tempfile
 
 DATA = Path("/data/disk/taiko-da2/main")
 SPOOL = Path("/var/lib/taiko-da2-wal")
+LIMIT = 6 * 2**30
+FLOOR = 5 * 2**30
 
 
-def checksum(file):
-    with file.open("rb") as stream:
+def checksum(file, *, compressed=False):
+    with (gzip.open(file, "rb") if compressed else file.open("rb")) as stream:
         return hashlib.file_digest(stream, "sha256").digest()
 
 
 def archive(source, destination):
-    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:
-        try:
-            with source.open("rb") as fp:
-                shutil.copyfileobj(fp, tmp, 1 << 20)
-            tmp.flush()
-            os.fsync(tmp.fileno())
+    """Publish a complete gzip member without replacing an earlier archive."""
+    if destination.is_symlink() or destination.suffix != ".gz":
+        raise ValueError("unexpected WAL destination")
+    if destination.exists():
+        if not destination.is_file() or checksum(destination, compressed=True) != checksum(source):
+            raise ValueError("WAL collision")
+    else:
+        if shutil.disk_usage(destination.parent).free < FLOOR + source.stat().st_size:
+            raise RuntimeError("Taiko local archive pressure")
+        with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as tmp:
+            path = Path(tmp.name)
             try:
-                os.link(tmp.name, destination)
-            except FileExistsError:
-                if destination.is_symlink() or checksum(destination) != checksum(Path(tmp.name)):
-                    raise ValueError("WAL collision")
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
+                with source.open("rb") as fp, gzip.GzipFile(
+                    filename="", fileobj=tmp, mode="wb", compresslevel=1, mtime=0
+                ) as packed:
+                    shutil.copyfileobj(fp, packed, 1 << 20)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+                # The temporary file is already included in the on-disk total.
+                if sum(p.stat().st_size for p in destination.parent.iterdir()) > LIMIT:
+                    raise RuntimeError("Taiko local archive pressure")
+                if checksum(path, compressed=True) != checksum(source):
+                    raise ValueError("WAL compression verification failed")
+                os.link(path, destination)
+            finally:
+                path.unlink(missing_ok=True)
     fd = os.open(destination.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         os.fsync(fd)
@@ -49,19 +65,15 @@ def main():
     if not re.fullmatch(r"(?:[0-9A-F]{24}(?:\.[0-9A-F]{8}\.backup|\.partial)?|[0-9A-F]{8}\.history)", opts.name):
         parser.error("invalid segment")
     src = DATA / "pg_wal" / opts.name
+    destination = SPOOL / (opts.name + ".gz")
     if opts.dry_run:
-        print(src, SPOOL / opts.name)
+        print(src, destination)
         return
     if (Path.cwd() != DATA or os.getuid() != pwd.getpwnam("taiko-pg").pw_uid
             or SPOOL.resolve(strict=True) != SPOOL or SPOOL.stat().st_uid != os.getuid()
             or SPOOL.stat().st_mode & 0o077 or src.resolve(strict=True) != src or not src.is_file()):
         raise ValueError("unexpected WAL path")
-    # Keep required WAL in pg_wal on pressure. Return failure so the archiver retries.
-    if not (SPOOL / opts.name).exists():
-        if (sum(p.stat().st_size for p in SPOOL.iterdir()) + src.stat().st_size > 6 * 2**30
-                or shutil.disk_usage(SPOOL).free < 5 * 2**30):
-            raise RuntimeError("Taiko local archive pressure")
-    archive(src, SPOOL / opts.name)
+    archive(src, destination)
 
 
 if __name__ == "__main__":

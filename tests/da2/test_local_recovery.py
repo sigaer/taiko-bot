@@ -42,9 +42,10 @@ def test_wal_retention(tmp_path, monkeypatch):
     monkeypatch.setattr(b, 'SPOOL', spool)
     first = '00000001000000000000000B'
     info = dict(cluster='id', first=first)
-    old = '00000001000000000000000A'
-    keep = [first, '00000001000000000000000C', '000000020000000000000001', '00000002.history', 'extra']
-    for name in [old, *keep]:
+    old = '00000001000000000000000A.gz'
+    keep = [first + '.gz', '00000001000000000000000C.gz', '000000020000000000000001.gz',
+            '00000002.history.gz', first + '.00000028.backup.gz', 'extra']
+    for name in [old, old[:-3] + '.00000028.backup.gz', *keep]:
         (spool / name).write_bytes(b'x')
     monkeypatch.setattr(b, 'stored', lambda _: None)
     with pytest.raises(RuntimeError):
@@ -245,3 +246,34 @@ def test_restore_skips_only_the_import_whose_documents_were_retired(monkeypatch,
             "SELECT * FROM identity.document_node": psycopg2.errors.UndefinedTable("identity.document_node")})))
     with pytest.raises(RuntimeError, match="identity.web_user_accounts"):
         restore_probe.verify_viewer(_ScriptedCursor(answers(**{"SELECT * FROM identity.document_node": []})))
+
+
+def test_viewer_extension_checks_original_columns_after_ticket_number_added(monkeypatch):
+    import types
+    from da2.engine import fingerprint
+    from da2.ops.restore_probe import verify_viewer
+
+    name = 'web_support_tickets'
+    source = {name: dict(domain='community', fields=['id', 'subject'])}
+    for module, attrs in (
+        ('da2_identity', {}),
+        ('da2_identity.delta', dict(EXTENSIONS=[name], SOURCE=source)),
+        ('da2_identity.core_delta', dict(GROUPS={})),
+        ('da2_identity.native_delta', dict(TABLES={}, fields=None, readback=None)),
+    ):
+        monkeypatch.setitem(sys.modules, module, types.SimpleNamespace(**attrs))
+    columns = [types.SimpleNamespace(name=k) for k in ('run_id', 'partition_key', 'id', 'subject', 'ticket_no')]
+    expected = fingerprint({name: [(42, 'original')]})
+
+    def cursor(subject):
+        return _ScriptedCursor({
+            'SELECT run_id,partition_key,expected_count,expected_hash FROM community.partition':
+                [('run', 'page', *expected)],
+            'SELECT * FROM community.web_support_tickets':
+                (columns, [('run', 'page', 42, subject, 'new')]),
+            'SELECT run_id,expected_count,expected_hash FROM principal.partition': [],
+        })
+
+    verify_viewer(cursor('original'))
+    with pytest.raises(RuntimeError, match='community.web_support_tickets'):
+        verify_viewer(cursor('changed'))

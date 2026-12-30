@@ -14,8 +14,11 @@ import tempfile
 import time
 from uuid import uuid4
 
+from .backup_workspace import PENDING, prepare_workspace
 from .production import SOCKET, PORT
-from .restore_probe import BIN, SPOOL, archive_point, business_digest, check, connect, restore, schema
+from .restore_probe import (
+    BIN, SPOOL, archive_point, business_digest, check, connect, restore, schema, verify_segment,
+)
 from .watch import DATA
 
 ROOT = Path('/var/lib/taiko-da2-backup')
@@ -69,7 +72,7 @@ def prune(old, new):
             (prior/name).unlink()
         prior.rmdir()
     for file in sorted(SPOOL.iterdir()):
-        if not re.fullmatch('[A-F0-9]{24}(?:[.][A-F0-9]{8}[.]backup)?', file.name):
+        if not re.fullmatch('[A-F0-9]{24}(?:[.][A-F0-9]{8}[.]backup)?[.]gz', file.name):
             continue
         if file.name[:8] != new['first'][:8] or file.name[:24] >= new['first']:
             continue
@@ -81,7 +84,7 @@ def prune(old, new):
 
 
 def replay(base, expected, digest, marker, *, business=None):
-    root = Path(tempfile.mkdtemp(dir=ROOT, prefix='verify-'))
+    root = Path(tempfile.mkdtemp(dir=ROOT / PENDING, prefix='verify-'))
     data = root / 'db'
     data.mkdir(mode=0o700)
     manifest = json.loads((base/'backup_manifest').read_bytes())
@@ -89,7 +92,7 @@ def replay(base, expected, digest, marker, *, business=None):
     span = manifest['WAL-Ranges'][0]
     hi, lo = [int(k, 16) for k in span['Start-LSN'].split('/')]
     first = '%08X%08X%08X' % (span['Timeline'], hi, lo >> 24)
-    check((SPOOL/first).is_file())
+    verify_segment(SPOOL / (first + '.gz'))
     for name, target in [('base.tar.gz', data), ('pg_wal.tar.gz', data/'pg_wal')]:
         with tarfile.open(base/name, 'r:gz') as tf:
             for member in tf:
@@ -106,7 +109,7 @@ def replay(base, expected, digest, marker, *, business=None):
     shutil.copyfile(base/'backup_manifest', data/'backup_manifest')
     subprocess.run([BIN/'pg_verifybackup', data], check=True, timeout=1800)
     restore(root, expected, digest, marker, business=business)
-    check(not (data/'postmaster.pid').exists() and root.resolve() == root and root.parent == ROOT)
+    check(not (data/'postmaster.pid').exists() and root.resolve() == root and root.parent == ROOT / PENDING)
     check(not any(p.is_mount() or p.is_symlink() for p in root.rglob('*')))
     checksum = hashlib.sha256()
     for path in sorted(root.rglob('*')):
@@ -119,7 +122,7 @@ def replay(base, expected, digest, marker, *, business=None):
 
 
 def create(conn, expected, digest, old):
-    base = ROOT / ('base-' + uuid4().hex)
+    base = ROOT / PENDING / ('base-' + uuid4().hex)
     base.mkdir(mode=0o700)
     print('create', base, flush=True)
     args = [BIN/'pg_basebackup', '-w', '-h', SOCKET, '-p', str(PORT), '-U', 'taiko_db_admin',
@@ -144,10 +147,13 @@ def create(conn, expected, digest, old):
                 first=first, last=segment, recovery_point=marker, schema=digest,
                 sha256={name:sha(base/name) for name in FILES})
     sync(base)
-    with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as tmp:
+    # Do the fallible file writes before moving the verified candidate into place.
+    with (base.parent / 'pointer.tmp').open('xb') as tmp:
         tmp.write(json.dumps(info, sort_keys=True).encode())
         tmp.flush()
         os.fsync(tmp.fileno())
+    base.rename(ROOT / base.name)
+    sync(ROOT)
     os.replace(tmp.name, CURRENT)
     sync(ROOT)
     print('verified base', json.dumps(info, sort_keys=True), flush=True)
@@ -178,7 +184,10 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         old = stored(args.system_id)
-        check(not (set(p.name for p in ROOT.iterdir()) - ({old['directory'], CURRENT.name} if old else set())))
+        allowed = {PENDING}
+        if old:
+            allowed.update((old['directory'], CURRENT.name))
+        check(all(p.name in allowed for p in ROOT.iterdir()))
         size = sum(p.stat().st_size for p in SPOOL.iterdir())
         due = args.rotate or not old or time.time()-old['verified'] >= MAX_AGE or size >= ROTATE_WAL
         with connect(SOCKET, PORT) as conn:
@@ -195,6 +204,7 @@ def main():
                   'wal_bytes', size, flush=True)
             if args.apply and (due or args.verify):
                 check([l.split(':')[0].strip() for l in Path('/proc/net/dev').read_text().splitlines()[2:]] == ['lo'])
+                prepare_workspace(ROOT)
                 if args.verify:
                     check(old is not None)
                     base = ROOT / old['directory']
