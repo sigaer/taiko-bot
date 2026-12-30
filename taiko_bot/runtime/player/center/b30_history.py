@@ -9,7 +9,8 @@ from .b30_support.score_calculator import _compute_results_from_userdata_records
 from .b30_support import taikob_v2 as v2
 from .snapshot_history import parse_snapshot_time
 from .history_time import (
-    admit_history_snapshot, admit_history_songs, admit_history_time, history_time_ceiling, is_future_history_time,
+    admit_history_snapshot, admit_history_songs, admit_history_time, history_time_ceiling,
+    is_future_history_time, local_history_time,
 )
 from taiko_application.score.cancellation import check_cancelled
 from ...request_timing import measured, phase
@@ -85,6 +86,7 @@ def _reconstruct_user_snapshots(inputs, *, max_days=None):
             (
                 dt,
                 {
+                    "_meta": meta,
                     "profile": current_profile,
                     "achievement": current_achievement,
                     "songs": list(song_map.values()),
@@ -110,6 +112,14 @@ def _archived_rating_points(days):
     # A stored update without rated charts has no numerical trend point.
     return [(datetime.datetime.fromisoformat(row["capturedAt"]).replace(tzinfo=None),
              row["dimensions"], row["rating"]) for row in days.values() if row.get("sampleCount") != 0]
+
+
+def _newer_kinoko_observation(snapshot, captured, archived):
+    """Only the selected observation can supersede a frozen day in the plot."""
+    meta = snapshot.get("_meta") or {}
+    imported = (meta.get("imported_via") == "kinoko-history"
+                or meta.get("source") in ("kinoko-import", "kinoko-history-current"))
+    return imported and local_history_time(captured) > local_history_time(archived["capturedAt"])
 
 
 @measured("history.rating_points")
@@ -181,21 +191,28 @@ def _build_daily_rating_points_from_view(
     with manager as stored:
         # Web computations may fill missing days locally, never update the shared archive.
         days = stored if persist_measurements else dict(stored)
+        # Backfilled observations may be later than a frozen measurement.
+        # Show them only for this query, preserving the archive and BXX baseline.
+        backfilled = {}
         for captured, snapshot in snapshots:
             check_cancelled()
             day = captured.date().isoformat()
-            if needs_measurement(days, captured):
-                records = snapshot.get("songs", []) if isinstance(snapshot, dict) else snapshot
-                if not records:
+            target = days
+            if not needs_measurement(days, captured):
+                if not _newer_kinoko_observation(snapshot, captured, days[day]):
                     continue
-                results = results_from_records_fn(records)
-                if not results:
-                    continue
-                store_measurement(days, captured, compute_dim_topn_means_fn(results, N),
-                                  aggregate_topn_value_fn(results, "AI_rating", N), len(results),
-                                  origin="historical-snapshot")
+                target = backfilled
+            records = snapshot.get("songs", [])
+            if not records:
+                continue
+            results = results_from_records_fn(records)
+            if not results:
+                continue
+            store_measurement(target, captured, compute_dim_topn_means_fn(results, N),
+                              aggregate_topn_value_fn(results, "AI_rating", N), len(results),
+                              origin="historical-snapshot")
         # Include persisted days after their source snapshots have expired.
-        points = _archived_rating_points(days)
+        points = _archived_rating_points(days | backfilled)
 
     if not points:
         return "no_rating_data", []
