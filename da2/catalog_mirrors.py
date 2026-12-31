@@ -26,6 +26,10 @@ def audio(batch, live):
         raise RuntimeError('audio collection failed')
     stats = result['stats']
     print('ESE audio', stats, file=sys.stderr)
+    for song in result['songs']:
+        for failure in song['failed']:
+            if failure['stage'] in {'source_precheck', 'mix_verify'}:
+                print('ESE audio rejected', song['song_id'], failure['stage'], file=sys.stderr)
     print(dump({'parent': batch['parent'], 'updated': docs, 'failed': stats['failed_song_count']}))
 
 

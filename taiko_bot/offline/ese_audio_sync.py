@@ -4,6 +4,8 @@ from taiko_bot.offline.paths import root as _runtime_root
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
+from taiko_bot.offline.catalog_resources import safe_resource
+from taiko_bot.offline.mix_verification import verify_mixes
 from taiko_bot.offline.paths import ESE, ESE_REVISION
 from contextlib import contextmanager
 import argparse
@@ -1330,7 +1332,34 @@ def _upload_outputs(side_prefix, local_files, dry_run):
     return uploaded, failed
 
 
-def _process_candidate(candidate, dry_run=False):
+def _process_mix(candidate, stage_dir, output_dir, item, dry_run):
+    source = candidate["music_path"]
+    if source is None:
+        item["failed"].append({"stage": "mix_precheck", "reason": "missing_source_audio"})
+        return
+
+    stage = "mix_generate"
+    try:
+        _run_tja2audio(stage_dir, output_dir, mix_music=True)
+        files, missing = _standardize_outputs(
+            output_dir, candidate["missing_mix"], candidate["output_mapping"],
+        )
+        if missing:
+            item["failed"].append({"stage": "mix_standardize", "missing_generated": missing})
+            return
+
+        stage = "mix_verify"
+        item["mix_correlations"] = verify_mixes(source, files)
+        stage = "mix_upload"
+        uploaded, failed = _upload_outputs(OSS_MIX_AUDIO_PREFIX, files, dry_run=dry_run)
+        item["uploaded_mix"].extend(uploaded)
+        if failed:
+            item["failed"].append({"stage": stage, "errors": failed})
+    except Exception as exc:
+        item["failed"].append({"stage": stage, "reason": str(exc)})
+
+
+def _process_candidate(candidate, dry_run=False, *, repo_path):
     item = {
         "song_id": candidate["song"]["id"],
         "titleja": candidate["titleja"],
@@ -1349,6 +1378,16 @@ def _process_candidate(candidate, dry_run=False):
         "failed": [],
     }
 
+    song = candidate["song"]
+    # OurTaiko paths belong to a separate resource tree, not this ESE checkout.
+    needs_music = candidate["missing_mix"] or candidate["missing_pure"]
+    if needs_music and song.get("audio_path") and song.get("resource_source") != "ourtaiko":
+        expected = safe_resource(repo_path, song["audio_path"])
+        if expected is None or expected != candidate["music_path"]:
+            item["failed"].append({"stage": "source_precheck", "reason": "catalog_audio_mismatch"})
+            item["success"] = False
+            return item
+
     with tempfile.TemporaryDirectory(prefix=f"ese_audio_{candidate['song']['id']}_") as tmpdir:
         tmpdir_path = Path(tmpdir)
         stage_dir = tmpdir_path / "input"
@@ -1365,49 +1404,7 @@ def _process_candidate(candidate, dry_run=False):
         )
 
         if candidate["missing_mix"]:
-            if candidate["music_path"] is None:
-                item["failed"].append(
-                    {
-                        "stage": "mix_precheck",
-                        "reason": "missing_source_audio",
-                    }
-                )
-            else:
-                raw_mix_dir = tmpdir_path / "mix"
-                try:
-                    _run_tja2audio(stage_dir, raw_mix_dir, mix_music=True)
-                    standardized_mix, missing_generated = _standardize_outputs(
-                        raw_mix_dir,
-                        candidate["missing_mix"],
-                        candidate["output_mapping"],
-                    )
-                    if missing_generated:
-                        item["failed"].append(
-                            {
-                                "stage": "mix_standardize",
-                                "missing_generated": missing_generated,
-                            }
-                        )
-                    uploaded_mix, failed_mix = _upload_outputs(
-                        OSS_MIX_AUDIO_PREFIX,
-                        standardized_mix,
-                        dry_run=dry_run,
-                    )
-                    item["uploaded_mix"].extend(uploaded_mix)
-                    if failed_mix:
-                        item["failed"].append(
-                            {
-                                "stage": "mix_upload",
-                                "errors": failed_mix,
-                            }
-                        )
-                except Exception as exc:
-                    item["failed"].append(
-                        {
-                            "stage": "mix_generate",
-                            "reason": str(exc),
-                        }
-                    )
+            _process_mix(candidate, stage_dir, tmpdir_path / "mix", item, dry_run)
 
         if candidate["missing_drum"]:
             raw_drum_dir = tmpdir_path / "drum"
@@ -1620,11 +1617,11 @@ def sync_audio_from_ese(song_data, mode="incremental", workers=2, dry_run=False,
 
         if workers == 1:
             for candidate in final_candidates:
-                report["songs"].append(_process_candidate(candidate, dry_run=dry_run))
+                report["songs"].append(_process_candidate(candidate, dry_run=dry_run, repo_path=repo_path))
         else:
             with ThreadPoolExecutor(max_workers=workers) as executor:
                 future_map = {
-                    executor.submit(_process_candidate, candidate, dry_run): candidate
+                    executor.submit(_process_candidate, candidate, dry_run, repo_path=repo_path): candidate
                     for candidate in final_candidates
                 }
                 for future in as_completed(future_map):
