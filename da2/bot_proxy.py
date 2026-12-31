@@ -43,6 +43,9 @@ def dispatch(request):
             return proxy_bindings.token(actor, body)
         if op == 'qq':
             return proxy_bindings.qq(actor, body)
+        if op == "viewer_hiroba_verification":
+            from .hiroba_verification import verify
+            return verify(actor, body)
         if op == 'hiroba_status':
             return proxy_scores.status(actor, body['target'])
         if op == 'hiroba_bind':

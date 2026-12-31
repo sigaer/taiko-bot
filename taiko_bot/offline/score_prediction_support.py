@@ -104,8 +104,10 @@ def load_song_title_keys(song_data_path: str | Path=SONG_DATA_PATH) -> Dict[int,
 
 
 def load_song_star_map(song_data_path: str | Path=SONG_DATA_PATH) -> Dict[Tuple[int, int], str]:
-    payload = load_json(song_data_path)
-    return domain_catalog_inputs.song_star_map(payload)
+    from taiko_bot.regional_progress import scoped_catalog
+    selected = scoped_catalog(song_data_path)
+    rows = list(selected.songs.values()) if selected is not None else load_json(song_data_path)
+    return domain_catalog_inputs.song_star_map(rows)
 
 
 def load_candidate_charts(scoreline_path: str | Path=SCORELINE_PATH, song_data_path: str | Path=SONG_DATA_PATH) -> List[Dict[str, Any]]:

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.presentation import local
 from taiko_bot.runtime.paths import root as _runtime_root
 
 
@@ -1692,7 +1693,7 @@ def _render_my_don_title_showcase_panel(
     _draw_text(
         draw,
         (pad, pad - 1),
-        "称号展示",
+        local("称号展示", "称号一覧"),
         title_font,
         MY_DON_CARD_TITLE,
     )
@@ -1710,7 +1711,7 @@ def _render_my_don_title_showcase_panel(
         _draw_text_lines_center(
             draw,
             body_box,
-            ["暂无可从当前成绩推断的歌曲称号"],
+            [local("暂无可从当前成绩推断的歌曲称号", "現在の成績から推定できる楽曲称号はありません")],
             empty_font,
             MY_DON_CARD_MUTED,
         )
@@ -1828,7 +1829,7 @@ def _render_my_don_achievement_grid_panel(
     _draw_text(
         draw,
         (pad, pad - 2),
-        "曲目成就取得情况",
+        local("曲目成就取得情况", "楽曲の達成状況"),
         title_font,
         MY_DON_CARD_TITLE,
     )
@@ -1915,7 +1916,7 @@ def _render_my_don_rank_summary_panel(
     else:
         panel_stats = stats.get(panel_level) or _new_my_don_level_stats()
     rank_counts = _resolve_my_don_rank_counts(userdata, panel_level, panel_stats)
-    highest_rating_song = _pick_highest_rating_song_name(songs) or "暂无可评曲目"
+    highest_rating_song = _pick_highest_rating_song_name(songs) or local("暂无可评曲目", "対象曲なし")
     total_stage = _sum_my_don_total_stage_count(songs)
 
     width = MY_DON_CARD_WIDTH
@@ -1943,7 +1944,7 @@ def _render_my_don_rank_summary_panel(
     _draw_text(
         draw,
         (title_text_x + 4, pad - 1),
-        "当前面板难度评价",
+        local("当前面板难度评价", "選択難易度の評価"),
         title_font,
         MY_DON_CARD_TITLE,
     )
@@ -2031,7 +2032,7 @@ def _render_my_don_rank_summary_panel(
     _draw_text(
         draw,
         (info_top_box[0] + 14, info_top_box[1] + 10),
-        "总游玩曲数",
+        local("总游玩曲数", "総プレイ曲数"),
         label_font,
         MY_DON_CARD_MUTED,
     )
@@ -2050,7 +2051,7 @@ def _render_my_don_rank_summary_panel(
     _draw_text(
         draw,
         (info_bottom_box[0] + 14, info_bottom_box[1] + 10),
-        "最高评价曲目",
+        local("最高评价曲目", "最高評価の曲"),
         label_font,
         MY_DON_CARD_MUTED,
     )
@@ -2364,7 +2365,7 @@ def render_nickname_title_row(
     plate_path_override: Optional[Path] = None,
 ) -> Image.Image:
     """Render the title-above-nickname plate used by My Don's nickname layout."""
-    display_name = str(nickname or "鼓手").strip() or "鼓手"
+    display_name = str(nickname or local("鼓手", "ドンだー")).strip() or local("鼓手", "ドンだー")
     userdata = {
         "profile": {
             "mydon_name": display_name,

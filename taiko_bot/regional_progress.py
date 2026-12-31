@@ -3,6 +3,7 @@
 CN is the Wahlap roster; overseas is the independently attributed arcade
 evidence, never the complement of CN. No player data or global region cache.
 """
+from taiko_application.presentation import local
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -39,21 +40,40 @@ class RegionalCatalog:
 
     @property
     def label(self):
-        return "海外街机" if self.region == "overseas" else "国行"
+        return {
+            "cn": local("国行", "中国本土"), "jp": "日本", "asia": local("亚洲", "アジア"),
+            "kr": local("韩国", "韓国"), "overseas": local("海外街机", "海外版"),
+        }[self.region]
 
 
-def overseas_levels(song):
+def _listed_in_market(proof, region):
+    # Do not infer releases from missing flags or a rejected title match.
+    for match in proof.get("matches") or ():
+        if not isinstance(match, dict) or match.get("accepted") is not True:
+            continue
+        def clear(flag):
+            return type(match.get(flag)) is int and match[flag] == 0
+        if not clear("isDeleted"):
+            continue
+        if region == "jp" or (clear("isAsiaBanned") and (region != "kr" or clear("isKrBanned"))):
+            return True
+    return False
+
+
+def overseas_levels(song, region="overseas"):
     """All five courses, before any query-specific filter. None means no supported snapshot."""
     proof = (song.get("arcade_availability") or {}).get("overseas") or {}
     if (proof.get("source") == "https://taiko.wiki/api/song"
             and proof.get("snapshot_sha256") and proof.get("freshness") in ("live", "cache")
             and isinstance(proof.get("levels"), dict)):
+        if region != "overseas" and (str(song.get("shelf_status")) == "2" or not _listed_in_market(proof, region)):
+            return {}
         return proof["levels"] if proof.get("status") == "available_candidate" else {}
     return None
 
 
 def project_catalog(songs, raw, region):
-    if region not in ("cn", "overseas"):
+    if region not in ("cn", "overseas", "jp", "asia", "kr"):
         raise ValueError("Unknown progress region")
     raw_by_id = {int(s["id"]): s for s in raw}
     projected, charts = {}, set()
@@ -73,7 +93,7 @@ def project_catalog(songs, raw, region):
                 national = raw_by_id.get(sid, {})
                 levels = {str(i): national.get(f"level_{i}") for i in range(1, 6)} if str(national.get("shelf_status")) == "0" else {}
         else:
-            levels = overseas_levels(song)
+            levels = overseas_levels(song, region)
             has_overseas_evidence |= levels is not None
             levels = levels or {}
         levels = {str(i): star for i in range(1, 6)
@@ -85,7 +105,7 @@ def project_catalog(songs, raw, region):
         projected[sid] = {**song, "shelf_status": 0,
                           **{f"level_{i}": levels.get(str(i), "-") for i in range(1, 6)}}
         charts.update(offered)
-    if region == "overseas" and not has_overseas_evidence:
+    if region != "cn" and not has_overseas_evidence:
         raise ProgressCatalogUnavailable("海外曲库实装证据暂不可用，请等待曲库更新后重试。")
     return RegionalCatalog(region, projected, charts)
 
@@ -109,9 +129,20 @@ def read_catalog(path, region):
 _current = ContextVar("taiko_regional_progress", default=None)
 
 
+def scoped_catalog(path):
+    current = _current.get()
+    return current[1] if current and current[0] == Path(path) else None
+
+
 @contextmanager
 def progress_scope(path, source):
-    catalog = read_catalog(path, region_for_source(source))
+    with catalog_scope(path, region_for_source(source)) as catalog:
+        yield catalog
+
+
+@contextmanager
+def catalog_scope(path, region):
+    catalog = read_catalog(path, region)
     token = _current.set((Path(path), catalog))
     try:
         yield catalog
@@ -126,8 +157,7 @@ class ProgressQueries:
 
     def state(self):
         path = Path(self.path())
-        current = _current.get()
-        return current[1] if current and current[0] == path else read_catalog(path, "cn")
+        return scoped_catalog(path) or read_catalog(path, "cn")
 
     def load_song_index(self):
         return self.state().songs

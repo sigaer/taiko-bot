@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 
+from taiko_application.presentation import local, viewer_render
 from taiko_bot import progress_data
 import json
 
@@ -529,7 +530,7 @@ def _render_star_progress_summary_panel(
         panel.alpha_composite(icon, (title_x, pad + 3))
         title_x += icon.width + 6
 
-    title = f"我的小咚 · {progress_region_label()} · {star_value}星魔王/里魔王"
+    title = local(f"我的小咚 · {progress_region_label()} · {star_value}星魔王/里魔王", f"マイどん · {progress_region_label()} · ★{star_value} おに・裏")
     _draw_text_with_font_drop(
         draw,
         (title_x, pad - 1),
@@ -540,7 +541,7 @@ def _render_star_progress_summary_panel(
     _draw_text_with_font_drop(
         draw,
         (pad, pad + 29),
-        "仅统计当前星级范围内的鬼谱与里谱曲数",
+        local("仅统计当前星级范围内的鬼谱与里谱曲数", "選択した難易度のおに・裏譜面のみ集計"),
         font=label_font,
         fill=(118, 126, 142, 255),
     )
@@ -549,9 +550,9 @@ def _render_star_progress_summary_panel(
     stat_w = (width - pad * 2 - stat_gap * 2) // 3
     stat_y = pad + title_h + 16
     stat_specs = [
-        ("总曲数", summary.total_count, (255, 247, 229, 255)),
-        ("已游玩", summary.played_count, (238, 250, 243, 255)),
-        ("未游玩", summary.unplayed_count, (243, 246, 252, 255)),
+        (local("总曲数", "総曲数"), summary.total_count, (255, 247, 229, 255)),
+        (local("已游玩", "プレイ済み"), summary.played_count, (238, 250, 243, 255)),
+        (local("未游玩", "未プレイ"), summary.unplayed_count, (243, 246, 252, 255)),
     ]
     for idx, (label, value, fill_color) in enumerate(stat_specs):
         x1 = pad + idx * (stat_w + stat_gap)
@@ -597,14 +598,14 @@ def _render_star_progress_summary_panel(
     _draw_text_with_font_drop(
         draw,
         (crown_box[0] + 16, crown_box[1] + 10),
-        "皇冠数",
+        local("皇冠数", "王冠数"),
         font=section_font,
         fill=(56, 62, 77, 255),
     )
     _draw_text_with_font_drop(
         draw,
         (rank_box[0] + 16, rank_box[1] + 10),
-        "歌曲评价",
+        local("歌曲评价", "スコアランク"),
         font=section_font,
         fill=(56, 62, 77, 255),
     )
@@ -668,7 +669,7 @@ def _render_star_progress_summary_panel(
             _draw_text_centered(
                 draw,
                 (cell_box[0] + 8, cell_box[1] + 8, cell_box[2] - 8, cell_box[1] + 40),
-                "空位",
+                local("空位", "空き"),
                 label_font,
                 (118, 126, 142, 255),
                 y_offset=-1,
@@ -783,12 +784,12 @@ def _render_progress_table_image(
     footer_font = _load_font(font_path, 20)
 
     cols = [
-        ("难度", 96),
+        (local("难度", "難度"), 96),
         ("曲名", 584),
-        ("分数", 190),
-        ("达成进度", 486),
-        ("成就", 110),
-        ("评价", 110),
+        (local("分数", "スコア"), 190),
+        (local("达成进度", "達成度"), 486),
+        (local("成就", "王冠"), 110),
+        (local("评价", "評価"), 110),
     ]
     col_starts: List[int] = []
     x = panel_x + 2
@@ -804,9 +805,9 @@ def _render_progress_table_image(
     )
     title_suffix = ""
     if total_count is not None:
-        title_suffix = f" · 共{total_count}首"
+        title_suffix = local(f" · 共{total_count}首", f" · 全{total_count}曲")
         if total_pages > 1:
-            title_suffix += f" · 第{page}/{total_pages}页"
+            title_suffix += local(f" · 第{page}/{total_pages}页", f" · {page}/{total_pages}ページ")
     full_title = f"{title_text}{title_suffix}"
     title_bbox = draw.textbbox((0, 0), full_title, font=title_font)
     title_w = title_bbox[2] - title_bbox[0]
@@ -952,7 +953,7 @@ def _render_progress_table_image(
 
     if total_pages > 1 and page_hint_base:
         footer_y = panel_y + panel_h - footer_h + 6
-        hint = (
+        hint = local("在 Viewer 进度查询页切换页码", "Viewer の進捗ページでページを切り替えられます") if viewer_render() else (
             f"发送「{page_hint_base} {page + 1}」查看下一页"
             if page < total_pages
             else f"发送「{page_hint_base} 1-{total_pages}」翻页查看"
@@ -987,7 +988,7 @@ def render_pass_progress_image_bytes(
     _ = (font_size, line_gap, padding, bg_color, fg_color, width)
     if userdata is None:
         return _render_simple_notice(
-            f"未找到用户 {user_id} 的成绩文件。",
+            local(f"未找到用户 {user_id} 的成绩文件。", "成績データが見つかりません。"),
             1060,
             24,
             font_path,
@@ -1001,7 +1002,7 @@ def render_pass_progress_image_bytes(
     items = query_progress_items_by_pass_const(diff_key)
     if not items:
         return _render_simple_notice(
-            f"未找到定数 {diff_key} 的过关难度曲目列表。",
+            local(f"未找到定数 {diff_key} 的过关难度曲目列表。", f"クリア定数 {diff_key} の対象曲が見つかりません。"),
             1060,
             24,
             font_path,
@@ -1013,7 +1014,7 @@ def render_pass_progress_image_bytes(
     rows = _build_progress_rows(progress_items, best_map, BASE / "assets")
     if not rows:
         return _render_simple_notice(
-            f"定数 {diff_key} 暂无未下架过关难度曲目。",
+            local(f"定数 {diff_key} 暂无未下架过关难度曲目。", f"クリア定数 {diff_key} の対象曲は現在ありません。"),
             1060,
             24,
             font_path,
@@ -1026,7 +1027,7 @@ def render_pass_progress_image_bytes(
     return _render_progress_table_image(
         user_id=user_id,
         userdata=userdata,
-        title_text=f"{diff_key}过关进度（过关难度）",
+        title_text=local(f"{diff_key}过关进度（过关难度）", f"クリア進捗（定数 {diff_key}）"),
         rows=page_rows,
         assets_base=BASE / "assets",
         font_path=font_path,
@@ -1054,7 +1055,7 @@ def render_progress_image_bytes(
     _ = (font_size, line_gap, padding, bg_color, fg_color, width)
     if userdata is None:
         return _render_simple_notice(
-            f"未找到用户 {user_id} 的成绩文件。",
+            local(f"未找到用户 {user_id} 的成绩文件。", "成績データが見つかりません。"),
             1060,
             24,
             font_path,
@@ -1068,7 +1069,7 @@ def render_progress_image_bytes(
     items = query_progress_items_by_const(float(diff_key))
     if not items:
         return _render_simple_notice(
-            f"未找到定数 {diff_key} 的曲目列表。",
+            local(f"未找到定数 {diff_key} 的曲目列表。", f"定数 {diff_key} の対象曲が見つかりません。"),
             1060,
             24,
             font_path,
@@ -1080,7 +1081,7 @@ def render_progress_image_bytes(
     rows = _build_progress_rows(progress_items, best_map, BASE / "assets")
     if not rows:
         return _render_simple_notice(
-            f"定数 {diff_key} 暂无未下架曲目。",
+            local(f"定数 {diff_key} 暂无未下架曲目。", f"定数 {diff_key} の対象曲は現在ありません。"),
             1060,
             24,
             font_path,
@@ -1093,7 +1094,7 @@ def render_progress_image_bytes(
     return _render_progress_table_image(
         user_id=user_id,
         userdata=userdata,
-        title_text=f"{diff_key}综合进度（综合难度）",
+        title_text=local(f"{diff_key}综合进度（综合难度）", f"総合進捗（定数 {diff_key}）"),
         rows=page_rows,
         assets_base=BASE / "assets",
         font_path=font_path,
@@ -1122,7 +1123,7 @@ def render_progress_image_bytes_by_list(
     PATH_PROGRESS_LIST = BASE / "songs" / "music_donda_list.json"
     if progress_data.stamp(PATH_PROGRESS_LIST) is None:
         return _render_simple_notice(
-            f"未找到进度列表文件：{PATH_PROGRESS_LIST}",
+            local("进度列表暂时不可用。", "現在リストを利用できません。"),
             1060,
             24,
             font_path,
@@ -1135,7 +1136,7 @@ def render_progress_image_bytes_by_list(
 
     if progress_name not in prog_map:
         return _render_simple_notice(
-            f"未找到进度名：{progress_name}",
+            local(f"未找到进度名：{progress_name}", f"対象リストがありません（{progress_name}）"),
             1060,
             24,
             font_path,
@@ -1164,7 +1165,7 @@ def render_progress_image_bytes_by_list(
 
     if not items:
         return _render_simple_notice(
-            f"{progress_name}：列表为空（或全部为null）",
+            local(f"{progress_name}：列表为空（或全部为null）", f"{progress_name}：対象曲がありません"),
             1060,
             24,
             font_path,
@@ -1175,7 +1176,7 @@ def render_progress_image_bytes_by_list(
 
     if userdata is None:
         return _render_simple_notice(
-            f"未找到用户 {user_id} 的成绩文件。",
+            local(f"未找到用户 {user_id} 的成绩文件。", "成績データが見つかりません。"),
             1060,
             24,
             font_path,
@@ -1189,7 +1190,7 @@ def render_progress_image_bytes_by_list(
     rows = _build_progress_rows(items, best_map, assets_base_path)
     if not rows:
         return _render_simple_notice(
-            f"{progress_name}：暂无未下架曲目",
+            local(f"{progress_name}：暂无未下架曲目", f"{progress_name}：現在対象曲がありません"),
             1060,
             24,
             font_path,
@@ -1202,7 +1203,7 @@ def render_progress_image_bytes_by_list(
     return _render_progress_table_image(
         user_id=user_id,
         userdata=userdata,
-        title_text=f"{progress_name}进度（全良难度）",
+        title_text=local(f"{progress_name}进度（全良难度）", f"{progress_name}の進捗（全良難易度）"),
         rows=page_rows,
         assets_base=assets_base_path,
         font_path=font_path,
@@ -1224,7 +1225,7 @@ def render_star_progress_image_bytes(
 ) -> bytes:
     if userdata is None:
         return _render_simple_notice(
-            f"未找到用户 {user_id} 的成绩文件。",
+            local(f"未找到用户 {user_id} 的成绩文件。", "成績データが見つかりません。"),
             1060,
             24,
             font_path,
@@ -1236,7 +1237,7 @@ def render_star_progress_image_bytes(
     items = query_progress_items_by_star(star_value)
     if not items:
         return _render_simple_notice(
-            f"未找到 {star_value} 星的{progress_region_label()}已实装单人鬼/里谱。",
+            local(f"未找到 {star_value} 星的{progress_region_label()}已实装单人鬼/里谱。", f"{progress_region_label()}の★{star_value}に該当するおに・裏譜面はありません。"),
             1060,
             24,
             font_path,
@@ -1252,7 +1253,7 @@ def render_star_progress_image_bytes(
     rows = _build_progress_rows(progress_items, best_map, assets_base_path)
     if not rows:
         return _render_simple_notice(
-            f"{star_value} 星：暂无{progress_region_label()}已实装单人鬼/里谱。",
+            local(f"{star_value} 星：暂无{progress_region_label()}已实装单人鬼/里谱。", f"{progress_region_label()}の★{star_value}に該当するおに・裏譜面はありません。"),
             1060,
             24,
             font_path,
@@ -1279,14 +1280,14 @@ def render_star_progress_image_bytes(
     return _render_progress_table_image(
         user_id=user_id,
         userdata=userdata,
-        title_text=f"{star_value}星进度",
+        title_text=local(f"{star_value}星进度", f"★{star_value}の進捗"),
         rows=page_rows,
         assets_base=assets_base_path,
         font_path=font_path,
         page=page,
         total_pages=total_pages,
         total_count=total_count,
-        page_hint_base=f"{star_value}星进度",
+        page_hint_base=local(f"{star_value}星进度", f"★{star_value}の進捗"),
         top_summary_panel=top_summary_panel,
         profile_panel_override=top_profile_panel,
     )

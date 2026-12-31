@@ -1,8 +1,10 @@
 from __future__ import annotations
+from taiko_application.presentation import local
 from taiko_bot.runtime.paths import root as _runtime_root
 
 
 import datetime
+from taiko_bot.viewer_presentation import dimension_label
 
 from pathlib import Path
 
@@ -52,12 +54,12 @@ def _growth_rows(results, N, comparison, aggregate, dimensions, labels, colors):
 def _format_update_date(observed_at) -> str:
     ts = observed_at
     if not ts:
-        return "更新于未知"
+        return local("更新于未知", "更新日不明")
     try:
         dt = datetime.datetime.fromisoformat(ts)
     except Exception:
-        return f"更新于{ts[:10]}"
-    return f"更新于{dt.strftime('%Y-%m-%d')}"
+        return local(f"更新于{ts[:10]}", f"更新日 {ts[:10]}")
+    return local(f"更新于{dt.strftime('%Y-%m-%d')}", f"更新日 {dt.strftime('%Y-%m-%d')}")
 
 def _build_best_entry_map(
     entries: List[Dict[str, Any]],
@@ -157,7 +159,7 @@ def render_b30_image(
     as_png_bytes=True,
 ) -> bytes:
     trend_dim_columns = trend_dim_columns or list(TREND_DIM_COLUMNS)
-    trend_short_labels = trend_short_labels or TREND_SHORT_LABELS
+    trend_short_labels = {key: dimension_label(value) for key, value in (trend_short_labels or TREND_SHORT_LABELS).items()}
     trend_colors = trend_colors or TREND_COLORS
     assets_base = Path(assets_base)
     template_path = Path(template_path)

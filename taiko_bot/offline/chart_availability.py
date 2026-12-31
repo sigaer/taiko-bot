@@ -6,6 +6,7 @@ from sakura_taiko_core.chart import availability as domain_availability
 
 
 from pathlib import Path
+from taiko_bot.regional_progress import scoped_catalog
 from taiko_bot.portfolio.public_materials import read_json
 
 
@@ -17,10 +18,16 @@ def _load_song_data(path):
 
 
 def load_on_shelf_song_ids(song_data_path=str(_runtime_root() / 'songs/song_data.json')):
+    selected = scoped_catalog(song_data_path)
+    if selected is not None:
+        return set(selected.songs)
     return domain_availability.on_shelf_song_ids(_load_song_data(song_data_path))
 
 
 def load_cn_available_chart_keys(song_data_path=str(_runtime_root() / 'songs/song_data.json'), raw_song_data_path=None):
+    selected = scoped_catalog(song_data_path)
+    if selected is not None:
+        return set(selected.charts)
     path=Path(song_data_path)
     merged=_load_song_data(path)
     raw_path=Path(raw_song_data_path) if raw_song_data_path is not None else path.with_name("song_data_raw.json")

@@ -1,5 +1,8 @@
 """Render Viewer account images with the same engines as the Bot."""
+from taiko_application.presentation import local
 import re
+
+from taiko_bot.viewer_presentation import dimension_label
 
 
 def _flag(value):
@@ -10,6 +13,13 @@ def _count(value, maximum):
     if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= maximum:
         raise ValueError("invalid chart range")
     return int(value)
+
+
+def player_id(source):
+    # A Taiko number is an opaque score partition, including its leading zeros.
+    if not re.fullmatch(r"[0-9]{1,25}", source) or not source.strip("0"):
+        raise ValueError("invalid account")
+    return source
 
 
 def _my_don_source(source):
@@ -52,9 +62,7 @@ def render_chart(args, *, dress=None):
             raise ValueError("invalid My Don layout or slots")
         from taiko_bot.offline.viewer import render_my_don_image
         return render_my_don_image(_my_don_source(source), title_overrides=titles, showcase_layout=layout, dress=dress)
-    if not re.fullmatch(r"[1-9][0-9]{0,24}", source):
-        raise ValueError("invalid account")
-    user = int(source)
+    user = player_id(source)
     from taiko_bot.offline import viewer
 
     if kind == "trend":
@@ -65,7 +73,7 @@ def render_chart(args, *, dress=None):
             user, N=_count(size, 50), max_days=_count(days, 365),
             selected_dim=dim or None, bar_mode=_flag(bar), show_all=_flag(show_all))
         if image is None:
-            return _notice("所选时段暂无可计算的历史成绩，请调整日期范围或同步成绩。")
+            return _notice(local("所选时段暂无可计算的历史成绩，请调整日期范围或同步成绩。", "この期間に集計できる成績はありません。期間を変更するか、成績を同期してください。"))
     elif kind == "best":
         size, dim, dynamic = params
         if dim not in ("", "big_song", "rhythm", "complex_proc", "accuracy_power", "stamina", "speed"):
@@ -76,7 +84,7 @@ def render_chart(args, *, dress=None):
         else:
             scores = viewer.compute_all_from_userdata(user)
             if not scores:
-                return _notice("暂无可计算的成绩，请先同步或录入成绩。")
+                return _notice(local("暂无可计算的成绩，请先同步或录入成绩。", "集計できる成績はありません。先に成績を同期するか入力してください。"))
             opts = dict(N=n, user_id=user, font_path=_font_path())
             if dim:
                 image = viewer.generate_dim_top_image(scores, dim=dim, **opts)
@@ -85,14 +93,14 @@ def render_chart(args, *, dress=None):
     elif kind == "recommend":
         _, image = _recommendations(user, *params, include_image=True)
         if image is None:
-            return _notice("当前成绩和所选维度下暂无可推荐的谱面。")
+            return _notice(local("当前成绩和所选维度下暂无可推荐的谱面。", "現在の成績と選択した指標に合うおすすめ譜面はありません。"))
     elif kind == "cloud" and not params:
         try:
             image = viewer.render_tcloud_image(user)
         except ValueError as error:
             if str(error) != "no_play_data":
                 raise
-            return _notice("暂无游玩次数记录，同步游玩数据后即可生成词云。")
+            return _notice(local("暂无游玩次数记录，同步游玩数据后即可生成词云。", "プレイ回数の記録がありません。成績を同期してからワードクラウドを生成してください。"))
     else:
         raise ValueError("invalid account chart")
     return image.getvalue() if hasattr(image, "getvalue") else image
@@ -108,7 +116,7 @@ def _recommendations(user, size, key, label, *, include_image):
     image = None
     if include_image and rows:
         image = viewer.generate_recommend_image(
-            rows, title="以下是可供参考的推荐歌曲", subtitle=f"维度：{label}  数量：{count}",
+            rows, title=local("以下是可供参考的推荐歌曲", "おすすめ曲"), subtitle=local(f"维度：{label}  数量：{count}", f"指標：{dimension_label(label)}　曲数：{count}"),
             user_id=user, font_path=_font_path())
     return rows, image
 
@@ -119,9 +127,7 @@ def recommendation_tool(args):
     from taiko_bot.offline.recommendation_intelligence import project_ordinary_recommendations
 
     source, size, key, label, image_flag = args
-    if not re.fullmatch(r"[1-9][0-9]{0,24}", source):
-        raise ValueError("invalid account")
-    rows, image = _recommendations(int(source), size, key, label, include_image=_flag(image_flag))
+    rows, image = _recommendations(player_id(source), size, key, label, include_image=_flag(image_flag))
     result = project_ordinary_recommendations(rows, basis="big_song" if key == "daigouryoku" else key)
     if image is not None:
         data = image.getvalue() if hasattr(image, "getvalue") else image

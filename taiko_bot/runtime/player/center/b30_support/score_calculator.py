@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from taiko_application.presentation import local
 from taiko_bot.runtime.paths import root
 
 
@@ -134,7 +135,8 @@ def plot_radar_from_values(
     fp = font_manager.FontProperties(fname=font_path) if font_path else None
     ax.set_yticklabels([])  # 不要同心圆刻度数字
     ax.set_xticks(angles[:-1])
-    ax.set_xticklabels(categories, fontproperties=fp)
+    from taiko_bot.viewer_presentation import dimension_label
+    ax.set_xticklabels([dimension_label(label) for label in categories], fontproperties=fp)
 
     # 网格虚线
     ax.grid(linestyle="--", linewidth=0.5)
@@ -217,14 +219,14 @@ def generate_top_N_image(
     if N == 20:
         fig, ax = plot_radar_from_values(
             dim_means,
-            title=f"六维属性（top{N} 加权平均）\n更新于{observed_at}",
+            title=local(f"六维属性（top{N} 加权平均）\n更新于{observed_at}", f"6つの能力値（Top{N} 加重平均）\n更新日 {observed_at}"),
             font_path=font_path,
             dynamic_origin=dynamic_origin,
         )
     else:
         fig, ax = plot_radar_from_values(
             dim_means,
-            title=f"六维属性（各自 top{N} 均值）\n更新于{observed_at}",
+            title=local(f"六维属性（各自 top{N} 均值）\n更新于{observed_at}", f"6つの能力値（各 Top{N} 平均）\n更新日 {observed_at}"),
             font_path=font_path,
             dynamic_origin=dynamic_origin,
         )
@@ -238,7 +240,7 @@ def generate_top_N_image(
     fig.text(
         1.05,
         y_start,
-        f"综合Rating best{N} 成绩",
+        local(f"综合Rating best{N} 成绩", f"総合Rating 上位{N}曲"),
         fontproperties=fp,
         fontsize=15,
     )

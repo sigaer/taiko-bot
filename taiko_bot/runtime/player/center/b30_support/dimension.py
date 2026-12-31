@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.presentation import local
 from taiko_bot.runtime.paths import root as _runtime_root
 
 
@@ -288,11 +289,11 @@ def _render_dimension_table_image(
     progress_font = _load_font(font_path, 20)
 
     cols = [
-        ("难度", 96),
+        (local("难度", "難易度"), 96),
         ("曲名", 560),
-        ("分数", 170),
+        (local("分数", "スコア"), 170),
         ("良率", 604),
-        (f"{dim_label}得点", 150),
+        (local(f"{dim_label}得点", "得点"), 150),
     ]
     col_starts: List[int] = []
     x = panel_x + 2
@@ -442,10 +443,11 @@ def generate_dim_top_image(
     userdata=None,
     as_png_bytes: bool = True,
 ) -> bytes:
-    dim_label = _DIM_LABEL_MAP.get(dim)
+    from taiko_bot.viewer_presentation import dimension_label
+    dim_label = dimension_label(_DIM_LABEL_MAP.get(dim, ""))
     if not dim_label:
         return _render_simple_notice(
-            f"不支持的维度：{dim}",
+            local(f"不支持的维度：{dim}", "指標に対応していません"),
             1060,
             24,
             font_path,
@@ -475,7 +477,7 @@ def generate_dim_top_image(
     top_rows = normalized_rows[: max(1, int(N))]
     if not top_rows:
         return _render_simple_notice(
-            f"{dim_label}暂无可展示的数据。",
+            local(f"{dim_label}暂无可展示的数据。", f"{dim_label}のデータはまだありません。"),
             1060,
             24,
             font_path,

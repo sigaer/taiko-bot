@@ -102,7 +102,7 @@ def load_json(file_path: str | Path) -> list:
 
 
 def compute_all_from_userdata(
-    user_id: int,
+    user_id: int | str,
     json_path: str | Path = "./songs/rating_structured_with_ids.json",
     *,
     collapse_duplicate_versions: bool = False,
@@ -395,14 +395,14 @@ def recommend_songs(all_stats, songs_cfg, const_table, best_key="rating", limit=
     default_ids, _ = identity_inputs()
     available = load_cn_available_chart_keys()
     if not available:
-        raise ValueError("No available CN charts in catalog")
+        raise ValueError("No available charts in catalog")
     return domain_candidates.recommend_songs(all_stats, songs_cfg, const_table, best_key, limit,
         default_ids=default_ids, cn_available_chart_keys=available,
         on_shelf_song_ids=load_on_shelf_song_ids())
 
 
 def compute_recommendations_for_user(
-    user_id: int,
+    user_id: int | str,
     best_key: str = "rating",
     limit: int = 20,
     json_path: str | Path = "./songs/rating_structured_with_ids.json",

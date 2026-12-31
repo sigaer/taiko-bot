@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from taiko_application.presentation import local
 import re
 import unicodedata
 from typing import Any, Optional, Tuple
@@ -225,20 +226,20 @@ def _metric_display_text(
         "good": "良",
         "ok": "可",
         "bad": "不可",
-        "drumroll": "连打",
-        "hit": "击打",
+        "drumroll": local("连打", "連打"),
+        "hit": local("击打", "打数"),
     }
     estimated_labels = {
-        "rate": "目标良率",
-        "good": "目标良数",
-        "ok": "目标可数",
-        "bad": "目标不可数",
-        "drumroll": "目标连打数",
-        "hit": "目标击打数",
+        "rate": local("目标良率", "目標良率"),
+        "good": local("目标良数", "目標良数"),
+        "ok": local("目标可数", "目標可数"),
+        "bad": local("目标不可数", "目標不可数"),
+        "drumroll": local("目标连打数", "目標連打数"),
+        "hit": local("目标击打数", "目標打数"),
     }
     label = labels.get(kind, kind)
     if estimated:
-        label = estimated_labels.get(kind, f"目标{label}")
+        label = estimated_labels.get(kind, local(f"目标{label}", f"目標{label}"))
     if kind == "rate":
         if not has_entry:
             return f"{label} --/{float(target):.2f}%"

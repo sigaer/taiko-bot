@@ -1,4 +1,5 @@
 """Render the Viewer experimental V2 top 20 under the account score lease."""
+from taiko_application.presentation import local
 import json
 
 _FIELDS = (
@@ -31,7 +32,7 @@ def render_random_b20(source, params):
         return scores[(entry["song_no"], entry["level"])]
 
     return render_b30_image(
-        0, N=20, min_level=3, rating_label="实验 V2 B20",
+        0, N=20, min_level=3, rating_label=local("实验 V2 B20", "試験版 V2 B20"),
         userdata={"profile": {"gameCostume": costume}, "songs": entries},
         results_from_userdata_fn=lambda _: entries,
         aggregate_topn_value_fn=lambda *_: overall,

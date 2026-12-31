@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from taiko_application.presentation import local
 import io
 from typing import Any, Dict, List, Optional, Tuple
 import os
@@ -128,7 +129,7 @@ class DaniProgressRenderer:
                 self._draw_text_with_stroke(
                     draw,
                     (640, 272),
-                    "段位进度",
+                    local("段位进度", "段位の進捗"),
                     self._load_font(42),
                     WHITE,
                     4,
@@ -369,8 +370,8 @@ class DaniProgressRenderer:
     def _song_order_label(self, index: int) -> str:
         numerals = "一二三四五六七八九十"
         if 1 <= index <= len(numerals):
-            return f"曲{numerals[index - 1]}"
-        return f"曲{index}"
+            return local(f"曲{numerals[index - 1]}", f"{index}曲目")
+        return local(f"曲{index}", f"{index}曲目")
 
     def _draw_card(
         self,
@@ -448,7 +449,7 @@ class DaniProgressRenderer:
             "mm",
         )
         if song_runtime["entry"] is None:
-            status_text = str(song_runtime.get("statusText") or "未游玩")
+            status_text = str(song_runtime.get("statusText") or local("未游玩", "未プレイ"))
             self._draw_text_with_stroke(
                 draw,
                 ((x1 + x2) / 2, centers[3]),
@@ -549,9 +550,9 @@ class DaniProgressRenderer:
             )
             if drumroll_has_icon
             else (
-                "连打 --"
+                local("连打 --", "連打 --")
                 if song_runtime["entry"] is None
-                else f"连打 {song_runtime['counts']['drumroll']}"
+                else local(f"连打 {song_runtime['counts']['drumroll']}", f"連打 {song_runtime['counts']['drumroll']}")
             )
         )
         drumroll_x = (x1 + x2) / 2 - 12 if drumroll_has_icon else (x1 + x2) / 2
@@ -579,7 +580,7 @@ class DaniProgressRenderer:
 
     def _footer_value_text(self, row: Dict[str, Any]) -> str:
         if row.get("unavailable"):
-            return "暂无数据"
+            return local("暂无数据", "記録なし")
         if row["kind"] == "rate":
             return f"{row['current']:.2f}% / {row['pass']:.2f}%"
         if row["kind"] == "gauge":
@@ -665,7 +666,7 @@ class DaniProgressRenderer:
         self._draw_text_with_stroke(
             draw,
             (footer_x1 + 36, footer_y1 + 28),
-            "总和条件",
+            local("总和条件", "合計条件"),
             self._load_font(28),
             (255, 191, 133),
             3,

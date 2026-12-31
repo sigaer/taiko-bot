@@ -63,6 +63,10 @@ from taiko_bot.offline.target_recommend import (
 def _write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    # These fixtures model the mainland roster. Publish both inputs of the
+    # reconciler, including any course changes made by an individual scenario.
+    if path.name == "song_data.json":
+        _write_json(path.with_name("song_data_raw.json"), payload)
 
 
 def _scoreline_row(song_id: int, *, level: int = 4) -> dict:

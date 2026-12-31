@@ -38,7 +38,7 @@ def build_player_rating_intelligence(
 ) -> Dict[str, Any]:
     """Build the stable Viewer V1 rating contract without changing 0.49.8 semantics."""
     results = compute_all_from_userdata(
-        int(user_id), json_path=json_path, collapse_duplicate_versions=False
+        user_id, json_path=json_path, collapse_duplicate_versions=False
     )
     return application_recommendation.project_player_rating(
         RecommendationContext(rating_results=results)
@@ -61,7 +61,7 @@ def build_ordinary_recommendation_intelligence(
     json_path: str | Path = "./songs/rating_structured_with_ids.json",
 ) -> Dict[str, Any]:
     rows = compute_recommendations_for_user(
-        int(user_id),
+        user_id,
         # The public V1 basis and the internal SongStats field use different names.
         best_key="daigouryoku" if basis == "big_song" else basis,
         limit=max(1, min(50, int(limit))),

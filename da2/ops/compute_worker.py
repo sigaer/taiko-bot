@@ -12,6 +12,8 @@ import sys
 
 from .production import settings
 from .resident import check_identity
+from .viewer_charts import player_id
+from taiko_bot.viewer_presentation import viewer_scope
 
 
 def render(args):
@@ -19,7 +21,7 @@ def render(args):
     user, kind, number, *options = args
     if not user.isascii() or not user.isdecimal() or not 1 <= int(number) <= 9999:
         raise ValueError("invalid chart")
-    user, page = int(user), int(number)
+    user, page = player_id(user), int(number)
     if kind == "star":
         star, = options
         result = viewer.render_star_progress_image_bytes(user, int(star), page=page)
@@ -117,7 +119,12 @@ def compute(kind, args, *, dress=None):
         if kind == "progress":
             with _fast_png():
                 return render(args)
-        if kind == "merged":
+        if kind == "progress-options":
+            from .viewer_progress import progress_options
+            if args:
+                raise ValueError("unexpected progress arguments")
+            payload = progress_options()
+        elif kind == "merged":
             from .merged_source import merged_source
             payload = merged_source(args)
         elif kind == "developer":
@@ -137,7 +144,7 @@ def compute(kind, args, *, dress=None):
             cmd, user_flag, user, mode_flag, mode, limit_flag, limit = args
             if (cmd, user_flag, mode_flag, limit_flag) != ("growth", "--user", "--data-mode", "--limit"):
                 raise ValueError("invalid flags")
-            payload = compute_growth(int(user), data_mode=mode, limit=max(1, min(10, int(limit))))
+            payload = compute_growth(player_id(user), data_mode=mode, limit=max(1, min(10, int(limit))))
         elif kind == "recommendation":
             from taiko_bot.offline import recommendation_intelligence as api
             spec = api._parser().parse_args(args)
@@ -170,7 +177,8 @@ def main():
     _, run, _, pin = settings()
     if data.get("run") != run or data.get("pin") != pin:
         raise ValueError("incorrect run")
-    payload = compute(data["kind"], data["args"], dress=read_dress(data, sys.stdin.buffer))
+    with viewer_scope(data["kind"], data.get("region", "cn"), data.get("locale", "zh")):
+        payload = compute(data["kind"], data["args"], dress=read_dress(data, sys.stdin.buffer))
     if not payload or len(payload) > 30 * 1024**2:
         raise ValueError("invalid response size")
     sys.stdout.buffer.write(len(payload).to_bytes(4, "big") + payload)

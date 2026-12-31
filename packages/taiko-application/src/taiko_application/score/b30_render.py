@@ -1,4 +1,5 @@
 from __future__ import annotations
+from taiko_application.presentation import local
 from .resources import RenderResources
 import math
 from io import BytesIO
@@ -270,10 +271,10 @@ class B30Renderer(RenderResources):
         font_label = self._load_font(self.FONT_DD_PATH, 17)
         font_value = self._load_font(self.FONT_DD_PATH, 16)
         self._draw_centered_text(
-            draw, (width / 2, 16), "近30日增长", font_title, (17, 24, 39, 255)
+            draw, (width / 2, 16), local("近30日增长", "直近30日の伸び"), font_title, (17, 24, 39, 255)
         )
         self._draw_centered_text(
-            draw, (width / 2, 38), f"Top{N} 均值变化", font_sub, (75, 85, 99, 255)
+            draw, (width / 2, 38), local(f"Top{N} 均值变化", f"Top{N} 平均の変化"), font_sub, (75, 85, 99, 255)
         )
         max_delta = max([abs(row["delta"]) for row in rows] + [0.01])
         top = 56
@@ -370,7 +371,7 @@ class B30Renderer(RenderResources):
         font_value = self._load_font(self.FONT_DD_PATH, 15)
         font_delta = self._load_font(self.FONT_DD_PATH, 13)
         self._draw_centered_text(
-            draw, (width / 2, 16), "六维得分", font_title, (17, 24, 39, 255)
+            draw, (width / 2, 16), local("六维得分", "6つの能力値"), font_title, (17, 24, 39, 255)
         )
         if values:
             rmin = max(0.0, math.floor(min(values)) - 1.0)

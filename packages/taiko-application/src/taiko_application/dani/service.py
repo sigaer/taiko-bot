@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from taiko_application.presentation import local
 import io
 import math
 import re
@@ -1974,7 +1975,7 @@ class DaniProgressService:
                 miss_icon = 1
                 drumroll_icon = 3 if pass_drumroll <= 0 else 1
                 status_text = (
-                    "未收录" if _safe_int(song.get("id"), -1) <= 0 else "未游玩"
+                    local("未收录", "未収録") if _safe_int(song.get("id"), -1) <= 0 else local("未游玩", "未プレイ")
                 )
             else:
                 primary_metric = self._build_primary_metric(
@@ -2187,7 +2188,7 @@ class DaniProgressService:
             rows.append(
                 build_row(
                     "gauge",
-                    "目标魂条",
+                    local("目标魂条", "目標魂ゲージ"),
                     soul_gauge,
                     pass_gauge,
                     gold_gauge,
@@ -2234,7 +2235,7 @@ class DaniProgressService:
             rows.append(
                 build_row(
                     "ok",
-                    "目标可数",
+                    local("目标可数", "目標可数"),
                     totals["ok"],
                     ok_pass_value,
                     ok_gold_value,
@@ -2273,7 +2274,7 @@ class DaniProgressService:
                 rows.append(
                     build_row(
                         "rate",
-                        "目标良率",
+                        local("目标良率", "目標良率"),
                         current_rate,
                         float(total_rate_pass),
                         float(total_rate_gold),
@@ -2291,7 +2292,7 @@ class DaniProgressService:
             rows.append(
                 build_row(
                     "hit",
-                    "目标击打数",
+                    local("目标击打数", "目標打数"),
                     totals["hit"],
                     _safe_int(pass_cond.get("hitCountAtLeast")),
                     _safe_int(gold_cond.get("hitCountAtLeast")),
@@ -2307,7 +2308,7 @@ class DaniProgressService:
             rows.append(
                 build_row(
                     "bad",
-                    "目标不可",
+                    local("目标不可", "目標不可数"),
                     totals["bad"],
                     _safe_int(pass_cond.get("badCountLessThan")),
                     _safe_int(gold_cond.get("badCountLessThan")),
@@ -2329,7 +2330,7 @@ class DaniProgressService:
             rows.append(
                 build_row(
                     "drumroll",
-                    "目标连打",
+                    local("目标连打", "目標連打数"),
                     totals["drumroll"],
                     (
                         sum(derived["pass_drumroll"])
@@ -2581,9 +2582,9 @@ class DaniProgressService:
                 drumroll_icon = 3 if pass_drumroll <= 0 else 1
                 entry = None
                 status_text = (
-                    "未到达"
+                    local("未到达", "未到達")
                     if arrival_song_cnt > 0 and idx + 1 > arrival_song_cnt
-                    else "未游玩"
+                    else local("未游玩", "未プレイ")
                 )
             songs_runtime.append(
                 {
@@ -2661,12 +2662,12 @@ class DaniProgressService:
             grade = self._load_grade_index(version).get(str(grade_name).strip())
         except KeyError:
             return DaniProgress(
-                notice=f"仅支持虹{min(SUPPORTED_DANI_VERSIONS)}-{max(SUPPORTED_DANI_VERSIONS)}段位进度。"
+                notice=local(f"仅支持虹{min(SUPPORTED_DANI_VERSIONS)}-{max(SUPPORTED_DANI_VERSIONS)}段位进度。", f"ニジイロ{min(SUPPORTED_DANI_VERSIONS)}～{max(SUPPORTED_DANI_VERSIONS)}の段位に対応しています。")
             )
         if not grade:
-            return DaniProgress(notice="未找到对应段位。")
+            return DaniProgress(notice=local("未找到对应段位。", "該当する段位がありません。"))
         if userdata is None:
-            return DaniProgress(notice=f"未找到用户 {user_id} 的成绩文件。")
+            return DaniProgress(notice=local(f"未找到用户 {user_id} 的成绩文件。", "成績データが見つかりません。"))
         canonical = str(grade["grade"])
         user_scores = userdata.get("songs", [])
         derived = self._derive_song_targets(grade, user_scores)
@@ -2675,12 +2676,12 @@ class DaniProgressService:
             grade, best_map, derived=derived, user_scores=user_scores
         )
         if not songs:
-            return DaniProgress(notice="该段位暂无可用课题曲数据。")
+            return DaniProgress(notice=local("该段位暂无可用课题曲数据。", "この段位の課題曲データはまだありません。"))
         footer = self._footer_rows(grade, songs, totals)
         title = (
-            f"虹{version}{canonical}进度"
+            local(f"虹{version}{canonical}进度", f"ニジイロ{version} {canonical}の進捗")
             if version != CURRENT_DANI_VERSION or explicit_version
-            else f"{canonical}进度"
+            else local(f"{canonical}进度", f"{canonical}の進捗")
         )
         sections = [DaniSection(title, songs, footer)]
         if version in {CURRENT_DANI_VERSION, DOJO_DATA_VERSION}:
@@ -2692,7 +2693,7 @@ class DaniProgressService:
             dojo_footer = self._footer_rows(grade, dojo_songs, dojo_totals)
             if not entry:
                 for runtime in dojo_songs:
-                    runtime["statusText"] = "暂无数据"
+                    runtime["statusText"] = local("暂无数据", "記録なし")
                 for row in dojo_footer:
                     row.update(unavailable=True, icon=1, ratio=0.0, segmented=False)
             title_icon = _safe_int((entry or {}).get("level_icon"), 0)
@@ -2705,9 +2706,9 @@ class DaniProgressService:
                     (dojo_payload.get("levelList") or [])[dan_id - 1]
                 )
             dojo_title = (
-                f"{canonical}进度（段位内，暂无本版本数据）"
+                local(f"{canonical}进度（段位内，暂无本版本数据）", f"{canonical}の進捗（段位内・この年度の記録なし）")
                 if not entry
-                else f"虹{version}{canonical}进度（段位内）"
+                else local(f"虹{version}{canonical}进度（段位内）", f"ニジイロ{version} {canonical}の進捗（段位内）")
             )
             sections.append(
                 DaniSection(dojo_title, dojo_songs, dojo_footer, title_icon)

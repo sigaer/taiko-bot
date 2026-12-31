@@ -16,7 +16,7 @@ def test_installed_worker_uses_asset_root(monkeypatch, tmp_path):
     monkeypatch.setattr(viewer, "compute_recommendations_for_user", lambda user, **opts: [user])
 
     def image(scores, *, font_path, **opts):
-        assert scores == [123]
+        assert scores == ["123"]
         assert font_path == str(tmp_path / "installed/assets/fonts/DDFont.ttf")
         return BytesIO(b"generated")
 
@@ -39,7 +39,7 @@ def test_empty_charts_explain_missing_inputs_and_propagate_other_errors(monkeypa
     assert "推荐" in charts.render_chart(["123", "recommend", "20", "rating", "Rating"])
 
     def cloud(user):
-        raise ValueError("no_play_data" if user == 123 else "bad input")
+        raise ValueError("no_play_data" if user == "123" else "bad input")
 
     monkeypatch.setattr(viewer, "render_tcloud_image", cloud)
     assert "游玩次数" in charts.render_chart(["123", "cloud"])

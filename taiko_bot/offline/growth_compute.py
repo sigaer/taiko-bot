@@ -51,7 +51,7 @@ def _priority(dimensions: dict[str, float], sample_count: int, data_mode: str):
     tied = [key for key, value in valid if abs(value - minimum) <= 1e-6]
     return valid[0][0], tied, sufficiency, "lowest-valid-dimension"
 
-def compute_growth(user_id: int, *, data_mode: str = "FULL_HISTORY", limit: int = 3) -> dict[str, Any]:
+def compute_growth(user_id: int | str, *, data_mode: str = "FULL_HISTORY", limit: int = 3) -> dict[str, Any]:
     analysis_started_at = time.perf_counter()
     all_stats, songs_cfg, const_table = score.build_all_stats_for_user(user_id, collapse_duplicate_versions=False)
     stats = score.collapse_stats_for_recommendation(all_stats)
@@ -79,7 +79,7 @@ def compute_growth(user_id: int, *, data_mode: str = "FULL_HISTORY", limit: int 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Lightweight Viewer Growth compute bridge")
     parser.add_argument("growth")
-    parser.add_argument("--user", type=int, required=True)
+    parser.add_argument("--user", required=True)
     parser.add_argument("--limit", type=int, default=3)
     parser.add_argument("--data-mode", default="FULL_HISTORY")
     args = parser.parse_args()

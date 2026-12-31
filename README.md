@@ -38,6 +38,10 @@ Center 的 MY MAKINA 提供双轨成长：`makina 履历` 查看已核实的成�
 
 常规部署无需自建 Viewer、MySQL 或 Redis 服务。
 
+Viewer 支持在账号资料里直接验证 Hiroba 太鼓番。玩家按页面提示暂时修改公开昵称，由中心服务读取并核对。个人凭据、QQ 和开发者令牌不参与这项验证。验证完成后可以恢复昵称，选择公开同步或从浏览器导入成绩。
+
+中心部署需要先运行 Viewer 仓库的 `scripts/da2-hiroba-binding.sql` 并保留现有公开资料读取服务。仅 Viewer 内部计算通道接受 `locale`（`zh`、`ja`）和 `region`（`cn`、`jp`、`asia`、`kr`）。地区决定曲库和图表，成绩归属仍由已验证的绑定决定。
+
 Center 通过独立的 `taiko-viewer-bridge.service` 在 `127.0.0.1:37565` 提供 HTTPS 推荐读取。接口契约见 [R2.2 Viewer Bridge 交接说明](docs/recommendation-r22/viewer-bridge/README.md)。该接口使用独立服务间凭据，默认禁用，仅供 Viewer 后端通过 HTTPS 调用。
 
 ## 2. 安装

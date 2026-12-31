@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 
+from taiko_application.presentation import local
 from sakura_taiko_core.rating.v1 import build_const_table, aggregate_topN_value, compute_dim_topN_means
 
 from sakura_taiko_core.models.calculation import RatingResult
@@ -31,6 +32,8 @@ if os.environ.get("TAIKO_COMPUTE_ONLY") != "1":
 
 
 
+
+from taiko_bot.viewer_presentation import dimension_label
 
 TREND_DIM_COLUMNS = ["大歌力", "体力", "高速处理", "精度力", "节奏处理", "复合处理"]
 
@@ -233,7 +236,7 @@ def generate_rating_playcount_image_with_status(
     if bar_mode:
         categories = displayed_series
         category_labels = [
-            trend_short_labels.get(category, category) for category in categories
+            dimension_label(trend_short_labels.get(category, category)) for category in categories
         ]
         ranges: List[tuple] = []
         values_flat: List[float] = []
@@ -275,9 +278,9 @@ def generate_rating_playcount_image_with_status(
         fp = font_manager.FontProperties(fname=FONT_PATH)
         ax.set_xticks(x)
         ax.set_xticklabels(category_labels, fontproperties=fp)
-        ax.set_ylabel("维度值", fontproperties=fp)
+        ax.set_ylabel(local("维度值", "能力値"), fontproperties=fp)
         ax.set_title(
-            f"{' / '.join(category_labels)}区间（Top{N} 均值，按曲数）",
+            local(f"{' / '.join(category_labels)}区间（Top{N} 均值，按曲数）", f"{' / '.join(category_labels)}の範囲（Top{N} 平均・曲数別）"),
             fontproperties=fp,
             fontsize=14,
             pad=12,
@@ -335,7 +338,7 @@ def generate_rating_playcount_image_with_status(
             marker="o",
             linewidth=rating_width if series_name == "综合Rating" else line_width,
             color=trend_colors.get(series_name),
-            label=series_name,
+            label=dimension_label(series_name),
         )
 
         rate_x, rate_y = _smooth_playtrend_rate_series(x_arr, np.asarray(y, dtype=float))
@@ -345,16 +348,16 @@ def generate_rating_playcount_image_with_status(
             rate_y,
             linewidth=rate_rating_width if series_name == "综合Rating" else rate_line_width,
             color=trend_colors.get(series_name),
-            label=series_name,
+            label=dimension_label(series_name),
         )
 
     rmin, rmax = _calc_trend_ylim(values_flat)
     ax_top.set_ylim(rmin, rmax)
     ax_top.grid(linestyle="--", linewidth=0.5, alpha=0.6)
     title_text = (
-        f"{trend_short_labels.get(selected_dim, selected_dim)}走势（Top{N} 均值，按曲数）"
+        local(f"{trend_short_labels.get(selected_dim, selected_dim)}走势（Top{N} 均值，按曲数）", f"{dimension_label(trend_short_labels.get(selected_dim, selected_dim))}推移（Top{N} 平均・曲数別）")
         if selected_dim
-        else f"六维走势（Top{N} 均值，按曲数）"
+        else local(f"六维走势（Top{N} 均值，按曲数）", f"6指標の推移（Top{N} 平均・曲数別）")
     )
     ax_top.set_title(
         title_text,
@@ -362,7 +365,7 @@ def generate_rating_playcount_image_with_status(
         fontsize=14,
         pad=12,
     )
-    ax_top.set_ylabel("维度值", fontproperties=fp)
+    ax_top.set_ylabel(local("维度值", "能力値"), fontproperties=fp)
     ax_top.tick_params(labelbottom=False)
 
     rate_rmin, rate_rmax = _calc_playtrend_rate_ylim(rate_values_flat)
@@ -370,9 +373,9 @@ def generate_rating_playcount_image_with_status(
     ax_rate.axhline(0.0, color="#9E9E9E", linewidth=0.8, linestyle=":", alpha=0.8)
     ax_rate.grid(linestyle="--", linewidth=0.5, alpha=0.6)
     rate_title_text = (
-        f"{trend_short_labels.get(selected_dim, selected_dim)}上涨速率（Top{N} 均值，按曲数）"
+        local(f"{trend_short_labels.get(selected_dim, selected_dim)}上涨速率（Top{N} 均值，按曲数）", f"{dimension_label(trend_short_labels.get(selected_dim, selected_dim))}伸び（Top{N} 平均・曲数別）")
         if selected_dim
-        else f"六维上涨速率（Top{N} 均值，按曲数）"
+        else local(f"六维上涨速率（Top{N} 均值，按曲数）", f"6指標の伸び（Top{N} 平均・曲数別）")
     )
     ax_rate.set_title(
         rate_title_text,
@@ -380,8 +383,8 @@ def generate_rating_playcount_image_with_status(
         fontsize=14,
         pad=12,
     )
-    ax_rate.set_ylabel("上涨速率 (/曲)", fontproperties=fp)
-    ax_rate.set_xlabel("总曲数", fontproperties=fp)
+    ax_rate.set_ylabel(local("上涨速率 (/曲)", "伸び（1曲あたり）"), fontproperties=fp)
+    ax_rate.set_xlabel(local("总曲数", "総曲数"), fontproperties=fp)
     _apply_playcount_xticks(ax_rate, x_values, labels, fp)
 
     ax_top.legend(
@@ -466,7 +469,7 @@ def generate_rating_trend_image_with_status(
     if bar_mode:
         categories = displayed_series
         category_labels = [
-            trend_short_labels.get(category, category) for category in categories
+            dimension_label(trend_short_labels.get(category, category)) for category in categories
         ]
         ranges: List[tuple] = []
         values_flat: List[float] = []
@@ -508,9 +511,9 @@ def generate_rating_trend_image_with_status(
         fp = font_manager.FontProperties(fname=FONT_PATH)
         ax.set_xticks(x)
         ax.set_xticklabels(category_labels, fontproperties=fp)
-        ax.set_ylabel("维度值", fontproperties=fp)
+        ax.set_ylabel(local("维度值", "能力値"), fontproperties=fp)
         ax.set_title(
-            f"{' / '.join(category_labels)}区间（Top{N} 均值，按天）",
+            local(f"{' / '.join(category_labels)}区间（Top{N} 均值，按天）", f"{' / '.join(category_labels)}の範囲（Top{N} 平均・日別）"),
             fontproperties=fp,
             fontsize=14,
             pad=12,
@@ -559,16 +562,16 @@ def generate_rating_trend_image_with_status(
             marker="o",
             linewidth=rating_width if series_name == "综合Rating" else line_width,
             color=trend_colors.get(series_name),
-            label=series_name,
+            label=dimension_label(series_name),
         )
 
     rmin, rmax = _calc_trend_ylim(values_flat)
     ax.set_ylim(rmin, rmax)
     ax.grid(linestyle="--", linewidth=0.5, alpha=0.6)
     title_text = (
-        f"{trend_short_labels.get(selected_dim, selected_dim)}走势（Top{N} 均值，按天）"
+        local(f"{trend_short_labels.get(selected_dim, selected_dim)}走势（Top{N} 均值，按天）", f"{dimension_label(trend_short_labels.get(selected_dim, selected_dim))}推移（Top{N} 平均・日別）")
         if selected_dim
-        else f"六维走势（Top{N} 均值，按天）"
+        else local(f"六维走势（Top{N} 均值，按天）", f"6指標の推移（Top{N} 平均・日別）")
     )
     ax.set_title(
         title_text,
@@ -576,7 +579,7 @@ def generate_rating_trend_image_with_status(
         fontsize=14,
         pad=12,
     )
-    ax.set_ylabel("维度值", fontproperties=fp)
+    ax.set_ylabel(local("维度值", "能力値"), fontproperties=fp)
 
     max_labels = 8
     step = max(1, len(labels) // max_labels)
