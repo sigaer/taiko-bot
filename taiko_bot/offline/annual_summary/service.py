@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from .corrections import reconcile_manual_corrections
-from .constants import MANUAL_SOURCES
 from .helpers import SHANGHAI_TZ
 
 import copy
@@ -27,6 +26,8 @@ from .aggregates import (
 from .constants import (
     ALGORITHM_VERSION,
     DEFAULT_VERSION,
+    KINOKO_HISTORY_CURRENT,
+    MANUAL_SOURCES,
     MIN_TIMED_ACTIVE_DAYS,
     MIN_TIMED_EVENT_RECORDS,
     RATING_DATA_PATH,
@@ -287,7 +288,16 @@ def build_annual_result(
     # The legacy FinalTitle waterfall (newcomer -> breakthrough -> speed -> keyword ->
     # archive_keeper/encouragement) is superseded by the Copy-3B personality model below;
     # `choose_final_title` is kept for reference tooling only.
-    input_fingerprint = _input_fingerprint(selection, song_data_path, rating_path, reporting_window, (item for item in history.snapshots if item.source in MANUAL_SOURCES or "kinoko-" in item.path.name))
+    input_fingerprint = _input_fingerprint(
+        selection, song_data_path, rating_path, reporting_window,
+        (item for item in history.snapshots if item.source in MANUAL_SOURCES or "kinoko-" in item.path.name),
+    )
+    # The same raw snapshots can now yield different dates after source inference.
+    if any(item.source == KINOKO_HISTORY_CURRENT for item in history.snapshots):
+        input_fingerprint = content_sha256({
+            "input": input_fingerprint,
+            "kinokoCheckpointV1": [(s.source, s.source_account) for s in selection.snapshots],
+        })
     if archive_fallback:
         input_fingerprint = content_sha256({"input": input_fingerprint, "fallback": "single-current-v1"})
     summary_id = f"annual_{content_sha256({'taikoId': str(taiko_id), 'version': version_payload['key'], 'input': input_fingerprint})[:24]}"

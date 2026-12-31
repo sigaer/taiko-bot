@@ -28,7 +28,8 @@ MIN_CHALLENGE_PLAYS = 10
 KEYWORD_CHART_LIMIT = 20
 
 TRUSTED_PLAY_TIME_SOURCES = frozenset({"wahlap"})
-ARCHIVE_ONLY_SOURCES = frozenset({"merged-bind"})
+KINOKO_HISTORY_CURRENT = "kinoko-history-current"
+ARCHIVE_ONLY_SOURCES = frozenset({"merged-bind", KINOKO_HISTORY_CURRENT})
 MANUAL_SOURCES = frozenset({"web-account", "manual-score", "web-score-import", "manual-score-delete"})
 KNOWN_LOW_TRUST_SOURCES = frozenset(
     {"hiroba", "legacy", "unknown", "sakura-bot-sync"}

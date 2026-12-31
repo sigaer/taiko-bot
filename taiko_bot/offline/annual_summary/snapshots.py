@@ -9,7 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from taiko_bot.runtime.player.center.snapshot_history import list_snapshot_files, parse_snapshot_time
 from .cache import read_normalized_snapshot, write_normalized_snapshot
-from .constants import FULL_SNAPSHOT_MIN_SONGS, MANUAL_SOURCES, USERDATA_DIR
+from .constants import FULL_SNAPSHOT_MIN_SONGS, KINOKO_HISTORY_CURRENT, MANUAL_SOURCES, USERDATA_DIR
 from .helpers import canonical_json_bytes, file_sha256, load_json, parse_datetime, safe_int, song_key, canonical_score_payload
 from .model import RebuiltSnapshot, SnapshotHistory, SnapshotPlanEntry, WindowSelection
 from .profiling import mark_profile_stage, observe_profile_objects, profiling_enabled
@@ -252,13 +252,24 @@ def rebuild_captured_history(inputs, current, account):
                             lambda item: payloads.pop(item.content_hash))
 
 
+def _allows_wahlap_inference(candidates: List[SnapshotPlanEntry], account: Optional[str]) -> bool:
+    """A same-account Kinoko import summary is a checkpoint, not a new play source."""
+    has_summary = any(item.source == KINOKO_HISTORY_CURRENT for item in candidates)
+    for item in candidates:
+        if item.source in MANUAL_SOURCES:
+            continue
+        if has_summary and (item.merge_topology or (item.source_account and item.source_account != account)):
+            return False
+        if item.source == KINOKO_HISTORY_CURRENT:
+            if not account or not item.source_account or not item.is_full:
+                return False
+        elif item.source not in {"unknown", "wahlap", "sakura-bot-sync"}:
+            return False
+    return True
+
+
 def _rebuild_history(candidates, warnings, ignored_files, lineage_hint, lineage_account_hint, load_payload):
-    known_history_sources = {
-        item.source
-        for item in candidates
-        if item.source not in {"unknown", *MANUAL_SOURCES}
-    }
-    if lineage_hint == "wahlap" and known_history_sources.issubset({"wahlap", "sakura-bot-sync"}):
+    if lineage_hint == "wahlap" and _allows_wahlap_inference(candidates, lineage_account_hint):
         inferred_count = sum(1 for item in candidates if item.source in {"unknown", "sakura-bot-sync"})
         account_inferred_count = sum(
             1
