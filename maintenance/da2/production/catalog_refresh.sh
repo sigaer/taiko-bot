@@ -11,12 +11,19 @@ common=(--pipe --wait --quiet --collect -p ProtectHome=yes -p ProtectSystem=stri
 database=(-p SupplementaryGroups=taiko-db -p EnvironmentFile=/etc/taiko-da2/instance.env
  -p EnvironmentFile=/etc/taiko-da2/accepted-run.env -p EnvironmentFile=/etc/taiko-da2/internal.env
  --setenv=TAIKO_DA2_MODE=production --setenv=HOST=127.0.0.1)
+case "${1:-}" in
+  "") suffix= ;;
+  donda) suffix=-donda ;;
+  *) exit 64 ;;
+esac
 {
- systemd-run "${common[@]}" -p DynamicUser=yes --setenv=MIHOMO_PROXY=http://127.0.0.1:33233 -p InaccessiblePaths=-/run/taiko-da2-pg "$runtime" -IB "$script" fetch
- systemd-run "${common[@]}" "${database[@]}" -p User=taiko-bot --setenv=TAIKO_DA2_SERVICE=bot \
-  -p LoadCredentialEncrypted=da2-bot:/etc/credstore.encrypted/taiko-da2/da2-bot \
-  -p LoadCredentialEncrypted=taiko-wahlap:/etc/credstore.encrypted/taiko-da2/taiko-wahlap "$runtime" -IB "$script" official
+ systemd-run "${common[@]}" -p DynamicUser=yes --setenv=MIHOMO_PROXY=http://127.0.0.1:33233 -p InaccessiblePaths=-/run/taiko-da2-pg "$runtime" -IB "$script" "fetch$suffix"
+ if [[ -z "$suffix" ]]; then
+  systemd-run "${common[@]}" "${database[@]}" -p User=taiko-bot --setenv=TAIKO_DA2_SERVICE=bot \
+   -p LoadCredentialEncrypted=da2-bot:/etc/credstore.encrypted/taiko-da2/da2-bot \
+   -p LoadCredentialEncrypted=taiko-wahlap:/etc/credstore.encrypted/taiko-da2/taiko-wahlap "$runtime" -IB "$script" official
+ fi
 } |
 systemd-run "${common[@]}" "${database[@]}" -p PrivateNetwork=yes -p User=taiko-worker --setenv=TAIKO_DA2_SERVICE=worker \
  --setenv=PATH=/opt/taiko-da2/runtime:/usr/bin:/bin \
- -p LoadCredentialEncrypted=da2-worker:/etc/credstore.encrypted/taiko-da2/da2-worker "$runtime" -IB "$script" stage
+ -p LoadCredentialEncrypted=da2-worker:/etc/credstore.encrypted/taiko-da2/da2-worker "$runtime" -IB "$script" "stage$suffix"

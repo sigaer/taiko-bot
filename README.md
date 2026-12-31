@@ -174,6 +174,8 @@ python bot.py
 
 ## 中心曲库维护
 
+每日曲库发布后，中心从 [Taiko Wiki 的 ★10 全良难度表](https://taiko.wiki/diffchart/dfc/10?lang=ja) 同步 [ふよし](https://x.com/_fuyoshi) 的社区分级。Bot 和 Viewer 共用 `music_donda_list`。分支分别列出，成绩仍按曲号和表里谱读取。抓取失败、分组不完整、谱面不匹配或已知谱面缺失超过 5% 时保留旧表。部署后可用 `bash /opt/taiko-da2/publisher/production/catalog_refresh.sh donda` 单独刷新，内容相同时跳过写入。
+
 每日歌曲任务将 OurTaiko 与 TaikoWiki 取并集，合入中心 `songs/song_data.json`，Bot 和 Viewer 共同读取。主要来源是 OurTaiko 的 `/api/v1/game/catalog`，加上 `/api/v1/charts?files=no` 的无文件条目；合并总数必须与数据库总数一致，否则回退完整分页。TaikoWiki 作为歌曲和元数据补充源，故障时使用最近有效缓存，不阻断 OurTaiko 更新。已有字段保留，仅补充缺失字段、`official_id`、`ourtaiko_ids` 和 ESE 路径。
 
 虹 ID 直接使用 `id`，无虹 ID 的曲目沿用 `100000` 起的其他平台编号。平台转入街机、虹 ID 变更或重复曲目按上游持久 ID、完整 TJA 路径、唯一同名同难度证据归并。旧 ID 统一记录在新曲目的 `legacy_ids`；公共引用、旧歌曲链接与历史成绩读取使用这一份映射。原始成绩、历史字节及发布哈希保持不变，重复成绩保留分数最高的实际记录，不叠加游玩次数。官方 ID 仅供记录。

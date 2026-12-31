@@ -8,6 +8,21 @@ from pathlib import Path
 from da2 import ourtaiko, runtime
 
 
+def wiki_json(url):
+    import requests
+
+    try:
+        response = requests.get(url, timeout=(5, 30))
+        response.raise_for_status()
+    except requests.RequestException:
+        proxy = os.getenv("MIHOMO_PROXY")
+        if not proxy:
+            raise
+        response = requests.get(url, timeout=(5, 30), proxies={"https": proxy})
+        response.raise_for_status()
+    return response.json()
+
+
 def fetch_public():
     import requests
     from taiko_bot.offline.ourtaiko_catalog import fetch_charts
@@ -25,16 +40,7 @@ def fetch_public():
             return super().send(request, **kwargs)
 
     def wiki():
-        try:
-            response = requests.get(WIKI_URL, timeout=(5, 30))
-            response.raise_for_status()
-        except requests.RequestException:
-            proxy = os.getenv("MIHOMO_PROXY")
-            if not proxy:
-                raise
-            response = requests.get(WIKI_URL, timeout=(5, 30), proxies={"https": proxy})
-            response.raise_for_status()
-        rows = response.json()
+        rows = wiki_json(WIKI_URL)
         if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
             raise ValueError('invalid Wiki catalog')
         return rows
@@ -104,7 +110,13 @@ def stage():
 
 
 if __name__=='__main__':
-    if sys.argv[1:]==['stage']:
+    if sys.argv[1:] == ['fetch-donda']:
+        from da2.catalog_donda import URL
+        print(json.dumps(wiki_json(URL), ensure_ascii=False, allow_nan=False))
+    elif sys.argv[1:] == ['stage-donda']:
+        from da2.catalog_donda import publish
+        publish(json.load(sys.stdin))
+    elif sys.argv[1:] == ['stage']:
         stage()
     else:
         if sys.argv[1] == "fetch":
