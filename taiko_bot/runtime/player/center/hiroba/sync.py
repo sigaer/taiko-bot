@@ -20,6 +20,7 @@ from .cooldown import acquire_hiroba_sync_slot, peek_hiroba_sync_cooldown, relea
 from .completeness import GENRES, IncompleteScores, chart_detail_html, check_detail, checked_list
 from .credentials import delete_hiroba_token
 
+from .artwork import profile_art
 from .normalize import build_userdata
 from .observation import after_commit, observation_start, parse_observed_detail
 
@@ -166,6 +167,7 @@ def _save_hiroba_userdata_from_pages(
     taiko_no: str,
     profile: HirobaProfile,
     achievement: Dict[str, object],
+    artwork=None,
     genre_pages: List[Dict[str, Any]],
     started_at: Optional[str],
     get_detail_client: Callable[[bool], HirobaClient],
@@ -200,9 +202,15 @@ def _save_hiroba_userdata_from_pages(
         force=True,
     )
 
+    def build_payload():
+        payload = build_userdata(profile, details, achievement)
+        if artwork:
+            payload["profile"]["gameCostume"].update(artwork)
+        return payload
+
     details: List[HirobaScoreDetail] = []
     if total == 0:
-        userdata = build_userdata(profile, details, achievement)
+        userdata = build_payload()
         (publish or save_userdata)(taiko_no, userdata, source="hiroba", **({"publication_store": publication_store} if publication_store is not None else {}))
         _report(progress, "同步完成", force=True)
         return taiko_no
@@ -249,7 +257,7 @@ def _save_hiroba_userdata_from_pages(
 
     if len(details) != total or {(item.song_no, item.level) for item in details} != set(tasks):
         raise IncompleteScores()
-    userdata = build_userdata(profile, details, achievement)
+    userdata = build_payload()
     options = {"publication_store": publication_store} if publication_store is not None else {}
     state_root = os.getenv("TAIKO_MAKINA_STATE")
     if started_at and state_root:
@@ -363,6 +371,7 @@ def sync_hiroba_userdata(
         return _save_hiroba_userdata_from_pages(
             taiko_no=taiko_no,
             profile=profile,
+            artwork=profile_art(client, mypage_html, taiko_no),
             achievement=achievement,
             genre_pages=genre_pages,
             started_at=started_at,
@@ -424,6 +433,7 @@ def sync_public_hiroba_userdata(
         return _save_hiroba_userdata_from_pages(
             taiko_no=taiko_no,
             profile=profile,
+            artwork=profile_art(client, profile_html, taiko_no, public=True),
             achievement=achievement,
             genre_pages=genre_pages,
             started_at=started_at,

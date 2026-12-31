@@ -173,6 +173,9 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
         # Preserve the legacy full-baseline rule; adoption retains these bytes.
 
     panel_data = userdata.get("profile", {})
+    if normalized_source == "hiroba":
+        from .hiroba.artwork import retain_art
+        retain_art(panel_data, prev_data)
     count_data = userdata.get("achievement", {})
     dojo_data = userdata.get("dojo", {})
     song_list = userdata.get("songs", [])

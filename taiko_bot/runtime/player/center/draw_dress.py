@@ -1100,6 +1100,7 @@ def _render_my_don_base_panel(
     title_overrides: Optional[Iterable[str]] = None,
     showcase_layout: str = MY_DON_SHOWCASE_LAYOUT_NICKNAME,
     layout: str = "grid",
+    dress: Optional[Image.Image] = None,
 ) -> Image.Image:
     info_canvas = Image.new("RGBA", (499, 1600), (0, 0, 0, 0))
     info_draw = ImageDraw.Draw(info_canvas)
@@ -1151,7 +1152,7 @@ def _render_my_don_base_panel(
         )
 
     from taiko_bot.runtime.player.dress_renderer import render_dress
-    dress_img = render_dress(userdata, ASSETS_DIR)
+    dress_img = dress if dress is not None else render_dress(userdata, ASSETS_DIR)
     card_width = max(
         title_showcase_img.width,
         achievement_grid_img.width,
@@ -1234,19 +1235,23 @@ def draw_player_info(
     upper_text = title or mydon_name
     lower_text = mydon_name or title
     dan_name = gc.get("dan_name", {})
+    from .hiroba.artwork import stored_image
+    use_hiroba = prof.get("_source") == "hiroba" and plate_path_override is None
+    hiroba_plate = stored_image(gc.get("hirobaPlate")) if use_hiroba else None
+    hiroba_dan = stored_image(gc.get("hirobaDan")) if use_hiroba else None
     badge_path = _pick_dan_badge(dan_name)
-    is_dan = not force_no_dan and bool(gc.get("is_disp_dan_on")) and bool(
-        badge_path and badge_path.exists()
-    )
+    is_dan = not force_no_dan and (hiroba_dan is not None or bool(
+        gc.get("is_disp_dan_on") and badge_path and badge_path.exists()
+    ))
 
     plate_x, plate_y = PLAYER_PLATE_XY
     plate_w, plate_h = PLAYER_PLATE_SIZE
     plate_box = (plate_x, plate_y, plate_x + plate_w, plate_y + plate_h)
     plate_box_s = _scale_box(plate_box, sx, sy)
 
-    plate_img = None
+    plate_img = hiroba_plate
     plate_path = plate_path_override or _pick_name_plate(gc, use_dan_plate=is_dan)
-    if plate_path and plate_path.exists():
+    if plate_img is None and plate_path and plate_path.exists():
         plate_img = Image.open(plate_path).convert("RGBA")
         img_x, img_y = plate_img.size
         plate_img = plate_img.resize(
@@ -1312,8 +1317,8 @@ def draw_player_info(
             use_font_metrics=False,
         )
 
-        if badge_path and badge_path.exists():
-            badge = Image.open(badge_path).convert("RGBA")
+        if hiroba_dan is not None or (badge_path and badge_path.exists()):
+            badge = hiroba_dan if hiroba_dan is not None else Image.open(badge_path).convert("RGBA")
             badge_h = min(28, row_base_h)
             badge_y = min(row_base_h - badge_h, ((row_base_h - badge_h) // 2) + 9)
             badge_box = (split_base, badge_y, row_base_w, badge_y + badge_h)
@@ -2385,16 +2390,17 @@ def render_my_don_image(
     save_path: Optional[Path | str] = None,
     title_overrides: Optional[Iterable[str]] = None,
     showcase_layout: str = MY_DON_SHOWCASE_LAYOUT_NICKNAME,
-    *, score_view=None,
+    *, score_view=None, dress: Optional[Image.Image] = None,
 ) -> bytes:
     if score_view is None:
         with score_read_view(os.getenv("TAIKO_USERDATA_DIR") or USERDATA_DIR, str(user_id)) as view:
-            return render_my_don_image(user_id, save_path=save_path, title_overrides=title_overrides, showcase_layout=showcase_layout, score_view=view)
+            return render_my_don_image(user_id, save_path=save_path, title_overrides=title_overrides, showcase_layout=showcase_layout, score_view=view, dress=dress)
     userdata = score_view.decoded()
 
     final_img = _render_my_don_base_panel(
         user_id,
         userdata,
+        dress=dress,
         title_overrides=tuple(title_overrides or ()),
         showcase_layout=normalize_my_don_showcase_layout(showcase_layout),
     )

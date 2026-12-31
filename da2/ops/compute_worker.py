@@ -86,7 +86,24 @@ def portfolio(args):
         return {"status": error.status}
 
 
-def compute(kind, args):
+def read_dress(data, stream):
+    size = data.get("myDonBytes", 0)
+    if type(size) is not int or not 0 <= size <= 192 * 1024:
+        raise ValueError("invalid dress size")
+    if not size:
+        return None
+    args = data["args"]
+    if (data["kind"] != "chart" or not isinstance(args, list) or len(args) < 3
+            or args[1] != "my-don" or not re.fullmatch(r"[0-9]{10,14}", args[0])):
+        raise ValueError("unexpected dress")
+    raw = stream.read(size)
+    if len(raw) != size:
+        raise ValueError("incomplete dress")
+    from taiko_bot.runtime.player.center.hiroba.artwork import decode_image
+    return decode_image(raw, dress=True)
+
+
+def compute(kind, args, *, dress=None):
     if not isinstance(args, list) or not all(isinstance(v, str) and len(v) <= 256 for v in args):
         raise ValueError("invalid arguments")
     with redirect_stdout(io.StringIO()):
@@ -96,7 +113,7 @@ def compute(kind, args):
                 with _fast_png():
                     return render_chart(args)
             # My Don and random B20 reach the browser as the PNG rendered here.
-            return render_chart(args)
+            return render_chart(args, dress=dress)
         if kind == "progress":
             with _fast_png():
                 return render(args)
@@ -153,7 +170,7 @@ def main():
     _, run, _, pin = settings()
     if data.get("run") != run or data.get("pin") != pin:
         raise ValueError("incorrect run")
-    payload = compute(data["kind"], data["args"])
+    payload = compute(data["kind"], data["args"], dress=read_dress(data, sys.stdin.buffer))
     if not payload or len(payload) > 30 * 1024**2:
         raise ValueError("invalid response size")
     sys.stdout.buffer.write(len(payload).to_bytes(4, "big") + payload)

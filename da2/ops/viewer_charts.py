@@ -41,7 +41,7 @@ def _notice(text):
     return _render_simple_notice(text, 1060, 24, _font_path(), 28, (245, 247, 250), (28, 32, 36))
 
 
-def render_chart(args):
+def render_chart(args, *, dress=None):
     source, kind, *params = args
     if kind == "random-b20":
         from .random_b20 import render_random_b20
@@ -51,7 +51,7 @@ def render_chart(args):
         if layout not in {"nickname", "full", "full_gold"} or len(titles) > 5:
             raise ValueError("invalid My Don layout or slots")
         from taiko_bot.offline.viewer import render_my_don_image
-        return render_my_don_image(_my_don_source(source), title_overrides=titles, showcase_layout=layout)
+        return render_my_don_image(_my_don_source(source), title_overrides=titles, showcase_layout=layout, dress=dress)
     if not re.fullmatch(r"[1-9][0-9]{0,24}", source):
         raise ValueError("invalid account")
     user = int(source)
