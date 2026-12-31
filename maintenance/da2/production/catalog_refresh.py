@@ -11,7 +11,6 @@ from da2 import ourtaiko, runtime
 def fetch_public():
     import requests
     from taiko_bot.offline.ourtaiko_catalog import fetch_charts
-    from taiko_bot.offline.song_positions import fetch_official_pages
     from taiko_bot.offline.song_tja_mapping import (
         DEFAULT_MAPPING_URL, _download_mapping, normalize_song_tja_mapping,
     )
@@ -48,9 +47,8 @@ def fetch_public():
         finally:
             requests.sessions.Session = prior
 
-    with requests.Session() as session:
-        return collect(dict(charts=charts, wiki=wiki, pages=lambda: fetch_official_pages(session),
-                            mapping=lambda: normalize_song_tja_mapping(_download_mapping(DEFAULT_MAPPING_URL, 30))))
+    return collect(dict(charts=charts, wiki=wiki,
+                        mapping=lambda: normalize_song_tja_mapping(_download_mapping(DEFAULT_MAPPING_URL, 30))))
 
 
 def fetch_official():

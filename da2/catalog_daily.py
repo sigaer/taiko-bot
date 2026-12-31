@@ -294,11 +294,10 @@ def update_songs(previous, inputs, charts, documents):
     observation = isolated('Wahlap', lambda: mainland(current, snapshot)) if snapshot else None
     if observation:
         rows, national = observation
-        if 'pages' in inputs:
-            positions = isolated('positions', lambda: position_snapshot(national, official_pages=inputs['pages']))
-            if positions:
-                documents['cn_song_positions.json'] = positions[0]
-                print('positions:', len(positions[2]), '/', len(positions[1]))
+        positions = isolated('positions', lambda: position_snapshot(national))
+        if positions:
+            documents['cn_song_positions.json'] = positions
+            print('positions:', len(national), 'category entries')
     else:
         inputs = dict(inputs, wahlap=None)
         rows = deepcopy(current)

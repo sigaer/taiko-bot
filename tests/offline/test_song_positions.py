@@ -4,37 +4,70 @@ from pathlib import Path
 import pytest
 
 from taiko_bot.offline import song_positions as updater
-from taiko_bot.offline.song_position_matching import SongTable, normalize_title
 from taiko_bot.song_positions import (
     GENRES, PositionIndexUnavailable, find_position, format_national_position, load_index,
 )
 
 
-def song(sid, title, genre='游戏音乐', subtitle=''):
-    return {'id': sid, 'song_name': title, 'song_name_jp': title, 'type': genre, 'subtitle': subtitle}
+def song(sid, title, genre='游戏音乐', order=1):
+    return {'id': sid, 'song_name': title, 'song_name_jp': title, 'type': genre, 'sort': order}
 
 
-def pages(game=(), namco=()):
-    result = {slug: [] for slug in GENRES}
-    for slug, values in [('game', game), ('namco', namco)]:
-        result[slug] = [{'title': value, 'subtitle': ''} if isinstance(value, str) else value for value in values]
-    return result
+def build(rows=None):
+    if rows is None:
+        rows = [song(1207, 'AtoZ,I leave toZ'), song(1311, '雨中的回旋曲', order=2),
+                song(1310, 'Genesis Ray', order=3), song(1404, 'みんなのうた', order=4),
+                song(1418, 'Sync Your World', order=5)]
+    return updater.build_index(rows, updated_at='2026-10-19T12:00:00+08:00')
 
 
-def build(rows=None, official=None):
-    rows = rows if rows is not None else [song(1207, 'AtoZ,I leave toZ'), song(1311, '雨中的回旋曲'), song(1310, 'Genesis Ray'), song(1404, 'みんなのうた'), song(1418, 'Sync Your World')]
-    official = official if official is not None else pages([row['song_name_jp'] for row in rows])
-    return updater.build_index(rows, official, updated_at='2026-10-19T12:00:00+08:00')
+def test_categories_sort_independently_even_with_identical_titles():
+    rows = [song(1, 'Same', order='10'), song(1, 'Same', '南梦宫原创音乐', 2),
+            song(2, 'Same', order='2'), song(2, 'Same', '南梦宫原创音乐', 10)]
+    payload = build(rows)
+    assert build(rows[::-1]) == payload
+    assert payload['categories']['游戏音乐'] == {'ordered': [2, 1], 'pending': []}
+    assert payload['categories']['南梦宫原创音乐'] == {'ordered': [1, 2], 'pending': []}
+    message = format_national_position(find_position(payload, 1, 'Same'))
+    assert '游戏音乐：参考第 2 / 2（倒数第 1）' in message
+    assert '南梦宫原创音乐：参考第 1 / 2（倒数第 2）' in message
+    assert '待确认' not in message
 
 
-def test_national_roster_filters_overseas_and_keeps_all_national_categories():
-    rows = [song(1, 'One'), song(1, 'One', '南梦宫原创音乐'), song(2, 'Only CN')]
-    payload = build(rows, pages(['Only Overseas', 'One'], ['One', 'Only CN']))
-    check = payload['categories']
-    assert check['游戏音乐'] == {'ordered': [1], 'pending': [2]}
-    assert check['南梦宫原创音乐'] == {'ordered': [1], 'pending': []}
-    assert len(json.dumps(payload).encode()) < 1024
-    assert set(payload) == {'version', 'updated_at', 'categories'}
+def test_cabinet_order_for_wahlap_only_and_reordered_songs():
+    namco = '南梦宫原创音乐'
+    rows = [song(1503, '活声Likelihood', namco, 616), song(1502, '钝响Likelihood', namco, 617),
+            song(1468, '地狱的大王', namco, 615), song(1470, 'Rough: CHA0Z', namco, 600),
+            song(1500, 'LUMINΔ', order=280), song(1501, '技神暗鬼', order=279),
+            song(1424, '忒啦忒啦', order=272), song(1338, 'Help me, 埼玉2000!!', '综合音乐', 1275)]
+    rows.extend(song(i, str(i), '综合音乐', i) for i in range(10, 14))
+    categories = build(rows)['categories']
+    assert categories[namco]['ordered'] == [1470, 1468, 1503, 1502]
+    assert categories['游戏音乐']['ordered'] == [1424, 1501, 1500]
+    assert categories['综合音乐']['ordered'][4] == 1338
+
+
+def complete_roster():
+    genres = list(GENRES.values())
+    return [song(i, str(i), genres[i % len(genres)], i) for i in range(1, 501)]
+
+
+@pytest.mark.parametrize('order', [None, True, 1.5, -1, '', 'bad', '1'])
+def test_invalid_or_conflicting_sort_retains_previous_index(tmp_path, order):
+    path = tmp_path / 'index.json'
+    rows = complete_roster()
+    updater.refresh_positions(rows, output_path=path)
+    before = path.read_bytes()
+    rows.append(song(501, 'Bad', rows[0]['type'], order))
+    assert updater.refresh_positions_safely(rows, output_path=path) is None
+    assert path.read_bytes() == before
+
+
+def test_duplicate_membership_and_missing_sort_are_rejected():
+    with pytest.raises(ValueError, match='Duplicate'):
+        build([song(1, 'One'), song(1, 'One', order=2)])
+    with pytest.raises(ValueError, match='sort'):
+        build([{'id': 1, 'type': '游戏音乐'}])
 
 
 def test_supplied_cabinet_tail_and_pending_position_are_honest():
@@ -45,28 +78,6 @@ def test_supplied_cabinet_tail_and_pending_position_are_honest():
     assert '参考第 1 / 5' in message and 'sort' not in message
     assert '位置待确认' in format_national_position(find_position(payload, 1500, 'LUMINΔ'))
     assert '当前国行曲表未收录' in format_national_position(find_position(payload, 99999, 'Overseas'))
-
-
-def test_originals_and_focus_on_covers_are_not_collapsed():
-    rows = [song(433, 'エンジェル ドリーム', '南梦宫原创音乐'),
-            song(1265, 'エンジェル ドリーム', '南梦宫原创音乐', 'Furen / FOCUS ON (NIJISANJI) × 太鼓之达人')]
-    official = pages(namco=[{'title': 'エンジェル ドリーム', 'subtitle': 'フレン・E・ルスタリオ / FOCUS ON (にじさんじ) × 太鼓の達人'}, 'エンジェル ドリーム'])
-    assert build(rows, official)['categories']['南梦宫原创音乐']['ordered'] == [1265, 433]
-    rows = [song(433, 'エンジェル ドリーム', '南梦宫原创音乐')]
-    assert build(rows, official)['categories']['南梦宫原创音乐']['ordered'] == [433]
-    assert normalize_title('ダーク・エクス・マキナ♡') != normalize_title('ダーク・エクス・マキナ！')
-
-
-def test_unresolved_same_title_is_pending_not_arbitrarily_selected():
-    payload = build([song(1, 'Same'), song(2, 'Same')], pages(['Same']))
-    assert payload['categories']['游戏音乐'] == {'ordered': [], 'pending': [1, 2]}
-
-
-def test_html_parser_ignores_badges_and_movie_column():
-    parser = SongTable()
-    parser.feed('<tr><th>AtoZ,I leave toZ <span>NEW!</span><span>MEDAL</span><p>Artist</p></th>'
-                '<td></td><td>3</td><td>4</td><td>6</td><td>9</td><td>-</td><td>movie</td></tr>')
-    assert parser.rows == [{'title': 'AtoZ,I leave toZ', 'subtitle': 'Artist'}]
 
 
 def test_publication_is_atomic_and_reader_sees_new_generation(tmp_path, monkeypatch):
@@ -100,8 +111,8 @@ def test_invalid_generation_never_overwrites_good_index(tmp_path, failure):
         with pytest.raises(ValueError, match='incomplete'):
             updater.refresh_positions([], output_path=path)
     elif failure == 'truncated':
-        with pytest.raises(ValueError, match='Missing'):
-            updater.build_index([song(1, 'One')], {})
+        with pytest.raises(ValueError, match='category incomplete'):
+            updater.refresh_positions([song(i, 'One', order=i) for i in range(500)], output_path=path)
     else:
         broken = build()
         if failure == 'duplicate':
@@ -169,3 +180,24 @@ def test_daily_hook_uses_live_occurrences_before_deduplication(tmp_path, monkeyp
     assert calls == [(live, {'output_path': tmp_path / 'songs/cn_song_positions.json'})]
     trigger = task.scheduler.get_job(task.SCHEDULE_JOB_TAG).trigger
     assert str(trigger.timezone) == 'Asia/Shanghai'
+
+
+def test_pg_daily_positions_need_only_national_rows_and_isolate_bad_sorts(monkeypatch):
+    from da2 import catalog_daily as daily
+    rows = complete_roster()
+    monkeypatch.setattr(daily, 'mainland', lambda current, snapshot: (current, rows))
+
+    def stop(*args):
+        raise RuntimeError('before wiki and chart updates')
+
+    monkeypatch.setattr(daily, 'sync_wiki_titles', stop)
+
+    def staged():
+        documents = {}
+        with pytest.raises(RuntimeError, match='before wiki'):
+            daily.update_songs({daily.SONGS: [], daily.RAW: []}, {'wahlap': True}, [], documents)
+        return documents
+
+    assert staged()['cn_song_positions.json']['categories'] == build(rows)['categories']
+    rows[0].pop('sort')
+    assert staged() == {}
