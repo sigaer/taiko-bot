@@ -4,8 +4,8 @@
     "sha256": "90b9c3913a2aa2b2697e40102e048e1600e89452364c8a0317e1b0064ebc31ab"
   },
   "viewer": {
-    "version": "1.31.0",
-    "sha256": "753d85f75535c90b895110ffdc7b5fbad45544920cab8075df312525e58291e3"
+    "version": "1.32.0",
+    "sha256": "d41c8658c0a30039c25cd1c7ff1dec67e9dd299ec31816eb8bae93a40ed9aa0b"
   },
   "runtime": "c46bfa399218143f8598d51c4e5988df8b9f2794778e37c6f9a3e04c29737d10",
   "player": "2ec933fb07d8bd7b"
