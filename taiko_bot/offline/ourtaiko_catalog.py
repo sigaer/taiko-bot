@@ -16,11 +16,12 @@ import requests
 
 from taiko_bot.catalog_identity import identity_map
 from taiko_bot.offline.paths import ESE
+from taiko_bot.ourtaiko_site import OFFICIAL_API
 
 from .song_tja_mapping import normalize_song_tja_mapping, write_song_tja_mapping
 
-API_URL = "https://database.ourtaiko.org/api/v1/charts"
-FULL_API_URL = "https://database.ourtaiko.org/api/v1/game/catalog"
+API_URL = OFFICIAL_API + "/charts"
+FULL_API_URL = OFFICIAL_API + "/game/catalog"
 logger = logging.getLogger(__name__)
 OTHER_ID_START = 100000
 COURSES = {"easy": 1, "normal": 2, "hard": 3, "oni": 4, "edit": 5, "ura": 5}

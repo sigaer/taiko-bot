@@ -30,12 +30,11 @@ def fetch_public():
         DEFAULT_MAPPING_URL, _download_mapping, normalize_song_tja_mapping,
     )
     from taiko_bot.offline.catalog_availability import WIKI_URL
-    from urllib.parse import urlsplit
+    from taiko_bot.ourtaiko_site import OFFICIAL_API
 
     class OfficialSession(requests.Session):
         def send(self, request, **kwargs):
-            url = urlsplit(request.url)
-            if url.scheme != 'https' or url.netloc != 'database.ourtaiko.org' or not url.path.startswith('/api/v1/'):
+            if not request.url.startswith(OFFICIAL_API + '/'):
                 raise ValueError('unexpected API target')
             return super().send(request, **kwargs)
 
