@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import re
 import time
 
+from .arcade_text import simplify
+
 # Prefer a page number over a keyword when the only argument is numeric.
 CITY_ARCADE_QUERY_REGEX = re.compile(
     r"^/?(?P<city>[^？?\n]{1,32}?)(?:哪有鼓|哪[里裡裏]有鼓)"
@@ -152,8 +154,9 @@ def format_taiko_city_shop_reply(
     command = f"{city}哪有鼓"
     if keyword:
         command += f" {keyword}"
-        key = keyword.casefold()
-        shops = tuple(shop for shop in shops if key in shop.name.casefold() or key in shop.address.casefold())
+        key = simplify(keyword).casefold()
+        shops = tuple(shop for shop in shops
+                      if key in simplify(shop.name).casefold() or key in simplify(shop.address).casefold())
         if not shops:
             return f"{city}没有匹配「{keyword}」的店铺，试试其他区名或店名。"
 

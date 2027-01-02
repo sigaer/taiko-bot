@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 import re
 
+from .arcade_text import simplify
 from .arcade_reply import CityEntry, CityShopQueryResult
 
 _PROVINCE = re.compile(r"^(?:[\u4e00-\u9fff]{2,3}省|(?:内蒙古|广西壮族|宁夏回族|新疆维吾尔|西藏)自治区)")
@@ -31,7 +32,7 @@ CITY_SUFFIXES = (
 
 
 def normalize_city_query(value: str) -> str:
-    return re.sub(r"[\s·•．.·()（）]+", "", str(value or "").strip())
+    return re.sub(r"[\s·•．.·()（）]+", "", simplify(str(value or "").strip()))
 
 
 def city_alias_candidates(name: str) -> set[str]:
@@ -104,7 +105,7 @@ class District:
 
 
 def _parts(address: str, aliases: CityAliases) -> tuple[CityEntry, str] | None:
-    text = _PROVINCE.sub("", re.sub(r"\s+", "", address))
+    text = _PROVINCE.sub("", re.sub(r"\s+", "", simplify(address)))
     # Read only the administrative prefix, not road names or mall names.
     for length in range(min(len(text), 16), 1, -1):
         cities = aliases.get(text[:length])
@@ -139,6 +140,7 @@ def find_district(query: str, rows: Iterable[dict], aliases: CityAliases) -> Dis
     label = re.sub(r"\s+", "", query)
     if len(label) < 2:
         return None
+    key = simplify(label)
     matches: dict[tuple[CityEntry, str], list[tuple[str, int]]] = {}
     for row in rows:
         address = row.get("address") or (row.get("shop") or {}).get("address") or ""
@@ -148,7 +150,7 @@ def find_district(query: str, rows: Iterable[dict], aliases: CityAliases) -> Dis
         city, district = parts
         names = _district_names(district)
         prefixes = city_alias_candidates(city.name) | {""}
-        if any(label.removeprefix(prefix) in names for prefix in prefixes):
+        if any(key.removeprefix(prefix) in names for prefix in prefixes):
             matches.setdefault(parts, []).append((address, int(row.get("shop_id") or 0)))
     if not matches:
         return None

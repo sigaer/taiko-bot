@@ -109,3 +109,31 @@ def test_cold_national_snapshot(maps, monkeypatch):
     monkeypatch.setattr(client, "_LAST_SYNC_STATE", None)
     assert len(asyncio.run(client.query_taiko_shops_by_city("江阴")).shops) == 1
     assert calls == [1]
+
+
+def test_traditional_district_names_preserve_search_label_and_shop_address(maps):
+    for label in ("浦東", "上海浦東新區", "上海市浦东新區"):
+        result = asyncio.run(maps.query_taiko_shops_by_city(label))
+        assert [s.shop_id for s in result.shops] == [1, 2, 3, 4, 5]
+        assert f"{label}哪有鼓 2" in maps.format_taiko_city_shop_reply(result)
+        assert result.shops[1].address == "上海市浦东新区测试路2号"
+    assert asyncio.run(maps.query_taiko_shops_by_city("無錫")).city == WUXI
+    with pytest.raises(ValueError, match="南京市鼓楼区哪有鼓.*福州市鼓楼区哪有鼓"):
+        asyncio.run(maps.query_taiko_shops_by_city("鼓樓區"))
+
+
+def test_traditional_unlinked_address_keeps_its_original_key():
+    row = {"address": "江蘇省無錫市濱湖區測試路", "shop_id": 0}
+    district = area.find_district("无锡滨湖", [row], {"无锡市": (WUXI,)})
+    assert district.select(result(WUXI, [row])).shops[0].address == row["address"]
+
+
+@pytest.mark.parametrize("simplified, traditional", [
+    ("广州市", "廣州"), ("沈阳市", "瀋陽"), ("厦门市", "廈門市"),
+    ("烟台市", "煙臺"), ("龙岩市", "龍巖"), ("乌鲁木齐市", "烏魯木齊"),
+    ("延边朝鲜族自治州", "延邊"),
+])
+def test_traditional_city_alias(simplified, traditional):
+    city = CityEntry("1", simplified, "1")
+    aliases = {name: (city,) for name in area.city_alias_candidates(simplified)}
+    assert area.resolve_city(traditional, aliases, (city,)) == city

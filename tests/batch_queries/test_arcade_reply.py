@@ -109,3 +109,15 @@ def test_one_delivery_per_query(monkeypatch, qq, forwarded, command, expected):
     event = SimpleNamespace(get_message=lambda: [])
     asyncio.run(queries.city_arcade_query_handle(SimpleNamespace(self_id=1), event))
     assert sent == expected
+
+
+def test_traditional_keywords_match_both_scripts_without_rewriting_results():
+    result = sample(2)
+    shops = (replace(result.shops[0], name="樂園", address="广东省广州市天河区"),
+             replace(result.shops[1], name="万达广场", address="廣東省深圳市"))
+    result = replace(result, shops=shops)
+    for key in ("乐园", "廣州市", "天河區"):
+        reply = format_taiko_city_shop_reply(result, keyword=key)
+        assert "樂園" in reply and "广东省广州市" in reply and "万达广场" not in reply
+    reply = format_taiko_city_shop_reply(result, keyword="萬達")
+    assert "万达广场" in reply and "廣東省深圳市" in reply and "樂園" not in reply
