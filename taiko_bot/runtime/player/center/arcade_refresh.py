@@ -22,8 +22,8 @@ log = logging.getLogger(__name__)
 
 
 def _text(value, limit):
-    text = " ".join(str(value or "").split())
-    return text.replace("[", "［").replace("]", "］").replace("\x00", "")[:limit]
+    text = " ".join(str(value or "").replace("\x00", "").split())
+    return text.replace("[", "［").replace("]", "］")[:limit].rstrip()
 
 
 def parse_snapshot(data: bytes | bytearray) -> CityShopQueryResult:

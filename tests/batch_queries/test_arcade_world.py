@@ -101,7 +101,10 @@ def test_publish_once_per_day(tmp_path, monkeypatch):
     regions = ["Taiwan", "Macau", "Hong Kong", "Japan", "USA"]
 
     async def download():
-        return json.dumps([venue(i, regions[i % 5], "street") for i in range(410)]).encode()
+        rows = [venue(i, regions[i % 5], "street") for i in range(410)]
+        # A price truncated exactly on a space must survive the snapshot codec.
+        rows[0]["machine_prices"]["taiko"] = "x" * 119 + " extra"
+        return json.dumps(rows).encode()
 
     monkeypatch.setattr(arcade_refresh, "download", download)
     asyncio.run(arcade_refresh.refresh())
