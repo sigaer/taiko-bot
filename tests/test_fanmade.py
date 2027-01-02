@@ -52,7 +52,7 @@ def test_api_encoding_and_pagination(monkeypatch):
     text = fanmade.format_result("神 & ?#1", data)
     assert "第 2/2 页" in text and "11. 测试曲" in text
     assert "测试谱师" in text and "魔王★10" in text and "里谱双打P1★9" in text
-    assert fanmade.SITE_URL + "/charts/" + "a" * 32 in text
+    assert "https://net.ourtaiko.org/fanmade/charts/" + "a" * 32 in text
     assert "下一页" not in text
 
 

@@ -122,3 +122,44 @@ def test_published_sources_are_read_only_even_through_a_staging_link(tmp_path, m
     with pytest.raises(ValueError, match='isolated'):
         download_file(descriptor(b'abc'), linked/'new.tja', maximum=4, session=session)
     assert not session.calls and not list(live.iterdir())
+
+
+@pytest.mark.parametrize('mirror_works', [True, False])
+def test_chart_resources_come_from_the_nearest_root_else_the_canonical_one(tmp_path, monkeypatch, mirror_works):
+    import requests
+    from taiko_bot.offline import catalog_downloads as downloads
+    tja = b'TITLE:Test\nWAVE:song.ogg\nCOURSE:Oni\nLEVEL:8\n#START\n1111,\n#END\n'
+    source, api = 'a' * 32, 'https://net.ourtaiko.org/api/v2'
+    mirror, canonical = 'https://static.sakura-bot.cn/ourtaiko/', 'https://distrib.ourtaiko.org/'
+    resources, files = {}, {}
+    for kind, data, extension in (('tja', tja, '.tja'), ('audio', b'sound', '.ogg')):
+        digest = hashlib.sha256(data).hexdigest()
+        resources[kind] = {'path': 'database/' + digest + extension, 'sha256': digest, 'size': len(data)}
+        files[resources[kind]['path']] = data
+    answers = {
+        f'{api}/sources/official/charts/{source}/resources': {'chartId': source, 'resources': resources},
+        f'{api}/distribution/source': {'mirror': True, 'baseUrl': mirror, 'canonicalBaseUrl': canonical},
+    }
+    fetched = []
+
+    class Site:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def get(self, url, **kwargs):
+            if url in answers:
+                response = Response(b'')
+                response.json = lambda: answers[url]
+                return response
+            fetched.append(url)
+            if url.startswith(mirror) and not mirror_works:
+                raise requests.ConnectionError
+            return Response(files[url.removeprefix(mirror).removeprefix(canonical)])
+
+    monkeypatch.setattr(downloads.requests, 'Session', Site)
+    chart = {'id': source, 'hasFiles': True, 'difficulties': [{'course': 'Oni', 'side': 'single', 'level': 8}]}
+    result = downloads.download_chart_resources(chart, tmp_path)
+    root = downloads.resource_root(tmp_path)
+    assert (root / result['tja_path']).read_bytes() == tja
+    assert (root / result['audio_path']).read_bytes() == b'sound'
+    roots = [mirror] if mirror_works else [mirror, canonical]
+    assert fetched == [r + resources[kind]['path'] for kind in ('tja', 'audio') for r in roots]

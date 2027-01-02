@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 
 import requests
 
+from taiko_bot.ourtaiko_site import DISTRIBUTION_API, OFFICIAL_API
+
 from .paths import CHARTS
 
 SOURCE_NAME = "ourtaiko"
@@ -77,6 +79,27 @@ def download_file(descriptor, destination, *, maximum, session):
         Path(temporary).unlink(missing_ok=True)
 
 
+def read_json(session, url):
+    response = session.get(url, timeout=(10, 30))
+    response.raise_for_status()
+    return response.json()
+
+
+def download_resource(descriptor, destination, *, distribution, maximum, session):
+    """Download a manifest's file from the site's nearest root, else from its canonical one."""
+    def fetch(root):
+        return download_file({**descriptor, "url": root + descriptor["path"]},
+                             destination, maximum=maximum, session=session)
+
+    nearest, canonical = distribution["baseUrl"], distribution["canonicalBaseUrl"]
+    try:
+        return fetch(nearest)
+    except (requests.RequestException, ValueError):
+        if nearest == canonical:
+            raise
+        return fetch(canonical)
+
+
 def download_chart_resources(chart, runtime_root):
     source = chart["id"]
     if not re.fullmatch(r"[a-f0-9]{32}", source):
@@ -84,17 +107,17 @@ def download_chart_resources(chart, runtime_root):
     if not chart.get("hasFiles"):
         raise ValueError("OurTaiko has no resource files")
     with requests.Session() as session:
-        response = session.get(f"https://database.ourtaiko.org/api/v1/charts/{source}/resources", timeout=(10, 30))
-        response.raise_for_status()
-        payload = response.json()
+        payload = read_json(session, f"{OFFICIAL_API}/charts/{source}/resources")
         if payload.get("chartId") != source:
             raise ValueError("OurTaiko resource identity mismatch")
         resources = payload["resources"]
+        distribution = read_json(session, DISTRIBUTION_API)
         directory = resource_root(runtime_root) / source
         if directory.resolve().is_relative_to(CHARTS.resolve()):
             raise ValueError("Use an isolated staging root for chart downloads")
         tja = resources["tja"]
-        tja_path = download_file(tja, directory / (tja["sha256"] + ".tja"), maximum=2 * 1024**2, session=session)
+        tja_path = download_resource(tja, directory / (tja["sha256"] + ".tja"), distribution=distribution,
+                                     maximum=2 * 1024**2, session=session)
         from .tja_roll_parser import read_tja_text
         from .catalog_resources import single_levels
         from .ourtaiko_catalog import chart_levels
@@ -106,10 +129,11 @@ def download_chart_resources(chart, runtime_root):
         if not wave or wave.group(1) in (".", "..") or "\0" in wave.group(1) or Path(wave.group(1)).name != wave.group(1) or "\\" in wave.group(1):
             raise ValueError("Unsafe or missing OurTaiko WAVE filename")
         audio = resources["audio"]
-        suffix = Path(urlsplit(audio["url"]).path).suffix.lower()
+        suffix = Path(audio["path"]).suffix.lower()
         if suffix not in (".ogg", ".mp3", ".wav"):
             raise ValueError("Unsupported OurTaiko audio resource")
-        audio_path = download_file(audio, directory / wave.group(1), maximum=32 * 1024**2, session=session)
+        audio_path = download_resource(audio, directory / wave.group(1), distribution=distribution,
+                                       maximum=32 * 1024**2, session=session)
         return {"resource_source": SOURCE_NAME, "resource_revision": chart.get("updateAt"),
                 "tja_path": tja_path.relative_to(resource_root(runtime_root)).as_posix(),
                 "audio_path": audio_path.relative_to(resource_root(runtime_root)).as_posix(),

@@ -8,9 +8,10 @@ import re
 import httpx
 
 from taiko_application.song_choices import MAX_SONG_CANDIDATES
+from taiko_bot.ourtaiko_site import FANMADE_API, SITE_URL
 
-API_URL = "https://fanmade.ourtaiko.org/api/v1/charts"
-SITE_URL = "https://fanmade.ourtaiko.org"
+API_URL = FANMADE_API + "/charts"
+PAGE_URL = SITE_URL + "/fanmade/charts/"
 PAGE_SIZE = MAX_SONG_CANDIDATES
 COMMAND_PATTERN = r"^/?(?:(?:taiko|太鼓)\s+)?查自制(?P<args>.*)$"
 COMMAND = re.compile(COMMAND_PATTERN, re.I | re.S)
@@ -114,7 +115,7 @@ def format_result(keyword: str, payload: dict) -> str:
         sections.append(
             f"{index}. {_text(item['title'], 40)}\n"
             f"谱师：{maker}｜{_difficulties(item)}\n"
-            f"{SITE_URL}/charts/{item['id']}"
+            f"{PAGE_URL}{item['id']}"
         )
     if page < pages:
         sections.append(f"下一页：查自制 {keyword} 第{page + 1}页")
