@@ -7,8 +7,8 @@ import time
 
 # Prefer a page number over a keyword when the only argument is numeric.
 CITY_ARCADE_QUERY_REGEX = re.compile(
-    r"^/?(?P<city>[^？?\n]{1,32}?)(?:哪有鼓|哪里有鼓)"
-    r"(?:\s+(?P<keyword>[^\s？?]{1,20}))??(?:\s+第?(?P<page>[0-9]{1,4})页?)?\s*[？?]?$"
+    r"^/?(?P<city>[^？?\n]{1,32}?)(?:哪有鼓|哪[里裡裏]有鼓)"
+    r"(?:\s+(?P<keyword>[^\s？?]{1,20}))??(?:\s+第?(?P<page>[0-9]{1,4})[页頁]?)?\s*[？?]?$"
 )
 PAGE_SIZE = 4
 MAX_REPLY_CHARS = 480
@@ -36,6 +36,7 @@ class CityShopEntry:
     open_hours: str
     machine_comment: str
     shop_comment: str
+    region: str = ""
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ class CityShopQueryResult:
     pagination_broken: bool
     fallback_epoch: int = 0
     area_name: str = ""
+    source_date: str = ""
 
 
 def _build_shop_info_bits(shop: CityShopEntry) -> list[str]:
@@ -64,7 +66,10 @@ def _build_shop_info_bits(shop: CityShopEntry) -> list[str]:
 
 def _city_shop_header(result: CityShopQueryResult, title: str = "") -> list[str]:
     lines = [title or f"{result.area_name or result.city.name}哪有鼓"]
-    if result.fallback_epoch:
+    if result.source_date:
+        lines.append(f"ZIv 社区登记 · Arcade-Maps {result.source_date}" +
+                     ("（更新延迟，使用缓存）" if result.fallback_epoch else ""))
+    elif result.fallback_epoch:
         date = time.strftime("%Y-%m-%d", time.localtime(result.fallback_epoch))
         lines.append(f"地图暂时无法刷新，以下为 {date} 的缓存，店铺信息可能有变。")
     if result.pagination_broken:
@@ -85,7 +90,8 @@ def _city_shop_header(result: CityShopQueryResult, title: str = "") -> list[str]
 
 def format_taiko_city_shop_summary(result: CityShopQueryResult) -> str:
     lines = _city_shop_header(result)
-    lines.append("以下为分店铺地图卡片。")
+    if not result.source_date:
+        lines.append("以下为分店铺地图卡片。")
     return "\n".join(lines)
 
 
@@ -101,7 +107,9 @@ def format_taiko_city_shop_entry(index: int, shop: CityShopEntry) -> str:
     lines = [format_city_shop_forward_nickname(index, shop)]
     if shop.address:
         lines.append(shop.address)
-    if shop.transport:
+    if shop.region:
+        lines.append(f"https://www.google.com/maps/search/?api=1&query={shop.latitude},{shop.longitude}")
+    elif shop.transport:
         lines.append(f"交通：{shop.transport}")
     elif shop.longitude and shop.latitude:
         lines.append(f"坐标：{shop.longitude}, {shop.latitude}")
@@ -136,6 +144,8 @@ def format_taiko_city_shop_reply(
 ) -> str:
     city = result.area_name or result.city.name
     if not result.shops:
+        if result.source_date:
+            return f"ZIv 暂未收录「{city}」的太鼓店铺，可试试所在地区或国家名。"
         return f"{city} 暂时没有查到太鼓店铺信息。"
 
     shops = result.shops

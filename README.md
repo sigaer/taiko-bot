@@ -29,6 +29,16 @@ Center 的 MY MAKINA 提供双轨成长：`makina 履历` 查看已核实的成�
 
 **MY MAKINA 第一轮存档**　[开发交接与独立复现](docs/makina/r2-handoff.md) · [Owner Review 验收单](reports/makina/r2-owner-review.md) · [38 组图文](reports/makina/r2-review/README.md) · [测试及性能对照](reports/makina/r2-round1.md)
 
+### 机厅地图
+
+发送 `香港哪有鼓`、`澳門哪裡有鼓`、`臺北哪有鼓`、`东京哪有鼓` 或 `London哪有鼓` 查店。
+可加店名或地址关键词和页码，例如 `悉尼哪有鼓 KOKO`、`台中哪有鼓 2`。未找到本地城市时，可按国家查询并用当地拼写筛选。
+
+大陆城市和区县继续使用鼓众地图。港澳台和海外采用 [ZIv](https://zenius-i-vanisher.com/v5.2/arcades.php)
+的社区登记，由 [Arcade-Maps](https://github.com/JonathanLiu1401/Arcade-Maps) 汇总。
+版本和台数仅在有对应记录时显示，日期为快照资料日期，出行前请向店铺确认。
+中心 Bot 每天检查一次公开快照，失败时保留缓存。自部署端通过现有 Viewer 地图快照同步，无需配置 ZIv 账号。
+
 ## 1. 准备
 
 - Python **3.11**、Git，Windows / Linux / macOS 均可。

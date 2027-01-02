@@ -147,7 +147,7 @@ def _build_city_arcade_forward_messages(
         )
     ]
     for index, shop in enumerate(result.shops, start=1):
-        map_json = build_tencent_map_location_json(shop)
+        map_json = None if shop.region else build_tencent_map_location_json(shop)
         if map_json:
             content = MessageSegment.json(map_json)
         else:
@@ -605,6 +605,11 @@ summary = on_regex(CENTER_SUMMARY_PATTERN, flags=re.IGNORECASE, rule=taiko_rule)
 
 twso = on_regex(CENTER_TWSO_PATTERN, rule=taiko_rule)
 
+if os.getenv("TAIKO_DA2_SERVICE") == "bot":
+    from nonebot import get_driver
+    from . import arcade_refresh
+    arcade_refresh.install(get_driver())
+
 city_arcade_query = on_regex(
     CITY_ARCADE_QUERY_REGEX.pattern, priority=10, rule=taiko_rule, block=True
 )
@@ -759,7 +764,8 @@ async def city_arcade_query_handle(bot: Bot, event: MessageEvent):
         return
     keyword = match.group("keyword") or ""
     page = match.group("page")
-    if not is_qq_official_event(event) and not page and not keyword:
+    if (not is_qq_official_event(event) and not page and not keyword
+            and (not result.source_date or len(result.shops) <= 50)):
         try:
             forward_messages = _build_city_arcade_forward_messages(bot, event, result)
             if forward_messages and await send_onebot_forward_messages(city_arcade_query, bot, event, forward_messages):

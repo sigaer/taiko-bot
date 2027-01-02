@@ -17,6 +17,8 @@ import httpx
 from .arcade_session import open_map_session
 
 from ..arcade_area import UnknownPlace, city_alias_candidates, find_district, normalize_city_query, resolve_city
+from ..arcade_snapshot import _deserialize_city_shop_query_result, _serialize_city_shop_query_result
+from ..arcade_world import WORLD, world_query
 from ..arcade_reply import (
     CityEntry,
     CityShopEntry,
@@ -475,84 +477,6 @@ def _build_base_shop_entry_from_tak_map_row(row: dict[str, Any]) -> CityShopEntr
     )
 
 
-def _serialize_city_entry(entry: CityEntry) -> dict[str, Any]:
-    return {
-        "city_code": entry.city_code,
-        "name": entry.name,
-        "province_code": entry.province_code,
-        "name_pinyin": entry.name_pinyin,
-    }
-
-
-def _deserialize_city_entry(payload: dict[str, Any]) -> CityEntry:
-    return CityEntry(
-        city_code=_collapse_text(payload.get("city_code")),
-        name=_collapse_text(payload.get("name")),
-        province_code=_collapse_text(payload.get("province_code")),
-        name_pinyin=_collapse_text(payload.get("name_pinyin")),
-    )
-
-
-def _serialize_city_shop_entry(entry: CityShopEntry) -> dict[str, Any]:
-    return {
-        "shop_id": entry.shop_id,
-        "name": entry.name,
-        "address": entry.address,
-        "transport": entry.transport,
-        "longitude": entry.longitude,
-        "latitude": entry.latitude,
-        "quantity": entry.quantity,
-        "coin": entry.coin,
-        "version": entry.version,
-        "open_hours": entry.open_hours,
-        "machine_comment": entry.machine_comment,
-        "shop_comment": entry.shop_comment,
-    }
-
-
-def _deserialize_city_shop_entry(payload: dict[str, Any]) -> CityShopEntry:
-    return CityShopEntry(
-        shop_id=int(payload.get("shop_id") or 0),
-        name=_collapse_text(payload.get("name")),
-        address=_collapse_text(payload.get("address")),
-        transport=_collapse_text(payload.get("transport")),
-        longitude=_collapse_text(payload.get("longitude")),
-        latitude=_collapse_text(payload.get("latitude")),
-        quantity=int(payload.get("quantity") or 0),
-        coin=int(payload.get("coin") or 0),
-        version=_collapse_text(payload.get("version")),
-        open_hours=_collapse_text(payload.get("open_hours")),
-        machine_comment=_collapse_text(payload.get("machine_comment")),
-        shop_comment=_collapse_text(payload.get("shop_comment")),
-    )
-
-
-def _serialize_city_shop_query_result(result: CityShopQueryResult) -> dict[str, Any]:
-    return {
-        "city": _serialize_city_entry(result.city),
-        "total_arcade_records": result.total_arcade_records,
-        "returned_arcade_records": result.returned_arcade_records,
-        "shops": [_serialize_city_shop_entry(shop) for shop in result.shops],
-        "pagination_broken": result.pagination_broken,
-    }
-
-
-def _deserialize_city_shop_query_result(payload: dict[str, Any]) -> CityShopQueryResult:
-    city = payload.get("city") or {}
-    shops = payload.get("shops") or []
-    return CityShopQueryResult(
-        city=_deserialize_city_entry(city),
-        total_arcade_records=int(payload.get("total_arcade_records") or 0),
-        returned_arcade_records=int(payload.get("returned_arcade_records") or 0),
-        shops=tuple(
-            _deserialize_city_shop_entry(shop)
-            for shop in shops
-            if isinstance(shop, dict)
-        ),
-        pagination_broken=bool(payload.get("pagination_broken")),
-    )
-
-
 def _is_disk_cache_fresh(
     cached_at_epoch: int,
     *,
@@ -845,7 +769,14 @@ async def _district_rows() -> tuple[dict, ...]:
         raise RuntimeError("鼓众地图暂时不可用，请稍后再试。") from None
 
 
+def _world_snapshot():
+    return _load_city_disk_cache(WORLD.city_code)
+
+
 async def query_taiko_shops_by_city(city_name: str) -> CityShopQueryResult:
+    international = world_query(city_name, _world_snapshot)
+    if international is not None:
+        return international
     try:
         city = resolve_city_entry(city_name)
     except UnknownPlace:
@@ -853,6 +784,8 @@ async def query_taiko_shops_by_city(city_name: str) -> CityShopQueryResult:
         if district is None:
             raise
         return district.select(await _query_city(district.city))
+    if city.city_code == WORLD.city_code:
+        raise ValueError("请指定国家、地区或城市，例如「新加坡哪有鼓」或「东京哪有鼓」。")
     return await _query_city(city)
 
 
