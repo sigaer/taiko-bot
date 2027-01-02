@@ -60,7 +60,7 @@ def run(conn, apply):
     if not apply:
         return
     print("catalog", catalog.seed(conn, RUN, files))
-    print("growth", models.register_growth(conn, RUN))
+    print("growth", models.register_growth(conn, RUN, files))
     print("rating", models.register_rating(conn, RUN, calculator))
     activate(conn, "compute", RUN)
     control.seed(conn, RUN, "closed-" + CONTROL, "r3-v1", 10, 30, targets)

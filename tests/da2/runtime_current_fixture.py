@@ -14,6 +14,7 @@ from da2.runtime import activate
 from da2.runtime_current_import import promote_current
 from da2.score_repo import import_source
 from da2.snapshot import Snapshot
+from da2.slim.backfill import backfill
 
 
 def main(run, sid):
@@ -29,6 +30,10 @@ def main(run, sid):
         if import_source(offline, Snapshot(Path(root), sid)) != "quarantined":
             raise ValueError("unexpected synthetic current status")
         promote_current(conn, offline.run, run, "score/" + sha256(sid.encode()).hexdigest())
+        # The current reader consumes the SLIM receipt, not the pre-cutover seal.
+        report = backfill(conn, run, apply=True, only=[sid])
+        if not report["applied"] or report["candidates"] != 1:
+            raise ValueError("expected one synthetic imported score")
 
 
 if __name__ == "__main__":

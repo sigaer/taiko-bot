@@ -128,6 +128,14 @@ def main(*, viewer_owner=None):
                         chunk = read_object_chunk(store, message, staged, captured)
                     send(chunk)
                     continue
+                if method == "read-native-evidence" and store.repository is not None:
+                    # The client cannot select a source, object or revision.
+                    if args.mode != "read" or staged:
+                        raise PublicationError("Native evidence requires a committed read view")
+                    with reading():
+                        evidence = store.repository.native_score_evidence(captured.manifest)
+                    send(evidence)
+                    continue
                 if method == "read-daily" and store.repository is not None:
                     from .daily import daily_archive
                     namespace = message.get("namespace", "v1-top20")

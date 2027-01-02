@@ -1204,7 +1204,7 @@ def test_hiroba_complete_snapshot_or_no_write(isolated, monkeypatch):
 
         def login(self, *args, **kwargs):
             if route == "otp":
-                raise sync.HirobaOtpRequired()
+                raise sync.HirobaOtpRequired("synthetic challenge")
 
         def update_score(self):
             assert route == "personal"

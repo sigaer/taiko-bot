@@ -251,6 +251,19 @@ class PostgresScoreRepository:
             raise PublicationError("Invalid stored current submission")
         return self._json(raw)
 
+    def native_score_evidence(self, manifest):
+        """Attest the exact committed bytes read by the holder of this lease."""
+        from .slim.native_evidence import verified_native_hash
+
+        self.store._require_lock()
+        current = (manifest or {}).get("files", {}).get("current")
+        if not current:
+            raise PublicationError("No current score")
+        return {
+            "revision": current["sha256"],
+            "contentSha256": verified_native_hash(self.cursor, self.identity, manifest),
+        }
+
     def full_submission(self, snapshot_key):
         """Only an explicitly complete submission can be used to compare two pulls."""
         return self._submission(snapshot_key, ["full"])

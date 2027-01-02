@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import os
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional, Set, Tuple
@@ -10,6 +9,7 @@ import ujson as json
 from taiko_bot.runtime.paths import root as _runtime_root
 from taiko_store import PublicationStore, PublicationError
 from taiko_store.retention import SCORE_EVIDENCE_GENERATIONS
+from taiko_store.score_content import score_content_hash
 from taiko_store.score_delta import history_snapshot
 from taiko_store.score_baseline import ensure_legacy_history_baseline, has_full_history
 
@@ -210,6 +210,10 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
             # A locked chart is returned verbatim from the live projection.
             if not repeated and len(submitted["songs"]) == len(prev_data["songs"]):
                 repeated = before == _business_content(prev_data)
+            if repeated and normalized_source in ("wahlap", "hiroba"):
+                # A manual edit may have retained the previous sync metadata.
+                # Only a new upstream pull may replace that unverified baseline.
+                repeated = (submitted.get("_meta") or {}).get("content_sha256") == score_content_hash(submitted)
             if repeated:
                 repeated = store.repository.projection_matches(userdata, prev_data)
         # A baseline just archived by this writer contains the exact live
@@ -220,15 +224,7 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
     if repeated:
         committed = reader.manifest
     else:
-        def _content_hash(value: Dict[str, Any]) -> str:
-            normalized = dict(value)
-            meta = dict(normalized.get("_meta") or {})
-            meta.pop("content_sha256", None)
-            normalized["_meta"] = meta
-            canonical = json.dumps(normalized, ensure_ascii=False, sort_keys=True)
-            return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-        userdata["_meta"]["content_sha256"] = _content_hash(userdata)
+        userdata["_meta"]["content_sha256"] = score_content_hash(userdata)
         payload = json.dumps(userdata, ensure_ascii=False, indent=4)
 
         snapshot_meta = {
@@ -243,7 +239,7 @@ def _save_userdata_locked(store, user_id, userdata, *, source=None, on_commit=No
             reader, prev_data if prev_data and has_full_history(reader) else None, snapshot_meta,
             {"profile": panel_data, "achievement": count_data, "songs": song_list, "dojo": dojo_data},
         )
-        delta_snapshot["_meta"]["content_sha256"] = _content_hash(delta_snapshot)
+        delta_snapshot["_meta"]["content_sha256"] = score_content_hash(delta_snapshot)
         committed = store.commit({
             "current": payload.encode("utf-8"),
             "history/" + history_name: json.dumps(delta_snapshot, ensure_ascii=False, indent=4).encode("utf-8"),

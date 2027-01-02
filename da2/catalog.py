@@ -49,12 +49,7 @@ def _items(name, raw):
             yield None, row.get("id"), row.get("level"), row
 
 
-def seed(conn, run_id, files):
-    from .db import transaction, install, SQL
-    from .engine import copy_rows
-    from .runtime import activate
-    from taiko_bot.catalog_identity import identity_map
-
+def seed_revision(files):
     if not set(FILES) <= set(files) <= set(FILES + OPTIONAL):
         raise ValueError("incomplete catalog revision")
     digest = sha256()
@@ -62,7 +57,16 @@ def seed(conn, run_id, files):
         if name in OPTIONAL:
             continue
         digest.update(name.encode() + b"\0" + sha256(raw).digest())
-    version = "sha256:" + digest.hexdigest()
+    return "sha256:" + digest.hexdigest()
+
+
+def seed(conn, run_id, files):
+    from .db import transaction, install, SQL
+    from .engine import copy_rows
+    from .runtime import activate
+    from taiko_bot.catalog_identity import identity_map
+
+    version = seed_revision(files)
     install(conn, "catalog", SQL / "catalog.sql")
     activate(conn, "catalog", run_id)
     with transaction(conn, "catalog", "loader") as cur:

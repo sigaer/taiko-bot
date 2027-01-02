@@ -4,23 +4,26 @@ from .runtime import run_id, session
 from .db import transaction
 
 
-def register_growth(conn, run):
+def register_growth(conn, run, files):
+    """Bind the original seed bytes to the same release, before daily refreshes."""
+    from .catalog import seed_revision
     from taiko_bot.offline.fingerprint import artifact_identity, growth_digest
 
     with transaction(conn, "catalog", "loader") as cur:
-
-        def read(label):
-            cur.execute(
-                "SELECT original_bytes FROM catalog.dataset WHERE run_id=%s AND name=%s",
-                (run, label.split("/")[-1]),
-            )
-            row = cur.fetchone()
-            if row is None:
-                raise ValueError("incomplete growth inputs")
-            return bytes(row[0])
-
+        # SLIM stores the songs as rows. Re-serializing them loses input bytes.
+        cur.execute("SELECT revision FROM catalog.release WHERE run_id=%s", (run,))
+        if cur.fetchone() != (seed_revision(files),):
+            raise ValueError("growth inputs do not match the seeded catalog")
+        # The optional alias dataset is deliberately outside the release digest.
+        cur.execute(
+            "SELECT original_bytes FROM catalog.dataset WHERE run_id=%s AND name='song_alias.json'",
+            (run,),
+        )
+        alias = cur.fetchone()
+        if not alias or bytes(alias[0]) != files.get("song_alias.json"):
+            raise ValueError("growth aliases do not match the seeded catalog")
         artifact = artifact_identity()
-        revision = growth_digest(artifact, read)
+        revision = growth_digest(artifact, lambda label: files[label.rsplit("/", 1)[-1]])
         cur.execute(
             "INSERT INTO catalog.growth_model VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",
             (run, artifact, revision),
