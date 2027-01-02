@@ -80,6 +80,7 @@ def install_runtime(conn):
         with conn.cursor() as cur:
             cur.execute((SQL / "admission.sql").read_text(encoding="utf-8"))
             cur.execute((SQL / "catalog_runtime.sql").read_text(encoding="utf-8"))
+            cur.execute((SQL / "chart_registry.sql").read_text(encoding="utf-8"))
             cur.execute((SQL / "song_views.sql").read_text(encoding="utf-8"))
             cur.execute((SQL / "admin_catalog.sql").read_text(encoding="utf-8"))
             cur.execute((SQL / "daily_measurement.sql").read_text(encoding="utf-8"))
